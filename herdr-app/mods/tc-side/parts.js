@@ -3,7 +3,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { home, machines } from "herdr";
+import { home, machines, settings } from "herdr";
 import { figures } from "./shared/figures.js";
 import { railWidth } from "./sidebar.js";
 import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, lookOf } from "./shared/look.js";
@@ -39,6 +39,11 @@ export const HOLDING = "tc.side.holding";
 // While Herdr starts, or has lost this computer's terminals, there would seem to be no agents.
 export const loading = () => machines().some((m) => m.name === null && m.layout !== "ready");
 
+// Says how tall `el` is, in our px. Herdr knows an element by its id through a reload of the mod, and says nothing of one
+// that's still as tall, so what it's asked about is an unseen layer of the same size, new with each load.
+const LOAD = `load-${Date.now()}`;
+export const sized = (id, tell) => (el) => el.relative().child(div().id(LOAD).absolute().inset_0().child(div().id(`${id}-size`).size_full().on_size_change((size, cx) => tell(size.height / (settings().zoom ?? 1), cx))));
+
 export const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).truncate().child(text);
 
 // How far a button's words at the end of a heading are from its arrow, or the two would read as a menu's own button.
@@ -49,23 +54,23 @@ const DOT = 8;
 export const DOT_PX = DOT + 6;
 
 // A heading like the Agents one. `title` takes `label`, `count` takes `color` and has a red `dot` before it while something needs you, `extra` follows it, and `end` sits at its end.
-// `kept` is for a second copy of one that is in the list too: a highlight of its own, or both would light up, and the
-// list's would stay lit once the copy went away under the pointer.
-export function heading(t, id, title, { count = 0, label = t.dim, color = t.dim, closed = null, onClick = null, extra = null, end = [], kept = false, dot = false } = {}) {
+// `copy` tells one drawn over or under the list from the one in it: each has a highlight of its own, or both would light
+// up, and the list's would stay lit once the copy went away under the pointer.
+export function heading(t, id, title, { count = 0, label = t.dim, color = t.dim, closed = null, onClick = null, extra = null, end = [], copy = "", dot = false } = {}) {
   return h_flex().id(`section-${id}`).h(ROW).px(8).gap(6).flex_none().items_center().rounded(lookOf(t).corner).font_medium().text_color(t.dim)
-    .when(Boolean(onClick), (el) => el.map(lights(t, `section-${id}${kept ? "-kept" : ""}`)).cursor_pointer().on_click((_e, cx) => onClick(cx)))
+    .when(Boolean(onClick), (el) => el.map(lights(t, `section-${id}${copy}`)).cursor_pointer().on_click((_e, cx) => onClick(cx)))
     .child(div().min_w(0).truncate().text_color(label).child(title)).when(dot, (el) => el.child(div().size(DOT).flex_none().rounded_full().bg(t.needs))).when(count > 0, (el) => el.child(div().flex_none().text_color(color).child(figures(count, TEXT))))
     .when(Boolean(extra), (el) => el.child(extra)).child(div().flex_1()).children(end.filter(Boolean))
-    .when(closed !== null, (el) => el.child(foldArrow(`arrow-${id}${kept ? "-kept" : ""}`, !closed).ml(end.some(Boolean) ? APART - 6 : 0)));
+    .when(closed !== null, (el) => el.child(foldArrow(`arrow-${id}${copy}`, !closed).ml(end.some(Boolean) ? APART - 6 : 0)));
 }
 // One whose count is today's, which says so where there's room, with the way to all of them at its end while it's open.
+// Without `all` that's only drawn, for a copy that takes no presses.
 export const SEE_ALL = "See all";
-export function dayHeading(t, id, title, { today, width, closed, onClick, kept, all }) {
+export function dayHeading(t, id, title, { today, width, closed, onClick, copy = "", all }) {
   const says = `${today} today`, whole = textPx(`${title} ${says} ${SEE_ALL}`, TEXT) + 2 * GAP + ARROW_PX <= width - SIDES_PX;
   const seeAll = () => h_flex().id(`${id}-all`).h(ROW - 4).px(6).mx(-6).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().font_normal().text_color(t.muted)
-    .map(lights(t, `${id}-all`, { color: t.selected })).hover((s) => s.text_color(t.foreground))
-    .on_click((_e, cx) => { cx.stop_propagation(); all(cx); }).child(SEE_ALL);
-  return heading(t, id, title, { label: t.muted, count: whole ? 0 : today, closed, onClick, kept, extra: whole && today > 0 && div().id(`${id}-today`).font_normal().child(says), end: closed ? [] : [seeAll()] });
+    .when(Boolean(all), (el) => el.map(lights(t, `${id}-all${copy}`, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); all(cx); })).child(SEE_ALL);
+  return heading(t, id, title, { label: t.muted, count: whole ? 0 : today, closed, onClick, copy, extra: whole && today > 0 && div().id(`${id}-today`).font_normal().child(says), end: closed ? [] : [seeAll()] });
 }
 // One thing on the folded sidebar.
 export const RAIL_H = 36;

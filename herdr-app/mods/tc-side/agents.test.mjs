@@ -558,7 +558,7 @@ test("an OpenCode title that is only its prefix, or a path after it, doesn't nam
 // The Agents part, whole, with these agents.
 async function agentsPart(list, more = {}) {
   reset({ props: { part: "agents" }, agents: list, terminals: list.map((a) => ({ address: a.address, state: "live" })), spaces: space(list.map((a) => a.tab)), ...more });
-  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), cx = { focus_handle, timer: { every() {}, after() {} }, spawn() {}, notify() {}, stop_propagation() {} };
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), cx = { new: (View, props) => nested(View, props, cx), focus_handle, timer: { every() {}, after() {} }, spawn() {}, notify() {}, stop_propagation() {} };
   side.init({ part: "agents" }, cx);
   return { cx, side, draw: () => side.render(cx) };
 }

@@ -5,8 +5,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { run, settings } from "herdr";
-import { GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, dayHeading, goTo, heading, line, nameOf } from "./parts.js";
+import { run } from "herdr";
+import { GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, dayHeading, goTo, heading, line, nameOf, sized } from "./parts.js";
 import { COLUMN, answeredCard, cardIcon, cardTop, columnOf } from "./shared/inbox-cards.js";
 import { Pipeline, countsOf, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
 import { Reviews } from "./reviews.js";
@@ -25,6 +25,7 @@ import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { NEXT, lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { Clicks, byline, grouped } from "./shared/work-rows.js";
+import { TOP } from "./top-heading.js";
 
 // From an Activity row's title to how much more its session did: about a space, so it reads as the title's.
 const COUNT_GAP = 5;
@@ -41,6 +42,8 @@ const NAME_LEAST = 90;
 const CARD = 360;
 // How many reviews show before the rest are a press away: a morning's worth, with your own work still in sight under them.
 const REVIEWS_MOST = 5, ALL_REVIEWS = "reviews.all";
+// How much of the list its headings take at most, the one over it and the ones under it together, since the rows matter more.
+const KEPT_SHARE = 1 / 3;
 // A week, so Monday still has Friday's.
 const DAYS = 7;
 
@@ -66,6 +69,8 @@ export class Sections {
     this.within = null; // As the agents' (agents.js).
     this.views = null; // The same.
     this.kept = ""; // What the last draw kept at the bottom edge, to tell when that changes.
+    this.faces = new Map(); // A section's id -> how its heading is drawn over the list (top-heading.js).
+    this.top = null; // That strip, set by the view.
     this.pipeline = new Pipeline(cx, persist, nameOf);
     this.work = new Work(this.pipeline, this.log, persist);
     this.reviews = new Reviews(cx, persist, () => this.motion?.has("reviews-more") || [this.cards, this.within].some((cards) => cards?.over.size > 0));
@@ -95,12 +100,10 @@ export class Sections {
 
   // Each section's rows are drawn through here, which notes what they are and how tall they come
   // out, so `bottom` knows which headings are below the edge and the list can scroll to one.
-  lay(section, id, el, { margin = 0, heading = false } = {}) {
-    this.laid.push({ section, id, margin, heading });
-    return el.on_size_change((size, cx) => {
-      this.heights.set(id, size.height / (settings().zoom ?? 1));
-      this.moved(cx);
-    });
+  // `tall` is for what's always as tall.
+  lay(section, id, el, { margin = 0, heading = false, tall = null } = {}) {
+    this.laid.push({ section, id, margin, heading, tall });
+    return tall === null ? el.map(sized(id.replace(" ", "-"), (tall, cx) => { this.heights.set(id, tall); this.moved(cx); })) : el;
   }
 
   // Work with no agent of its own here, like a pull request whose session has closed: a section for each kind, since
@@ -157,7 +160,7 @@ export class Sections {
   }
 
   rows(t, width) {
-    this.laid = []; this.motion = t.motion;
+    this.laid = []; this.motion = t.motion; this.faces.clear();
     this.width = width;
     return [...this.inWork(t, width), ...this.inActivity(t, width)];
   }
@@ -179,23 +182,38 @@ export class Sections {
     if (!any) return [];
     const key = `${id}.folded`, folded = localStorage.getItem(key) === "true";
     const line = div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border);
+    const press = (cx) => { localStorage.setItem(key, String(!folded)); t.motion.fold(`rows-${id}`, folded, cx); cx.notify(); };
+    // Folded from over the list, its heading stays where it was pressed, with what's under the section right below it.
+    // Drawn between two draws too, so what it says is settled here: its rows can all have gone since.
+    const says = this.saying(id);
+    this.faces.set(id, { press: (cx) => { if (!folded) this.top.goes(this.spots().find((spot) => spot.id === id).at, cx); press(cx); }, draw: (live) => this.heading(t, id, count, folded, live ? (cx) => this.top.press(id, cx) : null, "-top", live, says) });
     return [
-      this.lay(id, `rule ${id}`, line, { margin: RULE_TOP }),
-      this.lay(id, `heading ${id}`, this.heading(t, id, count, folded, (cx) => { localStorage.setItem(key, String(!folded)); t.motion.fold(`rows-${id}`, folded, cx); cx.notify(); }).mt(HEADING_TOP).mb(HEADING_BOTTOM), { margin: HEADING_TOP + HEADING_BOTTOM, heading: true }),
+      this.lay(id, `rule ${id}`, line, { margin: RULE_TOP, tall: 1 }),
+      this.lay(id, `heading ${id}`, this.heading(t, id, count, folded, press).mt(HEADING_TOP).mb(HEADING_BOTTOM), { margin: HEADING_TOP + HEADING_BOTTOM, heading: true, tall: ROW }),
       // One thing to the list, so it's one to scroll to.
       ...t.motion.folded(`rows-${id}`, !folded, rows).map((el) => this.lay(id, `rows ${id}`, el)),
     ];
   }
 
-  heading(t, id, count, closed, onClick, kept = false) {
+  saying(id) { return this.groups().find((group) => group.id === id) ?? {}; }
+  // `live` is false for its look alone, where nothing can be pressed.
+  heading(t, id, count, closed, onClick, copy = "", live = true, { name, tip } = this.saying(id)) {
     if (id !== "activity") {
-      const { name, tip } = this.groups().find((group) => group.id === id);
-      return heading(t, id, name, { label: t.muted, count, closed, onClick, kept }).map(tipOn(t, `section-${id}${kept ? "-kept" : ""}`, tip)); // It can be in the list too.
+      return heading(t, id, name, { label: t.muted, count, closed, onClick, copy }).map(tipOn(t, `section-${id}${copy}`, live && tip)); // It can be in the list too.
     }
-    return dayHeading(t, id, ACTIVITY, { today: count, width: this.width, closed, onClick, kept, all: () => run("tc-docs.activity") });
+    return dayHeading(t, id, ACTIVITY, { today: count, width: this.width, closed, onClick, copy, all: live ? () => run("tc-docs.activity") : null });
   }
 
-  // ---- a short window
+  // ---- a long list, or a short window
+
+  // Each row the last draw put in the list, with where it ends. `above` is how tall the agents are.
+  placed(above) { let at = above; return this.laid.map((row) => ({ ...row, end: (at += (row.tall ?? this.heights.get(row.id) ?? ROW) + row.margin) })); }
+
+  // Where each section's rows start in the list, for the heading over it. Agents is first, and starts at its top.
+  spots() {
+    const { above } = this.look ?? {};
+    return [{ id: "agents", at: 0 }, ...(above === undefined ? [] : this.placed(above).filter((row) => row.heading).map((row) => ({ id: row.section, at: row.end })))];
+  }
 
   // What stays at the list's bottom edge: each heading that is below it, so a section never goes
   // unseen. `above` is how tall the agents are and `room` the list with what is kept under it, so
@@ -203,14 +221,14 @@ export class Sections {
   below(scroll, above, room) {
     if (above === undefined || !room) return [];
     // A pixel of give, since sizes come back rounded at a zoom like 110%.
-    const end = scroll.offset().y + room + 1, headings = [];
-    let at = above;
-    const placed = this.laid.map((row) => ({ ...row, end: (at += (this.heights.get(row.id) ?? ROW) + row.margin) }));
-    for (const row of placed.filter((one) => one.heading).reverse()) {
+    const end = scroll.offset().y + room + 1, headings = [], all = this.placed(above).filter((one) => one.heading);
+    for (const row of [...all].reverse()) {
       if (row.end <= end - headings.length * ROW) break;
       headings.unshift(row.section);
     }
-    return headings;
+    // In a list too short for them all, the ones that come next, and never fewer than one.
+    const most = Math.max(1, Math.floor(((room + TOP) * KEPT_SHARE - TOP) / ROW));
+    return headings.length <= most ? headings : all.filter((row) => row.end > end - most * ROW).slice(0, most).map((row) => row.section);
   }
 
   // Draws it, and takes room from the list rather than covering its last rows.
@@ -221,7 +239,7 @@ export class Sections {
     if (!headings.length) return null;
     const counts = { activity: this.today(), ...Object.fromEntries(this.groups().map(({ id, rows }) => [id, rows.length])) };
     return v_flex().id("sections-below").flex_none().px(8).border_t(1).border_color(t.border)
-      .children(headings.map((id) => this.heading(t, id, counts[id], true, (cx) => { localStorage.setItem(`${id}.folded`, "false"); t.motion.fold(`rows-${id}`, true, cx); this.reveal = id; cx.notify(); }, true)));
+      .children(headings.map((id) => this.heading(t, id, counts[id], true, (cx) => { localStorage.setItem(`${id}.folded`, "false"); t.motion.fold(`rows-${id}`, true, cx); this.reveal = id; cx.notify(); }, "-kept")));
   }
 
   // Redraws only when what is kept there changes, not on every wheel step.
@@ -231,9 +249,8 @@ export class Sections {
     if (this.look && this.below(this.look.scroll, this.look.above, this.look.room).join("|") !== this.kept) cx.notify();
   }
 
-  // Scrolls to the section asked for by `reveal`: to its end and then back to its heading, so one
-  // taller than the list starts at its top. `first` is how many of the list's children come before
-  // the sections.
+  // Scrolls to the section asked for by `reveal`: to its end, and then back to its start where that went past its heading.
+  // `first` is how many of the list's children come before the sections.
   scrollTo(scroll, first, cx) {
     const want = this.reveal;
     this.reveal = null;
@@ -244,7 +261,8 @@ export class Sections {
     // A request runs after layout, and only the last one made before it. While the rows fold in, it follows their end.
     const follow = (cx) => {
       if (this.motion?.lasts(`rows-${want}`)) { scroll.scroll_to_item(this.laid.findLastIndex((row) => row.section === want) + first); cx.timer.after(NEXT, follow); return; }
-      scroll.scroll_to_item(this.laid.findIndex((row) => row.heading && row.section === want) + first); cx.notify();
+      const start = this.spots().find((spot) => spot.id === want)?.at;
+      if (start < scroll.offset().y + TOP) this.top.goes(start, cx); else cx.notify();
     };
     cx.timer.after(50, follow);
   }

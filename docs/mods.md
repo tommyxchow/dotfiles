@@ -56,6 +56,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **A list that scrolls gets `scrollBar` from `shared/scroll-bar.js`**, after it in a `relative()` box, and never Herdr's
   `overflow_y_scrollbar()`, whose square bar can't be changed. It stands in the 8px beside the rows, so nothing that lights up reaches further: where rows end closer, move the bar with `right`, or give a menu's rows `barRoom`. A doc's outline, its "On this page" menu and Changes' list of pending
   comments have none.
+- **Herdr says an element's size only when it changes**, and it remembers an element by its id through a reload, so a mod that
+  just loaded hears nothing about one that's as tall as before. Ask through `sized` in `tc-side/parts.js`, which is new with each load.
 - **An empty list says which kind of empty it is, with one way on**: `notice(words, color, button)` in `shared/notice.js`, and `failed(what, error)` for one that couldn't load. The friendly line under an all clear comes from `shared/cheer.js`, where the lines for each part of the day are one list. It says nothing while an agent's work has gone wrong.
 - **Our mods look like one set, and Docs is the look I like.** Take text sizes, rows,
   corners and icon size from `herdr-app/shared/look.js`, buttons from `buttons.js` beside it, the readable or

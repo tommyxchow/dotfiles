@@ -4,7 +4,7 @@
 // sheet-side. Changes here: the top row is drawn in top.js, where the search box looks like every other
 // text box of ours, with a magnifier in place of Herdr's picture, and the button beside it has our own tooltip; the agents list gets the sidebar's width and the view's cx, for its
 // status lines and its workers' git, and has under it the work that is no agent's here, which the folded
-// sidebar counts with them, and Activity (sections.js); a part of its own above Spaces,
+// sidebar counts with them, and Activity (sections.js); over it all stays the heading of the section at the list's top edge, the Agents one first (top-heading.js); a part of its own above Spaces,
 // Inbox (inbox.js), has what waits on the person; the Agents heading counts every agent, helpers
 // included, folded or not, the same in both views, and grouped by space its "need you"
 // counts each Needs you mark, helpers' too (Herdr's counts top-level agents only); the
@@ -32,9 +32,10 @@ import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare } from "./home.js";
 import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, icon } from "./menus.js";
-import { CARD_AS, HEADING_TOP, HOLDING, isHq, loading } from "./parts.js";
+import { CARD_AS, HEADING_TOP, HOLDING, isHq, loading, sized } from "./parts.js";
 import { Rail } from "./rail.js";
 import { Sections } from "./sections.js";
+import { TOP, TopHeading } from "./top-heading.js";
 import { SpaceList } from "./spaces.js";
 import { DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitRail, lightsRoom, rememberWidth, SIDEBAR, Split, toggleSidebar } from "./sidebar.js";
 import { figures } from "./shared/figures.js";
@@ -86,6 +87,7 @@ export default class SheetSide extends View {
     else if (this.part === "agents") { this.agents = new AgentList(cx, persist); this.sections = new Sections(cx, persist); this.agents.work = this.sections.work; this.views = this.agents.views = this.sections.views = new RowViews(); if (options?.redraw) this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = options.redraw; this.rail = new Rail(this.split); this.sortMenu = new Menu("sheet-agent-sort-menu", cx); }
     if (this.part === "spaces" || this.part === "agents") {
       this.scroll = ScrollHandle.new();
+      if (this.sections) this.sections.top = this.top = new TopHeading(cx, this.scroll, this.sections);
       const home = this.agents && new HomeShare(WORK, () => { if (loading()) return null; const agents = this.agents.forHome(); return { agents, loose: this.sections.forHome(agents), reviews: this.sections.reviews.rows }; });
       const marks = this.agents ? [new MarkShare(() => (loading() ? null : this.agents.tabMarks())), new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED), new MarkShare(() => (loading() ? null : this.agents.forHome()), TAB_AGENTS, () => shared(TAB_ASKS))] : [];
       if (persist) cx.timer.every(250, cx => {
@@ -95,6 +97,7 @@ export default class SheetSide extends View {
         if (this.agents) { fitRail(); this.sections.work.ahead(cx); }
         this.sortMenu?.closeIfLeft(cx);
         this.sections?.moved(cx);
+        if (this.top?.stale()) cx.notify(); // The bar was dragged, say.
       });
     }
   }
@@ -115,13 +118,16 @@ export default class SheetSide extends View {
   // "Agents 12": the window has no status row to count them. Grouped by space, no
   // "Needs you" group says how many need you, so the heading does, one per Needs you mark.
   // Folded, no row says it either.
-  agentsTitle(t, closed = false) {
+  agentsSays(closed = false) {
     const all = terminals();
     const list = listedAgents(all);
     // HQ hands the work out and has a row of its own, so it isn't one of them, as on Home.
     // What it started is counted, which by space is found through its row.
     const hqs = new Set(all.filter(isHq).map((k) => k.address)), total = agentCount(list, all) - list.filter((agent) => hqs.has(agent.address)).length;
     const needs = closed || groupedBySpace() ? needsYouCount(list, all) : 0;
+    return { total, needs };
+  }
+  agentsTitle(t, { total, needs } = this.agentsSays()) {
     return h_flex().gap(6).items_center().child(div().text_color(t.muted).child("Agents"))
       .when(total > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(figures(total, TEXT))))
       .when(needs > 0, el => el.child(rowMark(t, "blocked")).child(div().text_color(t.foreground).child(count(needs, "needs you", "need you"))));
@@ -130,10 +136,12 @@ export default class SheetSide extends View {
   // Spaces and Agents fold by their heading as the sections under them do (parts.js), each
   // remembered. The folded sidebar has no headings.
   folded() { return localStorage.getItem(`${this.part}.folded`) === "true"; }
-  heading(t, title, button) {
+  fold(cx) { const closed = this.folded(); if (!closed) this.top?.goes(0, cx); localStorage.setItem(`${this.part}.folded`, String(!closed)); this.motion.fold(this.part, closed, cx, this.part === "spaces" ? this.rowsTall() : null); cx.notify(); }
+  // `press` is null for its look alone, where nothing can be pressed.
+  heading(t, title, button, press = (cx) => this.fold(cx)) {
     const closed = this.folded();
     return h_flex().id(`section-${this.part}`).h(ROW).mb(2).flex_none().px(8).gap(6).items_center().rounded(lookOf(t).corner).font_medium().text_color(t.dim)
-      .map(lights(t, `section-${this.part}`)).cursor_pointer().on_click((_e, cx) => { localStorage.setItem(`${this.part}.folded`, String(!closed)); this.motion.fold(this.part, closed, cx, this.part === "spaces" ? this.rowsTall() : null); cx.notify(); })
+      .when(Boolean(press), el => el.map(lights(t, `section-${this.part}`)).cursor_pointer().on_click((_e, cx) => press(cx)))
       .child(title).child(div().flex_1()).when(Boolean(button), el => el.child(button))
       .child(foldArrow(`arrow-${this.part}`, !closed));
   }
@@ -256,6 +264,7 @@ export default class SheetSide extends View {
       .when(!folded && !this.split.own, el => el.child(this.grip(t)));
   }
 
+  sortGlyph() { return icon(SORT_GLYPHS[groupedBySpace() ? "grouped" : "priority"], ICON); }
   // How the list is ordered. Its button is a heading's, as wide, on the same column.
   sort(t, empty) {
     const grouped = groupedBySpace(), choose = (id) => () => setShared("agents.sort", id);
@@ -266,14 +275,14 @@ export default class SheetSide extends View {
     return div().id("sheet-agent-sort").flex_none().font_normal().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
       // With no agents there is nothing to sort: dimmed like the Changes panel's idle switches, still working.
       .when(empty, el => el.opacity(0.4))
-      .child(this.sortMenu.render(t, icon(SORT_GLYPHS[grouped ? "grouped" : "priority"], ICON), rows, { width: 200, tip: `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`, align: "right", icon: true }));
+      .child(this.sortMenu.render(t, this.sortGlyph(), rows, { width: 200, tip: `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`, align: "right", icon: true }));
   }
 
   // The folded sidebar's: a count for each state, and the list itself beside it while they're pointed at (rail.js).
   agentRail(t, cx) {
     this.sections.pipeline.due(cx);
     Object.assign(this.agents, { git: this.sections.pipeline.folders, width: CARD_AS });
-    this.sections.look = null; // Nothing is kept at the bottom, so nothing there can change.
+    this.sections.look = this.top.drawn = null; // Nothing is kept at either end, so nothing there can change.
     const { agents, sections } = this, at = agents.arrange(cx), counts = agents.counts(at), more = sections.counts();
     for (const state of Object.keys(more)) counts[state] = (counts[state] ?? 0) + more[state];
     if (agents.cards.on) agents.cards.reset(); // Folded with a card open.
@@ -293,28 +302,32 @@ export default class SheetSide extends View {
     this.agents.git = this.sections.pipeline.folders;
     const rows = this.agents.rows(t, this.agents.arrange(cx));
     const sectionRows = this.sections.rows(t, width);
-    this.sections.scrollTo(this.scroll, 1, cx);
+    this.sections.scrollTo(this.scroll, 2, cx);
     const folded = this.folded(), below = this.sections.bottom(t, this.scroll, this.agentsHeight, this.listHeight);
-    const zoom = settings().zoom ?? 1, empty = listedAgents().length === 0;
-    return v_flex().id("sheet-agents-part").size_full().min_h(0).text_size(TEXT)
-      .child(v_flex().id("sheet-agents-room").min_h(0).flex_1().on_size_change((size, cx) => { const first = !this.listHeight; this.listHeight = size.height / zoom - LIST_END; if (first) cx.notify(); else this.sections.moved(cx, { room: this.listHeight }); })
+    const empty = listedAgents().length === 0, says = this.agentsSays(folded);
+    // Its look alone has the sort button's glyph where the button has it.
+    this.sections.faces.set("agents", { press: (cx) => this.fold(cx), draw: (live) => this.heading(t, this.agentsTitle(t, says), folded ? null : live ? this.sort(t, empty) : h_flex().size(ROW).flex_none().items_center().justify_center().text_color(t.muted).when(empty, el => el.opacity(0.4)).child(this.sortGlyph()), live ? (cx) => this.top.press("agents", cx) : null) });
+    const inList = sectionRows.map((row, i) => (i < sectionRows.length - 1 ? row : div().w_full().flex_none().pb(LIST_END).child(row)));
+    return v_flex().id("sheet-agents-part").relative().size_full().min_h(0).pt(TOP).text_size(TEXT)
+      .child(v_flex().id("sheet-agents-room").min_h(0).flex_1().map(sized("sheet-agents-room", (tall, cx) => { const first = !this.listHeight; this.listHeight = tall - LIST_END; if (first) cx.notify(); else this.sections.moved(cx, { room: this.listHeight }); }))
         .child(div().relative().min_h(0).flex_1()
         .child(v_flex().id("sheet-agents").w_full().h_full().px(8)
           .overflow_y_scroll().track_scroll(this.scroll)
-          .on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.sections.moved(cx)))
-          // In one block, whose height says where the sections under it start. The heading scrolls
-          // with its rows, since over the other sections it would name the wrong list.
+          .on_scroll_wheel((_e, cx) => { this.top.turns(cx); afterScroll(cx, (cx) => this.sections.moved(cx)); })
+          .child(this.top.marker)
+          // In one block, whose height says where the sections under it start.
           .child(v_flex().id("agents-block").flex_none().when(!sectionRows.length, block => block.pb(LIST_END))
-            .child(this.heading(t, this.agentsTitle(t, folded), folded ? null : this.sort(t, empty)).mt(HEADING_TOP))
             // In the slot of the status header it stands in for: 5px above and below an 18px line make
             // its 28px, so the first line centers where that header's text would, wrapped or not.
             .children(this.motion.folded("agents", !folded, () => empty && !loading() ? [div().mt(4).py(5).px(8).line_height("18px").text_color(t.dim)
               .map(tipOn(t, "agents-block", "Older versions and agents inside tmux may not report it."))
               .child("No agents to show yet. Each one you start shows here.")] : rows))
-            .on_size_change((size, cx) => { const first = this.agentsHeight === undefined; this.agentsHeight = size.height / zoom; if (first) cx.notify(); else this.sections.moved(cx, { above: this.agentsHeight }); }))
-          .children(sectionRows.map((row, i) => (i < sectionRows.length - 1 ? row : div().w_full().flex_none().pb(LIST_END).child(row)))))
+            .map(sized("agents-block", (tall, cx) => { const first = this.agentsHeight === undefined; this.agentsHeight = tall; if (first) cx.notify(); else this.sections.moved(cx, { above: this.agentsHeight }); })))
+          .children(inList))
         .children(scrollBar(t, "sheet-agents", this.scroll)))
-        .when(Boolean(below), el => el.child(below.pb(LIST_END))));
+        .when(Boolean(below), el => el.child(below.pb(LIST_END))))
+      // After the list, since Herdr then places it once the list has moved, or it'd be a step behind.
+      .child(this.top.draw(t, this.sections.faces));
   }
 
   render(cx) {

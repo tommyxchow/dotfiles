@@ -1,7 +1,7 @@
 // What the sidebar shares with the Home page (shared/home-data.js), out of the real parts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, focus_handle } from "../../test/fake-host.mjs";
+import { host, loadMod, find, focus_handle, nested } from "../../test/fake-host.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { cheer } = await loadMod("../shared/cheer.js");
@@ -20,7 +20,7 @@ async function part(name, { files = {}, pushes = [], workers = [], ...state } = 
     spaces: [{ id: "s1", name: "app", tabs: [{ id: "t1", name: "1" }] }], exec: () => new Promise(() => {}),
     readTextFile: async (path) => Object.entries(files).find(([end]) => path.endsWith(end))?.[1] ?? null, ...state,
   });
-  const cx = { focus_handle, timer: { every: (_ms, fn) => every.push(fn), after() {} }, notify() {}, stop_propagation() {}, sleep: () => new Promise(() => {}), spawn: (fn) => tasks.push(fn(cx)) };
+  const cx = { new: (View, props) => nested(View, props, cx), focus_handle, timer: { every: (_ms, fn) => every.push(fn), after() {} }, notify() {}, stop_propagation() {}, sleep: () => new Promise(() => {}), spawn: (fn) => tasks.push(fn(cx)) };
   const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide();
   side.init(null, cx);
   let now = Date.now();

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findAll, host, loadMod, find, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
+import { findAll, host, loadMod, find, style, text, theme, focus_handle, nested } from "../../test/fake-host.mjs";
 const { dress } = await loadMod("../shared/look.js"), { done, next: ahead, skipped } = dress(theme()).look.steps;
 
 const NOW = Date.parse("2026-12-19T12:00:00Z"), MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -151,7 +151,7 @@ const notReviews = (run) => async (command, args) => (args[0].endsWith("/reviews
 async function sidebar(exec, { width = 362, ...state } = {}) {
   const asked = [], timers = [], tasks = [];
   host.reset({ props: { part: "agents" }, sidebarWidth: width, terminals: [nav], exec: notReviews(async (command, args) => { asked.push(args.slice(1)); return exec(); }), ...state });
-  const cx = { focus_handle, timer: { every: (ms, fn) => timers.push([ms, fn]), after() {} }, notify() {}, stop_propagation() {}, opened: [], open_url: (url) => cx.opened.push(url), sleep: () => new Promise(() => {}), spawn: (fn) => { tasks.push(fn(cx)); } };
+  const cx = { new: (View, props) => nested(View, props, cx), focus_handle, timer: { every: (ms, fn) => timers.push([ms, fn]), after() {} }, notify() {}, stop_propagation() {}, opened: [], open_url: (url) => cx.opened.push(url), sleep: () => new Promise(() => {}), spawn: (fn) => { tasks.push(fn(cx)); } };
   const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide();
   side.init(null, cx);
   const settle = () => new Promise((resolve) => setImmediate(resolve));
