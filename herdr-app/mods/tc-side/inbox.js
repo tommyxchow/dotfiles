@@ -86,8 +86,8 @@ const DRAW_MS = 40;
 const isRemote = (k) => k.address.includes("/");
 const hqTerminal = () => terminals().find((k) => isHq(k) && !isRemote(k));
 
-// What a question recommends, for Home's card of it: the choice in its own words, and why.
-const recommends = ({ options = [] }) => { const best = options.find((option) => option.recommended); return { pick: named(best) || null, why: best?.label ? best.why || null : null }; };
+// What a question recommends, for Home's card of it: the choice's letter and own words, and why.
+const recommends = ({ options = [] }) => { const best = options.find((option) => option.recommended); return { letter: best?.letter ?? null, pick: named(best) || null, why: best?.label ? best.why || null : null }; };
 
 // A title's two lines, the first shorter by what ends it. One that starts with a word too long for that line, like a path,
 // would leave it empty, so both are the shorter width then.

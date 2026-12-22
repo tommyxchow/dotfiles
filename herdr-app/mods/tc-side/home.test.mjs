@@ -107,7 +107,7 @@ test("Home gets what Inbox lists: the stopped agent, HQ's question with its doc,
     ["question", "Menu look", "/fake/home/docs/nav/plan.md", "10"],
     ["doc", "pick a width", "/fake/home/docs/cards/plan.md", null],
   ]);
-  assert.deepEqual([open, quiet, items[1].doc], [3, null, "Nav plan"]);
+  assert.deepEqual([open, quiet, items[1].doc, items[1].letter, items[1].pick], [3, null, "Nav plan", "a", "sections"]);
   assert.deepEqual([items[0].app?.icon, items[0].runs], [claude.icon, true], "with its harness, for the icon beside its name");
 });
 

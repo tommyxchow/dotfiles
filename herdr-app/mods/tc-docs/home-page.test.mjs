@@ -124,12 +124,12 @@ const asking = (n, count, title = `Doc ${n}`) => written(n, `# ${title}\n\nVerdi
 test("a doc that needs you lists what it asks and what it recommends, and each goes to its question", async () => {
   const page = await mod(shared(asks([doc(1)]), work())), one = asking(1, 3);
   page.docs.docs = [one];
-  assert.equal(text(page.at("needs-doc 1-asks")), "Recommended1Which one is 1.1?Drop 12Which one is 1.2?Drop 23Which one is 1.3?Drop 3");
+  assert.equal(text(page.at("needs-doc 1-asks")), "Recommended1Which one is 1.1?b: Drop 12Which one is 1.2?b: Drop 23Which one is 1.3?b: Drop 3");
   host.ran = []; page.click("needs-doc 1-ask-2");
   assert.deepEqual(said(), [["tc-docs.read=/docs/1.md#2"]]);
   const { say } = await loadMod("../shared/doc-answers.js"), { questionsIn } = await loadMod("tc-docs/questions.js");
   say(one, questionsIn(one)[0], { pick: "a", sent: Date.now() }); say(one, questionsIn(one)[1], { pick: "a" });
-  assert.equal(text(page.at("needs-doc 1-asks")), "Recommended2Which one is 1.2?Drop 23Which one is 1.3?Drop 3", "one that was sent is done with, and one only picked isn't");
+  assert.equal(text(page.at("needs-doc 1-asks")), "Recommended2Which one is 1.2?b: Drop 23Which one is 1.3?b: Drop 3", "one that was sent is done with, and one only picked isn't");
   page.docs.height = 500;
   assert.equal(page.at("needs-doc 1-asks"), null, "a short page has only the cards");
 });
@@ -139,7 +139,7 @@ test("the docs that need you share the room for their questions, and say how man
   assert.deepEqual([shareOf([14, 5, 1], 10), shareOf([2, 9], 5), shareOf([0, 0], 5), shareOf([6], 5), shareOf([3], 0)], [[5, 5, 1], [2, 3], [0, 0], [6], [0]]);
   const page = await mod(shared(asks([doc(1), doc(2)]), work()));
   page.docs.docs = [asking(1, 7), asking(2, 2)];
-  assert.match(text(page.at("needs-doc 1-asks")), /Which one is 1\.3\?Drop 34 more in the doc$/);
+  assert.match(text(page.at("needs-doc 1-asks")), /Which one is 1\.3\?b: Drop 34 more in the doc$/);
   assert.equal(findAll(page.at("needs-doc 2-asks"), (n) => /^needs-doc 2-ask-\d$/.test(n.elementId ?? "")).length, 2);
 });
 
@@ -147,7 +147,7 @@ test("a doc's only question isn't said twice, and neither are several its verdic
   const page = await mod(shared(asks([{ ...doc(1), title: "1. Which one is 1.1?" }, { ...doc(2), title: "1. Which one is 2.1? 2. Which one is 2.2?" }]), work()));
   page.docs.docs = [asking(1, 1), asking(2, 2)];
   assert.equal(page.at("needs-doc 1-asks"), null);
-  assert.match(text(page.at("needs-doc 1-card")), /^1\. Which one is 1\.1\?Recommended: Drop 1\. It goes\.Doc 1/);
+  assert.match(text(page.at("needs-doc 1-card")), /^1\. Which one is 1\.1\?Recommended 1b: Drop 1\. It goes\.Doc 1/);
   assert.match(text(page.at("needs-doc 2-card")), /^Doc 2\d+:\d\d[ap]mRecommended1Which one is 2\.1/);
 });
 
@@ -155,13 +155,13 @@ test("a pick that is only a sentence is said once", async () => {
   const page = await mod(shared(asks([{ ...doc(1), title: "1. Which font?" }]), work()));
   page.docs.docs = [written(1, "# Doc 1\n\nVerdict: needs you: 1 choice\n\n## 1. Which font?\n\n- **a.** Keep the serif.\n- **b.** Recommended: use the sans. It matches the app.\n")];
   assert.equal(text(page.at("needs-doc 1-card")).split("It matches the app").length, 2);
-  assert.match(text(page.at("needs-doc 1-card")), /Recommended: Use the sans/);
+  assert.match(text(page.at("needs-doc 1-card")), /Recommended 1b: Use the sans/);
 });
 
 test("one question left is still named where the card's own words don't say it", async () => {
   const page = await mod(shared(asks([{ ...doc(1), title: "3 choices" }]), work()));
   page.docs.docs = [asking(1, 1)];
-  assert.match(text(page.at("needs-doc 1-asks")), /Which one is 1\.1\?Drop 1$/);
+  assert.match(text(page.at("needs-doc 1-asks")), /Which one is 1\.1\?b: Drop 1$/);
 });
 
 test("what a card is from ends its line, and gives way to Mark done under the pointer", async () => {
@@ -176,10 +176,10 @@ test("what a card is from ends its line, and gives way to Mark done under the po
 });
 
 test("a question with a card of its own isn't listed in its doc's too", async () => {
-  const own = { id: "question 1", kind: "question", number: "1", title: "Which one is 1.1?", from: null, doc: "Doc 1", path: doc(1).path, question: "1", pick: "Drop 1", why: "It goes.", address: null };
+  const own = { id: "question 1", kind: "question", number: "1", title: "Which one is 1.1?", from: null, doc: "Doc 1", path: doc(1).path, question: "1", letter: "b", pick: "Drop 1", why: "It goes.", address: null };
   const page = await mod(shared(asks([own, { ...doc(1), title: "3 choices" }]), work()));
   page.docs.docs = [asking(1, 3)];
-  assert.match(text(page.at("needs-question 1-card")), /Recommended: Drop 1\. It goes\./, "with the reason after the pick");
+  assert.match(text(page.at("needs-question 1-card")), /Recommended 1b: Drop 1\. It goes\./, "with the reason after the pick");
   assert.doesNotMatch(text(page.at("needs-doc 1-asks")), /1\.1/);
   assert.match(text(page.at("needs-doc 1-asks")), /1\.2\?.*1\.3\?/);
 });

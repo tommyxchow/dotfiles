@@ -81,6 +81,10 @@ export function shareOf(counts, most) {
   // A line that says there's one more takes the room of the one.
   return shares.map((n, i) => (n && counts[i] === n + 1 ? n + 1 : n));
 }
+// A choice as the Inbox names it, "20a", so it can be said back as it's read. A question with no number of its own has only the letter.
+const tagOf = ({ number, letter }) => (letter ? `${/^\d/.test(number ?? "") ? number : ""}${letter}` : "");
+const advised = (q) => ["Recommended", tagOf(q)].filter(Boolean).join(" ");
+const pickOf = ({ letter, pick }) => (letter && pick ? `${letter}: ${pick}` : pick);
 // Those questions as a small table, each with what's recommended level with the others', so both read straight down.
 const ASK_ROW = 26, ASK_GAP = 16;
 function asksTable(t, name, item, { list, most }, room, done) {
@@ -90,9 +94,9 @@ function asksTable(t, name, item, { list, most }, room, done) {
   return v_flex().id(`${name}-asks`).pt(8)
     .when(picks, (e) => e.child(row().h(18).text_size(SMALL).text_color(t.muted).child(div().w(numbers + own + ASK_GAP).flex_none()).child("Recommended")))
     .children(shown.map((q) => { const id = `${name}-ask-${q.id}`; return lit(t, id, row(), { color: `${t.foreground}0c`, press: `${t.foreground}14` }).h(ASK_ROW).mx(-6).px(6).cursor_pointer().on_click((_e, cx) => go(q.id)(cx))
-      .map(tipOn(t, id, textPx(q.title, TEXT) > (picks ? own : left) || (picks && textPx(q.pick, TEXT) > left - own - ASK_GAP - 14) ? [q.title, q.pick && `Recommended: ${q.pick}`].filter(Boolean).join(" ") : null))
+      .map(tipOn(t, id, textPx(q.title, TEXT) > (picks ? own : left) || (picks && textPx(pickOf(q), TEXT) > left - own - ASK_GAP - 14) ? [q.title, q.pick && `${advised(q)}: ${q.pick}`].filter(Boolean).join(" ") : null))
       .when(counted, (e) => e.child(div().w(numbers).flex_none().text_color(t.dim).child(q.number ?? ""))).child(div().map((e) => (picks ? e.w(own).flex_none() : e.flex_1().min_w(0))).truncate().text_color(t.foreground).child(q.title))
-      .when(picks && Boolean(q.pick), (e) => e.child(div().flex_1().min_w(0).ml(ASK_GAP).truncate().text_color(t.muted).child(q.pick))); }))
+      .when(picks && Boolean(q.pick), (e) => e.child(div().flex_1().min_w(0).ml(ASK_GAP).truncate().text_color(t.muted).child(pickOf(q)))); }))
     .when(list.length > shown.length, (e) => e.child(row().h(ASK_ROW).text_color(t.dim).child(div().w(numbers).flex_none()).child(`${list.length - shown.length} more in the doc`)));
 }
 
@@ -110,7 +114,7 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends) {
   // Words that only spell out the questions give way to the doc's name where those are listed under it.
   const spelled = listed && item.doc && SEVERAL.test(item.title), asks = spelled ? item.doc : item.number ? `${item.number}. ${item.title}` : item.title;
   // What a question recommends leads the line under it, so a card is two lines whether it has one or not. A narrow card gives it a line, and a short one there leaves it to the button's own words.
-  const best = item.pick ? item : still, under = room < BESIDE_AT, pick = best?.pick && !(under && tight) && `Recommended: ${[best.pick, best.why].filter(Boolean).join(/[.!?]$/.test(best.pick) ? " " : ". ")}`, led = pick && !under;
+  const best = item.pick ? item : still, under = room < BESIDE_AT, pick = best?.pick && !(under && tight) && `${advised(best)}: ${[best.pick, best.why].filter(Boolean).join(/[.!?]$/.test(best.pick) ? " " : ". ")}`, led = pick && !under;
   // What the button does says the pick too, so it's only here without one, and then it names the session, and in a narrow pane has the time's room.
   const does = pick ? null : action.does;
   const facts = [spelled ? null : item.doc ?? (item.kind === "agent" && item.title !== `${item.from} needs you` ? item.from : null), item.kind === "question" && !does ? item.from : null, item.at && !(under && does) && day(item.at)].filter(Boolean), icon = item.from ? harnessIcon(t, name, item.app, item.runs) : [];
@@ -150,7 +154,7 @@ export function needs(t, view, cx) {
   const asked = shown.map((item) => { const doc = item.kind === "doc" && view.docs?.find((one) => one.path === item.path); return doc ? asksIn(doc).filter((q) => !carded.has(`${item.path}#${q.id}`)) : []; });
   // A doc's only question can be what its card says already, and that one has just what's recommended.
   const told = asked.map((list, i) => list.length === 1 && worded(shown[i].title).includes(worded(list[0].title))), shares = shareOf(asked.map((list, i) => (told[i] ? 0 : list.length)), at.rows.asks);
-  const asksOf = new Map(shown.map((item, i) => [item.id, told[i] ? { pick: short ? "" : asked[i][0].pick, why: asked[i][0].why, most: 0 } : { list: asked[i], most: shares[i] }]));
+  const asksOf = new Map(shown.map((item, i) => [item.id, told[i] ? { ...asked[i][0], ...(short && { pick: "" }), most: 0 } : { list: asked[i], most: shares[i] }]));
   // Where a card's line ends on what it's from, that has one width on all of them, so what's recommended runs as far on each.
   const ends = Math.min(Math.round(room * 0.3), Math.max(MARK, ...shown.filter((item) => item.pick || asksOf.get(item.id).pick).map(fromPx)));
   const words = [said.lead, said.says].filter(Boolean).join(" "), beside = textPx(words, headline) + 24 + textPx(stands, LEAD) + (said.clear ? headline : 0) <= room;
