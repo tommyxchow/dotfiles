@@ -138,6 +138,8 @@ const deeper = (a, b) => (lightness(b) < lightness(a) ? b : a);
 export const ROLES = {
   // Something waits for you: its mark and its fills, then its words.
   needs: (t) => t.blocked, needs_words: (t) => t.ansi9,
+  // How many, as a number alone on the folded sidebar: a deeper red, since it's on a wash of the same one.
+  needs_count: (t) => t.ansi9,
   // An agent stopped with something wrong: halfway from the theme's red to its amber.
   wrong: (t) => mix(t.ansi1, t.ansi3, 0.5),
   working_words: (t) => t.ansi11,

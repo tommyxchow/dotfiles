@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { SERIFS } from "./shared/serifs.js";
-import { tcLayout } from "./make-layout.mjs";
+import { THEME, tcLayout } from "./make-layout.mjs";
 import { main } from "./test/herdr-layout.mjs";
 
 const at = (layout, ...path) => path.reduce((node, i) => node.children[i], layout);
@@ -106,6 +106,11 @@ test("Herdr's interface is set in Allo, the font the installer copies into the h
   assert.equal(tc.ui_font, "Allo TT");
   assert.equal(tc.font, undefined, "the terminals keep settings.json's font");
   assert.ok(readdirSync(new URL("../fonts/allo-tt/", import.meta.url)).includes("AlloTT-Regular.ttf"));
+});
+
+test("the layout wears our two themes, whose files the installer copies", () => {
+  assert.deepEqual(tcLayout(main(), "0.1.20").theme, THEME);
+  for (const name of Object.values(THEME)) assert.ok(readdirSync(new URL("./themes/", import.meta.url)).includes(`${name}.json`), name);
 });
 
 test("the layout names every font file the installer copies, so adding one changes it and an open window loads it", () => {

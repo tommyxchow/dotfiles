@@ -25,6 +25,15 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Why:** "how come u still using gray what about a transparent gradient or like a more subtle one". The fine edge holds the shape, so the red can stay quiet.
 - **Source:** 12/20, questions 126 (`docs-inspo`) and 165 (`docs-cards`). Live.
 
+### Today's colors, only tidier
+
+![The sidebar and Home before and after, in dark and light](design-picks/tidy.webp)
+
+- **Won:** 43b, Tidy: the colors I had, with a softer red, flat buttons, and red in one fill and one dot with ordinary words beside them.
+- **Lost:** Lamplight, warm browns with gray Claude icons, and Dusk, plum grays with a rose. Both changed more of the color. Red words and counts lost too, since one question showed in red six times.
+- **Why:** "i still kinda like prefer today though in terms of style/colors. it feels like everything else takes away too much from color". On the old red: "why does that red feel so harsh tho".
+- **Source:** 12/21, question 43 (`theme`). Live.
+
 ### Emphasis that looks cheap comes off
 
 ![A card with a red outline, and the same card without it, with the corners zoomed in](design-picks/no-outline.webp)
@@ -43,11 +52,11 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Why:** the tall one was "a tad bit too much", and with none "i lowkey missed the red color like some of it at least. i like colors just not overdoing".
 - **Source:** 12/19, `docs-reader`. Live.
 
-### Green got deeper in light, and red stayed as it was in dark
+### Green got deeper in light, and red got no brighter in dark
 
 ![Line counts in light with the old and deeper green, and in dark with the softer and brighter red](design-picks/green.webp)
 
-- **Won:** 102a, a deeper green for small numbers in light. 112a, the red in dark stays as it was.
+- **Won:** 102a, a deeper green for small numbers in light. 112a, the red in dark stayed as it was, until 43b made it softer still.
 - **Lost:** the paler green, and a brighter red that measured better (6.3:1 against 4.4:1).
 - **Why:** "sometimes accessible colors look really ugly, too bright". On the red I asked which was better, was told the brighter one leaned toward salmon, and kept today's.
 - **Source:** 12/20, questions 102 (`second-look`) and 112 (asked in chat). Live.

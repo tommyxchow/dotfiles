@@ -13,7 +13,7 @@
 // `layout.clone`, which refuses a name that already has saved choices.
 //
 // The root also sets `ui_font` to Allo, whose files the installer copies into the
-// home's fonts/ folder. A layout's own look wins over settings.json, so the mods, Settings and
+// home's fonts/ folder, and `theme` to our two themes, unless the theme menu picked others. A layout's own look wins over settings.json, so the mods, Settings and
 // Herdr's own menus draw in Allo; the terminals keep settings.json's font.
 
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
@@ -23,6 +23,9 @@ import { SERIFS } from "./shared/serifs.js";
 
 // The family name of the Allo files in fonts/allo-tt.
 export const UI_FONT = "Allo TT";
+
+// Our two themes, in themes/. The flexoki ones beside them are the look from before, in the theme menu to go back to.
+export const THEME = { light: "tidy-light", dark: "tidy-dark" };
 
 // The font files the installer puts in the home's fonts/ folder. Herdr skips a key it doesn't know, but an open window
 // loads new fonts only when its layout changes, so naming them here is what gets it a new one without a restart.
@@ -91,7 +94,7 @@ export function tcLayout(main, version) {
       ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), PAGES] : child.id === LISTS ? [lists(child)] : [swap(child)])) } : {}),
     };
   };
-  const tc = { ...swap(main), ...(main.traffic_lights ? { traffic_lights: LIGHTS } : {}), ui_font: UI_FONT, terminal_menu: "tc-menu", tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT, docs_serif: DOCS_SERIF }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
+  const tc = { ...swap(main), ...(main.traffic_lights ? { traffic_lights: LIGHTS } : {}), ui_font: UI_FONT, theme: THEME, terminal_menu: "tc-menu", tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT, docs_serif: DOCS_SERIF }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
   const missing = missingFrom(tc);
   if (missing.length) throw new Error(`Herdr ${version} has moved or renamed what these replace: ${missing.join(", ")}. The layout from before stays until make-layout.mjs knows the new names.`);
   return tc;

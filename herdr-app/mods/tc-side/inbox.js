@@ -409,7 +409,7 @@ export class Inbox {
   // does, which opens what you decided lately, or with none of that unfolds the sidebar.
   rail(t, cx) {
     const answers = this.answers(), names = [...[answers.only, ...answers.stopped].filter(Boolean).map((k) => `${k.name} needs you`), ...answers.waiting.map((ask) => ask.title), ...answers.docs.map((doc) => doc.title)];
-    const { card } = this, clear = this.quiet(answers)?.kind === "clear", lately = this.decided(answers).length > 0, big = (n) => div().text_size(16).font_semibold().text_color(t.needs_words).child(figures(n, 16));
+    const { card } = this, clear = this.quiet(answers)?.kind === "clear", lately = this.decided(answers).length > 0, big = (n) => div().text_size(16).font_semibold().text_color(t.needs_count).child(figures(n, 16));
     motionOf(t)?.forget(LIST);
     // It stays until the last one has shown its check and gone.
     let rows = card.open ? this.rows(t, CARD_AS, true, cx) : null;

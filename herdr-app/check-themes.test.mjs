@@ -28,9 +28,9 @@ test("a typings file without the comment gives no list rather than an empty one"
   assert.equal(documentedColors("export function theme(): Record<string, string>;"), null);
 });
 
-test("both Flexoki themes set each panel color 0.1.20 lists, plus ring and every role our mods ask for", () => {
+test("all four themes set each panel color 0.1.20 lists, plus ring and every role our mods ask for", () => {
   const documented = documentedColors(DTS_0_1_20);
-  for (const name of ["flexoki-dark", "flexoki-light"]) {
+  for (const name of ["tidy-dark", "tidy-light", "flexoki-dark", "flexoki-light"]) {
     const theme = JSON.parse(readFileSync(new URL(`./themes/${name}.json`, import.meta.url), "utf8"));
     assert.deepEqual(themeGaps(documented, ["ring"], theme), { missing: [], unknown: [], unset: [] }, name);
   }

@@ -13,8 +13,8 @@ test("a list's column grows with its panel, stops before names sit far from thei
   assert.ok(BESIDE_AT - listColumn(BESIDE_AT) >= 500, "the diff keeps nearly 50 characters a line");
 });
 
-// Our two themes as Herdr hands them over, and what a see-through color comes out as on a solid one.
-const themes = ["dark", "light"].map((name) => { const { background, ansi, colors } = JSON.parse(readFileSync(new URL(`../themes/flexoki-${name}.json`, import.meta.url), "utf8")); return [name, { background, ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors }]; });
+// Our themes, and the two from before, as Herdr hands them over, and what a see-through color comes out as on a solid one.
+const themes = ["tidy-dark", "tidy-light", "flexoki-dark", "flexoki-light"].map((name) => { const { background, ansi, colors } = JSON.parse(readFileSync(new URL(`../themes/${name}.json`, import.meta.url), "utf8")); return [name, { background, ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors }]; });
 const channels = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const on = (under, color) => { const alpha = color.length > 7 ? parseInt(color.slice(7), 16) / 255 : 1; return `#${channels(under).map((a, i) => Math.round(a + (channels(color)[i] - a) * alpha).toString(16).padStart(2, "0")).join("")}`; };
 const light = (c) => channels(c).map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
@@ -81,8 +81,23 @@ test("a mod asks for a color by what it's for, and never by its hue", () => {
 
 test("every role has a color, in our themes and in one that names none of them", () => {
   for (const [name, theme] of themes) {
-    const { ansi } = JSON.parse(readFileSync(new URL(`../themes/flexoki-${name}.json`, import.meta.url), "utf8")), plain = { ...theme, ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])) };
+    const { ansi } = JSON.parse(readFileSync(new URL(`../themes/${name}.json`, import.meta.url), "utf8")), plain = { ...theme, ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])) };
     for (const role of Object.keys(ROLES)) delete plain[role];
     for (const t of [dress(theme), dress(plain)]) for (const role of Object.keys(ROLES)) assert.match(t[role], /^#[0-9a-f]{6}$/, `${name}: ${role}`);
+  }
+});
+
+// The words a role draws, on what they're drawn on: the page, a card, the sidebar.
+test("in our themes a role's color reads as words, and what needs you isn't the red of a removed line", () => {
+  for (const [name, theme] of themes.filter(([name]) => name.startsWith("tidy"))) {
+    const t = dress(theme, LOOKS.approved(theme));
+    // 4.5, or what it was before in the few places that was less.
+    const before = dress(themes.find(([other]) => other === name.replace("tidy", "flexoki"))[1]), grounds = [t.background, on(t.background, t.look.card), t.chrome, on(t.background, t.selected), on(t.chrome, t.selected)];
+    for (const role of ["needs_count", "working_words", "finished_words", "verdict_words", "added_words", "removed", "changed_words", "nearly_full_words", "error_words", "wrong", "link", "match_words", "match_words_on"]) {
+      for (const under of grounds) assert.ok(contrast(t[role], under) >= Math.min(4.5, contrast(before[role], under)) - 0.01, `${name}: ${role} on ${under}, ${contrast(t[role], under).toFixed(2)}`);
+    }
+    for (const under of [t.background, t.chrome]) assert.ok(contrast(t.needs_words, under) >= 4.5, `${name}: needs_words on ${under}`);
+    assert.notEqual(t.needs, t.removed);
+    assert.equal(t.needs, t.needs_words, "one red says it");
   }
 });

@@ -205,6 +205,10 @@ JS
   cp "$tree"/fonts/*/*.ttf "$home/fonts/" || die "couldn't copy the fonts"
   version="$(herdr-app --version | tr -d '\r' | awk '{print $NF}')"
   node "$tree/herdr-app/make-layout.mjs" "$home/layouts/main.json" "$version" > "$work/layout.json" || die "make-layout.mjs failed"
+  # The theme this code comes with, over the one picked in the window the copy was made from.
+  if jq -e .theme "$work/layout.json" >/dev/null && [ -f "$home/layouts/.state/tc.json" ]; then
+    jq 'del(.theme)' "$home/layouts/.state/tc.json" > "$work/picks.json" && cp "$work/picks.json" "$home/layouts/.state/tc.json" || die "couldn't put the theme back to this code's"
+  fi
   cmp -s "$work/layout.json" "$home/layouts/tc.json" && return
   cp "$work/layout.json" "$home/layouts/tc.json"
   pause 1 # The window reads it again within the second.

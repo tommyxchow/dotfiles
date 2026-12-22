@@ -2780,7 +2780,7 @@ test("each doc that needs you is its own card with one button, in a soft red wit
     for (let i = 0; i < n; i++) {
       const card = find(draw(), `doc-${key(`q${i}.md`)}`);
       assert.equal(style(card, "border_color"), (await loadMod("../shared/wash.js")).mix(t.background, t.needs, 0.27));
-      const { angle, stops: [near, far] } = findAll(card, (node) => node.kind === "paint_path")[0].arg, share = (stop) => parseInt(stop.color.slice(7), 16) / 255;
+      const { angle, stops: [near, far] } = findAll(card, (node) => node.kind === "paint_path")[0].arg, share = (stop) => parseInt(stop.color.slice(t.needs.length), 16) / 255;
       assert.ok(angle === 180 && [near, far].every((stop) => stop.color.startsWith(t.needs)) && share(near) > share(far) && share(far) > 0, "lighter toward the bottom, and never gone");
       assert.deepEqual(findAll(card, (node) => [near.color, far.color].includes(style(node, "bg"))).map((node) => style(node, "bg")), [near.color, far.color], "its round ends carry the gradient on");
       assert.notEqual(style(find(card, `card-${key(`q${i}.md`)}-lit`), "bg"), style(card, "bg"), "it changes under the pointer");

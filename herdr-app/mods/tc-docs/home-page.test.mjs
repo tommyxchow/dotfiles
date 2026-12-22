@@ -643,7 +643,7 @@ test("every color on the page is one Herdr can read, on each day of the week, in
     for (const [name, args] of n.calls ?? []) for (const arg of args) if (typeof arg === "string" && arg.startsWith("#") && !/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(arg)) wrong.add(`${name} ${arg}`);
     return false;
   });
-  for (const look of ["flexoki-dark", "flexoki-light"].map(realTheme)) {
+  for (const look of ["tidy-dark", "tidy-light"].map(realTheme)) {
     const page = await mod({ ...shared(asks([1, 2, 3, 4, 5, 6].map(doc)), work(states.map((state) => agent(state, state)))), theme: look, height: 2000, terminals: [{ address: "k", state: "live", labels: { limits: `5h:81:${resets} 7d:12:${resets}` } }] });
     for (let day = 0; day < 7; day++) later(day * 86_400_000, () => {
       localStorage.setItem("commits", JSON.stringify({ monday: mondayOf(Date.now()), repos: 1, days: Object.fromEntries([1, 2, 3, 4, 5].map((n) => [dayOf(Date.now() - (n - 1) * DAY), { one: n }])) }));

@@ -32,6 +32,7 @@
     "unknown": "#878580",
     "needs": "#d14d41",
     "needs_words": "#e8705f",
+    "needs_count": "#e8705f",
     "wrong": "#d1782b",
     "working_words": "#dfb431",
     "finished": "#879a39",

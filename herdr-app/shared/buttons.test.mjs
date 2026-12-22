@@ -5,7 +5,7 @@ import { find, loadMod, style, text } from "../test/fake-host.mjs";
 import { FLOAT_RADIUS, dress, LOOKS } from "./look.js";
 
 const { solidButton, textButton, toggleButton } = await loadMod("../shared/buttons.js"), { Motion } = await import("./motion.js");
-const { background, ansi, colors } = JSON.parse(readFileSync(new URL("../themes/flexoki-dark.json", import.meta.url), "utf8")), theme = { background, ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors };
+const { background, ansi, colors } = JSON.parse(readFileSync(new URL("../themes/tidy-dark.json", import.meta.url), "utf8")), theme = { background, ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors };
 const cx = { stop_propagation() {}, notify() {} };
 // What a press puts on a button, and on the highlight behind its words.
 const pressed = (el) => { const on = {}, take = new Proxy({}, { get: (_t, name) => (value) => { on[name] = value; return take; } }); el.calls.filter(([name]) => name === "active").forEach(([, [set]]) => set(take)); return on; };

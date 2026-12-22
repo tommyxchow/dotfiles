@@ -6,7 +6,7 @@ import { div, Background, PathBuilder } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { mix } from "./shared/wash.js";
 
-const EDGE = 0.27, TOP = "1f", BOTTOM = "08"; // 12% of the red, down to 3%.
+const EDGE = 0.27, TOP = "26", BOTTOM = "0a"; // 15% of the red, down to 4%: a softer red needs a bit more of it to stand out from the gray cards.
 const RECT = PathBuilder.fill().move_to(0, 0).line_to("100%", 0).line_to("100%", "100%").line_to(0, "100%").close().build();
 
 export const edgeRed = (t) => mix(t.background, t.needs, EDGE);
