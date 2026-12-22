@@ -84,8 +84,11 @@ test("each doc's questions and summary are read with its file, so no later step 
   }
 });
 
-// Loads of the docs whose waits a test ends itself: `load()` starts one, with its own waits in `load.waits`.
-async function loads() {
+// Loads of the docs whose waits a test ends itself: `load()` starts one, with its own waits in `load.waits`. Each look at
+// the clock is `ms` after the last, so with the usual 50 every step of the reading has taken long enough for a wait.
+async function loads(t, ms = 50) {
+  const was = Date.now.under ?? Date.now, clock = { at: was(), ms }; // A test can start two of these, over the clock the file keeps.
+  Date.now = Object.assign(() => (clock.at += clock.ms), { under: was }); t.after(() => { Date.now = was; });
   const { loadDocs } = await loadMod("tc-docs/store.js");
   const load = () => { const waits = [], done = loadDocs(() => new Promise((go) => waits.push(go))); return { waits, done }; };
   const finish = async (...all) => {
@@ -93,29 +96,76 @@ async function loads() {
     for (let quiet = 0; quiet < 5; ) { await settle(); const one = all.find(({ waits }) => waits.length); if (one) { quiet = 0; pauses++; one.waits.shift()(); } else quiet++; }
     return pauses;
   };
-  return { load, finish };
+  return { load, finish, clock };
 }
 
-test("a doc is read over a few steps with a pause between", async () => {
+test("a doc is read over a few steps with a pause between", async (t) => {
   await open({ "long.md": "# Long\n\n## One\n\na\n" });
-  const { load, finish } = await loads();
-  assert.equal(await finish(load()), 3);
+  const { load, finish } = await loads(t);
+  assert.equal(await finish(load()), 4);
 });
 
-test("pages that load at once read each doc once between them, also when one of them closes midway", async () => {
+test("docs are read one after another, with a pause only once they've taken a while, so the window can draw", async (t) => {
+  const files = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`d${i}.md`, `# Doc ${i}\n\na\n`]));
+  await open(files);
+  const { load, finish } = await loads(t), slow = load();
+  for (let i = 0; i < 5; i++) { await settle(); assert.ok(slow.waits.length <= 1, `${slow.waits.length} docs wait together`); if (i > 1) slow.waits.shift()?.(); }
+  await finish(slow); assert.equal((await slow.done).length, 8);
+});
+
+test("a pause starts the count again, so the next few steps go on without one", async (t) => {
+  await open(Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`d${i}.md`, `# Doc ${i}\n\na\n`])));
+  const every = await loads(t), often = await every.finish(every.load());
+  const some = await loads(t, 15), pauses = await some.finish(some.load());
+  assert.ok(pauses > 2 && pauses < often / 2, `${pauses} pauses, and ${often} with one after every step`);
+});
+
+test("two pages loading at once leave a gap after each other's work, so the window can draw", async (t) => {
+  await open(Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`d${i}.md`, `# Doc ${i}\n\na\n`])));
+  const { load, finish, clock } = await loads(t), one = load(), two = load();
+  for (let i = 0; i < 5 && !(one.waits.length && two.waits.length); i++) await settle();
+  assert.deepEqual([one.waits.length, two.waits.length], [1, 1]);
+  one.waits.shift()(); await settle(); assert.equal(one.waits.length, 1, "the first went on and stopped again");
+  clock.ms = 1; two.waits.shift()(); await settle();
+  const was = clock.at; assert.equal(two.waits.length, 1, "it waits again");
+  clock.at += 20; two.waits.shift()(); await settle();
+  assert.ok(clock.at - was > 25, "and then goes on"); // It looks at the clock as it reads.
+  await finish(one, two); assert.equal((await two.done).length, 6);
+});
+
+test("a file that can't be read while an earlier doc still is costs only itself", async (t) => {
+  const files = { "a.md": "# A\n\na\n", "b.md": "# B\n\nb\n", "c.md": "# C\n\nc\n" };
+  await open(files);
+  const read = host.state.readTextFile, bad = (name, fail) => { host.state.readTextFile = (path) => (path.endsWith(name) ? fail() : read(path)); };
+  for (const fail of [() => Promise.reject(new Error("locked")), () => { throw new Error("locked"); }]) {
+    bad("b.md", fail);
+    const { load, finish } = await loads(t), one = load();
+    for (let i = 0; i < 5; i++) await settle(); // The first is held at a wait as the second fails.
+    assert.equal(one.waits.length, 1);
+    await finish(one); assert.deepEqual((await one.done).map((doc) => doc.title), ["A", "C"]);
+  }
+});
+
+test("docs that take no time to read are read without a pause", async (t) => {
+  await open({ "a.md": "# A\n\na\n", "b.md": "# B\n\nb\n" });
+  const { load, finish } = await loads(t, 0), quick = load();
+  assert.equal(await finish(quick), 0); assert.equal((await quick.done).length, 2);
+});
+
+test("pages that load at once read each doc once between them, also when one of them closes midway", async (t) => {
   await open({ "long.md": "# Long\n\n## One\n\na\n" });
-  const { load, finish } = await loads(), one = load(), two = load(), three = load();
+  const { load, finish } = await loads(t), one = load(), two = load(), three = load();
   await settle(); await settle();
   one.waits.length = 0; // It closed, so its wait never ends.
-  assert.ok(await finish(two, three) <= 3); // Each reading it whole takes 6.
+  assert.ok(await finish(two, three) <= 5); // Each reading it whole takes 8.
   const [[a], [b]] = await Promise.all([two.done, three.done]);
   assert.equal(a, b); assert.equal(a.title, "Long");
 });
 
-test("a load that ends after a newer one doesn't bring back what the doc said before", async () => {
+test("a load that ends after a newer one doesn't bring back what the doc said before", async (t) => {
   const files = { "a.md": "# Old\n\nold\n" };
   await open(files);
-  const { load, finish } = await loads(), slow = load();
+  const { load, finish } = await loads(t), slow = load();
   await settle(); await settle(); await settle();
   files["a.md"] = "# New\n\nnew\n";
   const quick = load(); await finish(quick); const [now] = await quick.done;

@@ -69,16 +69,35 @@ async function whole(one, rest) {
   return one.doc;
 }
 
-export async function loadDocs(rest = async () => {}) {
+// The window can't draw while docs are read, so they're read one after another, and once this much time has gone into it
+// there's a wait. One after every step would take far longer in all, since a wait can last a whole frame. The sidebar row and
+// each page load at once, so one whose wait ends right as another stops waits again, or they'd take turns with no gap.
+const BUSY = 40, GAP = 10;
+let stopped = 0; // When the last of them stopped.
+function paced(wait) {
+  let since = Date.now();
+  return async () => {
+    if (Date.now() - since < BUSY) return;
+    const mine = stopped = Date.now();
+    do await wait(); while (stopped !== mine && Date.now() - stopped < GAP);
+    since = Date.now();
+  };
+}
+
+export async function loadDocs(wait = async () => {}) {
   const turn = ++asked;
   const [files] = await Promise.all([listing(folders()), loadLines()]);
-  const docs = await Promise.all(files.map(async ({ path, at, size }) => {
+  // On macOS the times are whole seconds, so a save in the same second as the last, at the same size,
+  // looks like no save at all. A file saved this lately is read again.
+  const kept = (known, { at, size }) => known?.at === at && known.size === size && Date.now() - at > SAME_SECOND;
+  // All asked for at once, since each takes a while to come and none of that holds the window up.
+  const texts = files.map((file) => { const text = kept(parsed.get(file.path)?.doc, file) ? null : (async () => readTextFile(file.path))(); text?.catch(() => {}); return text; });
+  const rest = paced(wait), docs = [];
+  const load = async ({ path, at, size }, coming) => {
     const last = parsed.get(path), known = last?.doc;
     try {
-      // On macOS the times are whole seconds, so a save in the same second as the last, at the same size,
-      // looks like no save at all. A file saved this lately is read again.
-      if (known && known.at === at && known.size === size && Date.now() - at > SAME_SECOND) { last.turn = Math.max(last.turn, turn); return await whole(last, rest); }
-      const text = await readTextFile(path);
+      if (!coming) { last.turn = Math.max(last.turn, turn); return await whole(last, rest); }
+      const text = await coming;
       if (text == null) return null; // Deleted since the listing.
       // With the same text it keeps the same blocks, which is how a page knows that nothing changed, so what was read last
       // is asked for only now.
@@ -93,7 +112,9 @@ export async function loadDocs(rest = async () => {}) {
       console.log(`tc-docs: can't read ${path}: ${e?.message ?? e}`);
       return known ? { ...known, stale: true } : null; // Often a save still going on, and the next one reads it again.
     }
-  }));
+  };
+  for (const [i, file] of files.entries()) docs.push(await load(file, texts[i]));
+  await rest();
   // Two saves close together list twice, and the older list can land last.
   if (turn > landed) { landed = turn; latest = docs.filter(Boolean); findRepeats(latest); followMoves(latest); publishNeeds(); publishList(); }
   return latest;
