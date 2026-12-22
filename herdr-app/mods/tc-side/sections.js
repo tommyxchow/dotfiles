@@ -64,6 +64,7 @@ export class Sections {
     this.laid = []; // What the last draw put in the list, in order: { id, section, margin, heading }.
     this.heights = new Map(); // A row's id -> how tall it was laid out.
     this.within = null; // As the agents' (agents.js).
+    this.views = null; // The same.
     this.kept = ""; // What the last draw kept at the bottom edge, to tell when that changes.
     this.pipeline = new Pipeline(cx, persist, nameOf);
     this.work = new Work(this.pipeline, this.log, persist);
@@ -107,7 +108,7 @@ export class Sections {
   inWork(t, width) {
     return this.groups().flatMap(({ id, rows }) => this.section(t, id, true, rows.length, () => {
       const fits = roomFor(rows, width), { shown, more } = this.cut(id, rows);
-      return [...shown.map((row) => this.loosely(t, row, fits)), ...(more ? [this.moreRow(t, more)] : [])];
+      return [...shown.map((row) => this.own(t, `work-${row.id}`, (t) => this.loosely(t, row, fits))), ...(more ? [this.moreRow(t, more)] : [])];
     }));
   }
   // The same in the folded sidebar's card, where no heading folds. Each is under the same line, except the first one in a
@@ -133,13 +134,16 @@ export class Sections {
       .on_click((_e, cx) => { localStorage.setItem(ALL_REVIEWS, String(localStorage.getItem(ALL_REVIEWS) !== "true")); cx.notify(); }).child(says);
   }
 
+  // A row as a view of its own, where the view has set that up (shared/row-views.js).
+  own(t, id, draw) { return this.views ? this.views.row(t, id, draw) : draw(t); }
+
   // One line, as Activity's rows are and an agent's isn't: its mark, what it is, how it stands, and an arrow for where a
   // click goes: out to the browser for a run or a pull request, or on to the session while it's only here. The rest is in
   // its card.
   loosely(t, row, fits) {
     const { icon, loud } = isReview(row) ? { icon: REVIEW_ICON } : stateOf(row.state), clicked = this.clicks.says(row.id);
     const el = h_flex().id(`work-${row.id}`).h(ROW).px(8).gap(GAP).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `work-${row.id}`))
-      .on_click((_e, cx) => { this.clicks.press(row, cx, goTo); if (!row.url && !this.clicks.says(row.id)) this.within?.hide(cx); })
+      .on_click((_e, cx) => { this.clicks.press(row, cx, goTo); this.cards.redraw(cx); if (!row.url && !this.clicks.says(row.id)) this.within?.hide(cx); })
       .child(svg(icon).size(ICON).flex_none().text_color(isReview(row) ? t.muted : hueOf(t, row))).child(line(row.name).flex_1().min_w(0))
       // Where there's no room for it, the mark's color and the card say it, and only what a click did takes the name's.
       .when(fits || clicked, (e) => e.child(row.state === "lines" && (row.added || row.removed) && !clicked ? lineCounts(t, row, TEXT) : line(clicked ?? standsOf(row)).flex_none().text_color(loud && !clicked ? stateColor(t, "wrong") : lookOf(t).faint)))
@@ -166,7 +170,7 @@ export class Sections {
     const live = running();
     // One column for the times, as wide as the widest of them, or none on a sidebar where it would leave the words no room.
     const times = room >= TIMES_FROM ? Math.ceil(Math.max(0, ...groups.map(([entry]) => textPx(day(entry.at, { now }), TEXT)))) : 0;
-    return this.section(t, "activity", entries.length > 0, today.length, () => groups.map(([entry, ...more], i) => this.entry(t, entry, more, { now, times, address: live.get(entry.by)?.address, app: appOf(this.log.apps, entry, live), first: !i, last: i === groups.length - 1 })));
+    return this.section(t, "activity", entries.length > 0, today.length, () => groups.map(([entry, ...more], i) => this.own(t, `activity-${entry.id}`, (t) => this.entry(t, entry, more, { now, times, address: live.get(entry.by)?.address, app: appOf(this.log.apps, entry, live), first: !i, last: i === groups.length - 1 }))));
   }
   today() { const day = dayOf(Date.now()); return this.log.entries.filter((entry) => dayOf(entry.at) === day).length; }
 

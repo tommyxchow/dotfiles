@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, kids, layOut, seen as visible, style, text as drawn, theme, focus_handle } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, layOut, seen as visible, style, text as drawn, theme, focus_handle, nested } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 // What is drawn, with the space that keeps a name and its words apart as a plain one.
@@ -34,7 +34,7 @@ async function open({ files = { [BOARD]: board, [PICKS]: "# Picks" }, ...state }
     terminals: [hq], agents: [{ address: "t1", pane: "p1" }], shared: { "tc.docs.needs": needs },
     readTextFile: async (path) => files[path] ?? null, ...state,
   });
-  const ticks = [], cx = { focus_handle, redraws: 0, after: [], timer: { every: (_ms, fn) => ticks.push(fn), after: (_ms, fn) => cx.after.push(fn) }, notify() { cx.redraws++; }, stop_propagation() {}, sleep: () => new Promise(() => {}), spawn: (fn) => fn(cx) };
+  const ticks = [], cx = { new: (View, props) => nested(View, props, cx), focus_handle, redraws: 0, after: [], timer: { every: (_ms, fn) => ticks.push(fn), after: (_ms, fn) => cx.after.push(fn) }, notify(row) { if (!row) cx.redraws++; }, stop_propagation() {}, sleep: () => new Promise(() => {}), spawn: (fn) => fn(cx) };
   const sections = latest = await panel(cx, true);
   await sections.load(cx);
   const rows = () => sections.rows(theme(), 362);
@@ -1327,7 +1327,7 @@ test("it follows the end of a section that is still folding in, which was nothin
 
 test("the list draws again when scrolling changes what is kept at the bottom, not on every step", async () => {
   const { side, cx, lay, draw } = await short(340, only("activity"));
-  lay();
+  lay(); cx.after.splice(0).forEach((fn) => fn(cx)); // Each row is a view of its own by now.
   // As GPUI does, the handler runs before the list moves.
   const wheel = (y) => { const before = cx.redraws; find(draw(), "sheet-agents").handlers.on_scroll_wheel({}, cx); side.scroll.y = y; cx.after.splice(0).forEach((fn) => fn(cx)); return cx.redraws - before; };
   const moves = (from, to) => { side.scroll.y = from; draw(); const before = cx.redraws; side.scroll.y = to; side.sections.moved(cx); return cx.redraws - before; };

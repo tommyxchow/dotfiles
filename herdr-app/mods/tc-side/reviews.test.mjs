@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { host, loadMod, find, findAll, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, style, text, theme, focus_handle, nested } from "../../test/fake-host.mjs";
 import { nodeAs } from "../../test/node-as.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { hostsIn, reviewOf } from "./reviews.mjs";
@@ -120,11 +120,11 @@ async function sidebar({ kept = null, says = () => null, width = 362, asked = Da
     localStorage: { ...(kept && { reviews: JSON.stringify({ asked, hosts: { "github.com": { at: Date.now(), ...kept } } }) }), ...storage },
     exec: async (_node, args) => { if (!args[0].endsWith("reviews.mjs")) return new Promise(() => {}); asks.push(args); const said = says(); return said?.code ? said : { code: 0, stdout: JSON.stringify({ hosts: said }), stderr: "" }; }, ...state,
   });
-  const cx = { focus_handle, redraws: 0, timer: { every: (ms, fn) => ticks.push([ms, fn]), after: (_ms, fn) => after.push(fn) }, notify() { cx.redraws++; }, stop_propagation() {}, open_url: (url) => opened.push(url), sleep: () => new Promise(() => {}), spawn: (fn) => { tasks.push(fn(cx)); } };
+  const cx = { new: (View, props) => nested(View, props, cx), focus_handle, redraws: 0, timer: { every: (ms, fn) => ticks.push([ms, fn]), after: (_ms, fn) => after.push(fn) }, notify() { cx.redraws++; }, stop_propagation() {}, open_url: (url) => opened.push(url), sleep: () => new Promise(() => {}), spawn: (fn) => { tasks.push(fn(cx)); } };
   const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide();
   side.init(null, cx);
   const row = (id) => find(side.render(cx), id), settle = async () => { for (let i = 0; i < 6; i++) await new Promise((resolve) => setImmediate(resolve)); };
-  const hover = (id, on) => { row(`row-work-${id}`).handlers.on_hover(on, cx); for (const fn of after.splice(0)) fn(cx); };
+  const hover = (id, on) => { side.render(cx); for (const fn of after.splice(0)) fn(cx); row(`row-work-${id}`).handlers.on_hover(on, cx); for (const fn of after.splice(0)) fn(cx); };
   const card = (id) => { hover(id, true); return row(`work-${id}-inside`); };
   await settle();
   // Counts only the redraws this list asks for, since other parts of the sidebar ask for some of their own.
@@ -150,6 +150,9 @@ test("a row says what it is and how long it has waited, over your own pull reque
   row(`work-${id}`).handlers.on_click({}, cx);
   assert.deepEqual(opened, ["https://x/pull/7"]);
   assert.match(text(row(`work-${id}`)), /Opening…/);
+  let list = 0; side.sections.cards.redraw = () => { list++; };
+  row(`work-${id}`).handlers.on_click({}, cx);
+  assert.equal(list, 1, "the row that said it before draws too, not only the one pressed");
 });
 
 test("its card says who wrote it, how big it is in the colors of changed lines, its CI, and who was asked", async () => {

@@ -42,7 +42,7 @@ const AGAIN = 50;
 // another's place is simply there, since a card that moved on every row would tire the eye.
 export class HoverCards {
   // `close` is how long a card outlasts the pointer, and `open` how long it rests first.
-  constructor(close = CLOSE, open = OPEN) { this.close = close; this.open = open; this.on = null; this.over = new Set(); this.warm = false; this.turn = 0; this.up = false; this.tips = null; this.aim = new Aim(); this.box = null; this.next = null; this.held = 0; this.scroll = ScrollHandle.new(); this.opening = { id: null, count: 0 }; this.had = new Map(); }
+  constructor(close = CLOSE, open = OPEN) { this.close = close; this.open = open; this.on = null; this.over = new Set(); this.warm = false; this.turn = 0; this.up = false; this.tips = null; this.aim = new Aim(); this.box = null; this.next = null; this.held = 0; this.scroll = ScrollHandle.new(); this.opening = { id: null, count: 0 }; this.had = new Map(); this.rows = new Map(); this.redraw = (cx) => cx.notify(); }
 
   // Which opening of `id`'s card this is, for what is worth fetching again each time, or null until it's about to open.
   openingOf(id) { return this.opening.id === id ? this.opening.count : null; }
@@ -61,8 +61,15 @@ export class HoverCards {
   // `content` can be a function, which only the card in use calls, since every draw builds what it's given.
   // `head` is what stands over the words from edge to edge, like a picture: { el, high }, or null.
   card(id, t, trigger, content, { width = WIDTH, beside = false, below = false, head = null } = {}) {
-    if (t.motion instanceof Motion) { this.tips = t.motion.tips ??= new Tips(); this.tips.cards.add(this); }
-    const mine = this.on === id, inside = typeof content !== "function" ? content : mine ? content() : null;
+    // A row that went from a view of its own into the list, or back, is drawn anew, and Herdr never says the pointer left it.
+    if (this.on === id && this.rows.has(id) && this.rows.get(id).own !== t.motion?.own) this.reset();
+    const mine = this.on === id;
+    if (t.motion instanceof Motion) {
+      const tips = t.motion.tips ??= new Tips();
+      tips.cards.add(this); this.rows.set(id, { tips, own: t.motion.own });
+      if (mine || !this.tips) this.tips = tips;
+    }
+    const inside = typeof content !== "function" ? content : mine ? content() : null;
     const drawn = inside && ((over) => pop(v_flex(), this.up, beside ? { left: -6 } : { top: below ? -6 : 6 }).id(`${id}-inside`).on_hover(over).w(width)
       .when(beside, (el) => el.ml(BESIDE)).when(below, (el) => el.mt(4)).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).shadow_lg()
       .text_size(TEXT).line_height(1.45).text_color(t.foreground).when(Boolean(head), (el) => el.child(head.el)).child(this.within(id, t, inside, head?.high)));
@@ -101,11 +108,22 @@ export class HoverCards {
   // For a row that goes away or loses its card under the pointer, which Herdr then never says has left it.
   reset() { this.on = null; this.over.clear(); this.warm = false; this.up = false; this.next = this.box = null; this.turn++; }
 
+  // The view a row is on its own, where it is one (row-views.js), or null. `tell` draws the row again: that view, or the list
+  // it's in, which `redraw` draws from anywhere, since a `cx.notify()` in one row's handler draws that row alone.
+  homeOf(id) { return this.rows.get(id)?.own ?? null; }
+  tell(cx, id = this.on) { const own = this.homeOf(id); if (own) cx.notify(own.entity); else this.redraw(cx); }
+  // For a row's own view that's going, whose id can come back.
+  dropped(own) {
+    if (this.homeOf(this.on) === own) this.reset();
+    for (const [id, row] of this.rows) if (row.own === own) this.rows.delete(id);
+  }
+
   // Takes down what's open, for a press on what opened it, or for a click in it that takes you away.
   hide(cx) {
-    if (!this.on) return;
+    const { on } = this;
+    if (!on) return;
     this.reset();
-    cx.notify();
+    this.tell(cx, on);
   }
 
   enter(id, part, cx) {
@@ -116,10 +134,12 @@ export class HoverCards {
     // Each opens at its top, the one you just left included.
     if (this.on !== id || (!this.warm && !this.over.size)) this.scroll = ScrollHandle.new();
     if (this.on !== id) {
+      if (this.on !== null && this.homeOf(this.on) !== this.homeOf(id)) this.tell(cx); // Takes down the card in another view.
       this.on = id;
+      this.tips = this.rows.get(id)?.tips ?? this.tips;
       this.over.clear(); this.box = null;
       if (this.warm) this.opens(id);
-      cx.notify();
+      this.tell(cx);
     }
     this.over.add(part);
     this.rest(cx);
@@ -150,12 +170,12 @@ export class HoverCards {
   // Counts from here how long the pointer has rested: on the row, for its card to open, or on a control in it, for the card
   // to go, until the pointer has rested on the row again.
   rest(cx) {
-    const id = this.on, turn = ++this.turn, later = (ms, then) => cx.timer.after(ms, (cx) => { if (turn === this.turn) { then(cx); cx.notify(); } });
+    const id = this.on, turn = ++this.turn, later = (ms, then) => cx.timer.after(ms, (cx) => { if (turn === this.turn) { then(cx); this.tell(cx); } });
     if (this.yields()) {
-      if (this.warm) later(PASSING, (cx) => { if (this.going()) { this.rest(cx); return; } this.up = false; cx.timer.after(GONE_MS, (cx) => { if (turn === this.turn) { this.warm = false; cx.notify(); } }); });
+      if (this.warm) later(PASSING, (cx) => { if (this.going()) { this.rest(cx); return; } this.up = false; cx.timer.after(GONE_MS, (cx) => { if (turn === this.turn) { this.warm = false; this.tell(cx); } }); });
       return;
     }
-    if (this.warm) { if (!this.up) { this.up = true; cx.notify(); } return; } // Caught on its way out.
+    if (this.warm) { if (!this.up) { this.up = true; this.tell(cx); } return; } // Caught on its way out.
     later(SOON, () => this.opens(id));
     later(this.open, (cx) => {
       // One in another list of this view is up, and the pointer is only crossing this one on its way there.
@@ -164,7 +184,7 @@ export class HoverCards {
       const at = globalThis.window?.mouse_position?.();
       this.aim.clear(); if (at) this.aim.to(at, Date.now()); // Where its way to the card starts.
       // Up a moment later, since what opens already in place has nothing to rise from.
-      cx.timer.after(NEXT, (cx) => { if (this.warm && this.on === id && !this.up) { this.up = true; cx.notify(); } });
+      cx.timer.after(NEXT, (cx) => { if (this.warm && this.on === id && !this.up) { this.up = true; this.tell(cx); } });
     });
   }
 
@@ -183,8 +203,8 @@ export class HoverCards {
     cx.timer.after(ms - GONE_MS, (cx) => {
       if (turn !== this.turn) return;
       if (this.next) this.enter(this.next.id, this.next.part, cx);
-      else if (this.up) { this.up = false; cx.notify(); }
+      else if (this.up) { this.up = false; this.tell(cx); }
     });
-    cx.timer.after(ms, (cx) => { if (turn === this.turn && this.warm) { this.warm = false; cx.notify(); } });
+    cx.timer.after(ms, (cx) => { if (turn === this.turn && this.warm) { this.warm = false; this.tell(cx); } });
   }
 }

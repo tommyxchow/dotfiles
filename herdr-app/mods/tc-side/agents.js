@@ -257,6 +257,8 @@ export class AgentList {
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
     this.cards = new HoverCards();
     this.finished = new Finished();
+    this.views = null; // each row's own (shared/row-views.js), set by the view
+    this.redraw = cx => cx.notify(); // for what a row changes in the list, set by the view
     this.work = null; // whose work is whose (work.js), set by the view before each draw
     this.git = {}; // folder -> { branch, added, removed }, the pipeline's (pipeline.js), set by the view before each draw
     this.width = Infinity; // the sidebar's, set by the view before each draw
@@ -274,13 +276,13 @@ export class AgentList {
     const request = { pinned, accepted: false, visible: true };
     this.pendingPins.set(address, request);
     this.hovered = null;
-    cx.notify();
+    this.redraw(cx);
     // The feedback can expire while an older request still holds up this one.
     cx.timer.after(4000, cx => {
       if (this.pendingPins.get(address) !== request) return;
       request.visible = false;
       if (request.accepted) this.pendingPins.delete(address);
-      cx.notify();
+      this.redraw(cx);
     });
 
     // Use the same core label as terminal.pin, with a result we can check.
@@ -298,7 +300,7 @@ export class AgentList {
           if (this.pendingPins.get(address) !== next) continue;
           if (accepted && next.visible) next.accepted = true;
           else this.pendingPins.delete(address);
-          cx.notify();
+          this.redraw(cx);
           break;
         }
       } finally {
@@ -396,7 +398,7 @@ export class AgentList {
   // A row with the card that resting on it opens.
   carded(t, k, row, { name, status, since = null }) {
     if (!k || !this.work || this.within) return row; // A card in a card would cover it.
-    const facts = () => this.work.facts(t, k, { name, status, model: modelLine(k), says: stateName(status), age: since == null ? null : duration(since, { words: true }), icon: appIcon(k.program, ICON, t), opened: this.cards.openingOf(`agent-${k.address}`) }, this.cx);
+    const facts = () => this.work.facts(t, k, { name, status, model: modelLine(k), says: stateName(status), age: since == null ? null : duration(since, { words: true }), icon: appIcon(k.program, ICON, t), opened: this.cards.openingOf(`agent-${k.address}`) }, t.motion.cx);
     const card = () => { const it = facts(); return agentCard(t, { ...it, said: this.cards.asOpened(`agent-${k.address}`, "said", it.said) }); };
     return this.cards.card(`agent-${k.address}`, t, row, card, { beside: true });
   }
@@ -636,7 +638,9 @@ export class AgentList {
       const rowsOf = ({ agent: a }) => {
         const kids = helpers.get(a.address);
         const { forced, folded } = foldedOf(a);
-        return [this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced),
+        // One with helpers folds them, which is the list's to draw, and so is a card's.
+        const draw = (t) => this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced);
+        return [kids.length || this.within || !this.views ? draw(t) : this.views.row(t, `agent-${a.address}`, draw),
           ...t.motion.folded(`helpers-${a.address}`, !folded, () => kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];
       };
       if (id === "leads") return members.flatMap(rowsOf);

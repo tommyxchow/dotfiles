@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, kids, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, style, text, theme, focus_handle, nested } from "../../test/fake-host.mjs";
 
 // Runs each task a list spawns, so a test can wait for the badge script.
 function context() {
   const tasks = [];
-  const after = [], cx = { focus_handle, timer: { every() {}, after: (_ms, fn) => after.push(fn) }, notify() {}, stop_propagation() {}, sleep: async () => {}, spawn: (fn) => tasks.push(fn(cx)) };
+  const after = [], cx = { new: (View, props) => nested(View, props, cx), focus_handle, timer: { every() {}, after: (_ms, fn) => after.push(fn) }, notify() {}, stop_propagation() {}, sleep: async () => {}, spawn: (fn) => tasks.push(fn(cx)) };
   // `over` lets a fold that has started finish.
   return { cx, over: () => after.splice(0).forEach((fn) => fn(cx)), settle: async () => { while (tasks.length) await tasks.shift(); } };
 }

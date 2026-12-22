@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, style, text, theme, focus_handle, nested } from "../../test/fake-host.mjs";
 
 const { entriesIn } = await loadMod("../shared/activity.js");
 const { stateColor } = await loadMod("../shared/work-states.js"), { dress } = await loadMod("../shared/look.js");
@@ -23,13 +23,13 @@ async function sidebar({ workers = [], pushes = [], prs = [], merged = [], folde
     spaces: [{ id: "s1", name: "app", tabs: [{ id: "t1", name: "1" }] }], exec: () => new Promise(() => {}),
     hc: async (args) => { asked.push(args); return reads[args[1]] ?? { code: 1, stdout: "" }; }, ...state,
   });
-  const cx = { focus_handle, redraws: 0, timer: { every() {}, after: (_ms, fn) => { timers.push(fn); } }, notify() { cx.redraws++; }, stop_propagation() {}, open_url() {}, sleep: () => new Promise(() => {}), spawn: (fn) => { tasks.push(fn(cx)); } };
+  const cx = { new: (View, props) => nested(View, props, cx), focus_handle, redraws: 0, timer: { every() {}, after: (_ms, fn) => { timers.push(fn); } }, notify() { cx.redraws++; }, stop_propagation() {}, open_url() {}, sleep: () => new Promise(() => {}), spawn: (fn) => { tasks.push(fn(cx)); } };
   const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide();
   side.init(null, cx);
   Object.defineProperty(side.sections.log, "entries", { get: () => log, set() {} });
   const row = (id) => find(side.render(cx), id), settle = () => new Promise((resolve) => setImmediate(resolve));
-  // Resting there long enough for every timer it starts to go off, as one does before a card opens.
-  const restOn = (id) => { timers.length = 0; row(`row-${id}`).handlers.on_hover(true, cx); for (const fn of timers.splice(0)) fn(cx); return row(`${id}-inside`); }, rest = (id) => restOn(`agent-${id}`);
+  // Resting there long enough for every timer it starts to go off, as one does before a card opens. By then each row is a view of its own.
+  const restOn = (id) => { timers.length = 0; side.render(cx); for (const fn of timers.splice(0)) fn(cx); row(`row-${id}`).handlers.on_hover(true, cx); for (const fn of timers.splice(0)) fn(cx); return row(`${id}-inside`); }, rest = (id) => restOn(`agent-${id}`);
   // Each mark's color, a skipped one's being its edge.
   const slots = (id) => ["plan", "build", "ci", "review", "uat", "shipped"].map((step) => { const slot = row(`step-${id}-${step}`); return slot && (style(slot, "bg") ?? style(slot, "border_color") ?? style(findAll(slot, (n) => n.kind === "svg")[0], "text_color")); });
   const markOf = (id) => { const [mark] = findAll(row(`mark-${id}`), (n) => n.kind === "svg" || style(n, "rounded_full")); return mark && [mark.arg ?? "dot", style(mark, "text_color")]; };

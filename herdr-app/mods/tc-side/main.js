@@ -45,6 +45,7 @@ import { Menu } from "./shared/menu.js";
 import { Motion, afterScroll, foldArrow, lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { rowMark } from "./shared/work-states.js";
+import { RowViews } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
 // Room under each list, the same as the Agents heading's top margin. The last row holds it, so it
@@ -68,7 +69,7 @@ export default class SheetSide extends View {
     // The three lists are views of their own, so what changes in one draws only that one.
     if (this.part === "lists") {
       this.split = new Split();
-      this.lists = LISTS.map((part) => cx.new(SheetSide, { part, split: this.split, told: (cx) => this.tell(cx) }));
+      this.lists = LISTS.map((part, i) => cx.new(SheetSide, { part, split: this.split, told: (cx) => this.tell(cx), redraw: (cx) => cx.notify(this.lists[i]) }));
       return;
     }
     this.split = options?.split ?? new Split(true);
@@ -82,7 +83,7 @@ export default class SheetSide extends View {
       if (persist) cx.timer.every(250, (cx) => { if (window()?.visible) { this.inbox.moved(cx); this.inbox.closeIfLeft(cx); home.tick(); } });
     }
     if (this.part === "spaces") { this.spaces = new SpaceList(cx, persist); this.rowHeights = new Map(); this.rowKeys = []; }
-    else if (this.part === "agents") { this.agents = new AgentList(cx, persist); this.sections = new Sections(cx, persist); this.agents.work = this.sections.work; this.rail = new Rail(this.split); this.sortMenu = new Menu("sheet-agent-sort-menu", cx); }
+    else if (this.part === "agents") { this.agents = new AgentList(cx, persist); this.sections = new Sections(cx, persist); this.agents.work = this.sections.work; this.views = this.agents.views = this.sections.views = new RowViews(); if (options?.redraw) this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = options.redraw; this.rail = new Rail(this.split); this.sortMenu = new Menu("sheet-agent-sort-menu", cx); }
     if (this.part === "spaces" || this.part === "agents") {
       this.scroll = ScrollHandle.new();
       const home = this.agents && new HomeShare(WORK, () => { if (loading()) return null; const agents = this.agents.forHome(); return { agents, loose: this.sections.forHome(agents), reviews: this.sections.reviews.rows }; });
@@ -336,7 +337,7 @@ export default class SheetSide extends View {
       case "top": return topRow(t, { narrow, width });
       case "foot": return this.footer(t, narrow);
       case "inbox": return this.inbox.render(t, narrow, width, cx);
-      case "agents": return !this.agents ? div().size_full() : narrow ? this.agentRail(t, cx) : this.agentList(t, width, cx);
+      case "agents": return !this.agents ? div().size_full() : this.views.drawing(cx, () => (narrow ? this.agentRail(t, cx) : this.agentList(t, width, cx)));
       default: return this.spaces ? this.spaceList(t, narrow, width, cx) : div().size_full();
     }
   }

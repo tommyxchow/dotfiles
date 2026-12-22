@@ -65,6 +65,15 @@ export function style(node, method) {
   return call[1].length === 1 ? call[1][0] : call[1];
 }
 
+// A view in a view, as `cx.new(ViewClass, props)` makes one. It draws afresh each time a test looks in it.
+export function nested(ViewClass, props, cx) {
+  const view = new ViewClass(props);
+  view.init?.(props, cx);
+  const entity = { view, released: false, set_props: (next) => view.update?.(next), release() { entity.released = true; return true; } };
+  Object.defineProperty(entity, RAW, { value: { get children() { if (entity.released) throw new Error("a released view was drawn"); return [view.render(cx)]; } } });
+  return entity;
+}
+
 // The hover card (shared/hover-card.js) of the row with this id, once the pointer has rested there: null for a row that has none.
 export function restOn(cards, id, draw, cx) {
   const row = find(draw(), `row-${id}`);
