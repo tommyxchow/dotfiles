@@ -837,9 +837,9 @@ export class Inbox {
       .map(lights(t, `needs-${doc.path}`)).when(this.card.open, (el) => el.map(tipOn(t, `needs-${doc.path}`, `${owner.name ? `${owner.name}: ` : ""}${doc.title}. ${ask}`))).on_click((_e, cx) => this.leave(cx, () => openDoc(doc.path)))
       .child(this.start(t, doc.path, ids.length ? number(t, ids[0]) : docMark(t), done))
       .child(v_flex().flex_1().min_w(0).when(done, (el) => el.text_color(t.muted))
-        .child(h_flex().gap(GAP).child(line(doc.title).flex_1().min_w(0)).child(line(day(doc.at, { now })).id(`saved-${doc.path}`).when(this.card.open, (el) => el.map(tipOn(t, `saved-${doc.path}`, `Saved ${moment(doc.at)}`))).flex_none().text_color(lookOf(t).faint)).child(this.docButton(t, `needs-open-${doc.path}`, "Open it", () => openDoc(doc.path))))
+        .child(h_flex().gap(GAP).child(line(doc.title).flex_1().min_w(0)).child(line(day(doc.at, { now })).id(`saved-${doc.path}`).when(this.card.open, (el) => el.map(tipOn(t, `saved-${doc.path}`, `Updated ${moment(doc.at)}`))).flex_none().text_color(lookOf(t).faint)).child(this.docButton(t, `needs-open-${doc.path}`, "Open it", () => openDoc(doc.path))))
         .child(this.says(t, doc.path, owner, words, room)));
-    const el = this.card.open ? row : this.cards.card(`needs-${doc.path}`, t, row, () => docCard(t, { title: doc.title, owner, task: owner.goal, when: `Saved ${day(doc.at, { now, within: true, time: true })}`, why: doc.why, ask, questions: stillAsked(asked), points: doc.points }), { beside: true });
+    const el = this.card.open ? row : this.cards.card(`needs-${doc.path}`, t, row, () => docCard(t, { title: doc.title, owner, task: owner.goal, when: `Updated ${day(doc.at, { now, within: true, time: true })}`, why: doc.why, ask, questions: stillAsked(asked), points: doc.points }), { beside: true });
     return el.when(apart, (el) => el.mt(APART));
   }
 

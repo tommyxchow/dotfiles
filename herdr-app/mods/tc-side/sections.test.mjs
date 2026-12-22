@@ -2236,11 +2236,11 @@ test("a doc last saved before yesterday is left to the Docs page, and one from y
   assert.equal(text(sections.inbox.rail(theme())), "1");
 });
 
-test("a doc saved yesterday says so, as the Docs page does, and its card says when", async () => {
+test("a doc updated yesterday says so, as the Docs page does, and its card says when", async () => {
   const at = new Date(); at.setDate(at.getDate() - 1); at.setHours(15, 40, 0, 0);
   const { row, rest } = await open({ terminals: [], shared: { "tc.docs.needs": [{ ...needs[0], at: at.getTime() }] } });
   assert.equal(text(row(`saved-${PICKS}`)), "Yesterday");
-  assert.match(text(rest(`needs-${PICKS}`)), /Saved yesterday 3:40pm/);
+  assert.match(text(rest(`needs-${PICKS}`)), /Updated yesterday 3:40pm/);
 });
 
 test("resting on a doc shows what it asks whole, then the questions it holds, or else what it says first", async () => {
