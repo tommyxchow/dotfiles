@@ -34,11 +34,11 @@ export const lengthOf = (took) => took.live.at - (took.asked ?? took.started).at
 // How long each part was, for those with both ends known.
 export const partsOf = (took) => PARTS.filter(({ from, to }) => took[from] && took[to]).map((part) => ({ ...part, ms: took[part.to].at - took[part.from].at })).filter(({ ms }) => ms >= LEAST);
 
-// "Live in 2h 10m, 1h 20m of it waiting to go live". Building is most of nearly everything, so naming it would say
+// "Live in 2h 10m with 1h 20m of it waiting to go live". Building is most of nearly everything, so naming it would say
 // nothing: only the longer wait has a name, once it's long enough.
 export function tookSays(took) {
   const all = lengthOf(took), [slow] = partsOf(took).filter(({ wait, ms }) => wait && ms >= WAIT && ms >= all * SHARE).sort((a, b) => b.ms - a.ms);
-  return `Live in ${duration(all)}${slow ? `, ${duration(slow.ms)} of it ${slow.says}` : ""}`;
+  return `Live in ${duration(all)}${slow ? ` with ${duration(slow.ms)} of it ${slow.says}` : ""}`;
 }
 // What some of these come to: how long the one in the middle took, between which two the middle half of them lies, and where
 // the time went, each part by its share, the slowest first. A part that fewer than half of them know says too little to be

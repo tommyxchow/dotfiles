@@ -20,7 +20,7 @@ const WHOLE = [ask("next", [9, 0]), ask("working", [9, 25]), waits("a", [10, 0],
 
 test("the time from an ask to its push, in its parts, whenever the ask was marked live", () => {
   assert.deepEqual(parts(...WHOLE), { start: 30, build: 30, land: 80 });
-  assert.equal(tookSays(took(...WHOLE)), "Live in 2h 20m, 1h 20m of it waiting to go live");
+  assert.equal(tookSays(took(...WHOLE)), "Live in 2h 20m with 1h 20m of it waiting to go live");
   assert.equal(tookFrom(took(...WHOLE)), "You asked at 9:00am\nFirst message at 9:30am\nSaid it was ready at 10:00am\nPushed at 11:20am");
 });
 
@@ -120,7 +120,7 @@ test("a merged pull request took until it merged", () => {
 test("only a wait has a name, and only one long enough to be worth cutting", () => {
   const says = (ready, live) => tookSays(took(waits("a", ready, { began: iso(9, 0) }), push("a", live)));
   assert.equal(says([10, 0], [10, 9]), "Live in 1h 9m");
-  assert.equal(says([10, 0], [10, 30]), "Live in 1h 30m, 30m of it waiting to go live");
+  assert.equal(says([10, 0], [10, 30]), "Live in 1h 30m with 30m of it waiting to go live");
   assert.equal(says([10, 0], [10, 29]), "Live in 1h 29m", "under a third");
   assert.equal(says([9, 5], [9, 14]), "Live in 14m", "too short to matter");
 });

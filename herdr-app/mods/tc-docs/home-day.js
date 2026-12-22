@@ -12,6 +12,7 @@ import { clock, day, daysAgo, longDay } from "./shared/format.js";
 import { textPx, wide } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
+import { tookSays } from "./shared/ship-times.js";
 import { LINE_PAD, heading, line, pressable, rows, section } from "./home-parts.js";
 
 // "feat(inbox): show what you decided" is about the Inbox. A commit's subject says what changed in plain words, where what a
@@ -44,7 +45,7 @@ export function shipped(t, view) {
   if (!days.length) return null;
   const today = daysAgo(days[0].at, now) <= 0;
   const area = Math.min(AREA_MOST, Math.max(...days.flatMap(({ rows: some }) => some.map((row) => textPx(row.area, TEXT) + 2)))), left = room - area - 10 - TIME - 10;
-  const row = ({ entry, area: about, words }) => { const id = `shipped-${entry.id}`; return line(t, id, () => openActivity(entry.id)).map(tipOn(t, id, wide(words, TEXT) > left ? words : null))
+  const row = ({ entry, area: about, words }) => { const id = `shipped-${entry.id}`; return line(t, id, () => openActivity(entry.id)).map(tipOn(t, id, [wide(words, TEXT) > left && words, entry.took && tookSays(entry.took)].filter(Boolean).join("\n")))
     .child(div().w(area).flex_none().truncate().text_color(t.dim).child(about)).child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(words))
     .child(div().w(TIME).flex_none().flex().justify_end().text_color(t.dim).child(clock(entry.at))); };
   // No count: Today's is of closing messages, and two of those can be one change.

@@ -13,6 +13,7 @@ import { inDocs } from "./docs-open.js";
 import { appsIn } from "./harness.js";
 import { ICON, lookOf } from "./look.js";
 import { copyButton, withButton } from "./page.js";
+import { tookFrom, tookSays } from "./ship-times.js";
 import { tipOn } from "./tip.js";
 import { ownTitle } from "./titles.js";
 
@@ -135,6 +136,10 @@ export function story(t, entry, sizes) {
   const answers = answersStory(t, entry, sizes);
   return answers ? [answers] : paragraphs(entry).map((words) => div().text_color(t.muted).child(words));
 }
+
+// How long what shipped took, on one quiet line under its story, with each of the times on hover. Nothing where the log
+// can't say.
+export const tookLine = (t, id, entry) => (entry.took ? [h_flex().child(div().id(`${id}-took`).min_w(0).text_color(t.dim).map(tipOn(t, `${id}-took`, tookFrom(entry.took))).child(tookSays(entry.took)))] : []);
 
 // What to paste to a session so it knows what you mean and where to read the rest.
 export function forChat(entry) {

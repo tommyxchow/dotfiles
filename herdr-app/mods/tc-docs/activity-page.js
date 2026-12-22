@@ -8,7 +8,7 @@ import { InputState, h_flex, v_flex } from "gpui-base";
 import { home, readTextFile, settings } from "herdr";
 import { KEEP_DAYS, KINDS, dayOf, kindOf } from "./shared/activity.js";
 import { textPx } from "./shared/lines.js";
-import { ActivityLog, ChatCopy, NAME_GAP, appOf, follow, joint, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story, whose } from "./shared/activity-view.js";
+import { ActivityLog, ChatCopy, NAME_GAP, appOf, follow, joint, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story, tookLine, whose } from "./shared/activity-view.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { codeFont } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -293,7 +293,7 @@ export class ActivityPage {
     if (!open) return box.child(row);
     const width = column - text, report = entry.report && linkTo(t, `${id}-report`, this.reading === entry.id ? "Hide the report" : "Open the report", reportPath(entry), () => this.onPage((cx) => this.read(entry, cx))).flex_none();
     // The report says the same at length, so it takes the story's place.
-    const reading = this.reading === entry.id, inside = [...(reading ? [] : story(t, entry, { size: ROW_TEXT, high: ROW_TEXT * 1.5 })), ...linkRow([report, ...linksOf(t, id, entry)].filter(Boolean)).map((el) => el.text_size(TEXT)), ...(reading ? [this.report(t, entry, width, layout, docs, cx)] : [])];
+    const reading = this.reading === entry.id, inside = [...(reading ? [] : story(t, entry, { size: ROW_TEXT, high: ROW_TEXT * 1.5 })), ...tookLine(t, id, entry).map((el) => el.text_size(TEXT)), ...linkRow([report, ...linksOf(t, id, entry)].filter(Boolean)).map((el) => el.text_size(TEXT)), ...(reading ? [this.report(t, entry, width, layout, docs, cx)] : [])];
     return box.bg(t.hover).child(row).when(inside.length > 0, (el) => el.child(v_flex().pl(PAD + text).pr(PAD).pb(10).gap(8).text_size(ROW_TEXT).line_height(1.5).children(inside)));
   }
 

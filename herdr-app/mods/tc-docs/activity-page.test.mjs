@@ -81,6 +81,15 @@ test("an entry opens in place with its story and its whole report, and closes ag
   assert.equal(page.at("entry-b-box") && text(page.at("entry-b-box")), "Work b12:01pm");
 });
 
+test("an open entry that shipped says how long it took, and only once it's open", async () => {
+  const work = { kind: undefined, days: 1, session: "s", branch: "main", repo: "app", sha: "abc" }, time = (minutes) => noon(1, minutes).toISOString();
+  const page = await open([{ ...work, id: "d", title: "The menu is live", closed: true, ahead: 1, minutes: 60, began: time(0) }, { ...work, id: "push-abc", push: "passed", minutes: 125, since: time(120) }]);
+  page.docs.showPage("activity", page.cx);
+  assert.doesNotMatch(seen(page.at("entry-d-box")), /Live in/);
+  await page.click("entry-d");
+  assert.match(seen(page.at("entry-d-box")), /Live in 2h with 1h of it waiting to go live/);
+});
+
 test("an open entry's copy button is beside its title and leaves the row open, and one with nothing more to say has no room under it", async () => {
   const page = await open();
   page.docs.showPage("activity", page.cx);
