@@ -22,7 +22,7 @@ import { figures, lineCounts } from "./shared/figures.js";
 import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
-import { lights } from "./shared/motion.js";
+import { NEXT, lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { Clicks, byline, grouped } from "./shared/work-rows.js";
 
@@ -107,7 +107,7 @@ export class Sections {
   inWork(t, width) {
     return this.groups().flatMap(({ id, rows }) => this.section(t, id, true, rows.length, () => {
       const fits = roomFor(rows, width), { shown, more } = this.cut(id, rows);
-      return [...shown.map((row) => this.lay(id, `work-row-${row.id}`, this.loosely(t, row, fits))), ...(more ? [this.lay(id, `more ${id}`, this.moreRow(t, more))] : [])];
+      return [...shown.map((row) => this.loosely(t, row, fits)), ...(more ? [this.moreRow(t, more)] : [])];
     }));
   }
   // The same in the folded sidebar's card, where no heading folds. Each is under the same line, except the first one in a
@@ -153,7 +153,7 @@ export class Sections {
   }
 
   rows(t, width) {
-    this.laid = [];
+    this.laid = []; this.motion = t.motion;
     this.width = width;
     return [...this.inWork(t, width), ...this.inActivity(t, width)];
   }
@@ -166,7 +166,7 @@ export class Sections {
     const live = running();
     // One column for the times, as wide as the widest of them, or none on a sidebar where it would leave the words no room.
     const times = room >= TIMES_FROM ? Math.ceil(Math.max(0, ...groups.map(([entry]) => textPx(day(entry.at, { now }), TEXT)))) : 0;
-    return this.section(t, "activity", entries.length > 0, today.length, () => groups.map(([entry, ...more], i) => this.lay("activity", `activity-row-${entry.id}`, this.entry(t, entry, more, { now, times, address: live.get(entry.by)?.address, app: appOf(this.log.apps, entry, live), first: !i, last: i === groups.length - 1 }))));
+    return this.section(t, "activity", entries.length > 0, today.length, () => groups.map(([entry, ...more], i) => this.entry(t, entry, more, { now, times, address: live.get(entry.by)?.address, app: appOf(this.log.apps, entry, live), first: !i, last: i === groups.length - 1 })));
   }
   today() { const day = dayOf(Date.now()); return this.log.entries.filter((entry) => dayOf(entry.at) === day).length; }
 
@@ -177,8 +177,9 @@ export class Sections {
     const line = div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border);
     return [
       this.lay(id, `rule ${id}`, line, { margin: RULE_TOP }),
-      this.lay(id, `heading ${id}`, this.heading(t, id, count, folded, (cx) => { localStorage.setItem(key, String(!folded)); cx.notify(); }).mt(HEADING_TOP).mb(HEADING_BOTTOM), { margin: HEADING_TOP + HEADING_BOTTOM, heading: true }),
-      ...(folded ? [] : rows()),
+      this.lay(id, `heading ${id}`, this.heading(t, id, count, folded, (cx) => { localStorage.setItem(key, String(!folded)); t.motion.fold(`rows-${id}`, folded, cx); cx.notify(); }).mt(HEADING_TOP).mb(HEADING_BOTTOM), { margin: HEADING_TOP + HEADING_BOTTOM, heading: true }),
+      // One thing to the list, so it's one to scroll to.
+      ...t.motion.folded(`rows-${id}`, !folded, rows).map((el) => this.lay(id, `rows ${id}`, el)),
     ];
   }
 
@@ -216,11 +217,13 @@ export class Sections {
     if (!headings.length) return null;
     const counts = { activity: this.today(), ...Object.fromEntries(this.groups().map(({ id, rows }) => [id, rows.length])) };
     return v_flex().id("sections-below").flex_none().px(8).border_t(1).border_color(t.border)
-      .children(headings.map((id) => this.heading(t, id, counts[id], true, (cx) => { localStorage.setItem(`${id}.folded`, "false"); this.reveal = id; cx.notify(); }, true)));
+      .children(headings.map((id) => this.heading(t, id, counts[id], true, (cx) => { localStorage.setItem(`${id}.folded`, "false"); t.motion.fold(`rows-${id}`, true, cx); this.reveal = id; cx.notify(); }, true)));
   }
 
   // Redraws only when what is kept there changes, not on every wheel step.
-  moved(cx) {
+  // `now` is what changed since: the height above them or the room for them all.
+  moved(cx, now = {}) {
+    Object.assign(this.look ?? {}, now);
     if (this.look && this.below(this.look.scroll, this.look.above, this.look.room).join("|") !== this.kept) cx.notify();
   }
 
@@ -234,8 +237,12 @@ export class Sections {
     const end = this.laid.findLastIndex((row) => row.section === want);
     if (end < 0) return;
     scroll.scroll_to_item(end + first);
-    // A request runs after layout, and only the last one made before it.
-    cx.timer.after(50, (cx) => { scroll.scroll_to_item(this.laid.findIndex((row) => row.heading && row.section === want) + first); cx.notify(); });
+    // A request runs after layout, and only the last one made before it. While the rows fold in, it follows their end.
+    const follow = (cx) => {
+      if (this.motion?.lasts(`rows-${want}`)) { scroll.scroll_to_item(this.laid.findLastIndex((row) => row.section === want) + first); cx.timer.after(NEXT, follow); return; }
+      scroll.scroll_to_item(this.laid.findIndex((row) => row.heading && row.section === want) + first); cx.notify();
+    };
+    cx.timer.after(50, follow);
   }
 
   // One line: what kind, what a session did last, how much more it did today, and when. It starts at the heading's edge and

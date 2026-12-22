@@ -35,7 +35,7 @@ import { count, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
-import { lights } from "./shared/motion.js";
+import { foldArrow, lights } from "./shared/motion.js";
 import { DEFAULT_COLOR, PALETTE, STRONG, lettersOn, markFill } from "./shared/space-colors.js";
 import { tipOn } from "./shared/tip.js";
 import { RAIL_H } from "./parts.js";
@@ -183,6 +183,8 @@ export class SpaceList {
       if (!this.reconnecting || typeof this.reconnecting !== "object" || Array.isArray(this.reconnecting)) this.reconnecting = {};
       for (const state of Object.values(this.reconnecting)) state.busy = false;
     } catch { this.reconnecting = {}; }
+    this.heightOf = () => ROW; // How tall a child of the list is, by its key, from the part that measures them.
+    this.keys = []; // Of the children `rows` gave last, in order: what each one is, however many come before it.
     try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
     if (checking()) return;
     this.refreshMachines(cx);
@@ -542,6 +544,7 @@ export class SpaceList {
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
     this.activeAt = -1;
+    this.keys = [];
     let before = 0;
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
     const loading = m => {
@@ -551,7 +554,8 @@ export class SpaceList {
     };
     const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_color(t.dim).child(collapsed ? "…" : "Loading…");
     if (!remote.length) {
-      if (loading(null) && !rows.length) return [loadingRow(null)];
+      if (loading(null) && !rows.length) { this.keys = ["loading"]; return [loadingRow(null)]; }
+      this.keys = rows.map((r) => `space-${r.w.id}`);
       this.activeAt = rows.findIndex(r => r.w.active);
       return rows.map(draw);
     }
@@ -563,7 +567,7 @@ export class SpaceList {
       const connected = !m || machine?.state === "connected";
       const rebuilt = this.rebuilt(machine) || !!repair;
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null;
-      const folded = this.folded.has(m);
+      const folded = this.folded.has(m), under = `machine-under-${m ?? "local"}`;
       const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(ICON).flex_none();
       const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
       const head = h_flex().id(`machine-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).gap(GAP).items_center().text_color(t.dim)
@@ -573,6 +577,7 @@ export class SpaceList {
           if (collapsed && login) { run("app.settings", { section: "machines" }); return; }
           folded ? this.folded.delete(m) : this.folded.add(m);
           this.save("machines.folded", [...this.folded]);
+          t.motion.fold(under, folded, cx, tallUnder());
           cx.notify();
         })
         .when(machine?.keeps_running_after_logout === false, el => el.child(div().id(`machine-logout-${m}`)
@@ -592,7 +597,7 @@ export class SpaceList {
           .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).map(lights(t, `machine-add-${m ?? "local"}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
             .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
           .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
-          .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(ICON).flex_none()));
+          .child(foldArrow(`machine-arrow-${m ?? "local"}`, !folded)));
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).gap(GAP).items_center().rounded(lookOf(t).corner)
         .text_color(t.dim).map(lights(t, `machine-new-${m ?? "local"}`, { radius: lookOf(t).corner })).hover(s => s.text_color(t.foreground))
         .on_click(() => run("space.new", { machine: m ?? "" }))
@@ -600,6 +605,7 @@ export class SpaceList {
           .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
             .child(svg("mods/workspace-chrome/plus.svg").size(10))))
         .when(!collapsed, el => el.child(svg("mods/workspace-chrome/plus.svg").size(ICON)).child("New space there"));
+      this.keys.push(`machine-${m ?? "local"}`);
       if (!collapsed && rebuilt) { before += 1; return [head]; }
       const cell = collapsed ? railCell : (el) => el;
       const guidance = !collapsed && login ? [v_flex().px(8).pb(6).gap(3).flex_none()
@@ -610,9 +616,12 @@ export class SpaceList {
             .text_color(t.foreground).bg(t.raised).cursor_pointer().map(lights(t, `machine-login-copy-${m}`, { radius: 4 }))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
             .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
-      const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
+      const start = before + 1 + guidance.length, its = mine.length ? mine.map((r) => `space-${r.w.id}`) : [`empty-${m ?? "local"}`];
+      const tallUnder = () => its.reduce((sum, key) => sum + this.heightOf(key), 0);
+      this.keys.push(...guidance.map(() => `login-${m}`), ...(t.motion.folds.has(under) ? [under] : folded ? [] : its));
+      const items = [cell(head), ...guidance, ...t.motion.spread(under, !folded, () => (mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)]))];
       const first = folded ? -1 : mine.findIndex(r => r.w.active);
-      if (first >= 0) this.activeAt = before + 1 + guidance.length + first;
+      if (first >= 0) this.activeAt = start + first;
       before += items.length;
       return items;
     });

@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadMod, find, style, text } from "../test/fake-host.mjs";
+import { loadMod, find, kids, style, text } from "../test/fake-host.mjs";
 import { div } from "../test/fake-modules/gpui-kit.mjs";
 
-const { Motion, NO_FILL, SEEN, lit } = await loadMod("../shared/motion.js");
+const { Motion, NO_FILL, SEEN, foldArrow, lit } = await loadMod("../shared/motion.js");
 const theme = { hover: "#111", selected: "#222" };
 
 const pressed = (node) => { let bg; for (const [name, args] of node.calls) if (name === "active") args[0]({ bg: (color) => { bg = color; } }); return bg; };
@@ -40,6 +40,33 @@ test("a section opens to the height its rows measure, and its rows stay until it
   m.motion.fold("s", false, m.cx);
   assert.equal(tall(draw(false)), 80); m.next(); assert.equal(tall(draw(false)), 0); assert.equal(text(draw(false)), "row");
   m.next(); assert.equal(text(draw(false)), "");
+});
+
+test("the rows of a list that scrolls to one are its own children, and in a fold only while they move", () => {
+  const m = moving(), draw = () => m.motion.spread("list", open, () => [div().id("a"), div().id("b")]).map((el) => el.elementId);
+  let open = true;
+  assert.deepEqual(draw(), ["a", "b"]);
+  open = false; m.motion.fold("list", open, m.cx, 60);
+  assert.deepEqual(draw(), ["list-fold"]);
+  assert.equal(style(m.motion.spread("list", open, () => [])[0], "h"), 60, "from the height it's told, since nothing measured it");
+  m.next(); m.next();
+  assert.deepEqual(draw(), []);
+
+  m.motion.fold("list", open, m.cx, 5000);
+  assert.equal(style(m.motion.spread("list", open, () => [])[0], "h"), 900, "and from what a window shows of a long one, or most of the move would be out of sight");
+
+  // As tall as it is once the window has room for it, though its rows report nothing when that grows.
+  m.next(); m.next();
+  m.motion.fold("list", true, m.cx);
+  kids(m.motion.spread("list", true, () => [])[0])[0].handlers.on_size_change({ height: 1300 }, m.cx);
+  m.next(); m.next();
+  globalThis.window = { viewport_size: () => ({ height: 1400 }) };
+  try { m.motion.fold("list", false, m.cx); assert.equal(style(m.motion.spread("list", false, () => [])[0], "h"), 1300); } finally { delete globalThis.window; }
+});
+
+test("an arrow points right while what it opens is closed, and down while it's open", () => {
+  const shows = (open) => ["0", "1"].filter((i) => style(find(foldArrow("arrow", open), `arrow-${i}`), "opacity") === 1).map((i) => kids(find(foldArrow("arrow", open), `arrow-${i}`))[0].arg.split("/").at(-1));
+  assert.deepEqual([shows(false), shows(true)], [["chevron-right.svg"], ["chevron-down.svg"]]);
 });
 
 test("parts that open as one all start from shut, one of them as tall as it stays, and go to what each measured", () => {

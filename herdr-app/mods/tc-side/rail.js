@@ -5,7 +5,6 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { besideCard, CardRows, CARD_AS } from "./parts.js";
-import { splitPx } from "./sidebar.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./shared/look.js";
@@ -19,13 +18,13 @@ const COUNTED = [["wrong", "wrong"], ["working", "working"], ["waiting", "waitin
 const OPEN = 200;
 // The parts of the window over and under what Inbox and Agents share are never less than this, less a margin.
 const AROUND = 140;
-export const cardRoom = () => Math.max(240, (splitPx() ?? 400) + AROUND);
+export const cardRoom = (split) => Math.max(240, ((split.own ? 0 : split.below()) || 400) + AROUND);
 
 // The room on each side of the line over the reviews.
 const RULE = 4;
 
 export class Rail {
-  constructor() { this.cards = new HoverCards(undefined, OPEN); this.rows = new CardRows(); }
+  constructor(split) { this.split = split; this.cards = new HoverCards(undefined, OPEN); this.rows = new CardRows(); }
 
   // `counts` are the agents by state, `face` is the first one's picture, `holding` whether HQ starts nothing new, and
   // `list` draws the card's rows, and `reviews` is how many wait. Null with nothing at all.
@@ -48,6 +47,6 @@ export class Rail {
     const high = (Math.max(rows.length, agents ? 1 : 0) + (holding ? 1 : 0) + (reviews ? 1 : 0)) * ROW + (ruled ? 2 * RULE + 1 : 0);
     return this.cards.float("agents-counts", group, "top_left", this.cards.live("agents-counts") && ((over) => besideCard(t, pop(v_flex(), this.cards.up, { left: -6 }).id("agents-card").on_hover(over), high)
       // In one block: Herdr leaves the room over a list's first row out of how far it scrolls, which cut its last row.
-      .child(this.rows.draw(t, "agents-card-list", cardRoom(), [v_flex().flex_none().children(list(CARD_AS))]))));
+      .child(this.rows.draw(t, "agents-card-list", cardRoom(this.split), [v_flex().flex_none().children(list(CARD_AS))]))));
   }
 }

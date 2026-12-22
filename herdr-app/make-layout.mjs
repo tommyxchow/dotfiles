@@ -5,7 +5,7 @@
 // Prints the layout; install.sh compares it with layouts/tc.json and writes it on a
 // change. It starts from the app's main.json, so every change Herdr makes to its
 // layout arrives on the next install, and swaps in tc-files and tc-changes for the
-// panels, tc-tabs for the row of tabs over the sheet, tc-pane for the strip over each terminal, tc-menu for a right-click in one, and tc-side for the sidebar's top, Inbox, spaces and agents. tc-docs is ours alone: its
+// panels, tc-tabs for the row of tabs over the sheet, tc-pane for the strip over each terminal, tc-menu for a right-click in one, and tc-side for the sidebar's top and its lists: Inbox, spaces and agents. tc-docs is ours alone: its
 // part for the page buttons goes under the sidebar's top row, and it answers clicks on its docs in terminals.
 // The foot of the sidebar stays on Herdr's sheet-side, so it keeps following
 // Herdr's updates. Node ids and the layout's options stay the same, so the sizes Herdr saved for `tc` in
@@ -40,13 +40,11 @@ const OURS = {
 // and a line in a very narrow one. tc-docs gives it the height that takes (pages-row.js); this is the one with none in it.
 const PAGES = { id: "pages", type: "block", size: { px: 4 }, min: 1, content: { mod: "tc-docs", props: { part: "row" } } };
 
-// Under it, what waits on you. tc-side gives it the height its rows need; this is an empty one's.
-const INBOX = { id: "inbox", type: "block", size: { px: 48 }, min: 1, content: { mod: "tc-side", props: { part: "inbox" } } };
-
-// The least the Spaces part ever needs: folded, its heading's 36px and 6 under it. Herdr's own 90
-// left most of a blank row under a single space. tc-side fits the part to its rows, and a least height above what they
-// need would stop that fit short, which reads as a drag and caps the part there.
-const SPACES_MIN = 42;
+// Under it, all the sidebar's lists as one block: what waits on you, Spaces and Agents. Herdr's layout has a block for each of
+// the two it has, but a block's height can't move smoothly, and each change of one draws every panel again, so folding
+// one jumped what was under it a quarter second later. tc-side divides the height itself (sidebar.js).
+const LISTS = "sidebar-lists";
+const lists = ({ divider, children, ...node }) => ({ ...node, type: "block", content: { mod: "tc-side", props: { part: "lists" } } });
 
 // Where macOS's own close, minimize and expand buttons sit. They're drawn 1 in from the left of this, so 15 starts them at 16,
 // where every heading under them starts and as far in as the fold icon is from the other side. They're 16 tall, so 20.5 puts
@@ -90,8 +88,7 @@ export function tcLayout(main, version) {
     return {
       ...node,
       ...(content ? { content } : {}),
-      ...(node.id === "spaces" ? { min: SPACES_MIN } : {}),
-      ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), PAGES, INBOX] : [swap(child)])) } : {}),
+      ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), PAGES] : child.id === LISTS ? [lists(child)] : [swap(child)])) } : {}),
     };
   };
   const tc = { ...swap(main), ...(main.traffic_lights ? { traffic_lights: LIGHTS } : {}), ui_font: UI_FONT, terminal_menu: "tc-menu", tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT, docs_serif: DOCS_SERIF }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
@@ -101,8 +98,8 @@ export function tcLayout(main, version) {
 }
 
 // Our panels a layout has no place for. A part Herdr renamed would otherwise be left as Herdr's own, or as nothing, with
-// no word of it. Each has to be there by its mod, and one of the sidebar's by its part and the id tc-side sizes it by.
-const SIDEBAR = [["sidebar-top", "tc-side", "top"], ["pages", "tc-docs", "row"], ["inbox", "tc-side", "inbox"], ["spaces", "tc-side", "spaces"], ["agents", "tc-side", "agents"]];
+// no word of it. Each has to be there by its mod, and one of the sidebar's by its part.
+const SIDEBAR = [["sidebar-top", "tc-side", "top"], ["pages", "tc-docs", "row"], [LISTS, "tc-side", "lists"]];
 function missingFrom(layout) {
   const found = [], look = (node, id) => {
     if (!node || typeof node !== "object") return;

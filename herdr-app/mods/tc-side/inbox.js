@@ -10,10 +10,10 @@ import { focused, machines, readTextFile, run, setShared, settings, shared, term
 import { questionsOn, unreadable } from "./asks.js";
 import { Answering } from "./answering.js";
 import { listedAgents, needingYou } from "./agents.js";
-import { CARD_AS, CARD_PAD, CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, HOLDING, INDENT_PX, LINE_PX, RAIL_H, RETRY_MS, SIDES_PX, TICK_MS, besideCard, CardRows, dayHeading, firstFew, goTo, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
+import { ARROW_PX, CARD_AS, CARD_PAD, CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, HOLDING, INDENT_PX, LINE_PX, RAIL_H, RETRY_MS, SIDES_PX, TICK_MS, besideCard, CardRows, dayHeading, firstFew, goTo, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
 import { answeredCard, choiceWords, docCard, questionCard } from "./shared/inbox-cards.js";
 import { cardRoom } from "./rail.js";
-import { splitPx, tellNeed, toggleSidebar } from "./sidebar.js";
+import { Split, toggleSidebar } from "./sidebar.js";
 import { openList, slash } from "./shared/docs-open.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { asksNow, isDealtWith, taskOf, DOC_LIST, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
@@ -32,7 +32,7 @@ import { appsIn } from "./shared/harness.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
-import { AIMS, Motion, NEXT, NO_FILL, PICK, checkOver, lights, pop, swap } from "./shared/motion.js";
+import { AIMS, Motion, NEXT, NO_FILL, PICK, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { needsHue, wash } from "./shared/wash.js";
 import { stateMark } from "./shared/work-states.js";
@@ -77,6 +77,8 @@ const LETTER_PX = ICON, LINK_SIDES = 16 + LETTER_PX + GAP;
 const APART = 6, SENT_APART = 8;
 // The rows of the open sidebar and of the folded one's card, for what leaves each (motion.js).
 const LIST = "inbox", CARD_LIST = "inbox-card";
+// The folds of all that waits, under the Inbox's own heading, and of what Decided opens.
+const ALL = "answer", PAST = "decided";
 
 // Less than Herdr lets a draw go on.
 const DRAW_MS = 40;
@@ -92,8 +94,10 @@ const recommends = ({ options = [] }) => { const best = options.find((option) =>
 const titleLines = (title, room, ends) => { const two = twoLines(title, TEXT, room, ends); return two.first ? two : twoLines(title, TEXT, room - ends); };
 
 export class Inbox {
-  constructor(cx, persist) {
+  constructor(cx, persist, split = new Split(), told = () => {}) {
     this.persist = persist;
+    this.told = told; // Says that how they share it changed.
+    this.split = split; // What it, Spaces and Agents share (sidebar.js).
     this.cards = new HoverCards();
     this.questions = [];
     this.lately = []; // The last few answered (shared/decision.js).
@@ -274,32 +278,33 @@ export class Inbox {
   // other out: past that its rows scroll, and the Send button stays in sight under them.
   // Decided's heading comes out of that half, open or not, so it holds still as it's pressed. What it opens has the rest of
   // two thirds, since you asked to see it and it closes by itself.
-  heightNow() {
-    if (this.narrow) return RAIL_PX;
-    // Until the Agents part has said what there is to split, only the heading is sure to fit.
-    const past = this.pastPx(), waits = this.need() - past, split = splitPx() ?? 0, half = Math.floor(split / 2);
-    const own = Math.min(waits, Math.max(0, half - (past ? PAST_PX : 0)));
+  // Its own and Decided's most: { own, past }, and whether its rows run past that.
+  most() {
+    const past = this.past.rows ? PAST_PX : 0, waits = HEAD_PX + this.tall() + END_PX, both = this.split.below(), half = Math.floor(both / 2);
+    // Until the column has a size, only the heading is sure to fit.
+    const own = Math.max(HEAD_PX + 1, half - past);
     this.capped = waits > own;
-    this.pastRoom = Math.min(past, Math.max(0, Math.floor(this.past.open ? (split * 2) / 3 : half) - own));
-    return Math.max(TINT, own + this.pastRoom);
+    const taken = Math.min(waits, own);
+    return { own, past: Math.max(PAST_PX, Math.floor(this.pastOpen() ? (both * 2) / 3 : half) - taken) };
   }
-  need() { return this.narrow ? RAIL_PX : Math.ceil(HEAD_PX + this.tall() + END_PX + this.pastPx()); }
-  // Decided's own: the same line, heading and end, or nothing without any.
-  pastPx() { return this.past.rows ? PAST_PX + this.tall(this.past.laid) : 0; }
-  // Asks Herdr for that height, once for each one: from the part's timer, or after rows changed size,
-  // once for all that did in one draw.
-  fit() {
-    if (!this.persist || this.narrow === undefined) return;
-    tellNeed(this.need());
-    const px = this.heightNow();
-    if (px === this.asked) return;
-    this.asked = px;
-    run("layout.resize", { id: "inbox", px });
-  }
+  // It has that room until it has closed.
+  pastOpen() { return this.past.open || Boolean(this.motion?.folds.has(PAST)); }
+  // How tall it ends up, which Spaces makes way for.
+  need() { return this.narrow ? RAIL_PX : Math.ceil(HEAD_PX + this.tall() + END_PX + (this.past.rows ? PAST_PX + this.tall(this.past.laid) : 0)); }
+  // Only once what folds has, or Spaces would jump under it. The draw a fold ends with asks again.
+  needs(cx) { if (this.persist && !this.folding() && this.split.inbox !== this.need()) this.fitSoon(cx); }
+  folding() { return Boolean(this.motion?.folds.has(ALL) || this.motion?.folds.has(PAST)); }
+  // After rows changed size, once for all that did in one draw. Only what that divides is drawn again.
   fitSoon(cx) {
     if (this.fitting) return;
     this.fitting = true;
-    cx.timer.after(0, (cx) => { this.fitting = false; this.fit(); if (this.past.rows && this.pastRoom !== this.past.room) cx.notify(); });
+    cx.timer.after(0, (cx) => {
+      this.fitting = false;
+      const spaces = this.split.spacesMost(), was = this.fits;
+      if (!this.folding()) this.split.inbox = this.need();
+      this.fits = JSON.stringify([this.most(), this.capped]);
+      if (this.split.spacesMost() !== spaces) this.told(cx); else if (this.fits !== was) cx.notify();
+    });
   }
   // Each row is drawn through here, which notes what it is and how tall it comes out. Herdr says a size
   // only when it changes, by the element's own id, so `id` has to change exactly when that one does: a
@@ -355,35 +360,37 @@ export class Inbox {
     try { return this.part(t, narrow, width, cx); } finally { this.asOf = null; }
   }
   part(t, narrow, width, cx) {
-    this.narrow = narrow;
+    this.narrow = narrow; this.motion = motionOf(t);
     if (this.answering.settle(this.answers().groups)) this.asOf = null; // What's open changed with it.
-    const part = v_flex().id("sheet-inbox-part").size_full().min_h(0).text_size(TEXT).on_hover((over) => { this.over = over; }).on_mouse_move(() => { this.moving = Date.now(); });
-    if (narrow) return part.border_b(1).border_color(t.border).child(this.rail(t, cx));
+    const part = v_flex().id("sheet-inbox-part").w_full().text_size(TEXT).on_hover((over) => { this.over = over; }).on_mouse_move(() => { this.moving = Date.now(); });
+    if (narrow) this.needs(cx);
+    if (narrow) return part.h(RAIL_PX).border_b(1).border_color(t.border).child(this.rail(t, cx));
     if (this.card.open) this.shut();
     motionOf(t)?.forget(CARD_LIST);
     const rows = this.rows(t, width, false, cx);
     if (this.reveal) this.scrollTo(cx);
     const past = this.pastRows(t, width);
-    this.heightNow(); // How the two divide it.
-    this.past.room = this.pastRoom;
+    const most = this.most(); // How the two divide it.
+    this.needs(cx);
+    this.fits = JSON.stringify([most, this.capped]);
     const group = this.below();
     this.kept = group?.id;
-    return part.border_b(1).border_color(t.border).child(this.rule(t)).child(this.heading(t, width))
-      .child(v_flex().id("inbox-room").flex_1().min_h(0).on_size_change((size, cx) => { this.room = size.height / (settings().zoom ?? 1); this.moved(cx); })
-        .child(div().relative().flex_1().min_h(0)
-          .child(v_flex().id("inbox-list").size_full().px(8).overflow_y_scroll().track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.moved(cx))).children(rows))
+    return part.min_h(TINT).border_b(1).border_color(t.border).child(this.rule(t)).child(this.heading(t, width))
+      .child(v_flex().id("inbox-room").w_full().min_h(0).max_h(most.own - HEAD_PX - 1).on_size_change((size, cx) => { this.room = size.height / (settings().zoom ?? 1); this.moved(cx); })
+        .child(v_flex().relative().w_full().min_h(0)
+          .child(v_flex().id("inbox-list").w_full().min_h(0).px(8).pb(END_PX - 1).overflow_y_scroll().track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.moved(cx))).children(motionOf(t)?.spread(ALL, !this.folded(), () => rows) ?? rows))
           .children(scrollBar(t, "inbox-list", this.scroll)))
         .when(Boolean(group), (el) => el.child(this.sendBar(t, group, width - SIDES_PX - INDENT_PX, true).px(16).pt(6).border_t(1).border_color(t.border))))
-      .when(Boolean(past), (el) => el.child(v_flex().id("decided-part").h(this.pastRoom).flex_none().overflow_hidden().child(this.pastRule(t)).child(this.pastHeading(t, width).mx(8).mt(HEADING_TOP).mb(HEADING_BOTTOM))
-        .child(div().relative().flex_1().min_h(0)
-          .child(v_flex().id("decided-list").size_full().px(8).overflow_y_scroll().track_scroll(this.past.scroll).children(past))
+      .when(Boolean(past), (el) => el.child(v_flex().id("decided-part").w_full().max_h(most.past).when(!this.split.own, (e) => e.flex_none()).min_h(PAST_PX).overflow_hidden().child(this.pastRule(t)).child(this.pastHeading(t, width).mx(8).mt(HEADING_TOP).mb(HEADING_BOTTOM))
+        .child(v_flex().relative().w_full().min_h(0)
+          .child(v_flex().id("decided-list").w_full().min_h(0).px(8).pb(END_PX - 1).overflow_y_scroll().track_scroll(this.past.scroll).children(motionOf(t)?.folded(PAST, this.past.open, () => past) ?? past))
           .children(scrollBar(t, "decided-list", this.past.scroll)))));
   }
   // Decided's rows, none while it's closed, or null with nothing in it.
   pastRows(t, width) {
     const { laid } = this, { lately, open } = this.past;
     this.laid = [];
-    const rows = lately.length ? open ? this.decisions(t, lately, width) : [] : null;
+    const rows = lately.length ? open || motionOf(t)?.folds.has(PAST) ? this.decisions(t, lately, width) : [] : null;
     Object.assign(this.past, { rows, laid: this.laid });
     this.laid = laid;
     return rows;
@@ -393,8 +400,8 @@ export class Inbox {
   // Today's, since the list ends at the last few and its own count would never change.
   pastHeading(t, width, inCard = false) {
     const today = dayOf(Date.now()), { card } = this, open = inCard ? card.look : this.looking();
-    const flip = (cx) => { if (inCard) card.look = !open; else { this.look = open ? null : ""; this.past.scroll = ScrollHandle.new(); } this.cards.reset(); cx.notify(); };
-    return dayHeading(t, "decided", DECIDED, { today: this.answered.filter(({ at }) => dayOf(at) === today).length, width, closed: !open, turns: true, onClick: flip, all: (cx) => this.leave(cx, () => run("tc-docs.activity=decided")) });
+    const flip = (cx) => { if (inCard) card.look = !open; else { this.look = open ? null : ""; this.past.scroll = ScrollHandle.new(); motionOf(t)?.fold(PAST, !open, cx); } this.cards.reset(); cx.notify(); };
+    return dayHeading(t, "decided", DECIDED, { today: this.answered.filter(({ at }) => dayOf(at) === today).length, width, closed: !open, onClick: flip, all: (cx) => this.leave(cx, () => run("tc-docs.activity=decided")) });
   }
 
   // The folded sidebar's: how many wait on you, which opens them beside it to answer there, or a check once nothing
@@ -448,7 +455,7 @@ export class Inbox {
   leave(cx, go) { go(); if (this.card.open) this.showCard(false, cx); }
 
   answerCard(t, rows, cx) {
-    const { card } = this, most = cardRoom() - ROW - 2 * CARD_PAD;
+    const { card } = this, most = cardRoom(this.split) - ROW - 2 * CARD_PAD;
     Object.assign(card, { room: most, scroll: card.rows.scroll });
     if (this.reveal) this.scrollTo(cx, card.scroll);
     // Under a long list, as the open sidebar keeps it.
@@ -469,7 +476,7 @@ export class Inbox {
     this.sessions = this.agents();
     const list = all ? CARD_LIST : LIST, motion = motionOf(t);
     const answers = this.answers();
-    if (!all && this.folded()) { this.leaves = []; motion?.forget(list); this.lead = ICON + 2; this.keepPast(answers, this.looking()); return []; }
+    if (!all && this.folded() && !motion?.folds.has(ALL)) { this.leaves = []; motion?.forget(list); this.lead = ICON + 2; this.keepPast(answers, this.looking()); return []; }
     const { stopped: many, only, shown, docs, older } = answers, stopped = all && only ? [only] : many; // The card's heading has no words of its own to press.
     const items = [...stopped.map((agent) => ({ key: `stopped ${agent.address}`, agent })), ...shown.flatMap((group) => group.asks.map((ask) => ({ key: rowOf(group, ask), group, ask }))), ...docs.map((doc) => ({ key: `doc ${doc.path}`, doc }))];
     // Rows close up under a pointer only once it rests, whether it's on them or on the button that sent them.
@@ -537,7 +544,7 @@ export class Inbox {
   tidy(cx) {
     if (this.look === null) return;
     this.look ||= place();
-    if (!(this.over || this.cards.warm || this.look === place())) { this.look = null; cx.notify(); }
+    if (!(this.over || this.cards.warm || this.look === place())) { this.look = null; this.motion?.fold(PAST, false, cx); cx.notify(); }
   }
 
   // The line over it carries a tint down behind its heading, as the Docs homepage has behind its
@@ -552,9 +559,9 @@ export class Inbox {
   heading(t, width, inCard = false) {
     const answers = this.answers(), { groups, open } = answers, quiet = inCard && answers.only ? null : this.quiet(answers), closed = !inCard && this.folded();
     const room = width - SIDES_PX;
-    const fold = listed(answers) ? (cx) => { localStorage.setItem(FOLDED, String(!closed)); cx.notify(); } : null;
+    const fold = listed(answers) ? (cx) => { localStorage.setItem(FOLDED, String(!closed)); motionOf(t)?.fold(ALL, closed, cx, this.tall()); cx.notify(); } : null;
     // A step darker than the others, since its tint takes the quiet gray under 4.5:1 in light.
-    const el = heading(t, "answer", TITLE, { label: t.muted, count: quiet ? 0 : open, color: t.ansi9, closed, onClick: inCard ? null : fold ?? (quiet?.go ? () => goTo(quiet.go) : null), extra: quiet && this.quietLine(t, quiet, room), end: [closed ? null : this.recommendAll(t, groups, open, room)] });
+    const el = heading(t, "answer", TITLE, { label: t.muted, count: quiet ? 0 : open, color: t.ansi9, closed: fold && !inCard ? closed : null, onClick: inCard ? null : fold ?? (quiet?.go ? () => goTo(quiet.go) : null), extra: quiet && this.quietLine(t, quiet, room), end: [closed ? null : this.recommendAll(t, groups, open, room)] });
     return inCard ? el : el.mx(8).mt(HEADING_TOP).mb(HEADING_BOTTOM);
   }
 
@@ -594,7 +601,7 @@ export class Inbox {
   recommendAll(t, groups, open, room) {
     const left = groups.filter((group) => !this.answering.sending(group)).map((group) => [group, this.answering.leftToRecommend(group)]).filter(([, asks]) => asks.length), asks = left.flatMap(([, some]) => some);
     if (!asks.length) return null;
-    const fits = (label) => !twoLines(`${TITLE} ${open} ${label}`, TEXT, room - 2 * GAP).rest;
+    const fits = (label) => !twoLines(`${TITLE} ${open} ${label}`, TEXT, room - 2 * GAP - ARROW_PX).rest;
     const label = (asks.length > 1 ? ["Use all recommended", "Use recommended"] : ["Use recommended"]).find(fits) ?? (asks.length > 1 ? "Use all" : "Use pick");
     const picks = asks.map((ask) => `${ask.id ?? ""}${ask.options.find((o) => o.recommended).letter}`).join(" ");
     return h_flex().id("recommend-all").h(ROW - 4).px(6).mx(-6).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().font_normal().text_color(t.muted)
@@ -671,7 +678,7 @@ export class Inbox {
         // Once answered its question is quiet, so what's left to answer stands out.
         .child(v_flex().flex_1().min_w(0).when(Boolean(answer.sent) || (done && !open), (el) => el.text_color(t.muted))
           .child(h_flex().items_start().gap(GAP).child(line(first).flex_1().min_w(0))
-            .when(can, (el) => el.child(h_flex().h(LINE_PX).flex_none().items_center().text_color(lookOf(t).faint).child(swap(`question-arrow-${name}`, open, `${CHROME}/chevron-right.svg`, `${CHROME}/chevron-down.svg`))))
+            .when(can, (el) => el.child(h_flex().h(LINE_PX).flex_none().items_center().text_color(lookOf(t).faint).child(foldArrow(`question-arrow-${name}`, open))))
             .child(ask.path ? this.docButton(t, `question-open-${name}`, "Open its doc at this question", () => openDoc(ask.path, ask)) : noDoc(t, `question-${name}`))).when(Boolean(rest), (el) => el.child(line(rest)))
           .child(this.says(t, name, owner, says, room, { color: done || answer.sent ? t.foreground : t.muted })));
     const body = () => [this.choices(t, group, ask, name, answer, room, wide)];

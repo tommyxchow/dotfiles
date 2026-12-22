@@ -62,7 +62,7 @@ import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ICON, lookOf } from "./shared/look.js";
-import { NO_FILL, lights, swap } from "./shared/motion.js";
+import { NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { agentCard } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
@@ -425,6 +425,7 @@ export class AgentList {
     const toggle = (_e, cx) => {
       cx.stop_propagation();
       saveHelperChoices({ ...helperChoices(), [a.address]: !folded });
+      t.motion.fold(`helpers-${a.address}`, folded, cx);
       cx.notify();
     };
     const since = now - this.changed[a.address].at;
@@ -475,7 +476,7 @@ export class AgentList {
           .when(!forced, btn => btn.cursor_pointer()
             .map(lights(t, `helper-fold-${a.address}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
             .on_click(toggle).map(tipOn(t, `helper-fold-${a.address}`, folded ? "Show helpers" : "Hide helpers")))
-          .child(swap(`helper-arrow-${a.address}`, !folded, `mods/workspace-chrome/chevron-right.svg`, `mods/workspace-chrome/chevron-down.svg`))
+          .child(foldArrow(`helper-arrow-${a.address}`, !folded))
           .when(folded, btn => btn.child(figures(members.length, TEXT)))))
         // The fold sits beside the name, so the free width comes after it.
         .when(members.length > 0, el => el.child(div().flex_1()))
@@ -626,7 +627,7 @@ export class AgentList {
         const kids = helpers.get(a.address);
         const { forced, folded } = foldedOf(a);
         return [this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced),
-          ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];
+          ...t.motion.folded(`helpers-${a.address}`, !folded, () => kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];
       };
       if (id === "leads") return members.flatMap(rowsOf);
       // The card is the whole list, so nothing in it is folded.
@@ -644,6 +645,7 @@ export class AgentList {
           if (open) this.folded.add(id); else this.folded.delete(id);
           if (this.persist) localStorage.setItem("groups.folded", JSON.stringify([...this.folded].filter((one) => !REOPENS.has(one))));
         }
+        runs.forEach((_run, nth) => t.motion.fold(`group-${id}-${nth}`, !open, cx));
         cx.notify();
       };
       const top = members.reduce((top, { state: worst }) => urgency(worst) > urgency(top) ? worst : top, null);
@@ -660,13 +662,17 @@ export class AgentList {
         .when(byPriority || !open, el => el.child(div().text_color(state === "blocked" || state === "wrong" ? statusText(t, state) : t.dim).child(figures(count, TEXT))))
         .when(!all, el => el.cursor_pointer().map(lights(t, `agent-section-${id}`, idle && this.finished.over ? { color: NO_FILL } : {})).on_click(toggle))
         .child(div().flex_1())
-        .when(idle, el => el.children(this.finished.button(t, { folded: !open, tip: !this.within, reset: () => this.cards.reset(), hide: cx => this.within?.hide(cx) })))
+        .when(idle, el => el.children(this.finished.button(t, { arrow: !all, tip: !this.within, reset: () => this.cards.reset(), hide: cx => this.within?.hide(cx) })))
         // A space's name doesn't say how its agents are, as a state's does.
         .when(!open && !byPriority && top && top !== "idle", el => el.child(mark(t, top)))
-        .when(!open, el => el.child(svg(`mods/workspace-chrome/chevron-right.svg`).size(ICON).text_color(t.dim)));
+        .when(!all, el => el.child(foldArrow(`agent-section-arrow-${id}`, open)));
       // Closed, Idle still shows the ones with work under way, so none of it is out of sight.
-      const kept = idle && !open ? members.filter(({ agent: a }) => [this.byAddr.get(a.address), ...helpers.get(a.address).map(kid => kid.terminal)].some(k => this.underWay(k))) : [];
-      return [(everyone.length ? this.cards.card(`agent-section-${id}`, t, header, idle && this.finished.over ? null : () => this.groupCard(t, label, everyone), { beside: true }) : header).mt(GROUP_TOP), ...(open ? members : kept).flatMap(rowsOf)];
+      // It keeps them where they are, so the ones around them fold in runs, all as one.
+      const stays = ({ agent: a }) => idle && [this.byAddr.get(a.address), ...helpers.get(a.address).map(kid => kid.terminal)].some(k => this.underWay(k));
+      const runs = [];
+      for (const item of members) { if (stays(item)) runs.push({ stays: true, items: [item] }); else if (runs.at(-1)?.stays === false) runs.at(-1).items.push(item); else runs.push({ stays: false, items: [item] }); }
+      const drawn = runs.flatMap(({ stays, items }, nth) => (stays ? items.flatMap(rowsOf) : t.motion.folded(`group-${id}-${nth}`, open, () => items.flatMap(rowsOf))));
+      return [(everyone.length ? this.cards.card(`agent-section-${id}`, t, header, idle && this.finished.over ? null : () => this.groupCard(t, label, everyone), { beside: true }) : header).mt(GROUP_TOP), ...drawn];
     });
   }
 }

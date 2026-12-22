@@ -17,8 +17,9 @@
 // (ISC) arrow-down-wide-narrow, not Herdr's clock, which reads as history; the sort menu is
 // the one our panels' headers open (shared/menu.js), with the button's glyphs, under its button
 // with their right edges lined up (Herdr's agents mod draws it at the pointer, across the
-// terminals); the folded sidebar has no headings, and a count for each state in place of an icon for each agent (rail.js); all of it is drawn in our look (shared/look.js); the Spaces part takes the height its rows need, up to the height a drag set
-// (sidebar.js); what the agents list and Inbox know is shared with the Home page (home.js); the line shown with no agents sits in a status header's slot, its first line
+// terminals); the folded sidebar has no headings, and a count for each state in place of an icon for each agent (rail.js); all of it is drawn in our look (shared/look.js); Inbox, Spaces and Agents are one block of the
+// layout, so that what is under a fold moves with it (Herdr has a block for each), with the line that drags Spaces
+// drawn here, and Spaces takes the height its rows need, up to where a drag left it (sidebar.js); what the agents list and Inbox know is shared with the Home page (home.js); the line shown with no agents sits in a status header's slot, its first line
 // centered where the header's text is. The lists' own changes are listed in spaces.js and
 // agents.js.
 
@@ -31,17 +32,17 @@ import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare } from "./home.js";
 import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, icon } from "./menus.js";
-import { CARD_AS, HOLDING, isHq, loading } from "./parts.js";
+import { CARD_AS, HEADING_TOP, HOLDING, isHq, loading } from "./parts.js";
 import { Rail } from "./rail.js";
 import { Sections } from "./sections.js";
 import { SpaceList } from "./spaces.js";
-import { DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitRail, fitSpaces, lightsRoom, NO_CEILING, rememberWidth, SIDEBAR, spacesFitKey, spacesRoom, tellSplit, toggleSidebar } from "./sidebar.js";
+import { DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitRail, lightsRoom, rememberWidth, SIDEBAR, Split, toggleSidebar } from "./sidebar.js";
 import { figures } from "./shared/figures.js";
 import { count } from "./shared/format.js";
 import { NEEDS, STOPPED, TAB_AGENT, TAB_ASKS, WORK } from "./shared/home-data.js";
 import { TEXT, ROW, ICON, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
-import { Motion, afterScroll, lights } from "./shared/motion.js";
+import { Motion, afterScroll, foldArrow, lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
@@ -50,23 +51,37 @@ import { scrollBar } from "./shared/scroll-bar.js";
 // padding on the list, scrolling to the last row would stop short of it.
 // Spaces folded to its heading has no rows, so its part holds it.
 const LIST_END = 6;
+// A list's heading with the space around it, which its rows' heights leave out.
+const HEADING = HEADING_TOP + ROW + 2;
+// How far over the line under Spaces a press takes hold of it, which is the space its last row has under it.
+const GRIP = 6;
+
+const LISTS = ["inbox", "spaces", "agents"];
 
 export default class SheetSide extends View {
-  init(_props, cx) {
-    const options = props();
+  init(options, cx) {
     this.motion = new Motion();
-    if (options?.finished) { this.card = new FinishedCard(options.finished, cx); return; } // Opened by the Idle heading's button.
-    this.part = options?.part ?? "spaces";
+    const finished = options?.finished ?? props()?.finished;
+    if (finished) { this.card = new FinishedCard(finished, cx); return; } // Opened by the Idle heading's button.
+    this.part = options?.part ?? props()?.part ?? "lists";
+    // The three lists are views of their own, so what changes in one draws only that one.
+    if (this.part === "lists") {
+      this.split = new Split();
+      this.lists = LISTS.map((part) => cx.new(SheetSide, { part, split: this.split, told: (cx) => this.tell(cx) }));
+      return;
+    }
+    this.split = options?.split ?? new Split(true);
+    this.told = options?.told ?? (() => {});
     const persist = !checking();
     this.persist = persist;
     if (this.part === "inbox") {
-      this.inbox = new Inbox(cx, persist);
+      this.inbox = new Inbox(cx, persist, this.split, this.told);
       // For what a row's own size doesn't report: one that went, and the room it shares changing.
       const home = new HomeShare(NEEDS, () => this.inbox.forHome());
-      if (persist) cx.timer.every(250, (cx) => { if (window()?.visible) { this.inbox.fit(); this.inbox.moved(cx); this.inbox.closeIfLeft(cx); home.tick(); } });
+      if (persist) cx.timer.every(250, (cx) => { if (window()?.visible) { this.inbox.moved(cx); this.inbox.closeIfLeft(cx); home.tick(); } });
     }
-    if (this.part === "spaces") { this.spaces = new SpaceList(cx, persist); this.rowHeights = new Map(); this.rowsKey = ""; this.rowsDrawn = 0; this.partHeight = 0; }
-    else if (this.part === "agents") { this.agents = new AgentList(cx, persist); this.sections = new Sections(cx, persist); this.agents.work = this.sections.work; this.rail = new Rail(); this.sortMenu = new Menu("sheet-agent-sort-menu", cx); }
+    if (this.part === "spaces") { this.spaces = new SpaceList(cx, persist); this.rowHeights = new Map(); this.rowKeys = []; }
+    else if (this.part === "agents") { this.agents = new AgentList(cx, persist); this.sections = new Sections(cx, persist); this.agents.work = this.sections.work; this.rail = new Rail(this.split); this.sortMenu = new Menu("sheet-agent-sort-menu", cx); }
     if (this.part === "spaces" || this.part === "agents") {
       this.scroll = ScrollHandle.new();
       const home = this.agents && new HomeShare(WORK, () => { if (loading()) return null; const agents = this.agents.forHome(); return { agents, loose: this.sections.forHome(agents), reviews: this.sections.reviews.rows }; });
@@ -77,7 +92,6 @@ export default class SheetSide extends View {
         for (const one of marks) one.tick();
         if (this.agents) fitRail();
         this.sortMenu?.closeIfLeft(cx);
-        if (this.part === "spaces") this.fitSpaces();
         this.sections?.moved(cx);
       });
     }
@@ -91,11 +105,9 @@ export default class SheetSide extends View {
       .child(icon(glyph, ICON));
   }
 
-  // A list heading's button: its glyph the size of the rows' chevrons and pin, centered on the
-  // column their marks and chevrons share 23px in from the sidebar's edge. mr(-7) lets the 28px
-  // box reach past the heading's padding to get there, and a folded list's heading has its own chevron there.
+  // A list heading's button, beside its arrow.
   headingButton(t, id, glyph, label, action) {
-    return this.button(t, id, glyph, label, (e, cx) => { cx?.stop_propagation(); action(e, cx); }).when(!this.folded(), el => el.mr(-7));
+    return this.button(t, id, glyph, label, (e, cx) => { cx?.stop_propagation(); action(e, cx); });
   }
 
   // "Agents 12": the window has no status row to count them. Grouped by space, no
@@ -119,9 +131,9 @@ export default class SheetSide extends View {
   heading(t, title, button) {
     const closed = this.folded();
     return h_flex().id(`section-${this.part}`).h(ROW).mb(2).flex_none().px(8).gap(6).items_center().rounded(lookOf(t).corner).font_medium().text_color(t.dim)
-      .map(lights(t, `section-${this.part}`)).cursor_pointer().on_click((_e, cx) => { localStorage.setItem(`${this.part}.folded`, String(!closed)); cx.notify(); })
+      .map(lights(t, `section-${this.part}`)).cursor_pointer().on_click((_e, cx) => { localStorage.setItem(`${this.part}.folded`, String(!closed)); this.motion.fold(this.part, closed, cx, this.part === "spaces" ? this.rowsTall() : null); cx.notify(); })
       .child(title).child(div().flex_1()).when(Boolean(button), el => el.child(button))
-      .when(closed, el => el.child(icon("chevron-right", ICON)));
+      .child(foldArrow(`arrow-${this.part}`, !closed));
   }
 
   footer(t, narrow) {
@@ -145,47 +157,49 @@ export default class SheetSide extends View {
       .child(settings);
   }
 
-  // Gives the Spaces part the height its rows need, under the ceiling a drag set (sidebar.js).
-  // That is the part's height less the list's viewport plus the rows' own heights, so the
-  // heading counts too. The rows are measured one by one (spaceList), since
-  // the scroll handle's content is never shorter than its viewport. It runs from the timer,
-  // so a drag stores its ceiling a few times a second, not every frame. A resize lands a frame
-  // or two later; a size change before then is a drag (sizeChanged), and none within a second
-  // means Herdr refused it, like a height under the part's least: the part stays
-  // where Herdr kept it, that height counts as the fit's own, and it isn't asked for again.
-  fitSpaces() {
-    const part = this.partHeight, view = this.scroll.viewport_size().height, folded = this.folded() && !this.narrow;
-    const rows = [...this.rowHeights.values()].reduce((sum, h) => sum + h, 0);
-    if (!this.persist || !part || (!folded && !rows)) return;
-    const key = spacesFitKey();
-    if (this.fitAsked) {
-      if (Math.abs(part - this.fitAsked.px) > 1) {
-        if (Date.now() - this.fitAsked.at < 1000) return;
-        this.refused = { px: this.fitAsked.px, kept: part };
-        setShared(key, { ...shared(key), set: part });
-      }
-      this.fitAsked = null;
-    }
-    const saved = shared(key);
-    const { px, save } = fitSpaces(part, part - view + rows, saved, spacesRoom());
-    // What a drag gives a folded list isn't room for its rows.
-    if (folded) save.cap = saved?.cap ?? NO_CEILING;
-    if (px !== null && this.refused && px === this.refused.px && Math.abs(part - this.refused.kept) <= 1) return;
-    if (saved?.cap !== save.cap || saved?.set !== save.set) setShared(key, save);
-    if (px === null) return;
-    this.fitAsked = { px, at: Date.now() };
-    run("layout.resize", { id: "spaces", px });
+  // The column all three are in. One that grows or shrinks moves the ones under it as it does.
+  column() {
+    const [inbox, spaces, agents] = this.lists;
+    return v_flex().id("sheet-lists").size_full().min_h(0).overflow_hidden()
+      .on_size_change((size, cx) => { this.split.total = size.height / (settings().zoom ?? 1); this.tell(cx); })
+      .child(div().w_full().flex_none().child(inbox)).child(div().w_full().flex_none().child(spaces)).child(v_flex().w_full().flex_1().min_h(0).child(agents));
+  }
+  // How much room there is for each changed.
+  tell(cx) { for (const list of this.lists) cx.notify(list); }
+
+  // How tall Spaces' rows are together, each measured where it's drawn (spaceList).
+  rowsTall() { return this.rowKeys.reduce((sum, key) => sum + (this.rowHeights.get(key) ?? ROW), 0); }
+  spacesTall() { return (this.narrow ? LIST_END : HEADING) + this.rowsTall() + LIST_END + 1; } // The line under it is the 1.
+  measured(cx, soon = false) {
+    const tall = this.spacesTall();
+    // Folded from the start, its rows were never drawn, so they count as plain ones.
+    if (this.motion.folds.size || Math.abs(tall - this.split.spaces) < 1 || !(this.drawnFolded || this.rowKeys.every((key) => this.rowHeights.has(key)))) return;
+    if (soon) { cx.timer.after(0, (cx) => this.measured(cx)); return; }
+    this.split.spaces = tall;
+    this.told(cx);
   }
 
-  // The part's height, in script px (GPUI reports window px). A change that isn't the height a
-  // fit asked for is a drag, which ends the wait for that resize and any refusal.
-  sizeChanged(height) {
-    this.partHeight = height / (settings().zoom ?? 1);
-    if (this.fitAsked && Math.abs(this.partHeight - this.fitAsked.px) > 1) this.fitAsked = this.refused = null;
+  // The line under Spaces, which drags it taller or shorter. Folded it has nothing to give room to.
+  grip(t) {
+    const id = "spaces-grip", held = this.split.dragged !== null;
+    return div().id(id).absolute().left(0).right(0).bottom(0).h(GRIP).cursor_row_resize().on_hover(this.motion.hovering(id))
+      .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.grabbed = { y: e.position.y, px: Math.min(this.split.spaces, this.split.spacesMost()) }; })
+      .child(div().id("spaces-grip-line").absolute().left(0).right(0).bottom(0).h(1).bg(t.accent).opacity(held || this.motion.has(id) ? 1 : 0).transition("opacity", 90));
+  }
+  dragSpaces(e, cx) {
+    if (!this.grabbed) return;
+    if (e.pressed_button !== "left") return this.dropSpaces(cx);
+    this.split.drag(this.grabbed.px + (e.position.y - this.grabbed.y) / (settings().zoom ?? 1));
+    this.told(cx);
+  }
+  dropSpaces(cx) {
+    if (!this.grabbed) return;
+    this.grabbed = null; this.split.drop();
+    this.told(cx);
   }
 
   revealSpace() {
-    if (this.spaces.activeAt >= 0 && !this.drawnFolded) this.scroll.scroll_to_item(this.spaces.activeAt);
+    if (this.spaces.activeAt >= 0 && !this.drawnFolded && !this.motion.folds.size) this.scroll.scroll_to_item(this.spaces.activeAt);
   }
 
   cancelSpaceDrag(cx) {
@@ -194,46 +208,50 @@ export default class SheetSide extends View {
     cx.notify();
   }
 
-  spaceList(t, narrow, width) {
-    const allSpaces = spaces();
-    this.spaces.width = width;
+  spaceList(t, narrow, width, cx) {
+    const allSpaces = spaces(), keyed = (key) => (narrow ? `rail-${key}` : key);
+    Object.assign(this.spaces, { width, heightOf: (key) => this.rowHeights.get(keyed(key)) ?? ROW });
     const spaceRows = this.spaces.rows(t, narrow, allSpaces);
-    // GPUI reports an element's size when it first lays out and when its size changes, by id.
-    // Each row is measured through a wrapper whose id changes with the set of rows, so when a
-    // row comes or goes every row reports again, rather than leaving heights under the wrong row.
-    const folded = !narrow && this.folded();
-    const rowsKey = `${narrow}|${folded}|${spaceRows.length}|${allSpaces.map(s => s.id).join(",")}`;
-    if (rowsKey !== this.rowsKey) { this.rowsKey = rowsKey; this.rowsDrawn++; this.rowHeights.clear(); }
+    // GPUI reports an element's size when it first lays out and when its size changes, by id. So each row is measured
+    // through a wrapper with an id of its own, and its height is kept by that, whatever comes or goes around it.
+    this.rowKeys = this.spaces.keys.map(keyed);
+    const folded = !narrow && this.folded(), folds = this.motion.folds.size > 0, own = this.motion.folds.has("spaces"), under = folds && !own; // `under` is a machine's.
     const active = allSpaces.find(s => s.active)?.id;
-    if (active !== this.revealed || this.spaces.activeAt !== this.revealedAt || this.narrow !== narrow || this.drawnFolded !== folded) {
-      this.revealed = active;
-      this.revealedAt = this.spaces.activeAt;
-      this.narrow = narrow;
-      this.drawnFolded = folded;
-      this.revealSpace();
-    }
-    return v_flex().id("sheet-spaces-part").size_full().min_h(0).when(folded, el => el.pb(LIST_END)).text_size(TEXT)
-      .on_size_change((size) => this.sizeChanged(size.height))
+    // A machine that folds moves the active one's place and the list's end, which is no reason to scroll to it.
+    const shut = JSON.stringify([...this.spaces.folded]); // This computer is null in it.
+    this.pressedMachine = under || this.under || (this.shut !== undefined && shut !== this.shut);
+    const moved = this.spaces.activeAt !== this.revealedAt && !this.pressedMachine;
+    const reveals = active !== this.revealed || moved || this.narrow !== narrow || this.drawnFolded !== folded || this.moved !== own;
+    if (!folds) this.revealed = active;
+    Object.assign(this, { revealedAt: this.spaces.activeAt, narrow, drawnFolded: folded, moved: own, under, shut });
+    if (reveals) this.revealSpace();
+    if (this.persist) this.measured(cx, true); // For what no row's size says: one that went, or a fold that ended.
+    // Past its room the list scrolls, and its last row holds the space over the line, so a cut list runs right down to it.
+    const keys = this.rowKeys, most = this.split.spacesMost(), cut = !folded && !folds && this.spacesTall() > most + 1;
+    return v_flex().id("sheet-spaces-part").relative().w_full().min_h(0).max_h(most).when(!cut, el => el.pb(LIST_END)).border_b(1).border_color(t.border).text_size(TEXT)
       // The part's box, for a space's menu to stay inside; the pointer crosses it to reach a row.
       .on_mouse_move(e => { this.spaces.area = e.bounds; })
       .on_window_mouse_move((e, cx) => {
         if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
+        this.dragSpaces(e, cx);
       })
+      .on_window_mouse_up("left", (_e, cx) => this.dropSpaces(cx))
       .when(!narrow, el => el.child(this.heading(t, h_flex().gap(6).child(div().text_color(t.muted).child("Spaces")).when(folded, el => el.child(figures(allSpaces.length, TEXT))),
-        this.headingButton(t, "sheet-new-space", "plus", "New space", () => run("space.new"))).mt(LIST_END).mx(8)))
+        this.headingButton(t, "sheet-new-space", "plus", "New space", () => run("space.new"))).mt(HEADING_TOP).mx(8)))
       .when(narrow, el => el.pt(LIST_END))
-      .child(div().relative().flex_1().min_h(0)
-        .child(v_flex().id("sheet-spaces").size_full().px(narrow ? 0 : 8)
+      .child(v_flex().relative().w_full().min_h(0)
+        .child(v_flex().id("sheet-spaces").w_full().min_h(0).px(narrow ? 0 : 8)
           .overflow_y_scroll().track_scroll(this.scroll)
           .on_size_change((_size, cx) => {
-            if (this.spaces.activeAt < 0) return;
+            if (this.spaces.activeAt < 0 || this.motion.folds.size || this.pressedMachine) return;
             this.revealSpace();
             cx.notify();
           })
           .on_mouse_up("left", (_e, cx) => this.cancelSpaceDrag(cx))
-          .children((folded ? [] : spaceRows).map((row, i) => div().id(`space-fit-${this.rowsDrawn}-${i}`)
-            .when(i === spaceRows.length - 1, (el) => el.pb(LIST_END)).on_size_change((size) => this.rowHeights.set(i, size.height / (settings().zoom ?? 1))).child(row))))
-        .children(scrollBar(t, "sheet-spaces", this.scroll)));
+          .children(this.motion.spread("spaces", !folded, () => spaceRows.map((row, i) => div().id(`space-fit-${keys[i]}`).w_full().flex_none()
+            .when(cut && i === spaceRows.length - 1, (el) => el.pb(LIST_END)).on_size_change((size, cx) => { this.rowHeights.set(keys[i], size.height / (settings().zoom ?? 1) - (cut && i === spaceRows.length - 1 ? LIST_END : 0)); this.measured(cx); }).child(row)))))
+        .children(scrollBar(t, "sheet-spaces", this.scroll)))
+      .when(!folded && !this.split.own, el => el.child(this.grip(t)));
   }
 
   // How the list is ordered. Its button is a heading's, as wide, on the same column.
@@ -243,7 +261,7 @@ export default class SheetSide extends View {
       { id: "sort-priority", title: "Sort agents", label: "Priority", lead: icon(SORT_GLYPHS.priority, ICON), checked: !grouped, action: choose("priority") },
       { id: "sort-grouped", label: "Grouped by space", lead: icon(SORT_GLYPHS.grouped, ICON), checked: grouped, action: choose("grouped") },
     ];
-    return div().id("sheet-agent-sort").flex_none().mr(-7).font_normal().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
+    return div().id("sheet-agent-sort").flex_none().font_normal().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
       // With no agents there is nothing to sort: dimmed like the Changes panel's idle switches, still working.
       .when(empty, el => el.opacity(0.4))
       .child(this.sortMenu.render(t, icon(SORT_GLYPHS[grouped ? "grouped" : "priority"], ICON), rows, { width: 200, tip: `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`, align: "right", icon: true }));
@@ -259,11 +277,9 @@ export default class SheetSide extends View {
     agents.within = sections.within = this.rail.cards;
     const cell = this.rail.render(t, counts, agents.face(t, at), Boolean(shared(HOLDING)) && at.list.some(a => agents.isHq(a)), sections.reviews.rows.length, () => { const list = agents.rows(t, at); return [...list, ...sections.loose(t, CARD_AS, !list.length)]; }, () => toggleSidebar());
     return v_flex().id("sheet-agents-part").size_full().min_h(0).items_center().pt(LIST_END).pb(LIST_END).text_size(TEXT)
-      .on_size_change((size) => this.tellSplit(size))
       // macOS keeps the window's own buttons where the fold button is, so there's one down here.
       .children([cell, div().flex_1(), lightsRoom() > 0 && this.button(t, "sheet-agents-expand", "sidebar", "Expand sidebar", () => toggleSidebar())].filter(Boolean));
   }
-  tellSplit(size) { if (this.persist) tellSplit(size.height / (settings().zoom ?? 1)); }
 
   agentList(t, width, cx) {
     this.agents.width = width;
@@ -278,8 +294,7 @@ export default class SheetSide extends View {
     const folded = this.folded(), below = this.sections.bottom(t, this.scroll, this.agentsHeight, this.listHeight);
     const zoom = settings().zoom ?? 1, empty = listedAgents().length === 0;
     return v_flex().id("sheet-agents-part").size_full().min_h(0).text_size(TEXT)
-      .on_size_change((size) => this.tellSplit(size))
-      .child(v_flex().id("sheet-agents-room").min_h(0).flex_1().on_size_change((size, cx) => { this.listHeight = size.height / zoom - LIST_END; cx.notify(); })
+      .child(v_flex().id("sheet-agents-room").min_h(0).flex_1().on_size_change((size, cx) => { const first = !this.listHeight; this.listHeight = size.height / zoom - LIST_END; if (first) cx.notify(); else this.sections.moved(cx, { room: this.listHeight }); })
         .child(div().relative().min_h(0).flex_1()
         .child(v_flex().id("sheet-agents").w_full().h_full().px(8)
           .overflow_y_scroll().track_scroll(this.scroll)
@@ -287,20 +302,22 @@ export default class SheetSide extends View {
           // In one block, whose height says where the sections under it start. The heading scrolls
           // with its rows, since over the other sections it would name the wrong list.
           .child(v_flex().id("agents-block").flex_none().when(!sectionRows.length, block => block.pb(LIST_END))
-            .child(this.heading(t, this.agentsTitle(t, folded), folded ? null : this.sort(t, empty)).mt(LIST_END))
+            .child(this.heading(t, this.agentsTitle(t, folded), folded ? null : this.sort(t, empty)).mt(HEADING_TOP))
             // In the slot of the status header it stands in for: 5px above and below an 18px line make
             // its 28px, so the first line centers where that header's text would, wrapped or not.
-            .when(empty && !folded && !loading(), block => block.child(div().mt(4).py(5).px(8).line_height("18px").text_color(t.dim)
+            .children(this.motion.folded("agents", !folded, () => empty && !loading() ? [div().mt(4).py(5).px(8).line_height("18px").text_color(t.dim)
               .map(tipOn(t, "agents-block", "Older versions and agents inside tmux may not report it."))
-              .child("No agents to show yet. Each one you start shows here.")))
-            .children(folded ? [] : rows)
-            .on_size_change((size, cx) => { this.agentsHeight = size.height / zoom; cx.notify(); }))
+              .child("No agents to show yet. Each one you start shows here.")] : rows))
+            .on_size_change((size, cx) => { const first = this.agentsHeight === undefined; this.agentsHeight = size.height / zoom; if (first) cx.notify(); else this.sections.moved(cx, { above: this.agentsHeight }); }))
           .children(sectionRows.map((row, i) => (i < sectionRows.length - 1 ? row : div().w_full().flex_none().pb(LIST_END).child(row)))))
         .children(scrollBar(t, "sheet-agents", this.scroll)))
         .when(Boolean(below), el => el.child(below.pb(LIST_END))));
   }
 
-  render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
+  render(cx) {
+    const drawn = this.motion.drawing(cx, () => this.draw(cx));
+    return LISTS.includes(this.part) && this.split.alone ? v_flex().size_full().min_h(0).child(drawn) : drawn; // As tall as its block, past which it scrolls.
+  }
   draw(cx) {
     const t = dress(this.motion.on(theme(), cx));
     if (this.card) return this.card.render(t);
@@ -311,11 +328,12 @@ export default class SheetSide extends View {
     this.motion.tipsWithin = width; // Its tooltips keep to the sidebar.
     if (this.part === "top") rememberWidth(root, node);
     switch (this.part) {
+      case "lists": return this.column();
       case "top": return topRow(t, { narrow, width });
       case "foot": return this.footer(t, narrow);
       case "inbox": return this.inbox.render(t, narrow, width, cx);
       case "agents": return !this.agents ? div().size_full() : narrow ? this.agentRail(t, cx) : this.agentList(t, width, cx);
-      default: return this.spaces ? this.spaceList(t, narrow, width) : div().size_full();
+      default: return this.spaces ? this.spaceList(t, narrow, width, cx) : div().size_full();
     }
   }
 }

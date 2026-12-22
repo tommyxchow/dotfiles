@@ -5,8 +5,9 @@ import { host, loadMod, find, findAll, kids, style, text, theme, focus_handle } 
 // Runs each task a list spawns, so a test can wait for the badge script.
 function context() {
   const tasks = [];
-  const cx = { focus_handle, timer: { every() {}, after() {} }, notify() {}, stop_propagation() {}, sleep: async () => {}, spawn: (fn) => tasks.push(fn(cx)) };
-  return { cx, settle: async () => { while (tasks.length) await tasks.shift(); } };
+  const after = [], cx = { focus_handle, timer: { every() {}, after: (_ms, fn) => after.push(fn) }, notify() {}, stop_propagation() {}, sleep: async () => {}, spawn: (fn) => tasks.push(fn(cx)) };
+  // `over` lets a fold that has started finish.
+  return { cx, over: () => after.splice(0).forEach((fn) => fn(cx)), settle: async () => { while (tasks.length) await tasks.shift(); } };
 }
 
 const claude = { name: "Claude Code", key: "claude", agent: true };
@@ -709,12 +710,14 @@ test("a click on the Agents heading folds its rows, remembered, and still says w
     spaces: space(["tab-t1", "tab-t5"]),
     shared: { "agents.sort": "priority" },
   });
-  const { default: SheetSide } = await loadMod("tc-side/main.js"), { cx } = context(), side = new SheetSide();
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), { cx, over } = context(), side = new SheetSide();
   side.init({}, cx);
   const heading = () => find(side.render(cx), "section-agents");
   assert.equal(text(heading()), "Agents2", "its rows say who needs you");
   assert.ok(find(side.render(cx), "agent-t1"));
   heading().handlers.on_click({}, cx);
+  assert.ok(find(side.render(cx), "agent-t1"), "still there while it closes");
+  over();
   assert.equal(text(heading()), "Agents21 needs you");
   assert.equal(find(side.render(cx), "agent-t1"), null);
   assert.equal(find(side.render(cx), "sheet-agent-sort"), null, "there is nothing in sight to sort");
@@ -764,7 +767,7 @@ test("every group folds to its name and count and says who's in it on hover, hel
   const again = new AgentList(cx, false);
   assert.deepEqual(ids(again), ["agent-section-status-working", "agent-section-status-idle"]);
   assert.deepEqual(["working", "idle"].map((state) => { const el = at(again, `agent-section-status-${state}`); return [text(el), findAll(el, (n) => n.kind === "svg").length, card(again, `agent-section-status-${state}`)]; }),
-    [["Working2", 1, "Working2navWorkingleftover-bugsWorking"], ["Idle1", 1, "Idle1docs"]], "one arrow, and no mark");
+    [["Working2", 2, "Working2navWorkingleftover-bugsWorking"], ["Idle1", 2, "Idle1docs"]], "the arrow, drawn both ways to turn, and no mark");
 
   at(list, "agent-section-status-working").handlers.on_click(null, cx);
   assert.ok(ids(new AgentList(cx, false)).includes("agent-t1"));

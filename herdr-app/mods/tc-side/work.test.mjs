@@ -119,9 +119,11 @@ test("each kind of work no agent has is a section that says what it is, and fold
   assert.deepEqual(await heads({ pushes: [pushed] }), [null, "Your pushes1", null]);
   assert.deepEqual(await heads({ prs: [pr], pushes: [pushed] }), ["Your pull requests1", "Your pushes1", null]);
 
-  const { row, cx } = await sidebar({ workers: [worker("nav")], prs: [pr] });
+  const { row, cx, fire } = await sidebar({ workers: [worker("nav")], prs: [pr] });
   assert.ok(row(`work-pr-${REPO}-41`));
   row("section-prs").handlers.on_click({}, cx);
+  assert.ok(row(`work-pr-${REPO}-41`), "still there while it closes");
+  fire();
   assert.equal(row(`work-pr-${REPO}-41`), null);
   assert.ok(row("section-prs"));
 });

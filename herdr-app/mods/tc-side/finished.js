@@ -86,11 +86,11 @@ export class Finished {
 
   // The heading's button, there once at least one can be closed. `reset` puts away the card the heading had open, and
   // `hide` the one the whole list is in, beside the folded sidebar, where there's no `tip`.
-  button(t, { folded, tip, reset, hide }) {
+  button(t, { arrow, tip, reset, hide }) {
     const n = this.idle.filter(({ why }) => !why).length;
     if (!n) { this.over = false; return []; } // Herdr never says the pointer left one that went.
-    // Apart from the arrow a folded heading ends with, which is the heading's own.
-    return [h_flex().id("close-finished").h(20).px(6).mr(folded ? 6 : -6).flex_none().items_center().rounded(6).text_color(lookOf(t).faint).cursor_pointer()
+    // Apart from the arrow the heading ends with, which is the heading's own.
+    return [h_flex().id("close-finished").h(20).px(6).mr(arrow ? 6 : -6).flex_none().items_center().rounded(6).text_color(lookOf(t).faint).cursor_pointer()
       .map(lights(t, "close-finished", { radius: 6 })).hover((s) => s.text_color(t.foreground))
       .when(tip, (el) => el.map(tipOn(t, "close-finished", `Close ${count(n, "finished session")}`)))
       .on_hover((over, cx) => { this.over = over; if (over) reset(); cx.notify(); }) // The heading around it neither lights nor opens its card then.

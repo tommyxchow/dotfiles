@@ -42,7 +42,7 @@ export const NEXT = 32;
 export const afterScroll = (cx, check) => cx.timer.after(NEXT, check);
 // The most of a section that folds: what's past it is off the screen, where a long list would only
 // make the end of its slide too fast to follow.
-const FOLD_MOST = 900;
+export const windowTall = () => (globalThis.window?.viewport_size?.().height ?? 900) / (settings()?.zoom ?? 1);
 // How soon a draw that was cut off is tried again, twice as long after each miss, and at most how long.
 const AGAIN = 80, SELDOM = 10_000;
 
@@ -95,6 +95,9 @@ export const checkOver = (t, id, under, on, check = "mods/tc-docs/check.svg", si
 // Two icons in one square, fading from one to the other, like a fold's arrow.
 export const swap = (id, on, first, second, size = ICON) => div().relative().size(size).flex_none()
   .children([first, second].map((icon, i) => div().id(`${id}-${i}`).absolute().inset_0().opacity(Boolean(on) === Boolean(i) ? 1 : 0).transition("opacity", LIT).child(svg(icon).size(size))));
+
+// The arrow of anything that opens in place: right while it's closed and down while it's open.
+export const foldArrow = (id, open, size = ICON) => swap(id, open, "mods/workspace-chrome/chevron-right.svg", "mods/workspace-chrome/chevron-down.svg", size);
 
 // What one view has moving: what the pointer is on, what is folding, what just arrived. A view makes
 // one in init() and draws with `const t = this.motion.on(theme(), cx)`, which carries it to every
@@ -187,10 +190,11 @@ export class Motion {
   arrive(id, cx) { this.coming.add(id); cx.notify(); cx.timer.after(NEXT, (cx) => { this.coming.delete(id); cx.notify(); }); }
   arrived(id) { return !this.coming.has(id); }
 
-  // Call it as a section opens or closes, then draw its rows with `folded`.
-  fold(id, open, cx) {
+  // Call it as a section opens or closes, then draw its rows with `folded`. `known` is how tall they are, for rows that
+  // `spread` draws, which nothing has measured.
+  fold(id, open, cx, known = null) {
     if (still || !cx) { this.folds.delete(id); return; }
-    const turn = ++this.turn, held = this.folds.get(id), tall = this.sizes.get(id) ?? 0;
+    const turn = ++this.turn, held = this.folds.get(id), tall = Math.min(known ?? this.sizes.get(id) ?? 0, windowTall());
     const later = (ms, then) => cx.timer.after(ms, (cx) => { if (this.folds.get(id)?.turn === turn) { then(); cx.notify(); } });
     if (open) {
       // Turned around on its way shut, it's drawn already, so nothing measures it again.
@@ -277,6 +281,10 @@ export class Motion {
     };
   }
 
+  // The same for the rows of a list that scrolls to one of them. Herdr scrolls only to a list's own children, so they're in
+  // it by themselves, and in a box that folds only while they move.
+  spread(id, open, rows) { return this.folds.has(id) ? this.folded(id, open, rows) : open ? rows() : []; }
+
   // The rows of a section, in a list to spread among its siblings: none while it's closed. `rows` is
   // called only when they show. The space above the first one folds with them, so draw this in a parent
   // with no gap of its own, or the last of a close would jump by it. `hang` is { left, right, width } for rows with
@@ -288,8 +296,8 @@ export class Motion {
     return [div().id(`${id}-fold`).w_full().flex_none().when(Boolean(hang), (e) => e.ml(-hang.left).pl(hang.left).pr(hang.right).w(hang.left + hang.width + hang.right)).when(Boolean(fold), (e) => e.overflow_hidden().h(fold.tall).transition("height", policy))
       .child(div().id(`${id}-folded`).w_full().flex().flex_col().flex_none().pt(gap).gap(gap).when(Boolean(fold), (e) => e.opacity(fold.tall ? 1 : 0).transition("opacity", policy))
         .on_size_change((size, cx) => {
-          const tall = Math.min(size.height / zoom, FOLD_MOST), now = this.folds.get(id);
-          this.sizes.set(id, tall);
+          const whole = size.height / zoom, tall = Math.min(whole, windowTall()), now = this.folds.get(id);
+          this.sizes.set(id, whole);
           if (now?.open && now.tall !== tall) { this.folds.set(id, { ...now, tall }); cx.notify(); }
         }).children(rows()))];
   }

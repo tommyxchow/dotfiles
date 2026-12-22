@@ -1,11 +1,12 @@
 // Fake "herdr": host functions that read from `host.state`, which a test sets
 // with host.reset({...}). Commands a mod runs land in `host.ran`.
 
+const STILL = { fold() {}, folded: (_id, open, rows) => (open ? rows() : []), spread: (_id, open, rows) => (open ? rows() : []) };
 const THEME = new Proxy({}, {
   // Each color is its own name after a "#", like "#dim", so a test can tell them apart
   // and a mod's `+ "26"` alpha suffix still makes a string.
-  // A panel's look isn't a color: a theme has one only once a panel has dressed it.
-  get: (_t, name) => (typeof name === "string" && name !== "look" ? `#${name}` : undefined),
+  // A panel's look isn't a color: a theme has one only once a panel has dressed it. Its motion is one where nothing moves.
+  get: (_t, name) => (name === "motion" ? STILL : typeof name === "string" && name !== "look" ? `#${name}` : undefined),
 });
 
 function defaults() {

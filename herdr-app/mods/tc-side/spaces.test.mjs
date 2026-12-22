@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, kids, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
-import { tcLayout } from "../../make-layout.mjs";
-import { main } from "../../test/herdr-layout.mjs";
+import { div } from "../../test/fake-modules/gpui-kit.mjs";
+const { setStill } = await import("../../shared/motion.js"), { cardRoom } = await loadMod("tc-side/rail.js");
 
 // Runs each task a list spawns, so a test can wait for git and the badge script.
 // The fake host answers at once, so a task still pending once the event loop turns
@@ -271,225 +271,158 @@ test("a space's menu opened before Herdr reports the row's box opens where Herdr
   assert.equal("at" in menu, false);
 });
 
-test("Spaces fits its rows under the ceiling a drag set, and a height it didn't give is read as a drag", async () => {
-  const { fitSpaces } = await loadMod("tc-side/sidebar.js");
+// The Spaces part of a column `total` px high, with every row `row` px high once `lay` has measured them.
+async function spacesPart({ spaces = 1, total = 900, row = 30, zoom = 1, fit, inbox = 48, folded = false } = {}) {
+  const list = Array.from({ length: spaces }, (_, i) => ({ id: `s${i + 1}`, name: `space-${i + 1}`, folder: `${FOLDER}-${i}`, active: !i, tabs: [] }));
+  host.reset({ props: { part: "spaces" }, settings: { zoom }, spaces: list, localStorage: { "spaces.folded": String(folded) }, shared: { layout: "tc", ...(fit && { [FIT]: fit }) } });
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), after = [];
+  const cx = { focus_handle, told: 0, timer: { every() {}, after: (_ms, fn) => after.push(fn) }, spawn() {}, notify() {}, stop_propagation() {} };
+  side.init({ part: "spaces" }, cx);
+  side.told = () => { cx.told++; };
+  Object.assign(side.split, { total, inbox, alone: false });
+  for (const { id } of list) side.spaces.shown.add(id); // as it is once git answers
+  const draw = () => side.render(cx), rows = () => findAll(draw(), (node) => node.elementId?.startsWith("space-fit-"));
+  const lay = () => { for (const one of rows()) one.handlers.on_size_change({ width: 252, height: (row + (style(one, "pb") ?? 0)) * zoom }, cx); };
+  const part = () => find(draw(), "sheet-spaces-part"), press = () => find(draw(), "section-spaces").handlers.on_click({}, cx);
+  return { side, cx, draw, rows, lay, part, press, over: () => after.splice(0).forEach((fn) => fn(cx)), most: () => style(part(), "max_h") };
+}
+const FIT = JSON.stringify(["spaces.fit", "tc"]), saved = () => host.state.shared[FIT];
 
-  // The layout's 1:1 split at 1080 gives Spaces 501px for four rows that need 168.
-  assert.deepEqual(fitSpaces(501, 168, undefined), { px: 168, save: { cap: 501, set: 168 } });
-  // A fifth space joins: it grows to fit, under the 501px ceiling.
-  assert.deepEqual(fitSpaces(168, 198, { cap: 501, set: 168 }), { px: 198, save: { cap: 501, set: 198 } });
-  // Dragged down to 120: that is the ceiling now, so the list scrolls and nothing moves.
-  assert.deepEqual(fitSpaces(120, 198, { cap: 501, set: 198 }), { px: null, save: { cap: 120, set: 120 } });
-  // Dragged past the rows: it stops at them.
-  assert.deepEqual(fitSpaces(400, 198, { cap: 120, set: 120 }), { px: 198, save: { cap: 400, set: 198 } });
-  // Already the right height, within a pixel: left alone.
-  assert.equal(fitSpaces(198.5, 198, { cap: 400, set: 198 }).px, null);
+test("Spaces is as tall as its rows, up to where a drag left it, and the others hear of it", async () => {
+  for (const zoom of [1, 1.5]) {
+    const { side, lay, cx } = await spacesPart({ spaces: 3, zoom });
+    lay();
+    assert.equal(side.split.spaces, 38 + 3 * 30 + 6 + 1, "its heading, its rows, the space under them and the line");
+    assert.equal(cx.told, 1);
+    lay();
+    assert.equal(cx.told, 1, "once for each height");
+  }
+  const { most, lay, rows } = await spacesPart({ spaces: 6, fit: { cap: 120, set: 120 } });
+  lay();
+  assert.equal(most(), 120);
+  assert.equal(style(rows().at(-1), "pb"), 6, "cut, its last row has the space under it, so the list runs to the line");
+  lay();
+  assert.equal(style(rows().at(-1), "pb"), 6, "which isn't counted as the row's own");
 });
 
 test("a ceiling of 90 saved by the part's old least height doesn't hold more spaces back", async () => {
-  const { fitSpaces } = await loadMod("tc-side/sidebar.js");
-
-  const one = fitSpaces(90, 65, { cap: 90, set: 90 });
-  assert.equal(one.px, 65);
-  assert.equal(fitSpaces(65, 93, one.save).px, 93, "a second space gets its whole row");
+  const { most } = await spacesPart({ fit: { cap: 90, set: 90 } });
+  assert.equal(most(), 900 - 48 - 148);
 });
 
-test("in a short window Spaces stops where Agents still has room for an agent, and takes its rows' height back in a taller one", async () => {
-  const { side, root } = await sidebarPart("spaces", { view: 364, content: 364 });
-  const parts = [{ id: "sidebar-top", size: { px: 46 } }, { id: "pages", size: { px: 36 } }, { id: "inbox", size: { px: 48 } }, { id: "hidden", hidden: true, size: { px: 500 } }, { id: "spaces", size: { px: 400 } }, { id: "agents", min: 90 }, { id: "sidebar-footer", size: { px: 32 } }];
-  host.state.layout = { id: "root", children: [{ id: "sidebar", size: { px: 268 }, children: parts }] };
-  host.state.shared[JSON.stringify(["spaces.fit", "tc"])] = { cap: 501, set: 400 };
-  const real = globalThis.window, last = () => host.ran.filter(([command]) => command === "layout.resize").at(-1)?.[1].px;
-  const at = (height, zoom, part) => { globalThis.window = { viewport_size: () => ({ width: 1920, height }) }; host.state.settings.zoom = zoom; side.scroll.viewport = part - 36; side.fitAsked = null; laidOut(side, root, part * zoom, 364 * zoom); };
-  try {
-    at(520, 1, 400);
-    assert.equal(last(), 210, "520 less the other parts' 162 and the 148 Agents keeps");
-    assert.deepEqual(fitState(), { cap: 501, set: 210 }, "which isn't a drag");
-    at(1080, 1, 210);
-    assert.equal(last(), 400);
-    // Inbox wants more than its half: Spaces makes way for that half at once, however far Inbox has got.
-    host.state.shared["tc.side.inbox.need"] = 300;
-    for (const px of [48, 98, 148]) { parts[2].size.px = px; at(520, 1, 210); assert.equal(last(), 110, "520 less 114, and 148 each for Inbox and Agents"); }
-    at(200, 1, 400);
-    assert.equal(last(), 63, "never under its heading and a row");
-  } finally { globalThis.window = real; }
+test("in a short window Spaces stops where Inbox and Agents still have room, and never under its heading and a row", async () => {
+  assert.equal(await spacesPart({ total: 406, fit: { cap: 501 } }).then((p) => p.most()), 210, "406 less Inbox's 48 and the 148 Agents keeps");
+  assert.equal(await spacesPart({ total: 406, inbox: 300 }).then((p) => p.most()), 110, "148 for each, however much Inbox wants");
+  assert.equal(await spacesPart({ total: 200 }).then((p) => p.most()), 63);
 });
 
-test("folding the sidebar to the rail and back with one space leaves room for its row", async () => {
-  const { fitSpaces } = await loadMod("tc-side/sidebar.js");
-  const lists = (node) => (node.id === "sidebar-lists" ? node.children : (node.children ?? []).flatMap(lists));
-  const { min } = lists(tcLayout(main(), "0.1.20")).find((part) => part.id === "spaces");
-  let part = 501, saved;
-  // As Herdr lays it out: never under the part's least height.
-  const fitTo = (need) => { for (let i = 0; i < 3; i++) { const { px, save } = fitSpaces(part, need, saved); saved = save; if (px !== null) part = Math.max(min, px); } return part; };
-
-  assert.equal(fitTo(65), 65, "the heading and one row");
-  assert.equal(fitTo(63), 63, "the rail's heading and one cell");
-  assert.equal(fitTo(65), 65);
+test("the line under Spaces drags it taller or shorter, saved once it's let go", async () => {
+  const { draw, lay, most, cx, press, over } = await spacesPart({ spaces: 6, zoom: 2 }), grip = () => find(draw(), "spaces-grip");
+  lay();
+  const move = (y, pressed_button = "left") => find(draw(), "sheet-spaces-part").handlers.on_window_mouse_move({ position: { x: 0, y }, pressed_button }, cx);
+  grip().handlers.on_mouse_down({ position: { x: 0, y: 500 } }, cx);
+  move(400);
+  assert.equal(most(), 225 - 50, "where the pointer is, in the layout's px");
+  assert.equal(saved(), undefined, "saving draws every panel, so not on each step");
+  move(-900);
+  assert.equal(most(), 63, "never up to its heading, which would look folded");
+  move(440);
+  find(draw(), "sheet-spaces-part").handlers.on_window_mouse_up({}, cx);
+  assert.deepEqual(saved(), { cap: 195 });
+  move(100);
+  assert.equal(most(), 195, "let go");
+  press(); over();
+  assert.equal(grip(), null, "folded there is nothing to give room to");
 });
 
-function sidebarPart(part, { view, content, zoom = 1 }) {
-  host.reset({ props: { part }, settings: { zoom }, spaces: [{ id: "s1", name: "api", folder: FOLDER, active: true, tabs: [] }], shared: { layout: "tc" } });
-  return loadMod("tc-side/main.js").then(({ default: SheetSide }) => {
-    const side = new SheetSide();
-    const cx = { focus_handle, timer: { every() {} }, spawn() {}, notify() {}, stop_propagation() {} };
-    side.init({ part }, cx);
-    Object.assign(side.scroll, { viewport: view, content });
-    return { side, cx, root: side.render(cx) };
-  });
-}
-
-// Reports each space row's height through its measuring wrapper, then the part's, as GPUI does
-// after layout, in window px; then runs the fit, as the sidebar's timer does.
-function laidOut(side, root, partHeight, rowHeight) {
-  for (const row of findAll(root, (node) => node.elementId?.startsWith("space-fit-"))) row.handlers.on_size_change({ width: 252, height: rowHeight });
-  find(root, "sheet-spaces-part").handlers.on_size_change({ width: 268, height: partHeight });
-  side.fitSpaces();
-}
-const fitState = () => host.state.shared[JSON.stringify(["spaces.fit", "tc"])];
-const sideCx = { focus_handle, timer: { every() {} }, spawn() {}, notify() {}, stop_propagation() {} };
-
-test("the Spaces part asks the layout for the height its rows need once it knows its own", async () => {
-  // A 501px part with a 465px list viewport around one 30px row: the rows need 501 - 465 + 30.
-  // The handle's content is the viewport's height, as GPUI's is for a short list.
-  const { side, root } = await sidebarPart("spaces", { view: 465, content: 465 });
-  laidOut(side, root, 501, 30);
-
-  assert.deepEqual(host.ran.at(-1), ["layout.resize", { id: "spaces", px: 66 }]);
-  assert.deepEqual(fitState(), { cap: 501, set: 66 });
-});
-
-test("the Spaces part doesn't read its old height as a drag while its resize is on the way", async () => {
-  const { side, root } = await sidebarPart("spaces", { view: 465, content: 465 });
-  laidOut(side, root, 501, 30);
-  const asked = host.ran.length;
-
-  side.fitSpaces();
-  assert.equal(host.ran.length, asked, "no second resize from the stale 501px");
-  assert.equal(fitState().cap, 501, "and the ceiling stays");
-});
-
-test("a drag while a resize is on the way is a drag: it sets the ceiling, and the rows still win", async () => {
-  const { side, root } = await sidebarPart("spaces", { view: 465, content: 465 });
-  laidOut(side, root, 501, 30);
-
-  // Dragged to 300 before the 66px landed: past the rows, so it stops at them again.
-  find(side.render(sideCx), "sheet-spaces-part").handlers.on_size_change({ width: 268, height: 300 });
-  side.scroll.viewport = 264;
-  side.fitSpaces();
-
-  assert.equal(fitState().cap, 300);
-  assert.deepEqual(host.ran.filter(([command]) => command === "layout.resize").length, 2, "asked for the rows' height again");
-});
-
-test("a row added mid-list makes every row report again, so no height lands under the wrong row", async () => {
-  const { side, root } = await sidebarPart("spaces", { view: 465, content: 465 });
-  laidOut(side, root, 501, 30);
-  const first = findAll(root, (node) => node.elementId?.startsWith("space-fit-")).map((node) => node.elementId);
-
-  host.state.spaces.unshift({ id: "s0", name: "web", folder: "C:/repos/web", active: false, tabs: [] });
-  side.spaces.shown.add("s0"); // as it is once git answers, or after 1.5s
-  const again = side.render(sideCx);
-  const second = findAll(again, (node) => node.elementId?.startsWith("space-fit-")).map((node) => node.elementId);
-  assert.equal(second.length, 2);
-  assert.ok(second.every((id) => !first.includes(id)), "new measuring ids, so GPUI reports each row afresh");
-  for (const row of findAll(again, (node) => node.elementId?.startsWith("space-fit-"))) row.handlers.on_size_change({ width: 252, height: 30 });
-  find(again, "sheet-spaces-part").handlers.on_size_change({ width: 268, height: 66 });
-  side.scroll.viewport = 30;
-  side.fitSpaces();
-
-  assert.deepEqual(host.ran.at(-1), ["layout.resize", { id: "spaces", px: 96 }], "66 - 30 + two 30px rows");
-});
-
-test("the last space holds the 6px above the divider, and Spaces folded to its heading keeps it on the part", async () => {
-  const { side } = await sidebarPart("spaces", { view: 400, content: 400 });
-  host.state.spaces.push({ id: "s2", name: "web", folder: "C:/repos/web", active: false, tabs: [] });
-  side.spaces.shown.add("s2"); // as it is once git answers
-  const held = () => { const root = side.render(sideCx); return [kids(find(root, "sheet-spaces")).map((row) => style(row, "pb")), style(find(root, "sheet-spaces-part"), "pb")]; };
-  assert.deepEqual(held(), [[undefined, 6], undefined]);
-  localStorage.setItem("spaces.folded", "true");
-  assert.deepEqual(held(), [[], 6]);
-});
-
-test("a resize Herdr won't make, like one under the part's least height, isn't asked for again or read as a drag", async () => {
-  // Herdr keeps the part at 80px; one 30px row wants 80 - 44 + 30 = 66.
-  const { side, root } = await sidebarPart("spaces", { view: 44, content: 44 });
-  laidOut(side, root, 80, 30);
-  assert.deepEqual(host.ran.at(-1), ["layout.resize", { id: "spaces", px: 66 }]);
-  const realNow = Date.now;
-  try {
-    // A second later the part is still 80px, and no size change came.
-    Date.now = () => realNow() + 1500;
-    const asked = host.ran.length;
-    side.fitSpaces();
-    side.fitSpaces();
-
-    assert.equal(host.ran.length, asked, "no second ask for the 66px Herdr refused");
-    assert.deepEqual(fitState(), { cap: 80, set: 80 }, "80px is the fit's own height, not a drag");
-  } finally {
-    Date.now = realNow;
-  }
-});
-
-test("at 150% zoom the Spaces part converts GPUI's window px to the layout's", async () => {
-  const { side, root } = await sidebarPart("spaces", { view: 310, content: 310, zoom: 1.5 });
-  laidOut(side, root, 501, 45);
-
-  // 334 - 310 + 30, in script px.
-  assert.deepEqual(host.ran.at(-1), ["layout.resize", { id: "spaces", px: 54 }]);
-});
-
-test("a click on the Spaces heading folds its rows and gives their room back, remembered, and a drag meanwhile keeps the old ceiling", async () => {
-  const { side, root, cx } = await sidebarPart("spaces", { view: 30, content: 30 });
-  host.state.shared[JSON.stringify(["spaces.fit", "tc"])] = { cap: 300, set: 66 };
-  laidOut(side, root, 66, 30);
-  const click = () => find(side.render(cx), "section-spaces").handlers.on_click({}, cx), resized = () => host.ran.filter(([command]) => command === "layout.resize").map(([, { px }]) => px);
-  assert.deepEqual(resized(), [], "it fits already");
-
-  click();
-  const folded = side.render(cx);
-  assert.equal(find(folded, "space-s1"), null);
-  assert.equal(text(find(folded, "section-spaces")), "Spaces1");
-  assert.ok(find(folded, "sheet-new-space"), "a new space is still a click away");
-  side.fitSpaces();
-  assert.deepEqual(resized(), [36]);
-  const size = (height) => { find(side.render(cx), "sheet-spaces-part").handlers.on_size_change({ width: 268, height }); side.scroll.viewport = height - 36; side.fitSpaces(); };
-  size(36);
-  size(120);
-  assert.deepEqual(resized(), [36, 36], "a dragged one goes back to its heading");
-  assert.equal(fitState().cap, 300);
-
-  size(36);
-  click();
-  const open = side.render(cx);
-  assert.ok(find(open, "space-s1"));
-  laidOut(side, open, 36, 30);
-  assert.equal(resized().at(-1), 66, "open again, it takes its rows' height");
+test("a click on the Spaces heading folds its rows, remembered, and a second one halfway turns it around", async () => {
+  const { side, cx, draw, lay, press, over, rows } = await spacesPart({ spaces: 3 }), fold = () => find(draw(), "spaces-fold");
+  lay();
+  const below = side.split.below();
+  assert.equal(fold(), null, "at rest its rows are the list's own, so it can scroll to one");
+  press();
+  assert.equal(style(fold(), "h"), 90, "from the height they have");
+  assert.equal(find(draw(), "space-s1") !== null, true);
+  press();
+  assert.equal(style(fold(), "h"), 90);
   assert.equal(localStorage.getItem("spaces.folded"), "false");
+  over();
+  assert.deepEqual([fold(), rows().length], [null, 3]);
+  press(); over();
+  assert.equal(find(draw(), "space-s1"), null);
+  assert.equal(text(find(draw(), "section-spaces")), "Spaces3");
+  assert.ok(find(draw(), "sheet-new-space"), "a new space is still a click away");
+  assert.equal(side.split.below(), below, "Agents takes its room, and Inbox holds still");
+  press();
+  assert.deepEqual([style(fold(), "h"), rows().length], [0, 3], "and opens from nothing");
 });
 
-test("a Spaces list that starts folded takes its rows' height once it opens", async () => {
-  const { side, cx } = await sidebarPart("spaces", { view: 0, content: 0 });
-  localStorage.setItem("spaces.folded", "true");
-  host.state.shared[JSON.stringify(["spaces.fit", "tc"])] = { cap: 300, set: 36 };
-  laidOut(side, side.render(cx), 36, 30);
-  assert.deepEqual(host.ran.filter(([command]) => command === "layout.resize"), []);
-  find(side.render(cx), "section-spaces").handlers.on_click({}, cx);
-  laidOut(side, side.render(cx), 36, 30);
-  assert.deepEqual(host.ran.at(-1), ["layout.resize", { id: "spaces", px: 66 }]);
+test("an open Spaces list keeps its measured rows apart when one is added mid-list", async () => {
+  const { side, lay, rows, draw, over } = await spacesPart({ spaces: 1 });
+  lay();
+  const first = rows().map((node) => node.elementId);
+  host.state.spaces.unshift({ id: "s0", name: "web", folder: "C:/repos/web", active: false, tabs: [] });
+  side.spaces.shown.add("s0");
+  assert.deepEqual(rows().map(({ elementId }) => first.includes(elementId)), [false, true], "the one it had keeps its height, which Herdr wouldn't report again");
+  lay();
+  assert.equal(side.split.spaces, 38 + 60 + 6 + 1);
+  host.state.spaces.shift(); draw(); over();
+  assert.equal(side.split.spaces, 38 + 30 + 6 + 1, "and one that goes takes its height along, though no row says so");
 });
 
-test("an open Spaces list dragged up to its heading comes back to a row, and one folded before any height was saved opens whole", async () => {
-  const fits = () => host.ran.filter(([command]) => command === "layout.resize").map(([, { px }]) => px);
-  const { side, root } = await sidebarPart("spaces", { view: 0, content: 0 });
-  host.state.shared[JSON.stringify(["spaces.fit", "tc"])] = { cap: 300, set: 66 };
-  laidOut(side, root, 42, 30);
-  assert.deepEqual([fits(), fitState().cap], [[63], 63]);
+test("Spaces that starts folded counts as tall as its rows will be, so opening it doesn't move its heading", async () => {
+  const { side, draw, over } = await spacesPart({ spaces: 10, folded: true });
+  draw(); over();
+  assert.equal(side.split.spaces, 38 + 10 * 28 + 6 + 1);
+});
 
-  const again = await sidebarPart("spaces", { view: 0, content: 0 });
-  localStorage.setItem("spaces.folded", "true");
-  laidOut(again.side, again.side.render(again.cx), 36, 30);
-  find(again.side.render(again.cx), "section-spaces").handlers.on_click({}, again.cx);
-  laidOut(again.side, again.side.render(again.cx), 36, 30);
-  assert.deepEqual(fits(), [66]);
+test("a list in a block of its own, as an older layout has them, is as tall as that block", async () => {
+  const { side, draw, most } = await spacesPart({ spaces: 10, total: 0 });
+  side.split.alone = true;
+  assert.deepEqual([most(), side.split.below(), cardRoom(side.split)], [900, 900, 540], "up to the window's height, and a card as before");
+  assert.equal(find(draw(), "spaces-grip"), null, "with nothing beside it to give room to");
+  assert.equal(kids(draw()).length, 1);
+  assert.equal(draw().elementId, undefined, "in a box that fills it, past which it scrolls");
+});
+
+test("the three lists are one column, each drawn alone, and all hear when its height changes", async () => {
+  host.reset({ props: { part: "lists" }, settings: { zoom: 2 }, shared: { layout: "tc" } });
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), made = [], told = [];
+  const cx = { focus_handle, timer: { every() {}, after() {} }, spawn() {}, notify: (view) => told.push(view), new: (_View, props) => { made.push(props); return div().id(props.part); } };
+  side.init(null, cx);
+  assert.deepEqual(made.map(({ part }) => part), ["inbox", "spaces", "agents"]);
+  const column = find(side.render(cx), "sheet-lists");
+  for (const { part, split } of made) { assert.ok(find(column, part)); assert.equal(split, side.split); }
+  column.handlers.on_size_change({ width: 700, height: 1800 }, cx);
+  assert.deepEqual([side.split.total, told.map((view) => view.elementId)], [900, ["inbox", "spaces", "agents"]]);
+});
+
+test("a machine's heading folds its spaces, from the height they have, and turns its arrow", async () => {
+  const { side, draw, lay, over, cx, rows } = await spacesPart({ spaces: 2 });
+  host.state.spaces.push({ id: "r1", name: "far", folder: "/srv/far", machine: "box", active: false, tabs: [] });
+  host.state.machines = [{ name: "box", state: "connected", layout: "ready" }];
+  side.spaces.machines = host.state.machines; side.spaces.shown.add("r1");
+  draw(); lay();
+  const press = () => find(draw(), "machine-local").handlers.on_click({}, cx), fit = () => rows().map((row) => row.elementId)[0], heading = fit(), scrolled = [];
+  assert.ok(find(draw(), "space-s1"));
+  side.scroll.scroll_to_item = (at) => scrolled.push(at);
+  press();
+  assert.equal(style(find(draw(), "machine-under-local-fold"), "h"), 60);
+  assert.equal(fit(), heading, "the heading stays the one it was, so its arrow turns");
+  lay(); press();
+  assert.equal(style(find(draw(), "machine-under-local-fold"), "h"), 60, "turned around halfway, still as tall as they are");
+  // Its end moves by the space under a list that isn't cut, which it is again once the fold is over.
+  const resized = () => find(draw(), "sheet-spaces").handlers.on_size_change({ width: 252, height: 1 }, cx);
+  for (let i = 0; i < 2; i++) { press(); over(); resized(); over(); }
+  assert.deepEqual(scrolled, [], "nobody asked to go to the active space");
+  resized();
+  assert.equal(scrolled.length, 1, "a window that got shorter does");
+  scrolled.length = 0;
+  setStill(true);
+  try { press(); assert.equal(find(draw(), "machine-under-local-fold"), null); resized(); press(); resized(); } finally { setStill(false); }
+  assert.deepEqual(scrolled, [], "nor with motion off");
+  press(); over();
+  assert.deepEqual([find(draw(), "space-s1"), find(draw(), "machine-under-local-fold")], [null, null]);
+  assert.ok(find(draw(), "space-r1"), "the other machine's stay");
+  assert.equal(style(find(draw(), "machine-arrow-local-0"), "opacity"), 1);
 });

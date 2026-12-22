@@ -7,13 +7,12 @@ import { main } from "./test/herdr-layout.mjs";
 
 const at = (layout, ...path) => path.reduce((node, i) => node.children[i], layout);
 
-test("the sidebar's top, spaces and agents parts move to tc-side, and its foot stays on Herdr's", () => {
+test("the sidebar's top and its lists move to tc-side, the lists as one block, and its foot stays on Herdr's", () => {
   const tc = tcLayout(main(), "0.1.20");
 
   assert.deepEqual(at(tc, 0, 0).content, { mod: "tc-side", props: { part: "top" } });
-  assert.deepEqual(at(tc, 0, 3, 0).content, { mod: "tc-side", props: { part: "spaces" } });
-  assert.deepEqual(at(tc, 0, 3, 1).content, { mod: "tc-side", props: { part: "agents" } });
-  assert.deepEqual(at(tc, 0, 4).content, { mod: "sheet-side", props: { part: "foot" } });
+  assert.deepEqual([at(tc, 0, 2).content, at(tc, 0, 2).children, at(tc, 0, 2).divider], [{ mod: "tc-side", props: { part: "lists" } }, undefined, undefined]);
+  assert.deepEqual(at(tc, 0, 3).content, { mod: "sheet-side", props: { part: "foot" } });
 });
 
 test("macOS's own window buttons start in line with the headings under them, on the line of the search box", () => {
@@ -32,21 +31,11 @@ test("a right-click in a terminal opens our menu", () => {
   assert.equal(tcLayout(main(), "0.1.20").terminal_menu, "tc-menu");
 });
 
-test("Spaces can shrink to its heading, and Agents keeps Herdr's own floor", () => {
-  const from = main();
-  for (const part of from.children[0].children[1].children) part.min = 90;
-  const tc = tcLayout(from, "0.1.20");
-
-  assert.equal(at(tc, 0, 3, 0).min, 42);
-  assert.equal(at(tc, 0, 3, 1).min, 90);
-});
-
-test("the part for the page buttons sits right under the sidebar's top row, then Inbox, each once", () => {
+test("the part for the page buttons sits right under the sidebar's top row, then the lists, each once", () => {
   const tc = tcLayout(main(), "0.1.20");
 
-  assert.deepEqual(at(tc, 0).children.map((n) => n.id), ["sidebar-top", "pages", "inbox", "sidebar-lists", "sidebar-footer"]);
+  assert.deepEqual(at(tc, 0).children.map((n) => n.id), ["sidebar-top", "pages", "sidebar-lists", "sidebar-footer"]);
   assert.deepEqual(at(tc, 0, 1).content, { mod: "tc-docs", props: { part: "row" } });
-  assert.deepEqual(at(tc, 0, 2).content, { mod: "tc-side", props: { part: "inbox" } });
 });
 
 test("where the pages open is a choice in Settings > Look, a tab of its own at first", () => {
@@ -133,9 +122,9 @@ test("building again from the same main gives the same layout, so a rerun writes
 test("a part Herdr renamed stops the build and says which panel lost its place", () => {
   const renamed = (from, to) => JSON.parse(JSON.stringify(main()).replaceAll(`"${from}"`, `"${to}"`));
   for (const [from, to, lost] of [
-    ["sidebar-top", "sidebar-head", /tc-side \(sidebar-top\), tc-docs \(pages\), tc-side \(inbox\)/],
-    ["sheet-side", "sheet-bar", /tc-side \(sidebar-top\).*tc-side \(spaces\), tc-side \(agents\)/],
-    ["agents", "sessions", /: tc-side \(agents\)\./],
+    ["sidebar-top", "sidebar-head", /tc-side \(sidebar-top\), tc-docs \(pages\)\./],
+    ["sheet-side", "sheet-bar", /tc-side \(sidebar-top\)/],
+    ["sidebar-lists", "lists", /: tc-side \(sidebar-lists\)\./],
     ["sheet-tabs", "sheet-strip", /: tc-tabs\./],
     ["changes", "review", /: tc-changes\./],
   ]) assert.throws(() => tcLayout(renamed(from, to), "9.9.9"), lost, from);
