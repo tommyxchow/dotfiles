@@ -236,6 +236,7 @@ const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`
 // read that long, so a screenshot can catch the loading state; `debug-delay=0` ends it.
 const debugDelay = () => Number(localStorage.getItem("tc.debug.delay")) || 0;
 const PLAN_MISSING = "Couldn't read the plan";
+const PLAN_CHECK = 12;
 // The file header's Viewed checkbox: 7px padding each side, the 14px box, a 5px gap, the word.
 const VIEWED_WIDTH = 14 + 14 + 5 + textPx("Viewed", TEXT);
 // The room the file header's name keeps, about "main.test.js", before its buttons take any: they go
@@ -2637,19 +2638,19 @@ export default class Changes extends View {
     const { path, error, guessed } = this.plan;
     return error ? `${error}. This session named it as its plan.` : `Open ${basename(path)}${guessed ? `. ${GUESS_TIP}` : ""}`;
   }
-  // "Plan 7 of 12", or "Plan" for one with no checklist. A label whose file can't be read says so.
+  // "Plan 7 of 12", with a green check once all of it is done, or "Plan" for one with no checklist. A label whose file can't be read says so.
   planButton(t, counted = true) {
     const { path, error, progress } = this.plan ?? {};
     if (!path) return null;
     if (error) return div().id("plan-missing").flex_none().text_color(t.dim).map(tipOn(t, "plan-missing", this.planTip())).child(PLAN_MISSING);
     const count = counted && planCount(progress);
-    return textButton("open-plan", h_flex().gap(5).child("Plan").when(Boolean(count), (e) => e.child(div().text_color(count.finished ? greenText(t) : t.dim).child(figures(count.text, TEXT)))), t, () => this.openPlan())
+    return textButton("open-plan", h_flex().gap(5).child("Plan").when(Boolean(count), (e) => e.when(count.finished, (e) => e.child(svg("mods/workspace-chrome/check.svg").size(PLAN_CHECK).flex_none().text_color(greenText(t)))).child(div().text_color(t.muted).child(figures(count.text, TEXT)))), t, () => this.openPlan())
       .map(tipOn(t, "plan-missing", this.planTip()));
   }
   planPx() {
     const { path, error, progress } = this.plan ?? {}, count = planCount(progress);
     if (!path) return { plan: 0, planCount: 0 };
-    const planCountPx = !error && count ? 5 + figuresPx(count.text, TEXT) : 0;
+    const planCountPx = !error && count ? 5 + figuresPx(count.text, TEXT) + (count.finished ? PLAN_CHECK + 5 : 0) : 0;
     return { plan: error ? textPx(PLAN_MISSING, TEXT) : 22 + textPx("Plan", TEXT) + planCountPx, planCount: planCountPx };
   }
 

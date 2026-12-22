@@ -637,13 +637,12 @@ export class Inbox {
   sendBar(t, group, room, alone = false) {
     const { answering } = this, waiting = answering.waiting(group), sending = answering.sending(group), failed = answering.failed?.group === group.id ? answering.failed.text : null;
     if (!this.sends(group)) return null;
-    const asked = this.openIn(group), { solidSide, faint, corner } = lookOf(t), { words, whole } = waiting.length || sending || !asked ? this.sendWords(group, room) : { words: NOT_YET[answering.answer(asked).sent ? 1 : 0] }, last = group.asks.at(-1), link = !alone && last ? this.besideSend(group, last, room) : null;
+    const asked = this.openIn(group), { faint, corner, solidOver, solidPress } = lookOf(t), { words, whole } = waiting.length || sending || !asked ? this.sendWords(group, room) : { words: NOT_YET[answering.answer(asked).sent ? 1 : 0] }, last = group.asks.at(-1), link = !alone && last ? this.besideSend(group, last, room) : null;
     return v_flex().id(`send-bar-${group.id}`).flex_none().px(8).pt(4).pb(8).gap(6)
       .when(waiting.length > 0 || sending || Boolean(asked), (bar) => bar.child(h_flex().h(ROW).gap(GAP).items_center().justify_end().when(Boolean(link), (el) => el.child(this.docLink(t, nameOfAsk(group, last), last, link).ml(this.lead + 6 - 8).flex_1().min_w(0)))
         .child(!waiting.length && !sending ? div().id(`send-none-${group.id}`).flex_none().text_color(faint).child(words)
-        // Its lower edge is what stands it up from the page, and goes as it's pressed.
-        : h_flex().id(`send-${group.id}`).h(ROW).px(11).max_w_full().when(Boolean(link), (b) => b.flex_none()).items_center().rounded(corner).font_medium().bg(t.solid).text_color(t.solid_foreground).when(Boolean(solidSide), (b) => b.border_b(2).border_color(solidSide))
-        .when(sending, (b) => b.opacity(0.6)).when(!sending, (b) => b.cursor_pointer().map(tipOn(t, `send-${group.id}${alone ? "-kept" : ""}`, whole)).map(lights(t, `send-${group.id}${alone ? "-kept" : ""}`, { color: `${t.background}24`, press: `${t.background}3d` })).active((s) => (solidSide ? s.top(1).border_color(t.solid) : s.top(1))).on_click((_e, cx) => { cx.spawn((cx) => answering.send(group, cx)); }))
+        : h_flex().id(`send-${group.id}`).h(ROW).px(11).max_w_full().when(Boolean(link), (b) => b.flex_none()).items_center().rounded(corner).font_medium().bg(t.solid).text_color(t.solid_foreground)
+        .when(sending, (b) => b.opacity(0.6)).when(!sending, (b) => b.cursor_pointer().map(tipOn(t, `send-${group.id}${alone ? "-kept" : ""}`, whole)).map(lights(t, `send-${group.id}${alone ? "-kept" : ""}`, { color: solidOver, press: solidPress })).on_click((_e, cx) => { cx.spawn((cx) => answering.send(group, cx)); }))
         .child(div().min_w(0).truncate().child(sending ? "Sending…" : words)))))
       .when(Boolean(failed), (el) => el.child(div().id(`send-failed-${group.id}`).text_color(t.ansi9).line_height(`${LINE_PX}px`).child(failed)));
   }

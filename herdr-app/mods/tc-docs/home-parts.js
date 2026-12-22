@@ -21,7 +21,7 @@ export function heading(t, id, name, many = null, more = null) {
   return h_flex().h(ROW).gap(8).flex_none().items_center().text_size(LEAD)
     .child(div().flex_none().font_semibold().text_color(t.foreground).child(name)).when(many !== null, (e) => e.child(div().flex_none().text_color(t.dim).child(typeof many === "number" ? figures(many, LEAD) : many)))
     .when(Boolean(more), (e) => e.child(div().flex_1()).child(lit(t, `${id}-more`, h_flex(), {}).h(ROW).px(8).mr(-8).flex_none().items_center().cursor_pointer().text_size(TEXT).text_color(t.muted)
-      .hover((s) => s.text_color(t.foreground)).active((s) => s.top(1)).on_click((_e, cx) => { more.go(cx); cx.notify(); }).child(more.says)));
+      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { more.go(cx); cx.notify(); }).child(more.says)));
 }
 export const section = (id, ...children) => v_flex().id(`section-${id}`).w_full().flex_none().gap(8).children(children);
 

@@ -32,10 +32,15 @@ test("in either theme an open row stands well apart from one under the pointer, 
 test("words stay readable on everything the look fills, a small gray detail included", () => {
   for (const [name, theme] of themes) for (const [look, make] of Object.entries(LOOKS)) {
     if (look === "today") continue; // Its gray on a filled row is what the sheet set out to fix.
-    const t = dress(theme, make(theme)), { over, on: open, card, key, keyOver, field } = t.look;
-    for (const fill of [over, open, card, key, keyOver, field, t.popover]) for (const word of ["foreground", "muted"]) {
+    const t = dress(theme, make(theme)), { over, on: open, card, key, field } = t.look;
+    for (const fill of [over, open, card, key, field, t.popover]) for (const word of ["foreground", "muted"]) {
       assert.ok(contrast(t[word], on(t.background, fill)) >= 4.5, `${name} ${look}: ${word} on ${fill}`);
     }
+    // A button under the pointer and pressed, on the page and on a card.
+    for (const under of [t.background, card]) for (const more of [t.look.keyOver, t.look.keyPress]) for (const word of ["foreground", "muted"]) {
+      assert.ok(contrast(t[word], on(on(on(t.background, under), key), more)) >= 4.5, `${name} ${look}: ${word} in a button on ${under}, ${more} over it`);
+    }
+    for (const more of [t.look.solidOver, t.look.solidPress]) assert.ok(contrast(t.solid_foreground, on(t.solid, more)) >= 4.5, `${name} ${look}: the solid button, ${more} over it`);
     for (const fill of [over, open, field, t.popover]) assert.ok(contrast(t.look.faint, on(t.background, fill)) >= 4.5, `${name} ${look}: a detail on ${fill}`);
   }
 });

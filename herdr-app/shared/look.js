@@ -61,8 +61,8 @@ const parts = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16
 export const mix = (under, over, part) => { const top = parts(over); return `#${parts(under).map((a, i) => Math.round(a + (top[i] - a) * part).toString(16).padStart(2, "0")).join("")}`; };
 const isDark = (t) => { const [page, words] = [t.background, t.foreground].map((c) => parts(c).reduce((sum, part) => sum + part)); return page < words; };
 
-// Picked as 185a. Fills and lines lean toward the theme's own yellow and the page stays neutral. What you
-// press stands up from the page, on a darker lower edge, and what you type in is sunk into it.
+// Picked as 185a, with flat buttons since 43b. Fills and lines lean toward the theme's own yellow and the page stays
+// neutral. What you press is a quiet fill, and what you type in is sunk into the page.
 const approved = (t) => {
   const dark = isDark(t), tint = mix(t.foreground, t.working, dark ? 0.26 : 0.36), step = (part) => mix(t.background, tint, part);
   const on = `${tint}${dark ? "1b" : "1d"}`, field = dark ? mix(t.background, "#000000", 0.45) : step(0.095);
@@ -76,8 +76,10 @@ const approved = (t) => {
     // The line a timeline's icons sit on: a detail this thin needs more than a rule across the page does.
     thread: step(dark ? 0.34 : 0.36),
     card: step(0.07), cardOver: step(0.11), cardPress: step(0.15),
-    // The second button, and the lower edge of it and of the solid one.
-    key: step(0.12), keyOver: step(0.17), keySide: dark ? "#000000" : step(0.32), solidSide: mix(t.solid, dark ? "#000000" : "#ffffff", 0.32),
+    // The second button at rest, and what the pointer and a press lay over it. See-through, so it's as clear on a card as on the page.
+    key: `${tint}${dark ? "20" : "1f"}`, keyOver: `${tint}12`, keyPress: `${tint}1c`,
+    // The same two for the solid one.
+    solidOver: `${t.background}24`, solidPress: `${t.background}42`,
     // A text box, resting and pointed at. In light it's a step past the card, or only its edge would tell the two apart.
     field, fieldOver: field, fieldLine: `${tint}${dark ? "2e" : "5c"}`, fieldLineOver: edge(t),
     // Corners: a control or a row, then what holds them. One set inside another is that much less, so the two curves run level.
@@ -100,7 +102,7 @@ const approved = (t) => {
 const NONE = "#00000000";
 const today = (t) => ({
   over: t.hover, on: t.selected, picked: t.raised, faint: t.dim, line: t.border, rule: t.border, thread: `${t.dim}80`, card: t.hover, cardOver: t.selected, cardPress: t.selected,
-  key: NONE, keyOver: t.hover, keySide: null, solidSide: null, field: NONE, fieldOver: NONE, fieldLine: edge(t), fieldLineOver: edge(t),
+  key: NONE, keyOver: t.hover, keyPress: t.selected, solidOver: `${t.background}24`, solidPress: `${t.background}42`, field: NONE, fieldOver: NONE, fieldLine: edge(t), fieldLineOver: edge(t),
   corner: RADIUS, box: CARD_RADIUS, apart: 0, drop: 8, steps: { w: 10, h: 4, done: t.dim, ahead: `${t.dim}59`, skipped: `${t.dim}66` },
   dot: 8, tab: { tall: 35, icon: 0.6 }, clear: { icon: "mods/tc-docs/check.svg", of: 2 / 3 },
 });
@@ -108,7 +110,7 @@ const today = (t) => ({
 // The style sheet as it was before 185a, kept so it can come back: plain grays, and buttons and boxes that are flat fills.
 const original = (t) => {
   const over = `${t.foreground}0f`, on = `${t.foreground}1c`;
-  return { ...today(t), over, on, faint: mix(t.dim, t.muted, 0.5), rule: on, card: mix(t.background, t.foreground, 0.05), cardOver: mix(t.background, t.foreground, 0.08), cardPress: mix(t.background, t.foreground, 0.11), key: over, keyOver: on, field: over, fieldOver: on, fieldLine: t.border, fieldLineOver: t.border, tab: { tall: ROW, icon: 1 } };
+  return { ...today(t), over, on, faint: mix(t.dim, t.muted, 0.5), rule: on, card: mix(t.background, t.foreground, 0.05), cardOver: mix(t.background, t.foreground, 0.08), cardPress: mix(t.background, t.foreground, 0.11), key: over, keyOver: over, keyPress: on, field: over, fieldOver: on, fieldLine: t.border, fieldLineOver: t.border, tab: { tall: ROW, icon: 1 } };
 };
 
 // The one word to change to go back: `original`, or `today`.

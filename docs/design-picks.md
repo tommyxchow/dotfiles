@@ -195,7 +195,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Lost:** the plainer sheet, and buttons with only a line or only a fill.
 - **Why:** I had noticed that it all "feels shadcn like".
 - **Kept on a second look:** "i think i like the refinements done in the afters generally so far". I like totals lined up on the right with the numbers under them. On the button that looks like a key: "i guess i like it".
-- **Changed since:** the line beside a heading and the arc lost, as the next entry shows, and the thin bar is likely to go back to a chip. Don't copy those three from the picture.
+- **Changed since:** the line beside a heading and the arc lost, as the next entry shows, and the thin bar is likely to go back to a chip. On December 21 the buttons that look like keys lost too, so a button is now one flat fill (43b, `theme`): "where it looks like a physical button… it looks weird when I click on it". Don't copy those four from the picture.
 - **Where it stands:** the build started on December 20 (209a), one screen at a time, and the original look is saved in case I go back.
 - **Source:** 12/20, `style-sheet` and its `before-after.md`. Being built.
 

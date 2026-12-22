@@ -7,9 +7,9 @@ import { h_flex } from "gpui-base";
 import { closeOverlay, focused, hc, notify, openOverlay, props, run, terminals } from "herdr";
 import { goToSession } from "./shared/doc-session.js";
 import { isAgent } from "./shared/sessions.js";
-import { iconButton } from "./shared/buttons.js";
+import { iconButton, solidButton } from "./shared/buttons.js";
 import { textPx } from "./shared/lines.js";
-import { CARD_RADIUS, RADIUS, ROW, TEXT } from "./shared/look.js";
+import { CARD_RADIUS, ROW, TEXT } from "./shared/look.js";
 
 // A session in another tab or space is on screen within a few frames; past two seconds it isn't coming.
 const LOOK_MS = 50, SHOWN_MS = 2000;
@@ -56,7 +56,7 @@ async function type(to, words, doc, cx, press) {
 const typed = (said) => `Typed ${said ? `${said} ` : ""}into`, COPIED = "and still copied", NAME_MAX = 240;
 // Just under the press that asked for it, with Send a step to its left: Herdr's own "pointer" is gone by
 // now. Herdr keeps a window in at the bottom but not at the right, so it ends by the page's right edge.
-const BUTTONS = 180; // All of the bar but its words.
+const BUTTONS = 194; // All of the bar but its words.
 function under(press, { to, said, copied }) {
   const width = textPx(typed(said), TEXT) + Math.min(NAME_MAX, textPx(to.name, TEXT)) + (copied ? textPx(COPIED, TEXT) : 0) + BUTTONS;
   return { x: Math.max(8, Math.min(press.x - 260, press.right - 8 - width)), y: press.y + 12 };
@@ -99,8 +99,7 @@ export class SendBar {
     return h_flex().id("send-bar").h(ROW + 16).pl(14).pr(8).gap(12).items_center().rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.popover).text_size(TEXT).font_medium().text_color(t.muted)
       .child(h_flex().gap(4).child(this.failed ? "Couldn't press Enter in" : typed(this.said)).child(div().max_w(NAME_MAX).truncate().text_color(t.foreground).child(this.to.name)).when(Boolean(this.copied), (e) => e.child(COPIED)))
       .child(h_flex().gap(8).items_center()
-        .child(hold(h_flex().id("send-now").h(ROW).px(14).items_center().rounded(RADIUS).cursor_pointer().font_semibold().bg(t.solid).text_color(t.solid_foreground)
-          .hover((s) => s.opacity(0.9)).active((s) => s.opacity(0.8)).on_click((_e, cx) => { cx.stop_propagation(); cx.spawn((cx) => this.send(cx)); }).child(this.sending ? "Sending…" : "Send")))
+        .child(hold(solidButton("send-now", this.sending ? "Sending…" : "Send", t, (cx) => cx.spawn((cx) => this.send(cx)))))
         .child(div().text_color(t.dim).child("Enter")))
       .child(hold(iconButton("send-close", "mods/tc-docs/x.svg", true, t, (cx) => { cx.stop_propagation(); this.close(); }, "Leave it typed")));
   }

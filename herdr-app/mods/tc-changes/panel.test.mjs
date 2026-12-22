@@ -617,7 +617,7 @@ test("the open-in-a-tab button stays whole, outside the part of the header that 
   assert.equal(style(kids(header)[0], "min_w"), 0, "that part can shrink, so it never pushes the button out");
 });
 
-test("the Plan button counts what's done, and is green once everything is", async () => {
+test("the Plan button counts what's done, with a green check once everything is", async () => {
   const button = async (plan) => find(withPlan(await panelOnRepo(bigChange), plan).render(cx), "open-plan");
   const green = (node) => findAll(node, (n) => style(n, "text_color") === theme().ansi2).length > 0;
 
@@ -627,6 +627,8 @@ test("the Plan button counts what's done, and is green once everything is", asyn
   assert.equal(green(some), false);
   assert.equal(text(all), "Plan11 of 11", "a dropped item isn't left to do");
   assert.equal(green(all), true);
+  const count = findAll(all, (n) => text(n) === "11 of 11" && style(n, "text_color")).at(-1);
+  assert.equal(style(count, "text_color"), theme().muted, "green words are too faint on a pressed button");
   assert.equal(text(await button({ progress: null })), "Plan", "a plan with no checklist");
   assert.equal(await button({ path: null }), null, "a session with no plan");
 });
