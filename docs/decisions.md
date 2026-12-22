@@ -395,7 +395,8 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
 
 - **A page button shows its page and never closes one (2026-12-21).** Pressing
   it twice used to close a page on half the window, so the same press could do
-  two opposite things. That half has its own × instead.
+  two opposite things. That half has its own × instead. Docs always opens its
+  list, not the doc it was left on, for the same reason.
 
 - **Theme taste.** Light backgrounds stay near-neutral white, dark ones
   near-black, and every ANSI slot has to be readable against its background.

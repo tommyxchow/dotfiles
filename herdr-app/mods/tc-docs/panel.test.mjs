@@ -800,7 +800,8 @@ test("a page's button opens it in its own tab, or under the session, which keeps
   for (const [page, name] of [["docs", "Docs"], ["home", "Home"]]) {
     host.ran.length = 0;
     click(button(draw(), page), cx);
-    assert.deepEqual([host.ran, host.state.shared["tc.docs.open"].page], [[["tab.new", { mod: "tc-docs", name }]], page]);
+    const { page: asked = "docs", path } = host.state.shared["tc.docs.open"];
+    assert.deepEqual([host.ran, asked, path], [[["tab.new", { mod: "tc-docs", name }]], page, page === "docs" ? null : undefined], "Docs at its list");
   }
 
   host.ran.length = 0; host.state.layoutOptions = { docs_open: "below" };
@@ -826,21 +827,21 @@ test("a page on half the window has a × of its own that closes only that half, 
   assert.equal(cross(), null);
 });
 
-test("a press shows the page at once, Docs comes back on the doc it was left on, and Back goes through all of them", async () => {
+test("a press shows the page at once, Docs is always its list, and Back goes through all of them to the doc", async () => {
   const { docs, cx, draw } = await open(DOCS, { ...SESSION, panes: [...SESSION.panes, { pane: "p2", mod: "tc-docs", tab: "tab1" }] }), { openPage } = await loadMod("../shared/docs-open.js");
   docs.show(key("asks.md"), cx); docs.at = "tab1"; docs.settled = true; // It has been looked at for a moment, so it knows its tab.
   const press = (page) => { openPage(page); for (const tick of cx.ticks) tick(cx); return docs.active; };
-  assert.deepEqual(["home", "agents", "activity", "docs"].map(press), ["home", "agents", "activity", key("asks.md")]);
+  assert.deepEqual(["home", "agents", "activity", "docs", "docs"].map(press), ["home", "agents", "activity", null, null]);
   assert.ok(find(draw(), "back"));
   const back = () => { docs.go("back", cx); return docs.active; };
-  assert.deepEqual([back(), back(), back()], ["activity", "agents", "home"]);
+  assert.deepEqual([back(), back(), back(), back()], ["activity", "agents", "home", key("asks.md")]);
 });
 
 test("every page's own bar goes to the other three, and from a doc back to the list", async () => {
   const { docs, cx, draw } = await open(DOCS, { ...SESSION, panes: [...SESSION.panes, { pane: "p2", mod: "tc-docs", tab: "tab1" }] });
   const go = (page) => { click(find(draw(), `to-${page}`), cx); return docs.active; };
   docs.show(key("asks.md"), cx);
-  assert.deepEqual(["home", "agents", "activity", "docs", "docs", "docs"].map(go), ["home", "agents", "activity", key("asks.md"), null, null], "Docs comes back on its doc, and pressed there goes to the list");
+  assert.deepEqual(["home", "agents", "activity", "docs", "docs", "docs"].map(go), ["home", "agents", "activity", null, null, null]);
   const words = (width) => { docs.width = width; return ["home", "agents", "docs", "activity"].map((page) => text(find(draw(), `to-${page}`))); };
   assert.deepEqual(words(1400), ["Home", "Agents", "Docs", "Activity"]);
   docs.show("agents", cx);
@@ -1008,6 +1009,45 @@ test("a tab the command palette made shows the page it names, or gives way to th
   for (let i = 0; i < 4; i++) { late.page.render(late.cx); late.page.nameOwnTab(late.cx); ran.push(...host.ran.splice(0)); }
   assert.deepEqual(ran, [["tab.select", { id: "tab1" }], ["tab.close", { id: "tab2" }]]);
   assert.deepEqual([host.state.shared["tc.docs.open"].page, host.state.shared["tc.docs.open"].tab], ["agents", "tab1"]);
+});
+
+test("Docs is its list from the command palette too, whatever was read last", async () => {
+  const lists = async (tabs) => { const w = await tabbed(DOCS, tabs); for (const { page, cx } of w.pages) { page.show(key("asks.md"), cx); page.past = []; } return w; };
+  const w = await lists([{ id: "tab1", name: "Docs", named: true }]);
+  w.tick(4);
+  assert.equal(w.pages[0].page.active, null);
+
+  const two = await lists([{ id: "tab1", name: "Docs", named: true }, { id: "tab2", name: "Docs", named: true }]), [, late] = two.pages;
+  host.state.shared["tc.docs.shows"] = { tab1: "docs" };
+  two.tick(4); two.front(1);
+  for (let i = 0; i < 4; i++) { late.page.render(late.cx); late.page.nameOwnTab(late.cx); }
+  assert.deepEqual([host.state.shared["tc.docs.open"].path, host.state.shared["tc.docs.open"].tab], [null, "tab1"]);
+});
+
+test("a tab left on the list of docs comes back on it after a reload, not on the doc before it", async () => {
+  const { docs, cx } = await open(DOCS, here);
+  docs.show(key("asks.md"), cx); docs.showPage("home", cx); docs.turn(-1, null, cx);
+  assert.equal(docs.active, null);
+  docs.active = "agents"; docs.last = undefined; // As a page starts after a reload, with only what was kept.
+  docs.showPage("docs", cx);
+  assert.equal(docs.active, null);
+  docs.show(key("report.md"), cx); // Read from the list, then another space's tab showed its page last.
+  docs.active = "home"; docs.last = undefined;
+  docs.showPage("docs", cx);
+  assert.equal(docs.active, key("report.md"));
+});
+
+test("a new tab leaves someone where they went before it settled", async () => {
+  const w = await tabbed(DOCS, [{ id: "tab1", name: "Docs", named: true }, { id: "tab2", name: "Docs", named: true }]), { page, cx } = w.pages[1], ran = [];
+  host.state.shared["tc.docs.shows"] = { tab1: "docs" }; w.tick(4); w.front(1);
+  page.show(key("report.md"), cx);
+  for (let i = 0; i < 4; i++) { page.render(cx); page.nameOwnTab(cx); ran.push(...host.ran.splice(0)); }
+  assert.deepEqual([ran.filter(([name]) => name !== "tab.rename"), page.active], [[], key("report.md")]);
+
+  const back = await tabbed(DOCS, [{ id: "tab1", name: "Docs", named: true }]), [one] = back.pages;
+  host.state.shared["tc.docs.shows"] = { tab1: "docs" };
+  one.page.show("home", one.cx); back.tick(4);
+  assert.equal(one.page.pageId(), "home", "nor does one that came back after a reload turn them away");
 });
 
 test("a page our own button made stays, though the space has another", async () => {
@@ -1322,8 +1362,7 @@ test("a page opened in its own tab moves back to the terminal it was opened from
   const two = [TERM, { pane: "p5", tab: "tab3", terminal: "t5" }], spaces = [{ active: true, tabs: [{ id: "tab1" }, { id: "tab2" }, { id: "tab3" }] }];
   const { docs, cx } = await open(DOCS, { focused: { tab: "tab3", pane: "p5" }, panes: two, spaces });
   const { openPage, openDoc } = await loadMod("../shared/docs-open.js");
-  docs.show(key("asks.md"), cx);
-  openPage("docs");
+  openDoc(`${PLANS}/asks.md`);
   host.state.focused = { tab: "tab2", pane: "p3" }; host.state.panes = [...two, { pane: "p3", mod: "tc-docs", tab: "tab2" }];
   for (const tick of [...cx.ticks, ...cx.ticks]) tick(cx); // It takes the note, then its tab counts as shown.
   assert.equal(docs.active, key("asks.md"));

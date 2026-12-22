@@ -91,7 +91,7 @@ function open(place, want) {
 export function giveWay(page) {
   const tab = focused()?.tab, other = ownTab(page);
   if (!other) return;
-  ask({ page }, other);
+  ask(page === "docs" ? { path: null } : { page }, other); // Docs is its list here too.
   run("tab.select", { id: other }); run("tab.close", { id: tab });
 }
 
@@ -220,17 +220,15 @@ export function openActivity(id = null, report = false) {
   if (shownDocs()) ask(want, focused().tab); else open(usual(), want);
 }
 
-// One of the four pages, in place of what the page on screen shows. Docs comes back on the doc it was left on.
+// One of the four pages, in place of what the page on screen shows. Docs is always its list, whatever it was left on: the
+// doc is one press on its tab or on Back away.
 export function openPage(page) {
+  if (page === "docs") return openList();
   if (shownDocs()) ask({ page }, focused().tab); else open(usual(), { page });
 }
 
-// A button's press shows its page and never closes one, so the same press always does the same. On the page that is up
-// already, Docs goes to its list.
-export function pressPage(page) {
-  if (!shownDocs() || shownPage() !== page) openPage(page);
-  else if (page === "docs") askForList();
-}
+// A button's press shows its page and never closes one, so the same press always does the same.
+export function pressPage(page) { if (page === "docs" || !shownDocs() || shownPage() !== page) openPage(page); }
 
 // Whether the page in `tab`, or in the shown one, shares it with something else.
 export const onHalf = (tab) => within(tab ?? focused()?.tab).length > 1;

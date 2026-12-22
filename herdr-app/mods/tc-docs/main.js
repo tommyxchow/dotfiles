@@ -197,7 +197,7 @@ const TO_READ = "Mark as read", TO_UNREAD = "Mark as unread";
 const markTip = (status) => (status === "read" ? TO_UNREAD : `${{ new: "New. ", changed: "Changed since you read it. " }[status] ?? ""}${TO_READ}`);
 // What isn't a doc or their list: a page of its own, which `active` names.
 const isPage = (key) => [HOME, AGENTS, ACTIVITY].includes(key);
-const LAST = "docs.last"; // The doc Docs was left on, for coming back from another page after a reload. Until then each copy knows its own.
+const LAST = "docs.last"; // The doc Docs showed last, for a tab that comes back to Docs after a reload, or "" for its list. Until then each copy knows its own.
 const CLAIMED = "tc.docs.claimed"; // When the last request that a page took as its own was made.
 
 export default class Docs extends View {
@@ -559,7 +559,7 @@ export default class Docs extends View {
     if (!moving && this.here() !== to) { this.past.push(this.here()); this.future = []; }
     if (this.here() !== to) { this.keptUnread = false; this.entering = null; }
     if (this.active && !isPage(this.active)) lookedAt(this.active);
-    if (isPage(to) && !isPage(this.active) && !this.settling) { this.last = this.active ?? ""; localStorage.setItem(LAST, this.last); }
+    if (!isPage(to) || (!isPage(this.active) && !this.settling)) { this.last = (isPage(to) ? this.active : to) ?? ""; localStorage.setItem(LAST, this.last); }
     if (to !== this.active) { this.home.leave(); this.places.open = false; }
     if (this.doc()) this.answers.keepNotes(this.doc());
     this.comments.leave(); this.answers.dropped = [];
@@ -599,7 +599,8 @@ export default class Docs extends View {
   // The page on screen, which `enter` starts a step away.
   comes(el, how = entered) { return how(el, `page-${this.here() ?? "list"}`, !this.entering, this.entering?.way); }
 
-  // One of the four pages. Docs is the doc it was left on, or its list.
+  // One of the four pages. For Docs that's the doc it was left on, which only a tab that comes back after a reload wants: a
+  // press on Docs goes to its list.
   pageId() { return isPage(this.active) ? this.active : "docs"; }
   showPage(id, cx) { if (id !== this.pageId()) this.show(id === "docs" ? (this.last ?? localStorage.getItem(LAST)) || null : id, cx); }
 
@@ -876,11 +877,12 @@ export default class Docs extends View {
     if (shown && shown !== this.at && (came || this.drawnIn === 1)) cx.notify();
   }
   // Nobody said what to show here: after a reload it's what this tab had, and in one the command palette made, the page
-  // that names it. Every copy starts from the page any of them showed last.
+  // that names it, Docs on its list. Every copy starts from the page any of them showed last, and nothing takes someone
+  // away from one they went to meanwhile.
   settleIn(alone, cx) {
     const kept = keptPage(this.at), made = alone ? madeFor(this.at) : null;
-    if (this.told || props()?.waiting) return;
-    if (kept || made) { this.settling = true; this.showPage(kept ?? made, cx); this.settling = false; cx.notify(); } // The doc it leaves was another tab's.
+    if (this.told || props()?.waiting || this.past.length) return;
+    if (kept || made) { this.settling = true; if (kept || made !== "docs") this.showPage(kept ?? made, cx); else this.show(null, cx); this.settling = false; cx.notify(); } // The doc it leaves was another tab's.
     if (!kept && made) giveWay(made);
   }
   onScreen() { return Boolean(this.at) && window()?.visible !== false && focused()?.tab === this.at; }
@@ -1726,7 +1728,7 @@ export default class Docs extends View {
       .when(width >= SLIM, (e) => e.child(tool("forward", "arrow-right", "Forward", false, (cx) => this.go("forward", cx, true), this.ahead("forward") >= 0).mr(tight ? 0 : 4)))
       // A doc in a narrow pane needs the room for its own name and tools, so only the way back to the list stays.
       .child(doc && tight ? tool("to-docs", "file-text", "All docs", false, (cx) => this.turn(-1, null, cx))
-        : pageSwitch(t, { on: this.pageId(), words: width >= (docs && this.tabbed().length ? WORDED : WORDED_ALONE), doc: Boolean(doc), press: (id, cx) => (id === "docs" && doc ? this.turn(-1, null, cx) : this.showPage(id, cx)) }))
+        : pageSwitch(t, { on: this.pageId(), words: width >= (docs && this.tabbed().length ? WORDED : WORDED_ALONE), doc: Boolean(doc), press: (id, cx) => (id === "docs" ? this.turn(-1, null, cx) : this.showPage(id, cx)) }))
       .when(docs && !tight && this.tabbed().length > 0, (e) => e.child(line()))
       .child(h_flex().id("tab-room").flex_1().min_w(0).gap(TAB_GAP).on_size_change((size, cx) => { this.tabRoom = size.width / (settings().zoom ?? 1); cx.notify(); })
         .child(h_flex().id("open-docs").flex_1().min_w(0).gap(TAB_GAP).overflow_hidden().children(shown.map((doc) => tab(`tab-${doc.key}`, nameOf(doc), doc.key === this.active, (cx) => this.show(doc.key, cx))
