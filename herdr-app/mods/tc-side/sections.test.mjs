@@ -292,6 +292,16 @@ test("an agent you answered and a doc that's settled leave with a check too, and
   assert.deepEqual([row("stopped-t2"), row("stopped-t3"), row(`needs-${needs[1].path}`)], [null, null, null]);
 });
 
+test("a draw that Herdr cuts off doesn't leave the Inbox with what was so then", async (t) => {
+  const { row, side } = await moving(t), { inbox } = side;
+  row("question-row-9");
+  inbox.asOf = { at: Date.now(), answers: inbox.answers() };
+  host.state.shared["tc.docs.needs"] = [];
+  assert.match(text(row("section-answer")), /^Inbox2/);
+  inbox.asOf = { at: Date.now() - 60, answers: { open: 9 } };
+  assert.equal(inbox.answers().open, 2);
+});
+
 test("sent answers go in the activity log as one decision, and answers that didn't go don't", async () => {
   const logged = [], exec = async (_command, args) => { if (args[2] === "decided") logged.push(args.slice(3).filter((arg) => !arg.startsWith("--answers="))); return { code: 0, stdout: "{}", stderr: "" }; };
   const { row, cx } = await answerHQ({ exec });

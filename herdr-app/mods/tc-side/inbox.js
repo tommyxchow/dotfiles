@@ -78,6 +78,9 @@ const APART = 6, SENT_APART = 8;
 // The rows of the open sidebar and of the folded one's card, for what leaves each (motion.js).
 const LIST = "inbox", CARD_LIST = "inbox-card";
 
+// Less than Herdr lets a draw go on.
+const DRAW_MS = 40;
+
 const isRemote = (k) => k.address.includes("/");
 const hqTerminal = () => terminals().find((k) => isHq(k) && !isRemote(k));
 
@@ -99,6 +102,7 @@ export class Inbox {
     this.apps = appsIn([]);
     this.said = JSON.stringify([[], [], []]);
     this.leaves = []; // What the last draw had on its way out.
+    this.asOf = null; // What `answers` gives while this draws, as { at, answers }.
     this.laid = []; // What the last draw put in the list, in order: { id, margin, group }.
     this.heights = this.sizes = new Map(); // A row's id -> how tall it was laid out.
     this.scroll = ScrollHandle.new();
@@ -193,6 +197,8 @@ export class Inbox {
   // still wait, and `older` how many more docs do that were last saved before yesterday. `only` is the
   // one agent when nothing else is open, which the heading has room for. `shown` are the groups with what the list has of each.
   answers() {
+    // Herdr cuts a draw off at about 50ms, before its `finally`, and a click after it has to get what's so now.
+    if (this.asOf && Date.now() - this.asOf.at < DRAW_MS) return this.asOf.answers;
     const hq = hqTerminal(), questions = hq ? this.questions : [];
     const groups = this.answering.groups(questions, hq && { address: hq.address, name: nameOf(hq) });
     const asked = new Set(groups.flatMap((group) => group.asks.map((ask) => ask.path)));
@@ -342,7 +348,13 @@ export class Inbox {
 
   // ---- drawing
 
+  // What waits is worked out once for all of a draw, since that was half the time one took.
   render(t, narrow, width, cx) {
+    this.asOf = null; // A draw Herdr cut off left its own.
+    this.asOf = { at: Date.now(), answers: this.answers() };
+    try { return this.part(t, narrow, width, cx); } finally { this.asOf = null; }
+  }
+  part(t, narrow, width, cx) {
     this.narrow = narrow;
     const part = v_flex().id("sheet-inbox-part").size_full().min_h(0).text_size(TEXT).on_hover((over) => { this.over = over; }).on_mouse_move(() => { this.moving = Date.now(); });
     if (narrow) return part.border_b(1).border_color(t.border).child(this.rail(t, cx));
