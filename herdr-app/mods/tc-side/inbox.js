@@ -124,7 +124,7 @@ export class Inbox {
     cx.spawn((cx) => log.watch(cx, async (cx) => {
       const lines = await log.lines(), from = log.from(), all = answered(lines.filter((one) => !from || one.at >= from)), lately = all.slice(0, LATELY), rows = all.map(({ at, row }) => [at, row]);
       // A doc that's gone since leaves the entry in Activity to open.
-      for (const one of lately) if (one.doc && !(await this.onDocsPage(slash(one.doc)))) one.doc = null;
+      for (const one of lately) if (one.doc && !(await this.onDocsPage(slash(one.doc)))) Object.assign(one, { gone: slash(one.doc), doc: null });
       const apps = appsIn(lines), said = JSON.stringify([lately, [...apps.names], rows]);
       if (said === this.said) return;
       Object.assign(this, { apps, lately, answered: all, said });
@@ -703,9 +703,8 @@ export class Inbox {
   }
 
   // What was picked the last time this was asked, for one that's back with no answer, so it doesn't look like one that never went.
-  // On HQ's board a number is one question's, however it's worded by now. A doc's is only that while its words are the same.
   before(ask) {
-    return this.answered.find((one) => one.pick && ask.id && String(one.id) === String(ask.id) && (sameQuestion(one.title, ask.title) || (ask.boardKey && (one.doc ? slash(one.doc) : null) === (ask.path ?? null)))) ?? null;
+    return this.answered.find((one) => one.pick && ask.id && isAsk(one, ask)) ?? null;
   }
 
   // What was said to the round before this one, which went, so it's no answer to this one.
@@ -801,8 +800,19 @@ const unfold = () => { localStorage.setItem(FOLDED, "false"); toggleSidebar(); }
 const listed = ({ stopped, shown, docs, older }) => stopped.length + shown.length + docs.length + older > 0;
 // The mark on what needs you somewhere else: a doc to read, or an agent stopped on a prompt.
 const needsMark = (t) => h_flex().w(ICON).justify_center().child(stateMark(t, "blocked"));
-// Whether an answer in the log is the one to a question here.
-const isAsk = (one, ask) => (one.id ? ask.id === one.id : ask.key === one.key) && (!one.doc || ask.path === slash(one.doc));
+// Whether an answer in the log is to a question here. Numbers are used again, by HQ each session and by a doc in its next
+// round, so it takes the same words too. One on HQ's board can say a doc's question another way, so there the number is
+// enough until the doc's own words are known. `gone` is the doc of one whose file isn't there anymore. The words come last,
+// since they cost the most and this runs for every answer of the week on every draw.
+const isAsk = (one, ask) => {
+  if (one.id ? String(ask.id) !== String(one.id) : ask.key !== one.key) return false;
+  const path = one.doc ? slash(one.doc) : one.gone;
+  if (path && ask.path) {
+    if (path !== ask.path) return false;
+    if (ask.boardKey && !ask.inDoc && !ask.apart) return true;
+  }
+  return [ask.title, ask.inDoc].some((title) => sameQuestion(one.title, title));
+};
 // What its rows move with, which a test's bare theme has none of.
 const motionOf = (t) => (t.motion instanceof Motion ? t.motion : null);
 const idOf = (group, ask) => `${group.id}|${ask.boardKey ?? ask.key}`;

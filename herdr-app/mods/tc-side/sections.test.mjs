@@ -2535,12 +2535,17 @@ test("the folded sidebar's check opens the same answers in a card, open there wh
 });
 
 test("a question that's back with no answer says it was asked before, and what you picked then", async () => {
-  const at = async (line) => { const page = await inbox({ board: `## Needs you\n- ${line}\n`, terminals: [hq], agents: [{ address: "t1", pane: "p1" }] }); await until(() => page.side.inbox.questions.length); return page; };
-  const again = await at("7. gone: the question seven, with a third way (a, pick: keep it / b: drop it / c: wait).");
-  assert.match(text(again.row("question-row-7")), /gone · Asked again after you picked 7a: keep it$/);
-  click(again.row("question-row-7"), again.cx); click(again.row("choice-7-b"), again.cx); click(again.row("question-row-7"), again.cx);
-  assert.match(text(again.row("question-row-7")), /Your pick 7b: drop it$/, "until you pick now");
-  assert.doesNotMatch(text((await at("8. gone: question 7 (a, pick: keep it / b: drop it).")).row("question-row-8")), /Asked again/, "another number is another question");
+  const at = async (line, more) => { const page = await inbox({ board: `## Needs you\n- ${line}\n`, terminals: [hq], agents: [{ address: "t1", pane: "p1" }], ...more }); await until(() => page.side.inbox.questions.length); return text(page.row(`question-row-${parseInt(line, 10)}`)); };
+  assert.match(await at("7. gone: question 7, with a third way (a, pick: keep it / b: drop it / c: wait)."), /No docgone · Recommended/, "HQ starts its numbers over, so other words are another question");
+  assert.match(await at("7. gone: question 7 (a, pick: keep it / b: drop it / c: wait)."), /gone · Asked again after you picked 7a: keep it$/);
+  assert.doesNotMatch(await at("8. gone: question 7 (a, pick: keep it / b: drop it)."), /Asked again/, "another number is another question");
+  // Its doc went since, so its words are all there is to tell it by.
+  assert.match(await at("10. gone: question 10 (a: three / b, pick: one list).", { gone: true }), /Asked again after you picked 10b/);
+  assert.doesNotMatch(await at("10. gone: which price goes first (a: three / b, pick: one list).", { gone: true }), /Asked again/);
+  const page = await inbox({ board: "## Needs you\n- 7. gone: question 7 (a, pick: keep it / b: drop it / c: wait).\n", terminals: [hq], agents: [{ address: "t1", pane: "p1" }] });
+  await until(() => page.side.inbox.questions.length);
+  page.row("question-row-7"); click(page.row("question-row-7"), page.cx); click(page.row("choice-7-b"), page.cx); click(page.row("question-row-7"), page.cx);
+  assert.match(text(page.row("question-row-7")), /Your pick 7b: drop it$/, "until you pick now");
 });
 
 test("in the folded sidebar's card, words cut for room are in full on hover", async () => {
@@ -2550,6 +2555,30 @@ test("in the folded sidebar's card, words cut for room are in full on hover", as
   page.row("answer-card").handlers.on_open_change(true, page.cx);
   const tips = findAll(page.row(`decided-${page.doc}#7`), (el) => el.tip && !/^decided-open/.test(el.elementId)).map((el) => el.tip);
   assert.deepEqual(tips, [`${long[0].toUpperCase()}${long.slice(1)}`]);
+});
+
+test("a doc's new question under an old number isn't the one you answered", async () => {
+  for (const [title, again] of [["Which payment provider?", false], ["Question 7", true]]) {
+    const page = await inbox({ entries: (doc) => [{ id: "e", kind: "decided", minutes: 5, ...answered("7", "a", "blue", "b, red", doc) }] });
+    host.state.shared["tc.docs.questions"] = [asking({ path: page.doc, key: "~/plan.md", questions: [{ ...asking().questions[0], id: "7", title }] })];
+    host.state.shared["tc.docs.needs"] = [{ path: page.doc, title: "Checkout", ask: "Choose.", at: Date.now() }];
+    assert.equal(/Asked again after you picked 7a/.test(text(page.row("inbox-list"))), again, title);
+    assert.equal(Boolean(page.row("section-decided")), !again, "and Decided keeps the old one");
+  }
+});
+
+test("a doc's new question under an old number isn't the one you answered when HQ asks it too, however HQ words it", async () => {
+  for (const [title, line, again] of [["Which payment provider?", "which provider", false], ["Question 7", "blue or red for it", true]]) {
+    const entries = (doc) => [{ id: "e", kind: "decided", minutes: 5, ...answered("7", "a", "blue", "b, red", doc) }], terminals = [hq], agents = [{ address: "t1", pane: "p1" }];
+    const page = await inbox({ entries, terminals, agents, board: `## Needs you\n- 7. gone: ${line} (a, pick: blue / b: red). In ~/docs/checkout/plan.md.\n` });
+    await until(() => page.side.inbox.questions.length);
+    host.state.shared["tc.docs.questions"] = [asking({ path: page.doc, key: "~/plan.md", questions: [{ ...asking().questions[0], id: "7", title }] })];
+    host.state.shared["tc.docs.needs"] = [{ path: page.doc, title: "Checkout", ask: "Choose.", at: Date.now() }];
+    const [ask] = page.side.inbox.answers().groups.flatMap((group) => group.asks);
+    assert.deepEqual([Boolean(ask.boardKey), ask.path, ask.inDoc], [true, page.doc, title]);
+    assert.equal(/Asked again after you picked 7a/.test(text(page.row("inbox-list"))), again, title);
+    assert.equal(Boolean(page.row("section-decided")), !again);
+  }
 });
 
 test("a longer number in Decided doesn't move what waits as it opens", async () => {
