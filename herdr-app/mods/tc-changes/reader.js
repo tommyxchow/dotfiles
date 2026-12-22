@@ -3,7 +3,7 @@
 
 import { pageOf, pieceLines, plain, hash, splitBlocks, listOf, outsideCode } from "./shared/markdown.js";
 import { diffRows, hunkRange, hiddenReason, splitLines } from "./diff.js";
-import { count, thousands } from "./shared/format.js";
+import { count } from "./shared/format.js";
 
 // ---- how much Reader shows. It's for knowing what changed, and List has every line.
 

@@ -17,7 +17,7 @@ import { ANSWERS, BOARD_ANSWERS, answersTo, correctsAt, isChanged, keepAnswers, 
 import { inDoc, sameQuestion } from "./shared/answer-text.js";
 import { DOC_QUESTIONS, PLANS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
-import { askedAgain, cameBack, hasBegun, hasStopped, isOnIt, isOut, isReworded, isUnsent, knownBy, lastSaidOf, sameAs, went as sentNow } from "./shared/sent-back.js";
+import { askedAgain, cameBack, hasBegun, hasStopped, isOnIt, isOut, isReworded, isUnsent, knownBy, lastSaidOf, went as sentNow } from "./shared/sent-back.js";
 import { sendFailure } from "./shared/send.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";

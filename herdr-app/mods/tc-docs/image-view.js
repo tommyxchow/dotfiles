@@ -8,7 +8,7 @@
 // "placed" over the doc's own, "growing", "open", and "back" on its way home. With no place to
 // fly to, or one that has moved since, it fades.
 
-import { div, svg, image } from "gpui-kit";
+import { div, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { settings } from "herdr";
 import { fitted, placed, scaledTo, panned, closer, over, toward, MOST } from "./zoom.js";

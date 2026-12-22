@@ -6,7 +6,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { run, settings } from "herdr";
-import { GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, goTo, heading, line, LINE_PX, nameOf } from "./parts.js";
+import { GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, goTo, heading, line, nameOf } from "./parts.js";
 import { COLUMN, answeredCard, cardIcon, cardTop, columnOf } from "./inbox-cards.js";
 import { Pipeline, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
 import { Work, hueName, hueOf, linesOf } from "./work.js";

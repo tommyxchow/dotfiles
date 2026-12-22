@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, kids, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 
 const { entriesIn } = await loadMod("../shared/activity.js");
 const { stateColor } = await loadMod("../shared/work-states.js"), { dress } = await loadMod("../shared/look.js");

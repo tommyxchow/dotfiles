@@ -102,7 +102,7 @@ import { glow, edgeRed } from "./glow.js";
 import { outlineOf, readingAt } from "./outline.js";
 import { headingOver, STRIP, ChangesBar, counted, landing } from "./changes.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
-import { TEXT as TEXT_PX, ROW, FLOAT_PAD, RADIUS, ICON as ICON_PX, dress, lookOf } from "./shared/look.js";
+import { TEXT as TEXT_PX, ROW, FLOAT_PAD, ICON as ICON_PX, dress, lookOf } from "./shared/look.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
 const HOUR = 3_600_000; // How often tabs that have grown old are looked for.

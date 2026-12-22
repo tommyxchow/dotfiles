@@ -1,7 +1,7 @@
 // Where the last week's work went: each repo with its commits, and how its newest push ended.
 
 import { div } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { h_flex } from "gpui-base";
 import { dayOf } from "./shared/activity.js";
 import { figures } from "./shared/figures.js";
 import { day, daysAgo, thousands } from "./shared/format.js";

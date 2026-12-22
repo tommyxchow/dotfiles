@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, style, text, storage } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, style, text } from "../../test/fake-host.mjs";
 
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" };
 const NAMES = ["one", "two", "three"];
