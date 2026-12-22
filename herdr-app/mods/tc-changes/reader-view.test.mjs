@@ -118,6 +118,16 @@ test("a file's row and bar say its path only where it isn't all there, and a row
   assert.equal(find(page, "band-guide.md").tip, undefined);
 });
 
+test("half a screen is drawn past the view, and on a tall window at most 400px", async () => {
+  const { panel, measure } = await open(), { reader } = panel, { page } = reader;
+  measure();
+  // 100px items, one after another, so what's drawn can be counted.
+  page.items = Array.from({ length: 80 }, (_, i) => ({ key: `item-${i}`, kind: "code" }));
+  for (const item of page.items) page.heights.set(item.key, 100);
+  const past = (tall) => { reader.height = tall; const near = reader.nearby(640, 3000), first = near.indexOf(true), last = near.lastIndexOf(true) + 1, tops = reader.tops(); return [3000 - tops[first], tops[last] - 3000 - tall]; };
+  for (const [tall, most] of [[600, 300], [2000, 400]]) for (const by of past(tall)) assert.ok(by >= most && by <= most + 100, `${by} past ${tall}`);
+});
+
 test("the files' totals end the heading, in the columns of the numbers they add up", async () => {
   const { draw } = await open(), page = draw();
   const widths = (node) => findAll(node, (n) => /^[+−]\d+$/.test(text(n)) && style(n, "w")).map((n) => style(n, "w"));

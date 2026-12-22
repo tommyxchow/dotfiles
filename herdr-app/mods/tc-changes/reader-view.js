@@ -38,7 +38,9 @@ const TAIL = 400000; // The end of a session's transcript: its last message, pas
 const COMMAND_MOST = 8000; // Characters of paths in one git command. Windows stops at 32,767.
 const FAILS = 20; // Failed answers split before giving up. One bad file among a hundred takes seven.
 const SLICE = 12; // Milliseconds of work between letting Herdr draw.
-const AHEAD = 0.5; // How much of a screen is drawn past each end of the one in view, as in Docs (shared/page.js).
+// How much is drawn past each end of what's in view: half a screen, as in Docs (shared/page.js), and at most this many px, since
+// on a tall window that was two screens of code at once, near the 50ms where Herdr cuts a draw off.
+const AHEAD = 0.5, AHEAD_MOST = 400;
 const RESTS = 150; // How long after the last turn of the wheel the page holds still.
 const isShort = ({ count, text }) => count <= 2 && text.length < 240; // Taken-out text that shows as it was, with nothing to open.
 const BATCH = 10; // Milliseconds of a draw spent on items out of sight, to learn their heights. Herdr stops a draw near 100.
@@ -443,7 +445,7 @@ export class Reader {
   // Whether the page was scrolled past what's drawn, or the floating bar is out of date.
   moved() {
     if (!this.page?.files.length) return false; // Nothing of it is drawn.
-    return Math.abs(this.page.scroll.offset().y - this.drawnAt) > (this.height * AHEAD) / 2 || this.barState() !== this.drawnBar;
+    return Math.abs(this.page.scroll.offset().y - this.drawnAt) > this.ahead() / 2 || this.barState() !== this.drawnBar;
   }
   barState() {
     const at = this.changeAt(), path = this.place()?.path;
@@ -496,11 +498,12 @@ export class Reader {
     return { left, column, reach: left - pad, past: left - pad, height: this.height };
   }
 
-  // Only what's in view or half a screen from it is drawn, as a line of code takes 0.2ms and a page can
+  ahead() { return Math.min(AHEAD * (this.height || 1000), AHEAD_MOST); }
+  // Only what's in view or near it is drawn, as a line of code takes 0.2ms and a page can
   // have thousands. The rest keep their place by height, and the ones never drawn at this width and font
   // take turns until each has been, so a jump lands where it should.
   nearby(column, at) {
-    const { page } = this, tops = this.tops(), tall = this.height || 1000, size = `${column}|${pageFont()}|${settings().font_size}|${settings().terminal_line_height}`;
+    const { page } = this, tops = this.tops(), tall = this.height || 1000, ahead = this.ahead(), size = `${column}|${pageFont()}|${settings().font_size}|${settings().terminal_line_height}`;
     if (page.size !== size) { if (page.size) this.holdPlace(); page.size = size; page.measured.clear(); }
     this.drawnAt = at;
     // What's under a fold is near for where it is while that's shut, too, but not what's in it, which can be a whole file.
@@ -508,7 +511,7 @@ export class Reader {
     return page.items.map((item, i) => {
       const inside = this.moving?.keys.has(item.key);
       if (inside) shut += tops[i + 1] - tops[i];
-      return (inside ? [0] : [0, shut]).some((less) => tops[i + 1] - less >= at - AHEAD * tall && tops[i] - less <= at + (1 + AHEAD) * tall);
+      return (inside ? [0] : [0, shut]).some((less) => tops[i + 1] - less >= at - ahead && tops[i] - less <= at + tall + ahead);
     });
   }
 
