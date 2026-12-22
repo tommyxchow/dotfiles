@@ -24,7 +24,6 @@
 	useForceIfIncludes = true
 [fetch]
 	prune = true
-	pruneTags = true
 	all = true
 	writeCommitGraph = true
 [transfer]
