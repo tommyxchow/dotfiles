@@ -316,10 +316,10 @@ dupes). `/plugin marketplace add` *does* have the HTTPS fallback, which is why
   `/plugin update <plugin>@<marketplace>` is what updates an installed plugin.
   To refresh Emil's skills: `/plugin update emil@emilkowalski`, and the same
   for `interfaces@interfaces`.
-- `tc` and `emil` pin no `version`, so each resolves to its source's latest
-  commit SHA. Pushing is what publishes; no version bump needed. `interfaces`
-  sets one in its `plugin.json`, so an update replaces the installed copy only
-  when Jakub changes that string.
+- `tc` pins no `version`, so it resolves to its source's latest commit SHA.
+  Pushing is what publishes; no version bump needed. `emil` and `interfaces`
+  each set one in their `plugin.json`, so an update replaces the installed copy
+  only when that string changes.
 - `autoUpdate: true` is set on `chow`, so `tc@chow` refreshes after a push
   (random delay up to 10 min), then Claude Code prompts for `/reload-plugins`.
   `emilkowalski` and `interfaces` set it to `false`, so their changes wait for
