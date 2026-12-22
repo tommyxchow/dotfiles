@@ -126,7 +126,7 @@ async function reopened(lines, line) {
   assert.equal(scroll.y, 0, "a doc opened for the first time stays at its top");
   scroll.y = top; await page.run(60);
   page.docs.show(null, page.cx); await page.run(5);
-  scroll.y = 0; scroll.viewport = 0; page.docs.heights.clear(); page.docs.sized = { pieces: new Set(), drawn: [] }; page.docs.laidOut = null;
+  scroll.y = 0; scroll.viewport = 0; page.docs.heights.clear(); page.docs.sizes.clear(); page.docs.sized = { pieces: new Set(), drawn: [] }; page.docs.laidOut = null;
   page.docs.show(KEY, page.cx);
   return { page, scroll, top };
 }

@@ -212,7 +212,7 @@ export default class Docs extends View {
   init(_props, cx) {
     this.row = props()?.part === "row";
     this.motion = new Motion();
-    this.pieces = new Pieces(); this.pieces.strayed = () => { if (this.glide.goal === null) this.letGo(); }; this.sized = { pieces: new Set(), drawn: [] };
+    this.pieces = new Pieces(); this.pieces.strayed = () => { if (this.glide.goal === null) this.letGo(); }; this.sizes = new Map(); this.sized = { pieces: new Set(), drawn: [] }; // Which pieces are measured, for each doc as it lay last, and for the one up.
     this.motion.scrolling = () => (this.here() === ACTIVITY ? this.activity.pieces : this.pieces).moving();
     if (props()?.part === "send") { if (!checking()) this.sender = new SendBar(cx); return; }
     this.docs = lastDocs(); this.error = null;
@@ -1303,7 +1303,8 @@ export default class Docs extends View {
       const held = this.holding();
       this.images.set(id, { hash: doc.hash, ...copy });
       if (waiting.loading) this.motion.arrive(`picture-${id}`, cx);
-      if (this.doc()?.key === doc.key) this.doc().blocks.forEach((b, i) => { if (b.src === block.src) this.sized.pieces?.delete(i + 1); }); // As tall as its picture now.
+      const now = this.doc()?.key === doc.key ? this.doc() : doc;
+      now.blocks.forEach((b, i) => { if (b.src === block.src) this.sizes.get(doc.key)?.pieces.delete(i + 1); }); // As tall as its picture now.
       if (held) held.until = Math.max(held.until, Date.now() + HOLD); // Its height comes with the next draw.
       cx.notify();
     });
@@ -2196,7 +2197,8 @@ export default class Docs extends View {
     this.stood = { key: doc.key, hash: doc.hash, tops: this.tops(doc) };
     const id = (i) => `${doc.key}|${i}`, all = doc.blocks.length + 1;
     const as = this.lies(doc), varies = this.varies(doc);
-    if (this.sized.as !== as) this.sized = { as, varies, pieces: new Set(), drawn: [] };
+    this.sized = this.sizes.get(doc.key);
+    if (this.sized?.as !== as) this.sizes.set(doc.key, this.sized = { as, varies, pieces: new Set(), drawn: [] });
     const { pieces, varies: was } = this.sized;
     if (was) for (const i of new Set([...was.keys(), ...varies.keys()])) if (was.get(i) !== varies.get(i)) pieces.delete(i);
     this.sized.varies = varies;
