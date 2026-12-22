@@ -690,7 +690,7 @@ export class Answers {
     }
     const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), picked = asks && this.waiting(doc).length > 0, ready = !sending && (picked || comments > 0);
     const to = asker(doc), failed = this.failed?.key === doc.key ? this.failed.text : null;
-    const gone = to.address ? (to.guessed ? "Check it's the right session." : null) : to.name ? `${to.name} has closed${ready ? ", so copy these instead" : ""}.` : `Can't tell which session ${asks ? "asked" : "wrote this"}, so copy these and paste them there.`;
+    const gone = to.address ? (to.guessed ? "Check it's the right session." : null) : to.name ? `${to.name} has closed${ready ? ", so copy these instead" : ""}.` : `Can't tell which session ${asks ? "asked" : "wrote this"}${ready ? ", so copy these and paste them there" : ""}.`;
     const back = to.address ? questions.filter((q) => said[q.key]?.returned) : [];
     const stopped = back.length ? `${to.name} stopped with the same choices${back.every((q) => q.id) ? ` for ${back.map((q) => q.id).join(" and ")}` : ""}.` : null;
     // What went wrong or to look out for is on a line above, or on the button in a pane too short for one.

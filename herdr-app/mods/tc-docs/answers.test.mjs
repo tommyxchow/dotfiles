@@ -780,6 +780,12 @@ test("the row hears that answers went as soon as they do, so closing Docs right 
   assert.ok(host.ran.some(([name]) => name === `tc-docs.answered=${KEY}`));
 });
 
+test("with no session known the bar says to copy only once there's something to", async () => {
+  const page = await open({ terminals: [], from: null });
+  assert.match(bar(page), /Can't tell which session asked\.0 of 2/);
+  await page.click(page.choice(0, "b")); assert.match(bar(page), /Can't tell which session asked, so copy these and paste them there\.1 of 2/);
+});
+
 test("a step for the session that asked, which has closed, is copied and never typed into another with the same plan", async () => {
   const body = "# Step\n\nVerdict: needs you: approve it.\n\nType `yes` in this session.\n", planned = { address: "t1", name: "other", state: "live", report: {}, labels: { "tc.plan": KEY }, created_ms: 1 };
   const page = await open({ body, from: { address: "t2", name: "gone" }, terminals: [planned] });
