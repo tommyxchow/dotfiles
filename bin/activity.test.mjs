@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { append, entriesOn, leaves, storyIn } from "./activity.mjs";
+import { append, dayTimes, entriesOn, leaves, storyIn } from "./activity.mjs";
 import { KEEP_DAYS, answersIn, asksOf, dayIn, dayOf, entriesIn, firstDay, linesIn, pushesIn } from "../herdr-app/shared/activity.js";
 import { nodeAs } from "../herdr-app/test/node-as.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
@@ -524,6 +524,27 @@ test("a push says what waited is on main, and leaves out what was reverted on th
     return cli(["--json"], { home: p.home }).stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((entry) => entry.kind === "shipped").map((entry) => entry.title);
   };
   assert.deepEqual([shipped(false), shipped(true), shipped(false, true), shipped(true, true)], [[], ["The nav is ready"], [], ["The nav is ready"]]);
+});
+
+test("a day's numbers: the usual time, where it went, and a cost only from sessions that shipped one thing", () => {
+  const projects = temp(), spent = (session, millions) => { mkdirSync(join(projects, "app"), { recursive: true }); writeFileSync(join(projects, "app", `${session}.jsonl`), JSON.stringify({ type: "assistant", timestamp: iso(9, 30), message: { id: `m-${session}`, model: "claude-opus-5-6", usage: { output_tokens: millions * 1e6 } } })); };
+  const work = (session, ready, pushed) => [closed(`c-${session}`, 9 + ready[0], ready[1], { session, ahead: 1, sha: `${session}-a`, began: iso(9, 0) }), push(session, "passed", 9 + pushed[0], pushed[1] + 5, { session, sha: `${session}-a` })];
+  const lines = [...work("s1", [0, 30], [1, 0]), ...work("s2", [1, 0], [2, 0]), ...work("s3", [1, 30], [3, 0]), push("more", "passed", 14, 5, { session: "s3" }), closed("c-more", 14, 10, { session: "s3" })];
+  for (const [session, millions] of [["s1", 1], ["s2", 3], ["s3", 100]]) spent(session, millions);
+  const says = dayTimes(linesIn([lines.join("\n")]), "2026-12-19", projects, at(19, 23)).split("\n");
+  assert.deepEqual(says, [
+    "4 things shipped on 2026-12-19",
+    "  Time: usually live in 2h, half of them in 1h 30m to 2h 30m (3 have a time)",
+    "  Where the time went: building 50%, waiting to go live 50%",
+    "  Cost: usually $40.00 each (2 sessions that shipped one thing)",
+    "For the trend line: shipped 4 · usually live in 2h, half of them in 1h 30m to 2h 30m · building 50%, waiting to go live 50% · usually $40.00 each",
+  ]);
+  const later = { type: "assistant", timestamp: new Date(at(21, 9)).toISOString(), message: { id: "later", model: "claude-opus-5-6", usage: { output_tokens: 5e6 } } };
+  writeFileSync(join(projects, "app", "s1.jsonl"), `${readFileSync(join(projects, "app", "s1.jsonl"), "utf8")}\n${JSON.stringify(later)}`);
+  assert.equal(dayTimes(linesIn([lines.join("\n")]), "2026-12-19", projects, at(21, 12)).split("\n")[3], says[3], "what a session spent on a later day isn't in it");
+  assert.equal(dayTimes([], "2026-12-19", projects), "Nothing shipped on 2026-12-19.");
+  assert.match(cli(["times", "2026-12-19"]).stdout, /^Nothing shipped/);
+  for (const day of ["soon", "2026-13-45", "2026-02-30"]) assert.equal(cli(["times", day]).status, 64);
 });
 
 test("a closing message says when a person's first message for that work was", () => {

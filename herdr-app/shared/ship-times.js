@@ -40,6 +40,21 @@ export function tookSays(took) {
   const all = lengthOf(took), [slow] = partsOf(took).filter(({ wait, ms }) => wait && ms >= WAIT && ms >= all * SHARE).sort((a, b) => b.ms - a.ms);
   return `Live in ${duration(all)}${slow ? `, ${duration(slow.ms)} of it ${slow.says}` : ""}`;
 }
+// What some of these come to: how long the one in the middle took, between which two the middle half of them lies, and where
+// the time went, each part by its share, the slowest first. A part that fewer than half of them know says too little to be
+// in it. Null for none.
+export function usualOf(tooks) {
+  if (!tooks.length) return null;
+  const lengths = tooks.map(lengthOf).sort((a, b) => a - b), parts = tooks.flatMap(partsOf);
+  const known = PARTS.filter(({ from, to }) => tooks.filter((took) => took[from] && took[to]).length * 2 >= tooks.length).map((part) => ({ ...part, ms: parts.filter(({ id }) => id === part.id).reduce((sum, { ms }) => sum + ms, 0) }));
+  const all = known.reduce((sum, { ms }) => sum + ms, 0);
+  return { usual: middle(lengths), from: middle(lengths, 0.25), to: middle(lengths, 0.75), parts: known.length > 1 && all ? known.map(({ says, ms }) => ({ says, share: ms / all })).sort((a, b) => b.share - a.share) : [] };
+}
+// The one in the middle of some sorted numbers, or `at` another place along them, between two where it falls there.
+export function middle(sorted, at = 0.5) {
+  const place = (sorted.length - 1) * at, low = Math.floor(place);
+  return sorted[low] + (sorted[Math.ceil(place)] - sorted[low]) * (place - low);
+}
 // Where each time is from, a line for each: "You asked at 5:28pm". One from another day than it went live says which.
 export const tookFrom = (took) => ORDER.filter((name) => took[name]).map((name) => {
   const { at, by } = took[name];

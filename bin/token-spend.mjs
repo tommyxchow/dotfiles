@@ -153,11 +153,12 @@ export function sessionLabel(meta, id) {
   return `${folder} ${localDay(meta.start).slice(5)} ${clock(meta.start)}`;
 }
 
-export function report({ projectsDir, days, now = Date.now() }) {
+// `ids` keeps it to those sessions and their subagents, which is far quicker than reading every one.
+export function report({ projectsDir, days, now = Date.now(), ids = null }) {
   const since = windowStart(days, now);
   // Oldest first, so a response a resumed transcript repeats is credited to the
   // session that made it.
-  const files = listTranscripts(projectsDir, since).sort((a, b) => a.mtimeMs - b.mtimeMs);
+  const files = listTranscripts(projectsDir, since).filter(({ id }) => !ids || ids.has(id)).sort((a, b) => a.mtimeMs - b.mtimeMs);
   const seen = new Set();
   const total = newTotal();
   const byDay = new Map();

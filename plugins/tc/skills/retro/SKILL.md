@@ -16,7 +16,7 @@ Collect the evidence with commands, never by reading a transcript whole. Claude 
 
 1. **`activity --json <date>`** prints the day's log first: what shipped, what the user decided, what went wrong, and what was left to read, each with its story and whose it was. Start from it, so the retro follows what mattered that day and goes to a transcript only for the cause. It fills itself from closes, pushes, and answers, so something it lacks is a gap in the log, not proof that nothing happened.
 2. **`node <this skill's folder>/day.mjs [date]`** prints the digest the rest of this skill works from, under its own headings, with a `session:line` pointer on each item. Two sections overcount: a late worker finish is only one HQ's wait likely missed, and a fix of a change from the 48 hours before counts even when it only touched a recent line, so read a row's two commits before calling one shipped broken.
-3. **`token-spend today`** (or `token-spend 1` run on that day) for dollars by session and model. For a past date, read `day.mjs`'s token column instead and say so.
+3. **`token-spend today`** (or `token-spend 1` run on that day) for dollars by session and model. For a past date, read `day.mjs`'s token column instead and say so. Then **`activity times [date]`** for how long the day's shipped things took, where that time went, and what one usually cost. It counts only what the log can prove, and says from how many.
 4. **`node ~/.claude/skills/hq/watch.mjs --hours 24`** only when the date is today and the digest's Rule breaks section looks thin; `day.mjs` already runs the same scan over the day.
 5. **HQ's board**, `~/.local/state/hq/board.md`: its Needs you and Parked lines, so nothing is proposed twice. **The queues**: the newest `Retro *.md` in `~/docs/retro/` from the last few days, any plan file a close names, and open follow-ups in the saved notes, `~/.claude/projects/*/memory/MEMORY.md` for HQ's folder and each repo the day touched.
 6. **Review comments and tester replies** on the day's PRs, when it had any (`gh pr view <number> --json reviews,comments`, plus the PR's inline comments through `gh api`).
@@ -62,7 +62,7 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 
 **Repeated friction** is the same failure in two or more sessions that day, or once that day plus an existing queue line. Leave one-off friction out.
 
-**Spend and effort** says what HQ can act on, not the table again. Look for a session whose model or effort was above what its job needed (a lookup on Fable, a docs edit on the daily driver at high), HQ itself as the day's most expensive session and why (its model, a long context, reading worker screens instead of close files), subagents that cost more than their session, and the cost of each red flag where you can count it.
+**Spend and effort** says what HQ can act on, not the table again. It opens with the usual time to ship, its spread, the slowest part, and the usual cost of one thing, beside the last days in the trend. When waiting to go live is the slowest part, or a number moved a lot, say what caused it. Look for a session whose model or effort was above what its job needed (a lookup on Fable, a docs edit on the daily driver at high), HQ itself as the day's most expensive session and why (its model, a long context, reading worker screens instead of close files), subagents that cost more than their session, and the cost of each red flag where you can count it.
 
 **A pick** fixes a red flag or a repeat at the strongest level that works: a hook (name its event and matcher), a test, a type, an installer check, or a script, and a written rule last, since a written rule is what was already broken. A miss that already has a written rule gets a check as its pick, never more wording. A check pick names the real instance it must catch, by its `session:line` in the digest, so the worker that builds it runs the check against that case and shows it fails there before it lands. A rule pick names the file and the line it replaces or sits beside. Before proposing, check the day's commits and the queues: a fix that already landed goes under Already handled. A new hook, script, or always-loaded rule lands only when the problem has shown up twice, here or at work; a first occurrence gets a one-line note, and what it costs every session is named beside it. So a red flag seen once, with no earlier line in a past retro doc, stays a row in the Red flags table, which is that note, and is listed, never dispatched as one of those; a pick that adds one names both occurrences and its cost per session.
 
@@ -75,7 +75,7 @@ Mark every pick with one of two routes, so HQ never has to judge it again:
 
 Write one doc, `~/docs/retro/Retro <YYYY-MM-DD>.md`. A second run the same day rewrites it rather than adding a second file. Write it for the user skimming it in a minute: plain sentences, one name per thing, `session:line` pointers instead of quotes longer than a line. A quiet day says so in one line under the summary and skips the empty sections.
 
-Also keep the trend: one line per day in `~/.local/state/retro/trend.md` with the date, the corrections (the user saying a result was wrong), and the catches (a guard, review, or check that stopped a miss first), replacing that day's line on a rerun. Write it as soon as the digest is in, from the counts it prints for this line, and correct it once you have judged the day, so a run that is cut short still leaves one. On a Friday, show the week's lines under the summary. A Scorecard section follows the summary: one line per fix that shipped in the last seven days, saying whether its pattern dropped, stayed, or came back, since a fix that didn't move its pattern is the next pick.
+Also keep the trend: one line per day in `~/.local/state/retro/trend.md` with the date, the corrections (the user saying a result was wrong), and the catches (a guard, review, or check that stopped a miss first), and what `activity times` prints for this line, replacing that day's line on a rerun. Write it as soon as the digest is in, from the counts it prints for this line, and correct it once you have judged the day, so a run that is cut short still leaves one. On a Friday, show the week's lines under the summary. A Scorecard section follows the summary: one line per fix that shipped in the last seven days, saying whether its pattern dropped, stayed, or came back, since a fix that didn't move its pattern is the next pick.
 
 The shape, with the reasoning in full sentences:
 
@@ -121,7 +121,7 @@ One line each: what is overbuilt or duplicated, what to cut or merge, and the pi
 
 ### Spend and effort
 
-A few lines HQ can act on, each with its number.
+The usual time to ship and what one thing cost, then a few lines HQ can act on, each with its number.
 
 ### Already handled
 

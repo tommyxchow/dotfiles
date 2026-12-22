@@ -11,6 +11,8 @@
 // shell's quoting. Git Bash rewrites text that starts with a /, like a slash command, into a path, so
 // such a title is refused: put a word before it.
 //
+//   activity times [day]          how long that day's shipped things took, where the time went, and what one cost
+//
 //   activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]
 //                                 marks a question answered that the person answered in chat in words no
 //                                 program can match to it. With a note and no letter it's sent back.
@@ -47,12 +49,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { ACTIVITY_DIR, ASK_LINKS_MOST, ASK_OPEN, ASK_STANDS, KINDS, LEAVE_OUT, REPORTS, SAME_WORK_MS, askLine, askNumber, asksOf, dayFile, dayIn, dayOf, answersIn, entriesIn, entriesOf, firstDay, kindOf, linesIn, oneLine, startOf, weighed } from "../herdr-app/shared/activity.js";
-import { clock } from "../herdr-app/shared/format.js";
+import { clock, count, duration } from "../herdr-app/shared/format.js";
+import { middle, usualOf } from "../herdr-app/shared/ship-times.js";
 import { alike, sameChoice, sameQuestion } from "../herdr-app/shared/answer-text.js";
 import { answersTyped, isTyped } from "../herdr-app/shared/chat-answers.js";
 import { decision, named as optionWords, recorded } from "../herdr-app/shared/decision.js";
 import { questionsOn } from "../herdr-app/mods/tc-side/asks.js";
 import { bare, ownTitle } from "../herdr-app/shared/titles.js";
+import { UNITS_PER_DOLLAR, report as spent } from "./token-spend.mjs";
 import { firstTyped, titleIn, transcriptTail } from "./transcript.mjs";
 
 // A title is one plain sentence that a sidebar shows in two lines. The longest on 12/19, picked by
@@ -117,6 +121,7 @@ function myTerminal() {
 }
 
 const USAGE = `usage: activity [--json] [YYYY-MM-DD]
+       activity times [YYYY-MM-DD]
        activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>]
        activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]
        activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--words "<better words>"] [--replaces <number>]`;
@@ -505,12 +510,37 @@ function answer(args, now = Date.now()) {
   console.log(wrote.length ? `Marked ${wrote.map((ask) => ask.id).join(", ")} answered.` : "Already marked.");
 }
 
+// What shipped on a day in a few numbers, for the retro. A session's cost is one thing's only when that's all it shipped, so
+// the others are left out, and so is one with no price here, like OpenCode's.
+const SPENT_DAYS = 3; // The day itself, and those before it that work on it can have begun on. What a session spent later is other work.
+export function dayTimes(lines, day, projectsDir, now = Date.now()) {
+  const all = entriesOf(lines).filter((entry) => entry.kind === "shipped"), shipped = all.filter((entry) => dayOf(entry.at) === day), tooks = shipped.map((entry) => entry.took).filter(Boolean);
+  if (!shipped.length) return `Nothing shipped on ${day}.`;
+  const by = new Map(lines.filter((line) => (line.closed || line.merged) && line.session).map((line) => [line.id, line.session])), its = Map.groupBy(all, (entry) => by.get(entry.id));
+  const ids = new Set(shipped.map((entry) => by.get(entry.id)).filter((id) => id && its.get(id).length === 1)), end = Math.min(now, new Date(`${day}T00:00`).setHours(24) - 1);
+  const costs = (ids.size ? spent({ projectsDir, days: SPENT_DAYS, now: end, ids }).bySession : []).filter((one) => one.units && !one.unpricedTokens).map((one) => one.units / UNITS_PER_DOLLAR).sort((a, b) => a - b);
+  const usual = usualOf(tooks), took = usual && `usually live in ${duration(usual.usual)}, half of them in ${duration(usual.from)} to ${duration(usual.to)}`;
+  const went = usual?.parts.map(({ says, share }) => `${says} ${Math.round(share * 100)}%`).join(", "), cost = costs.length > 0 && `usually $${middle(costs).toFixed(2)} each`;
+  return [
+    `${count(shipped.length, "thing")} shipped on ${day}`,
+    `  Time: ${took ? `${took} (${tooks.length} have a time)` : "none has one"}`,
+    went && `  Where the time went: ${went}`,
+    `  Cost: ${cost ? `${cost} (${count(costs.length, "session")} that shipped one thing)` : "no session shipped one thing alone"}`,
+    `For the trend line: ${[`shipped ${shipped.length}`, took, went, cost].filter(Boolean).join(" · ")}`,
+  ].filter(Boolean).join("\n");
+}
+
+function dayAsked(positionals) {
+  const [day = dayOf(Date.now()), ...rest] = positionals;
+  if (rest.length || !/^\d{4}-\d\d-\d\d$/.test(day) || dayOf(Date.parse(`${day}T12:00`)) !== day) throw new Misuse(`"${positionals.join(" ")}" isn't a day like 2026-12-19`);
+  return day;
+}
+const times = (args) => console.log(dayTimes(linesIn(dayTexts(logDir())), dayAsked(parseArgs({ args, allowPositionals: true }).positionals), path.join(os.homedir(), ".claude", "projects")));
+
 function list(args) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
   if (values.help) return console.log(USAGE);
-  const [day = dayOf(Date.now()), ...rest] = positionals;
-  if (rest.length || !/^\d{4}-\d\d-\d\d$/.test(day)) throw new Misuse(`"${positionals.join(" ")}" isn't a day like 2026-12-19`);
-  const entries = entriesOn(day);
+  const day = dayAsked(positionals), entries = entriesOn(day);
   // `more` has the answers in words already.
   if (values.json) return entries.forEach(({ answers, ...entry }) => console.log(JSON.stringify(entry)));
   if (!entries.length) return console.log(`Nothing in the log for ${day}.`);
@@ -522,6 +552,7 @@ function main(argv) {
     // What is tried in a private window, which herdr-app/try.sh names like this, isn't work.
     if (process.env.HC_SESSION?.startsWith("try-") && ["add", "answer", "ask", "said", "close", "pushed", "merged"].includes(argv[0])) return 0;
     if (argv[0] === "add") add(argv.slice(1));
+    else if (argv[0] === "times") times(argv.slice(1));
     else if (argv[0] === "answer") answer(argv.slice(1));
     else if (argv[0] === "ask") ask(argv.slice(1));
     else if (argv[0] === "said") said(fs.readFileSync(0, "utf8"));
