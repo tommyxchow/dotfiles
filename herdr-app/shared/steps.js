@@ -40,9 +40,11 @@ export function stepsOf({ now, done = [], expected = [], claimed = [] }) {
   });
 }
 
-// Where the work is, in words: { name: "Review", count: "4 of 6" }. At the last step it's "To ship", since "Shipped" would
-// say it has, and "6 of 6" would too, so neither that nor live work has a count.
+// A step's name as the work stands: at the last one it's "To ship", since "Shipped" would say it has.
+export const nameOf = ({ id, name, at }) => (at === "now" && id === "shipped" ? "To ship" : name);
+// Where the work is, in words: { name: "Review", count: "4 of 6" }. "6 of 6" would say it has shipped, so work still to ship
+// has no count, and neither has live work.
 export function whereOf(steps) {
   const at = steps.findIndex((step) => step.at === "now"), last = steps.length - 1;
-  return at < 0 ? { name: STEPS[last].name, count: "" } : at === last ? { name: "To ship", count: "" } : { name: steps[at].name, count: `${at + 1} of ${steps.length}` };
+  return at < 0 ? { name: STEPS[last].name, count: "" } : at === last ? { name: nameOf(steps[at]), count: "" } : { name: steps[at].name, count: `${at + 1} of ${steps.length}` };
 }

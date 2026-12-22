@@ -102,6 +102,12 @@ test("a table's names sit over their marks", async () => {
   assert.deepEqual(names.map(text), STEPS.map(({ name }) => name));
 });
 
+test("a card's last step says To ship until the work is live, as the sidebar does", async () => {
+  const { namedSteps } = await loadMod("../shared/steps-view.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme());
+  const last = (steps) => text(findAll(namedSteps(t, "nav", stepsOf(steps), "waiting", 300), (n) => n.elementId === "name-nav-shipped")[0]);
+  assert.deepEqual([{ now: "ci" }, { now: "shipped", done: ["build"] }, { now: null, done: ["build"] }].map(last), ["Shipped", "To ship", "Shipped"]);
+});
+
 test("an agent at rest has a fainter step's name, since its own name is quieter too", async () => {
   const { statusWords } = await loadMod("../shared/steps-view.js"), { dress, lookOf } = await loadMod("../shared/look.js"), t = dress(theme());
   const color = (state) => style(findAll(statusWords(t, "nav", { state, steps: stepsOf({ now: "review" }) }), (n) => style(n, "truncate"))[0], "text_color");

@@ -13,7 +13,7 @@ import { duration } from "./format.js";
 import { textPx } from "./lines.js";
 import { TEXT, lookOf } from "./look.js";
 import { isStill } from "./motion.js";
-import { whereOf } from "./steps.js";
+import { nameOf, whereOf } from "./steps.js";
 import { LIVE, stateColor, stateMark, stateName, stateWords } from "./work-states.js";
 
 // How wide each mark is, in even px so none is blurred: `box` holds the largest, `edge` is the ring's own line, and `icon` the
@@ -110,6 +110,6 @@ export const namedMiddleOf = (steps, i, room) => { const { left, long } = endsOf
 export function namedSteps(t, id, steps, now, room, { policy } = {}) {
   const { faint } = lookOf(t), { left, long } = endsOf(steps, room);
   return v_flex().id(`named-${id}`).w(room).gap(4).pt(2).child(div().pl(left).child(stepLine(t, id, steps, now, long, { large: true, policy })))
-    .child(div().relative().h(18).children(steps.map(({ id: step, name, at }, i) => named(name, left + middleOf(i, long, LARGE)).id(`name-${id}-${step}`)
+    .child(div().relative().h(18).children(steps.map(({ id: step, name, at }, i) => named(nameOf({ id: step, name, at }), left + middleOf(i, long, LARGE)).id(`name-${id}-${step}`)
       .text_color(at === "now" ? t.foreground : at === "done" ? t.muted : faint).when(at === "now", (el) => el.font_medium()))));
 }
