@@ -4,10 +4,11 @@
 
 import { appHome, exec, notify, window } from "herdr";
 import { div } from "gpui-kit";
+import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
 import { dress, lookOf } from "./shared/look.js";
 import { RightMenu } from "./right-menu.js";
-import { checkOver } from "./shared/motion.js";
+import { Motion, checkOver } from "./shared/motion.js";
 
 // Both read the file and put it there as a PNG, which keeps its see-through parts and which browsers, chat
 // and office apps take. Windows also gets a plain bitmap, for older apps, and is asked to keep both once this ends.
@@ -81,15 +82,17 @@ export class Pictures {
     return iconButton(id, checkOver(t, id, "mods/tc-docs/copy.svg", done), this.busy !== picture.id && this.next?.id !== picture.id, t, (cx) => { cx.stop_propagation(); this.copy(picture, cx); }, done ? "Copied" : "Copy image", radius);
   }
 
-  // `el` is the box a picture is drawn in, `wide` by `high`, with the button at its corner while the pointer is on it.
-  frame(theme, el, picture, { wide, high }) {
-    const t = dress(theme), { corner, line } = lookOf(t), { id } = picture, button = Math.min(wide, high ?? wide) >= LEAST && this.button(t, picture, corner - 1);
+  // `el` is the box a picture is drawn in, `wide` by `high`, with the buttons at its corner while the pointer is on it. One
+  // says that a press anywhere on the picture enlarges it, so it only looks like a button, and the press goes through it.
+  frame(theme, el, picture, { wide, high, opens = false }) {
+    const t = dress(theme), { corner, line } = lookOf(t), { id } = picture, big = Math.min(wide, high ?? wide) >= LEAST, button = big && this.button(t, picture, corner - 1);
     const shows = [this.over, this.busy, this.next?.id, this.done].includes(id);
-    return el.relative().on_hover((over, cx) => { if (over) this.over = id; else if (this.over === id) this.over = null; cx.notify(); })
+    return el.relative().on_hover((over, cx) => { if (over) this.over = id; else if (this.over === id) this.over = null; if (t.motion instanceof Motion) t.motion.lights(cx); else cx.notify(); })
       .on_mouse_down("right", (e, cx) => this.ask(picture, e, cx))
-      // A press on it isn't one on the picture, which would enlarge it.
-      .when(Boolean(button), (e) => e.child(div().id(`copy-at-${id}`).absolute().top(INSET).right(INSET).rounded(corner).border_1().border_color(line).bg(t.popover).shadow_md().opacity(shows ? 1 : 0).transition("opacity", 120)
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation()).child(button)));
+      .when(big && Boolean(button || opens), (e) => e.child(h_flex().id(`copy-at-${id}`).absolute().top(INSET).right(INSET).rounded(corner).border_1().border_color(line).bg(t.popover).shadow_md().opacity(shows ? 1 : 0).transition("opacity", 120)
+        .when(opens, (e) => e.child(iconButton(`enlarge-${id}`, "mods/tc-docs/maximize-2.svg", true, t, () => {}, "Enlarge", corner - 1)))
+        // A press on this one isn't one on the picture.
+        .when(Boolean(button), (e) => e.child(div().id(`copy-in-${id}`).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation()).child(button)))));
   }
 
   // A right click on a picture. The page draws the menu there.

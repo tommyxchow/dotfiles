@@ -159,7 +159,7 @@ const ANCHOR = 0; // The scroll area's first child, which is what it scrolls to.
 const NOTHING = []; // What changed with the highlights off: one list, so nothing takes it for another reading.
 const READING_LINE = 90;
 const MARGIN = 40, BUTTON_ROOM = 18, BAR_ROOM = 60, SETTLES = 60; // A comment's button beside a part or over one, the bar that sends it, and how long a size takes to be known, in ms.
-const LINES = { h2: 27.5, h3: 23.4, text: 25.6 }; // How tall a part's first line is, for that button to center on. Any other's is at the top of its box.
+const LINES = { h2: 27.5, h3: 23.4, text: 25.6, image: 48 }; // How tall a part's first line is, for that button to center on: on a picture, level with its own buttons. Any other's is at the top of its box.
 // Where a list item's words start, for a comment on it to start there too: Herdr sets them in this much for each level, in ems.
 const ITEM = 1.375, itemAt = ({ kind, text }, size) => (kind === "text" && listOf(text) ? Math.round(ITEM * size) : 0);
 const CARD_SIDE = 18; // The top card's, left and right.
@@ -2188,7 +2188,7 @@ export default class Docs extends View {
     return { all, at: all.findIndex((one) => one.index === index) };
   }
   // A picture's box in a doc or a report, with its copy button and right-click menu.
-  framed(t, el, { id, path, src, wide, high }, doc) { return this.pictures.frame(t, el, { id, path, file: resolvePath(src, doc.path) }, { wide, high }); }
+  framed(t, el, { id, path, src, wide, high, opens }, doc) { return this.pictures.frame(t, el, { id, path, file: resolvePath(src, doc.path) }, { wide, high, opens }); }
   // The same for the enlarged one, whose button is in its bar.
   enlargedOf({ set, path, file, src = set?.blocks[set.index]?.src }) { return path && file ? { id: `zoomed-${path}`, path, file } : path && src ? { id: `zoomed-${path}`, path, file: resolvePath(src, set.doc.path) } : null; }
   enlarged(t, view) {

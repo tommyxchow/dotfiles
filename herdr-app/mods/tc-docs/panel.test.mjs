@@ -1562,6 +1562,8 @@ test("at every width a wide picture leaves room for the comment button and the s
     const page = draw(), { left, column, outlined, past } = docs.across(doc), button = findAll(page, (n) => kids(n).some((k) => k?.elementId === "comment-0")).at(-1);
     const picture = find(page, `image-${doc.key}|1`), from = left + style(picture, "ml"), to = from + style(picture[RAW].children[0][RAW].children[0][RAW].children[0], "w") + 2;
     const at = from + style(button, "left") - (style(picture, "ml") ?? 0), end = left + style(button, "left") + 24, list = left + column + past + 44;
+    const own = find(page, `copy-at-${doc.key}|1`), level = style(button, "top") + 12 - (12 + 1 + style(own, "top") + 1 + 14);
+    assert.ok(Math.abs(level) <= 2, `at ${width}: ${level}px off the picture's own buttons`);
     assert.ok(from >= 24 && left + style(button, "left") >= to, `at ${width}: the picture runs from ${from} to ${to}, its button from ${at}`);
     assert.ok(end <= (outlined ? list : width - 12), `at ${width}${wide ? ", wide" : ""}: the button ends at ${end}`);
   }
@@ -2917,6 +2919,15 @@ async function pictured() {
   const at = () => { const el = find(docs.render(fly), "zoomed-picture"); return el && ["left", "top", "w", "h"].map((side) => style(el, side)); };
   return { ...page, fly, next, waits, press, at, hidden: () => style(find(docs.render(fly), `frame-${id}`), "opacity") === 0 };
 }
+
+test("a picture says it can be enlarged, and a press on that is one on the picture", async () => {
+  const { docs, draw, cx } = await pictured(), id = `${key("a.md")}|2`, mark = () => find(draw(), `enlarge-${id}`);
+  assert.equal(mark().tip, "Enlarge");
+  let stopped = 0; const press = { ...cx, stop_propagation() { stopped++; } };
+  mark().handlers.on_click({}, press); assert.equal(stopped, 0, "so the picture hears it too");
+  docs.images.set(`${key("a.md")}|chart.png`, { hash: docs.doc().hash, path: "docs-images/chart.png", size: { width: 100, height: 40 } });
+  assert.equal(mark(), null, "one that small would be under it");
+});
 
 test("a picture's copy button is gone after it was enlarged, and the enlarged one's stays as the bar fades", async () => {
   const { docs, draw, press, next, waits, fly } = await pictured(), id = `${key("a.md")}|2`, shows = () => style(find(draw(), `copy-at-${id}`), "opacity"), items = () => kids(find(docs.render(fly), "zoomed-bar")).length;

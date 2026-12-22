@@ -252,7 +252,7 @@ export function spaceAround(blocks, index) {
 // `bleed` after it. The last argument is what the mod adds:
 // - `onLink(url, cx)`, and `picture(block)` with an image's { path, size, loading }, which a click opens with `openPicture`. It fades in as its `came` turns true
 //   (its `id` says which), after `pressPicture` hears where on screen it is. `away` hides one that is flying,
-//   and `framed(el, { id, path, src, wide, high })` adds to the box it's in, like a button. `high` is null where the file's size can't be read
+//   and `framed(el, { id, path, src, wide, high, opens })` adds to the box it's in, like a button. `high` is null where the file's size can't be read
 // - `fresh` puts a bar beside a piece that changed, and says whether the one `above` and the one `below` did, so
 //   theirs join it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
 // - `copy`, { on, done, over, click } draws a heading's copy button
@@ -276,7 +276,7 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
     return div().id(`image-${id}`).ml(-out).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).when(Boolean(openPicture), (e) => e.cursor_pointer().on_click((_e, cx) => { openPicture({ path, size, alt: block.alt, id }, cx); cx.notify(); }))
       // The edge keeps a dark screenshot from melting into a dark page.
       .child(loadedIn(h_flex(), `came-${id}`, came).child(framed(div().id(`frame-${id}`).flex_none().rounded(8).border_1().border_color(t.border).when(away, (e) => e.opacity(0))
-        .when(Boolean(pressPicture), (e) => e.on_mouse_down("left", (e) => pressPicture(e.bounds))).child(drawn(path, size, wide - 2).rounded(7)), { id, path, src: block.src, wide: shown, high: size && shown * size.height / size.width })))
+        .when(Boolean(pressPicture), (e) => e.on_mouse_down("left", (e) => pressPicture(e.bounds))).child(drawn(path, size, wide - 2).rounded(7)), { id, path, src: block.src, wide: shown, high: size && shown * size.height / size.width, opens: Boolean(openPicture) })))
       .when(Boolean(caption), (e) => e.child(div().ml(out).mt(8).w(width).text_size(13).line_height(1.45).child(copyable(`${id}-caption`, caption, t.dim, onSelect))));
   }
   const step = block.kind === "code" && code?.step && stepRow(t, id, block, width, code, [...marks, ...found], onSelect);
