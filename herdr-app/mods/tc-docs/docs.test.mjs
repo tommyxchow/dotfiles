@@ -203,7 +203,7 @@ test("marking done lasts until the verdict says something else", () => {
 
 test("a report that's only a line, or whose task has a doc, isn't news, and advice once applied isn't either", () => {
   const state = { since: 0, seen: {}, opened: { "a/report-x.md": true, "b/report-y.md": true, "c/report-z.md": true }, done: {} }, long = "word ".repeat(150);
-  const report = (key, body) => D(key, { title: "Report: x", task: key[0], body });
+  const report = (key, body) => D(key, { title: "Report: x", task: key[0], body, words: body.split(" ").length });
   const docs = [D("a/plan.md", { task: "a", body: long }), report("a/report-x.md", long), report("b/report-y.md", "CI passed."), report("c/report-z.md", long)];
   findRepeats(docs);
   assert.deepEqual(docs.map((d) => statusOf(d, state)), ["new", "read", "read", "new"]);

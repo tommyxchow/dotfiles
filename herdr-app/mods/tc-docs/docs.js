@@ -101,7 +101,12 @@ function outOfQuote(top, lines) {
   const at = top.length + before.length, blocks = [...top, ...before, ...inside, ...after], tldr = tldrOf(blocks, { at, to: at + inside.length });
   return tldr && { body: [...lines.slice(0, from), ...own, ...lines.slice(to)].join("\n"), blocks, tldr };
 }
-export function parseDoc(file, text, year) {
+export function parseDoc(...args) {
+  const work = readingDoc(...args);
+  for (;;) { const { done, value } = work.next(); if (done) return value; }
+}
+// The same in three parts, so a very long doc can be read over a few steps (store.js).
+export function* readingDoc(file, text, year) {
   const { front, source } = splitFront(text), lines = withoutComments(source.split("\n"));
   let title = null, verdict = null;
   for (const i of outsideCode(lines)) {
@@ -114,12 +119,15 @@ export function parseDoc(file, text, year) {
       lines.fill("", i, end);
     }
   }
+  yield;
   const top = frontBlock(front, ["wide", "cssclasses"]), { body, blocks, tldr } = outOfQuote(top, lines) ?? whole(top, lines.join("\n"));
+  yield;
+  const words = body.split(/\s+/).filter(Boolean).length;
   // It's drawn in the card at the top, so its heading is no section of the page.
   if (tldr) blocks[tldr.at] = { ...blocks[tldr.at], kind: "text" };
   return {
     title: title || titleFromFile(file, year), verdict, step: verdict?.kind === "needs" ? stepOf(blocks) : null, body, hash: hash(source),
-    minutes: Math.max(1, Math.round(body.split(/\s+/).filter(Boolean).length / 230)),
+    words, minutes: Math.max(1, Math.round(words / 230)),
     blocks, tldr,
     // A doc asks to fill the page with `wide: true`, or with Obsidian's `cssclasses: wide`.
     wide: /^(?:wide:\s*true|cssclasses:(?:.*|(?:\n\s*-.*)*?\n\s*-\s*.*)\bwide\b.*)$/im.test(front),
@@ -371,7 +379,7 @@ export const isReport = (doc) => /(?:^|\/)report-[^/]+\.md$/.test(doc.key) && do
 const THIN = 100;
 export function findRepeats(docs) {
   const told = new Set(docs.filter((doc) => taskName(doc) && !isReport(doc)).map((doc) => doc.task));
-  for (const doc of docs) doc.repeats = isReport(doc) && (told.has(doc.task) || doc.body.split(/\s+/).filter(Boolean).length < THIN);
+  for (const doc of docs) doc.repeats = isReport(doc) && (told.has(doc.task) || doc.words < THIN);
 }
 
 // A file in a repo's own docs folder, which is there for the agents that work on it.

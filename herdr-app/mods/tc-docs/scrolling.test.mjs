@@ -69,7 +69,11 @@ async function open(lines) {
     shows: (text) => { const id = `piece-${KEY}|${page.piece(text)}`, { y } = page.scroll(); return tops.some(([top, h, el]) => el === id && top < y + TALL && top + h > y); },
     // Whether part of the screen is an empty gap where pieces should be.
     blank: () => { const { y } = page.scroll(); return tops.slice(1).some(([top, h, el]) => h && !el?.startsWith("piece-") && top < y + TALL && top + h > y); },
-    async save(change) { files["a.md"] = change(files["a.md"]); saves++; await docs.load(cx); dirty = true; } };
+    // Reading a doc takes a few steps with a wait between, so frames go by while it loads.
+    async until(done, check = () => {}) { for (let i = 0; !done(); i++) { assert.ok(i < 100, "it loads"); await page.frame(); check(); } },
+    // `check` sees every frame until it's loaded, the last of which is the first with the new text.
+    async save(change, check) { files["a.md"] = change(files["a.md"]); saves++; let over = false; docs.load(cx).then(() => { over = true; }); await page.until(() => over, check); dirty = true; } };
+  await page.until(() => docs.doc(KEY)); page.draws = 0;
   docs.show(KEY, cx);
   return page;
 }
@@ -161,7 +165,7 @@ test("what's on screen stays drawn on every frame of a resize and after a save",
     assert.ok(!page.blank(), `at ${width}`);
   }
   await page.measured(); await page.run(40);
-  await page.save((text) => text.replace("Intro.", "Intro, reworded."));
+  await page.save((text) => text.replace("Intro.", "Intro, reworded."), () => assert.ok(!page.blank(), "while it loads"));
   for (let i = 0; i < 20; i++) { await page.frame(); assert.ok(!page.blank(), `${i} frames after a save`); }
 });
 
@@ -204,7 +208,7 @@ test("a save leaves \"On this page\" as it was: the same section marked, with no
   for (const change of [(text) => text.replace("Intro.", "Intro.\n\nOne more line."), (text) => `${text}\n\nOne more at the end.\n`]) {
     page.scroll().y = page.top(page.piece("Line 198 ")); await page.run(80);
     const was = marked(); assert.match(was, /Part 180/);
-    await page.save(change);
+    await page.save(change, () => assert.deepEqual([marked(), folding(page)], [was, []], "while it loads"));
     for (let i = 0; i < 60; i++) { await page.frame(); assert.deepEqual([marked(), folding(page)], [was, []], `${i} frames after the save`); }
     await page.measured(); await page.run(40);
   }

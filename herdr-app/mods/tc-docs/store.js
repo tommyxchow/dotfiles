@@ -3,7 +3,7 @@
 import { exec, home, readTextFile, shared, setShared, window, appHome } from "herdr";
 import * as fs from "fs/promises";
 import { aboutOf } from "./about.js";
-import { brief, parseDoc, parseListing, lineKeys, changedLines, changedPieces, needsYou, isReport, findRepeats } from "./docs.js";
+import { brief, readingDoc, parseListing, lineKeys, changedLines, changedPieces, needsYou, isReport, findRepeats } from "./docs.js";
 import { askOf, questionsIn } from "./questions.js";
 import { ANSWERS, answersTo, keepAnswers } from "./shared/doc-answers.js";
 import { COMMENTS } from "./comment-store.js";
@@ -13,8 +13,10 @@ import { imageCopier } from "./shared/doc-images.js";
 import { folders, keyOf, slash } from "./shared/docs-open.js";
 
 // Files parsed so far by path, shared by every copy of the page, so a refresh reads only
-// what was saved since.
+// what was saved since. `turn` is the load that read it, and `whole` is whether its questions were read too.
 const parsed = new Map();
+// Those being read now. The sidebar row and each page load them all, so whichever wakes next reads on where the last left off.
+const reading = new Map();
 
 const SAME_SECOND = 5000; // With room for a slow listing.
 
@@ -43,23 +45,48 @@ async function listing(dirs) {
 let latest = null, asked = 0, landed = 0;
 export const lastDocs = () => latest;
 
-export async function loadDocs() {
+// Herdr cuts off a step at about half a second, and then the list never loads. `rest` waits for real, which is what gives
+// the work after it a step of its own.
+async function readInSteps(path, text, rest) {
+  if (reading.get(path)?.text !== text) reading.set(path, { text, work: null, read: null });
+  const mine = reading.get(path);
+  while (!mine.read) {
+    const work = mine.work ?? readingDoc(path.slice(path.lastIndexOf("/") + 1), text);
+    mine.work = null; // One that's cut off can't go on, so the next to wake starts again.
+    const step = work.next();
+    if (step.done) mine.read = step.value; else { mine.work = work; await rest(); }
+  }
+  if (reading.get(path) === mine) reading.delete(path);
+  return mine.read;
+}
+
+// Its questions and summary, kept from here on, since the sidebar asks for every doc's at once, which would be too long a step.
+async function whole(one, rest) {
+  if (!one.whole) await rest();
+  if (!one.whole) { questionsIn(one.doc); aboutOf(one.doc); one.whole = true; }
+  return one.doc;
+}
+
+export async function loadDocs(rest = async () => {}) {
   const turn = ++asked;
   const [files] = await Promise.all([listing(folders()), loadLines()]);
   const docs = await Promise.all(files.map(async ({ path, at, size }) => {
-    const known = parsed.get(path)?.doc;
-    // On macOS the times are whole seconds, so a save in the same second as the last, at the same size,
-    // looks like no save at all. A file saved this lately is read again.
-    if (known && known.at === at && known.size === size && Date.now() - at > SAME_SECOND) return known;
+    const last = parsed.get(path), known = last?.doc;
     try {
+      // On macOS the times are whole seconds, so a save in the same second as the last, at the same size,
+      // looks like no save at all. A file saved this lately is read again.
+      if (known && known.at === at && known.size === size && Date.now() - at > SAME_SECOND) { last.turn = Math.max(last.turn, turn); return await whole(last, rest); }
       const text = await readTextFile(path);
       if (text == null) return null; // Deleted since the listing.
-      // The sidebar row and each page load them all. With the same text it keeps the same blocks, which is how
-      // a page knows that nothing changed, so what was read last is asked for only now.
-      const last = parsed.get(path), read = last?.text === text ? last.doc : parseDoc(path.slice(path.lastIndexOf("/") + 1), text);
-      const doc = { ...read, path, key: keyOf(path), task: taskOf(path, slash(home())), at, size };
-      parsed.set(path, { doc, text });
-      return doc;
+      // With the same text it keeps the same blocks, which is how a page knows that nothing changed, so what was read last
+      // is asked for only now.
+      const same = () => { const one = parsed.get(path); return one?.text === text ? one.doc : null; };
+      const read = same() ?? await readInSteps(path, text, rest);
+      const now = parsed.get(path);
+      if (now?.text === text && now.doc.at === at && now.doc.size === size) return await whole(now, rest); // Another page's, from the same save.
+      const one = { doc: { ...read, path, key: keyOf(path), task: taskOf(path, slash(home())), at, size }, text, turn, whole: false };
+      if (!(now?.turn > turn)) parsed.set(path, one); // A newer load can have ended first, with what it says now.
+      return await whole(one, rest);
     } catch (e) {
       console.log(`tc-docs: can't read ${path}: ${e?.message ?? e}`);
       return known ? { ...known, stale: true } : null; // Often a save still going on, and the next one reads it again.
@@ -149,7 +176,7 @@ export function askAgain(doc) {
 // summary, for the card on its row.
 const POINTS = 3;
 function publishNeeds() {
-  const needs = (latest ?? []).filter((d) => needsYou(d, state())).sort((a, b) => b.at - a.at)
+  const s = state(), needs = (latest ?? []).filter((d) => needsYou(d, s)).sort((a, b) => b.at - a.at)
     .map((doc) => ({ path: doc.path, title: doc.title, ask: askOf(doc), at: doc.at, points: aboutOf(doc).points.slice(0, POINTS).map((point) => brief(point)) }));
   if (JSON.stringify(needs) !== JSON.stringify(shared(NEEDS_DOCS) ?? [])) setShared(NEEDS_DOCS, needs);
 }

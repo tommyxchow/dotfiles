@@ -59,6 +59,56 @@ function markDone(draw, id, cx) {
   click(find(draw(), `done-${id}`), cx);
 }
 
+test("each doc's questions and summary are read with its file, so no later step reads them for every doc at once", async () => {
+  // The page's own copies of these, which keep what they read.
+  const { docs } = await open(), { questionsIn } = await import("./questions.js"), { aboutOf } = await import("./about.js");
+  for (const doc of docs.docs) {
+    const { blocks } = doc;
+    Object.defineProperty(doc, "blocks", { configurable: true, get() { throw new Error("read again"); } });
+    try { assert.deepEqual([questionsIn(doc), Boolean(aboutOf(doc).kind)], [[], true]); } finally { Object.defineProperty(doc, "blocks", { value: blocks, writable: true, enumerable: true, configurable: true }); }
+  }
+});
+
+// Loads of the docs whose waits a test ends itself: `load()` starts one, with its own waits in `load.waits`.
+async function loads() {
+  const { loadDocs } = await loadMod("tc-docs/store.js");
+  const load = () => { const waits = [], done = loadDocs(() => new Promise((go) => waits.push(go))); return { waits, done }; };
+  const finish = async (...all) => {
+    let pauses = 0;
+    for (let quiet = 0; quiet < 5; ) { await settle(); const one = all.find(({ waits }) => waits.length); if (one) { quiet = 0; pauses++; one.waits.shift()(); } else quiet++; }
+    return pauses;
+  };
+  return { load, finish };
+}
+
+test("a doc is read over a few steps with a pause between", async () => {
+  await open({ "long.md": "# Long\n\n## One\n\na\n" });
+  const { load, finish } = await loads();
+  assert.equal(await finish(load()), 3);
+});
+
+test("pages that load at once read each doc once between them, also when one of them closes midway", async () => {
+  await open({ "long.md": "# Long\n\n## One\n\na\n" });
+  const { load, finish } = await loads(), one = load(), two = load(), three = load();
+  await settle(); await settle();
+  one.waits.length = 0; // It closed, so its wait never ends.
+  assert.ok(await finish(two, three) <= 3); // Each reading it whole takes 6.
+  const [[a], [b]] = await Promise.all([two.done, three.done]);
+  assert.equal(a, b); assert.equal(a.title, "Long");
+});
+
+test("a load that ends after a newer one doesn't bring back what the doc said before", async () => {
+  const files = { "a.md": "# Old\n\nold\n" };
+  await open(files);
+  const { load, finish } = await loads(), slow = load();
+  await settle(); await settle(); await settle();
+  files["a.md"] = "# New\n\nnew\n";
+  const quick = load(); await finish(quick); const [now] = await quick.done;
+  await finish(slow); await slow.done;
+  const next = load(); await finish(next); const [then] = await next.done;
+  assert.equal(now.title, "New"); assert.equal(then.blocks, now.blocks);
+});
+
 test("the list names what needs you, and marking it done clears it until the ask changes", async () => {
   const files = { ...DOCS };
   const { docs, draw, cx } = await open(files);

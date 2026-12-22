@@ -374,13 +374,12 @@ export default class Docs extends View {
   async load(cx) {
     let read = false;
     try {
-      const docs = await loadDocs();
+      const docs = await loadDocs(() => cx.sleep(1));
       if (!this.row) this.holdOver(docs);
       // The bar that's up in the open doc stays up through the save, even one that rewrites the doc after it was read.
       const open = this.row ? null : this.doc(), up = open && this.changed.now && this.changed.on === marks(open).pieces;
       this.docs = docs;
       if (up && this.doc()) this.keepShown(this.doc());
-      this.docs.forEach(aboutOf); // Here and not as the list is drawn, which Herdr stops when it takes too long.
       this.error = null; read = true;
       if (this.row) follow(this.docs); // Here too, so an answered doc its session edits doesn't ask for a second first.
       if (!this.row) this.tidyOpen(cx);
