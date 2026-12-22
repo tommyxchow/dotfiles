@@ -1925,7 +1925,7 @@ export default class Docs extends View {
     const lead = `**${label}** `, shows = this.highlighted(doc), hits = of ? this.found(t, doc, 0, of) : [];
     return h_flex().id("top-line").flex_wrap().gap_x(8).px(CARD_SIDE).pt(above).pb(doc.tldr ? 0 : CARD_FOOT).text_size(14).line_height(1.5).text_color(t.foreground)
       .child(div().min_w(0).map(reading).child(hits.reduce((el, [from, to, color]) => el.highlight_range(from + lead.length, to + lead.length, color), TextView.markdown(`says-${doc.key}`, lead + words).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, HEAD.says)))))
-      .when(Boolean(whole), (e) => e.child(lit(t, "show-new", div()).px(6).mx(-6).cursor_pointer().font_medium().text_color(t.unread_words).on_click((_e, cx) => { this.setHighlighted(doc, !shows); cx.notify(); }).child(shows ? "Hide what's new" : "Show what's new")));
+      .when(Boolean(whole), (e) => e.child(lit(t, "show-new", div()).px(6).mx(-6).cursor_pointer().font_medium().text_color(t.unread_words).on_click((_e, cx) => { this.setHighlighted(doc, !shows); cx.notify(); }).child(showTip(shows))));
   }
   // The doc's TL;DR, as the second part of its top card: smaller than the page, each point its own piece, with
   // the blue of what's new. With no verdict over it, it says what it is.

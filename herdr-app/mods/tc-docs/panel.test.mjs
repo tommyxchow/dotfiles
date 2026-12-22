@@ -743,11 +743,11 @@ test("a doc that was mostly rewritten opens with no highlights, and the button b
   files[name] = "# Another report\n\n## All new\n\nNone of this was here.\n";
   await docs.load(cx); docs.show(key(name), cx);
 
-  assert.match(text(find(draw(), "top-line")), /^\*\*Mostly rewritten since you read it.*\.\*\* Show what's new$/);
+  assert.match(text(find(draw(), "top-line")), /^\*\*Mostly rewritten since you read it.*\.\*\* Show what changed$/);
   assert.equal(find(draw(), "since-read"), null, "said once");
   assert.equal(filled(draw()).length, 0);
   click(find(draw(), "show-new"), cx);
-  assert.match(text(find(draw(), "top-line")), /Hide what's new$/);
+  assert.match(text(find(draw(), "top-line")), /Hide what changed$/);
   assert.equal(filled(draw()).length, 2, "the heading and the line");
 });
 
