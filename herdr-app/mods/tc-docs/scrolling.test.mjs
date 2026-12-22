@@ -194,3 +194,18 @@ test("a page at rest draws nothing, with a picture open too", async () => {
   drawn = page.draws; await page.run(120);
   assert.ok(page.draws - drawn <= 1, `${page.draws - drawn} draws under a picture`);
 });
+
+// The sub-headings folding in "On this page" just now, by their section's words.
+const folding = (page) => { const { blocks } = page.docs.doc(); return [...page.docs.motion.folds?.keys?.() ?? []].filter((id) => id.startsWith("under-")).map((id) => blocks[Number(id.split("|").at(-1))]?.text); };
+const parts = (lines) => `# Long\n\nIntro.\n\n${Array.from({ length: lines }, (_, i) => `${i % 20 ? "" : `## Part ${i}\n\n### Sub ${i}a\n\nx\n\n### Sub ${i}b\n\n`}Line ${i} ${"word ".repeat(1 + (i % 9))}`).join("\n\n")}\n`;
+test("a save leaves \"On this page\" as it was: the same section marked, with nothing folding", async () => {
+  const page = await settled(400); await page.save(() => parts(400)); await page.measured(); await page.run(80);
+  const marked = () => page.docs.doc().blocks[page.docs.drawnSection.section]?.text;
+  for (const change of [(text) => text.replace("Intro.", "Intro.\n\nOne more line."), (text) => `${text}\n\nOne more at the end.\n`]) {
+    page.scroll().y = page.top(page.piece("Line 198 ")); await page.run(80);
+    const was = marked(); assert.match(was, /Part 180/);
+    await page.save(change);
+    for (let i = 0; i < 60; i++) { await page.frame(); assert.deepEqual([marked(), folding(page)], [was, []], `${i} frames after the save`); }
+    await page.measured(); await page.run(40);
+  }
+});

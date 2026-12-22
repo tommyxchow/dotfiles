@@ -30,15 +30,14 @@ function headsOf(blocks) {
   return all;
 }
 
-// Each row is { at, sub, fresh, asks, answered }, `at` its heading's piece. `changed` says whether a piece did, and
-// `questions` are { at, answered }.
-export function outlineOf(blocks, section, { changed = () => false, questions = [] } = {}) {
-  let open = false;
+// Each row is { at, sub, under, fresh, asks, answered }, `at` its heading's piece and `under` a sub-heading's main one.
+// `opens` says which main headings list theirs, `changed` whether a piece did, and `questions` are { at, answered }.
+export function outlineOf(blocks, opens, { changed = () => false, questions = [] } = {}) {
+  let under = -1, open = false;
   const anyChanged = (at, end) => { for (let i = at; i < end; i++) if (changed(i)) return true; return false; };
   return headsOf(blocks).flatMap(({ at, level, end }) => {
-    if (level === 2) open = at === section;
-    else if (!open) return [];
+    if (level === 2) { under = at; open = opens(at); } else if (!open) return [];
     const asked = questions.filter((q) => q.at >= at && q.at < end);
-    return [{ at, sub: level === 3, fresh: anyChanged(at, end), asks: asked.length > 0, answered: asked.length > 0 && asked.every((q) => q.answered) }];
+    return [{ at, sub: level === 3, under, fresh: anyChanged(at, end), asks: asked.length > 0, answered: asked.length > 0 && asked.every((q) => q.answered) }];
   });
 }

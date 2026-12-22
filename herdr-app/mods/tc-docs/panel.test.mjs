@@ -1597,6 +1597,18 @@ test("the list beside a doc is there from its first draw, and stays there past a
   assert.deepEqual(list(), [1, true]);
 });
 
+test("in the list beside a doc the next section's sub-headings open as the last one's fold away", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# A\n\n## One\n\n### In one\n\na\n\n## Two\n\n### In two\n\nb\n\n## Three\n\nc\n" }, here);
+  docs.show(key("a.md"), cx); docs.width = 1500; docs.height = 2000; draw();
+  const fold = (at) => find(draw(), `under-${key("a.md")}|${at}-fold`), says = () => text(find(draw(), "outline"));
+  assert.deepEqual([says(), style(fold(0), "h")], ["On this pageOneIn oneTwoThree", undefined], "nothing moves as it opens");
+  docs.jumpedTo = 3; draw();
+  assert.equal(says(), "On this pageOneIn oneTwoIn twoThree", "both while they change places");
+  assert.ok(style(fold(0), "h") !== undefined && style(fold(3), "h") !== undefined);
+  docs.motion.folds.clear();
+  assert.equal(says(), "On this pageOneTwoIn twoThree");
+});
+
 test("the toolbar's button for the list stays put, and opens the list only while it isn't beside the text", async () => {
   const { docs, draw, cx } = await open(DOCS, here);
   docs.show(key("asks.md"), cx); docs.height = 2000;

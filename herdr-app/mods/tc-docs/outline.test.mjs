@@ -5,7 +5,7 @@ import { loadMod } from "../../test/fake-host.mjs";
 const { outlineOf, readingAt } = await loadMod("tc-docs/outline.js");
 // "2" and "3" are headings of those levels, and "." is a paragraph.
 const blocks = [..."2.3.3.2.3.2."].map((c) => ({ kind: { 2: "h2", 3: "h3" }[c] ?? "text" }));
-const rows = (...of) => outlineOf(blocks, ...of).map(({ at, sub, fresh, answered }) => `${at}${sub ? " sub" : ""}${fresh ? " changed" : ""}${answered ? " answered" : ""}`);
+const rows = (section, ...of) => outlineOf(blocks, (at) => at === section, ...of).map(({ at, sub, fresh, answered }) => `${at}${sub ? " sub" : ""}${fresh ? " changed" : ""}${answered ? " answered" : ""}`);
 
 test("only the section being read lists its sub-headings", () => {
   assert.deepEqual(rows(0), ["0", "2 sub", "4 sub", "6", "10"]);
@@ -25,7 +25,7 @@ test("a check means every question under it is answered, and it says so beside a
 });
 
 test("a heading with a question under it says so before it's answered, so its check has room from the start", () => {
-  const asks = (answered) => outlineOf(blocks, 0, { questions: [{ at: 4, answered }] }).filter((row) => row.asks).map(({ at }) => at);
+  const asks = (answered) => outlineOf(blocks, (at) => at === 0, { questions: [{ at: 4, answered }] }).filter((row) => row.asks).map(({ at }) => at);
   assert.deepEqual([asks(false), asks(true)], [[0, 4], [0, 4]]);
 });
 

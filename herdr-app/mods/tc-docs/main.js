@@ -578,6 +578,7 @@ export default class Docs extends View {
     if (key !== this.active) this.answers.told = null;
     this.sync();
     this.over = null; this.cards.reset(); this.pictures.leave(cx); if (this.rowMenu.open) this.rowMenu.setOpen(false, cx); // What it was on goes with the page, and Herdr doesn't say the pointer left it.
+    this.unrolled = null; // Its list is as it is from the start.
     this.pieces.of = null; // Another place on it isn't someone scrolling there.
     this.active = to; this.picked = null; this.jumpedTo = null; this.held = null; this.glide.stop(); this.arriving = null; this.contents = false; this.said.leave(); this.opening = null; this.closeImage();
     if (doc && !this.open.includes(key)) {
@@ -2032,9 +2033,13 @@ export default class Docs extends View {
   // With no `onPick` they are only words, for a list on its way out.
   sectionLinks(t, doc, onPick) {
     const said = this.answers.said(doc), { section, sub: reading } = this.drawnSection;
-    const rows = outlineOf(doc.blocks, section, { changed: (i) => Boolean(this.tinted[i]), questions: questionsIn(doc).map((q) => ({ at: q.at, answered: isAnswered(said[q.key]) })) });
+    // The sub-headings of the section being read open under it as the ones before fold away.
+    const was = this.unrolled, name = (at) => `under-${doc.key}|${at}`;
+    if (was?.key === doc.key && was.hash === doc.hash && was.section !== section) for (const at of [was.section, section]) this.motion.fold(name(at), at === section, t.motion.cx);
+    this.unrolled = { key: doc.key, hash: doc.hash, section }; // A save gives the pieces new numbers.
+    const rows = outlineOf(doc.blocks, (at) => at === section || this.motion.folds.has(name(at)), { changed: (i) => Boolean(this.tinted[i]), questions: questionsIn(doc).map((q) => ({ at: q.at, answered: isAnswered(said[q.key]) })) });
     // A dot for a change hangs before the name, so the changed ones can be counted down the left edge.
-    return rows.map(({ at, sub, fresh, asks, answered }) => {
+    const row = ({ at, sub, fresh, asks, answered }) => {
       const here = !sub && at === section, now = here || at === reading;
       return (onPick ? lit(t, `to-${at}`, h_flex(), { color: here ? NO_FILL : t.hover }).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onPick(at, cx); cx.notify(); }) : h_flex().id(`to-${at}`).rounded(lookOf(t).corner)).relative().pl(sub ? 28 : 16).pr(asks ? 6 : 10).py(sub ? 3 : 5).gap(asks ? 4 : 8).items_start().text_size(13).line_height("18px").when(!sub, (e) => e.font_medium())
         .text_color(now || (fresh && !sub) ? t.foreground : t.muted)
@@ -2045,7 +2050,10 @@ export default class Docs extends View {
         // A question's check has its room from the start, or answering would wrap the heading again.
         .when(asks && !answered, (e) => e.child(div().w(12).flex_none()))
         .when(answered, (e) => e.child(div().id(`answered-${at}`).w(12).h(18).flex_none().flex().items_center().justify_center().map(tipOn(t, `answered-${at}`, "You answered it")).child(svg(`${ICON}/check.svg`).size(12).text_color(t.dim))));
-    });
+    };
+    const under = Map.groupBy(rows.filter(({ sub }) => sub), (one) => one.under);
+    // What folds brings its own space, so none is between them here.
+    return [v_flex().children(rows.filter(({ sub }) => !sub).flatMap((head, i) => [row(head).when(i > 0, (e) => e.mt(2)), ...(under.has(head.at) ? this.motion.folded(name(head.at), head.at === section, () => under.get(head.at).map(row), 2) : [])]))];
   }
 
   // It fades as the pane gets too narrow for it, and ends over the changes bar. `shows` is whether it can be pressed.
