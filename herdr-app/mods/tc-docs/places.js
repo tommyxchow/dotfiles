@@ -1,7 +1,7 @@
 // Where someone stopped in each doc, kept once its tab is closed, so a long doc opens there again and
 // its row can say how much is left. A doc at its top or its end has no place to keep.
 
-import { hash } from "./shared/markdown.js";
+import { hash, wordCount } from "./shared/markdown.js";
 import { read, write } from "./shared/one-read.js";
 
 const KEPT = 100; // The newest ones. Older docs start at the top again.
@@ -49,7 +49,7 @@ export function minutesLeft(doc) {
   if (!place) return null;
   if (!counted.has(doc)) {
     let sum = 0;
-    const upTo = [0, ...doc.blocks.map((b) => (sum += (b.text ?? "").split(/\s+/).filter(Boolean).length))];
+    const upTo = [0, ...doc.blocks.map((b) => (sum += wordCount(b.text ?? "")))];
     counted.set(doc, upTo);
   }
   const upTo = counted.get(doc), all = upTo.at(-1), before = upTo[Math.max(0, place.piece - 1)] ?? all, share = (before + ((upTo[place.piece] ?? all) - before) * Math.min(1, Math.max(0, place.share))) / (all || 1);

@@ -58,7 +58,7 @@ const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/;
 export function planProgress(markdown) {
   const items = [];
   let section = "", fenced = false, current = null;
-  for (const line of String(markdown ?? "").split(/\r?\n/)) {
+  for (const line of String(markdown ?? "").replaceAll("\r\n", "\n").split("\n")) {
     if (/^\s*(```|~~~)/.test(line)) { fenced = !fenced; current = null; continue; }
     if (fenced) continue;
     const heading = line.match(HEADING);

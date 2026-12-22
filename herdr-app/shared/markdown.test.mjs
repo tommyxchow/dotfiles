@@ -1,7 +1,7 @@
 // node --test herdr-app/shared/markdown.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codeOf, frontBlock, headless, splitFront, pageOf, pieceLines, sectionAt } from "./markdown.js";
+import { codeOf, frontBlock, headless, splitFront, pageOf, pieceLines, sectionAt, splitAt, wordCount } from "./markdown.js";
 
 const pieceAt = (page, line) => pieceLines(page).findLastIndex((start) => start <= line);
 const rows = (yaml) => frontBlock(`---\n${yaml}\n---\n`)[0]?.rows;
@@ -221,4 +221,15 @@ test("a block of code says which file it is where its first line does, and wheth
   for (const info of ["js", "js{1,3}", "js showLineNumbers", "js /run/", "js 3.11", 'js title="', 'js title=""', "js Install it"]) assert.deepEqual(of(info), ["js", "", false], info);
   for (const info of ["", "text", "txt"]) assert.deepEqual(of(info), ["", "", true], info);
   assert.deepEqual(of("markdown"), ["markdown", "", true]); assert.deepEqual(of("md"), ["md", "", true]);
+});
+
+test("a long text is cut and counted the same as a split on the pattern does it", () => {
+  const text = "One  two\tthree\n\n \t\nfour\r\n\n  five\n\n\nsix\n";
+  assert.deepEqual(splitAt(text, /\n(?:[ \t]*\n)+(?=\S)/g), text.split(/\n(?:[ \t]*\n)+(?=\S)/));
+  assert.equal(wordCount(text), 6);
+  assert.equal(wordCount(" \n"), 0);
+  const odd = "a\u00a0b\u3000c\u2028d\fe\vf\rg";
+  assert.equal(wordCount(odd), odd.split(/\s+/).length);
+  const nul = "one\0two\n\nthree";
+  assert.deepEqual(splitAt(nul, /\n(?:[ \t]*\n)+(?=\S)/g), ["one\0two", "three"]);
 });

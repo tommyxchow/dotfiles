@@ -8,6 +8,12 @@ export function hash(text) {
   return (h >>> 0).toString(36);
 }
 
+// `text.split(pattern)` for a long one, with a pattern that has `g` and no groups. Herdr's script engine tries a split's pattern
+// again at each letter, which takes about seven times as long as finding them all at once.
+export const splitAt = (text, pattern) => (text.includes("\0") ? text.split(pattern) : text.replace(pattern, "\0").split("\0"));
+// How many words a text has, the same way.
+export const wordCount = (text) => text.replace(/[^\S ]/g, " ").split(" ").filter(Boolean).length;
+
 // Markdown's inline marks off, the words kept.
 export const plain = (s) => s
   .replace(/!?\[([^[\]]*)\]\([^)]*\)/g, "$1")
@@ -327,7 +333,7 @@ function paragraphs(text) {
   if (/^(?:<[a-z!/]|\[[^\]]+\]:)/im.test(text)) return [text];
   const out = [];
   let list = null, next = 0, edge = 0;
-  for (const part of text.split(/\n(?:[ \t]*\n)+(?=\S)/)) {
+  for (const part of splitAt(text, /\n(?:[ \t]*\n)+(?=\S)/g)) {
     for (const [index, line] of part.split("\n").entries()) {
       const item = ITEM.exec(line), number = Number(item?.[2]);
       // One set further in than the list's last item belongs to that item.

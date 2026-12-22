@@ -1,7 +1,7 @@
 // What a doc says and how it reads: its title, verdict and blocks, what changed since it was
 // last read, and where it goes on the Docs page. No host calls, so Node tests it directly.
 
-import { FENCE, hash, plain, splitFront, frontBlock, outsideCode, withoutComments, splitBlocks, codeOf, imagesIn, resolvePath } from "./shared/markdown.js";
+import { FENCE, hash, plain, splitFront, frontBlock, outsideCode, withoutComments, splitBlocks, codeOf, imagesIn, resolvePath, wordCount } from "./shared/markdown.js";
 import { aboutOf } from "./about.js";
 import { quotedIn, tldrOf, unquoted } from "./tldr.js";
 import { DOC_FOLDERS } from "./shared/docs-page.js";
@@ -136,7 +136,7 @@ export function* readingDoc(file, text, year) {
   yield;
   const top = frontBlock(front, ["wide", "cssclasses"]), { body, blocks, tldr } = outOfQuote(top, lines) ?? whole(top, lines.join("\n"));
   yield;
-  const words = body.split(/\s+/).filter(Boolean).length;
+  const words = wordCount(body);
   // It's drawn in the card at the top, so its heading is no section of the page.
   if (tldr) blocks[tldr.at] = { ...blocks[tldr.at], kind: "text" };
   return {
@@ -609,7 +609,7 @@ export function inFull(at, now = Date.now()) {
 }
 
 // One "<ms since the epoch> <bytes> <path>" line per file.
-export const parseListing = (out) => out.split(/\r?\n/).map((l) => /^(\d+) (\d+) (.+\.md)$/i.exec(l)).filter(Boolean)
+export const parseListing = (out) => out.replaceAll("\r\n", "\n").split("\n").map((l) => /^(\d+) (\d+) (.+\.md)$/i.exec(l)).filter(Boolean)
   .map((m) => ({ at: Number(m[1]), size: Number(m[2]), path: m[3].replace(/\\/g, "/") }));
 
 const same = (a, b) => (/^[a-z]:/i.test(a) ? a.toLowerCase() === b.toLowerCase() : a === b);
