@@ -227,6 +227,13 @@ test("leaves out a push a hook blocked, and keeps the retry by sha", () => {
   const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
   rmSync(dir, { recursive: true, force: true });
   assert.deepEqual(data.pushes.map((p) => ({ who: p.where.split(":")[0], shared: p.shared, bySha: p.bySha })), [{ who: "worker", shared: true, bySha: true }]);
+  // One block is under the errors section's row threshold, so it has its own list.
+  assert.deepEqual(data.errors, []);
+  assert.equal(data.hookBlocks.length, 1);
+  assert.match(data.hookBlocks[0].text, /^Blocked: this push publishes `main` by its name/);
+  const lines = render(data);
+  assert.ok(lines.includes("Hook blocks, each a miss caught or a false alarm (1)"));
+  assert.ok(lines.some((l) => l.startsWith("For the trend line: 0 typed corrections, 1 hook blocks.")));
 });
 
 // unreal-cleanup's calls 130 and 133 from 12/16: each `ls` after the `rm`
@@ -464,7 +471,7 @@ test("a past day lists only the sessions that made a call that day", () => {
 });
 
 test("a flagged row past the row cap still prints, ahead of the rest", () => {
-  const empty = { flags: [], subagents: new Map(), topLookups: [], errors: [], denials: [], warns: [], lateWakes: [], interrupts: [], corrections: [], posts: [], closes: [], commits: [], sessions: [] };
+  const empty = { flags: [], subagents: new Map(), topLookups: [], errors: [], denials: [], hookBlocks: [], warns: [], lateWakes: [], interrupts: [], corrections: [], posts: [], closes: [], commits: [], sessions: [] };
   const fine = Array.from({ length: 20 }, (_, i) => ({ where: `w:${i}`, shared: false, bySha: false, command: "git push" }));
   const lines = render({ ...empty, window: DAY, pushes: [...fine, { where: "late:1", shared: true, bySha: false, command: "git push origin main" }] });
   const start = lines.indexOf("Pushes (21)");

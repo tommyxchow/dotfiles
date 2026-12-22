@@ -69,7 +69,7 @@ Mark every pick with one of two routes, so HQ never has to judge it again:
 
 Write one doc, `~/docs/retro/Retro <YYYY-MM-DD>.md`. A second run the same day rewrites it rather than adding a second file. Write it for the user skimming it in a minute: plain sentences, one name per thing, `session:line` pointers instead of quotes longer than a line. A quiet day says so in one line under the summary and skips the empty sections.
 
-Also keep the trend: one line per day in `~/.local/state/retro/trend.md` with the date, the corrections (the user saying a result was wrong), and the catches (a guard, review, or check that stopped a miss first), replacing that day's line on a rerun. On a Friday, show the week's lines under the summary. A Scorecard section follows the summary: one line per fix that shipped in the last seven days, saying whether its pattern dropped, stayed, or came back, since a fix that didn't move its pattern is the next pick.
+Also keep the trend: one line per day in `~/.local/state/retro/trend.md` with the date, the corrections (the user saying a result was wrong), and the catches (a guard, review, or check that stopped a miss first), replacing that day's line on a rerun. Write it as soon as the digest is in, from the counts it prints for this line, and correct it once you have judged the day, so a run that is cut short still leaves one. On a Friday, show the week's lines under the summary. A Scorecard section follows the summary: one line per fix that shipped in the last seven days, saying whether its pattern dropped, stayed, or came back, since a fix that didn't move its pattern is the next pick.
 
 The shape, with the reasoning in full sentences:
 

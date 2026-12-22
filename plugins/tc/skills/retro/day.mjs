@@ -8,8 +8,9 @@
 //
 // It prints the sessions, leaving out throwaway test sessions, with their time, tokens, and review rounds;
 // subagents by model, with any gathering job on the top model; tool errors
-// and hook blocks seen in more than one session or three times; the user's
-// interrupts and corrections; pushes and posts; rule breaks the commands show; the
+// and hook blocks seen in more than one session or three times; every hook
+// block on its own, since one is often a miss caught in time; the user's
+// interrupts and corrections, with both counts for the trend line; pushes and posts; rule breaks the commands show; the
 // day's closes and their Checks: lines; the day's fixes of a change from the
 // 48 hours before; and the day's commits. Each item
 // carries a session:line pointer for a narrow grep when it needs a closer look.
@@ -56,7 +57,7 @@ const CORRECTION = /^(?:no\b|nope|wait\b|stop\b|why\b|don'?t\b|didn'?t\b|that'?s
 const DENIED = /^Permission for this (?:action|command) was denied\b/;
 // A PreToolUse hook that blocked the call, like the push guard, so the
 // command never ran.
-const HOOK_BLOCKED = /^PreToolUse:\w+ hook error:/;
+const HOOK_BLOCKED = /^PreToolUse:\w+ hook error:(?: \[[^\]]*\]:)?\s*/;
 // A worker's turn end that HQ made no call after for this long is a wake-up
 // HQ's wait missed.
 const LATE_WAKE_MINUTES = 15;
@@ -360,6 +361,7 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
       const command = full ? short(full, 70) : "";
       const fakeMachine = setsFakeMachine(full) || readsBackFakeRun(full, fakeOutputs);
       if (DENIED.test(result)) out.denials.push({ where, command, text: short(result, 140) });
+      if (block.is_error && HOOK_BLOCKED.test(result)) out.hookBlocks.push({ where, command, text: short(result.replace(HOOK_BLOCKED, ""), 140) });
       // A push or post a hook blocked or a permission check denied never ran.
       if (block.is_error && (HOOK_BLOCKED.test(result) || DENIED.test(result))) {
         for (const [ran, list] of [[pushes, out.pushes], [posts, out.posts]]) {
@@ -589,7 +591,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
   const state = emptyState();
   const flags = scan({ projectsDir, state, listSince: window.since, windowStart: window.since, askGuard: () => false })
     .filter((event) => event.ts >= window.since && event.ts < window.until);
-  const out = { pushes: [], posts: [], interrupts: [], corrections: [], denials: [], errors: new Map(), warns: new Map(), subagents: new Map(), topLookups: [], turnEnds: [], hqCalls: [] };
+  const out = { pushes: [], posts: [], interrupts: [], corrections: [], denials: [], hookBlocks: [], errors: new Map(), warns: new Map(), subagents: new Map(), topLookups: [], turnEnds: [], hqCalls: [] };
   const sessions = [];
   const workers = workersWithCloses(closeDirs);
   const transcripts = listTranscripts(projectsDir, window.since).filter(({ id }) => state.sessions[id]);
@@ -692,10 +694,12 @@ export function render(data) {
   section("Gathering subagents on the top model", data.topLookups, (s) => `${s.label} · ${s.type} · ${s.description}`);
   section("Tool errors and hook blocks in 2+ sessions or 3+ times", data.errors, (g) => `${g.count}x in ${g.sessions.size} (${[...g.sessions].slice(0, 4).join(", ")}) · ${g.key}${g.command ? ` · cmd: ${g.command}` : ""} · first ${g.where}`);
   section("Denied by a permission or safety check", data.denials, (d) => `${d.where} · ${d.command} · ${d.text}`);
+  section("Hook blocks, each a miss caught or a false alarm", data.hookBlocks, (b) => `${b.where} · ${b.command} · ${b.text}`);
   section("WARN lines in command output", data.warns, (w) => `${w.count}x in ${w.sessions.size} (${[...w.sessions].slice(0, 4).join(", ")}) · ${w.key} · first ${w.where}`);
   section(`Worker turn ends HQ made no call after for ${LATE_WAKE_MINUTES}+ minutes`, data.lateWakes, (w) => `${clock(w.ts)} ${w.where} · HQ's next call ${w.minutes} minutes later${w.count > 1 ? ` · ${w.count} late in this session` : ""}`);
   section("User interrupts", data.interrupts, (x) => `${x.where} · ${x.text}`);
   section("User corrections", data.corrections, (x) => `${x.where} · ${x.text}`);
+  lines.push("", `For the trend line: ${data.corrections.length} typed corrections, ${data.hookBlocks.length} hook blocks. Read both lists before you count, and add what reviews and checks caught.`);
   section("Pushes", data.pushes, (p) => `${p.where} · ${p.shared ? (p.bySha ? "shared checkout, by sha" : "SHARED CHECKOUT, NOT BY SHA") : "worktree"} · ${p.command}`, (p) => p.shared && !p.bySha);
   section("Posts outside the session", data.posts, (p) => `${p.where} · ${p.command}`);
   section("Closes", data.closes, (c) => `${c.name} (${c.dir}) · ${closeCell(c)}`, closeMissesChecks);
