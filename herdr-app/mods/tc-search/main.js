@@ -25,7 +25,7 @@ import { FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf } from "./shared/look.js";
 import { Motion, NEXT, afterScroll } from "./shared/motion.js";
 import { notice, quoted } from "./shared/notice.js";
 import { row } from "./shared/row.js";
-import { stateColor, stateMark, stateName } from "./shared/work-states.js";
+import { stateMark, stateName } from "./shared/work-states.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
 // Room for a doc's title, its folder and its date on one line, and still short enough that the eye keeps the row.
@@ -180,7 +180,7 @@ export default class Search extends View {
       .child(h_flex().flex_1().min_w(0).gap(8)
         .child(div().min_w(0).truncate().when(more, (e) => e.text_color(on ? t.foreground : t.muted)).child(item.title))
         // It gives way before the name is cut.
-        .when(Boolean(item.note), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_color(item.state === "blocked" ? stateColor(t, "blocked") : faint).child(item.note))))
+        .when(Boolean(item.note), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_color(faint).child(item.note))))
       .children(this.detail(t, item));
   }
 

@@ -67,11 +67,12 @@ import { appIcon } from "./shared/app-icon.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { ROW_PX, STATUS_PX, isShipped, statusBlock, statusWords, stepLine } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
-import { stateColor, stateMark, stateName, stepState, urgency } from "./shared/work-states.js";
+import { rowMark, stateColor, stateMark, stateName, stepState, urgency } from "./shared/work-states.js";
 import { wordsOf } from "./pipeline.js";
 
-// A status's color as text: the brighter red and the darker amber, which read at this size.
-const statusText = (t, status) => ({ blocked: t.needs_words, wrong: stateColor(t, "wrong"), working: t.working_words, done: t.finished_words })[status] ?? t[status];
+// A status's color as text: the darker amber, which reads at this size, and none for what needs you, which has a dot: on
+// its row, or in the group's heading while that's folded.
+const statusText = (t, status) => ({ blocked: t.foreground, wrong: stateColor(t, "wrong"), working: t.working_words, done: t.finished_words })[status] ?? t[status];
 export const groupedBySpace = () => shared("agents.sort") === "grouped";
 
 // Null for this computer.
@@ -377,7 +378,7 @@ export class AgentList {
     if (!says && !model && !place.length && !steps) return null;
     const words = says || model;
     return h_flex().id(`status-${id}`).flex_none().h(STATUS_LINE_PX).line_height(`${STATUS_LINE_PX}px`).gap(GAP).items_center()
-      .text_color(status === "blocked" && says ? t.needs_words : status === "wrong" ? stateColor(t, "wrong") : says || focused ? t.muted : lookOf(t).faint)
+      .text_color(status === "wrong" ? stateColor(t, "wrong") : says || focused ? t.muted : lookOf(t).faint)
       .child(h_flex().flex_1().min_w(0).gap(5).items_center().children(words ? [div().min_w(0).truncate().child(words)] : place))
       .when(Boolean(steps), el => el.child(steps));
   }
@@ -657,6 +658,7 @@ export class AgentList {
       const header = h_flex().id(`agent-section-${id}`).h(GROUP_H).px(8).gap(6).flex_none().items_center().rounded(lookOf(t).corner)
         .text_color(t.dim).child(div().font_medium().truncate().child(label))
         // Quiet, since the rows' marks have the color. Only a count of what's yours to act on takes it.
+        .when(!open && state === "blocked", el => el.child(rowMark(t, state)))
         .when(byPriority || !open, el => el.child(div().text_color(state === "blocked" || state === "wrong" ? statusText(t, state) : t.dim).child(figures(count, TEXT))))
         .when(!all, el => el.cursor_pointer().map(lights(t, `agent-section-${id}`, idle && this.finished.over ? { color: NO_FILL } : {})).on_click(toggle))
         .child(div().flex_1())

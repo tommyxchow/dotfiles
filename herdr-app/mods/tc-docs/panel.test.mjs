@@ -204,6 +204,8 @@ test("a doc's title takes a little of its verdict's color, which goes once the a
 
   assert.deepEqual(behind("asks.md"), [t.needs]);
   assert.deepEqual(behind("good.md"), [t.finished]);
+  const dots = (name) => { docs.show(key(name), cx); return findAll(find(draw(), `piece-${key(name)}|0`), (n) => style(n, "bg") === t.needs && style(n, "size") === 8).length; };
+  assert.deepEqual([dots("asks.md"), dots("good.md")], [1, 0]);
   for (const plain of ["notes.md", "later.md", "free.md"]) assert.deepEqual(behind(plain), [], plain);
 
   docs.show(key("asks.md"), cx);
@@ -2563,9 +2565,12 @@ test("a failed reload takes the bar away, since the docs it counts are old", asy
 });
 
 test("Still waiting says how many it holds, as every section that folds does", async () => {
-  const { docs, draw } = await open({ "a.md": "# A\n\nVerdict: needs you: one.\n", "b.md": "# B\n\nVerdict: needs you: two.\n" }, here), count = () => text(find(draw(), "docs-list")).match(/Still waiting ?(\d*)/)[1];
+  const { docs, draw, cx } = await open({ "a.md": "# A\n\nVerdict: needs you: one.\n", "b.md": "# B\n\nVerdict: needs you: two.\n" }, here), count = () => text(find(draw(), "docs-list")).match(/Still waiting ?(\d*)/)[1];
   docs.docs[0].at = docs.docs[1].at = Date.now() - 5 * 86400000;
   assert.equal(count(), "2");
+  const heading = () => find(draw(), "more-waiting"), dots = () => findAll(heading(), (n) => style(n, "bg") === theme().needs).length, press = () => click(heading(), cx);
+  assert.equal(dots(), 0, "each row has its own");
+  press(); assert.equal(dots(), 1, "folded, the page still has red on it"); press();
   docs.docs[0].at = Date.now();
   assert.equal(count(), "1", "beside a newer ask, which has a card");
 });
@@ -3206,9 +3211,9 @@ test("a short pane still shows the line a search found", async () => {
   assert.ok(says(draw(), "The zebra crossed here."));
 });
 
-test("the list's title is red while a doc needs you and green once none does", async () => {
+test("the list's check is green once no doc needs you, and the title is never in red", async () => {
   const { docs, draw, cx } = await open(DOCS, here), colors = () => findAll(find(draw(), "docs-list"), (n) => ["needs_words", "finished"].some((c) => style(n, "text_color") === theme()[c])).map((n) => style(n, "text_color"));
-  assert.ok(colors().includes(theme().needs_words));
+  assert.deepEqual(colors(), []);
   hurry(cx); docs.docs = docs.docs.filter((doc) => doc.key !== key("asks.md")); over(draw);
   assert.ok(colors().includes(theme().finished) && !colors().includes(theme().needs_words));
 });

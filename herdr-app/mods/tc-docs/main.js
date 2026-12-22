@@ -99,7 +99,7 @@ import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { clock, count, datesOf, day, daysAgo, thousands } from "./shared/format.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
-import { wash, needsHue, mix } from "./shared/wash.js";
+import { wash, mix } from "./shared/wash.js";
 import { quoted } from "./shared/notice.js";
 import { glow, edgeRed } from "./glow.js";
 import { isNewSection, outlineOf, readingAt } from "./outline.js";
@@ -1643,13 +1643,13 @@ export default class Docs extends View {
   }
 
   // A heading that folds what's under it, with how many that is. `tint` colors its name and `lit` its count, and
-  // `tool` is a button for all of them, at its far end while they show.
-  foldable(t, key, name, many, rows, { strong = true, tint = t.foreground, count = t.dim, tool = null } = {}) {
+  // `tool` is a button for all of them, at its far end while they show. `dot` is a red one, for rows folded away that need you.
+  foldable(t, key, name, many, rows, { strong = true, tint = t.foreground, count = t.dim, tool = null, dot = false } = {}) {
     const open = this.isOpen(key), { pad, gap } = this.rowEdge();
     return [v_flex().child(lit(t, `more-${key}`, h_flex()).py(6).gap(gap).px(pad).items_center().cursor_pointer()
       // The second press of a double click on Undo lands here, once the heading is back under it.
       .on_click((_e, cx) => { if (Date.now() - this.back > TWICE) this.fold(key, cx); cx.notify(); })
-      .child(this.arrow(t, `arrow-${key}`, open, 20)).child(h_flex().h(20).gap(8).items_center().text_size(strong ? 14 : 13).when(strong, (e) => e.font_semibold()).when(!strong, (e) => e.font_medium()).text_color(tint).child(div().child(name)).children(many ? [div().text_color(count).child(figures(many, strong ? 14 : 13))] : [])).children(tool && open ? [div().ml_auto().mt(-3).mb(-5).mr(-9).child(tool)] : []))
+      .child(this.arrow(t, `arrow-${key}`, open, 20)).child(h_flex().h(20).gap(8).items_center().text_size(strong ? 14 : 13).when(strong, (e) => e.font_semibold()).when(!strong, (e) => e.font_medium()).text_color(tint).child(div().child(name)).children(dot && !open ? [div().size(8).flex_none().rounded_full().bg(t.needs)] : []).children(many ? [div().text_color(count).child(figures(many, strong ? 14 : 13))] : [])).children(tool && open ? [div().ml_auto().mt(-3).mb(-5).mr(-9).child(tool)] : []))
       .children(this.motion.folded(key, open, rows, 2))];
   }
   // The rest of a long section, folded, quieter than a section's own heading.
@@ -1752,8 +1752,8 @@ export default class Docs extends View {
       : all.needs.length ? count(all.needs.length, "doc needs you", "docs need you") : "Nothing needs you";
     const says = this.error ?? (!this.docs ? "" : !this.docs.length ? "Plans and reports your agents write show up here."
       : all.needs.length ? "" : cheer() || (all.updated.length ? "" : "You're all caught up.")); // The bar or Worth reading's heading has the count.
-    // Red while something needs you, green once nothing does, as a doc's own page is.
-    const asked = all.needs.length, hue = this.error || !this.docs?.length ? null : needsHue(t, asked > 0), big = column < 560 || short ? 24 : 30, { clear } = lookOf(dress(t)), tick = Math.round(big * clear.of);
+    // Green once nothing needs you. While something does, its card has the red, and that's enough.
+    const asked = all.needs.length, known = !this.error && this.docs?.length > 0, big = column < 560 || short ? 24 : 30, { clear } = lookOf(dress(t)), tick = Math.round(big * clear.of);
     // The search box sits beside the title while both fit, and under it in a pane too narrow for that.
     // The longest title and line there are about 210 wide. The bar hangs under it only where it
     // has its full width and the pane the height.
@@ -1773,7 +1773,7 @@ export default class Docs extends View {
     const lines = (docs, asks) => docs.map((d) => this.line(t, d, { asks })), { all: matched, shown: found, kinds, only } = this.foundDocs();
     const [best, others] = newest(found, IN_DAY);
     const search = () => field(t, "find", this.find, this.finding, searching ? { note: found.length ? String(found.length) : "", clear: (cx) => this.clearSearch(cx) } : {}).id("find-box");
-    const above = (key, name, docs, draw, count, many = docs.length, tool = null) => v_flex().pt(space).children(this.foldable(t, key, name, many, () => { const [first, more] = newest(docs, IN_DAY); return [...draw(first), ...this.rest(t, `rest:${key}`, "More", more.length, () => draw(more))]; }, { count, tool }));
+    const above = (key, name, docs, draw, count, many = docs.length, tool = null, dot = false) => v_flex().pt(space).children(this.foldable(t, key, name, many, () => { const [first, more] = newest(docs, IN_DAY); return [...draw(first), ...this.rest(t, `rest:${key}`, "More", more.length, () => draw(more))]; }, { count, tool, dot }));
     // The space between two folds with the one under it, so nothing is left to jump by.
     const leaves = (docs) => { const shown = new Set(docs); return [v_flex().mt(-2).children(rows.filter(({ item }) => shown.has(item)).flatMap(({ item, open }) => this.motion.folded(`older-${item.key}`, open, () => lines([item], true), 2)))]; };
     // All of them just marked done at once, until the list is left or another one has waited too long.
@@ -1789,7 +1789,7 @@ export default class Docs extends View {
     const results = matched.length ? [{ key: "found", body: v_flex().pt(space).child(under(v_flex().pb(14).child(kinds.length > 1 ? this.chips(t, "only", [{ id: "", label: "All", many: matched.length }, ...kinds.map(({ kind, many }) => ({ id: kind.id, label: kind.many, many, kind }))], (id) => { this.only = only === id ? null : id || null; this.allFound = false; }, only ?? "") : titled(["Found", matched.length]))))
       .child(v_flex().gap(2).children((this.allFound ? found : best).map((hit) => this.line(t, hit.doc, { asks: needsYou(hit.doc, state()) || this.marked.has(hit.doc.key), hit, chip: !only }))))
       .when(!this.allFound && others.length > 0, (e) => e.child(h_flex().pl(edge).pt(10).child(this.button(t, "all-found", `Show ${others.length} more`, () => { this.allFound = true; })))) }] : [];
-    const parts = [...(emptied && !searching ? gone() : section ? [{ key: "waiting", body: v_flex().children(this.motion.folded("section-waiting", section.open, () => [above("waiting", "Still waiting", waiting, leaves, t.needs_words, older.length, clearAll)])) }] : []),
+    const parts = [...(emptied && !searching ? gone() : section ? [{ key: "waiting", body: v_flex().children(this.motion.folded("section-waiting", section.open, () => [above("waiting", "Still waiting", waiting, leaves, t.foreground, older.length, clearAll, true)])) }] : []),
       ...(reading.length ? [{ key: "reading", body: above("reading", "Worth reading", reading, (docs) => lines(docs, false), t.unread) }] : []), ...everything, ...results];
     // Each is a child of its own in the scroll area, which is what it takes to go to one.
     const part = (i, el, behind = []) => div().id(`list-${i}`).w_full().flex_none().relative().pl(left - edge).on_size_change((size) => { this.listed.set(i, size.height / (settings().zoom ?? 1)); }).children(behind).child(v_flex().w(column + edge + pad).child(el));
@@ -1801,10 +1801,9 @@ export default class Docs extends View {
         .when(!waits, (e) => e.child(h_flex().pl(edge).pr(pad).gap(24).items_start().justify_between()
           .child(v_flex().flex_1().min_w(0).gap(8)
             .child(h_flex().relative().min_h(title ? 0 : 35).text_size(big).line_height(1.15).font_semibold().text_color(t.foreground)
-              .when(hue && asked > 0, (e) => e.child(div().flex_none().text_color(t.needs_words).child(String(asked))).child(div().child(title.slice(String(asked).length))))
-              .when(!(hue && asked > 0), (e) => e.child(title))
+              .child(title)
               // In the column the list's marks hang in.
-              .when(Boolean(hue), (e) => e.child(div().absolute().left(pad + 4 - edge - tick / 2).top(0).bottom(0).flex().items_center().child(checkOver(t, "all-clear", null, !asked, clear.icon, tick)))))
+              .when(known, (e) => e.child(div().absolute().left(pad + 4 - edge - tick / 2).top(0).bottom(0).flex().items_center().child(checkOver(t, "all-clear", null, !asked, clear.icon, tick)))))
             .when(Boolean(says), (e) => e.child(div().min_h(22).text_size(16).line_height(1.45).text_color(t.muted).child(says))))
           .when(some && beside, (e) => e.child(v_flex().flex_none().pt(4).child(search().w(room)).when(Boolean(counts), (b) => b.child(this.dayBar(t, counts, room)))))))
         .when(some && !beside, (e) => e.child(div().pl(edge).pr(pad).pt(14).child(search().w_full())))
@@ -1812,7 +1811,7 @@ export default class Docs extends View {
         .when(!searching, (e) => e.child(this.motion.room("needs", 12))).when(cards.length > 0, (e) => e.child(v_flex().when(this.tight(), (e) => e.mr(pad - 14)).children(cards.flatMap(({ item, open, done }) => this.motion.folded(`needs-${item.key}`, open, () => [this.needsCard(t, item, done)], 8)))))
         .when(!searching && Boolean(folds), (e) => e.child(h_flex().pl(edge - 10).pt(8).child(this.button(t, "needs-more", folds, () => { this.allNeeds = !this.allNeeds; this.motion.forget("needs"); }, null, true))))
         .when(searching && !matched.length, (e) => e.child(div().pl(edge).pt(36).child(div().text_size(16).text_color(t.muted).child(`No docs match ${quoted(this.query)}`)).child(h_flex().pt(12).child(this.button(t, "none-found", "Clear the search", (cx) => this.clearSearch(cx)))))),
-      hue ? [true, false].map((red) => wash(needsHue(t, red), WASH - TOP + this.top()).id(red ? "tint-red" : "tint-green").opacity(red === asked > 0 ? 1 : 0).transition("opacity", DRIFT)) : []))
+      known ? [wash(t.finished, WASH - TOP + this.top()).id("tint-green").opacity(asked > 0 ? 0 : 1).transition("opacity", DRIFT)] : []))
       .children(parts.map(({ body }, i) => part(i + 1, body)))
       .child(div().h(64).flex_none())
       .children([this.glide.anchor(this.scrolls.get("list"))].filter(Boolean).map(scrollAnchor)))
@@ -1853,10 +1852,10 @@ export default class Docs extends View {
     const narrow = width < 560, short = this.short(), v = doc.verdict, asks = needsYou(doc, state()), done = v?.kind === "needs" && !asks, color = done ? t.muted : tone(t, v?.kind);
     const { parts } = marks(doc), stops = this.changesIn(doc), line = this.saysOf(doc), size = short ? 24 : titleSize(width);
     const read = v && verdictIn(v);
-    // The theme's stronger red and green, since the plain ones are hard to read on their own tint.
-    const ink = asks ? t.needs_words : v?.kind === "good" ? t.verdict_words : color;
+    // The theme's stronger green, since the plain one is hard to read on its own tint.
+    const ink = asks ? t.foreground : v?.kind === "good" ? t.verdict_words : color;
     // One size for the label and its sentence, so they read as one line. Color and weight tell them apart.
-    const label = () => div().flex_none().text_size(16).line_height(1.5).font_semibold().child(copyable(`label-${doc.key}`, done ? "Done" : read.label, ink, this.selects(doc, HEAD.label)));
+    const label = () => h_flex().gap(8).flex_none().items_center().text_size(16).line_height(1.5).font_semibold().when(asks, (e) => e.child(div().size(8).flex_none().rounded_full().bg(t.needs))).child(copyable(`label-${doc.key}`, done ? "Done" : read.label, ink, this.selects(doc, HEAD.label)));
     const says = () => this.found(t, doc, 0, "verdict").reduce((el, hit) => el.highlight_range(...hit),
       TextView.markdown(`verdict-${doc.key}`, read.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, HEAD.verdict)));
     const text = () => div().min_w(0).text_size(16).line_height(1.5).font_medium().text_color(t.foreground).when(Boolean(read.text), (e) => e.child(says()));

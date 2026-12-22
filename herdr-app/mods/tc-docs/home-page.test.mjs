@@ -293,7 +293,7 @@ test("Agents has every agent, as cards or by their steps, and is on the one it w
   assert.ok(page.at("agent-scratch-card"));
   page.click("agents-view-steps");
   for (const [id, says] of [["docs", "Pick a red"], ["nav", "CI failed"], ["scratch", "Idle"]]) assert.equal(text(page.at(`now-${id}`)), says);
-  assert.equal(style(page.at("now-docs"), "text_color"), stateColor(t, "blocked"));
+  assert.deepEqual(["docs", "nav"].map((id) => style(page.at(`now-${id}`), "text_color")), [t.foreground, stateColor(t, "wrong")], "its dot has the red, so its words don't");
   assert.match(text(page.at("work-scratch")), /A look aroundNo steps yetIdle/);
   assert.equal(page.at("steps-scratch"), null, "and no bar, which would say none of them is done");
   assert.equal(page.at("work-pr"), null, "a pull request isn't one of the agents");

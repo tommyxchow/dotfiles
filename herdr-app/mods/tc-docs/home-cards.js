@@ -17,7 +17,7 @@ import { ICON, TEXT, isDark, lookOf } from "./shared/look.js";
 import { isStill, lifted, lit } from "./shared/motion.js";
 import { whereOf } from "./shared/steps.js";
 import { NAMED_H, STEPS_H, isShipped, middleOf, namedMiddleOf, namedSteps, stepLine } from "./shared/steps-view.js";
-import { LIVE, stateColor, stateMark, stateName, stepState } from "./shared/work-states.js";
+import { LIVE, stateColor, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
 import { AGENT_GAP, AGENT_HIGH, AGENT_LEAST, AGENT_LEAST_TWO, AGENT_X, AGENT_Y, CODE, CODE_LINE, GOAL, LOOK, LOOK_NAME, LOOK_X, PICTURE, PICTURE_AT, PICTURE_IN, SMALL, WALKER, WALKERS, WALK_ROOM, addedLine, removedLine } from "./home-style.js";
 
@@ -118,7 +118,7 @@ function same(one, other) {
 // reports now, red or orange when that's what stops it, and what it finished last. One that ended has just the last, unless it did
 // something else since.
 export function saysOf(t, agent) {
-  const { name, state, says, finished, folder } = agent, goal = goalOf(agent), color = state === "blocked" || state === "wrong" ? stateColor(t, state) : t.foreground;
+  const { name, state, says, finished, folder } = agent, goal = goalOf(agent), color = stateWords(t, state);
   const place = folder?.split(/[\\/]/).filter(Boolean).at(-1) ?? "", over = goal ? name : same(place, name) ? "" : place, doing = says ?? (state === "blocked" ? "Needs an answer" : null), told = finished && !same(finished.title, says), rested = says && { words: says, color: t.muted };
   const done = finished && { words: finished.title, color: t.muted, at: finished.at };
   const lines = LIVE.has(state) ? [doing && { words: doing, color }, told && done] : told && laterThan(agent, finished) ? [rested, done] : [done || rested];
@@ -166,7 +166,7 @@ function card(t, agent, view, width, { over, inFolder, title, picture, room, wor
   const side = v_flex().w(room).h(AGENT_HIGH).flex_none().py(AGENT_Y)
     .child(h_flex().h(LINE).flex_none().gap(6).items_center().children(inFolder ? [icon("mods/tc-files/folder.svg", lookOf(t).faint)] : [])
       .child(over ? div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_color(t.muted).child(over) : titled(t, title).flex_1().min_w(0).text_ellipsis_middle())
-      .children([stateMark(t, state)].filter(Boolean)).child(div().flex_none().text_color(loud ? stateColor(t, state) : t.muted).child(stateName(state))).when(Boolean(since), (e) => e.child(div().flex_none().text_color(lookOf(t).faint).child(since))))
+      .children([stateMark(t, state)].filter(Boolean)).child(div().flex_none().text_color(stateWords(t, state, t.muted)).child(stateName(state))).when(Boolean(since), (e) => e.child(div().flex_none().text_color(lookOf(t).faint).child(since))))
     .when(Boolean(over), (e) => e.child(v_flex().id(`title-${address}`).flex_none().children(words.map((one) => titled(t, one)))))
     .child(v_flex().id(`lines-${address}`).pt(6).flex_1().children(lines.map(({ words, color, at }) => h_flex().h(LINE).flex_none().gap(8).items_center()
       .child(div().flex_1().min_w(0).truncate().text_color(color).child(words))

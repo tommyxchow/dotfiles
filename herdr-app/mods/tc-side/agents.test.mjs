@@ -713,12 +713,13 @@ test("a click on the Agents heading folds its rows, remembered, and still says w
   const { default: SheetSide } = await loadMod("tc-side/main.js"), { cx, over } = context(), side = new SheetSide();
   side.init({}, cx);
   const heading = () => find(side.render(cx), "section-agents");
-  assert.equal(text(heading()), "Agents2", "its rows say who needs you");
+  const dots = () => findAll(heading(), (n) => style(n, "bg") === theme().needs_words).length;
+  assert.deepEqual([text(heading()), dots()], ["Agents2", 0], "its rows say who needs you");
   assert.ok(find(side.render(cx), "agent-t1"));
   heading().handlers.on_click({}, cx);
   assert.ok(find(side.render(cx), "agent-t1"), "still there while it closes");
   over();
-  assert.equal(text(heading()), "Agents21 needs you");
+  assert.deepEqual([text(heading()), dots()], ["Agents21 needs you", 1]);
   assert.equal(find(side.render(cx), "agent-t1"), null);
   assert.equal(find(side.render(cx), "sheet-agent-sort"), null, "there is nothing in sight to sort");
   const again = new SheetSide();
@@ -787,6 +788,7 @@ test("a folded group names only who it counts, and a folded space has the worst 
     find(at(), id).handlers.on_click(null, cx);
     assert.notEqual(list.cards.on, id, "opened, it has no card, so none is left on"); }
   assert.deepEqual([text(byState.head), byState.card], ["Needs you1", "Needs you1stuckNeeds you"]);
+  assert.equal(findAll(byState.head, (n) => style(n, "bg") === theme().needs_words).length, 1, "with the dot its rows have, now they're out of sight");
   const { head: byName, card } = folded({ shared: { "agents.sort": "grouped" } });
   assert.deepEqual([text(byName), card], ["api3", "api3apiWorkingstuckNeeds youcalm"]);
   const aged = Object.fromEntries(["t1", "stuck"].map((id) => [id, { s: "working", at: Date.now() - 12.5 * 60_000 }])), timed = { "agents.changed": JSON.stringify(aged) }, busy = { ...state.terminals[1], status: "working" };
@@ -825,11 +827,11 @@ test("a plain session on its own is never folded out of sight while it's idle", 
   assert.deepEqual(ids(new AgentList(cx, true)), ["agent-section-status-working", "agent-t2", "agent-section-status-idle"]);
 });
 
-test("the state headings are quiet, and only a count that's yours to act on has a color", async () => {
+test("the state headings are quiet, and only a count that's yours to act on stands out", async () => {
   reset({ agents: [agent("t1", "working"), agent("t2", "blocked")], terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live" }], spaces: space(["tab-t1", "tab-t2"]) });
   const { AgentList } = await loadMod("tc-side/agents.js"), t = theme();
   const rows = new AgentList(context().cx, false).rows(t), colors = (row) => [style(row, "text_color"), style(kids(row)[1], "text_color")];
-  assert.deepEqual([colors(rows[0]), colors(rows[2])], [[t.dim, t.needs_words], [t.dim, t.dim]]);
+  assert.deepEqual([colors(rows[0]), colors(rows[2])], [[t.dim, t.foreground], [t.dim, t.dim]]);
 });
 
 test("a folded group is still folded after a restart, except the two not to miss", async () => {

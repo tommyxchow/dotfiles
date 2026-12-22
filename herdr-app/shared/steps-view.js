@@ -14,7 +14,7 @@ import { textPx } from "./lines.js";
 import { TEXT, lookOf } from "./look.js";
 import { isStill } from "./motion.js";
 import { whereOf } from "./steps.js";
-import { LIVE, stateColor, stateMark, stateName } from "./work-states.js";
+import { LIVE, stateColor, stateMark, stateName, stateWords } from "./work-states.js";
 
 // How wide each mark is, in even px so none is blurred: `box` holds the largest, `edge` is the ring's own line, and `icon` the
 // × of a small one, or what's inside a large one.
@@ -43,7 +43,7 @@ export function statusWords(t, id, { state, steps, since = null }, { width = STA
   return h_flex().id(`status-words-${id}`).w(width).flex_none().gap(4).items_center().whitespace_nowrap()
     .child(h_flex().w(14).flex_none().justify_center().children([stateMark(t, state)].filter(Boolean)))
     // Quieter than the agent's name, so a list reads down its names.
-    .child(div().flex_1().min_w(0).truncate().text_color(loud ? stateColor(t, state) : state === "idle" || state === "shipped" ? lookOf(t).faint : t.muted).child(name))
+    .child(div().flex_1().min_w(0).truncate().text_color(loud ? stateWords(t, state) : state === "idle" || state === "shipped" ? lookOf(t).faint : t.muted).child(name))
     .when(Boolean(end), (el) => el.child(figures(end, TEXT).text_color(lookOf(t).faint)));
 }
 

@@ -28,7 +28,7 @@ import { answersTo } from "./shared/doc-answers.js";
 export const LEAVING = "home-needs";
 const KINDS = { doc: ["doc needs you", "docs need you"], question: ["question needs you", "questions need you"], agent: ["agent needs you", "agents need you"], mixed: ["thing needs you", "things need you"] };
 
-// { lead, says, clear, needs }: a red number and the words after it, or only words.
+// { lead, says, clear, needs }: a number and the words after it, or only words.
 export function headlineOf(needs) {
   if (!needs) return { says: "", needs: false };
   if (needs.stale) return { says: "Can't tell what needs you", needs: false };
@@ -162,7 +162,7 @@ export function needs(t, view, cx) {
       .child(h_flex().min_h(Math.round(headline * 1.2)).gap(18).items_baseline()
         .child(h_flex().min_w(0).gap(headline / 4).items_baseline().text_size(headline).line_height(1.2).font_semibold().text_color(t.foreground)
           .relative().when(Boolean(said.clear), (e) => e.child(checkOver(t, "all-clear", null, true, clear.icon, tick).when(hangs, (e) => e.absolute().left(-tick - 4).top((headline * 1.2 - tick) / 2))))
-          .when(Boolean(said.lead), (e) => e.child(div().flex_none().text_color(t.needs_words).child(said.lead))).child(div().min_w(0).child(said.says)))
+          .when(Boolean(said.lead), (e) => e.child(div().flex_none().child(said.lead))).child(div().min_w(0).child(said.says)))
         .when(beside && Boolean(line), (e) => e.child(line)))
       .when(!beside && Boolean(line), (e) => e.child(line))
       .children([said.clear && cheer()].filter(Boolean).map((line) => div().text_size(ASK).text_color(t.muted).child(line)))

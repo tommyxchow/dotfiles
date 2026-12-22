@@ -21,6 +21,9 @@ export const workState = (id) => byId.get(id) ?? null;
 // The ones that say something about now, whatever the work behind it came to.
 export const LIVE = new Set(["blocked", "wrong", "working", "waiting"]);
 export const stateColor = (t, id) => byId.get(id)?.color(t);
+// Words about it. The dot beside them has already said that it needs you, so those are ordinary: red on both made one
+// question look like several things to do.
+export const stateWords = (t, id, quiet = t.foreground) => (id === "wrong" ? stateColor(t, id) : id === "blocked" ? t.foreground : quiet);
 // Which of several to say when there's room for one, like a tab with two agents in it. "done" is a finished turn
 // nobody has looked at yet, which has the shipped mark.
 const RANK = { blocked: 4, wrong: 3.5, done: 3, working: 2, waiting: 1.5, idle: 1, shipped: 0.5 };

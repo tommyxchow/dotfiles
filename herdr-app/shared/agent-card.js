@@ -14,7 +14,7 @@ import { duration } from "./format.js";
 import { CARD_ROOM } from "./hover-card.js";
 import { ICON, TEXT } from "./look.js";
 import { namedSteps } from "./steps-view.js";
-import { stateColor, stateMark, stateName, stepState } from "./work-states.js";
+import { stateColor, stateMark, stateName, stateWords, stepState } from "./work-states.js";
 
 // `LEAD` is the size of what an agent is for, a step over the words around it.
 const GAP = 8, METER_PX = 48, LEAD = 14;
@@ -35,7 +35,7 @@ export function cardHead(t, { id, name, icon, state, says, age, task, note }) {
   const goal = goalOf({ task, name });
   return v_flex().id(`card-head-${id}`).gap(2)
     .child(h_flex().gap(GAP).items_center().when(Boolean(icon), (el) => el.child(icon)).child(div().flex_1().min_w(0).when(Boolean(goal), (el) => el.text_color(t.muted)).when(!goal, (el) => el.font_semibold()).child(name))
-      .when(Boolean(says), (el) => el.child(h_flex().flex_none().gap(6).items_center().text_color(state === "blocked" || state === "wrong" ? stateColor(t, state) : t.muted).children([stateMark(t, state), div().child(age ? `${says}, ${age}` : says)].filter(Boolean)))))
+      .when(Boolean(says), (el) => el.child(h_flex().flex_none().gap(6).items_center().text_color(stateWords(t, state, t.muted)).children([stateMark(t, state), div().child(age ? `${says}, ${age}` : says)].filter(Boolean)))))
     .when(Boolean(goal), (el) => el.child(div().text_size(LEAD).font_semibold().child(goal)))
     .when(Boolean(note), (el) => el.child(div().text_color(t.muted).child(note)));
 }
@@ -57,7 +57,7 @@ export function agentCard(t, facts) {
   const { id, state, steps, now, work = [], doing, said, model, context, did = [], shows, room = CARD_ROOM } = facts;
   return v_flex().gap(10).children([
     cardHead(t, facts),
-    doing && cardWords(t, DOING[state] ?? "Status", doing, state === "blocked" ? stateColor(t, state) : t.foreground),
+    doing && cardWords(t, DOING[state] ?? "Status", doing),
     steps && namedSteps(t, id, steps, now, room),
     work.length > 0 && v_flex().gap(2).children(work.map((one, i) => h_flex().id(`fact-${id}-${i}`).gap(GAP).items_center().when(Boolean(one.url), (el) => el.cursor_pointer().hover((s) => s.underline()).on_click((_e, cx) => cx.open_url(one.url))).child(svg(one.icon).size(ICON).flex_none().text_color(one.color)).when(Boolean(one.counts), (el) => el.child(lineCounts(t, one.counts, TEXT))).child(div().flex_1().min_w(0).when(Boolean(one.counts), (el) => el.text_color(t.muted)).child(one.says)))),
     said && said !== doing && cardWords(t, "Last said", said),

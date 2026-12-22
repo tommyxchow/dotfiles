@@ -44,6 +44,7 @@ import { TEXT, ROW, ICON, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
 import { Motion, afterScroll, foldArrow, lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
+import { rowMark } from "./shared/work-states.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
 // Room under each list, the same as the Agents heading's top margin. The last row holds it, so it
@@ -122,7 +123,7 @@ export default class SheetSide extends View {
     const needs = closed || groupedBySpace() ? needsYouCount(list, all) : 0;
     return h_flex().gap(6).items_center().child(div().text_color(t.muted).child("Agents"))
       .when(total > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(figures(total, TEXT))))
-      .when(needs > 0, el => el.child(div().text_color(t.needs_words).child(count(needs, "needs you", "need you"))));
+      .when(needs > 0, el => el.child(rowMark(t, "blocked")).child(div().text_color(t.foreground).child(count(needs, "needs you", "need you"))));
   }
 
   // Spaces and Agents fold by their heading as the sections under them do (parts.js), each

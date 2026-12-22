@@ -165,10 +165,10 @@ test("the tag goes over a name it would squeeze, and is never shortened", async 
   assert.equal(await drawn("the page you came from before you signed in", 362), "aRecommendedThe page you came from before you signed in", "one of two lines too, which it would squeeze both of");
 });
 
-test("a question with a pick goes quiet, so red marks only what is left", async () => {
+test("a question with a pick goes quiet, so what is left stands out", async () => {
   const { row, cx } = await open(), color = (id) => style(findAll(row(`question-row-${id}`), (n) => n.kind === "div" && text(n) === id).at(-1), "text_color");
   for (const id of ["question-row-10", "choice-10-b"]) click(row(id), cx);
-  assert.deepEqual([color("9"), color("10")], [theme().needs_words, theme().dim]);
+  assert.deepEqual([color("9"), color("10")], [theme().muted, theme().dim]);
 });
 
 test("on the narrowest sidebar a question's line still says which choice, recommended or picked", async () => {
@@ -180,7 +180,7 @@ test("on the narrowest sidebar a question's line still says which choice, recomm
 
 test("the control for every pick gets shorter before it would crowd the heading, and one question has no all", async () => {
   const { sections, cx, row } = await open(), at = (width) => text(find({ children: sections.rows(theme(), width) }, "recommend-all"));
-  assert.deepEqual([at(362), at(256), at(160)], ["Use all recommended", "Use recommended", "Use all"]);
+  assert.deepEqual([at(362), at(270), at(256), at(160)], ["Use all recommended", "Use recommended", "Use all", "Use all"], "with the red dot's room taken off");
   for (const id of ["question-row-9", "choice-9-a"]) click(row(id), cx);
   assert.deepEqual([at(362), at(160)], ["Use recommended", "Use pick"]);
 });
@@ -831,13 +831,14 @@ test("with nothing to answer, one line says so, in green only when nothing anywh
   assert.deepEqual([text(starting("section-answer")), check(starting("section-answer"))], ["Inbox", []]);
 });
 
-test("with nothing to answer and an agent stopped on you, Inbox says which, in red, and a click goes to it", async () => {
+test("with nothing to answer and an agent stopped on you, Inbox says which, beside a red dot, and a click goes to it", async () => {
   const agent = (address, name) => ({ address, name, status: "blocked", program: claude, state: "live", pane: `p-${address}` });
   const at = (...agents) => open({ terminals: agents, agents, shared: {}, files: {} });
   const hue = (page) => findAll(page.row("rule-answer"), (n) => n.kind === "paint_path").map((n) => n.arg.stops[0].color.slice(0, -2));
+  const dots = (el) => findAll(el, (n) => style(n, "bg") === theme().needs && style(n, "size") === 8).length;
   const one = await at(agent("t9", "nav-menu"));
   assert.equal(text(one.row("section-answer")), "Inboxnav-menu needs you");
-  assert.deepEqual(hue(one), [theme().needs]);
+  assert.deepEqual([hue(one), dots(one.row("section-answer"))], [[theme().needs], 1]);
   click(one.row("section-answer"), one.cx);
   assert.deepEqual(host.ran.at(-1), ["pane.focus", { pane: "p-t9" }]);
 
@@ -848,7 +849,8 @@ test("with nothing to answer and an agent stopped on you, Inbox says which, in r
   const two = await at({ ...agent("t8", "csv"), report: { msg: "Which name?" } }, agent("t9", "nav-menu"));
   assert.equal(text(two.row("section-answer")), "Inbox2");
   assert.deepEqual([text(two.row("stopped-t8")), text(two.row("stopped-t9"))], ["csvWhich name?", "nav-menuNeeds you"]);
-  assert.ok(findAll(two.row("stopped-t8"), (el) => text(el) === "Which name?" && style(el, "text_color") === theme().needs_words).length, "in red");
+  assert.ok(findAll(two.row("stopped-t8"), (el) => text(el) === "Which name?" && style(el, "text_color") === theme().muted).length, "in ordinary words");
+  assert.deepEqual(["section-answer", "stopped-t8", "stopped-t9"].map((id) => dots(two.row(id))), [1, 0, 0], "one dot says it for all of them");
   click(two.row("stopped-t8"), two.cx);
   assert.deepEqual(host.ran.at(-1), ["pane.focus", { pane: "p-t8" }]);
 

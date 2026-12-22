@@ -81,7 +81,7 @@ export function questionCard(t, { ask, answer = {}, owner = {}, doc = "", when =
       .child(div().w(column).flex_none().text_color(on ? t.foreground : faint).when(on, (el) => el.font_medium()).child(letter))
       .child(choiceWords(t, { ...option, why: option.more ?? option.why }, { on, picked: answer.pick === letter, sent, note, room: ROOM - column }));
   };
-  return v_flex().gap(8).child(cardTop(t, div().whitespace_nowrap().font_semibold().text_color(sent ? faint : t.needs_words).child(ask.id ? String(ask.id) : "?"), ask.title, under ?? from(t, owner, { doc, when }, ROOM - column), column))
+  return v_flex().gap(8).child(cardTop(t, div().whitespace_nowrap().font_semibold().text_color(sent ? faint : t.foreground).child(ask.id ? String(ask.id) : "?"), ask.title, under ?? from(t, owner, { doc, when }, ROOM - column), column))
     .children(ask.options.map(row))
     .when(Boolean(own), (el) => el.child(surface(h_flex(), true).id("card-own").items_start().child(div().w(column).flex_none()).child(h_flex().flex_1().min_w(0).gap(GAP).items_start().children(sent ? checked(t, div().font_medium().child(own)) : [div().flex_1().min_w(0).font_medium().child(own)]))))
     .when(Boolean(note) && !answer.own && !answer.pick, (el) => el.child(div().pl(column).text_color(t.muted).child(`Your note: ${note}`)))
@@ -104,12 +104,12 @@ const ASKED = 3;
 export function docCard(t, { title, owner = {}, when, why, ask, questions = [], points = [] }) {
   const { faint } = lookOf(t), more = questions.length - ASKED, dot = () => cardIcon(div().size(4).ml((ICON - 4) / 2).rounded(2).bg(faint));
   const line = (lead, column, words) => h_flex().items_start().child(div().w(column).flex_none().child(lead)).child(v_flex().flex_1().min_w(0).children(words)), inset = (el) => div().pl(COLUMN).child(el);
-  return v_flex().gap(10).child(cardTop(t, cardIcon(svg(DOC).size(ICON).text_color(t.needs_words)), title, from(t, owner, { when })))
+  return v_flex().gap(10).child(cardTop(t, cardIcon(svg(DOC).size(ICON).text_color(t.muted)), title, from(t, owner, { when })))
     .when(Boolean(why), (el) => el.child(inset(cardWords(t, "Why you have this", why, t.muted))))
     // Not when that's only its questions, which say it again with what each recommends.
     .when(saysMore(ask, questions), (el) => el.child(inset(cardWords(t, "Needs you", ask))))
     .when(questions.length > 0, (el) => el.child(v_flex().gap(6).children(questions.slice(0, ASKED).map(({ id, title: words, options }) => {
-      const pick = options.find((option) => option.recommended), number = id && div().whitespace_nowrap().font_semibold().text_color(t.needs_words).child(String(id));
+      const pick = options.find((option) => option.recommended), number = id && div().whitespace_nowrap().font_semibold().text_color(t.foreground).child(String(id));
       return line(number || dot(), Math.max(COLUMN, idPx(id) + 6), [div().child(words), pick?.label && div().text_color(t.muted).child(`Recommended ${pick.letter}: ${pick.label}`)].filter(Boolean));
     })).when(more > 0, (list) => list.child(inset(div().text_color(faint).child(`and ${more} more`))))))
     .when(!questions.length && points.length > 0, (el) => el.child(v_flex().gap(5).child(inset(div().text_color(t.dim).child("In short"))).children(points.map((point) => line(dot(), COLUMN, [div().child(point)])))));

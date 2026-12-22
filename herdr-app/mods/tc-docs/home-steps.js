@@ -13,7 +13,7 @@ import { ICON, ROW, TEXT } from "./shared/look.js";
 import { STEPS } from "./shared/steps.js";
 import { columnNames, statusBlock, stepColumns } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
-import { stateColor, stateMark, stateName, stepState } from "./shared/work-states.js";
+import { stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { byline, grouped } from "./shared/work-rows.js";
 import { goTo, heading, icon, leaves, pressable, rows, section } from "./home-parts.js";
 import { LEAD, SECTION, SECTION_SHORT, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
@@ -21,8 +21,8 @@ import { LEAD, SECTION, SECTION_SHORT, SMALL, TABLE_AT, TABLE_ROW, columnsOf } f
 // How it stands now, in words, and the color they take.
 export function nowOf(t, { state, says, since, finished }) {
   const time = (at) => (at && dayOf(at) === dayOf(Date.now()) ? ` ${clock(at)}` : "");
-  if (state === "blocked") return [says || "Needs an answer", stateColor(t, "blocked")];
-  if (state === "wrong") return [says || stateName(state), stateColor(t, "wrong")];
+  if (state === "blocked") return [says || "Needs an answer", stateWords(t, state)];
+  if (state === "wrong") return [says || stateName(state), stateWords(t, state)];
   if (state === "shipped") return [`${stateName(state)}${finished?.kind === "shipped" ? time(finished.at) : ""}`, t.muted]; // `since` moves with a later turn.
   return [says || (state === "done" ? `${stateName(state)}${time(since)}` : stateName(state) ?? stateName("idle")), t.muted];
 }

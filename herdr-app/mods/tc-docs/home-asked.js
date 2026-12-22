@@ -13,7 +13,7 @@ import { textPx, wide } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { lit } from "./shared/motion.js";
 import { tipFor } from "./shared/red-card.js";
-import { stateColor, stateMark } from "./shared/work-states.js";
+import { stateMark } from "./shared/work-states.js";
 import { tipOn } from "./shared/tip.js";
 import { goTo, heading, icon, pressable, rows, section } from "./home-parts.js";
 import { LEAD, REACH } from "./home-style.js";
@@ -102,7 +102,7 @@ export function asked(t, view) {
       .child(h_flex().size(MARK).h(20).flex_none().items_center().justify_center().child(mark ? stateMark(t, mark) : icon("mods/tc-docs/minus.svg", t.dim, 12)))
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().h(20).gap(10).items_center().child(div().flex_1().min_w(0).truncate().text_size(LEAD).when(isNew, (e) => e.font_medium()).text_color(t.foreground).child(ask.title)).child(h_flex().w(TIME).flex_none().justify_end().text_color(t.dim).child(day(ask.at))))
-        .child(h_flex().h(20).gap(12).items_center().child(div().flex_none().max_w("50%").truncate().text_color(ask.stands === "needs-you" ? stateColor(t, mark) : t.dim).child(stands)).child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(ask.more))
+        .child(h_flex().h(20).gap(12).items_center().child(div().flex_none().max_w("50%").truncate().text_color(ask.stands === "needs-you" ? t.foreground : t.dim).child(stands)).child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(ask.more))
           // The icon ends where the time above it does.
           .when(ends.length > 0, (e) => e.child(h_flex().flex_none().mr(-3).children(ends.map(end))))));
   };
