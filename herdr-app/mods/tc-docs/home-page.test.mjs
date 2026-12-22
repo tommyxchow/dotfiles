@@ -306,10 +306,10 @@ test("Agents has every agent, as cards or by their steps, and is on the one it w
   assert.ok(again.at("work-docs"));
 });
 
-test("the table's steps are the marks a row has: filled when done, hollow when skipped, and the state's color on the one it's at", async () => {
+test("the table's steps are the marks a row has: filled when done, a gray slash when skipped, and the state's color on the one it's at", async () => {
   const page = await mod({ page: "agents", ...shared(CLEAR, work([agent("a", "blocked", { steps: stepsOf({ now: "ci", done: ["build"] }) }), agent("b", "shipped", { steps: stepsOf({ done: ["build", "shipped"] }) })])) });
   localStorage.setItem("agents.view", "steps");
-  const t = theme(), drawn = page.draw(), fill = (id, step) => { const mark = find(drawn, `step-${id}-${step}`); return mark && (style(mark, "bg") ?? style(mark, "border_color")); };
+  const t = theme(), drawn = page.draw(), fill = (id, step) => { const mark = find(drawn, `step-${id}-${step}`); return mark && (style(mark, "bg") ?? style(mark, "border_color") ?? style(findAll(mark, (n) => n.kind === "svg")[0], "text_color")); };
   assert.deepEqual(["plan", "build", "ci", "review", "shipped"].map((step) => fill("a", step)), [skipped, done, stateColor(t, "blocked"), ahead, ahead]);
   assert.equal(fill("b", "shipped"), t.finished);
 });

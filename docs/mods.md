@@ -77,7 +77,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **A step of the work has one set of names and one drawing.** The names are in `shared/steps.js`, and `shared/steps-view.js`
   draws them wherever they show: six marks on a line that fills in up to the one the work is at. A green dot is done, a gray one is CI only its session says passed, a ring in the
   state's color is where it's at, an × is where it went wrong, a small faint dot is ahead, planned or not, and a hollow one was
-  passed without being done. `stepLine` is the small one for a row, `stepColumns` and `namedSteps` the large
+  passed without being done, which on the large one is a gray circle with a slash. `stepLine` is the small one for a row, `stepColumns` and `namedSteps` the large
   one with names. Hand them a state from `stepState`, never a color, and never draw steps by hand.
 - **How an agent stands is said one way everywhere**: its state's mark, then the step and its count, like "Review 4 of 6", or the
   state's name when no step is known. `statusWords` and `statusBlock` in `shared/steps-view.js` draw it, and the names and marks are in

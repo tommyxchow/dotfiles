@@ -436,10 +436,10 @@ test("it stands on the step under way, at the end once shipped, and on no step w
   assert.equal(feet + WALKERS["icons/claude.svg"].under, STEPS_H + 2, "its feet clear of the mark");
 });
 
-test("a skipped step is a hollow dot on the card, never a filled one", async () => {
+test("a skipped step is a gray circle with a slash on the card, never a filled one", async () => {
   const page = await home([agent("a", "working", { steps: stepsOf({ now: "ci", done: ["build"] }) })]), slot = page.at("step-a-plan");
   assert.equal(style(slot, "bg"), undefined);
-  assert.ok(style(slot, "border_1"));
+  assert.equal(findAll(slot, (n) => n.kind === "svg").length, 1);
   assert.ok(style(page.at("step-a-build"), "bg"));
 });
 

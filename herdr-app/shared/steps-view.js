@@ -2,7 +2,7 @@
 // and stays faint past it. A step that's done is a filled dot in a quiet green, or in gray where only its session says so of CI. The
 // one it's at is a ring in the work's color, one that went wrong an ×, and one ahead a faint small dot, planned or not, so "2 of 6"
 // always has six to count. A step it went past without doing is a hollow dot, so it's never taken for done. A list has them small.
-// The hover card and the table on Agents have them large, with a check or an × inside and each one's name with it. Only the size and
+// The hover card and the table on Agents have them large, with a check or an × inside, a slash through one it skipped, and each one's name with it. Only the size and
 // the room between them differ, so marks learned in one place read the same in the next. When the work moves on, the ring slides to
 // its new step and the line fills in behind it. The colors are the look's (look.js).
 
@@ -22,7 +22,7 @@ const SMALL = { box: 10, done: 6, now: 10, next: 4, skipped: 6, edge: 2, icon: 1
 const LARGE = {
   icon: 12, // An odd one in an even box starts on half a pixel, which draws it up and to the left.
   box: 16, done: 16, now: 16, next: 6, edge: 2,
-  skipped: 10,
+  skipped: 16,
 };
 const LINE = 2;
 // The ring's slide and the line behind it, together, and slow enough to catch from the corner of an eye.
@@ -80,7 +80,7 @@ export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, poli
     const kind = kinds[i], wide = size[kind];
     if (kind === "now") return null;
     const fill = steps[i].claimed ? plain : behind, mark = div().id(`step-${id}-${step}`).absolute().left(left[i]).top((size.box - wide) / 2).size(wide).rounded_full();
-    return kind === "next" ? mark.bg(next) : kind === "skipped" ? mark.border_1().border_color(skipped) : large ? mark.bg(fill).flex().items_center().justify_center().child(icon("mods/tc-side/check-bold.svg", ink)) : mark.bg(fill);
+    return kind === "next" ? mark.bg(next) : kind === "skipped" ? (large ? mark.child(svg("mods/tc-side/circle-slash.svg").size(wide).text_color(skipped)) : mark.border_1().border_color(skipped)) : large ? mark.bg(fill).flex().items_center().justify_center().child(icon("mods/tc-side/check-bold.svg", ink)) : mark.bg(fill);
   });
   const color = stateColor(t, now) ?? t.muted, face = () => h_flex().id(`step-${id}-${steps[on].id}`).size_full().items_center().justify_center().rounded_full();
   const here = () => (now !== "wrong" ? face().border(size.edge).border_color(color) : large ? face().bg(color).child(icon("mods/tc-side/x-bold.svg", ink)) : face().child(icon("mods/tc-side/x-bold.svg", color)));

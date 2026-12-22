@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
+import { findAll, host, loadMod, find, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 const { dress } = await loadMod("../shared/look.js"), { done, next: ahead, skipped } = dress(theme()).look.steps;
 
 const NOW = Date.parse("2026-12-19T12:00:00Z"), MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -254,7 +254,7 @@ test("CI is claimed when only the session says it passed, and not once GitHub do
 
 test("the card names each step under its mark, and one nobody has asked for is ahead like the rest", async () => {
   const id = "push-/code/app/.git-main-a", card = rest(await sidebar(() => answer([fresh("a", "failed")])), `work-${id}`), t = theme();
-  const fill = (step) => { const mark = find(card, `step-${id}-${step}`); return mark && (style(mark, "bg") ?? style(mark, "border_color")); };
+  const fill = (step) => { const mark = find(card, `step-${id}-${step}`); return mark && (style(mark, "bg") ?? style(mark, "border_color") ?? style(findAll(mark, (n) => n.kind === "svg")[0], "text_color")); };
   assert.deepEqual(["build", "ci", "shipped"].map(fill), [done, stateColor(t, "wrong"), ahead]);
   assert.deepEqual(["plan", "review", "uat"].map(fill), [skipped, ahead, ahead]);
   assert.equal(text(find(card, `name-${id}-ci`)), "CI");

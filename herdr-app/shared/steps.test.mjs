@@ -98,7 +98,9 @@ test("each kind of step has a shape of its own, so it reads without color", asyn
   assert.deepEqual(await shapes("working"), { plan: [6, null], build: [6, null], review: [4, null], uat: [4, null], shipped: [4, null], ci: [10, null] }, "a review nobody asked for is a step ahead like the rest");
   assert.deepEqual((await shapes("wrong")).ci, [10, "x-bold.svg"]);
   const large = await shapes("wrong", { large: true });
-  assert.deepEqual([large.build, large.ci, large.shipped], [[16, "check-bold.svg"], [16, "x-bold.svg"], [6, null]]);
+  assert.deepEqual([large.plan, large.build, large.ci, large.shipped], [[16, "circle-slash.svg"], [16, "check-bold.svg"], [16, "x-bold.svg"], [6, null]], "a skipped one is as large as the rest, with a slash");
+  const { pieces } = await drawing({ now: "review", done: ["build"] }, "working", 316, { large: true });
+  assert.deepEqual(pieces.filter(([from, to]) => to > from).map(([from, to]) => [from, to]), [[16, 68], [68, 120], [136, 180], [196, 308]], "the line stops at its edge on both sides");
   assert.deepEqual((await shapes("blocked", { large: true })).ci, [16, null], "a ring");
 });
 
