@@ -393,6 +393,12 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   that holds its mark or a ×. A closed tab with a mark has no ×, so a press meant
   to open what needs me never closes it. It takes about 5px more a tab.
 
+- **Too many tabs get narrower, then the row goes sideways (2026-12-21).** The
+  floor is where names still differ, 130px in the window and 160px in Docs, and
+  the row always rests on whole tabs. A second row would move the page, and
+  icons alone would look the same for every agent. In the window a plain wheel
+  goes on switching tabs, so only a thumb wheel, a swipe or Shift moves the row.
+
 - **Keep editor helpers in `vscode/`.** I still make rare manual edits and run
   the Flutter debugger, so formatters, linters, debug settings, and themes
   stay. Suggest a drop only for deprecated extensions, secondary AI tools, and

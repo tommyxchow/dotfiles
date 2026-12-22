@@ -1,4 +1,4 @@
-// The popup that lists the tabs scrolled out of view, opened by the count at either end of the strip.
+// The popup that lists every tab, opened by the count at the end of a row that has some out of view.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
@@ -11,20 +11,23 @@ import { stateMark } from "./shared/work-states.js";
 import { cutName, liveTerminals, picture, tabFace } from "./shared/tab.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
-export const HIDDEN_WIDTH = 240;
-const MOST = 9; // Rows before it scrolls. Half of the next one shows, which says there's more.
+// Wide enough for the longest name a task gets, since this is where one the row had to cut is read whole.
+export const HIDDEN_WIDTH = 300;
+const MOST = 14; // Rows before it scrolls. Half of the next one shows, which says there's more.
 export const hiddenHeight = (count) => 2 * (FLOAT_PAD + 1) + ROW * (count > MOST ? MOST + 0.5 : count);
 
 export class HiddenTabs {
   constructor(ids, cx) {
-    this.ids = ids; this.at = 0; this.middle = null; // The tab the middle button went down on.
+    this.ids = ids; this.at = Math.max(0, this.tabs().findIndex((tab) => tab.active)); this.middle = null; // The tab the middle button went down on.
     this.focus = cx.focus_handle(); this.scroll = ScrollHandle.new();
     this.focus.focus();
+    if (ids.length > MOST) this.scroll.scroll_to_item(this.at);
   }
+  tabs() { return (spaces().find((s) => s.active)?.tabs ?? []).filter((tab) => this.ids.includes(tab.id)); }
 
   render(t) {
     const close = () => closeOverlay(props().overlay), all = panes(), live = liveTerminals();
-    const tabs = (spaces().find((s) => s.active)?.tabs ?? []).filter((tab) => this.ids.includes(tab.id)), long = tabs.length > MOST;
+    const tabs = this.tabs(), long = tabs.length > MOST;
     this.at = Math.max(0, Math.min(this.at, tabs.length - 1)); // The one it was on can have closed.
     const pick = (tab) => { close(); run("tab.select", { id: tab.id }); };
     // The shape of the menus our panels open (shared/menu.js), its rows' corners level with its own.
@@ -52,6 +55,8 @@ export class HiddenTabs {
           .on_mouse_up("middle", (_e, cx) => { cx.stop_propagation(); if (this.middle !== tab.id) return; this.middle = null; if (tabs.length === 1) close(); closeTab(tab.id); })
           .child(h_flex().size(ICON).flex_none().children([picture(face, t.foreground)].filter(Boolean)))
           .child(cutName(div().flex_1().min_w(0), face.name).child(face.name))
+          // In words, as a check here is finished work.
+          .when(tab.active, (el) => el.child(div().flex_none().text_color(lookOf(t).faint).child("Current")))
           .child(h_flex().w(ICON).flex_none().justify_center().children([stateMark(t, face.state)].filter(Boolean)));
       }))).children(long ? scrollBar(t, "hidden-rows", this.scroll, { right: -FLOAT_PAD }) : [])), close);
   }

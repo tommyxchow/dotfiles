@@ -91,6 +91,7 @@ import { codeFont } from "./shared/code-font.js";
 import { field } from "./shared/field.js";
 import { cheer } from "./shared/cheer.js";
 import { findKey } from "./shared/shortcut.js";
+import { TabStrip, evenly } from "./shared/tab-strip.js";
 import { tipOn } from "./shared/tip.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { NO_FILL, PICK, Motion, more, DRIFT, entered, isStill, lit, lifted, pop, swap, checkOver, STEP_IN, fadedIn, slid } from "./shared/motion.js";
@@ -233,7 +234,7 @@ export default class Docs extends View {
       this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
       this.savedAt = new Map(); // Where docs saved while another was up go on from, by key.
       this.sideways = ScrollHandle.new(); this.sideAt = null; // The block of code find last went to, which may scroll sideways.
-      this.tabRoom = 0; this.tabsFrom = 0; this.tabList = new Menu("tab-list", cx);
+      this.tabRoom = 0; this.strip = new TabStrip(cx); this.tabList = new Menu("tab-list", cx);
       this.sections = []; this.listed = new Map(); this.only = null; this.allFound = false; // The list's parts, how tall each is, and the one kind a search keeps.
       this.heights = new Counted(); this.images = new Counted(); this.placed = new WeakMap(); this.wides = new WeakMap(); // How tall each piece is, the pictures read so far, and what's worked out from them.
       this.width = 0; this.height = 0; this.entering = null; this.zoomed = null; this.leaving = null; this.pane = null; this.pressed = null; this.contents = false; this.listAway = null; this.laidOut = null; this.glide = new Glide(); this.drawnIn = 0; this.taken = 0; this.born = shared(HANDOFF)?.at ?? 0; this.claimed = null; this.last = null; this.settling = this.settled = false; this.noted = new Map(); this.from = null; this.query = "";
@@ -637,15 +638,14 @@ export default class Docs extends View {
   }
   tabbed() { return this.open.map((key) => this.doc(key)).filter(Boolean); }
 
-  // The tabs the row shows, all whole: every one, or a run of them with the one being read in it, which moves no further
-  // than it has to. `listed` is whether the rest need the button that lists them all.
-  tabRun(open) {
-    const room = this.tabRoom, fits = (room) => Math.max(1, Math.floor((room + TAB_GAP) / (TAB_LEAST + TAB_GAP)));
-    if (!room || open.length <= fits(room)) return { shown: open, listed: false };
-    const button = MORE_TABS + textPx(String(open.length), 13), listed = room - button >= TAB_ALONE, many = fits(listed ? room - button : room), at = open.indexOf(this.doc());
-    const from = at < 0 ? this.tabsFrom : Math.min(at, Math.max(this.tabsFrom, at - many + 1));
-    this.tabsFrom = Math.max(0, Math.min(from, open.length - many));
-    return { shown: open.slice(this.tabsFrom, this.tabsFrom + many), listed };
+  // How the open docs' tabs share the row: as wide as they want or a little less (`each` is null), or all `each` wide and
+  // going sideways, with the one being read in view. `listed` is whether they need the button that lists them all.
+  tabRun(open, cx) {
+    const room = this.tabRoom, sizes = { least: TAB_LEAST, gap: TAB_GAP }, doc = this.doc(), button = MORE_TABS + textPx(String(open.length), 13);
+    const fits = !room || open.length <= evenly(room, sizes).whole, listed = !fits && room - button >= TAB_ALONE, { whole, each } = fits ? { whole: open.length, each: null } : evenly(listed ? room - button : room, sizes);
+    this.strip.lay({ all: open.length, whole, pitch: fits ? 0 : each + TAB_GAP });
+    if (doc) this.strip.keep(doc.key, open.indexOf(doc), cx);
+    return { each, listed, whole };
   }
 
   // What is on screen: the list too when the open doc was deleted.
@@ -1794,7 +1794,7 @@ export default class Docs extends View {
 
   // ---- a doc
 
-  tabs(t) {
+  tabs(t, cx) {
     const tab = (id, label, on, onClick) => lit(t, id, h_flex(), { color: on ? NO_FILL : t.hover }).h(ROW).px(10).gap(6).items_center().cursor_pointer().text_size(13).font_medium()
       .text_color(on ? t.foreground : t.muted).when(on, (e) => e.bg(t.selected)).hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => { onClick(cx); cx.notify(); }).child(div().min_w(0).truncate().child(label));
@@ -1813,7 +1813,7 @@ export default class Docs extends View {
     const waits = width >= ROOMY ? Math.max(0, ...open.map((one) => this.nextAsk(one).many)) : 0, tools = tight || !docs || open.length < 2 ? 0
       : TOOLS_LINE + 32 * (3 + [widens, layoutOptions().docs_font, this.canMove()].filter(Boolean).length) + (waits ? TOOLS_LINE + 48 + figuresPx(waits, 13) + textPx("more needs you", 13) : 0);
     const cap = roomy ? 336 : 232;
-    const { shown, listed } = !docs || (doc && width < BARE) ? { shown: [], listed: false } : this.tabRun(open), alone = shown.length === 1;
+    const shown = !docs || (doc && width < BARE) ? [] : open, { each, listed, whole } = shown.length ? this.tabRun(open, cx) : {}, alone = shown.length === 1;
     const bar = h_flex().flex_1().min_w(0).gap(4).items_center()
       .child(tool("back", "arrow-left", "Back", false, (cx) => this.go("back", cx, true), this.ahead("back") >= 0))
       .when(width >= SLIM, (e) => e.child(tool("forward", "arrow-right", "Forward", false, (cx) => this.go("forward", cx, true), this.ahead("forward") >= 0).mr(tight ? 0 : 4)))
@@ -1822,14 +1822,14 @@ export default class Docs extends View {
         : pageSwitch(t, { on: this.pageId(), words: width >= (docs && this.tabbed().length ? WORDED : WORDED_ALONE), doc: Boolean(doc), press: (id, cx) => (id === "docs" ? this.turn(-1, null, cx) : this.showPage(id, cx)) }))
       .when(docs && !tight && this.tabbed().length > 0, (e) => e.child(line()))
       .child(h_flex().id("tab-room").flex_1().min_w(0).gap(TAB_GAP).on_size_change((size, cx) => { this.tabRoom = size.width / (settings().zoom ?? 1); cx.notify(); })
-        .child(h_flex().id("open-docs").flex_1().min_w(0).gap(TAB_GAP).overflow_hidden().children(shown.map((doc) => tab(`tab-${doc.key}`, nameOf(doc), doc.key === this.active, (cx) => this.show(doc.key, cx))
-          // All of them shrink alike, the one being read too, so going to another changes no width. A run of them, which can be
-          // any of the open docs, shares the row out evenly.
-          .when(alone, (e) => e.max_w_full().min_w(0)).when(!alone, (e) => e.max_w(cap).min_w(TAB_LEAST).when(listed, (e) => e.flex_1())).pr(4).map(tipOn(t, `tab-${doc.key}`, doc.title))
-          .on_mouse_down("middle", (_e, cx) => { this.close(doc.key, cx); cx.notify(); })
+        .on_scroll_wheel((e, cx) => { this.strip.wheel(e, cx, settings().zoom ?? 1); })
+        .child(h_flex().id("open-docs").min_w(0).overflow_hidden().map((e) => (each ? e.flex_none().w(whole * (each + TAB_GAP) - TAB_GAP) : e.flex_1())).child(this.strip.draw(() => (each ? this.strip.place(h_flex().id("open-strip")).flex_none() : h_flex().flex_1().min_w(0)).gap(TAB_GAP).children(shown.map((doc, i) => tab(`tab-${doc.key}`, nameOf(doc), doc.key === this.active, (cx) => { this.show(doc.key, cx); this.strip.pressed(); })
+          // All of them shrink alike, the one being read too, so going to another changes no width.
+          .when(alone, (e) => e.max_w_full().min_w(0)).when(!alone && !each, (e) => e.max_w(cap).min_w(TAB_LEAST)).when(Boolean(each), (e) => e.w(each).flex_none().justify_between().when(!this.strip.moving && !this.strip.shows(i), (e) => e.invisible())).pr(4).map(tipOn(t, `tab-${doc.key}`, doc.title))
+          .on_mouse_down("middle", (_e, cx) => { this.close(doc.key, cx); cx.notify(); this.strip.pressed(); })
           .child(lit(t, `close-${doc.key}`, div(), { radius: lookOf(t).corner - 3 }).size(22).flex_none().flex().items_center().justify_center().text_color(t.dim)
-            .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.close(doc.key, cx); cx.notify(); })
-            .child(svg(`${ICON}/x.svg`).size(12))))))
+            .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.close(doc.key, cx); cx.notify(); this.strip.pressed(); })
+            .child(svg(`${ICON}/x.svg`).size(12))))))))
         .when(listed, (e) => e.child(this.tabList.render(t, String(open.length), open.map((doc) => ({ id: `tab-list-${doc.key}`, label: nameOf(doc), checked: doc.key === this.active, action: (cx) => this.show(doc.key, cx) })), { width: 340, tip: `${open.length} open docs`, align: "right" }))))
       .child(h_flex().id("doc-tools").flex_none().gap(4).items_center().justify_end().min_w(tools)
         .when(!tight && (Boolean(doc) || (docs && open.length > 0)), (e) => e.child(line()))
@@ -2379,7 +2379,7 @@ export default class Docs extends View {
       .on_mouse_move(() => { if (this.glance) this.glance.idle = 0; })
       // Heard wherever it's let go of, over another pane too.
       .child(div().id("press").absolute().size(0).on_window_mouse_up("left", () => { this.sweeping = null; }))
-      .child(this.tabs(t))
+      .child(this.tabs(t, cx))
       .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height - TABS, top: this.top(), motion: this.motion, docs: this.docs, chip: (t, doc) => this.chip(t, doc), show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); }, follow: (link, cx) => this.openLink(link, NOWHERE)(cx) }, cx))))
       .when(this.width > 0 && ![HOME, AGENTS].includes(this.here()), (e) => e.child(doc ? (covered ? div() : this.page(t, doc, cx)) : this.comes(div()).flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx))))
       .child(this.code.ruler(cx))

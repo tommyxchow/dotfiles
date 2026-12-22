@@ -4,6 +4,7 @@ import { host, loadMod, find, findAll, kids, style, text } from "../../test/fake
 
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" };
 const NAMES = ["one", "two", "three"];
+const MANY = ["one", "two", "three", "four", "five"];
 const spacesOf = (names, active) => [{ id: "s", active: true, tabs: names.map((name) => ({ id: name, name, named: true, active: name === active })) }];
 
 // The row with three tabs, each 100 wide, the first one open, with a clock.
@@ -12,14 +13,15 @@ async function open({ names = NAMES, active = "one", ...state } = {}) {
   const { default: Tabs } = await loadMod("tc-tabs/main.js"), row = new Tabs(), waits = [];
   const cx = { notify() {}, stop_propagation() {}, spawn() {}, timer: { after: (ms, fn) => { const wait = { ms, fn, cancel() {} }; waits.push(wait); return wait; } } };
   row.init(null, cx);
-  row.scroll.width = 1000; // Room for every tab.
   const draw = () => row.render(cx);
   const size = () => { for (const el of findAll(draw(), (n) => /^tab-slot-/.test(n.elementId ?? ""))) el.handlers.on_size_change({ width: 114 }, cx); }; // 7px of it on each side lie over its neighbors.
   size();
+  // As narrow as shows two of its tabs, each laid out at the one width they all have by then.
+  const narrow = () => { row.rowWidth = 690; draw(); const { whole, pitch } = row.strip; assert.equal(whole, 2); for (const el of findAll(draw(), (n) => /^tab-slot-/.test(n.elementId ?? ""))) el.handlers.on_size_change({ width: pitch + 14 }, cx); return pitch; };
   const at = (x, y = 28, more = {}) => ({ position: { x, y }, local_position: { x, y }, pressed_button: "left", click_count: 1, bounds: { x, y, width: 28, height: 28 }, ...more });
   const tab = (id) => find(draw(), `tab-${id}`), ran = (name) => host.ran.filter(([command]) => command === name).map(([, args]) => args);
   return {
-    row, cx, draw, size, tab, ran, at, bar: () => draw().handlers,
+    row, cx, draw, size, narrow, tab, ran, at, bar: () => draw().handlers,
     press: (id, x) => tab(id).handlers["on_mouse_down left"](at(x), cx),
     move: (x, y, more) => draw().handlers.on_window_mouse_move(at(x, y, more), cx),
     drop: () => draw().handlers["on_window_mouse_up left"](at(0), cx),
@@ -69,35 +71,43 @@ test("a drag stops at the row's ends", async () => {
   assert.equal(style(r.lifted(), "left"), 200);
 });
 
-test("held against the end of a strip that goes on there, a dragged tab brings the hidden ones in, and can land past them", async () => {
-  const r = await open(), { scroll } = r.row;
-  scroll.width = 194;
-  r.press("one", 50); r.move(140);
-  assert.equal(style(r.lifted(), "left"), 44, "it stays in view, short of the fade");
-  // Herdr scrolls to the tab asked for.
-  scroll.scroll_to_item = (i) => { scroll.scrolledTo.push(i); scroll.x = Math.min(120, scroll.x + 100); };
+test("held against the end of a row that goes on there, a dragged tab brings the next ones in, and can land past them", async () => {
+  const r = await open({ names: MANY }), wide = r.narrow();
+  r.press("one", 50); r.move(50 + 2 * wide);
+  assert.equal(style(r.lifted(), "left"), wide, "it stays in view");
   for (let i = 0; i < 6; i++) { r.settle(); r.draw(); }
-  assert.deepEqual(scroll.scrolledTo.slice(-2), [1, 2]);
-  assert.equal(style(r.lifted(), "left"), 200);
+  assert.equal(r.row.strip.at, 3, "up to the last one");
+  assert.equal(style(r.lifted(), "left"), 4 * wide);
   r.drop(); r.settle();
-  assert.deepEqual(r.ran("tab.move"), [{ id: "one", index: 3 }]);
-  const count = scroll.scrolledTo.length;
-  r.settle();
-  assert.equal(scroll.scrolledTo.length, count, "and it stops once it's let go");
+  assert.deepEqual(r.ran("tab.move"), [{ id: "one", index: 5 }]);
 });
 
-test("a tab picked up at the end of a scrolled strip stays under the pointer, and goes only the way it's pulled", async () => {
-  // Flush with its right end, in one with room for both fades and in two without.
-  for (const width of [180, 150, 120]) {
-    const r = await open({ active: "two" }), { scroll } = r.row;
-    scroll.width = width + 14; scroll.x = 200 - width; scroll.scrolledTo = [];
-    r.press("two", 150); r.move(145);
-    assert.equal(style(r.lifted(), "left"), 95, `${width}`);
-    r.settle(); r.draw();
-    assert.deepEqual(scroll.scrolledTo, []);
-    r.drop();
-    assert.deepEqual(r.ran("tab.move"), []);
-  }
+test("a tab picked up at the end of a row that went sideways stays under the pointer, and goes only the way it's pulled", async () => {
+  const r = await open({ names: MANY, active: "five" }), wide = r.narrow();
+  r.row.strip.show(4, r.cx); r.settle(); assert.equal(r.row.strip.at, 3);
+  r.press("five", 150); r.move(145);
+  assert.equal(style(r.lifted(), "left"), 4 * wide - 5);
+  r.settle(); r.draw(); assert.equal(r.row.strip.at, 3);
+  r.drop(); assert.deepEqual(r.ran("tab.move"), []);
+});
+
+test("tabs that don't fit all get one width and go sideways, and a plain wheel still goes from tab to tab", async () => {
+  const r = await open({ names: MANY }), wide = r.narrow(), look = () => { const tree = r.draw(); return MANY.map((id) => Boolean(style(find(tree, `tab-slot-${r.row.turn}-${id}`), "invisible"))); };
+  const wheel = (x, y) => r.bar().on_scroll_wheel({ delta: { x: 20 * x, y: 20 * y }, delta_lines: { x, y }, touch_phase: "moved", modifiers: {} }, r.cx);
+  assert.deepEqual(new Set(MANY.map((id) => style(r.tab(id), "w"))), new Set([wide - 4]), "whatever their names");
+  assert.deepEqual(look(), [false, false, true, true, true], "with nothing cut");
+  wheel(-3, 0); assert.deepEqual(look(), [false, false, false, false, false], "all there while it moves"); r.settle();
+  assert.deepEqual(look(), [true, false, false, true, true]); assert.equal(style(find(r.draw(), "tab-strip"), "left"), -wide);
+  assert.deepEqual([r.ran("tab.next"), r.ran("tab.prev")], [[], []], "which opens none");
+  wheel(0, -3); assert.equal(r.ran("tab.next").length, 1); assert.equal(r.row.strip.at, 1);
+  r.press("two", 50); r.move(80); wheel(-3, 0); assert.equal(r.row.strip.at, 1, "nor does it move under one that's dragged");
+});
+
+test("with less room tabs get narrower first, the wide ones before the rest", async () => {
+  const names = ["hq", "customer-email-verification", "invoice-export-again"], r = await open({ names, active: "hq" }), most = () => names.map((id) => style(r.tab(id), "max_w"));
+  r.row.wants.clear(); r.row.rowWidth = 760; const [cap] = most();
+  assert.ok(cap >= 126 && cap < 200, String(cap)); assert.deepEqual(most(), [cap, cap, cap]); assert.equal(style(r.tab("hq"), "w") ?? null, null, "and hq is as wide as it was");
+  assert.equal(find(r.draw(), "tab-list"), null, "with nothing to list");
 });
 
 test("a dropped tab is drawn in its new place before Herdr says so, and goes back if it never does", async () => {
@@ -108,17 +118,12 @@ test("a dropped tab is drawn in its new place before Herdr says so, and goes bac
   assert.deepEqual(order(), NAMES);
 });
 
-test("the open tab is kept in view, except while another is dragged and until it has landed", async () => {
-  const r = await open(), { scroll } = r.row, resize = () => find(r.draw(), "tab-scroll").handlers.on_size_change({ width: 300 }, r.cx);
-  const asked = () => scroll.scrolledTo.splice(0);
-  r.draw(); asked();
-  resize(); assert.deepEqual(asked(), [0]);
-  r.size(); assert.deepEqual(asked(), [], "drawn again at the same width");
-  r.press("three", 250); r.move(140); resize(); assert.deepEqual(asked(), []);
-  r.drop(); resize(); assert.deepEqual(asked(), []);
-  host.state.spaces = spacesOf(["one", "three", "two"], "one");
-  r.settle(); assert.deepEqual(asked(), [1], "the dropped one, in its new place");
-  resize(); assert.deepEqual(asked(), [0]);
+test("the open tab comes into view, except while another is dragged and until it has landed", async () => {
+  const r = await open({ names: MANY }), wide = r.narrow(), opened = (id, names = MANY) => { host.state.spaces = spacesOf(names, id); r.draw(); return r.row.strip.at; };
+  assert.equal(opened("four"), 2); assert.equal(opened("three"), 2, "no further than it has to"); assert.equal(opened("one"), 0); r.settle();
+  r.press("two", 50 + wide); r.move(90 + wide); assert.equal(opened("five"), 0);
+  r.drop(); r.draw(); assert.equal(r.row.strip.at, 0);
+  r.settle(); r.draw(); assert.equal(r.row.strip.at, 3, "and then it does");
 });
 
 test("a tab that moves out from under the pointer isn't left lit, or with its tooltip up", async () => {
@@ -159,7 +164,7 @@ test("a tab that closes during a drag doesn't make the drop move the one held", 
 
 test("a press between two tabs is the strip's, and one in the band above them the title bar's", async () => {
   const r = await open(); let kept = 0;
-  const press = (y) => find(r.draw(), "tab-scroll").handlers["on_mouse_down left"](r.at(100, y, { bounds: { x: 0, y: 0, width: 300, height: 46 } }), { ...r.cx, stop_propagation: () => kept++ });
+  const press = (y) => find(r.draw(), "tab-strip").handlers["on_mouse_down left"](r.at(100, y, { bounds: { x: 0, y: 0, width: 300, height: 46 } }), { ...r.cx, stop_propagation: () => kept++ });
   press(28); assert.equal(kept, 1);
   press(5); assert.equal(kept, 1);
 });
@@ -255,7 +260,7 @@ test("quick presses on the × close one tab after another, one with a mark too",
 });
 
 test("with no room to spare a tab keeps its mark and has no ×, the open one too", async () => {
-  const r = await open(); host.state.panes[0].status = "working"; host.state.panes[1].status = "blocked"; r.row.rowWidth = 330;
+  const r = await open(); host.state.panes[0].status = "working"; host.state.panes[1].status = "blocked"; r.row.rowWidth = 175;
   assert.deepEqual(NAMES.map((id) => ["mark", "close"].map((part) => Boolean(find(r.tab(id), `${part}-${id}`)))), [[true, false], [true, false], [false, false]]);
 });
 
@@ -277,7 +282,7 @@ test("tabs slide into the room of one that closed, from where they were", async 
 test("an open tab cut short by a narrow row says its name in full", async () => {
   const name = "invoice-export-fix-2", r = await open({ names: [name], active: name }), says = () => find(r.draw(), `tab-${name}`).tip ?? "";
   assert.equal(says(), "");
-  r.row.rowWidth = 400;
+  r.row.wants.clear(); r.row.rowWidth = 400;
   assert.equal(says(), name);
 });
 
@@ -298,18 +303,17 @@ test("a title loses its end when it's too long, and a session's name its middle,
   const { default: Tabs } = await loadMod("tc-tabs/main.js"), list = new Tabs(), cx = { ...r.cx, focus_handle: () => ({ focus() {} }) };
   list.init(null, cx);
   assert.deepEqual(names.map((name) => middle(list.render(cx), `hidden-tab-${name}`)), [false, true]);
+  assert.deepEqual(names.map((name) => /Current$/.test(text(find(list.render(cx), `hidden-tab-${name}`)))), [false, true], "the open one says so");
 });
 
-test("the count of hidden tabs has the mark of one that needs you, and lists them under itself", async () => {
-  const r = await open();
-  host.state.panes[2].status = "blocked";
-  r.row.scroll.width = 150;
-  r.draw(); r.row.measuring = null; r.row.measure(r.cx); r.settle();
-  const more = find(r.draw(), "more-right");
-  assert.equal(text(more), "2 ›"); assert.equal(findAll(more, (n) => style(n, "bg") === "#ansi9").length, 1);
-  more.handlers["on_mouse_down left"](r.at(400), r.cx); more.handlers.on_click(null, r.cx);
+test("the count at the end lists every tab under itself, with the mark of one out of view that needs you", async () => {
+  const r = await open({ names: MANY }); r.narrow();
+  const list = () => find(r.draw(), "tab-list"), red = () => findAll(list(), (n) => style(n, "bg") === "#ansi9").length;
+  host.state.panes[1].status = "blocked"; assert.deepEqual([text(list()), red()], ["5", 0], "that one shows");
+  host.state.panes[2].status = "blocked"; assert.equal(red(), 1);
+  list().handlers["on_mouse_down left"](r.at(400), r.cx); list().handlers.on_click(null, r.cx);
   const [spec] = r.ran("openOverlay");
-  assert.deepEqual(spec.props.hidden, ["two", "three"]); assert.deepEqual(spec.at, { x: 388, y: 48 }, "less the 12px its shadow takes");
+  assert.deepEqual(spec.props.hidden, MANY); assert.deepEqual(spec.at, { x: 388, y: 48 }, "less the 12px its shadow takes");
 });
 
 test("the list of hidden tabs closes one with the middle button and stays for the next", async () => {
@@ -364,8 +368,21 @@ test("with any number of tabs there's room to grab the window, which a narrow ro
   const names = Array.from({ length: 15 }, (_, i) => `t${i}`), r = await open({ names, active: "t0", window: { buttons: true, platform: "windows" } });
   const at = (width) => { r.bar().on_size_change({ width }, r.cx); const row = r.draw(); return [style(find(row, "grab"), "min_w"), text(find(row, "panel-files")), Boolean(find(row, "panel-changes"))]; };
   assert.deepEqual([1490, 1870, 1626].map(at), [[120, "Files", true], [120, "Files", true], [120, "Files", true]], "his sizes, with the sidebar open and folded");
-  assert.deepEqual(at(520), [120, "", true], "the panels lose their words first");
-  assert.deepEqual(at(400), [55, "", true], "then it gets narrower, and the panels stay");
-  assert.deepEqual([at(355), at(330)], [[10, "", true], [10, "", false]], "to what there always is, and then they go");
+  assert.deepEqual(at(700), [120, "", true], "the panels lose their words first");
+  assert.equal(at(530)[0] < 120, true, "then it gets narrower, and the panels stay"); assert.ok(find(r.draw(), "panel-changes"));
+  assert.equal(text(find(r.draw(), "tab-list")), "15", "so the count of all the tabs does too");
+  assert.ok(find(r.draw(), "close-t0"), "and the one tab there's room for keeps its ×");
+  assert.deepEqual([at(395), at(380)], [[10, "", true], [10, "", false]], "to what there always is, and then they go");
   assert.equal(at(200)[0], 0, "a sliver has only its tab");
+});
+
+test("the open tab keeps its least width and its × for as long as anything else is in the row", async () => {
+  for (const many of [1, 2, 3, 5, 16]) {
+    const names = Array.from({ length: many }, (_, i) => `t${i}-with-a-longer-name`), r = await open({ names, active: names[0], window: { buttons: true, platform: "windows" } });
+    for (let width = 1300, before = 2; width >= 300; width -= 2) {
+      r.row.rowWidth = width; const row = r.draw(), files = find(row, "panel-files"), now = files ? (text(files) ? 2 : 1) : 0, { pitch } = r.row.strip;
+      assert.ok(now <= before, `the panels don't come back, ${many} tabs at ${width}`); before = now;
+      if (files || find(row, "tab-list")) assert.ok(find(row, `close-${names[0]}`) && (!pitch || pitch >= 130), `${many} tabs at ${width}, each ${pitch}`);
+    }
+  }
 });

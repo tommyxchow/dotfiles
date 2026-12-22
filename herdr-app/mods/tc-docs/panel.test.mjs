@@ -329,10 +329,13 @@ test("each row has one mark, red when it needs you, blue when it's unread and gr
   assert.equal(findAll(find(draw(), "docs-list"), (n) => n.kind === "svg" && /check/.test(n.arg)).length, 0, "no second mark in a row");
 });
 
+// Whether an open doc's tab is in the row and none of it out of view.
+function tabShows(docs, tree, key) { return Boolean(find(tree, `tab-${key}`)) && docs.strip.shows(docs.tabbed().findIndex((doc) => doc.key === key)); }
+
 test("in a narrow pane the doc being read keeps its tab, and the width button goes since it would change nothing", async () => {
   const { docs, draw, cx } = await open(DOCS, here);
   docs.show(key("asks.md"), cx); docs.show(key("report.md"), cx);
-  const tabs = () => docs.tabbed().filter(({ key }) => find(draw(), `tab-${key}`)).map(({ key }) => key), wide = () => Boolean(find(draw(), "width"));
+  const tabs = () => docs.tabbed().filter(({ key }) => tabShows(docs, draw(), key)).map(({ key }) => key), wide = () => Boolean(find(draw(), "width"));
   assert.deepEqual([tabs(), wide()], [[key("asks.md"), key("report.md")], true]);
   docs.width = 430; docs.tabRoom = 180;
   assert.deepEqual([tabs(), wide()], [[key("report.md")], false]);
@@ -2096,7 +2099,7 @@ test("open docs that don't all fit show as whole tabs, with a button that lists 
   for (const name of names) docs.show(key(name), cx);
   docs.width = 1100;
   const button = () => find(draw(), "tab-list-button"), at = (room) => { find(draw(), "tab-room").handlers.on_size_change({ width: room, height: 28 }, cx); return shown(); };
-  const shown = () => { const tree = draw(); return names.filter((name) => find(tree, `tab-${key(name)}`)).map((name) => name.replace(".md", "")).join(" "); };
+  const shown = () => { const tree = draw(); return names.filter((name) => tabShows(docs, tree, key(name))).map((name) => name.replace(".md", "")).join(" "); };
   assert.deepEqual([at(6 * 164 - 4), button()], ["One Two Three Four Five Six", null]);
   assert.deepEqual([at(6 * 164 - 5), text(button())], ["Two Three Four Five Six", "6"], "one that would be cut goes, and the button says how many there are");
   assert.equal(at(2 * 164 + 60), "Five Six");
@@ -2114,15 +2117,26 @@ test("open docs that don't all fit show as whole tabs, with a button that lists 
   assert.deepEqual([docs.active, docs.tabList.open, shown()], [key("Two.md"), false, "Two Three Four"]);
 });
 
+test("with too many open docs a sideways swipe moves their row and opens none, and it rests on whole tabs", async () => {
+  const files = Object.fromEntries(["a", "b", "c", "d", "e"].map((name) => [`${name}.md`, `# ${name}\n\nText.\n`])), names = Object.keys(files);
+  const { docs, draw, cx } = await open(files, here), shown = () => { const tree = draw(); return names.filter((name) => tabShows(docs, tree, key(name))).map((name) => name[0]).join(""); };
+  for (const name of names) docs.show(key(name), cx);
+  docs.width = 1100; docs.tabRoom = 2 * 164 + 60;
+  const turn = (x, y = 0) => find(draw(), "tab-room").handlers.on_scroll_wheel({ delta: { x: 20 * x, y: 20 * y }, delta_lines: { x, y }, touch_phase: "moved", modifiers: {} }, cx);
+  assert.equal(shown(), "de"); turn(3); assert.equal(shown(), "cd"); assert.equal(docs.active, key("e.md"), "the one being read can go out of view");
+  assert.equal(style(find(draw(), "open-strip"), "left"), -2 * docs.strip.pitch); turn(0, 3); assert.equal(shown(), "cd");
+  docs.show(key("a.md"), cx); assert.equal(shown(), "ab");
+});
+
 test("the row of open docs never asks for more than its room, and the one being read is always in it", async () => {
   const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`${i}.md`, `# ${"Word ".repeat(1 + (i % 5) * 2)}${i}\n\nText.\n`])), names = Object.keys(files);
   const { docs, draw, cx } = await open(files, here);
   for (const name of names) docs.show(key(name), cx);
   for (const width of [420, 700, 1100]) for (const name of ["0.md", "4.md", "11.md"]) for (let room = 100; room <= 1500; room += 7) {
     docs.width = width; docs.tabRoom = room; docs.show(key(name), cx);
-    const tree = draw(), tabs = names.map((one) => find(tree, `tab-${key(one)}`)).filter(Boolean), alone = tabs.length === 1, button = find(tree, "tab-list-button");
+    const tree = draw(), tabs = names.filter((one) => tabShows(docs, tree, key(one))), alone = tabs.length === 1, button = find(tree, "tab-list-button");
     const least = tabs.length * 164 - 4;
-    assert.ok(find(tree, `tab-${key(name)}`), `${name} at ${room}`);
+    assert.ok(tabShows(docs, tree, key(name)), `${name} at ${room}`);
     assert.ok(alone || least + (button ? 46 : 0) <= room, `${tabs.length} tabs take ${least} of ${room}`);
     assert.ok(button || tabs.length === names.length || room < 180, `the rest are listed at ${room}`);
   }
