@@ -122,6 +122,11 @@ const COLUMN = 720, TEXT = TEXT_WIDTH, OUTLINE = 220, OUTLINE_GAP = 44;
 // half of a 1080 window (480), so that one keeps its air: the page's top closes up and the answers
 // bar is one line. Under FLAT that bar would leave less than two lines to read, so it waits,
 // and the changes bar waits a strip earlier, since both can be there.
+// TAB_LEAST is an open doc's tab once there are too many to show in full. Of my 185 titles 134 looked like another's in a
+// tab of 90, half of them for their first word, "Report:". In one of 160 without that word, 2 do. TAB_AROUND is what a tab
+// has beside its name, and MORE_TABS what the button that lists them all has beside its number, its gap too. A pane that
+// would leave less than TAB_ALONE for the one being read has no such button.
+const TAB_LEAST = 160, TAB_ALONE = 120, TAB_GAP = 4, TAB_AROUND = 44, MORE_TABS = 40;
 const TIGHT = 560, WORDED = 1100, WORDED_ALONE = 470, SLIM = 420, BARE = 360, SHORT = 400, FLAT = 150;
 const TOP = 52, SHORT_TOP = 20; // Above a page's title.
 const TABS = 44; // The bar over every page, with the way to the others.
@@ -210,8 +215,8 @@ export default class Docs extends View {
       // Herdr makes scroll handles only outside a render, so each is made as its doc opens.
       this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
       this.savedAt = new Map(); // Where docs saved while another was up go on from, by key.
-      this.strip = ScrollHandle.new(); // The tabs.
       this.sideways = ScrollHandle.new(); this.sideAt = null; // The block of code find last went to, which may scroll sideways.
+      this.tabRoom = 0; this.tabsFrom = 0; this.tabList = new Menu("tab-list", cx);
       this.sections = []; this.listed = new Map(); this.only = null; this.allFound = false; // The list's parts, how tall each is, and the one kind a search keeps.
       this.heights = new Map(); this.images = new Map();
       this.width = 0; this.height = 0; this.entering = null; this.zoomed = null; this.leaving = null; this.pane = null; this.pressed = null; this.contents = false; this.outlineTall = 0; this.laidOut = null; this.glide = new Glide(); this.drawnIn = 0; this.taken = 0; this.born = shared(HANDOFF)?.at ?? 0; this.claimed = null; this.last = null; this.settling = this.settled = false; this.noted = new Map(); this.from = null; this.query = "";
@@ -572,7 +577,6 @@ export default class Docs extends View {
     if (doc) {
       lookedAt(key);
       this.resume(doc, true);
-      this.showTab();
       this.glance = { id: `${key}|${doc.hash}`, spent: 0, atEnd: 0, idle: 0, y: this.scrolls.get(key).offset().y };
       this.answers.ready(doc); this.comments.ready(doc);
       for (const id of this.images.keys()) if (id.startsWith(`${key}|`)) this.lookAgain(id);
@@ -610,12 +614,19 @@ export default class Docs extends View {
   dated(at, under = null) {
     return under === "Yesterday" && daysAgo(at, Date.now()) === 1 ? clock(at) : this.tight() ? day(at) : when(at);
   }
-  tabbed() {
-    const open = this.open.map((key) => this.doc(key)).filter(Boolean);
-    return this.tight() ? open.sort((a, b) => (b.key === this.active) - (a.key === this.active)) : open;
-  }
+  tabbed() { return this.open.map((key) => this.doc(key)).filter(Boolean); }
 
-  showTab() { const at = this.tabbed().indexOf(this.doc()); if (at >= 0) this.strip.scroll_to_item(at); }
+  // The tabs the row shows, all whole: every one, or a run of them with the one being read in it, which moves no further
+  // than it has to. `most` is the widest any gets while it's read, so going to another never changes how many show, and
+  // `listed` is whether the rest need the button that lists them all.
+  tabRun(open, most) {
+    const room = this.tabRoom, fits = (room) => Math.max(1, 1 + Math.floor((room - most) / (TAB_LEAST + TAB_GAP)));
+    if (!room || open.length <= fits(room)) return { shown: open, listed: false };
+    const button = MORE_TABS + textPx(String(open.length), 13), listed = room - button >= TAB_ALONE, many = fits(listed ? room - button : room), at = open.indexOf(this.doc());
+    const from = at < 0 ? this.tabsFrom : Math.min(at, Math.max(this.tabsFrom, at - many + 1));
+    this.tabsFrom = Math.max(0, Math.min(from, open.length - many));
+    return { shown: open.slice(this.tabsFrom, this.tabsFrom + many), listed };
+  }
 
   // What is on screen: the list too when the open doc was deleted.
   here() { return this.doc() || isPage(this.active) ? this.active : null; }
@@ -1480,7 +1491,7 @@ export default class Docs extends View {
   }
 
   // What a right click on a doc in the list offers, so nothing it does is only under a moving pointer.
-  menus() { return [this.pictures.menu, this.rowMenu]; }
+  menus() { return [this.pictures.menu, this.rowMenu, this.tabList]; }
   askRow(doc, e, cx) {
     const asking = needsYou(doc, state()), done = doc.verdict?.kind === "needs";
     this.cards.reset();
@@ -1695,7 +1706,9 @@ export default class Docs extends View {
     const tab = (id, label, on, onClick) => lit(t, id, h_flex(), { color: on ? NO_FILL : t.hover }).h(ROW).px(10).gap(6).items_center().cursor_pointer().text_size(13).font_medium()
       .text_color(on ? t.foreground : t.muted).when(on, (e) => e.bg(t.selected)).hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => { onClick(cx); cx.notify(); }).child(div().min_w(0).truncate().child(label));
-    const roomy = this.width >= 900, doc = this.doc(), tight = this.tight(), line = () => div().w(1).h(16).mx(6).flex_none().bg(t.border);
+    const roomy = this.width >= 900, doc = this.doc(), tight = this.tight(), open = this.tabbed();
+    // A report's tab leaves out the word its title starts with, which would be all a short tab shows. Not when another has that name.
+    const short = ({ title }) => title.replace(/^report:\s*(?=\S)/i, ""), nameOf = (doc) => (open.some((other) => other !== doc && short(other) === short(doc)) ? doc.title : short(doc)), line = () => div().w(1).h(16).mx(6).flex_none().bg(t.border);
     const tool = (id, glyph, tip, on, onClick, enabled = true) => {
       const icon = typeof glyph === "string" ? `${ICON}/${glyph}.svg` : glyph, act = (cx) => { onClick(cx); cx.notify(); };
       return on ? toggleButton(id, icon, on, tip, t, act) : iconButton(id, icon, enabled, t, act, tip);
@@ -1703,6 +1716,8 @@ export default class Docs extends View {
     // "Aa" in the font being read.
     const aa = div().text_size(14).line_height(1).font_family(pageFont()).child("Aa"), docs = this.pageId() === "docs";
     const { sections, widens } = this.across(doc);
+    const cap = roomy ? 336 : 232, most = doc ? Math.max(...open.map((one) => Math.min(cap, Math.max(TAB_LEAST, textPx(nameOf(one), 13) + TAB_AROUND)))) : TAB_LEAST;
+    const { shown, listed } = !docs || (doc && this.width < BARE) ? { shown: [], listed: false } : this.tabRun(open, most), alone = shown.length === 1;
     return h_flex().h(TABS).px(12).gap(4).flex_none().items_center().border_b(1).border_color(t.border)
       .child(tool("back", "arrow-left", "Back", false, (cx) => this.go("back", cx, true), this.ahead("back") >= 0))
       .when(this.width >= SLIM, (e) => e.child(tool("forward", "arrow-right", "Forward", false, (cx) => this.go("forward", cx, true), this.ahead("forward") >= 0).mr(tight ? 0 : 4)))
@@ -1710,15 +1725,16 @@ export default class Docs extends View {
       .child(doc && tight ? tool("to-docs", "file-text", "All docs", false, (cx) => this.turn(-1, null, cx))
         : pageSwitch(t, { on: this.pageId(), words: this.width >= (docs && this.tabbed().length ? WORDED : WORDED_ALONE), doc: Boolean(doc), press: (id, cx) => (id === "docs" && doc ? this.turn(-1, null, cx) : this.showPage(id, cx)) }))
       .when(docs && !tight && this.tabbed().length > 0, (e) => e.child(line()))
-      .child(h_flex().id("open-docs").flex_1().min_w(0).gap(4).overflow_x_scroll().track_scroll(this.strip)
-        .children((!docs || (doc && this.width < BARE) ? [] : this.tabbed()).map((doc) => tab(`tab-${doc.key}`, doc.title, doc.key === this.active, (cx) => this.show(doc.key, cx))
-          // The doc being read keeps a readable tab when the others have to shrink.
-          .max_w(roomy ? 336 : 232).min_w(tight ? 120 : 90).when(doc.key === this.active, (e) => (tight || this.tabbed().length === 1 ? e.max_w_full() : e).flex_none()).pr(4).map(tipOn(t, `tab-${doc.key}`, doc.title))
+      .child(h_flex().id("tab-room").flex_1().min_w(0).gap(TAB_GAP).on_size_change((size, cx) => { this.tabRoom = size.width / (settings().zoom ?? 1); cx.notify(); })
+        .child(h_flex().id("open-docs").flex_1().min_w(0).gap(TAB_GAP).overflow_hidden().children(shown.map((doc) => tab(`tab-${doc.key}`, nameOf(doc), doc.key === this.active, (cx) => this.show(doc.key, cx))
+          // The doc being read keeps its whole name while the others shrink, and gives way only once it's alone.
+          .when(alone, (e) => e.max_w_full().min_w(0)).when(!alone, (e) => e.max_w(cap).min_w(TAB_LEAST)).when(!alone && doc.key === this.active, (e) => e.flex_none()).pr(4).map(tipOn(t, `tab-${doc.key}`, doc.title))
           .on_mouse_down("middle", (_e, cx) => { this.close(doc.key, cx); cx.notify(); })
           .child(lit(t, `close-${doc.key}`, div(), { radius: lookOf(t).corner - 3 }).size(22).flex_none().flex().items_center().justify_center().text_color(t.dim)
             .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.close(doc.key, cx); cx.notify(); })
             .child(svg(`${ICON}/x.svg`).size(12))))))
-      .when(Boolean(doc) && !tight, (e) => e.child(line()))
+        .when(listed, (e) => e.child(this.tabList.render(t, String(open.length), open.map((doc) => ({ id: `tab-list-${doc.key}`, label: nameOf(doc), checked: doc.key === this.active, action: (cx) => this.show(doc.key, cx) })), { width: 340, tip: `${open.length} open docs`, align: "right" }))))
+      .when(!tight && (Boolean(doc) || (docs && open.length > 0)), (e) => e.child(line()))
       // First, so nothing beside it moves as it comes and goes.
       .when(Boolean(doc) && this.changesIn(doc) > 0, (e) => { const shows = this.highlighted(doc); return e.child(tool("changes", "diff", showTip(shows), shows, () => this.setHighlighted(doc, !shows))); })
       .when(Boolean(doc), (e) => e.child(tool("find-open", "search", `Find in this doc (${findKey()})`, this.search.open, () => (this.search.open ? this.closeFind() : this.openFind()))))
@@ -2236,9 +2252,8 @@ export default class Docs extends View {
       if (this.picked) this.picked.over = false;
       this.pane = e.bounds ?? null; this.press = e.bounds && { ...e.position, right: e.bounds.x + e.bounds.width }; })
       .on_size_change((size, cx) => {
-        const zoom = settings().zoom ?? 1, tight = this.tight();
+        const zoom = settings().zoom ?? 1;
         this.holdPlace(); this.search.anchor = null; this.width = size.width / zoom; this.height = size.height / zoom;
-        if (this.tight() !== tight) this.showTab(); // Its place in the row changed.
         cx.notify();
       })
       // On a picture or a row it opened a menu, which is put where the press was, and Herdr has nothing to add.

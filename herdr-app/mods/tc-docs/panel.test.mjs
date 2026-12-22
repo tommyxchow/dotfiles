@@ -279,21 +279,15 @@ test("each row has one mark, red when it needs you, blue when it's unread and gr
   assert.equal(findAll(find(draw(), "docs-list"), (n) => n.kind === "svg" && /check/.test(n.arg)).length, 0, "no second mark in a row");
 });
 
-test("in a narrow pane the open doc's tab comes first, and the width button goes since it would change nothing", async () => {
+test("in a narrow pane the doc being read keeps its tab, and the width button goes since it would change nothing", async () => {
   const { docs, draw, cx } = await open(DOCS, here);
   docs.show(key("asks.md"), cx); docs.show(key("report.md"), cx);
-  const tabs = () => find(draw(), "open-docs")[RAW].children.map((tab) => tab.elementId ?? tab[RAW]?.elementId);
-  assert.deepEqual([tabs()[0], Boolean(find(draw(), "width"))], [`tab-${key("asks.md")}`, true]);
-  docs.width = 430;
-  assert.deepEqual([tabs()[0], Boolean(find(draw(), "width"))], [`tab-${key("report.md")}`, false]);
+  const tabs = () => docs.tabbed().filter(({ key }) => find(draw(), `tab-${key}`)).map(({ key }) => key), wide = () => Boolean(find(draw(), "width"));
+  assert.deepEqual([tabs(), wide()], [[key("asks.md"), key("report.md")], true]);
+  docs.width = 430; docs.tabRoom = 180;
+  assert.deepEqual([tabs(), wide()], [[key("report.md")], false]);
   docs.show(key("asks.md"), cx);
-  assert.equal(docs.strip.scrolledTo.at(-1), 0, "and the strip goes back to it");
-  docs.width = 1400; docs.show(key("report.md"), cx);
-  assert.equal(docs.strip.scrolledTo.at(-1), 1, "with room for more, to where it stands");
-  for (const [width, at] of [[430, 0], [1400, 1]]) {
-    find(draw(), "docs").handlers.on_size_change({ width, height: 900 }, cx);
-    assert.equal(docs.strip.scrolledTo.at(-1), at, `and when the pane is resized to ${width}`);
-  }
+  assert.deepEqual(tabs(), [key("asks.md")]);
 });
 
 test("a doc opened for the first time marks no changes, and one saved while open shows them", async () => {
@@ -1906,11 +1900,51 @@ test("a table goes off center only for columns too narrow to read, and the outli
   assert.ok(alone.before > 100);
 });
 
-test("a doc's tab keeps its least width at his usual sizes and gets more in a narrow pane", async () => {
-  const { docs, draw, cx } = await open(DOCS, here);
-  docs.show(key("asks.md"), cx);
-  const least = (width) => { docs.width = width; return style(find(draw(), `tab-${key("asks.md")}`), "min_w"); };
-  assert.deepEqual([least(1552), least(775), least(455)], [90, 90, 120]);
+test("open docs that don't all fit show as whole tabs, with a button that lists every one", async () => {
+  const files = Object.fromEntries(["One", "Two", "Three", "Four", "Five", "Six"].map((name) => [`${name}.md`, `# ${name} has a title that runs on well past any tab\n\nText.\n`])), names = Object.keys(files);
+  const { docs, draw, cx } = await open(files, here);
+  for (const name of names) docs.show(key(name), cx);
+  docs.width = 1100;
+  const button = () => find(draw(), "tab-list-button"), at = (room) => { find(draw(), "tab-room").handlers.on_size_change({ width: room, height: 28 }, cx); return shown(); };
+  const shown = () => { const tree = draw(); return names.filter((name) => find(tree, `tab-${key(name)}`)).map((name) => name.replace(".md", "")).join(" "); };
+  assert.deepEqual([at(336 + 5 * 164), button()], ["One Two Three Four Five Six", null]);
+  assert.deepEqual([at(336 + 5 * 164 - 1), text(button())], ["Two Three Four Five Six", "6"], "one that would be cut goes, and the button says how many there are");
+  assert.equal(at(336 + 164 + 60), "Five Six");
+  for (const name of names) assert.ok(find(draw(), `tab-${key(name)}`) === null || find(draw(), `close-${key(name)}`), "a tab that shows has its ×");
+
+  assert.equal(at(336 + 2 * 164 + 60), "Four Five Six");
+  docs.show(key("Four.md"), cx); assert.equal(shown(), "Four Five Six", "going to a tab in the row moves none");
+  docs.show(key("Two.md"), cx); assert.equal(shown(), "Two Three Four", "and one from the list comes in with the least move");
+  docs.show(key("Five.md"), cx); assert.equal(shown(), "Three Four Five");
+  docs.close(key("Six.md"), cx); docs.close(key("One.md"), cx); assert.equal(shown(), "Three Four Five");
+
+  docs.tabList.setOpen(true, cx);
+  assert.ok(docs.tabbed().every((doc) => find(draw(), `tab-list-${doc.key}`)));
+  docs.tabList.choose({ action: (cx) => docs.show(key("Two.md"), cx) }, cx);
+  assert.deepEqual([docs.active, docs.tabList.open, shown()], [key("Two.md"), false, "Two Three Four"]);
+});
+
+test("the row of open docs never asks for more than its room, and the one being read is always in it", async () => {
+  const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`${i}.md`, `# ${"Word ".repeat(1 + (i % 5) * 2)}${i}\n\nText.\n`])), names = Object.keys(files);
+  const { docs, draw, cx } = await open(files, here), { textPx } = await loadMod("../shared/lines.js");
+  for (const name of names) docs.show(key(name), cx);
+  for (const width of [420, 700, 1100]) for (const name of ["0.md", "4.md", "11.md"]) for (let room = 100; room <= 1500; room += 7) {
+    docs.width = width; docs.tabRoom = room; docs.show(key(name), cx);
+    const tree = draw(), tabs = names.map((one) => find(tree, `tab-${key(one)}`)).filter(Boolean), alone = tabs.length === 1, button = find(tree, "tab-list-button");
+    const least = tabs.reduce((sum, tab) => sum + (tab.elementId === `tab-${key(name)}` ? Math.min(width >= 900 ? 336 : 232, Math.max(160, textPx(text(tab), 13) + 42)) : 160) + 4, -4);
+    assert.ok(find(tree, `tab-${key(name)}`), `${name} at ${room}`);
+    assert.ok(alone || least + (button ? 46 : 0) <= room, `${tabs.length} tabs take ${least} of ${room}`);
+    assert.ok(button || tabs.length === names.length || room < 180, `the rest are listed at ${room}`);
+  }
+});
+
+test("a report's tab leaves out the word Report, unless another open doc then has the same name", async () => {
+  const files = { "a.md": "# Report: nav\n\nText.\n", "b.md": "# Report: menus\n\nText.\n", "c.md": "# Menus\n\nText.\n", "d.md": "# menus\n\nText.\n" };
+  const { docs, draw, cx } = await open(files, here), names = () => docs.tabbed().map((doc) => text(find(draw(), `tab-${doc.key}`)).trim());
+  docs.show(key("a.md"), cx); docs.show(key("b.md"), cx); docs.show(key("c.md"), cx);
+  assert.deepEqual(names(), ["nav", "menus", "Menus"]);
+  docs.show(key("d.md"), cx);
+  assert.deepEqual(names(), ["nav", "Report: menus", "Menus", "menus"]);
 });
 
 test("a narrow list says the day without the clock", async () => {
@@ -2535,7 +2569,7 @@ test("the line under a title fits on one row down to a narrow pane, whatever fon
     host.state.layoutOptions = { docs_font: serif > 1 ? "libron" : "allo" }; docs.show(key(file), cx); page.draw(); docs.harnesses.of = () => "claude"; const doc = { ...docs.doc(), at: at ?? docs.doc().at };
     const px = (n) => textEm(text(n)) * 13 * serif;
     for (const news of ["Mostly new to you", "3 changes since you read it"]) for (let width = 400; width <= 640; width += 7) {
-      const [facts, read, since] = kids(docs.about(t, doc, width, news, 3)), own = find(facts, "session");
+      const [facts, , since] = kids(docs.about(t, doc, width, news, 3)), own = find(facts, "session");
       const cut = own ? Math.min(px(own), style(kids(own).at(-1), "max_w")) + (kids(own).length > 1 ? 20 : 0) : 0, said = kids(facts).slice(own ? 1 : 0);
       const all = cut + said.reduce((sum, n) => sum + px(n), 0) + 16 * (kids(facts).length - 1) + 16 + textEm("Mark as unread") * 13 * serif + 31 + 8 + px(since) + 33;
       assert.ok(all <= width + 1, `${file} ${news} ${serif}: ${Math.round(all)} in ${width}`);
