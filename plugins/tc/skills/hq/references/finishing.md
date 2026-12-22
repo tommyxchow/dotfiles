@@ -8,7 +8,11 @@
 
 ## Ending workers
 
-`finished-workers.sh --apply` ends every worker whose job is over, stops what it left in its own worktree (unless a live session works there), archives its close, files its last full close as `report-<name>.md` in its task's `~/docs` folder, and prints the reason for each. Remove an ended worker's board line and name it in your message. The other hints:
+`finished-workers.sh --apply` ends every worker whose job is over, stops what it left in its own worktree (unless a live session works there), archives its close, files its last full close as `report-<name>.md` in its task's `~/docs` folder, and prints the reason for each. Remove an ended worker's board line and name it in your message.
+
+**End a worker in the same turn you hear the lander has joined its branch**, rather than keeping it up in case the lander asks something. `--apply` does it once the lander's note names the worker's last commit, its close is read, its checkout is clean, and nothing it left for me still runs. When it can't be sure, it keeps the session and says why. The worktree and branch stay until the batch is on `main`, and a later question goes to the worker's close and plan file, or to a fresh session.
+
+The other hints:
 
 - **`keep`** waits on what its line names; end one whose question I've answered.
 - **`pause`** ended a worker that only an open PR kept. Keep its board line, mark it paused with the archive path the script printed, and when the wait ends, start a fresh worker in the same checkout with that close as its brief.

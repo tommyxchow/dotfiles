@@ -217,6 +217,23 @@ worktree loose;     worker t21 loose     "$tmp/wt/loose"     claude-code done
 close loose "Done."
 touch "$tmp/wt/loose/notes.txt"
 
+# Commits waiting in the branch of the session that lands them, which noted the
+# last one it took: as it was, with a file changed since, with a commit made
+# since, and with that branch gone.
+git -C "$tmp/main" branch landing
+for each in joined:t918 joined-dirty:t919 joined-later:t920 joined-lost:t921; do
+  name=${each%:*}
+  worktree "$name"; worker "${each#*:}" "$name" "$tmp/wt/$name" claude-code done
+  close "$name" "Done."
+  git -C "$tmp/wt/$name" commit -q --allow-empty -m "not pushed"
+  into=landing
+  [ "$name" = joined-lost ] && into=landing-gone
+  echo "$(git -C "$tmp/wt/$name" rev-parse HEAD) $into" >>"$state/joined"
+done
+echo new >"$tmp/wt/joined-dirty/new.txt"
+git -C "$tmp/wt/joined-later" commit -q --allow-empty -m "after it was taken"
+kept="$kept t919 t920 t921" gone="$gone t918"
+
 worktree local;     worker t22 local     "$tmp/wt/local"     claude-code done
 close local "Done."
 git -C "$tmp/wt/local" commit -q --allow-empty -m "never pushed"
@@ -600,6 +617,10 @@ expect keep  waiting    "Needs you naming the worker keeps it"
 expect end   junk       "an untracked .DS_Store isn't unpushed work"
 expect check loose      "an untracked file is"
 expect check local      "a commit no remote has is unpushed"
+expect end   joined     "unless the session landing it has taken it"
+expect check joined-dirty "but not with a file changed since"
+expect check joined-later "nor with a commit it didn't take"
+expect check joined-lost "nor once the branch that took it is gone"
 expect check noclose    "no close file means it can't be judged"
 expect keep  unread     "an unread close keeps it until hq reads it"
 expect keep  bold       "a bold Next header asks"

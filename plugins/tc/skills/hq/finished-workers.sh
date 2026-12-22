@@ -18,7 +18,8 @@
 #   end    finished, hq has read its close (it sits in closes/seen/), no PR of
 #          its is open, the board's Needs you doesn't name it, its close asks
 #          nothing and leaves nothing running for Tommy, and nothing of its
-#          own is unpushed
+#          own is unpushed, or the session landing several branches together
+#          noted in ~/.local/state/hq/joined that it took its last commit
 #   keep   its close is unread, a PR of its is open, Needs you names it, its
 #          close asks something or leaves a still-running server up to try,
 #          or its board line says a message is queued, or that it is a
@@ -274,7 +275,7 @@ can_pause() {
   needs_you_names_its_work && return 1
   close_still_asks && return 1
   [ "${servers:-0}" != 0 ] && close_leaves_running "$close" && return 1
-  [ "${sharers:-0}" = 0 ] && [ -z "$lookup_failed" ] && [ -z "$unpushed" ] || return 1
+  [ "${sharers:-0}" = 0 ] && [ -z "$lookup_failed" ] && [ -z "$unpushed$joined" ] || return 1
   ! has_uncommitted "$cwd"
 }
 
@@ -303,8 +304,25 @@ is_own_worktree() {
   [ "$(printf '%s\n' "$dirs" | sed -n 1p)" != "$(printf '%s\n' "$dirs" | sed -n 2p)" ]
 }
 
+# joined_into <checkout>: the branch that took this checkout's last commit, from
+# the "<full sha> <branch>" line the session landing it adds to
+# ~/.local/state/hq/joined. Comparing patches can't tell, since a conflict
+# changes them. A commit made after the one it took, or a branch that is gone,
+# finds nothing, so the worker is left open.
+joined_into() {
+  local head into
+  [ -f "$state/joined" ] || return 0
+  head=$(git -C "$1" rev-parse --verify --quiet HEAD | tr -d '\r')
+  [ -n "$head" ] || return 0
+  into=$(tr -d '\r' <"$state/joined" | awk -v h="$head" '$1 == h { b = $2 } END { print b }')
+  [ -n "$into" ] && [ "$into" != "$(git -C "$1" branch --show-current)" ] &&
+    git -C "$1" rev-parse --verify --quiet "refs/heads/$into" >/dev/null && printf '%s\n' "$into"
+  return 0
+}
+
 # Sets $unpushed when the checkout at $1 holds work of this worker's that no
-# remote has. $2 is set for a path only the close names.
+# remote has, or $joined when that work waits in another session's branch. $2 is
+# set for a path only the close names.
 unpushed_in() {
   local path="$1" sha
   if ! git -C "$path" rev-parse --git-dir >/dev/null 2>&1; then
@@ -322,7 +340,8 @@ unpushed_in() {
     if has_uncommitted "$path"; then
       unpushed="uncommitted changes in $path"
     elif [ "$(git -C "$path" rev-list --count HEAD --not --remotes 2>/dev/null || echo 1)" -gt 0 ]; then
-      unpushed="commits in $path that no remote has"
+      joined=$(joined_into "$path")
+      [ -n "$joined" ] || unpushed="commits in $path that no remote has"
     fi
     return
   fi
@@ -597,6 +616,7 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
   prs=$(printf '%s\n' "$prs" | tr -d '\r' | grep . | sort -u)
 
   unpushed=""
+  joined=""
   own=""
   sharers=0
   holds=""
@@ -688,6 +708,8 @@ EOF
     quiet=0 hint=check why="$unpushed"
   elif [ "${sharers:-0}" != 0 ]; then
     hint=end why="done with its close read; another agent works in its worktree, so only the session ends and what runs there stays"
+  elif [ -n "$joined" ]; then
+    hint=end why="done with its close read and its commits joined in $joined, so its worktree and branch stay until that is on the default branch"
   else
     hint=end why="done with its close read, no open PR, and nothing unpushed${merged:+ (PR $merged merged)}"
   fi
