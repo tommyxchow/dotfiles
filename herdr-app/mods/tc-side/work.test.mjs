@@ -189,7 +189,7 @@ test("resting on an agent shows its task, steps, last words, what it did today a
     "A calmer nav",
     "3 lines added",
     "NowWriting the nav's test", "Last saidThe nav waits now. Next is its test.", "LatelyThe nav has a test",
-    "39% of 400K",
+    "Context 39% full",
     "Opus · high",
   ]) assert.ok(words.includes(says), `${says} in ${words}`);
   assert.ok(!words.includes("Someone else's"));
@@ -218,7 +218,7 @@ test("HQ's row is drawn like the rows under it, with what shipped today where th
   assert.equal(text(row("status-hq")), "Two building2 shipped today");
   assert.equal(text(row("hq-holding")), "Holding new work until 3:40pm");
   assert.ok(!text(row("agent-hq")).includes("20%"));
-  assert.match(text(rest("hq")), /20% of 400K/);
+  assert.match(text(rest("hq")), /Context 20% full/);
   const look = (id) => ["px", "pt", "pb", "rounded", "bg", "mb"].map((name) => style(row(`agent-${id}`), name));
   assert.deepEqual(look("hq"), look("nav"));
 

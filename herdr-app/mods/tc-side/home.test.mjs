@@ -49,7 +49,7 @@ test("an agent comes with what its card needs: its folder, plan, how full it is,
   assert.deepEqual([by.nav.folder, by.nav.born, by.nav.run, by.docs.run, by.menu.run], ["/code/nav", at, "https://ci/nav", "https://ci/docs", null]);
   assert.deepEqual([by.nav.going, by.docs.going, by.menu.going], [false, true, false]);
   assert.deepEqual([by.nav.plan, by.nav.task, by.menu.plan], [plan, "A calmer nav", null]);
-  assert.deepEqual(by.nav.context, { percent: 45, high: false, says: "45% of 400K" });
+  assert.deepEqual(by.nav.context, { percent: 45, high: false, says: "Context 45% full" });
   assert.deepEqual([by.nav.work[0].hue, by.nav.work[0].url, by.menu.context], ["wrong", "https://ci/nav", null]);
   assert.deepEqual(JSON.parse(JSON.stringify(agents)), agents, "plain data, since it goes from one mod to another");
 });

@@ -99,7 +99,7 @@ const STEPS = [
 ];
 const AGENT = {
   id: "full", name: LONG, icon: null, state: "blocked", says: "Needs you", age: "3 minutes", task: "Stop the nav flicker on sign-in", steps: STEPS[2][1], doing: "Push it to main?", said: SENTENCE,
-  context: { percent: 91, says: "91% of 200K", high: true },
+  context: { percent: 91, says: "Context 91% full", high: true },
   model: "Opus 5.6, high",
   work: [
     { icon: "mods/tc-docs/check.svg", color: "#66800b", says: "3 commits to push" },
@@ -183,7 +183,7 @@ export default class Parts extends View {
     const ask = (words) => v_flex().w(340).children(askIn(t, words, 340).lines);
     const tint = (hue) => div().relative().w(200).h(60).child(wash(hue, 60)).child(div().p(8).child("Words on it")), color = (fill) => div().w(120).h(40).rounded(lookOf(t).box).bg(fill);
     return [
-      this.part(t, "Card about an agent", [["Everything known", surface(agentCard(t, facts))], ["Only a name", surface(agentCard(t, bare))], ["At work", surface(agentCard(t, { id: "work", name: "nav-flicker", state: "working", says: "Working", doing: "Running the tests", context: { percent: 12, says: "12% of 200K" } }))]]),
+      this.part(t, "Card about an agent", [["Everything known", surface(agentCard(t, facts))], ["Only a name", surface(agentCard(t, bare))], ["At work", surface(agentCard(t, { id: "work", name: "nav-flicker", state: "working", says: "Working", doing: "Running the tests", context: { percent: 12, says: "Context 12% full" } }))]]),
       this.part(t, "Hover card", [["Held open, under its row", this.cards.card("hovered", t, h_flex().h(28).child("A row"), div().child("What the row has no room for."), { below: true })]]),
       div().h(60),
       this.part(t, "What a red card asks", [["Short", ask("Push it to main?")], ["Two lines, then cut", ask("Should the export stop at the first invoice it can't read, or skip it, write its number down and go on to the next one until it has been through all 1,204?")]]),

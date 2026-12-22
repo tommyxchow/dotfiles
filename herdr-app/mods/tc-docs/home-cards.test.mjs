@@ -446,11 +446,11 @@ test("a card opens its agent", async () => {
 });
 
 test("the card that opens on its name has the state in a word, and the rest", async () => {
-  const page = await home([agent("nav", "working", { says: "Moving the menu to the left of the page", task: "A calmer menu", context: { percent: 45, high: false, says: "45% of 400K" }, work: [{ icon: "icons/arrow-up.svg", hue: "foreground", says: "2 commits to push", url: null }] })]);
+  const page = await home([agent("nav", "working", { says: "Moving the menu to the left of the page", task: "A calmer menu", context: { percent: 45, high: false, says: "Context 45% full" }, work: [{ icon: "icons/arrow-up.svg", hue: "foreground", says: "2 commits to push", url: null }] })]);
   assert.doesNotMatch(text(page.at("face-nav")), /45%/, "how full it is stays off the card itself");
   const card = page.opened("nav");
   assert.match(text(find(card, "card-head-nav")), /^navWorking, .+A calmer menu$/);
-  assert.match(text(card), /Moving the menu to the left.*2 commits to push.*45% of 400K.*Opus/s);
+  assert.match(text(card), /Moving the menu to the left.*2 commits to push.*Context 45% full.*Opus/s);
 });
 
 test("a job that hasn't run a minute, one that did, and one that never began each read right", async () => {
