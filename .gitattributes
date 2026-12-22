@@ -1,0 +1,3 @@
+# LF in every checkout, whatever this machine's Git is set to: bash can't run a
+# CRLF script, and the installer counts a CRLF file as longer than it is.
+* text=auto eol=lf
