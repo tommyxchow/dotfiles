@@ -31,7 +31,9 @@ export class InputState {
   constructor(options) { this.text = options.value ?? ""; this.options = options; this.listeners = {}; }
   set_value(v) { this.text = v; }
   value() { return this.text; }
-  focus() {}
+  set_selected_range(range) { this.range = range; }
+  selected_range() { return this.range ?? { start: 0, end: 0 }; }
+  focus() { InputState.focused = this; }
   blur() {}
   on(event, fn) { this.listeners[event] = fn; return this; }
 }
@@ -40,7 +42,6 @@ export const Input = { new: (state) => element("input", state) };
 export class TextareaState extends InputState {
   static new(options = {}) { return new TextareaState(options); }
   set_auto_grow(min, max) { this.grow = [min, max]; }
-  set_selected_range(range) { this.range = range; }
 }
 export const Textarea = { new: (state) => element("textarea", state) };
 
