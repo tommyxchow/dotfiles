@@ -4,7 +4,7 @@
 // of its own, with blue behind what's new since you read it
 // and a small one at the bottom that steps through those (changes.js).
 //
-// - `{ part: "row" }` is the line of four buttons at the sidebar's top (pages-row.js). Anything else is the page.
+// - `{ part: "row" }` is the sidebar's place for the four page buttons where its top row has no room for them (pages-row.js). Anything else is the page.
 // - Home and Agents are home-page.js, and Activity, the log of what agents shipped and what was decided, activity-page.js.
 //   Each is drawn in place of a doc, so Back, Forward and a reload treat it as one.
 // - It reads the folders in shared/docs-page.js and never edits a doc.
@@ -79,6 +79,7 @@ import { VERDICT, anchorOf, commentsOn, placeOf } from "./comment-store.js";
 import { Pictures } from "./pictures.js";
 import { RightMenu } from "./right-menu.js";
 import { isZoomed, nextButton, pastContents, sayBar } from "./shared/page-bar.js";
+import { sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
 import { HERE, folders, slash, shownDocs, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, onHalf, tidyTwins } from "./shared/docs-open.js";
 import { HANDOFF, PAGES, keptPage, madeFor, sayPage } from "./shared/pages.js";
@@ -271,7 +272,7 @@ export default class Docs extends View {
 
   // The row is always on screen, so it does what no page may be there for.
   keepUp(cx) {
-    cx.timer.every(1000, () => { saveNext(); retireHome(); tidyTwins(); if (this.width) fitPages(this.narrow()); if (this.docs) oneRead(() => { follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); });
+    cx.timer.every(1000, () => { saveNext(); retireHome(); tidyTwins(); if (this.width) fitPages(); if (this.docs) oneRead(() => { follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -1258,13 +1259,14 @@ export default class Docs extends View {
 
   // ---- the sidebar row
 
-  narrow() { return this.width > 0 && this.width < 160; }
-  sidebarRow(t) {
+  sidebarRow(t, cx) {
     // The ones that need you are in the sidebar's Inbox section, with a count of their own.
-    const unread = (this.docs && groupDocs(this.docs, state()).updated.length) || 0;
+    this.unread = (this.docs && groupDocs(this.docs, state()).updated.length) || 0;
+    // After the draw, since both draw again. macOS's own buttons come and go with full screen, which changes no size here.
+    this.saying ??= cx.timer.after(0, () => { this.saying = null; fitPages(); sayUnread(this.unread); });
     this.motion.tipsWithin = this.width;
-    return div().id("pages-part").size_full().on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); fitPages(this.narrow()); cx.notify(); })
-      .when(this.width > 0, (e) => e.child(pagesRow(t, { width: this.width, narrow: this.narrow(), unread })));
+    return div().id("pages-part").size_full().on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); fitPages(); cx.notify(); })
+      .when(this.width > 0, (e) => e.child(pagesRow(t)));
   }
 
   // ---- the list
@@ -2292,7 +2294,7 @@ export default class Docs extends View {
     let t = this.motion.on(theme(), cx);
     if (this.sender) return this.sender.render(t);
     t = dress(t);
-    if (this.row) return this.sidebarRow(t);
+    if (this.row) return this.sidebarRow(t, cx);
     const want = shared(HANDOFF);
     if (want?.at > this.taken && (!this.at || this.at === want.tab)) cx.timer.after(0, (cx) => this.takeHandoff(cx)); // At once, and not up to a tick later.
     this.sessions = sessionFinder(); this.harnesses.look();

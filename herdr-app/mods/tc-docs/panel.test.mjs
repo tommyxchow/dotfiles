@@ -14,7 +14,7 @@ function context() {
   cx.sleep = () => Promise.resolve();
   cx.spawn = (fn) => { fn(cx); };
   cx.focus_handle = () => ({ focus() { host.ran.push(["page.focus"]); }, is_focused: () => false });
-  cx.timer = { every: (_ms, fn) => cx.ticks.push(fn), after() {} };
+  cx.timer = { every: (_ms, fn) => cx.ticks.push(fn), after(ms, fn) { if (!ms) cx.soon = fn; } };
   return cx;
 }
 
@@ -27,6 +27,9 @@ const DOCS = {
 
 const here = { spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1" }, { id: "tab2" }] }] };
 
+// The part of the sidebar for the page buttons, which hears the commands too.
+const ROW = { part: "row" };
+const sidebarAt = (width, px = 120) => ({ id: "root", children: [{ id: "sidebar", size: { px: width }, children: [{ id: "pages", size: { px } }] }] });
 // The page over these files. `files` can change between loads, as a save would, and one that did has a later time.
 async function open(files = DOCS, { width = 1400, ...state } = {}) {
   const last = new Map(), saves = (name, body) => { const was = last.get(name), n = was && was.body !== body ? was.n + 1 : was?.n ?? 0; last.set(name, { body, n }); return n; };
@@ -36,6 +39,7 @@ async function open(files = DOCS, { width = 1400, ...state } = {}) {
     window: { platform: "macos", visible: true },
     exec: async () => ({ code: 0, stdout: read(), stderr: "" }),
     readTextFile: async (path) => files[path.slice(PLANS.length + 1)] ?? null,
+    ...(state.props === ROW && { layout: sidebarAt(48) }), // Folded, where the part has the page buttons.
     ...state,
   });
   return page(width);
@@ -839,25 +843,22 @@ test("the outline shows for a doc with three sections in a wide pane, and not in
 });
 
 const later = () => new Promise((done) => setTimeout(done, 3)); // The clock has moved on, for what goes by which came first.
-const ROW = { part: "row" };
 const EDGE = 52; // The least room beside a doc: 14 to a comment's button, its 24, and the scrollbar's 12, with 2 to spare.
+// How many docs the sidebar is told are unread, which it is right after a draw.
+const unreadIn = ({ draw, cx }) => { draw(); cx.soon(cx); return host.state.shared["tc.docs.unread"] ?? 0; };
 
 const UNREAD = { "tc.docs": { since: 0, seen: {}, done: {} } };
 const button = (tree, page) => find(tree, `page-${page}`);
-test("the sidebar's line has a button for each page, all with their words where they fit, and Docs with how many are unread", async () => {
-  const { docs, draw } = await open(DOCS, { props: ROW, width: 430, shared: UNREAD }), said = () => ["home", "agents", "docs", "activity"].map((page) => text(button(draw(), page)));
-  assert.deepEqual(said(), ["Home", "Agents", "Docs1", "Activity"]);
-  assert.equal(button(draw(), "docs").tip, "1 unread doc");
-  docs.width = 234;
-  assert.deepEqual(said(), ["", "", "", ""], "with no page on screen none of them is worth the room");
-  assert.deepEqual([button(draw(), "home").tip, button(draw(), "docs").tip], ["Home", "Docs, 1 unread doc"]);
+test("folded, the sidebar has a button for each page in a column, and Docs a dot while any is unread", async () => {
+  const w = await open(DOCS, { props: ROW, width: 48, shared: UNREAD }), draw = () => w.draw();
+  assert.equal(unreadIn(w), 1);
+  assert.deepEqual(["home", "agents", "docs", "activity"].map((page) => button(draw(), page).tip), ["Home", "Agents", "Docs, 1 unread doc", "Activity"]);
   assert.ok(find(draw(), "page-docs-dot"));
   host.state.panes = [{ pane: "p2", mod: "tc-docs", tab: "tab1" }]; host.state.focused = { tab: "tab1", pane: "p2" }; host.state.shared["tc.docs.shows"] = { tab1: "activity" };
-  assert.deepEqual(said(), ["", "", "", "Activity"]);
-  assert.notEqual(style(button(draw(), "activity"), "bg"), undefined);
+  assert.deepEqual(["home", "activity"].map((page) => style(button(draw(), page), "bg") !== undefined), [false, true]);
 
-  const { draw: only } = await open({ "asks.md": DOCS["asks.md"] }, { props: ROW, width: 48, shared: UNREAD });
-  assert.deepEqual([button(only(), "docs").tip, find(only(), "page-docs-dot")], ["Docs", null], "one that needs you is the Inbox's to count");
+  const only = await open({ "asks.md": DOCS["asks.md"] }, { props: ROW, width: 48, shared: UNREAD });
+  assert.deepEqual([unreadIn(only), button(only.draw(), "docs").tip, find(only.draw(), "page-docs-dot")], [0, "Docs", null], "one that needs you is the Inbox's to count");
 });
 
 test("the sidebar's line goes without an error", async () => {
@@ -865,15 +866,22 @@ test("the sidebar's line goes without an error", async () => {
   docs.close(cx);
 });
 
-test("the line is as tall as its one row, or as its column with the sidebar folded", async () => {
-  const blocks = (px) => ({ id: "root", children: [{ id: "pages", size: { px } }] }), { docs, draw, cx } = await open(DOCS, { props: ROW, width: 268, layout: blocks(36) });
-  const sized = (width) => { host.ran = []; find(draw(), "pages-part").handlers.on_size_change({ width }, cx); return host.ran; };
-  assert.deepEqual(sized(268), []);
-  assert.deepEqual(sized(48), [["layout.resize", { id: "pages", px: 152 }]]);
-  host.state.layout = blocks(152);
-  assert.deepEqual(sized(48), []);
-  assert.deepEqual(sized(430), [["layout.resize", { id: "pages", px: 36 }]]);
-  assert.equal(docs.width, 430);
+test("the part under the top row holds the buttons only where that row can't, and is as tall as what it holds", async () => {
+  const { draw, cx } = await open(DOCS, { props: ROW, width: 268 });
+  const sized = (width, px) => {
+    host.ran = []; host.state.layout = sidebarAt(width, px); find(draw(), "pages-part").handlers.on_size_change({ width }, cx);
+    return [Boolean(button(draw(), "home")), host.ran.map(([, { px }]) => px)];
+  };
+  assert.deepEqual([sized(430, 36), sized(430, 4)], [[false, [4]], [false, []]]);
+  assert.deepEqual([sized(48, 4), sized(48, 120)], [[true, [120]], [true, []]]);
+  // Full screen takes macOS's own buttons away, which changes no size here.
+  host.state.window = { platform: "macos", titlebar: "none", fullscreen: true, visible: true }; host.state.layout = { ...sidebarAt(230, 4), traffic_lights: [15, 20.5] };
+  const fits = () => { host.ran = []; draw(); cx.soon(cx); return host.ran.map(([, { px }]) => px); };
+  assert.deepEqual(fits(), []);
+  host.state.window.fullscreen = false;
+  assert.deepEqual(fits(), [36], "asked for as they come back, not a second later");
+  host.state.window = { platform: "macos", visible: true };
+  assert.deepEqual([sized(197, 4), sized(196, 4)], [[false, []], [true, [36]]], "too narrow for all six, they're a line of their own");
 });
 
 const SESSION = { focused: { tab: "tab1", pane: "p1" }, panes: [{ pane: "p1", tab: "tab1" }] };
@@ -3657,11 +3665,11 @@ async function row(files) {
 }
 
 test("one command Herdr refuses leaves the row hearing the ones after it", async () => {
-  const { draw, wait } = await row(DOCS);
+  const w = await row(DOCS), { wait } = w;
   host.refuse = () => true;
   try { host.command(`tc-docs.read=${PLANS}/report.md`); await settle(); } finally { host.refuse = null; }
   await wait("report.md");
-  assert.equal(text(find(draw(), "page-docs-unread")), "1");
+  assert.equal(unreadIn(w), 1);
 });
 
 test("a doc that asks opens no tab, and is one of those that need you", async () => {
@@ -3669,31 +3677,31 @@ test("a doc that asks opens no tab, and is one of those that need you", async ()
   await w.wait("asks.md"); await w.wait("asks.md"); await w.tick();
   assert.deepEqual([w.tabs.length, host.ran], [1, []]);
   assert.deepEqual(host.state.shared["tc.docs.needs"].map((doc) => doc.path), [`${PLANS}/asks.md`]);
-  assert.equal(find(w.draw(), "page-docs-unread"), null, "nor is it one to read");
+  assert.equal(unreadIn(w), 0, "nor is it one to read");
 });
 
 test("a doc sent with nothing to answer opens no tab and is unread until it's read, whatever its verdict says", async () => {
   const files = { "done.md": "# All done\n\nVerdict: good, nothing for you\n\nText.\n", "report-nav.md": "# Report: nav\n\nThe menu works.\n" };
-  const w = await row(files), count = () => text(find(w.draw(), "page-docs-unread") ?? {}) || "0", status = (name) => statusOf(w, name);
-  assert.equal(count(), "0", "saved and not sent, neither is news");
+  const w = await row(files), count = () => unreadIn(w), status = (name) => statusOf(w, name);
+  assert.equal(count(), 0, "saved and not sent, neither is news");
   await w.wait("done.md"); await w.wait("done.md"); await w.wait("report-nav.md"); await w.tick();
-  assert.deepEqual([w.tabs.length, host.ran, count()], [1, [], "2"]);
+  assert.deepEqual([w.tabs.length, host.ran, count()], [1, [], 2]);
 
   host.state.props = null;
   const main = await page();
   assert.match(text(find(main.draw(), "docs-list")), /Worth reading2.*All done/s);
   main.docs.show(key("report-nav.md"), main.cx); pass(1, main); main.docs.show(null, main.cx);
-  assert.equal(count(), "2", "a glance at one isn't reading it");
+  assert.equal(count(), 2, "a glance at one isn't reading it");
   main.docs.show(key("done.md"), main.cx); pass(31, main);
-  assert.deepEqual([status("done.md"), count()], ["read", "1"]);
+  assert.deepEqual([status("done.md"), count()], ["read", 1]);
 
   const again = () => w.docs.hear(`wait=${PLANS}/done.md`, w.cx); // The fake gives a command to one listener, now the page.
   await again();
-  assert.equal(count(), "1", "sent again as it was read, it's no news");
+  assert.equal(count(), 1, "sent again as it was read, it's no news");
   files["done.md"] += "\nMore.\n"; await w.docs.load(w.cx);
-  assert.equal(count(), "1", "nor is a save nobody sent");
+  assert.equal(count(), 1, "nor is a save nobody sent");
   await again();
-  assert.equal(count(), "2");
+  assert.equal(count(), 2);
 });
 
 test("docs sent together share a read of the list, and one sent during it gets another", async () => {

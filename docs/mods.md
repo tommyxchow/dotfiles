@@ -7,8 +7,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **For how one thing looks everywhere, run `herdr-app/photos.sh parts`**, about four minutes. It photographs every screen with a page of the shared parts in each of their states, then writes `index.html`, where an agent, a question, a heading and so on sit side by side as each screen draws them. `heavy` takes the same screens crowded, with the longest names and lists, and `few` with next to nothing. All three use the private window only. What it looks for is in `herdr-app/parts/same.mjs`, so a new place that draws one of these things is a line there.
 - `try.sh down` doesn't delete the scratch folder, only the private space's state and the core files, so clean that folder up yourself.
 - **`tc-docs` is ours from scratch, so nothing in Herdr replaces it.** It is one page that changes in place, Home,
-  Agents, Docs or Activity, and the line of four buttons at the sidebar's top that opens them. `shared/pages.js` lists
-  the four and knows which one a tab shows, `pages-row.js` draws the line, and `docs-open.js` opens a page or a doc from
+  Agents, Docs or Activity. `shared/pages.js` lists
+  the four and knows which one a tab shows, `page-buttons.js` draws the four buttons that open them, in the sidebar's top row
+  or, folded or very narrow, under it, and `docs-open.js` opens a page or a doc from
   anywhere, moves it, and closes it. The one row over a page is `shared/page-bar.js`: the page says what's in it (`bar()`),
   `tc-pane` draws it in the header Herdr puts over every pane, and its buttons send the page `tc-docs.press=<command>`.
 - **Its Docs part**: `docs.js` reads a doc, and `store.js` finds the files and remembers

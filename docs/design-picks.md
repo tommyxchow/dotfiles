@@ -184,7 +184,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** 271a, Home, Agents, Docs and Activity in one line at the sidebar's top left. 270a, one page that changes in place. 272a, the steps are a view of Agents, with a switch beside the title. 273a, no tabs on the page.
 - **Lost:** a grid of four, one Home row, a page of its own for each, Pipeline as a page, and a row of tabs that said the same words as the sidebar right beside it.
 - **Why:** each page is one press away, in half the rows, and nothing says the same thing twice.
-- **Source:** 12/21, `home-layout`. Live.
+- **Source:** 12/21, `home-layout`. The line itself was replaced the same day by 57a: four icons beside the search box, with no row of their own.
 
 ## Character and motion
 

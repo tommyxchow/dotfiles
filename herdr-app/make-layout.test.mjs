@@ -41,7 +41,7 @@ test("Spaces can shrink to its heading, and Agents keeps Herdr's own floor", () 
   assert.equal(at(tc, 0, 3, 1).min, 90);
 });
 
-test("the line of pages sits right under the sidebar's search box, then Inbox, each once", () => {
+test("the part for the page buttons sits right under the sidebar's top row, then Inbox, each once", () => {
   const tc = tcLayout(main(), "0.1.20");
 
   assert.deepEqual(at(tc, 0).children.map((n) => n.id), ["sidebar-top", "pages", "inbox", "sidebar-lists", "sidebar-footer"]);

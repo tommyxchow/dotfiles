@@ -6,7 +6,7 @@
 // change. It starts from the app's main.json, so every change Herdr makes to its
 // layout arrives on the next install, and swaps in tc-files and tc-changes for the
 // panels, tc-tabs for the row of tabs over the sheet, tc-pane for the strip over each terminal, tc-menu for a right-click in one, and tc-side for the sidebar's top, Inbox, spaces and agents. tc-docs is ours alone: its
-// line of page buttons goes under the sidebar's search box, and it answers clicks on its docs in terminals.
+// part for the page buttons goes under the sidebar's top row, and it answers clicks on its docs in terminals.
 // The foot of the sidebar stays on Herdr's sheet-side, so it keeps following
 // Herdr's updates. Node ids and the layout's options stay the same, so the sizes Herdr saved for `tc` in
 // layouts/.state and the Look choices in settings.json keep applying. This replaces
@@ -36,9 +36,9 @@ const OURS = {
   "sheet-side": (props) => (props?.part === "foot" ? "sheet-side" : "tc-side"),
 };
 
-// The buttons for Home, Agents, Docs and Activity, right under the search box: one line, or a column with the sidebar
-// folded. tc-docs gives it the height that takes (pages-row.js); this is the open one's.
-const PAGES = { id: "pages", type: "block", size: { px: 36 }, min: 1, content: { mod: "tc-docs", props: { part: "row" } } };
+// The buttons for Home, Agents, Docs and Activity where the sidebar's top row has no room for them: a column with it folded,
+// and a line in a very narrow one. tc-docs gives it the height that takes (pages-row.js); this is the one with none in it.
+const PAGES = { id: "pages", type: "block", size: { px: 4 }, min: 1, content: { mod: "tc-docs", props: { part: "row" } } };
 
 // Under it, what waits on you. tc-side gives it the height its rows need; this is an empty one's.
 const INBOX = { id: "inbox", type: "block", size: { px: 48 }, min: 1, content: { mod: "tc-side", props: { part: "inbox" } } };
@@ -51,7 +51,7 @@ const SPACES_MIN = 42;
 // Where macOS's own close, minimize and expand buttons sit. They're drawn 1 in from the left of this, so 15 starts them at 16,
 // where every heading under them starts and as far in as the fold icon is from the other side. They're 16 tall, so 20.5 puts
 // their middle on the line the search box and the tab labels share, 28.5 down (tc-side/top.js). A layout can only name a fixed
-// place, so zoomed in or out they leave that line: from about 60% down they cover the page icons.
+// place, so zoomed in or out they leave that line: from about 60% down they cover what's under it.
 const LIGHTS = [15, 20.5];
 
 // Where the page buttons open a page, under Settings > Look. tc-docs reads it, and the menu on the page writes it.

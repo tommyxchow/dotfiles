@@ -1,4 +1,4 @@
-// The pages that take turns in one place, each with a button at the top of the sidebar (tc-docs/pages-row.js): their
+// The pages that take turns in one place, each with a button at the top of the sidebar (page-buttons.js): their
 // order, names and icons, and which of them each tab shows. The page itself says that, so the sidebar can light its
 // button and tell it what only it knows, and a tab can take its name and icon.
 

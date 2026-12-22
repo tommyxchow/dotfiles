@@ -439,6 +439,14 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   made two rows, 76 pixels in place of 32. Only the `tc` layout has that header,
   so in one of Herdr's own a page has no row, only its keys and commands.
 
+- **Those four are icons beside the search box (2026-12-21, my pick 57a).** A
+  row of their own took 36 pixels off the lists under it to hold four words I
+  know by now. The names are in the tooltips, and unread docs are a dot, with
+  the number in its tooltip. As the sidebar gets narrower the search box gives
+  way first, to "Search" and then to an icon, and only where not even that fits
+  do the four get a line back. That is under 268 beside macOS's own buttons and
+  under 197 elsewhere. Names in a shorter row lost.
+
 - **A doc that asks doesn't open a tab of its own (2026-12-21, part of 1a).**
   Each one used to (12a), named after the doc, and with several asking at once
   the row of tabs filled with names that came and went by themselves. Docs live
