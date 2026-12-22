@@ -573,9 +573,10 @@ export class Answers {
   // `part` is how it's moving, from Motion.
   card(t, doc, { question: q, nth }, id, marks, onLink, part) {
     const answer = this.said(doc)[q.key] ?? {}, option = q.options[nth], on = answer.pick === option.letter, open = !answer.sent && !this.sending(doc), last = nth === q.options.length - 1;
-    const words = (part, name) => marks.reduce((el, [from, to, color]) => { const at = part.range(from, to); return at ? el.highlight_range(...at, color) : el; },
+    const words = (part, name) => marks.reduce((el, [from, to, color]) => { const at = part.range(from, to), end = at && Math.min(at[1], part.text.length); return at && at[0] < end ? el.highlight_range(at[0], end, color) : el; },
       TextView.markdown(`${id}-${name}`, part.text).on_link_click(onLink));
-    const named = Boolean(option.label.text);
+    // A name over its reason ends without its full stop, so one doc's "**a. Yes.**" and another's "**a. Yes**" look the same.
+    const named = Boolean(option.label.text), name = option.body.text ? { ...option.label, text: option.label.text.replace(/([^.])\.$/, "$1") } : option.label;
     // Find can land on the word the tag stands for.
     const hit = option.tagAt && marks.find(([from, to, , found]) => found && from < option.tagAt[1] && to > option.tagAt[0]);
     const tag = () => div().flex_none().mt(2).rounded(3).when(Boolean(hit), (e) => e.bg(hit[2])).text_size(13).font_medium().text_color(t.muted).child("Recommended");
@@ -591,7 +592,7 @@ export class Answers {
         .when(on && Boolean(answer.sent), (e) => e.child(this.went(t, answer, "Picked")))
         // The tag ends the choice's first line, its name or else its only text.
         .child(h_flex().gap(10).items_start()
-          .child(div().flex_1().min_w(0).text_color(t.foreground).when(named, (e) => e.font_semibold()).child(named ? words(option.label, "label") : words(option.body, "body")))
+          .child(div().flex_1().min_w(0).text_color(t.foreground).when(named, (e) => e.font_semibold()).child(named ? words(name, "label") : words(option.body, "body")))
           .when(option.recommended && (!(on && answer.sent) || Boolean(hit)), (line) => line.child(tag())))
         .when(named && Boolean(option.body.text), (e) => e.child((on ? part.fades(div()) : div()).id(`${spot}-more`).child(words(option.body, "body").text_color(t.muted))))
         .when(on && Boolean(answer.sent) && Boolean(answer.note?.trim()), (e) => e.child(div().mt(6).text_color(t.foreground).child(`Your note: ${answer.note.trim()}`)))));

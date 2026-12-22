@@ -458,6 +458,13 @@ test("the Recommended tag shares a choice's first line, also when the choice has
   assert.equal(findAll(line, (n) => n.kind === "text_view")[0].arg.text, "one worker.", "its own words are on that line");
 });
 
+test("a choice's name ends without its full stop over a reason, and keeps a question mark or an ellipsis", async () => {
+  const page = await open({ body: "# Picks\n\nVerdict: needs you: one.\n\n## 20. Which?\n\n- **a. The list.** It's quick.\n- **b. The reader** It's calm.\n- **c. Both?** Maybe.\n- **d. Or...** Later.\n- **e. Neither.**\n" });
+  const name = (letter) => findAll(page.at(page.choice(0, letter)), (n) => n.arg?.text !== undefined || typeof n.arg === "string").map((n) => n.arg?.text ?? n.arg);
+  const said = ["a", "b", "c", "d", "e"].map((letter) => text(page.at(page.choice(0, letter))));
+  assert.deepEqual([/The list(?!\.)/, /The reader/, /Both\?/, /Or\.\.\./, /Neither\./].map((words, i) => words.test(said[i])), [true, true, true, true, true], JSON.stringify([said, name("a")]));
+});
+
 test("find marks the Recommended tag for the word it stands for", async () => {
   const page = await open(), tags = () => findAll(page.draw(), (n) => n.kind === "div" && text(n) === "Recommended" && style(n, "bg"));
   assert.equal(tags().length, 0);
