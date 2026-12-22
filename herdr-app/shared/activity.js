@@ -47,6 +47,11 @@ export const SAME_WORK_MS = 30 * 60_000;
 //
 // A merged pull request is one whole line, with its address in `merged`: its last closing message
 // can be weeks older, in a day's file the sidebar doesn't read.
+//
+// Something the person asked for is lines with an id like ask-12 and `asked`, when it was. The first says `ask`, where it
+// stands (ASK_STANDS), and `title`, the ask in plain words, and later ones only what changed: those two, `more`, what came
+// of it, `by`, who is on it, or `links`, what to open. `kept` marks the whole of one, written again into a new day. None of
+// them is an entry of the day.
 export const ACTIVITY_DIR = ".local/state/activity";
 export const REPORTS = "reports";
 
@@ -54,6 +59,9 @@ const kinds = new Map(KINDS.map((kind) => [kind.id, kind]));
 export const kindOf = (id) => kinds.get(id);
 
 const two = (n) => String(n).padStart(2, "0");
+// Where an ask can stand, the open ones first and in the order they matter. One dropped is off the list.
+export const ASK_OPEN = ["needs-you", "working", "next"], ASK_STANDS = [...ASK_OPEN, "live", "done", "answered", "not-doing", "dropped"];
+
 // The local day a time falls on, as its file is named.
 export function dayOf(at) {
   const d = new Date(at);
@@ -88,7 +96,7 @@ const FIELDS = {
   more: text,
   by: oneLine,
   repo: oneLine,
-  links: (v) => (Array.isArray(v) ? v.map(oneLine).filter(Boolean) : null),
+  links: (v) => (Array.isArray(v) ? v.map((one) => text(one).replace(/\n/g, " ")).filter(Boolean) : null),
   report: (v) => (typeof v === "string" && v.endsWith(".md") && dayIn(v) ? v : ""),
   session: oneLine,
   branch: oneLine,
@@ -97,6 +105,9 @@ const FIELDS = {
   ahead: (v) => (Number.isInteger(v) && v > 0 ? v : 0),
   push: (v) => (["passed", "failed"].includes(v) ? v : ""),
   since: (v) => (typeof v === "string" && Date.parse(v)) || 0,
+  kept: (v) => v === true,
+  ask: (v) => (ASK_STANDS.includes(v) ? v : ""),
+  asked: (v) => (typeof v === "string" && Date.parse(v)) || 0,
   closed: (v) => v === true,
   doc: (v) => (typeof v === "boolean" ? { is: v } : null),
   answers: (v) => (Array.isArray(v) ? v.map(answer).filter(Boolean) : null),
@@ -120,13 +131,31 @@ export const linesIn = (files) => files.flatMap((file) => file.split("\n")).map(
 export const answersOf = (lines) => lines.flatMap((line) => (line.answers ?? []).map((one) => ({ ...one, at: line.at })));
 export const answersIn = (files) => answersOf(linesIn(files));
 
+// What was asked for, in the order it was asked, from the lines in the order they were written. Each change says only what's
+// new, so two made at once both count. A number belongs to the first ask that took it, told by when it was asked. What came
+// of one goes when where it stands changes, since "you'll get a picture" isn't true once it's live.
+export const askNumber = (id) => Number(/^ask-(\d+)$/.exec(id)?.[1] ?? 0);
+export function asksOf(lines) {
+  const asks = new Map();
+  for (const line of lines) {
+    const number = askNumber(line.id), was = asks.get(number);
+    // The whole of one, written into a new day (askLine), is for a reader that has nothing older.
+    if (!number || !line.asked || (was ? was.asked !== line.asked || line.kept : !line.ask || !line.title)) continue;
+    const stands = line.ask ?? was.stands;
+    asks.set(number, { id: line.id, number, stands, title: line.title ?? was.title, more: line.more ?? (stands === was?.stands ? was.more : ""), by: line.by ?? was?.by ?? "", links: line.links ?? was?.links ?? [], asked: line.asked, at: line.at });
+  }
+  return [...asks.values()].filter((one) => one.stands !== "dropped").sort((a, b) => a.number - b.number);
+}
+export const askLine = ({ id, stands, title, more, by, links, asked, at }) => ({ id, kept: true, ask: stands, asked: new Date(asked).toISOString(), title, ...(more && { more }), ...(by && { by }), ...(links.length && { links }), at: new Date(at).toISOString() });
+export const ASK_LINKS_MOST = 4; // A row on Home has an icon for each.
+
 // The entries in the text of some day files, given oldest first, as the newest first. An entry's
 // time is its last change, so work that keeps growing stays near the top.
 export const entriesIn = (files) => entriesOf(linesIn(files));
 export function entriesOf(given) {
   const lines = weighed(given), entries = new Map(), live = shipped(lines);
   for (const said of lines) {
-    if (said.push) continue;
+    if (said.push || askNumber(said.id)) continue;
     const was = entries.get(said.id), went = live.get(said);
     if (!said.closed) { entries.set(said.id, { ...was, ...said, ...(said.merged && { live: {} }) }); continue; }
     // Once something is live, only more said of that same commit changes it, or what went live after it.

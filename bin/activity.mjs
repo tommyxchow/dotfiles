@@ -15,6 +15,16 @@
 //                                 marks a question answered that the person answered in chat in words no
 //                                 program can match to it. With a note and no letter it's sent back.
 //
+//   activity ask "<what they asked for>" [<where it stands> ["<why, or what came of it>"]] [--link <url or file>]... [--by <name>]
+//   activity ask <its number> [the same] [--words "<better words>"]
+//                                 keeps the list of what the person asked for, which Home shows. It stands at next,
+//                                 working, needs-you, live, done, answered or not-doing, and dropped takes it off.
+//                                 needs-you, answered and not-doing say why or what. It prints the ask's number, and
+//                                 later calls change it by that: only what's named changes, and `--link`, as many as
+//                                 you like, takes the place of the ones before. `--replaces <number>` takes an older
+//                                 ask off, for one that overtakes it. A session's own ask is by that session, and
+//                                 HQ says whose with `--by`. With nothing after `ask` it lists them.
+//
 // Four more are run by programs, and write nothing they aren't sure of:
 //   activity said                 a message the person typed, as a Claude Code hook gets it on stdin. What
 //                                 it answers of the questions open now (chat-answers.js) is written down.
@@ -36,7 +46,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { ACTIVITY_DIR, KINDS, LEAVE_OUT, REPORTS, SAME_WORK_MS, dayFile, dayIn, dayOf, answersIn, entriesIn, entriesOf, firstDay, kindOf, linesIn, oneLine } from "../herdr-app/shared/activity.js";
+import { ACTIVITY_DIR, ASK_LINKS_MOST, ASK_OPEN, ASK_STANDS, KINDS, LEAVE_OUT, REPORTS, SAME_WORK_MS, askLine, askNumber, asksOf, dayFile, dayIn, dayOf, answersIn, entriesIn, entriesOf, firstDay, kindOf, linesIn, oneLine } from "../herdr-app/shared/activity.js";
 import { clock } from "../herdr-app/shared/format.js";
 import { alike, sameChoice, sameQuestion } from "../herdr-app/shared/answer-text.js";
 import { answersTyped, isTyped } from "../herdr-app/shared/chat-answers.js";
@@ -53,13 +63,18 @@ export const logDir = () => path.join(os.homedir(), ACTIVITY_DIR);
 
 // Adds one line. The system puts a whole append at the file's end, so writers never mix: twelve at
 // once kept every line on Windows, and the test repeats that on each platform CI has.
-export function append(line, now = Date.now(), dir = logDir()) {
-  const file = path.join(dir, dayFile(dayOf(now)));
+export function append(line, now = Date.now(), dir = logDir(), { day = dayOf(now), before = [] } = {}) {
+  const file = path.join(dir, dayFile(day));
   fs.mkdirSync(path.join(dir, REPORTS), { recursive: true });
-  // The day's first line is a good moment to let the oldest day go.
-  if (!fs.existsSync(file)) prune(dir, now);
+  // The day's first line is a good moment to let the oldest day go. What was asked for and is still open comes along,
+  // since Home reads only the last days, and an ask nobody has touched in a while is the one that's forgotten.
+  if (!fs.existsSync(file)) {
+    const open = asksNow(dir).filter(isOpen);
+    if (open.length) fs.appendFileSync(file, `\n${open.map((one) => JSON.stringify(askLine(one))).join("\n")}\n`);
+    prune(dir, now);
+  }
   // On a line of its own even after one that a full disk cut off.
-  fs.appendFileSync(file, `\n${JSON.stringify({ ...line, at: new Date(now).toISOString() })}\n`);
+  fs.appendFileSync(file, `\n${[...before, { ...line, at: new Date(now).toISOString() }].map((one) => JSON.stringify(one)).join("\n")}\n`);
 }
 
 function prune(dir, now) {
@@ -93,10 +108,8 @@ export const newId = (now = Date.now()) => `${now.toString(36)}-${randomBytes(3)
 
 // Who is writing: in Herdr the session's name there, as its lists say it. Elsewhere only a hook knows
 // its session, by its title.
-function whoami() {
-  const me = myTerminal();
-  return (me && (me.name || me.labels?.["tc.agent"] || ownTitle(me.title, { key: me.status?.app }, me.address))) || "";
-}
+const nameOf = (me) => (me && (me.name || me.labels?.["tc.agent"] || ownTitle(me.title, { key: me.status?.app }, me.address))) || "";
+const whoami = () => nameOf(myTerminal());
 function myTerminal() {
   const terminal = process.env.HC_TERMINAL_ID;
   if (!terminal) return null;
@@ -105,7 +118,8 @@ function myTerminal() {
 
 const USAGE = `usage: activity [--json] [YYYY-MM-DD]
        activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>]
-       activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]`;
+       activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]
+       activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--words "<better words>"] [--replaces <number>]`;
 
 class Misuse extends Error {}
 
@@ -139,6 +153,54 @@ function add(args) {
   if (kind === "decided" && !answers && !values.id) answers = answersNamed(title);
   append({ id, kind, title, ...(more && { more }), ...(by && { by }), ...(links && { links }), ...(answers?.length && { answers }) });
   console.log(id);
+}
+
+// What the person asked for. The same words asked twice are one ask. A change writes only what it names (asksOf).
+const SAYS_WHY = ["needs-you", "answered", "not-doing"];
+function ask(args, now = Date.now()) {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { link: { type: "string", multiple: true }, by: { type: "string" }, words: { type: "string" }, replaces: { type: "string" } } });
+  const [what, stands, more, ...rest] = positionals, asks = asksNow();
+  if (what === undefined) {
+    if (Object.keys(values).length) throw new Misuse("which ask? its number, or what they asked for in quotes");
+    if (!asks.length) console.log("Nothing asked is kept.");
+    for (const one of asks) console.log(`${String(one.number).padStart(4)}  ${one.stands.padEnd(9)}  ${[`${one.title}${one.by ? ` (${one.by})` : ""}`, one.more, ...one.links].filter(Boolean).join(" | ")}`);
+    return;
+  }
+  const byNumber = (value) => { const one = asks.find((ask) => String(ask.number) === value); if (!one) throw new Misuse(`no ask is number ${value}: \`activity ask\` lists them`); return one; };
+  const numbered = /^\d+$/.test(what), words = numbered ? values.words : what, title = oneLine(typed(words, "what they asked for"));
+  if (!numbered && values.words !== undefined) throw new Misuse("--words changes an ask, so it takes the number: `activity ask` lists them");
+  if (words !== undefined && !title) throw new Misuse("what they asked for is empty");
+  if (title.length > TITLE_MAX) throw new Misuse(`what they asked for has ${title.length} characters and ${TITLE_MAX} is the most: say it in one sentence`);
+  if (stands !== undefined && !ASK_STANDS.includes(stands)) throw new Misuse(`"${stands}" isn't where an ask can stand, use ${ASK_STANDS.join(", ")}`);
+  if (rest.length) throw new Misuse(`what came of it goes in one pair of quotes, not also "${rest[0]}"`);
+  const was = numbered ? byNumber(what) : asks.find((one) => alike(one.title) === alike(title)), old = values.replaces === undefined ? null : byNumber(values.replaces);
+  if (old && old === was) throw new Misuse(`ask ${old.number} can't replace itself`);
+  if (was && stands === undefined && !Object.keys(values).length) throw new Misuse(`that is ask ${was.number} already: say where it stands`);
+  if (values.link?.length > ASK_LINKS_MOST) throw new Misuse(`${ASK_LINKS_MOST} links are the most, and the first is what the row opens`);
+  const at = stands ?? was?.stands ?? "next", says = oneLine(typed(more, "what came of it")), links = values.link?.map(linkFrom);
+  if (SAYS_WHY.includes(at) && !says && !(at === was?.stands && was.more)) throw new Misuse(`${at} needs a few words after it: ${{ "needs-you": "what they have to do", answered: "the answer", "not-doing": "why not" }[at]}`);
+  // One a session writes down itself is that session's. HQ writes down everyone's, so its own name says nothing.
+  const me = was || values.by !== undefined ? null : myTerminal(), by = values.by ?? (me && me.labels?.["tc.agent"] !== "hq" ? nameOf(me) : "");
+  const said = { ...(says && { more: says }), ...(by && { by }), ...(links && { links }) }, change = (one, fields) => appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ...fields }, now, one);
+  const own = was?.number ?? newAsk({ ask: at, asked: new Date(now).toISOString(), title, ...said }, now);
+  if (was) change(was, { ...(stands && { ask: stands }), ...(numbered && title && { title }), ...said });
+  if (old) change(old, { ask: "dropped", more: `Replaced by ask ${own}` });
+  console.log(own);
+}
+const isOpen = (one) => ASK_OPEN.includes(one.stands);
+// Asks are read in the order they're written, so a line never goes to a day before the newest there is, as it would once a
+// clock went back over midnight. One that was finished isn't in the last days Home reads, so the whole of it goes first.
+const appendAsk = (line, now, was = null) => append(line, now, logDir(), { day: [dayOf(now), dayIn(dayFiles(logDir()).at(-1) ?? "") ?? ""].sort().at(-1), before: was && !isOpen(was) ? [askLine(was)] : [] });
+const asksNow = (dir = logDir()) => asksOf(linesIn(dayTexts(dir)));
+// Two sessions can take the same number at once. The one whose line comes first has it (asksOf), and the other takes the next.
+// One that was dropped keeps its number, so a new ask never takes it over.
+function newAsk(line, now) {
+  for (;;) {
+    const number = Math.max(0, ...linesIn(dayTexts(logDir())).map((line) => askNumber(line.id))) + 1;
+    appendAsk({ id: `ask-${number}`, ...line }, now);
+    const first = linesIn(dayTexts(logDir())).find((one) => askNumber(one.id) === number);
+    if (first.title === line.title && first.asked === Date.parse(line.asked)) return number;
+  }
 }
 
 // ---- what programs write
@@ -428,9 +490,10 @@ function list(args) {
 function main(argv) {
   try {
     // What is tried in a private window, which herdr-app/try.sh names like this, isn't work.
-    if (process.env.HC_SESSION?.startsWith("try-") && ["add", "answer", "said", "close", "pushed", "merged"].includes(argv[0])) return 0;
+    if (process.env.HC_SESSION?.startsWith("try-") && ["add", "answer", "ask", "said", "close", "pushed", "merged"].includes(argv[0])) return 0;
     if (argv[0] === "add") add(argv.slice(1));
     else if (argv[0] === "answer") answer(argv.slice(1));
+    else if (argv[0] === "ask") ask(argv.slice(1));
     else if (argv[0] === "said") said(fs.readFileSync(0, "utf8"));
     else if (argv[0] === "close") close(fs.readFileSync(0, "utf8"));
     else if (argv[0] === "pushed") pushed(argv.slice(1));

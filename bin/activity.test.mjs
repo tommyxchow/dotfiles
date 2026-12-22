@@ -7,7 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { append, entriesOn, leaves, storyIn } from "./activity.mjs";
-import { KEEP_DAYS, answersIn, dayIn, dayOf, entriesIn, firstDay, linesIn, pushesIn } from "../herdr-app/shared/activity.js";
+import { KEEP_DAYS, answersIn, asksOf, dayIn, dayOf, entriesIn, firstDay, linesIn, pushesIn } from "../herdr-app/shared/activity.js";
 
 const SCRIPT = fileURLToPath(new URL("activity.mjs", import.meta.url));
 const temp = () => mkdtempSync(join(tmpdir(), "activity-"));
@@ -1126,4 +1126,115 @@ test("a session can mark what was answered in words, and is told when there's no
     assert.equal(r.status, 64);
     assert.match(r.stderr, says);
   }
+});
+
+test("what was asked for is kept with where it stands, and a change names only what's new", () => {
+  const home = temp(), ask = (...args) => cli(["ask", ...args], { home }), list = () => ask().stdout.trim().split("\n").map((row) => row.trim());
+  writeFileSync(join(home, "a.png"), ""); writeFileSync(join(home, "b.md"), "");
+  assert.equal(ask().stdout.trim(), "Nothing asked is kept.");
+  assert.equal(ask("One bar everywhere", "working", "Two looks in a picture", "--by", "bar").stdout, "1\n");
+  assert.equal(ask("one bar everywhere", "live").stdout, "1\n", "the same words are the same ask");
+  assert.deepEqual(list(), ["1  live       One bar everywhere (bar)"], "what was said of it before it was live is gone");
+  ask("1", "live", "There's one bar now", "--link", join(home, "a.png"), "--link", join(home, "b.md"));
+  ask("1", "--words", "One bar in every panel");
+  assert.deepEqual(list(), [`1  live       One bar in every panel (bar) | There's one bar now | ${join(home, "a.png").replaceAll("\\", "/")} | ${join(home, "b.md").replaceAll("\\", "/")}`]);
+  ask("1", "--link", "https://a.test/b.png");
+  assert.match(list()[0], / now \| https:\/\/a\.test\/b\.png$/, "new links take the place of the ones before");
+  assert.deepEqual(entriesIn([readFileSync(join(home, ".local/state/activity", readdirSync(join(home, ".local/state/activity")).find((name) => name.endsWith(".jsonl"))), "utf8")]), [], "and none of it is an entry of the day");
+});
+
+test("an ask a session writes down is its own, HQ says whose it is, and a change by another keeps that", () => {
+  const inIt = (it) => ({ ...it, cwd: it.home }), nav = inIt(inHerdr({ name: "nav", address: "t1" })), hq = inIt(inHerdr({ name: "hq", address: "t1", labels: { "tc.agent": "hq" } })), list = (home) => cli(["ask"], { home }).stdout.trim();
+  cli(["ask", "Fix the menu", "working"], nav);
+  assert.match(list(nav.home), /Fix the menu \(nav\)$/);
+  cli(["ask", "1", "live"], { ...hq, home: nav.home });
+  assert.match(list(nav.home), /live +Fix the menu \(nav\)$/);
+  cli(["ask", "Fix the menu"], hq);
+  assert.match(list(hq.home), /Fix the menu$/);
+  cli(["ask", "1", "working", "--by", "nav"], hq);
+  assert.match(list(hq.home), /Fix the menu \(nav\)$/);
+});
+
+test("a newer ask takes an older one's place, and a number is never used again", () => {
+  const home = temp(), ask = (...args) => cli(["ask", ...args], { home }), list = () => ask().stdout.trim().split("\n").map((row) => row.trim());
+  ask("Fix the tabs"); ask("A second thing");
+  assert.equal(ask("Tabs that never hang", "working", "--replaces", "1").stdout, "3\n");
+  ask("3", "dropped");
+  assert.equal(ask("A fourth").stdout, "4\n");
+  assert.deepEqual(list(), ["2  next       A second thing", "4  next       A fourth"]);
+});
+
+test("an ask that can't be told apart, or says too little, is refused and nothing is written", () => {
+  const home = temp(), ask = (...args) => cli(["ask", ...args], { home }), log = join(home, ".local/state/activity");
+  ask("Fix the tabs");
+  const [file] = readdirSync(log).filter((name) => name.endsWith(".jsonl")), before = readFileSync(join(log, file), "utf8");
+  for (const [args, says] of [
+    [["9", "live"], "no ask is number 9"], [["1", "shipped"], "isn't where an ask can stand"], [["1", "needs-you"], "what they have to do"], [["1", "answered"], "the answer"], [["1", "not-doing"], "why not"],
+    [["Fix the tabs"], "that is ask 1 already"], [["1"], "that is ask 1 already"], [["1", "live", "a", "b"], "one pair of quotes"], [["1", "--replaces", "1"], "can't replace itself"], [["New", "--replaces", "7"], "no ask is number 7"],
+    [["  "], "is empty"], [["1", "--words", " "], "is empty"], [["New", "--words", "Newer"], "takes the number"], [["--by", "nav"], "which ask?"], [["x".repeat(141)], "141 characters"], [["1", "live", "--link", "no-such.png"], "neither a web address nor a file"],
+    [["1", "live", ...[1, 2, 3, 4, 5].flatMap((n) => ["--link", `https://a.test/${n}`])], "4 links are the most"],
+  ]) {
+    const r = ask(...args);
+    assert.equal(r.status, 64, args.join(" ")); assert.ok(r.stderr.includes(says), `${args.join(" ")}: ${r.stderr.split("\n")[0]}`);
+  }
+  assert.equal(readFileSync(join(log, file), "utf8"), before);
+});
+
+test("an open ask comes along to each new day as it was, and a finished one stays where it is", () => {
+  const dir = temp(), ask = (number, stands, day, title = `Ask ${number}`) => append({ id: `ask-${number}`, ask: stands, asked: new Date(at(10, 9, number)).toISOString(), title, by: "nav", links: ["https://a.test"] }, at(day, 10), dir), on = (day) => asksOf(linesIn([readFileSync(join(dir, `2026-12-${day}.jsonl`), "utf8")]));
+  mkdirSync(dir, { recursive: true });
+  ask(1, "working", 10); ask(2, "live", 10); ask(3, "next", 10);
+  const [first] = on(10);
+  append({ id: "a", kind: "shipped", title: "A" }, at(12, 9), dir);
+  assert.deepEqual(on(12).map((one) => one.number), [1, 3]);
+  assert.deepEqual(on(12)[0], first, "with its own time, so it isn't news");
+  ask(1, "done", 12);
+  append({ id: "b", kind: "shipped", title: "B" }, at(13, 9), dir);
+  assert.deepEqual(on(13).map((one) => one.number), [3]);
+});
+
+test("two asks that took one number at once both stay, and a clock that goes back hides no change", () => {
+  const line = (title, asked, when, ask = "working") => ({ id: "ask-1", ask, title, asked, at: when });
+  assert.deepEqual(asksOf([line("Mine", 1, 1), line("Theirs", 2, 2)]).map((one) => one.title), ["Mine"]);
+  assert.deepEqual(asksOf([line("Mine", 1, 9), line("Mine", 1, 5, "live")]).map((one) => one.stands), ["live"]);
+  assert.deepEqual(asksOf([line("Mine", 1, 9), line("Mine", 1, 9, "live"), { ...line("Mine", 1, 9), kept: true }]).map((one) => one.stands), ["live"], "one written into a new day changes nothing that's known");
+});
+
+test("a finished ask brought up again weeks later is there for a reader of the last days only", () => {
+  const home = temp(), log = join(home, ".local/state/activity"), ask = (...args) => cli(["ask", ...args], { home }), DAY = 86_400_000, name = (ago) => join(log, `${dayOf(Date.now() - ago * DAY)}.jsonl`);
+  mkdirSync(log, { recursive: true });
+  const asked = new Date(Date.now() - 20 * DAY).toISOString();
+  writeFileSync(name(20), `${JSON.stringify({ id: "ask-1", ask: "live", asked, title: "Fix the menu", more: "Out", by: "nav", links: ["https://a.test"], at: asked })}\n`);
+  const lately = () => asksOf(linesIn([readFileSync(name(0), "utf8")])).map(({ stands, title, more, by, links }) => [stands, title, more, by, links.length]);
+  ask("1", "live", "Now on the Mac too");
+  assert.deepEqual(lately(), [["live", "Fix the menu", "Now on the Mac too", "nav", 1]]);
+  ask("Fix the menu", "working", "It broke again");
+  assert.deepEqual(lately(), [["working", "Fix the menu", "It broke again", "nav", 1]]);
+  assert.match(ask().stdout, /1 {2}working +Fix the menu \(nav\) \| It broke again/);
+});
+
+test("a change made after the clock went back over midnight still counts", () => {
+  const home = temp(), log = join(home, ".local/state/activity"), ask = (...args) => cli(["ask", ...args], { home }), tomorrow = Date.now() + 86_400_000, at = new Date(tomorrow).toISOString();
+  mkdirSync(log, { recursive: true });
+  writeFileSync(join(log, `${dayOf(tomorrow)}.jsonl`), `${JSON.stringify({ id: "ask-1", ask: "working", asked: at, title: "Fix the menu", at })}\n`);
+  ask("1", "live", "Out"); ask("Another");
+  assert.deepEqual(ask().stdout.trim().split("\n").map((row) => row.trim()), ["1  live       Fix the menu | Out", "2  next       Another"]);
+});
+
+test("two changes to one ask at the same moment both count", async () => {
+  const home = temp(), run = (...args) => new Promise((done) => spawn(process.execPath, [SCRIPT, "ask", ...args], { env: { ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "" } }).on("close", done));
+  cli(["ask", "Fix the menu", "working"], { home });
+  for (let n = 1; n <= 6; n++) {
+    await Promise.all([run("1", "live", `Out ${n}`), run("1", "--link", `https://a.test/${n}`), run("1", "--words", `Fix the menu ${n}`)]);
+    assert.equal(cli(["ask"], { home }).stdout.trim(), `1  live       Fix the menu ${n} | Out ${n} | https://a.test/${n}`);
+  }
+});
+
+test("many asks written at once each get their own number", async () => {
+  const home = temp(), all = await Promise.all(Array.from({ length: 8 }, (_, i) => new Promise((done) => {
+    const child = spawn(process.execPath, [SCRIPT, "ask", `Ask ${"abcdefgh"[i]}`], { env: { ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "" } }); let out = "";
+    child.stdout.on("data", (data) => (out += data)); child.on("close", () => done(out.trim()));
+  })));
+  assert.equal(new Set(all).size, 8, all.join(" "));
+  assert.equal(cli(["ask"], { home }).stdout.trim().split("\n").length, 8);
 });
