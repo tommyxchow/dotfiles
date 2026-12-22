@@ -64,6 +64,21 @@ test("the most a card has to say leaves its steps where every other card's are",
 
 test("what picture.mjs saves for a card at rest is twice what's drawn", () => assert.deepEqual(CARD.small, [2 * PICTURE.wide, 2 * PICTURE.high]));
 
+test("with no picture and few words an agent stands on its steps by name, and with more words they're the small ones", async () => {
+  const says = "Full Node tests and a second review of every file it touched, then the push to main and its install on this PC";
+  save("pic-steps");
+  const all = [agent("few"), agent("many", { says, task: "Code blocks get a header row, with no column for buttons beside it, and scroll sideways" }), agent("unknown", { steps: null }), agent("pic-steps")], page = await home(all);
+  page.show("agents");
+  await until(() => page.at("picture-pic-steps"));
+  assert.deepEqual(all.map(({ name }) => Boolean(page.at(`named-${name}`))), [true, false, false, false]);
+  const few = text(page.at("face-few"));
+  for (const { name } of agent("few").steps) assert.ok(few.includes(name), name);
+  assert.doesNotMatch(few, /of 6/, "its step is said once");
+  assert.match(text(page.at("face-many")), /Build2 of 6/);
+  const narrow = await home([agent("few")], { width: 280 });
+  assert.equal(narrow.at("named-few"), null, "too narrow for six names");
+});
+
 // Each line of an element as it's drawn.
 const drawnLines = (el) => findAll(el, (n) => style(n, "truncate")).map(text);
 const linesOf = (page, name) => ({ title: drawnLines(page.at(`title-${name}`)), said: drawnLines(page.at(`lines-${name}`)) });
