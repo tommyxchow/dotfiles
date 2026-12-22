@@ -329,7 +329,10 @@ export default class SheetSide extends View {
     this.motion.tipsWithin = width; // Its tooltips keep to the sidebar.
     if (this.part === "top") rememberWidth(root, node);
     switch (this.part) {
-      case "lists": return this.column();
+      case "lists":
+        // Herdr draws only the views it placed when a doc, a session or anything shared changes, so the ones in here are told.
+        if (!checking()) cx.timer.after(0, (cx) => this.tell(cx));
+        return this.column();
       case "top": return topRow(t, { narrow, width });
       case "foot": return this.footer(t, narrow);
       case "inbox": return this.inbox.render(t, narrow, width, cx);

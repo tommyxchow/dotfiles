@@ -385,6 +385,16 @@ test("a list in a block of its own, as an older layout has them, is as tall as t
   assert.equal(draw().elementId, undefined, "in a box that fills it, past which it scrolls");
 });
 
+test("the lists in the sidebar's column draw again whenever Herdr draws the column", async () => {
+  host.reset({ props: { part: "lists" }, shared: { layout: "tc" } });
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), told = [], after = [];
+  const cx = { focus_handle, timer: { every() {}, after: (ms, fn) => { if (!ms) after.push(fn); } }, spawn() {}, notify: (view) => told.push(view.elementId), new: (_View, { part }) => div().id(part) };
+  const column = new SheetSide(); column.init(null, cx); column.render(cx);
+  assert.deepEqual(told, [], "Herdr turns down a redraw asked for in the middle of one");
+  for (const fn of after.splice(0)) fn(cx);
+  assert.deepEqual(told, ["inbox", "spaces", "agents"], "it draws only the views it placed itself when something they show changes");
+});
+
 test("the three lists are one column, each drawn alone, and all hear when its height changes", async () => {
   host.reset({ props: { part: "lists" }, settings: { zoom: 2 }, shared: { layout: "tc" } });
   const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), made = [], told = [];
