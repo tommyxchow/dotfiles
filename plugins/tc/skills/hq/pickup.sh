@@ -46,11 +46,12 @@ echo "== Inbox against the board"
 mismatched=$(bash "$here/inbox-check.sh")
 echo "${mismatched:-nothing to report}"
 
-echo "== Failed pushes to main, today and yesterday"
+echo "== Pushes to main that CI failed today or yesterday and hasn't passed since"
 if command -v activity >/dev/null 2>&1; then
   yesterday=$(date -d yesterday +%F 2>/dev/null || date -v-1d +%F 2>/dev/null)
   failed=$( { activity --json; [ -n "$yesterday" ] && activity --json "$yesterday"; } 2>/dev/null | tr -d '\r' |
-    jq -r 'select(.push == "failed") | "\(.repo) \(.sha[0:7]) failed at \(.at), \(.title)"')
+    jq -r 'select(.kind == "wrong" and (.id | startswith("failed-")) and (.fixed | not))
+      | "\(.title), by \(.by // "" | if . == "" then "an unnamed session" else . end): \(.more | split("\n")[0]) \(.links // [] | last // "")"')
   echo "${failed:-none}"
 else
   echo "no activity log on this machine"
@@ -77,8 +78,10 @@ done
 [ -z "$seen" ] || echo "seen/ holds closes of untracked workers (delete):$seen"
 
 echo "== Live agents other than you"
+# hc names a server's program, like pnpm, as its agent, so an agent is told as
+# busy.jq tells one: by its status, or by name in its first seconds.
 agents=$(printf '%s' "$terminals" | jq -r --arg me "$HC_TERMINAL_ID" '
-  .terminals[] | select(.agent != null and .address != $me)
+  .terminals[] | select(.address != $me and (.status != null or (.agent // "" | test("^(claude|opencode|codex)"))))
   | [.address, (.name // "-"), .agent, (.status // "none"), (if .parent == $me then "child" else "not yours" end), .cwd] | @tsv')
 count=0
 while IFS=$'\t' read -r address name agent status owner cwd; do
@@ -133,6 +136,11 @@ case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*)
     memory_gb=$(powershell.exe -NoProfile -NonInteractive -Command \
       '[int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB)' 2>/dev/null | tr -d '\r') ;;
+  # What can be had without swapping, as psutil counts it on a Mac.
+  Darwin) memory_gb=$(vm_stat | awk '
+    /page size of/ { for (i = 1; i < NF; i++) if ($i == "of") size = $(i + 1) }
+    /^Pages (free|inactive|speculative):/ { pages += $NF }
+    END { print int(pages * size / 1073741824) }') ;;
   Linux) memory_gb=$(awk '/^MemAvailable:/ { print int($2 / 1048576) }' /proc/meminfo) ;;
 esac
 line="$count live agents, ${free_gb:-?} GB disk free, ${memory_gb:-?} GB memory free"

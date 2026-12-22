@@ -38,7 +38,25 @@ run() {
 # section <how its heading starts>: the lines up to the next heading.
 section() { printf '%s\n' "$out" | awk -v want="== $1" '/^== / { on = index($0, want) == 1; next } on'; }
 
+# push <passed|failed> <days ago> <repo> <first letter of its sha> <title>: a
+# line as push-watch has activity.mjs write it.
+push() {
+  local day
+  day=$(date -d "$2 days ago" +%F 2>/dev/null || date -v-"$2"d +%F)
+  jq -nc --arg p "$1" --argjson d "$2" --arg r "$3" --arg c "$4" --arg t "$5" \
+    '($c * 40) as $sha | {id: "push-\($sha[0:12])", push: $p, sha: $sha, repo: $r, branch: "main", by: "nav", title: $t,
+      links: ["https://github.com/me/\($r)/actions/runs/1"], at: (now - $d * 86400 | todate)}' >>"$state/activity/$day.jsonl"
+}
+push failed 1 herdr a "older fix"
+push failed 1 app b "fix the menu"
+push passed 0 app c "fix the menu again"
+push failed 0 dotfiles d "fix the nav flicker"
+jq -nc '{id: "note-1", kind: "decided", title: "use pickup for red runs", at: (now | todate)}' >>"$state/activity/$(date +%F).jsonl"
 out=$(run)
+pushes=$(section "Pushes to main that CI failed" | sort)
+[ "$pushes" = "CI failed on a push to main in dotfiles, by nav: fix the nav flicker https://github.com/me/dotfiles/actions/runs/1
+CI failed on a push to main in herdr, by nav: older fix https://github.com/me/herdr/actions/runs/1" ] ||
+  { echo "FAIL  the pushes CI failed today and yesterday are listed, but for one that passed since, got: $pushes"; failed=1; }
 [ "$(section "Inbox against the board")" = "nothing to report" ] || { echo "FAIL  with no board the Inbox check has nothing to report"; failed=1; }
 
 rm -f "$tmp"/home/.local/state/activity/*.jsonl
@@ -56,6 +74,10 @@ for name in unlisted on-board gone; do echo "Done." >"$state/hq/closes/$name.md"
 for name in picked-up long-gone; do echo "Done." >"$state/hq/closes/seen/$name.md"; done
 out=$(run)
 section "Inbox against the board" | grep -q "^Question 3 on the board has b as its pick" || { echo "FAIL  what inbox-check.sh finds is printed under its heading"; failed=1; }
+[ "$(section "Pushes to main that CI failed")" = none ] || { echo "FAIL  no failed pushes prints none, got: $(section "Pushes to main that CI failed")"; failed=1; }
+agents=$(section "Live agents" | cut -d' ' -f1 | tr '\n' ' ')
+[ "$agents" = "t2 t3 t4 " ] || { echo "FAIL  a starting agent is listed and a server isn't, got: $agents"; failed=1; }
+section "Machine" | grep -qE '^3 live agents, [0-9]+ GB disk free, [0-9]+ GB memory free' || { echo "FAIL  this machine's agents, disk and memory are counted, got: $(section "Machine")"; failed=1; }
 
 [ "$failed" = 0 ] && echo "All pickup tests pass."
 exit "$failed"
