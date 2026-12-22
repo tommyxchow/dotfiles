@@ -2132,7 +2132,10 @@ test("several removed comments each keep their own Undo, in any order", async ()
   assert.deepEqual(texts(panel), ["first", "second", "third", "fourth"]);
 });
 
-test("a comment removed in the list at the foot leaves Undo in its row, even when it was the last one", async () => {
+test("a comment removed in the list at the foot leaves Undo in its row, even when it was the last one", async (t) => {
+  const after = [], { timer } = cx;
+  cx.timer = { ...timer, after: (_ms, fn) => after.push(fn) };
+  t.after(() => { cx.timer = timer; });
   const panel = await withComments([1, "first"], [4, "second"]);
   panel.commentsOpen = true;
   const [first, second] = panel.pending();
@@ -2147,6 +2150,8 @@ test("a comment removed in the list at the foot leaves Undo in its row, even whe
   assert.ok(text(find(root, "comments-toggle")).startsWith("No comments"), "the rows around it stay, so its Undo doesn't move");
   assert.ok(text(root).includes("Pick a session above"));
   click(root, "comments-toggle");
+  assert.ok(find(panel.render(cx), "comments-list"), "still there while it closes");
+  after.splice(0).forEach((fn) => fn(cx));
   assert.equal(find(panel.render(cx), "comments-list"), null, "folded");
   click(panel.render(cx), "comments-toggle");
   click(panel.render(cx), `comment-undo-${second.id}`);

@@ -216,7 +216,7 @@ import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, 
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { isWide, setWide, widens, widthButton, widthRow } from "./shared/width-switch.js";
-import { Motion, lights } from "./shared/motion.js";
+import { Motion, foldArrow, lights } from "./shared/motion.js";
 import { reviewMessage } from "./review-message.js";
 import { BUBBLE, CLOSE, FILLED, LINE, PAD, PENCIL, SIDE, TUCK, WORDS, WORDS_AT, commentBox, commentId, commentRow, removedWords } from "./shared/comments.js";
 import { sendFailure } from "./shared/send.js";
@@ -2779,7 +2779,7 @@ export default class Changes extends View {
     // full height; in a narrower panel they stack above it and the list shrinks while a file is open.
     const columned = this.columned() && !reading, slots = this.countSlots(shown);
     // Removing the last comment keeps the header row while it can be undone, folded or not, so Undo stays where it was.
-    const kept = this.withRemoved(comments, "list"), listed = this.commentsOpen ? kept : [], listing = kept.length > 0;
+    const kept = this.withRemoved(comments, "list"), drawer = this.motion.part("comments", "comments-drawer", this.commentsOpen, 6), listed = drawer ? kept : [], listing = kept.length > 0;
     const sendBar = [
       (listing || Boolean(this.sent || this.sendError)) && v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)
         .when(listing, (e) => e
@@ -2787,22 +2787,23 @@ export default class Changes extends View {
           // pl(5): the chevron's glyph sits 3px inside its box, so its ink starts 14px in, on
           // the file letters' column.
           .child(h_flex().id("comments-toggle").h(BAR - 1).pl(5).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, "comments-toggle"))
-            .when(!this.commentsOpen, (e) => e.mb(6)).map(tipOn(t, "comments-toggle", this.commentsOpen ? "Hide comments" : "Show comments"))
-            .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; cx.notify(); })
-            // Folded at the panel's foot, it opens upward like a drawer.
-            .child(svg(this.commentsOpen ? "mods/workspace-chrome/chevron-down.svg" : "mods/tc-changes/chevron-up.svg").size(14).flex_none().text_color(t.dim))
+            .map(tipOn(t, "comments-toggle", this.commentsOpen ? "Hide comments" : "Show comments"))
+            .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; this.motion.fold("comments", this.commentsOpen, cx); cx.notify(); })
+            .child(div().flex_none().text_color(t.dim).child(foldArrow("comments-arrow", this.commentsOpen)))
             .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(comments.length ? count(comments.length, "comment", "comments") : "No comments"))
             .child(solidButton("comments-send", this.sending ? "Sending…" : target && !columned ? `Send to ${target.label}` : "Send", t, (cx) => this.send(cx), !canSend).max_w(200)
               // The button cuts a long session name, and leaves it out in the narrow column; the tooltip has all of it.
               .map(tipOn(t, "comments-send", target && `Send to ${target.label}`)))))
         // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
-        .when(listed.length > 0, (e) => e.child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(listed.map(({ c, removed }) => removed ? this.removedRow(c, t) : h_flex().id(`comment-${c.id}`).h(2 * ROW - 8).flex_none().pl(8).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `comment-${c.id}`)).text_size(TEXT)
+        // Folded, the 6px under the row stays, so it grows from there.
+        .when(listing && !drawer, (e) => e.child(div().h(6)))
+        .when(listed.length > 0, (e) => e.child(drawer.box(div().id("comments-drawer").flex_none()).child(drawer.inside(drawer.fades(v_flex().id("comments-drawn"))).child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(listed.map(({ c, removed }) => removed ? this.removedRow(c, t) : h_flex().id(`comment-${c.id}`).h(2 * ROW - 8).flex_none().pl(8).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `comment-${c.id}`)).text_size(TEXT)
             .on_click((_e, cx) => this.openComment(c, cx))
             // The words go under the lines they're about, as one row would cut both.
             .child(v_flex().flex_1().min_w(0)
               .child(div().truncate().text_ellipsis_middle().text_color(t.muted).child(commentPlace(c)))
               .child(div().truncate().child(c.text.replace(/\s*\n\s*/g, " "))))
-            .child(div().id(`comment-remove-${c.id}`).size(ROW).flex_none().flex().items_center().justify_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.dim).map(tipOn(t, `comment-remove-${c.id}`, "Remove this comment")).map(lights(t, `comment-remove-${c.id}`, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, "list", cx); }).child(svg("mods/workspace-chrome/x.svg").size(ICON)))))))
+            .child(div().id(`comment-remove-${c.id}`).size(ROW).flex_none().flex().items_center().justify_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.dim).map(tipOn(t, `comment-remove-${c.id}`, "Remove this comment")).map(lights(t, `comment-remove-${c.id}`, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, "list", cx); }).child(svg("mods/workspace-chrome/x.svg").size(ICON)))))))))
         .when(listing && !target, (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.dim).child(`${sessions.some((s) => s.root === this.root && s.on === this.on) ? "" : "No agent runs in this folder. "}Pick a session above to send comments to.`)))
         .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(greenText(t)).child(this.sent)))
         .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.ansi1).child(this.sendError))),
