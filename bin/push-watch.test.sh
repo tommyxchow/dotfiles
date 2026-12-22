@@ -368,6 +368,13 @@ pushed_at() { printf '[{"before": "%s", "after": "%s", "timestamp": "%s"}, {"bef
 none=$(printf '0%.0s' {1..40})
 ci_passes no-ci; git push -q origin main 2>/dev/null; others 1 "$(at=topic on "$old")"
 expect 3 "NO RESULT: *Cloudflare / site*another branch*" "another branch's old deploy isn't this one's when the push can't be dated"
+mkdir "$tmp/no-gh"; cp "$tmp/bin/"{ssh,sleep,activity} "$tmp/no-gh/"
+fresh no-ci
+PATH="$tmp/no-gh:/mingw64/bin:/usr/bin:/bin" expect 0 "NO CI: *couldn't be read*" "nor does it take a missing gh for a pass"
+remote_at main "$sha"; noted ''
+fresh no-ci; git remote set-url origin "$FAKE/remote.git"
+expect 0 "NO CI: *couldn't be read*" "a remote that isn't on GitHub has no checks to read"
+noted "pushed passed *"
 noted ''
 pushed_at 2026-01-01T00:00:00Z "$(git rev-parse HEAD~)"; others 2 "$(at=topic on "$(ended=2026-01-01T00:01:00Z posted SUCCESS)")"
 echo 0 >"$FAKE/others-n"

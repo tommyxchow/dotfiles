@@ -202,6 +202,7 @@ no_ci() {
   finish 3 "NO RESULT: $short is on origin/$branch, but origin isn't a GitHub URL, so its CI can't be read."
 
 # For a commit only watched, both come from GitHub's own record of the branch's pushes.
+[ -z "$repo" ] || past=true
 if [ "$there" = 0 ]; then
   read -r since prior <<<"$(PW_SHA=$sha twice gh api "repos/${repo#*/}/activity?ref=refs/heads/$branch&per_page=100" --hostname "${repo%%/*}" \
     --jq '[.[] | select(.after == env.PW_SHA)][0] // empty | "\((.timestamp | fromdateiso8601) - 5) \(if .before | test("^0+$") then "none" else .before end)"')"
