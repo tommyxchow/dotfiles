@@ -163,6 +163,6 @@ case "$(uname -s)" in
   Linux) memory_gb=$(awk '/^MemAvailable:/ { print int($2 / 1048576) }' /proc/meminfo) ;;
 esac
 line="$count live agents, ${free_gb:-?} GB disk free, ${memory_gb:-?} GB memory free"
-[ "$count" -gt 8 ] && line="$line. Over eight agents: tell Tommy before starting more"
+[ "$count" -gt 8 ] && line="$line. Over eight agents: check the load before starting more, as dispatch.md says"
 [ -n "$free_gb" ] && [ "$free_gb" -lt 30 ] && line="$line. Disk under 30 GB: tell Tommy"
 echo "$line"
