@@ -58,7 +58,6 @@ import { Finished, closePx } from "./finished.js";
 import { GROUP_H, GROUP_TOP, HOLDING, SIDES_PX, isHq } from "./parts.js";
 import { ownTitle } from "./shared/titles.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { duration } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ICON, lookOf } from "./shared/look.js";
 import { NO_FILL, foldArrow, lights } from "./shared/motion.js";
@@ -415,7 +414,7 @@ export class AgentList {
   // A row with the card that resting on it opens.
   carded(t, k, row, { name, status, since = null }) {
     if (!k || !this.work || this.within) return row; // A card in a card would cover it.
-    const facts = () => this.work.facts(t, k, { name, status, model: modelLine(k), says: stateName(status), age: since == null ? null : duration(since, { words: true }), icon: appIcon(k.program, ICON, t), opened: this.cards.openingOf(`agent-${k.address}`) }, t.motion.cx);
+    const facts = () => this.work.facts(t, k, { name, status, model: modelLine(k), since: since == null ? null : Date.now() - since, icon: appIcon(k.program, ICON, t), opened: this.cards.openingOf(`agent-${k.address}`) }, t.motion.cx);
     const card = () => { const it = facts(); return agentCard(t, { ...it, said: this.cards.asOpened(`agent-${k.address}`, "said", it.said) }); };
     return this.cards.card(`agent-${k.address}`, t, row, card, { beside: true });
   }

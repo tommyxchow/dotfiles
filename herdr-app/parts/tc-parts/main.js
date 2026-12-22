@@ -99,7 +99,7 @@ const STEPS = [
   ["Shipped", stepsOf({ now: null, done: ["plan", "build", "ci", "review", "uat"] }), "idle"], ["CI only claimed", stepsOf({ now: "uat", done: ["plan", "build", "ci", "review"], claimed: ["ci"] }), "working"], ["Shipped, some skipped", stepsOf({ now: null, done: ["build"] }), "idle"],
 ];
 const AGENT = {
-  id: "full", name: LONG, icon: null, state: "blocked", now: "blocked", says: "Needs you", age: "3 minutes", task: "Stop the nav flicker on sign-in", steps: STEPS[2][1], doing: "Push it to main?", said: SENTENCE,
+  id: "full", name: LONG, icon: null, state: "blocked", now: "blocked", says: "Needs you since 11:20pm", task: "Stop the nav flicker on sign-in", steps: STEPS[2][1], doing: "Push it to main?", said: SENTENCE,
   context: { percent: 91, says: "Context 91% full", high: true },
   model: "Opus 5.6, high",
   work: [

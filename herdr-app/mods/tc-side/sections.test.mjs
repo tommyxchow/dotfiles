@@ -2299,7 +2299,7 @@ test("resting on an agent that's stopped shows the agents list's card, and what 
   const steps = ["plan", "build", "ci", "review", "uat", "shipped"].map((id) => ({ id, name: id, at: id === "ci" ? "now" : "next" })), told = { address: "t9", name: "csv", state: "blocked", task: "Fewer columns", steps, since: Date.now() - 5 * 60000 };
   const card = async (shared) => (await open({ terminals: [hq, stopped], agents: [{ address: "t1", pane: "p1" }, stopped], shared })).rest("stopped-t9");
   const full = await card({ "tc.side.stopped": [told] });
-  assert.match(text(full), /^csvNeeds you, 5 minutesFewer columnsWhich name\?/);
+  assert.match(text(full), /^csvNeeds you since \d+:\d\d[ap]mFewer columnsWhich name\?/);
   assert.ok(find(full, "steps-t9"));
   assert.equal(text(await card({})), "csvNeeds youWhich name?");
 });

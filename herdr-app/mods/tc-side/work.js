@@ -13,7 +13,7 @@ import { lastWords } from "./shared/last-words.js";
 import { STEP_LABEL, labelled } from "./shared/steps.js";
 import { waitingOn } from "./shared/waiting.js";
 import { isShipped } from "./shared/steps-view.js";
-import { stepState, workState } from "./shared/work-states.js";
+import { stateSaid, stepState } from "./shared/work-states.js";
 
 // The color a row's state takes, by its name: trouble has the one that says something went wrong, everywhere.
 // By name, for Home to draw in its own theme.
@@ -155,12 +155,12 @@ export class Work {
   }
 
   // What its card says (shared/agent-card.js).
-  facts(t, k, { name, status, says, age, model, icon, opened }, cx) {
-    const work = this.of(k), { steps, wrong } = work, live = status === "idle" && steps && isShipped(steps);
+  facts(t, k, { name, status, since, model, icon, opened }, cx) {
+    const work = this.of(k), { steps, wrong } = work, live = status === "idle" && steps && isShipped(steps), more = this.more(k, work);
     return {
-      id: k.address, name, icon, state: status === "done" || live ? "shipped" : status, says: live ? workState("shipped").name : says, age, model, steps,
+      id: k.address, name, icon, state: status === "done" || live ? "shipped" : status, says: stateSaid(live ? "shipped" : status, { since, finished: more.finished }), model, steps,
       task: this.task(work), now: stepState(status, wrong),
-      doing: (status === "waiting" && waitingOn(k)) || sayOf(k), said: this.said(k, cx, opened), ...drawn(t, this.more(k, work)),
+      doing: (status === "waiting" && waitingOn(k)) || sayOf(k), said: this.said(k, cx, opened), ...drawn(t, more),
     };
   }
 }

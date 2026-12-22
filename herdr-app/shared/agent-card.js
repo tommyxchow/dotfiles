@@ -1,7 +1,7 @@
 // What a card about one agent says, in the order it's asked: what it's for, what it's doing now, how far it got, then
 // what it said last, what it did lately and how full it is. The sidebar's rows open it on hover, and the Home
 // page's cards are made of the same parts. `facts` is plain data, so any view can fill it in:
-// { id, name, icon, state, says, age, task, note, steps, now, work: [{ icon, color, says, counts, url }], doing, said, model, context: { percent, says, high },
+// { id, name, icon, state, says, task, note, steps, now, work: [{ icon, color, says, counts, url }], doing, said, model, context: { percent, says, high },
 //   did: [{ id, icon, title, at }] }, and every one but `id` and `name` can be missing.
 // `counts` are the lines a change has, drawn before what `says` of them. `task` is what it's for, `note` a quiet line under the name, like whose work it is, and `shows` an element of the view's own.
 
@@ -10,12 +10,11 @@ import { h_flex, v_flex } from "gpui-base";
 import { kindIcon } from "./activity-view.js";
 import { appIcon } from "./app-icon.js";
 import { lineCounts } from "./figures.js";
-import { duration } from "./format.js";
 import { CARD_ROOM } from "./hover-card.js";
 import { ICON, TEXT } from "./look.js";
 import { copyMark, selectable } from "./select.js";
 import { namedSteps } from "./steps-view.js";
-import { stateColor, stateMark, stateName, stateWords, stepState } from "./work-states.js";
+import { stateColor, stateMark, stateSaid, stateWords, stepState } from "./work-states.js";
 
 // `LEAD` is the size of what an agent is for, a step over the words around it.
 const GAP = 8, METER_PX = 48, LEAD = 14;
@@ -25,7 +24,7 @@ export const hueIn = (t, name) => (name === "wrong" ? stateColor(t, "wrong") : t
 // Facts another mod sent as plain data, with this theme's colors: `work` lines have a `hue` and `did` a `kind`.
 export const drawn = (t, { work = [], did = [], ...rest }) => ({ ...rest, work: work.map(({ hue, ...one }) => ({ ...one, color: hueIn(t, hue) })), did: did.map(({ kind, ...one }) => ({ ...one, icon: kindIcon(t, kind) })) });
 // The same for one agent as the sidebar shares it (home-data.js). `said` is its last words, where the view has them.
-export const cardFacts = (t, { address, name, app, state, wrong, says, task, steps, model, work, context, did, since }, said) => ({ id: address, age: since ? duration(Date.now() - since, { words: true }) : null, name, icon: app && appIcon(app, ICON, t), state: state === "done" ? "shipped" : state, says: stateName(state),
+export const cardFacts = (t, { address, name, app, state, wrong, says, task, steps, model, work, context, did, since, finished }, said) => ({ id: address, name, icon: app && appIcon(app, ICON, t), state: state === "done" ? "shipped" : state, says: stateSaid(state, { since, finished }),
   task, steps, model, now: stepState(state, wrong), doing: says, said, ...drawn(t, { work, context, did }) });
 const label = (t, words) => div().text_color(t.dim).child(words);
 
@@ -33,11 +32,11 @@ const label = (t, words) => div().text_color(t.dim).child(words);
 // next to someone who doesn't follow them. Without it the name leads.
 export const goalOf = ({ task, name }) => (task && task.trim().toLowerCase() !== name.trim().toLowerCase() ? task : null);
 // In a card that opens, `picks` lets the words be selected. A card on the page is one button, which that would take the press from.
-export function cardHead(t, { id, name, icon, state, says, age, task, note }, picks = false) {
+export function cardHead(t, { id, name, icon, state, says, task, note }, picks = false) {
   const goal = goalOf({ task, name }), words = (what, said, color) => (picks ? selectable(`card-${what}-${id}`, said, color) : said);
   return v_flex().id(`card-head-${id}`).gap(2)
     .child(h_flex().gap(GAP).items_center().when(Boolean(icon), (el) => el.child(icon)).child(div().flex_1().min_w(0).when(Boolean(goal), (el) => el.text_color(t.muted)).when(!goal, (el) => el.font_semibold()).child(words("name", name, goal ? t.muted : null)))
-      .when(Boolean(says), (el) => el.child(h_flex().flex_none().gap(6).items_center().text_color(stateWords(t, state, t.muted)).children([stateMark(t, state), div().child(age ? `${says}, ${age}` : says)].filter(Boolean)))))
+      .when(Boolean(says), (el) => el.child(h_flex().flex_none().gap(6).items_center().text_color(stateWords(t, state, t.muted)).children([stateMark(t, state), div().child(says)].filter(Boolean)))))
     .when(Boolean(goal), (el) => el.child(div().text_size(LEAD).font_semibold().child(words("goal", goal))))
     .when(Boolean(note), (el) => el.child(div().text_color(t.muted).child(words("note", note, t.muted))));
 }

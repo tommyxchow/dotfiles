@@ -2,6 +2,7 @@
 // card, the Home page and HQ's status. The list is the order they matter in.
 
 import { div, svg } from "gpui-kit";
+import { clock, day, duration } from "./format.js";
 import { lookOf } from "./look.js";
 
 const CHROME = "mods/workspace-chrome", OWN = "mods/tc-side";
@@ -17,6 +18,16 @@ export const WORK_STATES = [
 const ENDED = { done: "Finished", idle: "Idle" };
 export const stateName = (id) => ENDED[id] ?? byId.get(id)?.name;
 const byId = new Map(WORK_STATES.map((state) => [state.id, state]));
+// The state with its time as one phrase, wherever the two are said together: "Working for 23 minutes", "Needs you since
+// 11:20pm", "Finished 5 minutes ago". `since` is when it got that way. For shipped work that's when it shipped, from
+// `finished`, as `since` moves with every later turn. What's up next, a state under a minute old, and one whose time isn't known, is only its name.
+// Each is short enough for a card with a name of 16 letters beside it.
+const lasts = (at, now) => (now - at < 60_000 ? "" : `for ${duration(now - at, { words: true })}`), ago = (at, now) => (now - at < 60_000 ? "just now" : `${duration(now - at, { words: true })} ago`);
+const TIMED = { working: lasts, waiting: lasts, idle: lasts, done: ago, shipped: ago, wrong: ago, blocked: (at, now) => `since ${now - at < 12 * 3_600_000 ? clock(at) : day(at, { now, within: true })}` }; // The clock past midnight too, where "yesterday" would sound long ago.
+export function stateSaid(id, { since = null, finished = null } = {}, now = Date.now()) {
+  const at = id !== "shipped" ? since : finished?.kind === "shipped" ? finished.at : null, timed = at && TIMED[id];
+  return [stateName(id), timed && timed(at, now)].filter(Boolean).join(" ");
+}
 export const workState = (id) => byId.get(id) ?? null;
 // The ones that say something about now, whatever the work behind it came to.
 export const LIVE = new Set(["blocked", "wrong", "working", "waiting"]);
