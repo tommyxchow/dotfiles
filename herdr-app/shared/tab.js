@@ -64,3 +64,7 @@ export function tabFace(tab, panes, live) {
 
 // Its picture: its program's own icon, or one of ours in the color of the words beside it.
 export const picture = ({ icon, tint }, ink) => (icon ? (tint ? svg(icon).text_color(ink) : image(icon)).size(ICON).flex_none() : null);
+
+// Where its name is cut when it's too long. A session's is one word with dashes, and those on one task start alike, so it
+// keeps both ends. Any other, like a doc's title, is a phrase, which reads on from its start and loses its end.
+export const cutName = (el, name) => el.truncate().when(!/\s/.test(name), (e) => e.text_ellipsis_middle());

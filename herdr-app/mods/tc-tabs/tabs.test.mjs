@@ -230,6 +230,16 @@ test("only a tab with more to say than its name has a tooltip", async () => {
   assert.equal(says("one"), "Close tab"); assert.equal(says("two"), "two · Needs you", "the × is the open tab's");
 });
 
+test("a title loses its end when it's too long, and a session's name its middle, in the row and in the list of hidden ones", async () => {
+  const names = ["Stop the nav flicker on sign-in", "customer-email-verification-run"], r = await open({ names, active: names[1] });
+  const middle = (tree, id) => findAll(find(tree, id), (n) => style(n, "text_ellipsis_middle") === true).length > 0;
+  assert.deepEqual(names.map((name) => middle(r.draw(), `tab-${name}`)), [false, true]);
+  host.state.props = { hidden: names, overlay: "o" };
+  const { default: Tabs } = await loadMod("tc-tabs/main.js"), list = new Tabs(), cx = { ...r.cx, focus_handle: () => ({ focus() {} }) };
+  list.init(null, cx);
+  assert.deepEqual(names.map((name) => middle(list.render(cx), `hidden-tab-${name}`)), [false, true]);
+});
+
 test("the count of hidden tabs has the mark of one that needs you, and lists them under itself", async () => {
   const r = await open();
   host.state.panes[2].status = "blocked";

@@ -22,7 +22,7 @@ import { Button, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, checking, nextCommand, run, props, theme, window, shared, setShared, layout, settings } from "herdr";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { aside, landing, reordered, starts, total } from "./strip.js";
-import { liveTerminals, picture, tabFace, worst } from "./shared/tab.js";
+import { cutName, liveTerminals, picture, tabFace, worst } from "./shared/tab.js";
 import { CLOSE_KEYS, LISTENS } from "./shared/close-keys.js";
 import { closeHere, closeTab } from "./shared/close-tab.js";
 import { count } from "./shared/format.js";
@@ -357,8 +357,7 @@ export default class Tabs extends View {
       // Off the row, it has the surface and the edge of everything that floats.
       .when(!open && lifted, el => el.bg(t.popover).shadow_md().child(div().absolute().inset_0().rounded(corner).border_1().border_color(line)))
       .when(Boolean(pic), el => el.child(div().flex_none().mr(squeeze ? 4 : 7).opacity(open || lifted ? 1 : icon).child(pic)))
-      // Cut in the middle, since sessions on one task often start with the same words.
-      .child(div().min_w(0).max_w(NAME_MOST).truncate().text_ellipsis_middle().child(face.name))
+      .child(cutName(div().min_w(0).max_w(NAME_MOST), face.name).child(face.name))
       .when(!squeeze && Boolean(tab.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).ml(7).flex_none().text_color(t.accent)))
       // The mark's room opens and closes, so an agent that starts or stops doesn't make the tabs after it jump.
       .child(h_flex().id(`mark-${tab.id}`).w(mark ? 7 + ICON : 0).h(ICON).flex_none().justify_end().overflow_hidden().when(!isStill(), el => el.transition("width", SLIDE))
