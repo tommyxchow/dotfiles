@@ -35,7 +35,8 @@ async function open({ body = PICKS, terminals = [HQ], from = { address: "t14", n
   const type = (nth, words) => { const { input } = docs.answers.notes.get(`${KEY}|${q[nth]}`); input.set_value(words); input.listeners.change({}, cx); return input; };
   return { docs, cx, files, q, sent, copied, draw, at, click, type, choice: (nth, letter) => `choice-${q[nth]}-${letter}` };
 }
-const bar = (page) => text(page.at("answer-bar"));
+// All the bar over the page says, line by line.
+const lines = (page) => page.at(`float-${page.docs.doc().key}-in`)[RAW].children.map((n) => text(n)), bar = (page) => lines(page).join("");
 
 test("a click picks a choice, another replaces it, and the bar counts the answers", async () => {
   const page = await open();
@@ -152,19 +153,20 @@ test("Use all recommended fills only what was left alone", async () => {
   assert.equal(page.sent[0][2].split("\n")[0], "20b 21a");
 });
 
-test("how many are answered sits right before the buttons, with anything to look out for on the line above", async () => {
-  const page = await open({ hc: async () => ({ code: 1, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }) }), lines = () => page.at("answer-bar")[RAW].children.map((n) => text(n));
+test("how many are answered shares a row with the buttons, with anything to look out for on the line above", async () => {
+  const page = await open({ hc: async () => ({ code: 1, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }) });
   await page.click(page.choice(0, "b"));
-  assert.deepEqual(lines(), ["1 of 2 answeredUse all recommendedSend to hq"]);
+  assert.deepEqual(lines(page), ["1 of 2 answeredUse all recommendedSend to hq"]);
   await page.click("answers-send");
-  assert.equal(lines().length, 2); assert.match(lines()[0], /^Couldn't send/); assert.match(lines()[1], /^1 of 2 answered/);
+  assert.equal(lines(page).length, 2); assert.match(lines(page)[0], /^Couldn't send/); assert.match(lines(page)[1], /^1 of 2 answered/);
 });
 
-test("in a short pane the count keeps its width, and the Send button's name gives way", async () => {
-  const page = await open(), { docs } = page, says = () => findAll(page.at("answer-bar"), (n) => /^\d of \d answered$/.test(text(n)) && style(n, "text_size") === 13)[0];
-  assert.equal(style(says(), "flex_none"), undefined);
-  docs.height = 300; docs.width = 700;
-  assert.notEqual(style(says(), "flex_none"), undefined); assert.equal(style(page.at("answers-send"), "flex_shrink"), 1);
+test("in a narrow pane the count goes over the buttons, and in a short one too the Send button's name gives way instead", async () => {
+  const page = await open({ terminals: [{ ...HQ, name: "docs-history" }] }), { docs } = page;
+  docs.width = 470; docs.height = 1000;
+  assert.deepEqual(lines(page), ["0 of 2 answered", "Use all recommendedSend to docs-history"]);
+  docs.height = 300;
+  assert.deepEqual(lines(page), ["0 of 2 answeredUse all recommendedSend"]);
 });
 
 test("a send that fails keeps every answer and says why", async () => {
@@ -1093,7 +1095,7 @@ test("a question sent back stays quiet while its session works, and asks again w
   assert.ok(page.asks());
   assert.equal(kept()[page.q[0]].returned, true);
   assert.ok(kept()[page.q[1]].sent, "the other stays answered");
-  assert.match(text(page.at("answer-bar")), /hq stopped with the same choices for 20\./);
+  assert.match(bar(page), /hq stopped with the same choices for 20\./);
   // What was said went, so the box is empty and nothing would send it again.
   page.docs.answers.ready(page.docs.doc());
   assert.equal(page.docs.answers.notes.get(page.docs.answers.noteKey(page.docs.doc(), { key: page.q[0] })).input.value(), "");
@@ -1101,7 +1103,7 @@ test("a question sent back stays quiet while its session works, and asks again w
   assert.match(text(page.at("answer-bar")), /1 of 2 answered, 1 sent/);
   assert.match(text(page.at(`told-${page.q[0]}`)), /^Your last note.*Sent.*Show me two more\.$/);
   await page.click(page.choice(0, "a"));
-  assert.doesNotMatch(text(page.at("answer-bar")), /stopped/);
+  assert.doesNotMatch(bar(page), /stopped/);
 });
 
 test("a question folding while it's off screen with no time gives up its place", async () => {

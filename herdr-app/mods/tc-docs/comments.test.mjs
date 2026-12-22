@@ -123,14 +123,14 @@ test("words still in the box go with Send, and an empty box doesn't", async () =
 test("a failed send keeps every comment and says so", async () => {
   const page = await open({ hc: async () => ({ code: 1, stdout: "", stderr: "it is busy" }) });
   await page.write("First", "Why?"); await page.click("answers-send");
-  assert.match(text(page.at("answer-bar")), /Couldn't send to hq: .*Your comments are still here\..*1 unsent comment/s);
+  assert.match(text(page.at(`float-${page.docs.doc().key}-in`)), /Couldn't send to hq: .*Your comments are still here\..*1 unsent comment/s);
   assert.match(under(page, page.part("First")), /Why\?Not sent yet/);
 });
 
 test("with no session open the same words are copied", async () => {
   const page = await open({ terminals: [], from: null });
   await page.write("First", "Why?");
-  assert.match(text(page.at("answer-bar")), /Can't tell which session wrote this, so copy these and paste them there\..*Copy comments/s);
+  assert.match(text(page.at(`float-${page.docs.doc().key}-in`)), /Can't tell which session wrote this, so copy these and paste them there\..*Copy comments/s);
   await page.click("answers-send");
   assert.deepEqual([page.sent, page.copied], [[], [`My comments on "Plan", from Docs (${DIR}/plan.md):\n\nComment 1: on the paragraph in "One"\n   > First part.\n   Why?`]]);
   assert.match(under(page, page.part("First")), /Copied \d/);
@@ -281,7 +281,7 @@ test("a doc cut down to its title still shows its comments, to edit or remove", 
   docs.scrolls.set(KEY, { offset: () => ({ y: 0 }), viewport_size: () => ({ height: 100 }) });
   docs.measured = () => true; docs.glide.to = (_scroll, place) => { went.push(place()); };
   docs.comments.edit(docs.doc(), id);
-  docs.showBox({ timer: { after: (_ms, run) => run({ spawn: (work) => work({}) }) } });
+  docs.comments.grew({ timer: { after: (_ms, run) => run({ spawn: (work) => work({}) }) } });
   assert.deepEqual(went, [], "its box is at the top, so there's nowhere to scroll to");
 });
 

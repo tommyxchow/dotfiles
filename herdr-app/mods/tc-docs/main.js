@@ -80,7 +80,7 @@ import { VERDICT, anchorOf, commentsOn, placeOf } from "./comment-store.js";
 import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Pictures } from "./pictures.js";
 import { RightMenu } from "./right-menu.js";
-import { isZoomed, keepsKeys, nextButton, pastContents, sayBar } from "./shared/page-bar.js";
+import { isZoomed, keepsKeys, nextButton, nextWords, pastContents, sayBar } from "./shared/page-bar.js";
 import { sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
 import { HERE, folders, slash, shownDocs, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, onHalf, tidyTwins } from "./shared/docs-open.js";
@@ -103,8 +103,9 @@ import { wash, needsHue, mix } from "./shared/wash.js";
 import { quoted } from "./shared/notice.js";
 import { glow, edgeRed } from "./glow.js";
 import { isNewSection, outlineOf, readingAt } from "./outline.js";
-import { headingOver, sectionsLeft, STRIP, ChangesBar, counted, landing } from "./changes.js";
+import { headingOver, sectionsLeft, ChangesBar, counted, landing } from "./changes.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
+import { FLOAT_TALL, FLOAT_UP, floatBar, floatRule } from "./shared/float-bar.js";
 import { TEXT as TEXT_PX, ROW, FLOAT_PAD, ICON as ICON_PX, UI_FONT, dress, lookOf } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
@@ -122,11 +123,10 @@ const COLUMN = 720, TEXT = TEXT_WIDTH, OUTLINE = 220, OUTLINE_GAP = 44, OUTLINE_
 const BAR = 12, EDGE = BESIDE + BUTTON + BAR + 2; // The scroll bar, and the least room beside a doc.
 // Herdr lets a pane be dragged down to a sliver, so there's no least size to lay out for. Half of
 // a 1280 by 662 window, the smallest I keep, is 455 wide or 270 tall, and these settle those two.
-// TIGHT: margins and dates give their room to the words, and under BARE the answers bar too. SHORT is under the
-// half of a 1080 window (480), so that one keeps its air: the page's top closes up and the answers
-// bar is one line. Under FLAT that bar would leave less than two lines to read, so it waits,
-// and the changes bar waits a strip earlier, since both can be there.
-const TIGHT = 560, BARE = 360, SHORT = 400, FLAT = 150;
+// TIGHT: margins and dates give their room to the words. SHORT is under the
+// half of a 1080 window (480), so that one keeps its air: the page's top closes up and your answers keep to
+// one row of the bar over the page. Under FLAT that bar would leave less than two lines to read, so it waits.
+const TIGHT = 560, SHORT = 400, FLAT = 150;
 const TOP = 52, SHORT_TOP = 20; // Above a page's title.
 // Text sizes: 13 for details, 14 for tables, code and what a row says, 16 for reading and a verdict, 18 for small
 // headings, 20 for the list's asks (16 past three), 22 for sections, and 30 for a page's title, 24 in a narrow pane.
@@ -151,7 +151,8 @@ const ANCHOR = 0; // The scroll area's first child, which is what it scrolls to.
 const WIDENS = new Set(["image", "table"]); // The pieces that go past the text's edges.
 const NOTHING = []; // What changed with the highlights off: one list, so nothing takes it for another reading.
 const READING_LINE = 90;
-const MARGIN = 40, BUTTON_ROOM = 18, BAR_ROOM = 60, SETTLES = 60; // A comment's button beside a part or over one, the bar that sends it, and how long a size takes to be known, in ms.
+const MARGIN = 40, BUTTON_ROOM = 18, SETTLES = 60; // A comment's button beside a part or over one, and how long a size takes to be known, in ms.
+const OVER_BAR = 10; // Between the bar over the page and what's kept clear of it.
 const LINES = { h2: 27.5, h3: 23.4, text: 25.6, image: 48 }; // How tall a part's first line is, for that button to center on: on a picture, level with its own buttons. Any other's is at the top of its box.
 // Where a list item's words start, for a comment on it to start there too: Herdr sets them in this much for each level, in ems.
 const ITEM = 1.375, itemAt = ({ kind, text }, size) => (kind === "text" && listOf(text) ? Math.round(ITEM * size) : 0);
@@ -229,15 +230,16 @@ export default class Docs extends View {
       this.harnesses = new Harnesses();
       this.view = localStorage.getItem("view") === "kind" ? "kind" : "day"; // How the list's last part is grouped.
       this.past = []; this.future = []; // What Back and Forward go to: a doc's key, a page, or null for the list.
-      this.comments = new Comments(() => this.pieces.moving()); this.comments.grew = (cx) => this.showBox(cx); this.comments.done = () => { if (this.zoomed) this.handle.focus(); }; // Or Escape and the arrows would reach nothing.
+      this.comments = new Comments(() => this.pieces.moving()); this.comments.grew = (cx) => this.keepClear(cx, (doc) => this.comments.opensAt(doc)); this.comments.done = () => { if (this.zoomed) this.handle.focus(); }; // Or Escape and the arrows would reach nothing.
       this.answers = new Answers(async (key, cx) => { const doc = (await this.load(cx)) && this.docs.find((d) => d.key === key); return doc && !doc.stale ? doc : null; }, this.comments);
+      this.answers.grew = (cx) => this.keepClear(cx, (doc) => this.answers.typingAt(doc)); this.answers.took = (at, cx) => this.keepClear(cx, () => at, true);
       this.find = InputState.new({ placeholder: "Search docs" });
       this.find.on("change", (_e, cx) => { this.query = this.find.value(); this.allFound = false; if (!this.query.trim()) this.only = null; this.cards.reset(); cx.notify(); });
       this.find.on("submit", (_e, cx) => { const [first] = this.foundDocs().shown; if (first) this.openFound(first, cx); cx.notify(); });
       this.find.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
       this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
       this.links = new SectionLinks(({ doc, block }) => sectionLink(doc.title, block.text, doc.path));
-      this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); this.marked = new Set(); this.stillWaiting = []; this.movedAt = 0; this.lastMark = {}; this.allNeeds = false; this.back = 0; this.cleared = null; this.changed = new ChangesBar(); // `picked` is the words selected in the doc, by piece.
+      this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); this.marked = new Set(); this.stillWaiting = []; this.movedAt = 0; this.lastMark = {}; this.allNeeds = false; this.back = 0; this.cleared = null; this.changed = new ChangesBar(); this.floated = { key: null, tall: 0, most: 0, last: null }; // `picked` is the words selected in the doc, by piece.
       this.code = new CodeButtons(this.copies, () => this.holdPlace());
       this.handle = cx.focus_handle();
       this.said = new Said(); this.opening = null;
@@ -651,7 +653,8 @@ export default class Docs extends View {
     this.close(doc.key, cx);
     if (!known && at >= 0) { this.open.splice(this.open.indexOf(to.key), 1); this.open.splice(at, 0, to.key); this.save(); }
   }
-  // Beside what was just sent, where your hand is by then. The row over the page has another.
+  // Beside what was just sent, where your hand is by then, and how wide it is. The row over the page has another.
+  nextPx(doc) { const { many } = this.nextAsk(doc); return Math.ceil(figuresPx(many, 13) + 4 + textPx(nextWords(many, this.width < 700), 13) * 1.04 + 6 + ICON_PX + 2 * 11); }
   nextButton(t, doc) {
     const { many, to } = this.nextAsk(doc);
     return to ? nextButton(t, "next-after", { many, title: to.title }, this.width < 700, (cx) => this.goNext(doc, to, cx, true)) : null;
@@ -678,10 +681,13 @@ export default class Docs extends View {
   changesIn(doc) { const { parts, pieces } = marks(doc); return parts ? this.changed.stops(doc, pieces, this.laidOut === doc.key && this.measured(doc) ? this.tops(doc) : null, (i) => this.inCard(doc, i)).length : 0; }
   // The changes to step through and what the bar for it says now, or null when there's none to show.
   tintedIn(doc) { return this.highlighted(doc) ? marks(doc).pieces : NOTHING; }
-  // How tall the view is over the bar for them, whether or not it's there now.
-  overBar(doc) { return this.scrolls.get(doc.key).viewport_size().height + this.changed.takes - STRIP; }
+  // How much of the page's foot the bar over it takes, one row of it at least, whether or not it's there now, so nothing
+  // that's kept clear of it moves as it comes. And how tall the view is over that.
+  underBar(doc) { return FLOAT_UP + Math.max(FLOAT_TALL, this.floated.key === doc.key ? this.floated.tall : 0) + OVER_BAR; }
+  overBar(doc) { return this.scrolls.get(doc.key).viewport_size().height - this.underBar(doc); }
   changesAt(doc) {
-    if (this.height > 0 && this.height < FLAT + STRIP) return null;
+    // The answers come first in a pane with room for one row.
+    if (this.height > 0 && this.height < FLAT + (this.answers.shows(doc) ? ROW : 0)) return null;
     const scroll = this.scrolls.get(doc.key), tall = scroll.viewport_size().height, there = this.laidOut === doc.key && tall > 0 && this.measured(doc);
     return this.changed.look(doc, this.tintedIn(doc), there ? { tops: this.tops(doc), card: (i) => this.inCard(doc, i), y: scroll.offset().y, tall: this.overBar(doc) } : null, this.glide.moving(scroll) || Boolean(this.holding()));
   }
@@ -977,9 +983,9 @@ export default class Docs extends View {
     }
     return held?.anchor ? [held.anchor] : gliding ? [gliding] : [];
   }
-  // The space after a doc's last piece. It has the changes bar's height too while that isn't there, so the page ends at the
-  // same place either way, and its last lines hold still as the bar comes and goes.
-  after(doc) { return AFTER + this.changed.spare(marks(doc).pieces); }
+  // The space after a doc's last piece, which has the room for that to scroll clear of the bar whether or not it's there, so
+  // the page's last lines hold still as it comes and goes. One that grew more rows keeps their room until the doc is left.
+  after(doc) { return Math.max(AFTER, FLOAT_UP + (this.floated.key === doc.key ? this.floated.most : 0) + 2 * OVER_BAR); }
   // As tall as the view, it lands exactly. One past the end would stretch the page.
   heldAt(doc, held) {
     const tall = this.scrolls.get(doc.key).viewport_size().height, tops = this.tops(doc);
@@ -1136,7 +1142,7 @@ export default class Docs extends View {
     if (doc.blocks[hit.piece - 1]?.kind === "code") { this.sideAt = { id: `${doc.key}|${hit.piece}`, handle: this.sideways, from: hit.from, to: hit.to }; this.sideways.scroll_to_item(1); }
     // A part between with no height yet leaves nobody knowing how far off it is.
     const first = Math.min(hit.piece, pieceAt(this.tops(doc), from)), sure = Array.from({ length: hit.piece - first + 1 }, (_, i) => `${doc.key}|${first + i}`).every((id) => this.heights.has(id));
-    if (sure && y >= from + (from > 0 ? 70 : 0) && y <= from + view - 50) return false;
+    if (sure && y >= from + (from > 0 ? 70 : 0) && y <= from + this.overBar(doc) - LINES.text) return false;
     const card = this.inCard(doc, hit.piece - 1) ? hit.piece - 1 : -1, piece = card < 0 ? hit.piece : 0;
     this.held = { hash: doc.hash, piece, card, hit, share: 0, down: view / 2, moved: true, anchor: null, jumped: true, until: Date.now() + HOLD };
     cx.notify();
@@ -1964,13 +1970,14 @@ export default class Docs extends View {
   // How far a comment's button is from its part, which ends at `right`: less where the margin is short, so it stays clear
   // of the pane's edge and its scrollbar. A narrow pane's margin is only as wide as the button.
   besideParts({ left }, right) { return this.tight() ? 0 : Math.max(0, Math.min(BESIDE, this.width - left - right - BUTTON - BAR - 2)); }
-  // Scrolls just enough for all of the box to be in view, over where the bar will be.
-  showBox(cx) {
+  // Scrolls just enough for all of a part to be over the bar: the box being typed in, or a choice as it's picked. `find(doc)`
+  // says which part it is, and `whole` leaves one taller than the view at its top.
+  keepClear(cx, find, whole = false) {
     if (this.zoomed) return; // Over a picture, it's in view already.
     cx.timer.after(Math.max(SETTLES, this.motion.lasts(this.comments.boxId())), (cx) => { // Once it has opened.
-      const doc = this.doc(), scroll = doc && this.scrolls.get(doc.key), index = doc && this.comments.opensAt(doc);
-      if (index == null || index === VERDICT || index >= doc.blocks.length || this.inCard(doc, index) || !this.measured(doc)) return;
-      const y = scroll.offset().y, tall = scroll.viewport_size().height, tops = this.tops(doc), under = tops[index + 2] - (y + tall - (this.comments.waiting(doc).length ? 8 : BAR_ROOM) - this.changed.spare(this.tintedIn(doc)));
+      const doc = this.doc(), scroll = doc && this.scrolls.get(doc.key), index = doc && find(doc);
+      if (index == null || index < 0 || index >= doc.blocks.length || this.inCard(doc, index) || !this.measured(doc)) return;
+      const y = scroll.offset().y, tops = this.tops(doc), past = tops[index + 2] - (y + this.overBar(doc)), under = whole ? Math.min(past, tops[index + 1] - y) : past;
       if (under <= 0) return;
       this.jumpedTo = null; this.held = null;
       const place = () => { const now = this.doc(doc.key); return now?.hash === doc.hash ? { item: ANCHOR, tops: this.tops(now), at: index + 1, down: tops[index + 1] - y - under } : null; };
@@ -2080,9 +2087,9 @@ export default class Docs extends View {
   }
 
   // It fades as something wide needs its room or the pane gets too narrow for it. It's behind the page, so what is wide
-  // passes over it while it goes, and it ends over the changes bar. `shows` is whether it can be pressed.
+  // passes over it while it goes. `shows` is whether it can be pressed.
   outline(t, doc, left, shows) {
-    return v_flex().id("outline").absolute().top(0).bottom(this.changed.takes).left(left).w(OUTLINE).overflow_y_scroll()
+    return v_flex().id("outline").absolute().top(0).bottom(0).left(left).w(OUTLINE).overflow_y_scroll()
       // Its own in each doc, or one as tall as the last doc's would never say how tall it is.
       .child(v_flex().id(`outline-in-${doc.key}`).flex_none().pt(this.top() + 4).pb(24).gap(2)
         .child(div().pb(6).px(16).text_size(13).font_medium().text_color(t.dim).child("On this page"))
@@ -2161,10 +2168,8 @@ export default class Docs extends View {
     this.font = pageFont();
     const across = this.across(doc), { left, column, outlined } = across, zoom = settings().zoom ?? 1;
     this.drawnSection = this.section(doc); this.listAway = this.outlineAway(doc) ? doc.key : null; this.drawn = true;
-    const now = this.changesAt(doc), putBar = this.motion.aside("changes", Boolean(now), doc.key), says = now ?? this.changed.last;
-    this.changed.now = now; if (now) this.changed.last = now;
+    const now = this.changed.now = this.changesAt(doc);
     if (now) this.keepShown(doc);
-    const bar = putBar && says; this.changed.takes = bar ? STRIP : 0;
     if (this.measured(doc) && !this.loading(doc) && this.scrolls.get(doc.key).viewport_size().height > 0) this.laidOut = doc.key;
     const shows = outlined && !this.listAway;
     if (shows) this.contents = false; // The menu isn't needed, and shouldn't be back when this one goes.
@@ -2175,7 +2180,10 @@ export default class Docs extends View {
     // An ask marked done has nothing left to say, so its color goes.
     const hue = needsYou(doc, state()) ? t.blocked : doc.verdict?.kind === "good" ? t.ansi2 : null;
     const child = (i, el, behind = null) => slid(div().id(`piece-${doc.key}|${i}`), !this.entering, this.entering?.way).pl(left).w_full().flex_none()
-      .on_size_change((size, cx) => { this.heights.set(`${doc.key}|${i}`, size.height / zoom); if (this.holding()) { this.held.moved = true; cx.notify(); } }).when(Boolean(behind), (e) => e.child(behind)).child(el);
+      .on_size_change((size, cx) => {
+        this.heights.set(`${doc.key}|${i}`, size.height / zoom);
+        if (this.holding()) { this.held.moved = true; cx.notify(); } else if (i && i - 1 === this.answers.typingAt(doc)) this.answers.grew(cx);
+      }).when(Boolean(behind), (e) => e.child(behind)).child(el);
     // A line and a wide gap between two questions. The line goes with what's above it, so a jump to a
     // question lands on the question.
     const breaks = breaksIn(doc), heads = (i) => /^h\d$/.test(doc.blocks[i].kind);
@@ -2193,9 +2201,27 @@ export default class Docs extends View {
         .children(pieces)
         .child(div().h(this.after(doc)).flex_none()))
         .children(scrollBar(t, `scroll-${doc.key}`, this.scrolls.get(doc.key))))
-      .when(Boolean(bar), (e) => e.child(this.changed.render(t, says, { left, column, read: lastRead(doc), put: putBar, hide: () => this.setHighlighted(doc, false), go: (stop, cx) => this.goToChange(doc, stop, cx) })))
+      .children(this.floats(t, doc, now, across))
       .children(this.quoteButton(t, doc))
       .when(this.search.open, (e) => e.child(this.findBar(t, doc)));
+  }
+
+  // All that floats over the page's foot, in one bar under the text: the way through what changed (`now`), then your answers,
+  // on one row where they fit and else one over the other.
+  floats(t, doc, now, { left, column }) {
+    if (this.height > 0 && this.height < FLAT) return [];
+    const room = column - 2 * FLOAT_PAD - 2, was = this.floated.key === doc.key ? this.floated : (this.floated = { key: doc.key, tall: 0, most: 0, last: null });
+    const steps = (now) => this.changed.row(t, now, { read: lastRead(doc), room, hide: () => this.setHighlighted(doc, false), go: (stop, cx) => this.goToChange(doc, stop, cx) });
+    const changes = now && steps(now), rule = 9 + 2 * 4, answers = this.answers.bar(t, doc, { room, short: this.short(), next: () => { const el = this.nextButton(t, doc); return el && { el, wide: this.nextPx(doc) }; } }, (id, label, onClick) => this.button(t, id, label, onClick));
+    const one = changes && answers && changes.wide + rule + answers.wide <= room;
+    // Alone in the bar, the changes fade out with it.
+    const put = this.motion.aside("float", Boolean(changes || answers), doc.key, (el, up) => pop(el, up)), parts = changes || answers ? null : was.last;
+    was.last = changes && !answers ? now : null;
+    if (!put || !(changes || answers || parts)) return [];
+    if (parts) was.last = parts;
+    const rows = one ? [...answers.rows.slice(0, -1), h_flex().gap(4).items_center().child(changes.el()).child(floatRule(t)).child(answers.rows.at(-1))]
+      : [...(changes ? [changes.el(Boolean(answers))] : parts ? [steps(parts).el()] : []), ...(changes && answers ? [floatRule(t, true)] : []), ...(answers?.rows ?? [])];
+    return [floatBar(t, `float-${doc.key}`, rows, { left, width: column, put, onSize: (size, cx) => { const tall = size.height / (settings().zoom ?? 1); if (tall !== was.tall) { was.tall = tall; was.most = Math.max(was.most, tall); cx.notify(); } } })];
   }
 
   // With `cx`, from a click, it flies out of its place in the doc. A command just shows it.
@@ -2379,7 +2405,7 @@ export default class Docs extends View {
     if (this.zoomed?.set) this.readImage(this.zoomed, cx);
     if (this.here() !== null || this.query.trim()) for (const name of ["needs", "older", "section"]) this.motion.forget(name); // Only one seen going folds away.
     if (this.here() !== null) { this.marked.clear(); this.cleared = null; }
-    const doc = this.doc(), bar = doc && this.width > 0 && !covered && !(this.height > 0 && this.height < FLAT) && this.answers.bar(t, doc, { ...this.across(doc), short: this.short(), slim: this.width < BARE, next: () => this.nextButton(t, doc) }, (id, label, onClick) => this.button(t, id, label, onClick));
+    const doc = this.doc();
     const menu = () => this.menus().find((one) => one.open);
     return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (e) => {
       // A press that gets here isn't on the button by a selection. Herdr doesn't say so when that scrolled away from under the pointer.
@@ -2403,7 +2429,6 @@ export default class Docs extends View {
       .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height, top: this.top(), motion: this.motion, docs: this.docs, chip: (t, doc) => this.chip(t, doc), show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); }, follow: (link, cx) => this.openLink(link, NOWHERE)(cx) }, cx))))
       .when(this.width > 0 && ![HOME, AGENTS].includes(this.here()), (e) => e.child(doc ? (covered ? div() : this.page(t, doc, cx)) : this.comes(div()).flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx))))
       .child(this.code.ruler(cx))
-      .when(Boolean(bar), (e) => e.child(bar))
       .children(doc ? this.contentsMenu(t, doc) : [])
       .when(Boolean(shown), (e) => e.child(shown.draw(t, { width: this.width, height: this.height }, ICON, (cx) => this.closeImage(cx), this.enlarged(t, shown))))
       .when(Boolean(this.said.now) && this.width > 0, (e) => e.child(this.said.draw(t, { width: this.width, height: this.height })))

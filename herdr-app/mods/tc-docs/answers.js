@@ -19,16 +19,20 @@ import { DOC_QUESTIONS, PLANS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
 import { askedAgain, cameBack, hasBegun, hasStopped, isOnIt, isOut, isReworded, isUnsent, knownBy, lastSaidOf, went as sentNow } from "./shared/sent-back.js";
 import { sendFailure } from "./shared/send.js";
-import { figures } from "./shared/figures.js";
+import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { NO_FILL, PICK, Motion, checkOver, lit } from "./shared/motion.js";
-import { ICON, lookOf } from "./shared/look.js";
+import { FLOAT_WORDS } from "./shared/float-bar.js";
+import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { solidButton, textButton } from "./shared/buttons.js";
 import { tipOn } from "./shared/tip.js";
 
 // A picked choice's fill, then a stronger one once it's sent: it's the answer now, so it reads from across the desk.
 const pickedFill = (t, sent) => (sent ? lookOf(t).on : lookOf(t).over);
 const CHECK = "mods/tc-docs/check.svg";
+// In the bar: what's beside its words, the most "Send to" and a name take, how much wider that is in its weight, and how
+// wide a line over the buttons can be when they are narrower.
+const SEND_MOST = 220, BOLDER = 1.04, ASIDE = 360;
 const NOTE_ROWS = 8, NOTE_IDLE = 500; // How long typing rests before a note is kept, in ms.
 const nameOf = (terminal) => sessionName(terminal, terminal.cwd ?? "") || terminal.address;
 
@@ -284,9 +288,6 @@ export function askNow(doc) {
   if (again) askAgain(doc);
 }
 
-// What "Use recommended" and "Copy answers" take side by side: their words, their padding and borders, and the gap.
-const PAIR = textPx("Use recommended", 13) + 22 + 12 + textPx("Copy answers", 13) + 28;
-
 // The name a choice, or what is between two of them, folds under.
 export const choiceAt = (doc, at) => `choice-${doc.key}|${at}`;
 // Its choices as one, for what folds them.
@@ -358,7 +359,7 @@ export class Answers {
         if (this.writing?.key !== note.key) this.writing = { key: note.key, question: note.q.key };
         cx.notify();
       });
-      input.on("focus", (_e, cx) => { note.focused = true; cx.notify(); });
+      input.on("focus", (_e, cx) => { note.focused = true; this.grew?.(cx); cx.notify(); });
       input.on("blur", (_e, cx) => { note.focused = false; this.writing = null; this.move(); this.keepNotes(note.doc); cx.notify(); });
       this.notes.set(key, note);
     }
@@ -593,7 +594,7 @@ export class Answers {
     const card = part.box((open ? lit(t, spot, h_flex().bg(face), { radius: box, color: on ? NO_FILL : fill, press: t.hover }) : h_flex().id(spot).relative().bg(on && answer.sent ? NO_FILL : face)).w_full().items_start().rounded(box).child(edge(box, on ? NO_FILL : line)))
       .child(div().id(`${spot}-picked`).absolute().inset_0().rounded(box).border_1().border_color(`${t.foreground}90`).bg(fill).opacity(on ? 1 : 0).transition("opacity", PICK))
       .when(Boolean(answer.sent) && !on, (e) => e.opacity(0.6))
-      .when(open, (e) => e.cursor_pointer().on_click((_e, cx) => { this.pick(doc, q, option.letter); cx.notify(); }))
+      .when(open, (e) => e.cursor_pointer().on_click((_e, cx) => { this.pick(doc, q, option.letter); this.took?.(option.at, cx); cx.notify(); }))
       .child(part.inside(h_flex()).flex_1().min_w(0).px(14).py(12).gap(12).items_start().child(this.letter(t, option.letter, on, fresh))
       .child(v_flex().flex_1().min_w(0).gap(2).line_height(1.5)
         .when(on && Boolean(answer.sent), (e) => e.child(this.went(t, answer, "Picked")))
@@ -626,34 +627,41 @@ export class Answers {
       .child(note ? box.on_click((_e, _cx) => note.input.focus()).child(Textarea.new(note.input).w_full().text_size(14).text_color(t.foreground)) : box);
   }
 
-  // Stays put after everything is sent, to say so, until the doc is left.
-  bar(t, doc, { left, column, short, slim, next = () => null }, button) {
+  // Whether the bar has anything of theirs in it.
+  shows(doc) { return this.told?.key === doc.key || (questionsIn(doc).length > 0 && needsYou(doc, state())) || this.comments.waiting(doc).length > 0; }
+  // Its rows in the bar that floats over the page, as { rows, wide }, or null with nothing to say. It stays after everything
+  // is sent, to say so, until the doc is left. `room` is how wide a row can be. The words and the buttons share a row while
+  // they fit. Else the session's name gives way in a short pane and goes on the button's tooltip, and in any other the words
+  // go over the buttons.
+  bar(t, doc, { room, short, next = () => null }, button) {
+    if (!this.shows(doc)) return null;
     const told = this.told?.key === doc.key ? this.told.text : null, questions = questionsIn(doc), asks = questions.length > 0 && needsYou(doc, state()), comments = this.comments.waiting(doc).length;
-    if (!asks && !comments && !told) return null;
+    const row = () => h_flex().flex_none().gap(8).items_center(), words = (el) => el.px(FLOAT_WORDS).flex_none().whitespace_nowrap().font_medium().text_color(t.foreground);
+    // Once it has all gone, the way on to the next doc that needs you.
+    if (!asks && !comments) {
+      const on = next(), most = room - (on ? on.wide + 8 : 0), full = textPx(told, TEXT) + ICON + 6 + 2 * FLOAT_WORDS, wide = Math.min(full, most);
+      return { wide: wide + (on ? on.wide + 8 : 0), rows: [row().id("answer-bar").child(words(h_flex()).id("answer-told").max_w(most).gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(div().min_w(0).truncate().child(told)).when(full > most, (e) => e.map(tipOn(t, "answer-told", told)))).children(on ? [on.el] : [])] };
+    }
     const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), picked = asks && this.waiting(doc).length > 0, ready = !sending && (picked || comments > 0);
     const to = asker(doc), failed = this.failed?.key === doc.key ? this.failed.text : null;
     const gone = to.address ? (to.guessed ? "Check it's the right session." : null) : to.name ? `${to.name} has closed${ready ? ", so copy these instead" : ""}.` : `Can't tell which session ${asks ? "asked" : "wrote this"}, so copy these and paste them there.`;
     const back = to.address ? questions.filter((q) => said[q.key]?.returned) : [];
     const stopped = back.length ? `${to.name} stopped with the same choices${back.every((q) => q.id) ? ` for ${back.map((q) => q.id).join(" and ")}` : ""}.` : null;
-    const rest = (asks && sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped, aside = failed ?? rest ?? gone, hint = (short || slim) && !failed && !rest ? gone : null;
-    const line = short && !slim && !failed && !rest; // Kept to one line, where the button's name gives way.
-    const pair = line || (slim && column >= PAIR); // The two buttons side by side, the name giving way there too.
-    // All of it is about sending them, so it sits with the button: how many are answered right beside it,
-    // and what went wrong or to look out for on a line above.
-    const says = h_flex().when(line, (e) => e.flex_none()).when(!line, (e) => e.min_w(0)).text_size(13).font_medium().text_color(t.foreground).child(asks || comments ? figures([asks && `${answered} of ${questions.length} answered${sent ? `, ${sent} sent` : ""}`, comments && `${comments} unsent comment${comments === 1 ? "" : "s"}`].filter(Boolean).join(", "), 13) : h_flex().gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(told));
-    // Flat until there's something to send. A name too long for the button is on its tooltip instead.
-    const named = to.address && `Send to ${to.name}`, long = named && textPx(named, 13) > 220 - 26;
-    const go = solidButton("answers-send", sending ? "Sending…" : long ? "Send" : named ? named : !comments ? "Copy answers" : picked ? "Copy both" : "Copy comments", t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready).max_w(220)
-      .when(pair, (e) => e.flex_shrink(1).min_w(0)).map(tipOn(t, "answers-send", [long && named, hint].filter(Boolean).join(". ") || null));
-    return div().flex_none().w_full().border_t(1).border_color(t.border).pl(left).py(short ? 6 : 10)
-      .child(v_flex().id("answer-bar").w(column).gap(6)
-        .when((asks || comments > 0) && Boolean(aside) && !hint, (e) => e.child(h_flex().justify_end().text_size(13).font_medium().line_height(20 / 13).text_color(failed ? t.ansi9 : t.muted).child(div().min_w(0).child(aside))))
-        // A narrow pane gives the buttons a row of their own.
-        .child(h_flex().min_h(30).when(!line, (e) => e.flex_wrap()).justify_end().gap_x(12).gap_y(8).items_center().child(says)
-          .when(asks || comments > 0, (e) => e.child(h_flex().when(line, (e) => e.min_w(0)).when(!pair, (e) => e.flex_wrap()).when(!line, (e) => e.max_w_full()).justify_end().gap(12)
-          .when(asks && this.leftToRecommend(doc).length > 0 && !sending, (buttons) => buttons.child(button("recommend", pair || questionsIn(doc).length === 1 ? "Use recommended" : "Use all recommended", () => this.recommend(doc))))
-          .child(go)))
-          // Once it has all gone, the way on to the next doc that needs you.
-          .children(asks || comments ? [] : [next()].filter(Boolean))));
+    // What went wrong or to look out for is on a line above, or on the button in a pane too short for one.
+    const rest = (asks && sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped, aside = failed ?? rest ?? gone, hint = short && !failed && !rest ? gone : null;
+    const counts = [asks && `${answered} of ${questions.length} answered${sent ? `, ${sent} sent` : ""}`, comments && `${comments} unsent comment${comments === 1 ? "" : "s"}`].filter(Boolean).join(", ");
+    const named = to.address && `Send to ${to.name}`, long = named && textPx(named, TEXT) > SEND_MOST - 26, name = long ? "Send" : named || (!comments ? "Copy answers" : picked ? "Copy both" : "Copy comments");
+    const recommends = asks && !sending && this.leftToRecommend(doc).length > 0 && (questions.length === 1 ? "Use recommended" : "Use all recommended");
+    const sendPx = (label) => Math.max(72, Math.ceil(textPx(label, TEXT) * BOLDER) + 26), sayPx = figuresPx(counts, TEXT) + 2 * FLOAT_WORDS, px = (label) => sendPx(label) + (recommends ? textPx(recommends, TEXT) + 22 + 8 : 0);
+    const fits = (label) => sayPx + 8 + px(label) <= room, whole = fits(name), cuts = !whole && ((short && fits("Send")) || px(name) > room), label = cuts && named ? "Send" : name, one = whole || (short && fits(label));
+    const says = words(div()).child(figures(counts, TEXT));
+    // As wide while it's sending, so nothing beside it moves.
+    const go = solidButton("answers-send", sending ? "Sending…" : label, t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready).min_w(sendPx(label)).map(tipOn(t, "answers-send", [label === "Send" && named, hint].filter(Boolean).join(". ") || null));
+    const buttons = () => row().when(!one, (e) => e.w_full().justify_end()).when(Boolean(recommends), (e) => e.child(button("recommend", recommends, () => this.recommend(doc)).map(tipOn(t, "recommend", "Nothing goes out until you press Send")))).child(go);
+    const wide = one ? sayPx + 8 + px(label) : Math.max(sayPx, px(label));
+    return { wide, rows: [
+      ...(aside && !hint ? [div().id("answer-aside").max_w(Math.min(room, Math.max(wide, ASIDE))).px(FLOAT_WORDS).pt(4).pb(6).font_medium().line_height(20 / 13).text_color(failed ? t.ansi9 : t.muted).child(aside)] : []),
+      ...(one ? [row().id("answer-bar").child(says).child(buttons())] : [h_flex().id("answer-says").h(ROW).items_center().child(says), buttons().id("answer-bar")]),
+    ] };
   }
 }

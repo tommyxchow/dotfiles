@@ -1,15 +1,14 @@
 // What changed in a doc since it was last read, as stops to step through, and the small bar that does it. It's there
 // for as long as what changed is showing, wherever the page is scrolled: its x hides that, and the doc's toolbar and the
-// words at its top bring it back. It's a strip of its own under the page, like the one that sends your answers, so it
-// never covers a line or a box you're writing in.
+// words at its top bring it back. It floats over the page in one bar with your answers, and main.js keeps the page clear
+// of it.
 
-import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
-import { figuresPx } from "./shared/figures.js";
-import { textPx } from "./shared/lines.js";
+import { figures, figuresPx } from "./shared/figures.js";
+import { floatCorner, floatRule, FLOAT_WORDS } from "./shared/float-bar.js";
 import { sectionAt } from "./shared/markdown.js";
-import { ICON, ROW, TEXT, dress } from "./shared/look.js";
+import { ROW, TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
 import { whenIn } from "./docs.js";
 import { count, thousands } from "./shared/format.js";
@@ -77,17 +76,14 @@ export const landing = ({ from, bottom }, tall) => Math.round(Math.max(Math.min(
 const since = (at) => (at ? whenIn(at) : "you read it");
 export const counted = (n) => count(n, "change");
 
-// The least of a section's name worth showing, and the bar's buttons with the gap before them. `EDGE` is from a button's
-// edge to its icon, which is what lines up with the text's end.
-const LEAST_NAME = 60, GAP = 8, EDGE = (ROW - ICON) / 2, BUTTONS = 3 * ROW + 2 * 2 - EDGE + GAP;
-const PAD = 6;
-export const STRIP = 1 + PAD + ROW + PAD; // How tall it is, with its line.
+// Beside its words, and the line before the x with its own room.
+const PAD = 6, RULE = 9;
 const keyOf = (now) => now && [now.at, now.next, now.back, now.stops.length].join("|");
 
 // One for each page. `pieces` below is what marks() in store.js says changed, the same list until the doc is
 // saved or counts as read again, or an empty one with the highlights off.
 export class ChangesBar {
-  constructor() { this.kept = new WeakMap(); this.at = -1; this.on = null; this.now = null; this.takes = 0; }
+  constructor() { this.kept = new WeakMap(); this.at = -1; this.on = null; this.now = null; }
 
   // Every stop, or once the page is measured (`tops`) the ones that can be gone to.
   stops(doc, pieces, tops = null, card = undefined) {
@@ -96,9 +92,10 @@ export class ChangesBar {
     return tops ? placed(stops, tops, card) : stops;
   }
 
-  // What it says now, or null with nothing to step through. `view` is { tops, card, y, tall }, or null before the page is measured, `tall` being the room above the bar, and
-  // `going` whether the page is on its way somewhere. A stop scrolled away from isn't where they are
-  // any more, and one still is while the heading it landed on shows, since a short pane may have room for no more.
+  // What it says now, or null with nothing to step through. `view` is { tops, card, y, tall }, or null before the page is
+  // measured, `tall` being the room above the bar, and `going` whether the page is on its way somewhere. A stop scrolled
+  // away from isn't where they are any more, and one still is while the heading it landed on shows, since a short pane may
+  // have room for no more.
   look(doc, pieces, view, going) {
     if (this.on !== pieces) { this.on = pieces; this.at = -1; }
     const stops = this.stops(doc, pieces, view?.tops, view?.card);
@@ -112,27 +109,22 @@ export class ChangesBar {
   moved(now) { return keyOf(now) !== keyOf(this.now); }
   // Goes to stop `to`, with the page's own `go(stop)`, which says so by forgetting the one before it.
   step(stops, to, go) { if (stops[to]) { go(stops[to]); this.at = to; } }
-  // How much of the page's height it has yet to take: its own while there's something to step through and it isn't there. `takes` is what it
-  // had in the last draw.
-  spare(pieces) { return pieces.length > 0 ? STRIP - this.takes : 0; }
-
-  // `left` and `column` are the text it's under, `read` when the doc was read, `put` how it comes and
-  // goes, `hide` its x, and `now` what it says, which stays as it fades out.
-  render(theme, now, { left, column, read, put, hide, go }) {
-    const t = dress(theme), { stops, at, next, back } = now, stop = stops[at], n = stops.length;
-    const all = `${counted(n)} since ${since(read)}`, place = figuresPx(`${thousands(n)} of ${thousands(n)}`, TEXT), wide = column - BUTTONS, room = wide - place - GAP;
-    const button = (id, icon, on, tip, press) => iconButton(id, `mods/tc-docs/${icon}.svg`, on, t, (cx) => { press(cx); cx.notify(); }, tip);
+  // Its row in the bar that floats over the page, as { el, wide }: Reader's, with the words between the arrows. They have
+  // the room of the widest thing they say, so the arrows stay under a pointer that presses them over and over. `read` is
+  // when the doc was read, `hide` its x, and `now` what it says, which stays as it fades out. `el(true)` is as wide as the
+  // bar, for when it's over the answers' row: its words start where theirs do, and its buttons end where theirs do.
+  row(t, now, { read, room, hide, go }) {
+    const { stops, at, next, back } = now, stop = stops[at], n = stops.length, corner = floatCorner(t);
+    const all = `${counted(n)} since ${since(read)}`, place = (i) => `${thousands(i)} of ${counted(n)}`, buttons = 3 * ROW + RULE + 4 * 2 + 2 * PAD;
+    const rest = figuresPx(all, TEXT) + buttons > room ? counted(n) : all, slot = Math.ceil(Math.max(figuresPx(rest, TEXT), figuresPx(place(n), TEXT))) + 2;
+    const button = (id, icon, on, tip, press) => iconButton(id, `mods/tc-docs/${icon}.svg`, on, t, (cx) => { press(cx); cx.notify(); }, tip, corner);
     const step = (to) => (cx) => this.step(stops, to, (one) => go(one, cx));
-    const words = stop ? h_flex().gap(GAP).child(div().w(place).flex_none().child(`${thousands(at + 1)} of ${thousands(n)}`))
-      .when(Boolean(stop.name) && room >= LEAST_NAME, (e) => e.child(div().id("changes-name").max_w(room).truncate().text_color(t.muted).child(stop.name).map(tipOn(t, "changes-name", textPx(stop.name, TEXT) > room ? stop.name : null))))
-      : div().child(textPx(all, TEXT) > wide ? counted(n) : all);
-    return div().id("changes-at").flex_none().w_full().h(STRIP).border_t(1).border_color(t.border).pl(left).py(PAD)
-      // The space is there at once and only what's in it fades, so no line of text shows through.
-      .child(put(h_flex().id("changes-bar")).w(column).h(ROW).items_center()
-        .child(div().id("changes-words").flex_1().min_w(0).text_size(TEXT).font_medium().whitespace_nowrap().text_color(t.foreground).child(words))
-        .child(h_flex().gap(2).mr(-EDGE).flex_none()
-          .child(button("changes-back", "arrow-up", back >= 0, "Previous change", step(back)))
-          .child(button("changes-next", "arrow-down", next >= 0, "Next change", step(next)))
-          .child(button("changes-close", "x", true, "Hide what changed", hide))));
+    const words = () => h_flex().id("changes-words").whitespace_nowrap().font_medium().text_color(t.foreground).child(figures(stop ? place(at + 1) : rest, TEXT)).map(tipOn(t, "changes-words", stop?.name ?? null));
+    return { wide: slot + buttons, el: (over = false) => h_flex().id("changes-bar").flex_none().gap(2).items_center().when(over, (e) => e.w_full().child(words().flex_1().min_w(slot).px(FLOAT_WORDS)))
+      .child(button("changes-back", "arrow-up", back >= 0, "Previous change", step(back)))
+      .when(!over, (e) => e.child(words().w(slot + 2 * PAD).flex_none().justify_center()))
+      .child(button("changes-next", "arrow-down", next >= 0, "Next change", step(next)))
+      .child(floatRule(t))
+      .child(button("changes-close", "x", true, "Hide what changed", hide)) };
   }
 }

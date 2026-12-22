@@ -475,7 +475,7 @@ test("the card on what changed names each section once, and goes to its first ch
   const page = await reread("long.md", was, was.replace(/^([acefg])$/gm, "$1!")), { docs, cx } = page;
   const rows = () => { const card = docs.sinceRead(theme(), docs.doc(), true); return findAll(card, (n) => /^since-\d+$/.test(n[RAW].elementId ?? "")); };
   assert.deepEqual(rows().map((n) => text(n)), ["Setup", "End", "Setup"], "two sections may share a name");
-  click(rows()[1], cx); docs.motion.asides.clear(); assert.match(page.bar(), /^4 of 5End/);
+  click(rows()[1], cx); docs.motion.asides.clear(); assert.match(page.bar(), /^4 of 5 changes$/);
 });
 
 // The card on what changed, with the pointer on the words that open it.
@@ -513,30 +513,30 @@ function laysOut(page, words, cx, lines = () => 1) {
 }
 const LONGER = LONG.replace("\n\nb\n", "\n\nb!\n").replace("\n\nc\n", "\n\nc!\n").replace("\n\nf", "\n\nf!");
 
-test("the bar counts what changed since the doc was read, and steps to each with its section's name", async () => {
+test("the bar counts what changed since the doc was read, and steps to each", async () => {
   const { docs, scroll, bar, press, lands } = await reread("long.md", LONG, LONGER);
   assert.match(bar(), /^3 changes since \d+:\d\d[ap]m$/);
   assert.match(text(find(docs.render(context()), "since-read")), /^3 changes since you read it/, "the same count at the top");
   press("changes-next");
-  assert.equal(bar(), "1 of 3One");
-  // Its piece starts 800 down, and it lands a quarter down a view of 400.
-  assert.equal(lands(), 700); scroll.y = 700;
+  assert.equal(bar(), "1 of 3 changes");
+  // Its piece starts 800 down, and it lands a quarter down what shows over the bar, 338 of a view of 400.
+  assert.equal(lands(), 715); scroll.y = 715;
   press("changes-next");
-  assert.deepEqual([bar(), lands()], ["2 of 3Two", 976], "with its heading in view, 1000 down, and higher since the two fill the view");
+  assert.deepEqual([bar(), lands()], ["2 of 3 changes", 976], "with its heading in view, 1000 down, and higher since the two fill the view");
   press("changes-next"); press("changes-next");
-  assert.equal(bar(), "3 of 3Three", "past the last it stays there");
+  assert.equal(bar(), "3 of 3 changes", "past the last it stays there");
   press("changes-back");
-  assert.equal(bar(), "2 of 3Two");
+  assert.equal(bar(), "2 of 3 changes");
 });
 
 test("scrolled away from by hand, the bar goes back to its count, and steps on from there", async () => {
   const { docs, cx, scroll, bar, press, wheel } = await reread("long.md", LONG, LONGER);
   press("changes-next"); scroll.y = 900; wheel();
-  assert.equal(bar(), "1 of 3One", "still in view");
+  assert.equal(bar(), "1 of 3 changes", "still in view");
   scroll.y = 1400; wheel();
   assert.match(bar(), /^3 changes since/);
   press("changes-back");
-  assert.equal(bar(), "2 of 3Two");
+  assert.equal(bar(), "2 of 3 changes");
   docs.jump(docs.doc(), 1, cx);
   assert.match(bar(), /^3 changes since/, "a press in the contents list goes elsewhere too");
 });
@@ -546,32 +546,55 @@ test("the bar is there from the start and stays as the doc is scrolled, even wit
   assert.match(said, /^1 change since/);
   scroll.y = 900; assert.equal(bar(), said, "in view");
   scroll.y = 2000; assert.equal(bar(), said, "past it");
-  scroll.y = 900; press("changes-next"); assert.deepEqual([bar(), lands()], ["1 of 1One", 700], "and it can still be gone to");
+  scroll.y = 900; press("changes-next"); assert.deepEqual([bar(), lands()], ["1 of 1 change", 715], "and it can still be gone to");
   docs.heights.delete(`${key("long.md")}|3`); assert.ok(bar(), "before the page is measured");
-  docs.height = 180; docs.motion.asides.clear(); assert.equal(bar(), null, "a sliver of a pane has no room");
+  docs.height = 140; docs.motion.asides.clear(); assert.equal(bar(), null, "a sliver of a pane has no room");
   docs.height = 900; files["long.md"] = LONG; await docs.load(cx); measure();
   docs.motion.asides.clear(); assert.equal(bar(), null, "changed back");
 });
 
-test("the bar has a strip under the page, and the page ends at the same place with it and without", async () => {
+test("the bar floats over the page, which ends at the same place with it and without", async () => {
   const { docs, draw, scroll, bar, press } = await reread("long.md", LONG, LONG.replace("\n\nb\n", "\n\nb!\n")), end = () => style(kids(find(draw(), `scroll-${key("long.md")}`)).findLast((el) => style(el, "h")), "h");
   assert.ok(bar());
-  const strip = style(find(draw(), "changes-at"), "h"), under = end();
-  assert.equal(find(find(draw(), `scroll-${key("long.md")}`), "changes-at"), null, "not in what scrolls");
-  assert.equal(style(find(draw(), "changes-at"), "absolute"), undefined, "nor over it");
-  press("changes-close"); scroll.viewport += strip; docs.motion.asides.clear();
-  assert.deepEqual([bar(), end()], [null, under + strip]);
-  assert.equal(docs.overBar(docs.doc()), 400);
+  const float = find(draw(), `float-${key("long.md")}`), before = [end(), docs.overBar(docs.doc())];
+  assert.notEqual(style(float, "absolute"), undefined);
+  assert.equal(find(find(draw(), `scroll-${key("long.md")}`), "changes-bar"), null, "not in what scrolls");
+  press("changes-close"); docs.motion.asides.clear();
+  assert.equal(bar(), null);
+  assert.deepEqual([end(), docs.overBar(docs.doc())], before);
+});
+
+test("the page's last line scrolls clear of the bar, however many rows it has", async () => {
+  const { docs, draw } = await reread("long.md", LONG, LONGER), id = key("long.md"), doc = docs.doc();
+  const grow = (tall) => find(draw(), `float-${id}-in`).handlers.on_size_change({ width: 300, height: tall }, context());
+  for (const tall of [38, 70, 140]) {
+    grow(tall); assert.ok(docs.after(doc) > tall + 14, `${tall} tall`);
+  }
+  const most = docs.after(doc); grow(38);
+  assert.equal(docs.after(doc), most, "back to one row, the page doesn't move");
+});
+
+test("a note being typed in, and a choice as it's picked, scroll clear of the bar", async () => {
+  const was = "# Pick\n\nVerdict: needs you: pick.\n\nTop.\n\n## 1. One?\n\n- **a. Yes.**\n- **b. No.**\n\n## Later\n\nWords.\n\nMore.\n\nEnd.", { docs, draw, scroll } = await reread("pick.md", was, was), doc = docs.doc();
+  const gone = [], cx = { ...context(), notify() {}, timer: { every() {}, after: (_ms, fn) => fn(cx) }, spawn: (fn) => fn(cx) }; docs.glide.to = (_scroll, place) => gone.push(place());
+  const b = doc.blocks.findIndex((one) => one.text.includes("b. No.")), end = docs.tops(doc)[b + 2], clear = () => { const { tops, at, down } = gone.at(-1); return tops[at] - down + docs.overBar(doc); };
+  const from = (y) => { gone.length = 0; docs.held = null; scroll.y = y; };
+
+  from(end - 400); docs.answers.took(b, cx); assert.equal(clear(), end, "the choice ends right over the bar");
+  from(end - docs.overBar(doc)); docs.answers.took(b, cx); assert.deepEqual(gone, [], "one already clear of it stays put");
+  const [note] = docs.answers.notes.values(); note.focused = true;
+  from(end - 400); docs.answers.grew(cx); assert.equal(clear(), docs.tops(doc)[docs.answers.typingAt(doc) + 2]);
+  assert.ok(find(draw(), "answers-send"));
 });
 
 test("the bar and the marks follow the page's width, and the change being read stays where it is", async () => {
-  const { docs, draw, bar, press, scroll } = await reread("long.md", LONG, LONGER), at = () => [style(find(draw(), "changes-at"), "pl"), style(find(draw(), "changes-bar"), "w")];
+  const { docs, draw, bar, press, scroll } = await reread("long.md", LONG, LONGER), at = () => { const el = find(draw(), `float-${key("long.md")}`); return [style(el, "left"), style(el, "w")]; };
   const { left, column } = docs.across(docs.doc());
   assert.deepEqual(at(), [left, column]);
   press("changes-next"); scroll.y = 700; docs.glide.stop(); docs.held = null; press("width");
   const wide = docs.across(docs.doc());
   assert.ok(wide.column > column);
-  assert.deepEqual([at(), bar(), docs.held.piece], [[wide.left, wide.column], "1 of 3One", 4]);
+  assert.deepEqual([at(), bar(), docs.held.piece], [[wide.left, wide.column], "1 of 3 changes", 4]);
 });
 
 test("a changed point of the TL;DR counts, and the arrow goes back up to it in the card", async () => {
@@ -579,9 +602,9 @@ test("a changed point of the TL;DR counts, and the arrow goes back up to it in t
   const { docs, draw, bar, press, scroll, lands } = page, { at, to } = docs.doc().tldr;
   docs.heights.set(`${key("card.md")}|0`, 1000); for (let i = at; i < to; i++) { docs.heights.set(`${key("card.md")}|${i + 1}`, 0); docs.heights.set(`${key("card.md")}|tldr|${i}`, i === at ? 0 : 60); }
   draw(); assert.match(bar(), /^2 changes since/);
-  press("changes-next"); assert.equal(bar(), "1 of 2TL;DR");
-  assert.equal(lands(), docs.inCard(docs.doc(), to - 1).top - 100, "a quarter down the view");
-  press("changes-next"); press("changes-back"); assert.equal(bar(), "1 of 2TL;DR");
+  press("changes-next"); assert.equal(bar(), "1 of 2 changes");
+  assert.equal(lands(), docs.inCard(docs.doc(), to - 1).top - 85, "a quarter down what shows over the bar");
+  press("changes-next"); press("changes-back"); assert.equal(bar(), "1 of 2 changes");
 });
 
 test("a change in the card stays in view as the page takes another width on the way to it", async () => {
@@ -589,7 +612,7 @@ test("a change in the card stays in view as the page takes another width on the 
   const doc = docs.doc(), { at, to } = doc.tldr, head = (tall) => docs.heights.set(`${key("wraps.md")}|0`, tall);
   head(1000); for (let i = at; i < to; i++) { docs.heights.set(`${key("wraps.md")}|${i + 1}`, 0); docs.heights.set(`${key("wraps.md")}|tldr|${i}`, i === at ? 0 : 60); }
   draw(); press("changes-next");
-  head(500); assert.equal(docs.heldAt(doc, docs.held).top, docs.inCard(doc, to - 1).top - 100);
+  head(500); assert.equal(docs.heldAt(doc, docs.held).top, docs.inCard(doc, to - 1).top - 85);
   const { held } = docs; docs.jump(doc, 999, context()); assert.equal(docs.held, held, "a place past the end is none");
 });
 
@@ -598,8 +621,8 @@ test("the bar keeps its place, and stays closed, as another tab opens the doc an
   const again = async () => { await other.load(there); other.render(there); await docs.load(cx); docs.motion.asides.clear(); return bar(); };
   other.init(null, there); await settle(); Object.assign(other, { width: 1400, height: 900 }); other.show(key("long.md"), there);
   t.mock.timers.enable({ apis: ["Date"], now: NOW }); // Saved so lately that each load reads it again.
-  press("changes-next"); scroll.y = 700; docs.glide.stop(); docs.held = null; assert.equal(await again(), "1 of 3One");
-  t.mock.timers.tick(60000); assert.equal(await again(), "1 of 3One", "and long after");
+  press("changes-next"); scroll.y = 700; docs.glide.stop(); docs.held = null; assert.equal(await again(), "1 of 3 changes");
+  t.mock.timers.tick(60000); assert.equal(await again(), "1 of 3 changes", "and long after");
   press("changes-close"); assert.equal(await again(), null);
 });
 
@@ -640,7 +663,7 @@ test("resting on the count says when the doc was read and lists the sections tha
   assert.match(text(card()), /^Changed since \d+:\d\d[ap]m, when you read itOneTwoThreeClick to hide what changed$/);
   press("changes-close"); assert.match(text(card()), /Click to show what changed$/);
   click(find(card(), "since-1"), cx);
-  docs.motion.asides.clear(); assert.deepEqual([bar(), lands()], ["2 of 3Two", 976], "from hidden, it shows them and goes there");
+  docs.motion.asides.clear(); assert.deepEqual([bar(), lands()], ["2 of 3 changes", 976], "from hidden, it shows them and goes there");
   assert.equal(docs.cards.on, null, "and the card is down");
 });
 

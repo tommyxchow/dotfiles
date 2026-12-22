@@ -28,10 +28,11 @@ export function sayBar(tab, bar) {
 }
 export const barIn = (tab) => shared(BAR)?.[tab] ?? { page: pageIn(tab) ?? "docs" };
 
+export const nextWords = (many, short) => (short ? "more" : many === 1 ? "more needs you" : "more need you");
 // The way on to the next doc that asks. `next` is { many, title }.
 export function nextButton(t, id, { many, title }, short, onClick, quiet = false) {
-  const says = many === 1 ? "more needs you" : "more need you";
-  return textButton(id, h_flex().gap(4).child(div().text_color(t.ansi9).child(figures(many, TEXT))).child(short ? "more" : says), t, onClick, null, quiet)
+  const says = nextWords(many, false);
+  return textButton(id, h_flex().gap(4).child(div().text_color(t.ansi9).child(figures(many, TEXT))).child(nextWords(many, short)), t, onClick, null, quiet)
     .child(svg(`${OWN}/arrow-right.svg`).size(ICON).flex_none()).accessibility_label(`${many} ${says}. Next: ${title}`).map(tipOn(t, id, `Go to ${title}, in this tab`));
 }
 
