@@ -73,8 +73,15 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   `shared()` is called, so work that asks for one again for each doc or piece goes inside `oneRead` from
   `shared/one-read.js`. The limit is about 50ms, and a busy computer uses some of it. A view draws
   inside `this.motion.drawing(cx, …)`, which reads that way and tries a draw that was cut off again,
-  and a long page draws its pieces through `Pieces` in `shared/page.js`, which leaves out what's off
-  screen once time runs short. Nothing in a cut-off draw runs after it, a `finally` included.
+  and a long page draws its pieces through `Pieces` in `shared/page.js`. Nothing in a cut-off draw runs
+  after it, a `finally` included.
+- **Herdr lays out all a mod drew again for each step of a scroll**, so a long page costs by how much it
+  draws, not by how much shows. `Pieces` draws what's on screen and half a screen past it, with one empty space for the rest on each
+  side, and measures the rest a few at a time, out of sight, while the page holds still. On each draw, work out nothing from the whole
+  doc: keep what comes from it until it changes, like `tops` in tc-docs. A scroll area only scrolls to
+  its own children, so a page scrolls to an unseen first child, whose number never changes.
+- **A reload keeps what Herdr knew of an element with the same id**, so `on_size_change` stays quiet for one
+  that's still as tall. A page that needs every size again puts something new in its id.
 - **The Node tests stand in for Herdr without its layout or time limit, and with built-ins its
   engine lacks, like `Intl`.** So before a push,
   open the change in the window the way I'd meet it: a first open, before anything has been

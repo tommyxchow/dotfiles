@@ -28,7 +28,7 @@ async function open({ body = PLAN, terminals = [HQ], from = { address: "t14", na
   const { default: Docs } = await loadMod("tc-docs/main.js");
   const page = async () => {
     const cx = context(copied), docs = new Docs();
-    docs.init(null, cx); docs.pieces.enough = Infinity;
+    docs.init(null, cx); docs.pieces.ahead = Infinity;
     await settle();
     docs.width = 1400; docs.show(KEY, cx);
     const draw = () => docs.render(cx), at = (id) => find(draw(), id), click = async (id) => { at(id).handlers.on_click({}, cx); await settle(); };

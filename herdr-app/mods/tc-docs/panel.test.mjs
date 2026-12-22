@@ -44,7 +44,7 @@ async function page(width = 1400) {
   docsMod = async () => loaded;
   const cx = context(), docs = new Docs();
   docs.init(null, cx); docs.born = Infinity; // As if made for whatever a test asks it.
-  docs.pieces.enough = Infinity; // However slow the computer the tests run on.
+  docs.pieces.ahead = Infinity; // The whole doc, so a test finds any piece of it.
   await settle();
   docs.width = width;
   return { docs, cx, files: host.state, draw: () => docs.render(cx) };
@@ -1567,14 +1567,16 @@ test("a jump lets go of find's match, and a save on the way never leaves the pag
   waits.spawn = (fn) => { fn(waits); };
   scroll.content = 5000;
   for (let i = 0; i < 6; i++) docs.heights.set(`${key("a.md")}|${i}`, 900);
-  docs.openFind(); docs.search.anchor = { top: 4000, tall: 300 };
+  docs.openFind(); docs.reveal(docs.doc(), { piece: 5, in: "block", from: 0, to: 1 }, waits);
+  assert.ok(docs.held.hit);
   docs.jump(docs.doc(), 3, waits);
-  assert.equal(docs.search.anchor, null);
-  assert.equal(scroll.scrolledTo.at(-1), docs.doc().blocks.length + 2);
+  assert.equal(docs.held.hit, undefined);
+  const first = () => kids(find(draw(), `scroll-${key("a.md")}`))[0].elementId;
+  assert.deepEqual([scroll.scrolledTo.at(-1), first()], [0, "scroll-anchor"], "it scrolls to the first child, which a save can't take away");
   files["a.md"] = "# A\n\nText.\n\n## Two\n\nb\n";
   await docs.load(cx); draw();
   assert.equal(docs.doc().blocks.length, 3);
-  assert.equal(scroll.scrolledTo.at(-1), 5, "its number in the shorter doc");
+  assert.deepEqual([scroll.scrolledTo.at(-1), first()], [0, "scroll-anchor"]);
 });
 
 test("a doc opened again is laid out before its list shows", async () => {
@@ -1923,7 +1925,7 @@ test("a table too narrow for its columns keeps them readable and scrolls sideway
 test("a table that scrolls sideways runs from edge to edge of the pane, and the outline steps aside for it", async () => {
   const { docs, draw, cx } = await open({ "a.md": `# A\n\n${tableOf(...Array(14).fill("ten letters"))}\n\n## B\n\nb\n\n## C\n\nc\n\n## D\n\nd\n` }, here);
   docs.show(key("a.md"), cx); docs.outlineTall = 300;
-  docs.scrolls.get(key("a.md")).viewport = { width: 1000, height: 900 };
+  docs.scrolls.get(key("a.md")).viewport = 900;
   docs.doc().blocks.forEach((_b, i) => docs.heights.set(`${key("a.md")}|${i}`, 100));
   for (const width of [700, 1100]) {
     docs.width = width;
@@ -3240,14 +3242,15 @@ test("a match off screen is scrolled to, and one on screen stays put", async () 
   scroll.content = 2300;
   scroll.scrolledTo = [];
 
-  docs.search.input.listeners.submit({}, cx);
+  docs.search.input.listeners.submit({}, cx); draw();
   assert.deepEqual(scroll.scrolledTo, []);
 
   docs.search.input.listeners.submit({ shift: true }, cx);
   docs.search.input.listeners.submit({ shift: true }, cx);
+  const anchor = find(draw(), "scroll-anchor"), end = docs.tops(doc).at(-1) + docs.after(doc);
   assert.equal(scroll.scrolledTo.length, 1);
-  const anchor = find(draw(), "scroll-anchor");
-  assert.equal(style(anchor, "top") + style(anchor, "h"), 2300, "the last match's place, not past the end");
+  const at = docs.place(doc, docs.hits(doc).at(-1)), top = style(anchor, "top");
+  assert.ok(at > top && at < top + style(anchor, "h") && top + style(anchor, "h") <= end, "the last match's place, not past the end");
 });
 
 test("Ctrl+F opens find, Escape closes it and gives the page the keyboard back", async () => {
@@ -3310,11 +3313,13 @@ test("a save that adds a match above keeps the second of two lines that read the
   assert.equal(await savedWhileFinding(doc, doc.replace("# L\n", "# L\n\nA new needle.\n")), "3 of 3");
 });
 
-test("a resized pane drops the scroll anchor, which a shorter page would scroll past", async () => {
-  const { docs, draw, cx } = await finding("needle");
-  docs.search.anchor = { top: 8000, tall: 300 };
+test("a match found stays in the middle when the pane is resized", async () => {
+  const { docs, draw, cx } = await finding("needle"), doc = docs.doc();
+  for (let i = 0; i <= doc.blocks.length; i++) docs.heights.set(`${doc.key}|${i}`, 900);
+  docs.reveal(doc, docs.hits(doc)[1], cx); draw();
   find(draw(), "docs").handlers.on_size_change({ width: 1900, height: 900 }, cx);
-  assert.equal(find(draw(), "scroll-anchor"), null);
+  assert.equal(docs.held.hit, docs.hits(doc)[1]);
+  assert.ok(find(draw(), "scroll-anchor"));
 });
 
 // A doc whose first text runs from 500 to 700, read from 450 in a view 300 tall, so a third of
@@ -3328,14 +3333,14 @@ async function midway() {
   const resize = (width) => find(draw(), "docs").handlers.on_size_change({ width, height: 900 }, cx);
   const anchor = () => { const el = find(draw(), "scroll-anchor"); return el && [style(el, "top"), style(el, "h")]; };
   [100, 400, 200, 1000].forEach((height, i) => measure(i, height));
-  scroll.viewport = 300; scroll.y = 450;
+  scroll.viewport = 300; scroll.y = 450; draw(); docs.pieces.movedAt = 0; // It has held still for a while.
   return { files, docs, draw, cx, doc, scroll, measure, resize, anchor };
 }
 
 test("a resized pane keeps the text being read where it was, through a whole drag", async () => {
   const { doc, scroll, measure, resize, anchor } = await midway();
   resize(1200); measure(1, 600);
-  assert.deepEqual([anchor(), scroll.scrolledTo], [[650, 300], [doc.blocks.length + 2]]);
+  assert.deepEqual([anchor(), scroll.scrolledTo], [[650, 300], [0]]);
   anchor();
   assert.equal(scroll.scrolledTo.length, 1, "it scrolls once for each change, not with every draw");
   resize(1000); measure(1, 100); anchor();
@@ -3351,13 +3356,13 @@ test("a doc at its top stays there when the pane is resized", async () => {
   assert.deepEqual([anchor(), scroll.scrolledTo], [null, []]);
 });
 
-test("scrolling, find, another doc, a save or a second with its pictures in ends a resize's hold on the text", async (t) => {
+test("scrolling, another doc, a save or a second with its pictures in ends a resize's hold on the text", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const ends = {
-    scrolling: ({ draw, doc, cx }) => find(draw(), `scroll-${doc.key}`).handlers.on_scroll_wheel({}, cx),
-    find: ({ docs, doc, cx }) => docs.reveal(doc, { piece: 3, in: "block", from: 0, to: 1 }, cx),
+    scrolling: ({ draw, doc, cx, scroll }) => { scroll.y = 650; find(draw(), `scroll-${doc.key}`).handlers.on_scroll_wheel({}, cx); }, // Once it has got there.
     "another doc": ({ docs, cx }) => { docs.show(key("b.md"), cx); docs.show(key("a.md"), cx); },
-    "a save": async ({ files, docs, cx }) => { files["a.md"] = "# A\n\nShort.\n"; await docs.load(cx); },
+    // What was saved holds the place too, for a second, while it's measured.
+    "a save": async ({ files, docs, cx, draw }) => { files["a.md"] = "# A\n\nShort.\n"; await docs.load(cx); draw(); draw(); for (const image of docs.images.values()) image.loading = false; t.mock.timers.tick(1001); },
     "a second": ({ docs }) => { for (const image of docs.images.values()) image.loading = false; t.mock.timers.tick(1001); },
   };
   for (const [how, end] of Object.entries(ends)) {
@@ -3434,7 +3439,9 @@ test("a save that edits the match's own line and adds one above keeps it", async
 
 test("another doc doesn't keep the last one's scroll anchor, and its first match off screen comes first", async () => {
   const { docs, draw, cx } = await finding("needle", { "long.md": `# L\n\n${"filler\n\n".repeat(50)}needle\n`, "b.md": "# B\n\nfill\n\n## x\n\nneedle one\n\n## y\n\nneedle two\n" });
-  docs.search.anchor = { top: 8000, tall: 300 };
+  for (let i = 0; i <= docs.doc().blocks.length; i++) docs.heights.set(`${docs.doc().key}|${i}`, 200);
+  docs.reveal(docs.doc(), docs.hits(docs.doc())[0], cx);
+  assert.ok(find(draw(), "scroll-anchor"));
 
   docs.show(key("b.md"), cx);
   assert.equal(find(draw(), "scroll-anchor"), null);
@@ -3904,12 +3911,11 @@ test("searching lists what it found, best first, and one found by its text opens
   docs.query = "orchard gate";
   click(find(draw(), `doc-${key("a.md")}`), cx);
   assert.deepEqual([docs.active, docs.search.open, docs.search.words], [key("a.md"), true, "orchard gate"]);
-  assert.equal(docs.search.anchor ?? null, null, "nothing is measured yet");
   const doc = docs.doc(), scroll = docs.scrolls.get(doc.key);
   for (let i = 0; i <= doc.blocks.length; i++) docs.heights.set(`${doc.key}|${i}`, 2000);
   scroll.content = 4000;
   for (const tick of cx.ticks) tick(cx);
-  assert.ok(docs.search.anchor.top > 2000, "it goes to the words once the doc is drawn");
+  assert.ok(docs.heldAt(doc, docs.held).top > 2000, "it goes to the words, wherever they are once the doc is measured");
   docs.show(null, cx); docs.query = "nowhere to be found";
   assert.ok(text(find(draw(), "docs-list")).includes('No docs match “nowhere to be found”'));
   click(find(draw(), "none-found"), cx);
@@ -4495,12 +4501,13 @@ test("a long doc drawn when there's no time keeps what's on screen, and the rest
   const k = docs.doc().key, scroll = docs.scrolls.get(k), has = (n) => says(draw(), `Line ${n}.`), gap = (i) => find(draw(), `gap-${k}|${i}`);
   [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${k}|${i}`, 100 + i));
   scroll.viewport_size = () => ({ width: 1000, height: 400 }); docs.held = null;
-  docs.pieces.enough = 0;
+  docs.pieces.ahead = 0.5; docs.pieces.enough = 0;
   assert.deepEqual([has(1), has(3), has(20), has(40)], [true, true, false, false]);
-  assert.equal(style(gap(20), "h"), 120, "as tall as it was");
+  const from = findAll(draw(), (n) => /^gap-/.test(n.elementId ?? ""))[0], first = Number(from.elementId.split("|").at(-1)), tops = docs.tops(docs.doc());
+  assert.equal(style(from, "h"), tops.at(-1) - tops[first], "as tall as all it stands for");
   scroll.offset = () => ({ x: 0, y: docs.tops(docs.doc())[20] });
   assert.ok(docs.pieces.near(scroll.offset().y)); assert.deepEqual([has(1), has(20), gap(20)], [false, true, null]);
-  docs.pieces.enough = Infinity;
+  docs.pieces.ahead = Infinity;
   assert.deepEqual([has(1), has(40), gap(1)], [true, true, null], "with time, all of it");
 });
 
@@ -4509,20 +4516,17 @@ test("a page wider than before measures all of it again, though there's no time"
   docs.show(key("a.md"), cx); docs.width = 900; draw(); docs.held = null;
   const k = docs.doc().key;
   [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${k}|${i}`, 100));
-  docs.scrolls.get(k).viewport_size = () => ({ width: 1000, height: 400 }); docs.pieces.enough = 0;
+  docs.scrolls.get(k).viewport_size = () => ({ width: 1000, height: 400 }); docs.pieces.ahead = 0.5; docs.pieces.enough = 0;
   draw(); assert.ok(!docs.pieces.near(0), "all known at this width");
   docs.width = 500; let draws = 0;
   do { draw(); draws++; } while (docs.pieces.near(0) && draws < 50);
   assert.ok(draws > 1 && draws < 8, `${draws} draws`); assert.equal(docs.sized.pieces.size, docs.doc().blocks.length + 1);
   // One that Herdr cuts off had drawn it all at the new width, and none of it was measured.
-  docs.width = 700; docs.pieces.enough = Infinity;
-  docs.draw(cx); docs.pieces.enough = 0; draw();
-  assert.ok(docs.pieces.near(0) && docs.sized.pieces.size < 30, "so the next still has them to do");
-  // Nor was it drawn whole, so a key in Find leaves nothing blank at a height from before.
-  docs.pieces.enough = Infinity; draw(); docs.width = 800; const { laid } = docs;
-  docs.search.typing = true; docs.draw(cx); assert.equal(docs.laid, laid); draw(); assert.notEqual(docs.laid, laid);
+  docs.width = 700; docs.pieces.ahead = Infinity;
+  docs.draw(cx); docs.pieces.ahead = 0.5; draw();
+  docs.pieces.movedAt = 0; assert.ok(docs.pieces.near(0) && docs.sized.pieces.size < 30, "so the next still has them to do");
   // An enlarged picture covers the page, which has nothing to catch up on under it.
-  docs.search.typing = false; docs.width = 600; docs.pieces.enough = 0; draw();
+  docs.width = 600; draw(); docs.pieces.movedAt = 0;
   let asked = 0; const tick = () => { asked = 0; docs.followScroll({ ...cx, notify: () => { asked++; } }); return asked; };
   docs.drawnPassing = docs.passing(docs.doc());
   assert.equal(tick(), 1); docs.zoomed = { phase: "open" }; assert.equal(tick(), 0); docs.zoomed = null;
@@ -4689,7 +4693,7 @@ function clocked(cx) {
 
 test("a page come to by a link, a row or Back slides in from its side, and one by a tab or a key is just there", async () => {
   const { docs, cx: plain, draw } = await open(DOCS, here);
-  const { cx, due } = clocked(plain), page = (id) => { const at = find(draw(), `page-${id}`); return [style(at, "opacity") === 1, style(find(at, `piece-${id}|0`) ?? at, "left")]; };
+  const { cx, due } = clocked(plain), page = (id) => { const at = findAll(draw(), (n) => `${n.elementId}|`.startsWith(`page-${id}|`))[0]; return [style(at, "opacity") === 1, style(find(at, `piece-${id}|0`) ?? at, "left")]; };
   docs.show(key("asks.md"), cx);
   assert.deepEqual(page(key("asks.md")), [false, 0], "opened, it only fades");
   await due();
@@ -4748,7 +4752,7 @@ test("a sent answer's choices grow out of its line and back into it, all at once
   // Every one is drawn until it's over, or one out of view could stay a gap as tall as it was.
   const { draw: pieces } = docs.pieces; let keep;
   docs.pieces.draw = function (cx, motion, how, make) { ({ keep } = how); return pieces.call(this, cx, motion, how, make); };
-  draw(); assert.deepEqual(doc.blocks.map((_b, i) => i).filter((i) => keep(i + 1)), one.options.map((o) => o.at));
+  draw(); assert.deepEqual(doc.blocks.map((_b, i) => i).filter((i) => keep.includes(i + 1)), one.options.map((o) => o.at));
   delete docs.pieces.draw;
   docs.motion.folds.set(all(one), { ...docs.motion.folds.get(all(one)), up: false });
   assert.deepEqual([tall("a"), tall("b"), note()], [0, shut, 0], "the picked one ends as tall as the line");

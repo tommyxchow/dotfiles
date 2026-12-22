@@ -298,6 +298,9 @@ const edge = (round, color) => div().absolute().inset_0().rounded(round).border_
 const saysOf = (option, answer) => [option && (plain(option.label.text) || plain(option.body.text)), answer.words, answer.note?.trim()].filter(Boolean);
 const lineId = (q, option, answer, width) => `line-${q.key}|${width}|${saysOf(option, answer).join("|")}`;
 
+// Each choice by the part of the doc it is, for a list of questions, since a page asks for every part it draws.
+const choiceAtPart = new WeakMap();
+
 export class Answers {
   // `latest` reads the doc again and gives it back, or null once it's gone or when it can't be read.
   // `comments` are the ones on the doc's other parts (comments.js), which go in the same message.
@@ -508,11 +511,8 @@ export class Answers {
 
   // The question whose choices block `index` is one of, and which choice it is.
   at(doc, index, shown = this.shown(doc)) {
-    for (const question of shown) {
-      const nth = question.options.findIndex((o) => o.at === index);
-      if (nth >= 0) return { question, nth };
-    }
-    return null;
+    if (!choiceAtPart.has(shown)) choiceAtPart.set(shown, new Map(shown.flatMap((question) => question.options.map((o, nth) => [o.at, { question, nth }]))));
+    return choiceAtPart.get(shown).get(index) ?? null;
   }
 
   // The block with the note box being typed in, which is the question's last choice, or -1.

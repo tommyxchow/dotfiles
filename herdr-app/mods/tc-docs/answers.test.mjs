@@ -26,6 +26,7 @@ async function open({ body = PICKS, terminals = [HQ], from = { address: "t14", n
   cx.spawn = (fn) => { fn(cx); };
   const { default: Docs } = await loadMod("tc-docs/main.js"), docs = new Docs();
   docs.init(null, cx); docs.born = Infinity; // As if made for whatever a test asks it.
+  docs.pieces.ahead = Infinity; // The whole doc, so a test finds any piece of it.
   await settle();
   docs.width = 1400;
   docs.show(KEY, cx);
@@ -46,8 +47,15 @@ test("a click picks a choice, another replaces it, and the bar counts the answer
   assert.deepEqual(page.sent, [["send", "t14", "20b\n\nAnswered in Docs, on \"Picks\"."]]);
 });
 
+// Which piece the page has gone to, with each 100 tall: where the last step put what it scrolls to.
+function landing({ docs, cx }) {
+  const gone = [], scroll = docs.scrolls.get(KEY);
+  cx.notify = () => { const to = docs.glide.at.get(scroll); if (to) gone.push(Math.round(to.top / 100)); };
+  return gone;
+}
+
 test("the sidebar's button opens the doc at its question, once the doc is drawn", async () => {
-  const page = await open(), { docs, cx, q } = page, scrolled = docs.scrolls.get(KEY).scrolledTo, { blocks } = docs.doc();
+  const page = await open(), { docs, cx, q } = page, scrolled = landing(page), { blocks } = docs.doc();
   docs.scrolls.get(KEY).content = 1e4;
   const ask = (question, at) => { host.state.shared["tc.docs.open"] = { path: `${PLANS}/picks.md`, question, at }; docs.takeHandoff(cx); docs.arrive(cx); };
   const title = (words) => blocks.findIndex((block) => block.text?.includes(words)) + 1;
@@ -61,16 +69,16 @@ test("the sidebar's button opens the doc at its question, once the doc is drawn"
   ask(q[0], Date.now() + 1);
   await settle();
   assert.equal(scrolled.at(-1), title("Which direction?"), "by its key where it has no number");
-  const before = scrolled.length;
+  const before = docs.scrolls.get(KEY).scrolledTo.length;
   ask("99", Date.now() + 2);
   await settle();
-  assert.equal(scrolled.length, before, "one that has gone leaves the doc where it was");
+  assert.equal(docs.scrolls.get(KEY).scrolledTo.length, before, "one that has gone leaves the doc where it was");
 });
 
 test("a doc opened at a question starts at the picture above it, or above the first of the questions that share it", async () => {
   const ask = (n, words) => `## ${n}. ${words}?\n\n- **a. Yes.** Recommended: it fits.\n- **b. No.** It stays.\n\n`;
   const body = `# Picks\n\nVerdict: needs you: five questions.\n\n![Old](old.png)\n\nWords under it.\n\n${ask(1, "Alone")}![New](new.png)\n\n${ask(2, "First")}${ask(3, "Second")}That was the picture.\n\n${ask(4, "After")}| a | b |\n|---|---|\n| 1 | 2 |\n\n${ask(5, "By table")}`;
-  const { docs, cx } = await open({ body }), { blocks } = docs.doc(), scrolled = docs.scrolls.get(KEY).scrolledTo;
+  const page = await open({ body }), { docs, cx } = page, { blocks } = docs.doc(), scrolled = landing(page);
   docs.scrolls.get(KEY).content = 1e4;
   [null, ...blocks].forEach((_block, i) => docs.heights.set(`${KEY}|${i}`, 100));
   const piece = (words) => blocks.findIndex((block) => (block.text ?? "").includes(words)) + 1;
@@ -254,86 +262,95 @@ const LONG = PICKS.replace("## 21.", `${"Some words.\n\n".repeat(30)}![A picture
 async function long() {
   const page = await open({ body: LONG }), { docs, cx, draw } = page, scroll = docs.scrolls.get(KEY), pieces = () => [null, ...docs.doc().blocks];
   docs.loading = () => false; // The picture's file isn't there to read.
-  docs.pieces.enough = Infinity; // On a busy machine a draw runs out of time and leaves pieces for the next one.
-  const measure = () => pieces().forEach((_b, i) => find(draw(), `piece-${KEY}|${i}`).handlers.on_size_change?.({ width: 900, height: 100 }, cx));
-  measure(); draw(); scroll.content = pieces().length * 100;
-  // The pieces with nothing in them.
-  const blank = () => { const tree = draw(); return pieces().map((_b, i) => i).filter((i) => !kids(find(tree, `piece-${KEY}|${i}`)).length); };
-  return { ...page, scroll, measure, blank, picture: pieces().findIndex((b) => b?.kind === "image"), last: pieces().length - 1 };
+  docs.pieces.ahead = 0.5; docs.pieces.enough = Infinity; // On a busy machine a draw runs out of time for what's off screen.
+  const tall = (i) => docs.heights.set(`${KEY}|${i}`, 100);
+  pieces().forEach((_b, i) => tall(i)); docs.held = null;
+  while (docs.sized.pieces.size < pieces().length) { docs.pieces.movedAt = 0; draw(); }
+  scroll.content = pieces().length * 100;
+  const there = () => { const tree = draw(); return pieces().map((_b, i) => i).filter((i) => find(tree, `piece-${KEY}|${i}`)); };
+  const boxOf = (words) => docs.doc().blocks.findIndex((b) => words.test(b.text)) + 1;
+  return { ...page, scroll, there, boxOf, last: pieces().length - 1 };
 }
 
-test("while a note is typed, text more than a screen away is left blank at the height it had", async () => {
-  const page = await long(), { docs, cx, scroll, blank, picture, last } = page;
-  assert.deepEqual(blank(), []);
-
-  page.type(0, "h");
-  const away = blank();
-  assert.equal(away[0], 9, "the view and a screen under it are drawn");
-  assert.ok(away.includes(last - 1) && !away.includes(picture));
-  assert.equal(style(find(page.draw(), `piece-${KEY}|${away[0]}`), "h"), 100);
-
-  // The box typed in is drawn wherever it is, or it would lose the keyboard.
-  let drawn = 0;
-  cx.notify = () => { drawn++; };
-  scroll.y = 150; docs.followScroll(cx);
-  assert.equal(drawn, 0);
-  scroll.y = 3000; docs.followScroll(cx);
-  assert.ok(drawn > 0, "scrolling on draws what was blank before it comes into view");
-  const box = docs.doc().blocks.findIndex((b) => /The reader/.test(b.text)) + 1, now = blank();
-  assert.ok(now.includes(box - 1) && !now.includes(box) && !now.includes(30));
-
-  docs.answers.notes.get(`${KEY}|${page.q[0]}`).input.listeners.blur({}, cx);
-  assert.deepEqual(blank(), []);
+test("a long doc draws what's near the view, and an empty space as tall as the rest", async () => {
+  const page = await long(), { scroll, there, last } = page, gap = (i) => style(find(page.draw(), `gap-${KEY}|${i}`), "h");
+  assert.deepEqual(there(), [0, 1, 2, 3, 4, 5]);
+  assert.equal(gap(6), (last - 5) * 100);
+  scroll.y = 3000;
+  assert.deepEqual(there(), [28, 29, 30, 31, 32, 33, 34, 35]);
+  assert.deepEqual([gap(0), gap(36)], [2800, (last - 35) * 100]);
 });
 
-test("a doc saved while a note is typed is drawn whole once, to learn how tall it is now", async () => {
-  const page = await long(), { docs, cx, files, blank } = page;
-  page.type(0, "h");
-  assert.ok(blank().length);
-  files["picks.md"] = LONG.replace("Some words.", "Other words, and more of them.");
-  await docs.load(cx);
-  // Keys after the first draw nothing, so the page's timer is what draws it again.
-  let drawn = 0;
-  cx.notify = () => { drawn++; };
-  assert.deepEqual(blank(), []);
-  docs.followScroll(cx);
-  assert.equal(drawn, 1);
-  assert.ok(blank().length);
-  docs.followScroll(cx);
-  assert.equal(drawn, 1);
+test("the box being typed in stays drawn wherever it is, or it would lose the keyboard", async () => {
+  const page = await long(), { docs, cx, scroll, there, boxOf } = page, input = page.type(0, "h");
+  input.listeners.focus?.({}, cx);
+  scroll.y = 3000;
+  assert.ok(there().includes(boxOf(/The reader/)));
+  input.listeners.blur({}, cx);
+  assert.ok(!there().includes(boxOf(/The reader/)));
+  assert.equal(docs.answers.notes.get(`${KEY}|${page.q[0]}`).input.value(), "h");
 });
 
-test("a pointer that moves or a wheel that turns shows the whole doc at once, until the next key", async () => {
-  const page = await long(), { cx, draw, blank } = page;
-  let drawn = 0;
-  cx.notify = () => { drawn++; };
-  for (const move of [() => find(draw(), "docs").handlers.on_mouse_move({}, cx), () => find(draw(), `scroll-${KEY}`).handlers.on_scroll_wheel({}, cx), () => find(draw(), "press").handlers.on_mouse_down_out({}, cx)]) {
-    page.type(0, "h");
-    assert.ok(blank().length);
-    drawn = 0; move();
-    assert.ok(drawn > 0);
-    assert.deepEqual(blank(), []);
-    drawn = 0; move();
-    assert.equal(drawn, 0, "with nothing blank it has nothing to draw");
-    page.type(0, "ha");
-    assert.ok(blank().length);
-  }
+test("find draws its match and what's around it, however far off that is", async () => {
+  const page = await long(), { docs, cx, there, boxOf } = page;
+  docs.openFind();
+  docs.search.input.set_value("answer here"); docs.search.input.listeners.change({}, cx);
+  const all = there();
+  assert.ok(all.includes(1) && all.includes(boxOf(/Answer here/)) && all.length < 20, all.join());
 });
 
-test("a doc whose pieces change height while a note is typed is drawn whole again", async () => {
-  const page = await long(), { docs, blank } = page, doc = docs.doc();
-  page.type(0, "h");
-  assert.ok(blank().length);
-  for (const change of [
-    () => { host.state.shared["tc.docs.answers"] = { [KEY]: { said: { [page.q[1]]: { pick: "a", sent: Date.now() } } } }; }, // Its card folds to a line.
-    () => docs.setWide(doc, !docs.isWide(doc)),
-    () => { host.state.layoutOptions = { docs_font: "libron" }; },
-  ]) {
-    change();
-    assert.deepEqual(blank(), [], String(change));
-    docs.held = null;
-    assert.ok(blank().length);
-  }
+test("a question that folds is measured again by itself, and a save or a new width measures all of it", async () => {
+  const page = await long(), { docs, draw } = page, known = () => docs.sized.pieces.size, whole = known();
+  const [first, second] = (await loadMod("tc-docs/questions.js")).questionsIn(docs.doc()), lost = [];
+  const { draw: own } = docs.pieces; docs.pieces.draw = (...all) => { lost.push(whole - known()); return own.apply(docs.pieces, all); };
+  draw(); assert.equal(lost.at(-1), 0);
+  host.state.shared["tc.docs.answers"] = { [KEY]: { said: { [second.key]: { pick: "a", sent: Date.now() } } } };
+  draw(); assert.equal(lost.at(-1), second.options.at(-1).at - second.options[0].at + 1, "only its choices");
+  assert.notEqual(first.key, second.key);
+  docs.setWide(docs.doc(), !docs.isWide(docs.doc()));
+  draw(); assert.equal(lost.at(-1), whole);
+});
+
+test("text selected, or swept over with the button down, stays drawn as it's scrolled away", async () => {
+  const page = await long(), { docs, cx, draw, scroll, there } = page;
+  find(draw(), "docs").handlers["on_mouse_down left"]({ position: { x: 0, y: 0 } }, cx);
+  assert.ok(docs.sweeping, "a press starts it"); draw();
+  scroll.y = 3000;
+  assert.ok([1, 2, 3].every((i) => there().includes(i)));
+  find(draw(), "press").handlers.on_window_mouse_up({}, cx);
+  assert.ok(!there().includes(1));
+  docs.picked = { hash: docs.doc().hash, parts: new Map([[2, "Some words."]]) };
+  assert.ok(there().includes(2) && !there().includes(1));
+});
+
+test("measuring what's above the view holds what's being read where it is", async () => {
+  const page = await long(), { docs, scroll, draw } = page;
+  scroll.y = 3000; draw(); docs.held = null; docs.pieces.movedAt = 0;
+  docs.sized.pieces.delete(60); draw(); assert.equal(docs.held, null, "one below moves nothing");
+  docs.pieces.movedAt = 0; docs.sized.pieces.delete(4); draw();
+  assert.ok(docs.held?.piece >= 30);
+});
+
+// Herdr lays out all a mod drew for each step of a scroll, so a long page has to cost as much as a short one.
+test("a step of a scroll draws and measures no more of a long doc than of a short one", async () => {
+  const cost = async (times) => {
+    const page = await open({ body: `${PICKS}\n\n${"Some words.\n\n".repeat(60 * times)}` }), { docs, cx, draw } = page, scroll = docs.scrolls.get(KEY), all = docs.doc().blocks.length + 1;
+    docs.pieces.ahead = 0.5; docs.pieces.enough = Infinity; docs.loading = () => false; scroll.content = all * 100;
+    for (let i = 0; i < all; i++) docs.heights.set(`${KEY}|${i}`, 100);
+    docs.held = null; while (docs.sized.pieces.size < all) { docs.pieces.movedAt = 0; draw(); }
+    const made = { pieces: 0, reads: 0, draws: 0, most: 0 }, { piece } = docs, { get } = docs.heights;
+    docs.piece = (...of) => { made.pieces++; return piece.apply(docs, of); };
+    docs.heights.get = (id) => { made.reads++; return get.call(docs.heights, id); };
+    cx.notify = () => { const was = made.pieces; made.draws++; draw(); made.most = Math.max(made.most, made.pieces - was); };
+    for (scroll.y = 1000; scroll.y < 4000; scroll.y += 50) docs.followScroll(cx);
+    return made;
+  };
+  const short = await cost(1), long = await cost(10);
+  assert.ok(short.draws > 5 && short.draws < 40, `${short.draws} draws for 60 steps`);
+  // Real time passes, so a draw can come a step sooner or later.
+  assert.ok(Math.abs(long.draws - short.draws) < 5, `${long.draws} and ${short.draws} draws`);
+  assert.deepEqual([long.most, long.reads], [short.most, 0]);
+  assert.ok(long.most < 15, `${long.most} pieces in a draw`);
 });
 
 test("a draw or the row's timer copies what's saved as often for many docs as for one", async (t) => {
@@ -356,21 +373,6 @@ test("a draw or the row's timer copies what's saved as often for many docs as fo
     return count.n;
   };
   for (const part of ["row", undefined]) assert.equal(await copies(12, part), await copies(1, part), part);
-});
-
-test("find leaves the same text blank, but not around the match it scrolls to", async () => {
-  const page = await long(), { docs, cx, blank, last } = page;
-  docs.openFind();
-  docs.search.input.set_value("answer here"); docs.search.input.listeners.change({}, cx);
-  const away = blank(), match = docs.doc().blocks.findIndex((b) => /Answer here/.test(b.text)) + 1;
-  assert.ok(away.length && !away.includes(match) && !away.includes(last) && !away.includes(1));
-  docs.search.input.listeners.blur({}, cx);
-  assert.deepEqual(blank(), []);
-
-  // A note typed with Find still open: the box is drawn, though the match is far from it.
-  docs.search.input.set_value("Picks"); docs.look("Picks", cx); docs.search.anchor = { top: 0 };
-  page.type(1, "h");
-  assert.ok(blank().includes(last - 1) && !blank().includes(last));
 });
 
 test("a note being typed isn't lost when another doc is opened, and comes back with this one", async () => {
@@ -1224,19 +1226,19 @@ test("a question folding while it's off screen with no time gives up its place",
   const page = await open({ terminals: [working] }), { docs } = page, doc = docs.doc();
   [null, ...doc.blocks].forEach((_b, i) => docs.heights.set(`${doc.key}|${i}`, 900));
   docs.scrolls.get(doc.key).viewport_size = () => ({ width: 1000, height: 400 }); docs.held = null; page.at("answer-bar");
-  const second = (await loadMod("tc-docs/questions.js")).questionsIn(doc)[1], gap = `gap-${doc.key}|${second.options[1].at + 1}`;
-  docs.pieces.enough = 0; assert.ok(page.at(gap));
+  const second = (await loadMod("tc-docs/questions.js")).questionsIn(doc)[1], piece = `piece-${doc.key}|${second.options[1].at + 1}`;
+  docs.pieces.ahead = 0.5; docs.pieces.enough = 0; assert.ok(!page.at(piece));
   host.state.shared["tc.docs.answers"] = { [KEY]: { said: { [second.key]: { pick: "a", sent: Date.now(), asked: { to: "t14" } } } } };
-  assert.ok(!page.at(gap), "it's drawn again, as nothing");
-  page.at("answer-bar"); page.at("answer-bar"); assert.ok(page.at(gap), "known by now");
-  docs.search.open = true; assert.ok(!page.at(gap), "Find unfolds it, so it's measured open");
+  docs.pieces.movedAt = 0; assert.ok(page.at(piece), "it's drawn again, as nothing");
+  docs.held = null; docs.motion.folds.clear(); page.at("answer-bar"); assert.ok(!page.at(piece), "known by now");
+  docs.search.open = true; docs.pieces.movedAt = 0; assert.ok(page.at(piece), "Find unfolds it, so it's measured open");
 });
 
 test("the note being typed in stays on the page when it's scrolled away with no time to draw it", async () => {
   const page = await open({ terminals: [working] }), { docs } = page, doc = docs.doc(), q = page.q[1];
   [null, ...doc.blocks].forEach((_b, i) => docs.heights.set(`${doc.key}|${i}`, 900));
   docs.scrolls.get(doc.key).viewport_size = () => ({ width: 1000, height: 400 }); docs.held = null; page.at("answer-bar");
-  docs.pieces.enough = 0; page.at("answer-bar"); assert.ok(!page.at(`note-${q}`));
+  docs.pieces.ahead = 0.5; docs.pieces.enough = 0; page.at("answer-bar"); assert.ok(!page.at(`note-${q}`));
   docs.answers.notes.get(docs.answers.noteKey(doc, { key: q })).focused = true;
   assert.ok(page.at(`note-${q}`));
 });

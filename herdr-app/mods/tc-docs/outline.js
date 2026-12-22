@@ -6,22 +6,39 @@ const levelOf = ({ kind }) => (kind === "h2" ? 2 : kind === "h3" ? 3 : null);
 
 // The main heading and the sub-heading the reader is in, given the last piece they've reached.
 export function readingAt(blocks, last) {
-  const h2 = blocks.slice(0, last + 1).findLastIndex((b) => b.kind === "h2");
-  if (h2 < 0) return { section: blocks.findIndex((b) => b.kind === "h2"), sub: -1 };
-  const sub = blocks.slice(h2, last + 1).findLastIndex((b) => b.kind === "h3");
-  return { section: h2, sub: sub < 0 ? -1 : h2 + sub };
+  let sub = -1;
+  for (let i = Math.min(last, blocks.length - 1); i >= 0; i--) {
+    if (blocks[i].kind === "h2") return { section: i, sub };
+    if (sub < 0 && blocks[i].kind === "h3") sub = i;
+  }
+  return { section: blocks.findIndex((b) => b.kind === "h2"), sub: -1 };
+}
+
+// Every heading as { at, level, end }, `end` being the piece after all that's under it. Found once for each doc.
+const heads = new WeakMap();
+function headsOf(blocks) {
+  if (heads.has(blocks)) return heads.get(blocks);
+  const all = [], open = [];
+  blocks.forEach((block, at) => {
+    const level = levelOf(block);
+    if (!level) return;
+    while (open.at(-1)?.level >= level) open.pop().end = at;
+    const head = { at, level, end: blocks.length };
+    all.push(head); open.push(head);
+  });
+  heads.set(blocks, all);
+  return all;
 }
 
 // Each row is { at, sub, fresh, asks, answered }, `at` its heading's piece. `changed` says whether a piece did, and
 // `questions` are { at, answered }.
 export function outlineOf(blocks, section, { changed = () => false, questions = [] } = {}) {
   let open = false;
-  return blocks.flatMap((block, at) => {
-    const level = levelOf(block);
+  const anyChanged = (at, end) => { for (let i = at; i < end; i++) if (changed(i)) return true; return false; };
+  return headsOf(blocks).flatMap(({ at, level, end }) => {
     if (level === 2) open = at === section;
-    if (!level || (level === 3 && !open)) return [];
-    const next = blocks.findIndex((b, i) => i > at && levelOf(b) && levelOf(b) <= level), end = next < 0 ? blocks.length : next;
+    else if (!open) return [];
     const asked = questions.filter((q) => q.at >= at && q.at < end);
-    return [{ at, sub: level === 3, fresh: blocks.slice(at, end).some((_, i) => changed(at + i)), asks: asked.length > 0, answered: asked.length > 0 && asked.every((q) => q.answered) }];
+    return [{ at, sub: level === 3, fresh: anyChanged(at, end), asks: asked.length > 0, answered: asked.length > 0 && asked.every((q) => q.answered) }];
   });
 }

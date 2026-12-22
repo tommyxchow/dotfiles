@@ -200,32 +200,43 @@ function shown(source, kind) {
 }
 
 // A doc's pieces that can hold words, worked out once for each version of it, since every
-// letter typed searches them all again.
-const searched = new WeakMap();
-function partsOf(doc) {
-  if (searched.has(doc)) return searched.get(doc);
+// letter typed searches them all again. Herdr cuts off work at about 50ms, and a very long doc takes several
+// times that, so it's read a slice at a time.
+const searched = new WeakMap(), SLICE = 12_000; // In characters, which is well under 10ms.
+// Whether Find can search `doc`. The first ask reads one slice, which is all of most docs, and `readMore` the next.
+export function readyToFind(doc) {
+  if (!searched.has(doc)) readMore(doc);
+  return searched.get(doc).done === searched.get(doc).parts.length;
+}
+export function readMore(doc) {
+  if (!searched.has(doc)) searched.set(doc, { parts: partsIn(doc), done: 0 });
+  const read = searched.get(doc), { parts } = read;
+  for (let left = SLICE; read.done < parts.length && left > 0; read.done++) {
+    const part = parts[read.done];
+    left -= part.text.length + 20;
+    part.shown = shown(part.text, part.kind);
+    if (part.piece !== doc.tldr?.at + 1) continue; // The card at the top leaves out its label.
+    const { text, at } = part.shown, from = at.findIndex((i) => i >= doc.tldr.skip);
+    part.shown = from < 0 ? { text: "", at: [] } : { text: text.slice(from), at: at.slice(from) };
+  }
+  return read.done === parts.length;
+}
+function partsIn(doc) {
   const parts = [{ piece: 0, in: "title", text: doc.title, kind: "plain" }];
   if (doc.verdict?.text) parts.push({ piece: 0, in: "verdict", text: verdictIn(doc.verdict).text, kind: "text" });
   const page = doc.blocks.map((b, i) => ({ piece: i + 1, in: "block", text: b.text, kind: b.kind })).filter(({ kind }) => kind !== "image" && kind !== "front");
   // The TL;DR is in the card at the top, so it comes before a line written over it.
   const inCard = ({ piece }) => piece > doc.tldr?.at && piece <= doc.tldr.to;
   parts.push(...page.filter(inCard), ...page.filter((part) => !inCard(part)));
-  for (const part of parts) {
-    part.shown = shown(part.text, part.kind);
-    if (part.piece !== doc.tldr?.at + 1) continue; // The card at the top leaves out its label.
-    const { text, at } = part.shown, from = at.findIndex((i) => i >= doc.tldr.skip);
-    part.shown = from < 0 ? { text: "", at: [] } : { text: text.slice(from), at: at.slice(from) };
-  }
-  searched.set(doc, parts);
   return parts;
 }
 
 // Every place the words are on the page, top to bottom, any case: `piece` is 0 for the header
-// and a block's index plus one, and `from` and `to` are in that text's own source.
+// and a block's index plus one, and `from` and `to` are in that text's own source. None in a doc that isn't read yet.
 export function findIn(doc, words) {
   const want = blanksAsOne(words).split("").map(lower).join("");
-  if (!want) return [];
-  return partsOf(doc).flatMap((part) => {
+  if (!want || !readyToFind(doc)) return [];
+  return searched.get(doc).parts.flatMap((part) => {
     const { text, at } = part.shown, hits = [];
     for (let i = text.indexOf(want); i >= 0; i = text.indexOf(want, i + want.length)) {
       hits.push({ piece: part.piece, in: part.in, text: part.text, from: at[i], to: at[i + want.length - 1] + 1 });

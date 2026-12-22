@@ -86,3 +86,13 @@ test("a draw Herdr cut off is drawn again a moment later, and one that finished 
   for (cut(); apart.length < 10; cut()) { apart.push(waits[0][0]); look(); }
   assert.deepEqual(apart, [80, 160, 320, 640, 1280, 2560, 5120, 10_000, 10_000, 10_000]);
 });
+
+test("what slides under a pointer that holds still lights up once the page has stopped", () => {
+  const m = moving(); let drawn = 0, scrolls = true;
+  m.cx.notify = () => { drawn++; }; m.motion.scrolling = () => scrolls;
+  for (const id of ["a", "b"]) { const on = find(lit(m.on(), id, div()), `${id}-lit`).handlers.on_hover; on(true, m.cx); if (id === "a") on(false, m.cx); }
+  m.next(); assert.equal(drawn, 0, "none for each row that passes");
+  scrolls = false;
+  m.next(); assert.equal(drawn, 1);
+  assert.equal(style(find(lit(m.on(), "b", div()), "b-lit"), "opacity"), 1);
+});

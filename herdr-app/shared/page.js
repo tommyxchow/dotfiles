@@ -57,6 +57,7 @@ const rounded = (t, child, cut = 1) => div().relative().rounded(ROUND).bg(t.back
 // drawn without: what's cut is as tall as a table that is only such a header, edges and all. One of those is drawn
 // out of sight to say how tall, so it stays right when Herdr's own space around a cell changes.
 let blankHead = 16; // What it measures today, for the first frame.
+export const blankHeadPx = () => blankHead;
 const table = (t, id, block, child) => (!headless(block) ? rounded(t, child) : rounded(t, child, blankHead)
   .child(div().id(`head-${id}`).absolute().top(0).left(0).opacity(0).on_size_change(({ height }, cx) => {
     const tall = height / (settings().zoom ?? 1);
@@ -353,60 +354,129 @@ export class CodeButtons {
 // Where each piece starts in its scroll area, then the end. `heights` has what each one's last draw measured.
 export function topsOf(heights) {
   const tops = [0];
-  for (const height of heights) tops.push(tops.at(-1) + (height ?? 0));
+  for (const height of heights) tops.push(tops.at(-1) + (height || 0));
   return tops;
 }
 
-// ---- drawing a long page in time
+// ---- drawing only what's near the view
 
-// Herdr cuts off a draw at about 50ms, and a long page on a busy computer takes that. So what's on screen is
-// drawn first and the rest while there's time. What didn't fit holds its place, as tall as it was when last
-// drawn, until it's drawn again on the way to it.
-const ENOUGH = 20, GUESS = 40, LOOK = 60, FEW = 8;
+// Herdr lays out all a mod drew again for each step of a scroll, and cuts off a draw at about 50ms. So a page draws
+// what's on screen and half a screen on both sides of it, however long it is, and the rest is one empty space on each
+// side, as tall as what it stands for. A page nobody has drawn whole yet draws the rest a few at a time while it holds
+// still, once each, since only drawing a piece says how tall it is.
+const AHEAD = 0.5, ENOUGH = 20, GUESS = 40, FEW = 8;
+// How soon the next draw comes while there's more to measure, how often a page at rest looks where it is, since dragging
+// the scrollbar tells a mod nothing, and how long after its last move it counts as at rest.
+const SOON = 16, LOOK = 60, RESTS = 150;
+const SENT = 3; // A scroll lands a frame or two after it's asked for, so the last few places count.
 
-// The pieces in the order to draw them: on screen, not measured as the page is now, then nearest first. `heights` is
-// each one's, or undefined, and `views` where the top of the screen is and is going. `seen` is how many are on screen.
-export function drawOrder(heights, views, tall, known = (i) => heights[i] != null) {
-  const tops = topsOf(heights.map((height) => height ?? GUESS));
-  const away = heights.map((_height, i) => Math.min(...views.map((y) => Math.max(0, tops[i] - y - tall, y - tops[i + 1]))));
-  const rank = (i) => (away[i] === 0 ? 0 : known(i) ? 2 : 1);
-  return { order: [...heights.keys()].sort((a, b) => rank(a) - rank(b) || away[a] - away[b]), seen: away.filter((px) => px === 0).length };
+// A Map that counts its changes, so what's worked out from it is worked out again only after one.
+export class Counted extends Map {
+  turn = 0;
+  set(key, value) { if (this.get(key) !== value || !this.has(key)) this.turn++; return super.set(key, value); }
+  delete(key) { this.turn++; return super.delete(key); }
+}
+
+// The first piece that ends below `y`, or the number of pieces past the end. `tops` is from topsOf.
+export function pieceAt(tops, y) {
+  let from = 0, to = tops.length - 1;
+  while (from < to) { const half = (from + to) >> 1; if (tops[half + 1] > y) to = half; else from = half + 1; }
+  return from;
 }
 
 export class Pieces {
-  constructor() { this.enough = ENOUGH; this.left = null; this.looking = false; this.where = null; }
+  constructor() { this.enough = ENOUGH; this.ahead = AHEAD; this.span = null; this.looking = false; this.where = null; this.y = null; this.movedAt = 0; this.of = null; this.sent = []; this.bottom = null; this.strayed = null; }
 
-  // What `make(i)` draws for each piece, and null for one left out. `keep(i)` is one that has to be there.
-  // `now()` is each one's height, and `known(i)` whether that's from the page as it is now. A few that aren't are
-  // drawn each time even with no time left, so a page that never has any still gets to know them all.
-  // `where()` is where the top of the screen is, or null once another page is up.
-  draw(cx, motion, { now, known = (i) => now()[i] != null, views, tall, keep, where }, make) {
-    const heights = now(), { order, seen } = drawOrder(heights, views, tall, known), made = heights.map(() => null), out = [];
-    let few = FEW;
-    order.forEach((i, nth) => { if (nth < seen || keep(i) || motion.spent < this.enough || (!known(i) && few-- > 0)) made[i] = make(i); else out.push(i); });
-    this.left = out.length ? { out, tall, y: views[0], now, rest: out.some((i) => !known(i)) } : null;
+  // What to draw. `rows` is the page in order: `{ i, el }` for a piece, with what `make(i)` gave, and `{ from, to }` for a
+  // run left out. `unseen` is the ones to draw where nobody sees them, only to learn how tall they are: in the page
+  // itself, one above the view would push what's being read down until the next draw.
+  // `now()` is where each piece starts and the end, as topsOf has it, the same list until a height changes, and
+  // `known(i)` whether a piece's height is from the page as it is now, with `rest` saying some aren't. `views` is where
+  // the top of the screen is, and then where it's going, and `aim` the pieces it's going to, since all that have no
+  // height yet start at the same place. `keep` lists pieces that have to be there wherever they are.
+  // `where()` is where the top of the screen is, or null once another page is up. `of` names the page, and `bottom()` is as far
+  // down as it scrolls.
+  draw(cx, motion, { now, known, rest = false, views, aim = [], tall, keep = [], where, of = null, bottom = null }, make) {
+    if (this.of !== of) { this.of = of; this.y = null; this.sent = []; }
+    this.bottom = bottom;
+    const tops = now(), all = tops.length - 1, made = new Map(), [y] = views;
+    const take = (i) => { if (i >= 0 && i < all && !made.has(i)) made.set(i, make(i)); };
+    const high = (i) => (known(i) ? tops[i + 1] - tops[i] : Math.max(GUESS, tops[i + 1] - tops[i]));
+    // From the piece at `top` down to `bottom`, and the first one past that, with how far down it starts.
+    const start = (y) => {
+      const last = pieceAt(tops, y);
+      let i = last;
+      while (i > 0 && !known(i - 1) && tops[i - 1] === tops[i]) i--;
+      return aim.find((at) => at >= i && at <= last) ?? i;
+    };
+    // One with no height yet, above where the page is going, would push that down, so it's measured out of sight instead.
+    const before = (i) => !known(i) && tops[i + 1] === tops[i] && aim.some((to) => to > i);
+    const fill = (top, bottom) => { let i = start(top), at = tops[i]; for (; i < all && at < bottom; i++) if (!before(i)) { take(i); at += high(i); } return [i, at]; };
+    this.moves(y);
+    let from = start(y), [to, end] = fill(y, y + tall);
+    for (const view of views.slice(1)) fill(view, view + tall);
+    keep.forEach(take);
+    // Then outward from the screen, the nearest first. One above it with no height yet would push the rest down.
+    for (const room = tall * this.ahead; this.ahead === Infinity || motion.spent < this.enough;) {
+      const below = to < all ? end - y - tall : Infinity, above = from > 0 && known(from - 1) ? y - tops[from] : Infinity;
+      if (!(Math.min(below, above) < room)) break; // Written so that a size Herdr hasn't said yet ends it too.
+      if (below <= above) { take(to); end += high(to); to++; } else take(--from);
+    }
+    const unseen = [];
+    if (rest && !this.moving()) {
+      let few = FEW;
+      const measure = (i) => { if (known(i) || made.has(i)) return true; if (motion.spent >= this.enough && few <= 0) return false; few--; unseen.push(make(i)); return true; };
+      // What's just above comes first, so scrolling up finds it there, and then what's below.
+      const near = aim.length ? Math.max(...aim) : from;
+      let i = near, up = near - 1;
+      while (up >= 0 && measure(up)) up--;
+      if (up < 0) while (i < all && measure(i)) i++;
+    }
+    this.span = { from, to, all, tall, y, now, rest };
     this.where = where;
     this.look(cx);
-    return made;
+    const rows = [];
+    let next = 0;
+    const gap = (to) => { if (to > next) rows.push({ from: next, to }); };
+    for (const i of [...made.keys()].sort((a, b) => a - b)) { gap(i); rows.push({ i, el: made.get(i) }); next = i + 1; }
+    gap(all);
+    return { rows, unseen };
   }
 
-  // Dragging the scrollbar tells a mod nothing, so while something is left out this looks where the page is.
+  // A page that scrolls itself says where to in `goes`, so that isn't taken for the person scrolling: it would put off the
+  // measuring that moved it. Anything else is them, which `strayed` hears, as a drag of the scrollbar says nothing itself.
+  goes(top) { if (this.sent.at(-1) !== top) this.sent = [...this.sent.slice(1 - SENT), top]; }
+  moves(y) {
+    const from = this.y;
+    this.y = y;
+    if (from === null || from === y) return;
+    // One sent past the end stops there, and so does one whose page got shorter.
+    const last = this.bottom?.() ?? Infinity, ends = y >= last - 1 && (y < from || this.sent.some((top) => top > y));
+    if (ends || this.sent.some((top) => Math.abs(top - y) < 2)) return;
+    this.movedAt = Date.now(); this.sent = [];
+    this.strayed?.();
+  }
+  moving() { const since = Date.now() - this.movedAt; return since >= 0 && since < RESTS; }
+
   // Another page can come up while it waits, so it asks for the one drawn last.
   look(cx) {
-    if (!this.left || this.looking || !cx?.timer?.after || checking()) return;
+    const { span } = this;
+    if (!span || (!span.rest && span.from === 0 && span.to === span.all) || this.looking || !cx?.timer?.after || checking()) return;
     this.looking = true;
-    cx.timer.after(LOOK, (cx) => {
+    cx.timer.after(span.rest || this.moving() ? SOON : LOOK, (cx) => {
       this.looking = false;
       const y = this.where();
-      if (y == null) this.left = null; else if (this.near(y)) cx.notify(); else this.look(cx);
+      if (y == null) { this.span = null; return; }
+      this.moves(y);
+      if (this.near(y)) cx.notify(); else this.look(cx);
     });
   }
-  // Whether the page at `y` needs what was left out. Half a screen early, so it's there before it shows.
+  // Whether the page at `y` needs what was left out. It asks while there's still some of what was drawn ahead of it.
   near(y) {
-    if (!this.left) return false;
+    if (!this.span) return false;
     // What was drawn can have come out shorter since, which brings up what's under it.
-    const { out, tall, now, rest } = this.left, tops = topsOf(now()), shows = (room) => out.some((i) => tops[i] < y + tall + room && tops[i + 1] > y - room);
-    return rest || shows(0) || (Math.abs(y - this.left.y) > tall / 4 && shows(tall / 2));
+    const { from, to, all, tall, now, rest } = this.span, tops = now(), shows = (room) => (from > 0 && tops[from] > y - room) || (to < all && tops[to] < y + tall + room);
+    return shows(0) || (Math.abs(y - this.span.y) > tall / 8 && shows((tall * this.ahead) / 2)) || (rest && !this.moving());
   }
 }
 
@@ -436,7 +506,7 @@ const GLIDE_LEAST = 140, GLIDE_MOST = 240, GLIDE_FAR = 3000, STEP = 8, LEAD = 30
 const settling = (part) => 1 - (1 - part) ** 4; // Off at once and slow to stop: "ease-out" is too weak for a way this long.
 const LAST = 3; // An area sent to a child that's gone goes to the top, so the child stays for the draws the last step may take to land.
 export class Glide {
-  constructor() { this.turn = 0; this.goal = null; this.at = new WeakMap(); }
+  constructor() { this.turn = 0; this.goal = null; this.piece = null; this.at = new WeakMap(); }
   // Whether it's moving `scroll` now, and the child to draw in it. Call `anchor` once a draw.
   moving(scroll) { return this.goal !== null && this.scroll === scroll; }
   anchor(scroll) {
@@ -452,12 +522,11 @@ export class Glide {
     this.stop();
     const turn = this.turn, first = place();
     if (first?.at == null) return;
-    if (isStill()) return scrollToTop(scroll, first.tops, first.at, cx);
     const from = scroll.offset().y, tall = scroll.viewport_size().height, began = Date.now() - LEAD;
-    const aim = ({ tops, at, down = 0 }) => (this.goal = Math.max(0, Math.min(Math.round(tops[at] - down), scroll.content_size().height - tall)));
+    const aim = ({ tops, at, down = 0 }) => (this.piece = at, this.goal = Math.max(0, Math.min(Math.round(tops[at] - down), scroll.content_size().height - tall)));
     this.scroll = scroll;
-    const ms = GLIDE_LEAST + (GLIDE_MOST - GLIDE_LEAST) * Math.min(1, Math.abs(aim(first) - from) / GLIDE_FAR);
-    for (let part = 0, tries = 0; part < 1 || (tries++ < 10 && Math.abs(scroll.offset().y - this.goal) > 1);) {
+    const ms = isStill() ? 0 : GLIDE_LEAST + (GLIDE_MOST - GLIDE_LEAST) * Math.min(1, Math.abs(aim(first) - from) / GLIDE_FAR);
+    for (let part = 0, tries = 0; part < 1 || (tries++ < 30 && Math.abs(scroll.offset().y - this.goal) > 1);) {
       const now = place();
       if (now?.at == null) {
         // The step before asked for a child by the number it had, so it's asked for by its new one, where it is.
@@ -466,18 +535,14 @@ export class Glide {
         break;
       }
       const gone = Date.now() - began;
-      part = gone < 0 ? 1 : Math.min(1, gone / ms); // A clock that was set back would keep it going for as long.
+      part = gone < 0 || !ms ? 1 : Math.min(1, gone / ms); // A clock that was set back would keep it going for as long.
       this.at.set(scroll, { top: Math.round(from + (aim(now) - from) * settling(part)), tall, drawn: 0 });
       scroll.scroll_to_item(now.item);
       cx.notify();
       await cx.sleep(STEP);
       if (this.turn !== turn) break;
     }
-    if (this.turn === turn) {
-      const missed = Math.abs(scroll.offset().y - this.goal) > 1, last = place();
-      this.stop();
-      if (missed && last?.at != null && !last.down) return scrollToTop(scroll, last.tops, last.at, cx);
-    }
+    if (this.turn === turn) this.stop();
     // Drawn until the child can go, unless another page took this one's place, which lets it go when it's back.
     for (let tries = 0; tries < 10 && this.at.has(scroll) && !this.moving(scroll); tries++) { cx.notify(); await cx.sleep(STEP); }
   }

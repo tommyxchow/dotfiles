@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 import { splitBlocks, columnsOf, plain, imageSize, literal } from "../../shared/markdown.js";
 
-const { parseDoc, brief, when, inFull, byDay, searchDocs, searchWords, spotsOf, lineKeys, changedLines, changedPieces, groupDocs, byTask, taskName, tally, statusOf, findRepeats, isFinished, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, faceOf, beside, handsTo, verdictIn } = await loadMod("tc-docs/docs.js");
+const { parseDoc, brief, when, inFull, byDay, searchDocs, searchWords, spotsOf, lineKeys, changedLines, changedPieces, groupDocs, byTask, taskName, tally, statusOf, findRepeats, isFinished, needsYou, parseListing, docLink, titleFromFile, findIn, readyToFind, readMore, shareAbove, gist, faceOf, beside, handsTo, verdictIn } = await loadMod("tc-docs/docs.js");
 
 const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
 
@@ -451,6 +451,15 @@ test("find keeps its place past a letter whose lowercase is longer, and finds no
   assert.deepEqual(found("\u{10400} then\n", "\u{10400}").length, 1);
   assert.deepEqual(found("a font\n", "   "), []);
   assert.deepEqual(found("aaaa\n", "aa").length, 2, "matches don't overlap");
+});
+
+test("a very long doc is read for find a slice at a time, and has no matches until then", () => {
+  const doc = parseDoc("a.md", `# A\n\n${"Some words here.\n\n".repeat(5000)}The last one.\n`);
+  assert.equal(readyToFind(doc), false); assert.deepEqual(findIn(doc, "last"), []);
+  let slices = 1; while (!readMore(doc)) slices++;
+  assert.ok(slices > 5 && slices < 30, `${slices} slices`);
+  assert.equal(readyToFind(doc), true); assert.equal(findIn(doc, "last").length, 1); assert.equal(findIn(doc, "some words").length, 5000);
+  assert.equal(readyToFind(parseDoc("b.md", "# B\n\nShort.\n")), true);
 });
 
 test("plain words written as markdown keep every character as it is", () => {
