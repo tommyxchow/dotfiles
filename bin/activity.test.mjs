@@ -113,7 +113,7 @@ function inHerdr(terminal) {
 
 test("an entry is by the name the sidebar shows, or else the session's own title", () => {
   const by = ({ home, env }, hook = {}) => {
-    cli(["close"], { home, env, cwd: home, input: JSON.stringify({ hook_event_name: "Stop", session_id: "s1", cwd: REPO, last_assistant_message: DONE, ...hook }) });
+    cli(["close"], { home, env: { ...tempIn(home), ...env }, cwd: home, input: JSON.stringify({ hook_event_name: "Stop", session_id: "s1", cwd: REPO, last_assistant_message: DONE, ...hook }) });
     return written(join(home, ".local/state/activity")).at(-1).by;
   };
   assert.equal(by(inHerdr({ name: null, title: "✳ Fix the nav flicker", address: "t1", status: { app: "claude-code" } })), "Fix the nav flicker");
@@ -335,14 +335,21 @@ test("a link to a doc is the file it opens, however it was written", () => {
 });
 
 test("a session named as a trial, and a repo that's left out, aren't written down", () => {
-  for (const [by, repo, out] of [["test-nav", "app"], ["nav-probe", "app"], ["nav", "app", ["app"]]]) assert.equal(leaves(REPO, by, repo, out), true, by);
-  for (const by of ["", "nav", "latest-nav", "probes"]) assert.equal(leaves(REPO, by, "app", []), false, by);
+  for (const [by, repo, out] of [["test-nav", "app"], ["nav-probe", "app"], ["nav", "app", ["app"]]]) assert.equal(leaves("/code/app", by, repo, out), true, by);
+  for (const by of ["", "nav", "latest-nav", "probes"]) assert.equal(leaves("/code/app", by, "app", []), false, by);
 });
 
-const REPO = fileURLToPath(new URL("..", import.meta.url));
+// A session's checkout. The log leaves out one in a temp folder, which this is and which the test's own can be too, so the command
+// is given another temp folder, its home.
+const REPO = join(temp(), "app");
+mkdirSync(REPO);
+for (const args of [["init", "-q"], ["-c", "user.email=me@example.test", "-c", "user.name=x", "commit", "-q", "--allow-empty", "-m", "feat: start"]]) {
+  assert.equal(spawnSync("git", args, { cwd: REPO }).status, 0);
+}
+const tempIn = (folder) => ({ TMPDIR: folder, TEMP: folder, TMP: folder });
 const DONE = "The nav no longer flickers. It waits for the session now.\n\nChecks: ran.";
 // The end of a turn, as Claude Code tells its hook.
-const ended = (home, message, more = {}, env = {}) => cli(["close"], { home, env, input: JSON.stringify({ hook_event_name: "Stop", session_id: "s1", cwd: REPO, last_assistant_message: message, ...more }) });
+const ended = (home, message, more = {}, env = {}) => cli(["close"], { home, env: { ...tempIn(home), ...env }, input: JSON.stringify({ hook_event_name: "Stop", session_id: "s1", cwd: REPO, last_assistant_message: message, ...more }) });
 const written = (log) => (existsSync(log) ? readdirSync(log).filter((name) => name.endsWith(".jsonl")).flatMap((name) => readFileSync(join(log, name), "utf8").split("\n").filter(Boolean).map((text) => JSON.parse(text))) : []);
 
 test("a finished task's last message is written down whole, and the next one within half an hour changes it", () => {
@@ -350,7 +357,7 @@ test("a finished task's last message is written down whole, and the next one wit
   assert.deepEqual([status, stdout, stderr], [0, "", ""]);
   const [first] = written(log);
   assert.deepEqual([first.title, first.more, first.session, first.closed, first.doc], ["The nav no longer flickers", "It waits for the session now.", "s1", true, false]);
-  assert.ok(first.repo);
+  assert.equal(first.repo, "app");
   assert.equal(readFileSync(join(log, "reports", first.report), "utf8"), DONE);
   ended(home, "It's live. Nothing is left.\n\n**Checks:** ran.");
   ended(home, DONE, { session_id: "s2" });
@@ -376,7 +383,7 @@ test("a turn that finished nothing, a trial session, and what isn't a message wr
     "no message": (home) => ended(home, undefined),
     "a Checks line it only quotes": (home) => ended(home, "Should it end like this?\n\n```\nChecks: ran.\n```"),
     "only a Checks line": (home) => ended(home, "Checks: nothing."),
-    "a trial's folder": (home) => ended(home, DONE, { cwd: temp() }),
+    "a trial's folder": (home) => ended(home, DONE, { cwd: home }),
     "an error": (home) => ended(home, DONE, { hook_event_name: "StopFailure", error: "overloaded" }),
   })) {
     const { status, log } = run(temp());
