@@ -29,6 +29,7 @@
 // - A helper that runs an ordinary program and reports nothing isn't counted as an agent.
 // - Line counts, section counts and the helper fold's count draw
 //   tabular digits (shared/figures.js), so a ticking number's digits hold still.
+// - An agent's icon, which shows and hides its helpers, says so in a tooltip.
 // - A forced-open helper fold keeps the button's box, so fold chevrons line up down the list (Herdr's
 //   shift 5px on those rows).
 // - A row leads with the agent's own name (its terminal name or `tc.agent` label),
@@ -464,7 +465,7 @@ export class AgentList {
       .on_click((_e, cx) => this.go(cx, () => open(a)))
       .child(h_flex().h(20).gap(GAP).items_center()
         .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
-          .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
+          .when(members.length > 0 && !forced, icon => icon.map(tipOn(t, `agent-icon-${a.address}`, folded ? "Show helpers" : "Hide helpers")).on_click(toggle))))
         .child(div().min_w(0).truncate().when(!members.length, el => el.flex_1()).text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
         .when(Boolean(machine), el => el.child(div().id(`machine-${a.address}`).max_w(Math.round(this.width / 5)).flex_none().truncate().text_color(look.faint).child(machine)))
         .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()

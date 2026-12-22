@@ -5,8 +5,9 @@ import { div } from "gpui-kit";
 import { v_flex, HoverCard, Popup, ScrollHandle } from "gpui-base";
 import { settings } from "herdr";
 import { FLOAT_PAD, TEXT, lookOf } from "./look.js";
-import { pop, GONE_MS, NEXT } from "./motion.js";
+import { pop, GONE_MS, Motion, NEXT } from "./motion.js";
 import { scrollBar } from "./scroll-bar.js";
+import { Tips } from "./tip.js";
 
 // Wide enough for a sentence to run about eight words a line, narrower than a half-window pane, and what makes the six
 // steps in an agent's card come out one width, to the pixel.
@@ -23,6 +24,9 @@ const tallest = () => { const high = globalThis.window?.viewport_size?.().height
 // How long a pointer rests on a row before its card opens, and how long the card outlasts it.
 // `SOON` into the rest it's likely to open, which is when to fetch what it says, so it's there by then.
 const OPEN = 600, SOON = 200, CLOSE = 300;
+// How long it stays up over a button in the row that has words of its own, so a pointer that only crosses the button on
+// its way to the card doesn't lose it.
+const PASSING = 120;
 
 // The cards of one view's rows. The first waits for the pointer to rest. From then on moving to
 // another row swaps the card at once, and once the pointer has left the rows the next one waits again.
@@ -32,18 +36,19 @@ const OPEN = 600, SOON = 200, CLOSE = 300;
 // another's place is simply there, since a card that moved on every row would tire the eye.
 export class HoverCards {
   // `close` is how long a card outlasts the pointer, and `open` how long it rests first.
-  constructor(close = CLOSE, open = OPEN) { this.close = close; this.open = open; this.on = null; this.over = new Set(); this.warm = false; this.turn = 0; this.closed = new Map(); this.up = false; this.scroll = ScrollHandle.new(); this.opening = { id: null, count: 0 }; }
+  constructor(close = CLOSE, open = OPEN) { this.close = close; this.open = open; this.on = null; this.over = new Set(); this.warm = false; this.turn = 0; this.closed = new Map(); this.up = false; this.empty = false; this.tips = null; this.scroll = ScrollHandle.new(); this.opening = { id: null, count: 0 }; }
 
   // Which opening of `id`'s card this is, for what is worth fetching again each time, or null until it's about to open.
   openingOf(id) { return this.opening.id === id ? this.opening.count : null; }
   opens(id) { this.opening = { id, count: this.opening.count + 1 }; }
 
-  // `trigger` keeps its own clicks, and takes no tooltip, which would open as well. The card opens
-  // above it, with `beside` to its right, where a sidebar's card covers none of the rows around it, or with `below` under it,
-  // for a row whose own picture is above it.
+  // `trigger` keeps its own clicks. What's in it can have tooltips, which the card gives way to, but it takes none itself,
+  // since that would keep the card away. The card opens above it, with `beside` to its right, where a sidebar's card covers
+  // none of the rows around it, or with `below` under it, for a row whose own picture is above it.
   // `content` can be a function, which only the card in use calls, since every draw builds what it's given.
   card(id, t, trigger, content, { width = WIDTH, beside = false, below = false } = {}) {
-    const inside = typeof content !== "function" ? content : this.on === id ? content() : null;
+    if (t.motion instanceof Motion) { this.tips = t.motion.tips ??= new Tips(); this.tips.cards.add(this); }
+    const mine = this.on === id, inside = mine && this.empty ? null : typeof content !== "function" ? content : mine ? content() : null;
     const draw = inside && ((over) => pop(v_flex(), this.up, beside ? { left: -6 } : { top: below ? -6 : 6 }).id(`${id}-inside`).on_hover(over).w(width)
       .when(beside, (el) => el.ml(BESIDE)).when(below, (el) => el.mt(4)).when(!beside && !below, (el) => el.mb(4)).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).shadow_lg()
       .text_size(TEXT).line_height(1.45).text_color(t.foreground).child(this.within(id, t, inside)));
@@ -86,7 +91,7 @@ export class HoverCards {
   live(id) { return this.on === id && (this.warm || this.over.size > 0); }
 
   // For a row that goes away or loses its card under the pointer, which Herdr then never says has left it.
-  reset() { this.on = null; this.over.clear(); this.warm = false; this.up = false; this.turn++; }
+  reset() { this.on = null; this.over.clear(); this.warm = false; this.up = false; this.empty = false; this.turn++; }
 
   // Takes down what's open, for a press on what opened it, or for a click in it that takes you away. It's emptied and never drawn under a new name, which would
   // rename the control inside it too, and Herdr would then have no click for the press.
@@ -108,12 +113,30 @@ export class HoverCards {
       cx.notify();
     }
     this.over.add(part);
-    if (this.warm && !this.up) { this.up = true; cx.notify(); } // Caught on its way out.
+    this.rest(cx);
+  }
+
+  // The pointer is on a control in the row that has its own few words (tip.js), and those are the ones wanted.
+  yields() { return Boolean(this.tips?.over.size) && !this.over.has("card"); }
+  // It came onto such a control, or off the last one.
+  turned(cx) { if (this.on !== null && this.over.size) this.rest(cx); }
+  // How soon the control's words can take the place of a card that's up, or null with none in their way.
+  clears() { return this.warm && this.yields() && this.over.size ? PASSING + GONE_MS : null; }
+
+  // Counts from here how long the pointer has rested: on the row, for its card to open, or on a control in it, for the card
+  // to go. The kit still has the card open then, so it's emptied, as in `hide`, until the pointer has rested on the row again.
+  rest(cx) {
+    const id = this.on, turn = ++this.turn, later = (ms, then) => cx.timer.after(ms, (cx) => { if (turn === this.turn) { then(cx); cx.notify(); } });
+    if (this.yields()) {
+      if (this.warm) later(PASSING, (cx) => { this.up = false; cx.timer.after(GONE_MS, (cx) => { if (turn === this.turn) { this.warm = false; this.empty = true; cx.notify(); } }); });
+      else if (!this.empty) { this.empty = true; cx.notify(); }
+      return;
+    }
+    if (this.warm) { if (!this.up) { this.up = true; cx.notify(); } return; } // Caught on its way out.
+    later(SOON, () => this.opens(id));
     // Once the kit has it up, since what it opens already in place has nothing to rise from.
-    if (!this.warm) cx.timer.after(SOON, (cx) => { if (turn === this.turn) { this.opens(id); cx.notify(); } });
-    if (!this.warm) cx.timer.after(this.open, (cx) => {
-      if (turn !== this.turn) return;
-      this.warm = true; cx.notify();
+    later(this.open, (cx) => {
+      this.warm = true; this.empty = false;
       cx.timer.after(NEXT, (cx) => { if (this.warm && this.on === id && !this.up) { this.up = true; cx.notify(); } });
     });
   }

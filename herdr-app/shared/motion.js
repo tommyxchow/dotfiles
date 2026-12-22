@@ -132,7 +132,7 @@ export class Motion {
     }
     this.drawn.clear();
     this.shown.clear();
-    this.tips?.next(); // Made by the first tooltip (tip.js).
+    this.tips?.next(cx, this); // Made by the first tooltip (tip.js).
     this.cx = cx; // For this draw only.
     if (!asked && cx) cx.spawn(askOnce);
     return Object.assign(Object.create(t), { motion: this });

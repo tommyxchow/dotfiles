@@ -28,13 +28,20 @@ const EDGE = 8, NARROW = 100;
 // since what it names has just been used.
 export class Tips {
   // `over` has the box of each control under the pointer, in window px, `want` the one it's resting on, and `on` the one that shows.
-  constructor() { this.over = new Map(); this.quiet = new Set(); this.drawn = new Set(); this.want = null; this.on = null; this.warm = false; this.up = false; this.turn = 0; }
+  // `cards` are the view's hover cards (hover-card.js), which give way to the words of a control in their row.
+  constructor() { this.cards = new Set(); this.told = false; this.over = new Map(); this.quiet = new Set(); this.drawn = new Set(); this.want = null; this.on = null; this.warm = false; this.up = false; this.turn = 0; }
 
-  // Before each draw. Herdr never says the pointer left something that went away under it, so what the last draw left out goes.
-  next() {
-    for (const id of this.over.keys()) if (!this.drawn.has(id)) { this.over.delete(id); this.quiet.delete(id); }
-    if (this.on !== null && !this.drawn.has(this.on)) this.reset();
+  // Before each draw. Herdr never says the pointer left something that went away under it, so what the last draw left out goes,
+  // and with the pointer on anything, what this one leaves out goes right after it, since there may be no other. A draw that was
+  // cut off drew only some of it, so that says nothing.
+  next(cx, motion) {
+    if (motion.finished) this.sweep();
     this.drawn.clear();
+    if (this.told || this.over.size) cx?.timer?.after(0, (cx) => { if (motion.whole) { this.sweep(); this.tell(cx); } });
+  }
+  sweep() {
+    for (const id of this.over.keys()) if (!this.drawn.has(id)) this.gone(id);
+    if ([this.on, this.want].some((id) => id !== null && !this.drawn.has(id))) this.reset();
   }
   reset() { this.want = this.on = null; this.warm = this.up = false; this.turn++; }
 
@@ -57,10 +64,17 @@ export class Tips {
     if (known && bounds && known.x === bounds.x && known.y === bounds.y && known.width === bounds.width) return;
     for (const [other, box] of this.over) if (other !== id && box && position && !holds(box, position)) this.gone(other);
     this.over.set(id, bounds ?? { x: 0, y: 0, width: 0, height: 0 });
+    this.tell(cx);
     this.settle(cx);
   }
   gone(id) { this.over.delete(id); this.quiet.delete(id); }
-  leave(id, cx) { this.gone(id); this.settle(cx); }
+  leave(id, cx) { this.gone(id); this.tell(cx); this.settle(cx); }
+  tell(cx) {
+    const on = this.over.size > 0;
+    if (on === this.told) return;
+    this.told = on;
+    for (const cards of this.cards) cards.turned(cx);
+  }
 
   // A control inside another is the smaller one, and its words are the ones wanted.
   settle(cx) {
@@ -70,7 +84,7 @@ export class Tips {
     this.want = next;
     const turn = ++this.turn, later = (ms, then) => cx.timer.after(ms, (cx) => { if (turn === this.turn) { then(cx); cx.notify(); } });
     if (next !== null && this.warm) { this.on = next; this.up = true; cx.notify(); }
-    else if (next !== null) later(OPEN, (cx) => {
+    else if (next !== null) later([...this.cards].map((cards) => cards.clears()).find((ms) => ms !== null) ?? OPEN, (cx) => {
       this.on = next; this.warm = true;
       cx.timer.after(NEXT, (cx) => { if (this.on !== null && this.want !== null) { this.up = true; cx.notify(); } });
     });
@@ -81,12 +95,11 @@ export class Tips {
   layer(t, id, words, below) {
     this.drawn.add(id);
     const on = this.on === id, hide = (_e, cx) => this.hide(cx);
-    const el = div().id(`${id}-tip`).absolute().inset_0().role("tooltip").accessibility_label(words)
-      .on_hover((over, cx) => { if (!over) this.leave(id, cx); }).on_mouse_move((e, cx) => this.move(id, e, cx)).on_mouse_down("left", hide).on_mouse_down("right", hide).on_scroll_wheel(hide);
-    return on ? el
-      // A page left by a key and come back to says nothing of a pointer that left it meanwhile.
-      .on_window_mouse_move(({ position }, cx) => { const box = this.over.get(id); if (box && !holds(box, position)) this.leave(id, cx); })
-      .child(this.shown(t, id, short(words), below)) : el;
+    // A page left by a key and come back to says nothing of a pointer that left it meanwhile, nor does a row that moved away.
+    const follows = ({ position }, cx) => { const box = this.over.get(id); if (box && !holds(box, position)) this.leave(id, cx); };
+    return div().id(`${id}-tip`).absolute().inset_0().role("tooltip").accessibility_label(words)
+      .on_hover((over, cx) => { if (!over) this.leave(id, cx); }).on_mouse_move((e, cx) => this.move(id, e, cx)).on_mouse_down("left", hide).on_mouse_down("right", hide).on_scroll_wheel(hide)
+      .when(this.over.has(id), (el) => el.on_window_mouse_move(follows)).when(on, (el) => el.child(this.shown(t, id, short(words), below)));
   }
 
   shown(t, id, words, below) {

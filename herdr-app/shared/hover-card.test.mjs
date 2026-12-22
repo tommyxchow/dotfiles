@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod, findAll, kids, style, text } from "../test/fake-host.mjs";
 
-const { HoverCards } = await loadMod("../shared/hover-card.js");
+const { HoverCards } = await loadMod("../shared/hover-card.js"), { tipOn } = await loadMod("../shared/tip.js");
+const { Motion } = await import("./motion.js"), { div } = await import("gpui-kit");
 const t = { border: "#333", popover: "#111", foreground: "#fff" };
 
 // Three rows, with a pointer that moves between them and a clock.
@@ -107,4 +108,71 @@ test("a card with too much to say stops at its height and scrolls, from the top 
   assert.equal(cards.scroll, second, "from its row into the card, it stays where it is");
   cards.leave("b", "card", cx); cards.warm = false; cards.enter("b", "row", cx);
   assert.notEqual(cards.scroll, second, "closed and opened again, it's back at its top");
+});
+
+// Two rows 60 tall, each with a dot that has a tooltip, and a pointer Herdr tells of as it does: what it came onto hears it
+// first, or, with `dotFirst`, the dot before its row.
+function dotted({ beside = false, dotFirst = false } = {}) {
+  const motion = new Motion(), cards = new HoverCards(), waits = [], ids = ["a", "b"];
+  let now = 0, row = null, dot = null, onCard = null, stale = false;
+  const cx = { notify() { stale = true; }, spawn() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } }, box = (id) => ({ x: 0, y: 60 * ids.indexOf(id) + 20, width: 24, height: 24 });
+  const draw = (cut = false) => motion.drawing(cx, () => { stale = false; const t = motion.on(t0, cx); motion.tipsWithin = 1000; if (cut) throw new Error("cut off"); return div().children(ids.map((id) => cards.card(id, t, div().id(`line-${id}`).children(r.dots.includes(id) ? [div().id(`dot-${id}`).map(tipOn(t, `dot-${id}`, `mark ${id}`))] : []), () => `about ${id}`, { beside }))); });
+  const at = (id) => findAll(draw(), (n) => n.elementId === `row-${id}`)[0], tip = (id) => findAll(draw(), (n) => n.elementId === `dot-${id}`)[0].tipLayer;
+  const inside = () => findAll(draw(), (n) => n.kind === "hover_card").map((n) => n.card).concat(beside ? [draw()] : []).flatMap((n) => findAll(n, (e) => /-inside$/.test(e.elementId ?? "")))[0];
+  const r = {
+    cards, dots: [...ids], draw, cutOff: () => assert.throws(() => draw(true), /cut off/),
+    // To row `id`, on its dot or beside it, or off them all.
+    to(id, onDot = false) {
+      const next = onDot ? id : null, wasRow = row, wasDot = dot;
+      const rows = () => { if (id && id !== wasRow) at(id).handlers.on_hover(true, cx); }, dots = () => { if (next) tip(next).handlers.on_mouse_move({ position: { x: 5, y: box(next).y + 5 }, bounds: box(next) }, cx); };
+      for (const says of dotFirst ? [dots, rows] : [rows, dots]) says();
+      if (wasRow && wasRow !== id) at(wasRow).handlers.on_hover(false, cx);
+      if (wasDot && wasDot !== next) tip(wasDot).handlers.on_hover(false, cx);
+      if (onCard) { onCard.handlers.on_hover(false, cx); onCard = null; }
+      row = id; dot = next;
+    },
+    toCard() { const card = inside(), was = [row, dot]; if (was[0]) at(was[0]).handlers.on_hover(false, cx); if (was[1]) tip(was[1]).handlers.on_hover(false, cx); card.handlers.on_hover(true, cx); onCard = card; row = dot = null; },
+    pass(ms) { const until = now + ms; for (;;) { const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; waits.splice(waits.indexOf(due), 1); now = due.at; due.fn(cx); if (stale) draw(); } now = until; },
+    card: () => { const up = inside(); return up && cards.warm ? text(up) : ""; },
+    tip: () => findAll(draw(), (n) => Boolean(n.tipLayer)).flatMap((n) => findAll(n.tipLayer, (e) => e.kind === "popup")).map((n) => text(n)).join(),
+  };
+  return r;
+}
+const t0 = { ...t };
+
+for (const beside of [false, true]) for (const dotFirst of [false, true]) test(`a control in a row shows only its own words, ${beside ? "beside" : "over"} the row, ${dotFirst ? "heard first" : "heard after the row"}`, () => {
+  const r = dotted({ beside, dotFirst });
+  r.to("a", true); r.pass(2000);
+  assert.deepEqual([r.card(), r.tip()], ["", "mark a"], "straight onto it");
+  r.to("a"); r.pass(599); assert.equal(r.card(), "", "the row's own rest starts over");
+  r.pass(1); assert.deepEqual([r.card(), r.tip()], ["about a", ""]);
+  r.to("a", true); r.pass(119); assert.equal(r.card(), "about a", "one passing over it keeps the card");
+  r.pass(200); assert.deepEqual([r.card(), r.tip()], ["", "mark a"], "and one resting there gets its words soon after");
+  r.to("b", true); r.pass(1000); assert.deepEqual([r.card(), r.tip()], ["", "mark b"], "from dot to dot no card opens");
+  r.to("b"); r.pass(600); assert.deepEqual([r.card(), r.tip()], ["about b", ""]);
+});
+
+test("a pointer that crosses a control on its way to the card keeps the card", () => {
+  const r = dotted();
+  r.to("a"); r.pass(700); r.to("a", true); r.pass(60); r.toCard(); r.pass(2000);
+  assert.equal(r.card(), "about a");
+});
+
+test("a card caught on its way out comes back at once", () => {
+  const r = dotted();
+  r.to("a"); r.pass(700); r.to("a", true); r.pass(150); assert.equal(r.cards.up, false);
+  r.to("a"); assert.equal(r.cards.up, true); r.pass(1000); assert.equal(r.card(), "about a");
+});
+
+test("a control that goes from under a still pointer gives the row its card back", () => {
+  const r = dotted();
+  r.to("a", true); r.pass(700); assert.equal(r.tip(), "mark a");
+  r.dots = ["b"]; r.draw(); r.pass(601); // One draw, since there may be no other.
+  assert.deepEqual([r.card(), r.tip()], ["about a", ""]);
+});
+
+test("a draw that's cut off doesn't lose what the pointer is on", () => {
+  const r = dotted();
+  r.to("a", true); r.pass(700); r.cutOff(); r.pass(2000);
+  assert.deepEqual([r.card(), r.tip()], ["", "mark a"]);
 });
