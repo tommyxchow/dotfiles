@@ -120,7 +120,7 @@ const ASK = 260; // The least a card's words need beside its buttons.
 // The list takes the whole column. A doc's text, verdict, tables and images share one narrower
 // edge, where a full line holds about 80 characters, the most that reads comfortably.
 const COLUMN = 720, TEXT = TEXT_WIDTH, OUTLINE = 220, OUTLINE_GAP = 44, OUTLINE_AWAY = 240; // The most a wide picture gets before the list.
-const BAR = 12, EDGE = BESIDE + BUTTON + BAR + 2; // Herdr's scrollbar, and the least room beside a doc.
+const BAR = 12, EDGE = BESIDE + BUTTON + BAR + 2; // The scroll bar, and the least room beside a doc.
 // Herdr lets a pane be dragged down to a sliver, so there's no least size to lay out for. Half of
 // a 1280 by 662 window, the smallest I keep, is 455 wide or 270 tall, and these settle those two.
 // TIGHT: margins, dates and the tab bar give their room to the words. SLIM: Forward goes too, and
@@ -2255,11 +2255,12 @@ export default class Docs extends View {
     const pieces = this.inTime(doc, cx, (i) => (i ? child(i, apart(i - 1, this.commented(t, doc, i - 1, across, this.piece(t, doc, doc.blocks[i - 1], i - 1, across, cx)))) : header())), [anchor] = this.anchors(doc);
     return this.comes(v_flex(), (el, id, ...how) => fadedIn(el, `${id}|${LOADED}`, ...how)).flex_1().min_h(0).w_full()
       .when(Boolean(put), (e) => e.child(put(this.outline(t, doc, this.listAt ?? across.list, shows))))
-      .child(v_flex().id(`scroll-${doc.key}`).w_full().flex_1().min_h(0).overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get(doc.key))
+      .child(div().relative().w_full().flex_1().min_h(0).child(v_flex().id(`scroll-${doc.key}`).size_full().overflow_y_scroll().track_scroll(this.scrolls.get(doc.key))
         .font_family(UI_FONT).on_scroll_wheel((_e, cx) => { this.letGo(); this.glide.stop(); this.pieces.movedAt = Date.now(); this.followScroll(cx); })
         .child(anchor ? scrollAnchor(anchor) : div().absolute().size(0))
         .children(pieces)
         .child(div().h(this.after(doc)).flex_none()))
+        .children(scrollBar(t, `scroll-${doc.key}`, this.scrolls.get(doc.key))))
       .when(Boolean(bar), (e) => e.child(this.changed.render(t, says, { left, column, read: lastRead(doc), put: putBar, hide: () => this.setHighlighted(doc, false), go: (stop, cx) => this.goToChange(doc, stop, cx) })))
       .children(this.quoteButton(t, doc))
       .when(this.search.open, (e) => e.child(this.findBar(t, doc)));

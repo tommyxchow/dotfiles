@@ -3589,6 +3589,13 @@ test("a jump lands where it was going when a picture above loads late, and lets 
   assert.equal(anchor(), null, "scrolling lets go at once");
 });
 
+test("a page's scroll bar has the id of what it scrolls, or a drag of it does nothing", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# A\n\nText.\n" }, here), bars = () => findAll(draw(), (n) => n.kind === "scrollbar").map((n) => n.arg);
+  assert.deepEqual(bars(), ["docs-list"]); assert.ok(find(draw(), "docs-list"));
+  docs.show(key("a.md"), cx);
+  assert.deepEqual(bars(), [`scroll-${key("a.md")}`]); assert.ok(find(draw(), `scroll-${key("a.md")}`));
+});
+
 test("a jump keeps the place it went to, and a drag of the scrollbar ends its wait for a slow picture", async (t) => {
   const { placeIn } = await loadMod("tc-docs/places.js");
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
