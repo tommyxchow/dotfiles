@@ -24,9 +24,9 @@ printf 'on main\n' > "$repo/herdr-app/mods/tc-side/main.js"
 printf 'console.log("{}");\n' > "$repo/herdr-app/make-layout.mjs"
 
 cat > "$repo/herdr-app/try.sh" <<'S'
-#!/usr/bin/env bash
+#!/bin/bash
 cmd="$1" dir="$2"; shift 2
-owner="$(cat "$dir/owner" 2>/dev/null)"
+owner=""; [ ! -f "$dir/owner" ] || read -r owner < "$dir/owner"
 [ -z "$owner" ] || [ "$owner" = "${RUN:-}" ] || printf '%s of the window of run %s\n' "$cmd" "$owner" >> "$LOG.crossed"
 case "$cmd" in
   down) [ ! -f "$LOG.slow-down" ] || [ ! -d "$dir/home" ] || { rm -rf "${dir:?}"/*; echo "still answering after 10s"; exit 1; }
@@ -36,28 +36,29 @@ case "$cmd" in
       printf '%s\n' "${TRY_SIZE#*x}" > "$dir/tall"
       for mod in "$@"; do cat "$mod/main.js" >> "$LOG"; mkdir -p "$dir/home/mods/$(basename "$mod")/shared"; cp "$mod/main.js" "$dir/home/mods/$(basename "$mod")/"; done ;;
   shot) [ ! -f "$LOG.no-shot" ] || exit 1
-        printf 'theme %s\n' "$(cat "$dir/home/themes/ours.json")" >> "$LOG"
+        read -r look < "$dir/home/themes/ours.json"; printf 'theme %s\n' "$look" >> "$LOG"
         [ ! -f "$dir/home/mods/tc-side/own.js" ] || printf 'probed %s\n' "$(cat "$dir/home/mods/tc-side/own.js")" >> "$LOG"
         # A PNG's first bytes, 1920 wide and as tall as asked unless the screen is short.
-        tall="$(cat "$dir/tall")"
+        read -r tall < "$dir/tall"
         [ ! -f "$LOG.short" ] || tall=1080
         printf '\211PNG\r\n\032\n\0\0\0\rIHDR\0\0\007\200\0\0' > "$1"
-        printf "\\$(printf %03o $((tall / 256)))\\$(printf %03o $((tall % 256)))" >> "$1"
+        printf -v tall '\\%03o\\%03o' $((tall / 256)) $((tall % 256)); printf "$tall" >> "$1"
         jq -r .appearance "$dir/home/settings.json" >> "$1" ;;
 esac
 S
 cat > "$tmp/bin/herdr-app" <<'S'
-#!/usr/bin/env bash
-agent() { printf '{"id":"tb%s","terminals":[{"name":"%s","pane":"p%s","status":"idle"}]}' "$1" "$2" "$1"; }
+#!/bin/bash
 case "$1" in
   --version) echo "herdr-app 0.1.21" ;;
-  ls) printf '{"spaces":[{"tabs":[%s,%s,%s,%s]}]}\r\n' "$(agent 1 hq)" "$(agent 2 a)" "$(agent 3 b)" "$(agent 4 c)" ;;
+  ls) printf '{"spaces":[{"tabs":['; sep=""
+      for one in 1:hq 2:a 3:b 4:c; do printf '%s{"id":"tb%s","terminals":[{"name":"%s","pane":"p%s","status":"idle"}]}' "$sep" "${one%:*}" "${one#*:}" "${one%:*}"; sep=,; done
+      printf ']}]}\r\n' ;;
   do) printf 'do %s\n' "${*:2}" >> "$LOG"; echo '{"ok":true,"pane":"p9","tab":"tb9"}' ;;
 esac
 S
 # A full disk while the photos are saved: one gets there and the rest don't. And a
 # folder that can't be moved, for which $LOG.no-move holds the last part of its new name.
-for tool in cp mv mkdir; do printf '#!/usr/bin/env bash\nreal=%s\n' "$(command -v $tool)" > "$tmp/bin/$tool"; done
+for tool in cp mv mkdir; do printf '#!/bin/bash\nreal=%s\n' "$(command -v $tool)" > "$tmp/bin/$tool"; done
 cat >> "$tmp/bin/cp" <<'S'
 case "${!#}" in *herdr-photos*) [ ! -f "$LOG.no-copy" ] || { "$real" "$1" "${!#}"; echo "No space left" >&2; exit 1; } ;; esac
 exec "$real" "$@"
