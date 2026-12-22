@@ -113,7 +113,7 @@ printf 'font\n' > "$repo/fonts/demo/demo.ttf"
 printf '#!/usr/bin/env bash\n[ "$1" != --version ] || echo "herdr-app 0.1.21"\n' > "$bin/herdr-app"
 cat > "$bin/cp" <<STUB
 #!/usr/bin/env bash
-case "\$2" in */mods/demo/about.js)
+case "\$2" in */demo/about.js) # Put aside there first.
   [ ! -e "$tmp/pull" ] || { rm "$tmp/pull"; GIT_CONFIG_GLOBAL="$tmp/plain.gitconfig" git -C "$repo" pull -q --ff-only "$tmp/next" HEAD > "$tmp/pulled" 2>&1 && echo pulled >> "$tmp/pulled"; } ;;
 esac
 exec $(command -v cp) "\$@"

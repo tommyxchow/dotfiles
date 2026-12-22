@@ -49,7 +49,19 @@ chmod +x "$tmp/bin/herdr-app"
 
 run() { (PATH="$tmp/bin:$PATH" copy_herdr_app_mods 2>&1); }
 
-first="$(run)"
+# Herdr docks a mod folder it finds without its mod.json, so a new one mustn't be there while its files are put aside.
+bare_mods() { for folder in "$HERDR_APP_DIR"/mods/*/; do [ ! -d "$folder" ] || [ -f "$folder/mod.json" ] || echo "$folder"; done; }
+first="$(cp() { bare_mods >> "$tmp/bare"; command cp "$@"; }; run)"
+if [ ! -e "$tmp/bare" ] || [ -s "$tmp/bare" ]; then
+  echo "FAIL  a new mod's folder comes with its mod.json; without it: $(sort -u "$tmp/bare")"
+  failed=1
+fi
+# Stopped halfway, as by a full disk. install.sh's own trap removes what `aside` names.
+halfway="$(set -e; HERDR_APP_DIR="$tmp/half"; trap 'rm -rf ${aside:+"$aside"}' EXIT; cp() { return 1; }; PATH="$tmp/bin:$PATH"; copy_herdr_app_mods 2>&1)"
+if [ -n "$(find "$tmp/half" -name '.install.*')" ] || ! grep -qF '${aside:+"$aside"}' "$here/../install.sh"; then
+  echo "FAIL  an install that stops halfway leaves nothing put aside; got: $halfway"
+  failed=1
+fi
 second="$(run)"
 
 # An installed file goes once the repo has dropped or renamed it in that mod, and nothing else does. The repo here has had
@@ -129,7 +141,18 @@ side_repo mods/tc-side/tldr.js 'export const tldr = 1;'
 side_repo mods/tc-side/store.js 'export const store = 2, more = 3;'
 side_repo mods/tc-side/about.js 'import { tldr } from "./tldr.js"; import { more } from "./store.js"; export const about = 2;'
 side_repo mods/tc-side/main.js 'import "./shared/a-top.js"; import "./about.js"; import "./store.js"; // 2'
-upgrade="$(run | sed -n 's|^  COPY  .*/mods/tc-side/\([^ ]*\) .*|\1|p' | tr '\n' ' ')"
+# Every file that changes in a mod's folder reloads it, so they go in together, whatever the order they're put aside in.
+into_mod() { for last in "$@"; do :; done; case "$last" in "$HERDR_APP_DIR"/mods/tc-side/*) echo "$tool" >> "$tmp/into" ;; esac; command "$tool" "$@"; }
+upgrade="$(cp() { tool=cp into_mod "$@"; }; mv() { tool=mv into_mod "$@"; }; run | sed -n 's|^  COPY  .*/mods/tc-side/\([^ ]*\) .*|\1|p' | tr '\n' ' ')"
+into="$(tr '\n' ' ' < "$tmp/into")"
+if [ "$into" != "mv mv " ] || ! cmp -s "$side/about.js" "$installed/about.js" || ! cmp -s "$DOTFILES/herdr-app/shared/z-new.js" "$installed/shared/z-new.js"; then
+  echo "FAIL  a mod's changed files go in with one move, and its shared ones with another; got: $into"
+  failed=1
+fi
+if [ -n "$(find "$HERDR_APP_DIR" -maxdepth 1 -name '.install.*')" ]; then
+  echo "FAIL  nothing is left of what was put aside"
+  failed=1
+fi
 for pair in "shared/z-new.js shared/a-top.js" "shared/a-top.js main.js" "tldr.js about.js" "store.js about.js" "about.js main.js"; do
   case " ${upgrade// /  }" in
     *" ${pair% *} "*" ${pair#* } "*) ;;

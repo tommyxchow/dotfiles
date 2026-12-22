@@ -26,16 +26,29 @@ link_herdr_badge() {
     link "herdr-app/badge.mjs" "$HERDR_APP_DIR/mods/$1/badge.mjs"
   fi
 }
-# Copies one mod file to where the app reads it; $3 names its source in the COPY line.
+# Copies one mod file to where the app reads it; $3 names its source in the COPY line. With $4 it's put there for
+# now, for move_herdr_files.
 copy_herdr_file() {
-  # A link from an earlier run would make cp write through it into the repo.
-  [ -L "$2" ] && rm -f "$2"
-  if cmp -s "$1" "$2"; then
+  # A link from an earlier run would make cp write through it into the repo. A move takes its place.
+  [ -L "$2" ] && [ -z "${4:-}" ] && rm -f "$2"
+  if [ ! -L "$2" ] && cmp -s "$1" "$2"; then
     printf "  OK    %s\n" "$2"
   else
-    cp "$1" "$2"
+    cp "$1" "${4:-$2}"
     printf "  COPY  %s -> %s\n" "$2" "$3"
   fi
+}
+# Moves the files put aside in folder $1 into the mod folder $2, together. Herdr reloads a mod as soon as a file in it
+# changes, so copying them there one by one was up to seven reloads an install, and each starts its text boxes over.
+# mod.json leads, as in herdr_mod_files, and a new folder is made only now, so that it's never without one for long.
+move_herdr_files() {
+  local from="$1" to="$2"
+  mkdir -p "$to"
+  if [ -f "$from/mod.json" ]; then mv -f "$from/mod.json" "$to/"; fi
+  set -- "$from"/shared/*.js
+  if [ -f "$1" ]; then mkdir -p "$to/shared" && mv -f "$@" "$to/shared/"; fi
+  set -- "$from"/*.*
+  if [ -f "$1" ]; then mv -f "$@" "$to/"; fi
 }
 # The files named after folder $1, one per line, each after those of them it imports, since
 # Herdr can reload between two copies and would miss a file or an export not there yet. In a
@@ -136,6 +149,9 @@ copy_herdr_app_mods() {
   app_version="$(herdr-app --version 2>/dev/null | tr -d '\r' | awk '{print $NF}')"
   # Empty in a copy with no Git history, where nothing is removed.
   dropped="$(git -C "$DOTFILES" log --no-renames --diff-filter=D --format= --name-only -- herdr-app/mods 2>/dev/null)" || dropped=""
+  # Next to the mods, since a move is at once only within one disk. Not local, so install.sh removes it if this stops halfway.
+  mkdir -p "$HERDR_APP_DIR"
+  aside="$(mktemp -d "$HERDR_APP_DIR/.install.XXXXXX")"
   for dir in "$MODS_FROM"/herdr-app/mods/*/; do
     # A mod deleted from the repo can leave its gitignored typings behind.
     [ -f "${dir}mod.json" ] || continue
@@ -155,8 +171,8 @@ copy_herdr_app_mods() {
       held="$held $name"
       continue
     fi
-    mkdir -p "$HERDR_APP_DIR/mods/$name"
-    copy_herdr_file "${dir}mod.json" "$HERDR_APP_DIR/mods/$name/mod.json" "herdr-app/mods/$name/mod.json"
+    mkdir -p "$aside/$name/shared"
+    copy_herdr_file "${dir}mod.json" "$HERDR_APP_DIR/mods/$name/mod.json" "herdr-app/mods/$name/mod.json" "$aside/$name/mod.json"
     if version_older "$mod_version" "$app_version"; then
       printf "  NOTE  %s is ported from Herdr %s and this app is %s; docs/resync.md says how to port\n" "$name" "$mod_version" "$app_version"
     fi
@@ -166,12 +182,12 @@ copy_herdr_app_mods() {
     # the mod's own files, so a new import never loads ahead of its file.
     shared="$(herdr_shared_imports "$MODS_FROM/herdr-app/mods/$name")"
     for file in $shared; do
-      mkdir -p "$HERDR_APP_DIR/mods/$name/shared"
-      copy_herdr_file "$MODS_FROM/herdr-app/shared/$file" "$HERDR_APP_DIR/mods/$name/shared/$file" "herdr-app/shared/$file"
+      copy_herdr_file "$MODS_FROM/herdr-app/shared/$file" "$HERDR_APP_DIR/mods/$name/shared/$file" "herdr-app/shared/$file" "$aside/$name/shared/$file"
     done
     for file in $(herdr_mod_files "$dir" | grep -vx mod.json); do
-      copy_herdr_file "$MODS_FROM/herdr-app/mods/$name/$file" "$HERDR_APP_DIR/mods/$name/$file" "herdr-app/mods/$name/$file"
+      copy_herdr_file "$MODS_FROM/herdr-app/mods/$name/$file" "$HERDR_APP_DIR/mods/$name/$file" "herdr-app/mods/$name/$file" "$aside/$name/$file"
     done
+    move_herdr_files "$aside/$name" "$HERDR_APP_DIR/mods/$name"
     # Last, once main.js no longer asks for them.
     for target in "$HERDR_APP_DIR/mods/$name/shared"/*.js; do
       [ -f "$target" ] || continue
@@ -183,6 +199,7 @@ copy_herdr_app_mods() {
     link_herdr_badge "$name"
     check_herdr_mod "$name"
   done
+  rm -rf "$aside"
   # Themes are copied like the mods; a linked theme reloading is untested.
   mkdir -p "$HERDR_APP_DIR/themes"
   for src in "$MODS_FROM"/herdr-app/themes/*.json; do
