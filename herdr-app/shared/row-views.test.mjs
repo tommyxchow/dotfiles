@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, kids, nested, text } from "../test/fake-host.mjs";
 
-const { RowViews } = await loadMod("../shared/row-views.js"), { HoverCards } = await loadMod("../shared/hover-card.js"), { tipOn } = await loadMod("../shared/tip.js");
+const { RowViews, onView } = await loadMod("../shared/row-views.js"), { HoverCards } = await loadMod("../shared/hover-card.js"), { tipOn } = await loadMod("../shared/tip.js");
 const { Motion } = await import("./motion.js"), { theme } = await import("herdr"), { div } = await import("gpui-kit");
 
 // A list whose rows are views of their own, except those in `inList`, and what each redraw is of.
@@ -95,4 +95,33 @@ test("a check draws the rows in the list, since it's gone before a view could be
   const views = new RowViews(), el = views.drawing({ timer: { after() {} } }, () => div().child(views.row({}, "a", () => div().id("plain"))));
   assert.equal(kids(el)[0].elementId, "plain");
   host.reset({});
+});
+
+test("a row that looks the same isn't drawn again until the theme changes, and is made anew once the view was on something else", () => {
+  const motion = new Motion(), views = new RowViews(), told = [], cx = { new: (View, props) => nested(View, props, cx), notify: (row) => row && told.push(row), spawn() {}, timer: { after: (_ms, fn) => fn(cx) } };
+  const draw = () => { told.length = 0; views.drawing(cx, () => div().child(views.row(motion.on(theme(), cx), "a", () => div(), { look: "same" }))); return told.length; };
+  draw(); const { entity } = views.views.get("a");
+  assert.equal(draw(), 0);
+  host.state.theme = { ...theme(), foreground: "#123456" };
+  assert.deepEqual([draw(), draw()], [1, 0]);
+  views.leave(cx);
+  assert.deepEqual([entity.released, views.views.size], [true, 0], "or it would come back lit where the pointer was");
+  host.reset({});
+});
+
+test("what a press on the view puts off is run on the view too, and drawn", async () => {
+  // As in Herdr: a timer started in a task redraws nothing by its own `cx`.
+  const timers = [], drawn = [], dead = { notify() {} }, task = { notify: (view) => drawn.push(view ?? "view"), timer: { after: (_ms, fn) => timers.push(fn) } };
+  const press = onView({ spawn: (fn) => fn(task) }), turn = async () => { for (let i = 0; i < 4; i++) await null; }, ran = [];
+  press((cx) => { ran.push("press"); cx.timer.after(200, (cx) => { ran.push("end"); cx.notify("marker"); }); });
+  await turn();
+  assert.deepEqual([ran, drawn], [["press"], ["view"]]);
+  timers.shift()(dead); await turn();
+  assert.deepEqual([ran, drawn], [["press", "end"], ["view", "marker", "view"]]);
+
+  let read; drawn.length = 0; task.spawn = (fn) => fn(dead);
+  press((cx) => cx.spawn(async (cx) => { await new Promise((done) => { read = done; }); cx.notify(); }));
+  await turn(); assert.deepEqual(drawn, ["view"]);
+  read(); await turn(); await turn();
+  assert.deepEqual(drawn, ["view", "view"], "and what it read shows");
 });
