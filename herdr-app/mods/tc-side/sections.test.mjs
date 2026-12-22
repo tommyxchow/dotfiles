@@ -299,6 +299,16 @@ test("a doc that's deleted or moved leaves without a check, since nobody dealt w
   assert.ok(!row(`needs-${needs[1].path}`) || !checked(needs[1].path));
 });
 
+test("a question that's open here leaves with its check once it's answered in Docs or in chat", async (t) => {
+  const { row, checked, later, press, side } = await moving(t), { inbox } = side;
+  press("question-row-9"); assert.ok(row("choice-9-a"));
+  const ask = inbox.answers().groups[0].asks.find(({ id }) => id === "9");
+  inbox.answering.keep(ask, { pick: "a", note: "", sent: Date.now() });
+  assert.deepEqual([checked("9"), inbox.answering.opened], [true, null]);
+  later(1600); row("question-row-9"); later(500);
+  assert.equal(row("question-row-9"), null);
+});
+
 test("a question isn't in Decided while it's still on its way out", async (t) => {
   const { row, later, press, side } = await moving(t), { inbox } = side;
   press("question-row-9", "choice-9-a", "send-hq"); await settle();

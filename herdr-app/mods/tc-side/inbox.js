@@ -356,6 +356,7 @@ export class Inbox {
   }
   part(t, narrow, width, cx) {
     this.narrow = narrow;
+    if (this.answering.settle(this.answers().groups)) this.asOf = null; // What's open changed with it.
     const part = v_flex().id("sheet-inbox-part").size_full().min_h(0).text_size(TEXT).on_hover((over) => { this.over = over; }).on_mouse_move(() => { this.moving = Date.now(); });
     if (narrow) return part.border_b(1).border_color(t.border).child(this.rail(t, cx));
     if (this.card.open) this.shut();

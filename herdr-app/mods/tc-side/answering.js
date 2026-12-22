@@ -53,7 +53,7 @@ export const beingRedone = () => reworking(own().said);
 const recommended = (ask) => ask.options.find((o) => o.recommended);
 
 export class Answering {
-  constructor() { this.outgoing = new Map(); this.failed = null; this.opened = null; }
+  constructor() { this.outgoing = new Map(); this.failed = null; this.opened = null; this.seen = { id: null, sent: 0 }; }
 
   // The groups of questions, each sent as one message: { id, to, title, asks }, and the paths of
   // the docs drawn this way. `questions` are the board's, and `hq` is { address, name }.
@@ -159,6 +159,18 @@ export class Answering {
       if (begun !== Boolean(answer.asked?.begun)) this.keep(ask, { ...answer, asked: { ...answer.asked, begun } });
       if (hasStopped({ ...answer, asked: { ...answer.asked, begun } })) this.keep(ask, cameBack(answer));
     }
+  }
+
+  // Closes the open question once it's answered elsewhere, in Docs or in chat, and says whether it did. One opened after it
+  // was sent stays open, to change what was picked.
+  settle(groups) {
+    const id = this.opened, ask = id && groups.flatMap((group) => group.asks.filter((one) => `${group.id}|${one.boardKey ?? one.key}` === id))[0];
+    if (!id) this.seen = { id: null, sent: 0 };
+    if (!ask) return false;
+    const answer = this.answer(ask), sent = answer.sent || answer.was?.sent || 0, came = Boolean(answer.sent) && this.seen.id === id && sent > this.seen.sent;
+    this.seen = { id, sent };
+    if (came) this.opened = null;
+    return came;
   }
 
   // Takes the answers typed in chat, which bin/activity.mjs wrote in the log, as if they had gone from here.
