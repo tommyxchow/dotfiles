@@ -660,8 +660,8 @@ export default class Docs extends View {
 
   // Back opens a closed doc again.
   close(key, cx) {
-    // Herdr calls this too, as a view goes, and the Send bar has no docs open.
-    if (this.sender) return;
+    // Herdr calls this too, as a view goes, and the Send bar and the sidebar's row have no docs open.
+    if (this.sender || this.row) return;
     this.sync();
     const at = this.open.indexOf(key), next = this.open[at + 1] ?? this.open[at - 1] ?? null;
     if (at >= 0) this.open.splice(at, 1);

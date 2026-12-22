@@ -782,6 +782,11 @@ test("the sidebar's line has a button for each page, all with their words where 
   assert.deepEqual([button(only(), "docs").tip, find(only(), "page-docs-dot")], ["Docs", null], "one that needs you is the Inbox's to count");
 });
 
+test("the sidebar's line goes without an error", async () => {
+  const { docs, cx } = await open(DOCS, { props: ROW });
+  docs.close(cx);
+});
+
 test("the line is as tall as its one row, or as its column with the sidebar folded", async () => {
   const blocks = (px) => ({ id: "root", children: [{ id: "pages", size: { px } }] }), { docs, draw, cx } = await open(DOCS, { props: ROW, width: 268, layout: blocks(36) });
   const sized = (width) => { host.ran = []; find(draw(), "pages-part").handlers.on_size_change({ width }, cx); return host.ran; };
