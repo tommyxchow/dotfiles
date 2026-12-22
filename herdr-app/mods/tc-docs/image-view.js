@@ -1,7 +1,8 @@
 // An image over the whole page. It opens fitted; the wheel or a pinch zooms where the pointer
 // is, dragging moves it, a click on a fitted one goes to its real size, a double click fits it
 // again, and a click beside it closes it. zoom.js holds where it sits. Its caption and the tools have
-// room of their own under a fitted one. With more pictures on the page, the bar steps through them.
+// room of their own under a fitted one. With more pictures on the page, the bar steps through them. A comment on it is
+// written in a box over it, right above the bar, and the picture stays as it is.
 //
 // Opened with a click, it grows out of its place in the doc and flies back there when it closes, on
 // Herdr's own animation, so a long doc isn't drawn again for every frame. `phase` is where that is:
@@ -9,14 +10,14 @@
 // fly to, or one that has moved since, it fades.
 
 import { div, image } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { settings } from "herdr";
 import { fitted, placed, scaledTo, panned, closer, over, toward, MOST } from "./zoom.js";
 import { iconButton } from "./shared/buttons.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { FLOAT_PAD, ROW, TEXT, lookOf } from "./shared/look.js";
-import { lit } from "./shared/motion.js";
+import { lit, pop } from "./shared/motion.js";
 import { plain } from "./shared/markdown.js";
 import { noPicture } from "./shared/page.js";
 import { tipOn } from "./shared/tip.js";
@@ -143,8 +144,9 @@ export class ImageView {
   }
 
   // `among` is { at, of, step } with more than one picture on the page. It stays as it was while this fades out.
-  // `copy` is the button that copies it, or null, and `ask` hears a right click.
-  draw(t, room, icons, close, { copy = null, ask = null } = {}) {
+  // `copy` is the button that copies it, or null, and `ask` hears a right click. `comment` is the button for a comment on
+  // it, or null, and `box` what one is being written in: { id, wide, draw }. `back` is what a press beside the picture does.
+  draw(t, room, icons, close, { copy = null, ask = null, comment = null, box: written = null, back = close } = {}) {
     const { among } = this;
     const caption = this.caption(room), taken = EDGE + BAR + GAP + caption.tall;
     this.room = room.height - taken < LEAST ? room : { width: room.width, height: room.height - taken };
@@ -164,7 +166,7 @@ export class ImageView {
       .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.press(e); cx.notify(); })
       .when(Boolean(ask), (e) => e.on_mouse_down("right", ask))
       .on_window_mouse_move((e, cx) => this.move(e, cx))
-      .on_mouse_up("left", (e, cx) => { cx.stop_propagation(); this.release(e, cx, close); })
+      .on_mouse_up("left", (e, cx) => { cx.stop_propagation(); this.release(e, cx, back); })
       .on_scroll_wheel((e, cx) => { cx.stop_propagation(); this.wheel(e, cx); })
       .on_pinch((e, cx) => { cx.stop_propagation(); this.pinch(1 + e.delta, this.at(e) ?? this.middle(), cx); })
       .when(Boolean(inside), (e) => (this.drag ? e.cursor_grabbing() : e.cursor_grab())).when(!inside, (e) => e.cursor_pointer());
@@ -173,8 +175,8 @@ export class ImageView {
         ? faded(moving(div().id("zoomed-picture").absolute().left(place.x).top(place.y).w(place.width).h(place.height)), home && !this.from).child(image(path).size_full().rounded(7))
         : div().w_full().h(this.room.height).flex().items_center().justify_center().child(path ? image(path).max_w(room.width - 48).max_h(this.room.height - 48) : div().max_w(Math.min(CAPTION, room.width - 48)).text_size(16).text_color(t.muted).child(noPicture(this.alt, this.src, this.loading))))
       .when(Boolean(caption.words && (path || this.loading)), (e) => e.child(under(shade(div().id("zoomed-caption")).absolute()).left(0).right(0).flex().justify_center()
-        // Zoomed in, it would lie over the picture.
-        .child(div().id("zoomed-words").max_w(caption.wide).max_h(LINES * LINE).overflow_hidden().text_size(13).line_height(`${LINE}px`).text_center().text_color(t.muted).opacity(inside ? 0 : 1).transition("opacity", 120).child(caption.words))))
+        // Zoomed in, it would lie over the picture, and a comment's box lies over it.
+        .child(div().id("zoomed-words").max_w(caption.wide).max_h(LINES * LINE).overflow_hidden().text_size(13).line_height(`${LINE}px`).text_center().text_color(t.muted).opacity(inside || written ? 0 : 1).transition("opacity", 120).child(caption.words))))
       .child(quiet(shade(div().id("zoomed-close")).absolute().top(12).right(12).rounded(corner + 2).border_1().border_color(line).bg(t.popover).p(1)).child(button("zoomed-x", "x", "Close", close)))
       // The zoom stays there, dimmed, for a picture that can't be shown, so the arrows hold still.
       .when(Boolean(size || among), (e) => e.child(shade(div().id("zoomed-tools")).absolute().bottom(EDGE).left(0).right(0).flex().justify_center()
@@ -188,6 +190,10 @@ export class ImageView {
           .child(button("zoomed-in", "plus", "Zoom in", (cx) => this.zoom(STEP, this.middle(), cx), Boolean(size)))
           .child(div().w(1).h(16).mx(2).bg(t.border))
           .child(word("zoomed-fit", "Fit", "Fit to the window", (cx) => this.go(this.fit(), cx), Boolean(inside)))
-          .when(Boolean(copy), (e) => e.child(div().w(1).h(16).mx(2).bg(t.border)).child(copy)))));
+          .when(Boolean(copy || comment), (e) => e.child(div().w(1).h(16).mx(2).bg(t.border)).children([copy, comment].filter(Boolean))))))
+      // A turn of the wheel or a right click on it isn't one on the picture.
+      .when(Boolean(written), (e) => e.child(div().absolute().bottom(EDGE + BAR + GAP).left(0).right(0).flex().justify_center()
+        .child(quiet(pop(v_flex().id(written.id), t.motion?.here(written.id) ?? true)).on_mouse_down("right", (_e, cx) => cx.stop_propagation()).on_scroll_wheel((_e, cx) => cx.stop_propagation())
+          .w(Math.min(written.wide, room.width - 2 * EDGE)).child(written.draw(Math.min(written.wide, room.width - 2 * EDGE)).shadow_lg()))));
   }
 }

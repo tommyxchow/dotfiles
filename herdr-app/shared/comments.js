@@ -34,9 +34,9 @@ export function commentRow(el, icon, color, line = 0) {
 
 // Makes `el` the box a comment is written in: a text box sunk into the page like every other, with its buttons
 // inside. `focused` is while it has the keyboard, and `ring` the soft one it has then, outside its line. `round` is its
-// corners, and without `sunk` it's the page's own color.
-export function commentBox(el, t, focused, ring = true, round = lookOf(t).box, sunk = true) {
+// corners, and without `sunk` it's all `surface`, the page's own color unless it floats over something.
+export function commentBox(el, t, focused, ring = true, round = lookOf(t).box, sunk = true, surface = t.background) {
   const { field, fieldLine } = lookOf(t);
-  return el.rounded(round).border_1().border_color(focused ? t.accent : field === NO_FILL ? t.border : fieldLine).bg(t.background).when(sunk && field !== NO_FILL, (e) => e.child(div().absolute().inset_0().rounded(round - 1).bg(field)))
+  return el.rounded(round).border_1().border_color(focused ? t.accent : field === NO_FILL ? t.border : fieldLine).bg(surface).when(sunk && field !== NO_FILL, (e) => e.child(div().absolute().inset_0().rounded(round - 1).bg(field)))
     .when(ring && focused, (e) => e.child(div().absolute().top(-4).bottom(-4).left(-4).right(-4).rounded(round + 3).border(3).border_color(`${t.accent}38`)));
 }

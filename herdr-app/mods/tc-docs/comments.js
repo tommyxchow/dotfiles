@@ -20,7 +20,7 @@ const RING = 5; // The ring around a box being typed in, past its line.
 const ROOM = 12; // How far the fill behind a part goes past its text and past the box under it.
 const UNDER = { head: 14, foot: 20 }, APART = 4; // From a part's words to the comment on them, from that to the next part, and between two on one part.
 const LINES = 8, IDLE = 500; // How many lines of a comment a card shows first, and how long typing rests before it's kept, in ms.
-const WIDEST = 640; // A page's text at its readable width. Past that a comment's buttons are too far from its words.
+export const WIDEST = 640; // A page's text at its readable width. Past that a comment's buttons are too far from its words.
 const STACKED = 460; // Under this its status and buttons go under the words, which would have less than half the line.
 const SAID = 60, SAID_LEAST = 20; // How much a comment shows of the words its part had, and the least of them that still says which part.
 const FOOT_GAP = 12; // Between the two ends of the line under a comment's words.
@@ -88,16 +88,19 @@ export class Comments {
     return true;
   }
   tick(doc) { this.keep(IDLE); return this.ready(doc); }
+  // Closes the box and keeps what's in it as a draft, which waits under its part with the comments not sent yet.
+  shut() { this.keep(); this.box = null; this.focused = this.writing = false; }
   // The doc is going off the screen.
-  leave() { this.keep(); this.box = null; this.focused = this.writing = false; this.over = null; this.removed = []; this.seen = null; }
+  leave() { this.shut(); this.over = null; this.removed = []; this.seen = null; }
 
   start(doc, box) {
     this.settle(doc);
     this.box = { key: doc.key, kept: false, typed: 0, fresh: true, ...box };
     this.input.set_value(box.text);
-    this.input.set_selected_range({ start: box.text.length, end: box.text.length });
-    this.input.focus();
+    this.goOn();
   }
+  // Gives the box the keyboard, after the last word in it.
+  goOn() { const end = this.box.text.length; this.input.set_selected_range({ start: end, end }); this.input.focus(); }
   open(doc, index) {
     if (this.box && this.box.key === doc.key && !this.box.text.trim() && placeOf(doc, this.box.on).index === index) { this.input.focus(); return; }
     this.start(doc, { id: commentId(), on: anchorOf(doc, index), text: "", added: true });
@@ -154,6 +157,8 @@ export class Comments {
     const { list, drafts } = commentsOn(doc), box = this.box?.key === doc.key ? this.box : null;
     return [...without(drafts, box?.id), ...(box && !isUntouched(box) ? [box] : [])].reduce(into, list);
   }
+  // The last one on a part, or undefined. One whose own part is gone can be shown there, and isn't on it.
+  lastOn(doc, index) { return this.all(doc).findLast(({ on }) => on.kind === doc.blocks[index].kind && placeOf(doc, on).index === index); }
   // The ones that haven't gone. Send takes the one being written too.
   waiting(doc) { return this.all(doc).filter((c) => !c.sent); }
   take(doc) {
@@ -287,16 +292,17 @@ export class Comments {
   }
   // As tall as the comment it becomes while it holds one line, with its buttons on that line. Any more has the full width,
   // and the buttons go under it: beside it they'd hold a column that's empty down to its last line.
-  // On the fill (`filled`) it's the page's own color, since a text box's in light is nearly the same as that fill.
-  writer(t, doc, { changed }, width, filled) {
+  // On the fill (`filled`) it's the page's own color, since a text box's in light is nearly the same as that fill. Over a
+  // picture (`floats`) it has the color and corners of the bar there.
+  writer(t, doc, { changed }, width, filled, floats = false) {
     const { box } = this, edits = commentsOn(doc).list.some((c) => c.id === box.id), adds = edits ? "Save" : "Add comment";
     const inside = width - WORDS_AT - SIDE, ends = textPx("Cancel", TEXT) + 20 + 2 + Math.max(72, textPx(adds, TEXT) + 30) - (SIDE - TUCK);
     this.beside = width < STACKED || changed ? -1 : inside - BETWEEN - ends - CARET;
     const stacked = !this.oneLine(box.text), was = changed && this.was(t, box, inside - ends - FOOT_GAP);
     const buttons = h_flex().flex_none().gap(2).items_center().justify_end()
-      .child(textButton("comment-cancel", "Cancel", t, (cx) => { this.closes(t, doc, cx); this.cancel(doc); }, null, true))
-      .child(solidButton("comment-add", adds, t, (cx) => { this.add(doc); cx.notify(); }, !box.text.trim()));
-    return commentRow(commentBox(h_flex().id("comment-box").relative().cursor_text(), t, this.focused, true, lookOf(t).corner, !filled), FILLED, t.foreground, 1).on_click(() => this.input.focus()).on_size_change((_size, cx) => this.grew?.(cx))
+      .child(textButton("comment-cancel", "Cancel", t, (cx) => { this.closes(t, doc, cx); this.cancel(doc); this.done?.(); }, null, true))
+      .child(solidButton("comment-add", adds, t, (cx) => { this.add(doc); this.done?.(); cx.notify(); }, !box.text.trim()));
+    return commentRow(commentBox(h_flex().id("comment-box").relative().cursor_text(), t, this.focused, true, floats ? lookOf(t).box : lookOf(t).corner, !filled && !floats, floats ? t.popover : t.background), FILLED, t.foreground, 1).on_click(() => this.input.focus()).on_size_change((_size, cx) => this.grew?.(cx))
       .child(v_flex().flex_1().min_w(0)
         // A text box keeps this much at its right for the caret, so without it the words would wrap sooner here than once saved.
         .child(div().mr(stacked ? -INPUT_END : 0).child(Textarea.new(this.input).w_full().text_size(WORDS).text_color(t.foreground)))

@@ -25,7 +25,7 @@
 //   Ctrl+F, Enter, Shift+Enter and Escape.
 // - A doc's lettered choices are cards to pick from while it needs you, and one message takes
 //   every answer to the session that asked (answers.js, with what a question is in questions.js).
-// - Any part of a doc takes a comment, from a button beside it, and the same bar sends those too (comments.js, with where
+// - Any part of a doc takes a comment, from a button beside it or in an enlarged picture's bar, and the same bar sends those too (comments.js, with where
 //   each belongs once the doc is saved again in comment-store.js).
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
@@ -75,8 +75,9 @@ import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { oneRead } from "./shared/one-read.js";
 import { askIn, besideAsk, cardsIn, tipFor } from "./shared/red-card.js";
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./questions.js";
-import { BESIDE, BUTTON, Comments } from "./comments.js";
+import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { VERDICT, anchorOf, commentsOn, placeOf } from "./comment-store.js";
+import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Pictures } from "./pictures.js";
 import { RightMenu } from "./right-menu.js";
 import { isZoomed, keepsKeys, nextButton, pastContents, sayBar } from "./shared/page-bar.js";
@@ -87,7 +88,7 @@ import { HANDOFF, PAGES, keptPage, madeFor, sayPage } from "./shared/pages.js";
 import { listOf, codeOf, literal, plain, resolvePath, sectionAt, slugsOf, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, reading, serif, titleSize, imageBox, blockBox, freshFill, HANG, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, pieceAt, blankHeadPx, Counted, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
-import { iconButton, textButton, switcher } from "./shared/buttons.js";
+import { iconButton, textButton, toggleButton, switcher } from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
 import { field } from "./shared/field.js";
 import { cheer } from "./shared/cheer.js";
@@ -228,7 +229,7 @@ export default class Docs extends View {
       this.harnesses = new Harnesses();
       this.view = localStorage.getItem("view") === "kind" ? "kind" : "day"; // How the list's last part is grouped.
       this.past = []; this.future = []; // What Back and Forward go to: a doc's key, a page, or null for the list.
-      this.comments = new Comments(() => this.pieces.moving()); this.comments.grew = (cx) => this.showBox(cx);
+      this.comments = new Comments(() => this.pieces.moving()); this.comments.grew = (cx) => this.showBox(cx); this.comments.done = () => { if (this.zoomed) this.handle.focus(); }; // Or Escape and the arrows would reach nothing.
       this.answers = new Answers(async (key, cx) => { const doc = (await this.load(cx)) && this.docs.find((d) => d.key === key); return doc && !doc.stale ? doc : null; }, this.comments);
       this.find = InputState.new({ placeholder: "Search docs" });
       this.find.on("change", (_e, cx) => { this.query = this.find.value(); this.allFound = false; if (!this.query.trim()) this.only = null; this.cards.reset(); cx.notify(); });
@@ -612,7 +613,7 @@ export default class Docs extends View {
   // Where Back or Forward would land, passing over a doc that's gone.
   ahead(way) { return (way === "back" ? this.past : this.future).findLastIndex((key) => key !== this.here() && (key === null || isPage(key) || this.doc(key))); }
   go(way, cx, clicked = false) {
-    if (way === "back" && this.zoomed) { this.closeImage(cx); return; }
+    if (way === "back" && this.zoomed) { this.backOut(cx); return; }
     const [from, to] = way === "back" ? [this.past, this.future] : [this.future, this.past], at = this.ahead(way);
     if (at < 0) return;
     const [key] = from.splice(at);
@@ -1166,7 +1167,10 @@ export default class Docs extends View {
   key(e, cx) {
     if (this.glide.goal !== null) { this.jumpedTo = null; this.held = null; this.glide.stop(); }
     if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.doc()) this.openFind();
-    else if (e.key === "escape" && this.zoomed) this.closeImage(cx);
+    else if (e.key === "escape" && this.zoomed) this.backOut(cx);
+    // What's typed in the box over a picture is only words: no key there moves it or goes to the next. Asked of Herdr here,
+    // since it says that the box has the keyboard only while its window is in front.
+    else if (this.writesOn(this.zoomed) && !this.handle.is_focused()) return;
     else if (e.key === "escape" && this.contents) { this.contents = false; this.motion.asides.delete("contents"); } // A key is at once.
     else if (e.key === "escape" && this.search.open) this.closeFind();
     else if (e.key === "escape" && this.here() === null && this.query) this.clearSearch();
@@ -1962,6 +1966,7 @@ export default class Docs extends View {
   besideParts({ left }, right) { return this.tight() ? 0 : Math.max(0, Math.min(BESIDE, this.width - left - right - BUTTON - BAR - 2)); }
   // Scrolls just enough for all of the box to be in view, over where the bar will be.
   showBox(cx) {
+    if (this.zoomed) return; // Over a picture, it's in view already.
     cx.timer.after(Math.max(SETTLES, this.motion.lasts(this.comments.boxId())), (cx) => { // Once it has opened.
       const doc = this.doc(), scroll = doc && this.scrolls.get(doc.key), index = doc && this.comments.opensAt(doc);
       if (index == null || index === VERDICT || index >= doc.blocks.length || this.inCard(doc, index) || !this.measured(doc)) return;
@@ -2215,8 +2220,44 @@ export default class Docs extends View {
   enlargedOf({ set, path, file, src = set?.blocks[set.index]?.src }) { return path && file ? { id: `zoomed-${path}`, path, file } : path && src ? { id: `zoomed-${path}`, path, file: resolvePath(src, set.doc.path) } : null; }
   enlarged(t, view) {
     const picture = this.enlargedOf(view);
-    return !picture ? {} : { copy: this.pictures.button(t, picture, 7), ask: view.phase === "back" ? null : (e, cx) => this.pictures.ask(picture, e, cx) };
+    return { back: (cx) => this.backOut(cx), comment: this.commentButton(t, view), box: this.writesOn(view) ? this.boxOver(t) : null,
+      ...(picture && { copy: this.pictures.button(t, picture, 7), ask: view.phase === "back" ? null : (e, cx) => this.pictures.ask(picture, e, cx) }) };
   }
+
+  // Where a comment on an enlarged picture goes, as { doc, index }. It's null for one that takes none: from a link or a
+  // report, or in a question's choices, which have a note of their own.
+  commentedAt({ set }) {
+    const doc = this.doc(), index = set?.index;
+    return doc && set?.doc.key === doc.key && set.doc.hash === doc.hash && doc.blocks[index]?.kind === "image" && !this.answers.at(doc, index) ? { doc, index } : null;
+  }
+  // Whether the open box is over the picture, as `view.writes` says. One opened in the page stays there, under it.
+  writesOn(view) { return Boolean(view?.writes) && view.writes === this.comments.box?.id; }
+  // The one beside a picture in the page, in the bar. It's filled once the picture has a comment, and bright until that was sent.
+  commentButton(t, view) {
+    const at = this.commentedAt(view), last = at && this.comments.lastOn(at.doc, at.index), open = this.writesOn(view);
+    if (!at) return null;
+    return toggleButton("zoomed-comment", last ? svg(FILLED).size(ICON_PX).text_color(last.sent ? t.muted : t.foreground) : BUBBLE, open, open ? "Close the comment" : last ? "Edit this comment" : "Comment on this", t, (cx) => { cx.stop_propagation(); this.commentOver(); cx.notify(); }, false, 7);
+  }
+  // Opens the comment on the enlarged picture, or a new one, and closes it when it's open.
+  commentOver() {
+    const view = this.zoomed, at = view && this.commentedAt(view);
+    if (!at) return; // It can be pressed as it fades out.
+    if (this.writesOn(view)) { this.shutBox(); return; }
+    const { comments } = this, last = comments.lastOn(at.doc, at.index), { first } = view.set;
+    if (!last) comments.open(at.doc, at.index);
+    else if (last.id === comments.box?.id) comments.goOn();
+    else comments.edit(at.doc, last.id);
+    view.writes = comments.box?.id;
+    view.phase = "open"; // The page is drawn while it grows, and has the box too.
+    if (at.index < first.index) first.from = null; // The comment moves the place it would fly back to.
+  }
+  boxOver(t) {
+    const doc = this.doc(), { comments } = this, { changed } = placeOf(doc, comments.box.on);
+    return { id: `over-${comments.box.id}`, wide: WIDEST, draw: (wide) => comments.writer(t, doc, { changed }, wide, false, true) };
+  }
+  shutBox() { this.comments.shut(); this.handle.focus(); }
+  // Escape, Back and a press beside the picture close what's on top: the box first, whose words wait as a draft, then the picture.
+  backOut(cx) { if (this.writesOn(this.zoomed)) this.shutBox(); else this.closeImage(cx); }
   // What a pointer would do to the enlarged picture, or the doc's first.
   onPicture(doc, act, cx) {
     const index = doc.blocks.findIndex((b) => b.kind === "image"), src = doc.blocks[index]?.src, path = this.images.get(`${doc.key}|${src}`)?.path;
@@ -2229,9 +2270,10 @@ export default class Docs extends View {
   }
   // What a pointer would do to a part of the doc, or to its last comment.
   onComment(doc, act, index, words, cx) {
+    if (act === "open" && this.zoomed) this.commentOver(); // On the enlarged picture.
     const { comments } = this, last = commentsOn(doc).list.findLast((c) => Number.isNaN(index) || placeOf(doc, c.on).index === index);
     if (act === "over") comments.point(true, index, cx);
-    else if (act === "open" && (index === VERDICT ? doc.verdict : doc.blocks[index])) comments.open(doc, index);
+    else if (act === "open" && !this.zoomed && (index === VERDICT ? doc.verdict : doc.blocks[index])) comments.open(doc, index);
     else if (act === "add") comments.add(doc);
     else if (act === "cancel") comments.cancel(doc);
     else if (act === "undo" && comments.removed.length) comments.undo(doc, comments.removed.at(-1).comment.id);
@@ -2244,6 +2286,7 @@ export default class Docs extends View {
     if (!view?.set) return; // It can be pressed as it fades out.
     const { set } = view, { all, at } = this.among(set), next = at >= 0 && all[at + by];
     if (!next) return;
+    if (this.writesOn(view)) this.comments.shut(); // Each picture keeps its own.
     view.closed = true;
     const back = next.index === set.first.index;
     this.zoomed = new ImageView({ path: null, size: null, alt: next.block.alt, id: back ? set.first.id : null, from: back ? set.first.from : null }, () => this.handle.focus());
@@ -2276,6 +2319,7 @@ export default class Docs extends View {
     const view = this.zoomed;
     this.leaving = null;
     if (!view) return;
+    if (this.writesOn(view)) this.shutBox();
     view.closed = true; this.zoomed = null;
     if (this.held?.until === Infinity) this.held.until = Date.now() + HOLD;
     if (cx && view.set) this.showPicture(view.set);
