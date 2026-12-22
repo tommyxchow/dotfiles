@@ -80,6 +80,10 @@ const hqTerminal = () => terminals().find((k) => isHq(k) && !isRemote(k));
 // What a question recommends, for Home's card of it: the choice in its own words, and why.
 const recommends = ({ options = [] }) => { const best = options.find((option) => option.recommended); return { pick: named(best) || null, why: best?.label ? best.why || null : null }; };
 
+// A title's two lines, the first shorter by what ends it. One that starts with a word too long for that line, like a path,
+// would leave it empty, so both are the shorter width then.
+const titleLines = (title, room, ends) => { const two = twoLines(title, TEXT, room, ends); return two.first ? two : twoLines(title, TEXT, room - ends); };
+
 export class Inbox {
   constructor(cx, persist) {
     this.persist = persist;
@@ -477,11 +481,12 @@ export class Inbox {
   // `along` is one sent together with the one above, which has said when and from where for both.
   decision(t, one, now, room, along) {
     const { row: key, id, title, pick, note, doc } = one, timed = room >= TIME_FROM && !along, time = day(one.at, { now }), icon = doc ? "file-text" : "history", faint = lookOf(t).faint, choices = choicesOf(one), won = choices.find((o) => o.won), lost = choices.filter((o) => !o.won), at = { wide: this.lead, high: LINE_PX, gap: 6 };
-    const { first, rest } = twoLines(title, TEXT, room - (along ? 0 : ICON + GAP) - (timed ? textPx(time, TEXT) + GAP : 0));
+    const { first, rest } = titleLines(title, room, (along ? 0 : ICON + GAP) + (timed ? textPx(time, TEXT) + GAP : 0));
     const row = v_flex().id(`decided-${key}`).px(8).py(6).rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `decided-${key}`)).on_click((_e, cx) => this.leave(cx, () => this.revisit(one, cx)))
       .child(h_flex().mb(2).gap(6).items_start().child(number(t, id ?? "", faint).w(this.lead))
-        .child(v_flex().flex_1().min_w(0).text_color(t.muted).child(line(first)).when(Boolean(rest), (el) => el.child(line(rest))))
-        .when(!along, (el) => el.child(h_flex().h(LINE_PX).ml(2).gap(GAP).flex_none().items_center().text_color(faint).children(timed ? [line(time)] : []).child(svg(`mods/tc-docs/${icon}.svg`).size(ICON)))))
+        // The time and the icon end the first line, and the second has their room too.
+        .child(v_flex().flex_1().min_w(0).text_color(t.muted).child(h_flex().gap(8).child(line(first).flex_1().min_w(0)).when(!along, (el) => el.child(h_flex().h(LINE_PX).gap(GAP).flex_none().items_center().text_color(faint).children(timed ? [line(time)] : []).child(svg(`mods/tc-docs/${icon}.svg`).size(ICON)))))
+          .when(Boolean(rest), (el) => el.child(line(rest)))))
       .when(Boolean(won), (el) => el.child(choiceRow(t, won, at, (words) => { const two = twoLines(words, TEXT, (room - (won.letter ? letterPx() + 6 : 0)) * MEDIUM); return v_flex().child(line(two.first)).when(Boolean(two.rest), (el) => el.child(line(two.rest))); })))
       .when(lost.length > 0, (el) => el.child(lostRow(t, lost, at, room, line)));
     const owner = this.owner(doc && slash(doc), one.by, null), card = () => answeredCard(t, one, { owner, doc: this.docTitle(doc && slash(doc)), when: `Answered ${day(one.at, { now, within: true })}` });
@@ -546,7 +551,7 @@ export class Inbox {
   question(t, group, ask, wide) {
     const room = wide - (this.lead - ICON - 2); // What a third digit leaves its words.
     const { answering } = this, id = idOf(group, ask), name = nameOfAsk(group, ask), answer = answering.answer(ask), can = ask.options.length > 0, open = can && answering.opened === id;
-    const { first, rest, cut } = twoLines(ask.title, TEXT, ask.path ? room - ICON - GAP : room), chosen = answer.pick ?? ask.options.find((o) => o.recommended)?.letter, option = ask.options.find((o) => o.letter === chosen);
+    const { first, rest, cut } = titleLines(ask.title, room, ask.path ? ICON + GAP : 0), chosen = answer.pick ?? ask.options.find((o) => o.recommended)?.letter, option = ask.options.find((o) => o.letter === chosen);
     const owner = this.owner(ask.path, ask.who, ask.boardKey ? null : group.to.address);
     const tag = `${ask.id ?? ""}${chosen}`, named = option?.label ? `${tag}: ${option.label}` : tag, note = answer.note?.trim();
     const why = !option?.why ? "" : option.label ? `${/[.!?]$/.test(option.label) ? "" : "."} ${option.why}` : `: ${option.why}`;
@@ -566,7 +571,7 @@ export class Inbox {
         .child(answer.sent ? this.mark(svg(`${CHROME}/check.svg`).size(ICON).text_color(t.ansi2)) : ask.id ? number(t, ask.id, done ? lookOf(t).faint : t.ansi9).w(this.lead) : this.mark(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(done ? lookOf(t).faint : t.ansi9)))
         // Once answered its question is quiet, so what's left to answer stands out.
         .child(v_flex().flex_1().min_w(0).when(Boolean(answer.sent) || (done && !open), (el) => el.text_color(t.muted))
-          .child(h_flex().items_start().gap(GAP).child(v_flex().flex_1().min_w(0).child(line(first)).when(Boolean(rest), (el) => el.child(line(rest)))).when(Boolean(ask.path), (el) => el.child(this.docButton(t, name, ask))))
+          .child(h_flex().items_start().gap(GAP).child(line(first).flex_1().min_w(0)).when(Boolean(ask.path), (el) => el.child(this.docButton(t, name, ask)))).when(Boolean(rest), (el) => el.child(line(rest)))
           .child(this.says(t, name, owner, says, room, { color: done || answer.sent ? t.foreground : t.muted })));
     const last = this.lastNote(ask, answer);
     return v_flex().id(`question-${name}`).flex_none().child(open || this.card.open ? row : this.cards.card(`question-${name}`, t, row, () => questionCard(t, { ask, answer, owner, doc: this.docTitle(ask.path), last: this.lastNote(ask, answer) ?? "" }), { beside: true }))

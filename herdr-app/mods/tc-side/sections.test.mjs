@@ -676,6 +676,24 @@ test("a long question takes two lines and no more, with the whole of it on hover
   assert.ok(row("question-row-3").tip.toLowerCase().startsWith(long), "open too, where it has no card");
 });
 
+test("a question's doc button takes room from the first line of its title only", async () => {
+  const title = "What should the export do with an invoice it can't read when the customer has closed it or asked us for a copy of everything";
+  const doc = asking({ questions: asking().questions.map((one) => ({ ...one, title })) });
+  const { sections } = await open({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } });
+  const row = find({ children: sections.rows(theme(), 362) }, `question-row-${PICKS}-k1`), beside = findAll(row, (n) => text(n).startsWith("What should") && find(n, `question-open-${PICKS}-k1`)).at(-1);
+  assert.equal(text(beside), "What should the export do with an invoice it");
+  assert.match(text(row), /can't read when the customer/);
+});
+
+test("a title that starts with a long path has words on both of its lines", async () => {
+  const title = "herdr-app/mods/tc-docs/comments-and-answers.test.mjs keeps failing on Windows", doc = asking({ questions: asking().questions.map((one) => ({ ...one, title })) });
+  const { sections } = await open({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } });
+  for (const width of [234, 260, 300, 362]) {
+    const row = find({ children: sections.rows(theme(), width) }, `question-row-${PICKS}-k1`);
+    assert.ok(text(findAll(row, (n) => find(n, `question-open-${PICKS}-k1`)).at(-2)).startsWith("herdr-app"), `${width}`);
+  }
+});
+
 // A whole part of the sidebar, as the layout draws it, at a width.
 async function sidebar(width, state = {}, part = "agents") {
   const { cx, tick } = await open({ props: { part }, sidebarWidth: width, ...state });
