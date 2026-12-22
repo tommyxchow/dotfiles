@@ -28,6 +28,7 @@ import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { AIMS, DRIFT } from "./shared/motion.js";
+import { RowViews } from "./shared/row-views.js";
 import { wash } from "./shared/wash.js";
 import { Clicks } from "./shared/work-rows.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -73,7 +74,7 @@ const HOLD_MOST = 30_000;
 export class HomePage {
   // `log` is the activity log, which the Activity page reads too.
   constructor(log) {
-    this.log = log; this.data = new HomeData(); this.looks = new Looks(); this.pictures = new Pictures(); this.cards = new HoverCards(); this.clicks = new Clicks();
+    this.log = log; this.data = new HomeData(); this.looks = new Looks(); this.pictures = new Pictures(); this.cards = new HoverCards(); this.views = new RowViews(); this.clicks = new Clicks();
     this.looked = new LastLook(); this.held = new HeldList(); this.heldReviews = new HeldList(); this.allNeeds = this.allAsked = false; this.movedAt = 0; this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
     this.awake = this.ticked = Date.now();
   }
@@ -138,7 +139,8 @@ export class HomePage {
 
   // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, docs, chip, show(id), actionOn(path), follow(link) }, where `top` is
   // how far under the bar a page starts and `docs` every doc, or null until they've been read, and `chip(t, doc)` says what kind one is.
-  draw(t, id, { width, height, top, motion, docs, chip, show, actionOn, follow }, cx) {
+  draw(t, id, page, cx) { return this.views.drawing(cx, () => this.whole(t, id, page, cx)); }
+  whole(t, id, { width, height, top, motion, docs, chip, show, actionOn, follow }, cx) {
     if (window()?.visible) this.look();
     this.staleDrawn = this.isStale();
     const at = layoutOf(width, height), now = Date.now(), { data } = this, scroll = this.scrolls.get(id);
@@ -154,6 +156,6 @@ export class HomePage {
         .child(div().id("page-rows").pl(at.left).pt(top).pb(64)
           .when(id === HOME, (e) => e.on_mouse_move((_e, cx) => this.holdReviews(cx)).on_hover((over, cx) => (over ? this.holdReviews(cx) : this.freeReviews(cx))))
           .child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx)))))
-      .children(scrollBar(t, `page-${id}`, scroll));
+      .child(this.views.part(t, `bar-${id}`, (t) => div().size_full().children(scrollBar(t, `page-${id}`, scroll)), div().absolute().inset_0()));
   }
 }

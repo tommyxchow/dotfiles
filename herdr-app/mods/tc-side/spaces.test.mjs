@@ -388,23 +388,25 @@ test("a list in a block of its own, as an older layout has them, is as tall as t
 test("the lists in the sidebar's column draw again whenever Herdr draws the column", async () => {
   host.reset({ props: { part: "lists" }, shared: { layout: "tc" } });
   const { default: SheetSide } = await loadMod("tc-side/main.js"), told = [], after = [];
-  const cx = { focus_handle, timer: { every() {}, after: (ms, fn) => { if (!ms) after.push(fn); } }, spawn() {}, notify: (view) => told.push(view.elementId), new: (_View, { part }) => div().id(part) };
+  const cx = { focus_handle, timer: { every() {}, after: (ms, fn) => { if (!ms) after.push(fn); } }, spawn() {}, notify: (view) => { if (view) told.push(view.elementId); }, new: (_View, { part }) => div().id(part) };
   const column = new SheetSide(); column.init(null, cx); column.render(cx);
   assert.deepEqual(told, [], "Herdr turns down a redraw asked for in the middle of one");
   for (const fn of after.splice(0)) fn(cx);
-  assert.deepEqual(told, ["inbox", "spaces", "agents"], "it draws only the views it placed itself when something they show changes");
+  assert.deepEqual(told, ["inbox", "spaces"], "it draws only the views it placed itself when something they show changes");
 });
 
-test("the three lists are one column, each drawn alone, and all hear when its height changes", async () => {
+test("the three lists are one column, Inbox and Spaces each drawn alone, and all draw when its height changes", async () => {
   host.reset({ props: { part: "lists" }, settings: { zoom: 2 }, shared: { layout: "tc" } });
   const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), made = [], told = [];
-  const cx = { focus_handle, timer: { every() {}, after() {} }, spawn() {}, notify: (view) => told.push(view), new: (_View, props) => { made.push(props); return div().id(props.part); } };
+  const cx = { focus_handle, timer: { every() {}, after() {} }, spawn() {}, notify: (view) => told.push(view ?? "all"), new: (_View, props) => { made.push(props); return div().id(props.part); } };
   side.init(null, cx);
-  assert.deepEqual(made.map(({ part }) => part), ["inbox", "spaces", "agents"]);
+  made.splice(0, made.length, ...made.filter(({ part }) => part)); // Not the unseen place the list scrolls to.
+  assert.deepEqual(made.map(({ part }) => part), ["inbox", "spaces"]);
   const column = find(side.render(cx), "sheet-lists");
   for (const { part, split } of made) { assert.ok(find(column, part)); assert.equal(split, side.split); }
+  assert.ok(find(column, "sheet-agents"), "and Agents is the column's own");
   column.handlers.on_size_change({ width: 700, height: 1800 }, cx);
-  assert.deepEqual([side.split.total, told.map((view) => view.elementId)], [900, ["inbox", "spaces", "agents"]]);
+  assert.deepEqual([side.split.total, told], [900, ["all"]]);
 });
 
 test("a machine's heading folds its spaces, from the height they have, and turns its arrow", async () => {

@@ -46,7 +46,7 @@ import { Menu } from "./shared/menu.js";
 import { Motion, afterScroll, foldArrow, lights, swap } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { rowMark } from "./shared/work-states.js";
-import { RowViews } from "./shared/row-views.js";
+import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
 // Room under each list, the same as the Agents heading's top margin. The last row holds it, so it
@@ -67,13 +67,17 @@ export default class SheetSide extends View {
     const finished = options?.finished ?? props()?.finished;
     if (finished) { this.card = new FinishedCard(finished, cx); return; } // Opened by the Idle heading's button.
     this.part = options?.part ?? props()?.part ?? "lists";
-    // The three lists are views of their own, so what changes in one draws only that one.
+    // All three are Agents' view, with Inbox and Spaces over it as views of their own, so what changes in one of those draws
+    // only that one. Agents can't be one in it: Herdr lays out the whole sidebar at each step of a mark that turns in a view
+    // in a view, eight times a second for as long as any agent works. It does the same for one in this view while a scroll bar
+    // or a menu is in it too, so those are views of their own (agentList).
+    let onList = null;
+    const redraw = () => onList(() => {});
     if (this.part === "lists") {
-      this.split = new Split();
-      this.lists = LISTS.map((part, i) => cx.new(SheetSide, { part, split: this.split, told: (cx) => this.tell(cx), redraw: (cx) => cx.notify(this.lists[i]) }));
-      return;
+      this.part = "agents"; this.split = new Split();
+      this.over = ["inbox", "spaces"].map((part) => cx.new(SheetSide, { part, split: this.split, told: redraw }));
     }
-    this.split = options?.split ?? new Split(true);
+    this.split ??= options?.split ?? new Split(true);
     this.told = options?.told ?? (() => {});
     const persist = !checking();
     this.persist = persist;
@@ -84,10 +88,10 @@ export default class SheetSide extends View {
       if (persist) cx.timer.every(250, (cx) => { if (window()?.visible) { this.inbox.moved(cx); this.inbox.closeIfLeft(cx); home.tick(); } });
     }
     if (this.part === "spaces") { this.spaces = new SpaceList(cx, persist); this.rowHeights = new Map(); this.rowKeys = []; }
-    else if (this.part === "agents") { this.agents = new AgentList(cx, persist); this.sections = new Sections(cx, persist); this.agents.work = this.sections.work; this.views = this.agents.views = this.sections.views = new RowViews(); if (options?.redraw) this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = options.redraw; this.rail = new Rail(this.split); this.sortMenu = new Menu("sheet-agent-sort-menu", cx); }
+    else if (this.part === "agents") { this.agents = new AgentList(cx, persist); this.sections = new Sections(cx, persist); this.agents.work = this.sections.work; this.views = this.agents.views = this.sections.views = new RowViews(); onList = onView(cx); this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = redraw; this.rail = new Rail(this.split); this.sortMenu = new Menu("sheet-agent-sort-menu", cx); }
     if (this.part === "spaces" || this.part === "agents") {
       this.scroll = ScrollHandle.new();
-      if (this.sections) this.sections.top = this.top = new TopHeading(cx, this.scroll, this.sections);
+      if (this.sections) this.sections.top = this.top = new TopHeading(cx, this.scroll, this.sections, onList);
       const home = this.agents && new HomeShare(WORK, () => { if (loading()) return null; const agents = this.agents.forHome(); return { agents, loose: this.sections.forHome(agents), reviews: this.sections.reviews.rows }; });
       const marks = this.agents ? [new MarkShare(() => (loading() ? null : this.agents.tabMarks())), new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED), new MarkShare(() => (loading() ? null : this.agents.forHome()), TAB_AGENTS, () => shared(TAB_ASKS))] : [];
       if (persist) cx.timer.every(250, cx => {
@@ -168,14 +172,12 @@ export default class SheetSide extends View {
   }
 
   // The column all three are in. One that grows or shrinks moves the ones under it as it does.
-  column() {
-    const [inbox, spaces, agents] = this.lists;
+  column(agents) {
+    const [inbox, spaces] = this.over;
     return v_flex().id("sheet-lists").size_full().min_h(0).overflow_hidden()
-      .on_size_change((size, cx) => { this.split.total = size.height / (settings().zoom ?? 1); this.tell(cx); })
+      .on_size_change((size, cx) => { this.split.total = size.height / (settings().zoom ?? 1); cx.notify(); })
       .child(div().w_full().flex_none().child(inbox)).child(div().w_full().flex_none().child(spaces)).child(v_flex().w_full().flex_1().min_h(0).child(agents));
   }
-  // How much room there is for each changed.
-  tell(cx) { for (const list of this.lists) cx.notify(list); }
 
   // How tall Spaces' rows are together, each measured where it's drawn (spaceList).
   rowsTall() { return this.rowKeys.reduce((sum, key) => sum + (this.rowHeights.get(key) ?? ROW), 0); }
@@ -306,7 +308,7 @@ export default class SheetSide extends View {
     const folded = this.folded(), below = this.sections.bottom(t, this.scroll, this.agentsHeight, this.listHeight);
     const empty = listedAgents().length === 0, says = this.agentsSays(folded);
     // Its look alone has the sort button's glyph where the button has it.
-    this.sections.faces.set("agents", { press: (cx) => this.fold(cx), draw: (live) => this.heading(t, this.agentsTitle(t, says), folded ? null : live ? this.sort(t, empty) : h_flex().size(ROW).flex_none().items_center().justify_center().text_color(t.muted).when(empty, el => el.opacity(0.4)).child(this.sortGlyph()), live ? (cx) => this.top.press("agents", cx) : null) });
+    this.sections.faces.set("agents", { press: (cx) => this.fold(cx), draw: (live, t) => this.heading(t, this.agentsTitle(t, says), folded ? null : live ? this.sort(t, empty) : h_flex().size(ROW).flex_none().items_center().justify_center().text_color(t.muted).when(empty, el => el.opacity(0.4)).child(this.sortGlyph()), live ? (cx) => this.top.press("agents", cx) : null) });
     const inList = sectionRows.map((row, i) => (i < sectionRows.length - 1 ? row : div().w_full().flex_none().pb(LIST_END).child(row)));
     return v_flex().id("sheet-agents-part").relative().size_full().min_h(0).pt(TOP).text_size(TEXT)
       .child(v_flex().id("sheet-agents-room").min_h(0).flex_1().map(sized("sheet-agents-room", (tall, cx) => { const first = !this.listHeight; this.listHeight = tall - LIST_END; if (first) cx.notify(); else this.sections.moved(cx, { room: this.listHeight }); }))
@@ -324,10 +326,10 @@ export default class SheetSide extends View {
               .child("No agents to show yet. Each one you start shows here.")] : rows))
             .map(sized("agents-block", (tall, cx) => { const first = this.agentsHeight === undefined; this.agentsHeight = tall; if (first) cx.notify(); else this.sections.moved(cx, { above: this.agentsHeight }); })))
           .children(inList))
-        .children(scrollBar(t, "sheet-agents", this.scroll)))
+        .child(this.views.part(t, "bar", (t) => div().size_full().children(scrollBar(t, "sheet-agents", this.scroll)), div().absolute().inset_0())))
         .when(Boolean(below), el => el.child(below.pb(LIST_END))))
       // After the list, since Herdr then places it once the list has moved, or it'd be a step behind.
-      .child(this.top.draw(t, this.sections.faces));
+      .child(this.views.part(t, "top", (t) => this.top.draw(t, this.sections.faces), div().absolute().top(0).left(0).right(0).h(TOP)));
   }
 
   render(cx) {
@@ -344,14 +346,17 @@ export default class SheetSide extends View {
     this.motion.tipsWithin = width; // Its tooltips keep to the sidebar.
     if (this.part === "top") rememberWidth(root, node);
     switch (this.part) {
-      case "lists":
-        // Herdr draws only the views it placed when a doc, a session or anything shared changes, so the ones in here are told.
-        if (!checking()) cx.timer.after(0, (cx) => this.tell(cx));
-        return this.column();
       case "top": return topRow(t, { narrow, width });
       case "foot": return this.footer(t, narrow);
       case "inbox": return this.inbox.render(t, narrow, width, cx);
-      case "agents": return !this.agents ? div().size_full() : this.views.drawing(cx, () => (narrow ? this.agentRail(t, cx) : this.agentList(t, width, cx)));
+      case "agents": {
+        if (!this.agents) return div().size_full();
+        const list = this.views.drawing(cx, () => (narrow ? this.agentRail(t, cx) : this.agentList(t, width, cx)));
+        if (!this.over) return list;
+        // Herdr draws only the views it placed when a doc, a session or anything shared changes, so the ones in here are told.
+        if (!checking()) cx.timer.after(0, (cx) => { for (const one of this.over) cx.notify(one); });
+        return this.column(list);
+      }
       default: return this.spaces ? this.spaceList(t, narrow, width, cx) : div().size_full();
     }
   }

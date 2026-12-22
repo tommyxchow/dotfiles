@@ -724,16 +724,18 @@ test("a click on the Agents heading folds its rows, remembered, and still says w
   const dots = () => findAll(heading(), (n) => style(n, "bg") === theme().needs_words).length;
   assert.deepEqual([text(heading()), dots()], ["Agents2", 0], "its rows say who needs you");
   assert.ok(find(side.render(cx), "agent-t1"));
-  heading().handlers.on_click({}, cx);
+  // The heading is over the list, which hears of a press on it a moment after.
+  const ran = async () => { for (let i = 0; i < 4; i++) await null; };
+  heading().handlers.on_click({}, cx); await ran();
   assert.ok(find(side.render(cx), "agent-t1"), "still there while it closes");
-  over();
+  for (let i = 0; i < 3; i++) { over(); await ran(); }
   assert.deepEqual([text(heading()), dots()], ["Agents21 needs you", 1]);
   assert.equal(find(side.render(cx), "agent-t1"), null);
   assert.equal(find(side.render(cx), "sheet-agent-sort"), null, "there is nothing in sight to sort");
   const again = new SheetSide();
   again.init({}, cx);
   assert.equal(find(again.render(cx), "agent-t1"), null);
-  find(again.render(cx), "section-agents").handlers.on_click({}, cx);
+  find(again.render(cx), "section-agents").handlers.on_click({}, cx); await ran();
   assert.ok(find(again.render(cx), "agent-t1"));
 });
 

@@ -39,13 +39,14 @@ export const isShipped = (steps) => steps.at(-1).at === "done";
 // Where an agent's work stands, in words, the same wherever it shows: its state's mark, the step it's at and which of the
 // six that is, "Review 4 of 6". With no steps it's the state by name.
 // This goes over the steps, so nobody has to know the marks by heart or point at one, and it reads without color. One at it again after
-// its work shipped goes by its state too, since "Shipped" isn't what it's doing. `width` is what the two share.
-export function statusWords(t, id, { state, steps, since = null }, { width = STATUS_PX, now = Date.now() } = {}) {
+// its work shipped goes by its state too, since "Shipped" isn't what it's doing. `width` is what the two share. `ring` false
+// leaves the ring's place empty, for a list that draws it there itself (row-views.js).
+export function statusWords(t, id, { state, steps, since = null }, { width = STATUS_PX, now = Date.now(), ring = true } = {}) {
   const byStep = steps && !(isShipped(steps) && LIVE.has(state)), { name, count } = byStep ? whereOf(steps) : { name: stateName(state) ?? "", count: "" }, loud = !byStep && (state === "blocked" || state === "wrong");
   // With no steps, how long it's been at it since `since`, once that's a minute: "1h" and never "1h 48m", which wouldn't fit.
   const end = count || (!byStep && state === "working" && since && now - since >= 60_000 ? duration(now - since).split(" ")[0] : "");
   return h_flex().id(`status-words-${id}`).w(width).flex_none().gap(4).items_center().whitespace_nowrap()
-    .child(h_flex().w(14).flex_none().justify_center().children([stateMark(t, state)].filter(Boolean)))
+    .child(h_flex().w(14).flex_none().justify_center().children([(ring || state !== "working") && stateMark(t, state)].filter(Boolean)))
     // Quieter than the agent's name, so a list reads down its names.
     .child(div().flex_1().min_w(0).truncate().text_color(loud ? stateWords(t, state) : state === "idle" || state === "shipped" ? lookOf(t).faint : t.muted).child(name))
     .when(Boolean(end), (el) => el.child(figures(end, TEXT).text_color(lookOf(t).faint)));

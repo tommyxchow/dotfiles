@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { writeFileSync, existsSync, rmSync, mkdirSync, realpathSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
-import { restOn, host, loadMod, find, findAll, fontOf, text, style, storage, theme, kids } from "../../test/fake-host.mjs";
+import { restOn, host, loadMod, nested, find, findAll, fontOf, text, style, storage, theme, kids } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { InputState } from "../../test/fake-modules/gpui-base.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -11,7 +11,7 @@ import { tempFolder } from "../../test/temp-folder.mjs";
 // Runs what the page starts in the background until it waits on something the test doesn't give.
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 function context() {
-  const cx = { notify() {}, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), stop_propagation() {}, open_url(url) { host.ran.push(["open_url", url]); }, ticks: [] };
+  const cx = { new: (View, props) => nested(View, props, cx), notify() {}, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), stop_propagation() {}, open_url(url) { host.ran.push(["open_url", url]); }, ticks: [] };
   cx.sleep = () => Promise.resolve();
   cx.spawn = (fn) => { fn(cx); };
   cx.focus_handle = () => ({ focus() { host.ran.push(["page.focus"]); }, is_focused: () => false });

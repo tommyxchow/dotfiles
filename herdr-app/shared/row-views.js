@@ -55,13 +55,22 @@ export class RowViews {
 
   // The row `draw(t)` draws, where `t` is the row's own, for its highlights and tooltips. Until its view is made, a moment
   // after it first shows, it's drawn in the list. A check draws once and is gone before that.
+  // `over` is what the list draws over the row, on its box, for a mark that turns (docs/mods.md, "What a drawing costs").
   // `look` is everything the row's looks come from, as one string. While it's the same the row isn't drawn again with the list,
   // so a page that adds rows as it's scrolled draws only those. Without one, it's drawn each time the list is.
-  row(t, id, draw, { look = null } = {}) {
+  row(t, id, draw, { look = null, over = null } = {}) {
     if (checking()) return draw(t);
     this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}` });
     const own = this.views.get(id);
-    return own ? v_flex().id(`view-${id}`).flex_none().child(own.entity) : draw(t);
+    return own ? v_flex().id(`view-${id}`).relative().flex_none().child(own.entity).children(over ? [over] : []) : draw(t);
+  }
+
+  // Any other part of the view as one of its own, in `box`, which says where it is: a scroll bar or a menu's button, beside a
+  // mark that turns (docs/mods.md, "What a drawing costs").
+  part(t, id, draw, box) {
+    if (checking()) return box.child(draw(t));
+    this.now.set(id, { draw, list: t, look: null });
+    return box.child(this.views.get(id)?.entity ?? draw(t));
   }
 
   // For when the view shows something else in the rows' place. They're made again after it, since Herdr never says the pointer

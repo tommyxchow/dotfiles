@@ -34,17 +34,18 @@ class Marker extends View {
 
 export class TopHeading {
   // `sections` says where each one is now, and is told once the list has gone somewhere. `scroll` is the list's handle, and
-  // `marker` the list's first child.
-  constructor(cx, scroll, sections) { this.scroll = scroll; this.sections = sections; this.drawn = null; this.goal = null; this.aimed = { y: 0, at: 0 }; this.turned = 0; this.asked = 0; this.marker = cx.new(Marker, { of: this }); }
+  // `marker` the list's first child. The strip is a view of its own (docs/mods.md, "What a drawing costs"), so what a press on
+  // it does to the list goes through `onList`, which runs it as if on the list's view (onView in shared/row-views.js).
+  constructor(cx, scroll, sections, onList) { this.onList = onList; this.scroll = scroll; this.sections = sections; this.drawn = null; this.goal = null; this.aimed = { y: 0, at: 0 }; this.turned = 0; this.asked = 0; this.marker = cx.new(Marker, { of: this }); }
 
   now() { return headingAt(this.sections.spots(), this.scroll.offset().y); }
 
-  // `faces` has each section's heading, as { draw, press }: `draw(live)` is one that can be pressed, or only its look.
+  // `faces` has each section's heading, as { draw, press }: `draw(live, t)` is one that can be pressed, or only its look.
   // What's drawn here can be pressed, but it's as old as the last draw. So a list of one row lies over it, which Herdr asks
   // for on each frame (shared/scroll-bar.js), and that draws the headings where they are while the list moves. So the
   // whole sidebar isn't drawn again for each step, and nothing trails behind the rows.
   draw(t, faces) {
-    const heading = (id, down, live) => div().id(`top-${id}`).absolute().left(0).right(0).px(8).top(HEADING_TOP + down).children([faces.get(id)?.draw(live)].filter(Boolean));
+    const heading = (id, down, live) => div().id(`top-${id}`).absolute().left(0).right(0).px(8).top(HEADING_TOP + down).children([faces.get(id)?.draw(live, t)].filter(Boolean));
     const both = ({ id, next }, live) => (next ? [heading(id, next.to - TOP, live), heading(next.id, next.to, live)] : [heading(id, 0, live)]);
     // The next section's own line, once it's here.
     const line = ({ past, next }) => div().absolute().left(0).right(0).h(1).top(next ? next.to - 1 : TOP - 1).bg(t.border).opacity(next ? 1 : Math.min(1, past / LINE_IN));
@@ -60,9 +61,9 @@ export class TopHeading {
 
   // A press on the heading of `id`. Right after a scroll that can still be the one that was here before, so it counts for the
   // one that shows, and in a hand-over for the one with more of the strip.
-  press(id, cx) {
+  press(id) {
     const at = this.now(), on = shape(at) === this.drawn ? id : at.next?.to < TOP / 2 ? at.next.id : at.id;
-    this.sections.faces.get(on)?.press(cx);
+    this.onList((cx) => this.sections.faces.get(on)?.press(cx));
   }
 
   // Whether what can be pressed isn't where it shows. Only once the list is still, since until then it would be again.
@@ -86,7 +87,7 @@ export class TopHeading {
     this.goal = this.within(y);
     cx.notify(this.marker);
     this.scroll.scroll_to_item(0);
-    afterScroll(cx, (cx) => this.sections.moved(cx));
+    afterScroll(cx, () => this.sections.moved({ notify: () => this.onList(() => {}) })); // The list has the headings at its bottom.
     cx.timer.after(REST, (cx) => { if (this.asked === asked) { this.goal = null; cx.notify(this.marker); } });
   }
 }

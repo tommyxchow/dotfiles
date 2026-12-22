@@ -193,7 +193,7 @@ export class Sections {
     // Folded from over the list, its heading stays where it was pressed, with what's under the section right below it.
     // Drawn between two draws too, so what it says is settled here: its rows can all have gone since.
     const says = this.saying(id);
-    this.faces.set(id, { press: (cx) => { if (!folded) this.top.goes(this.spots().find((spot) => spot.id === id).at, cx); press(cx); }, draw: (live) => this.heading(t, id, count, folded, live ? (cx) => this.top.press(id, cx) : null, "-top", live, says) });
+    this.faces.set(id, { press: (cx) => { if (!folded) this.top.goes(this.spots().find((spot) => spot.id === id).at, cx); press(cx); }, draw: (live, t) => this.heading(t, id, count, folded, live ? (cx) => this.top.press(id, cx) : null, "-top", live, says) });
     return [
       this.lay(id, `rule ${id}`, line, { margin: RULE_TOP, tall: 1 }),
       this.lay(id, `heading ${id}`, this.heading(t, id, count, folded, press).mt(HEADING_TOP).mb(HEADING_BOTTOM), { margin: HEADING_TOP + HEADING_BOTTOM, heading: true, tall: ROW }),

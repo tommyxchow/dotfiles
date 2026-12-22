@@ -1316,6 +1316,8 @@ async function short(room, { above = 300, y = 0, tall = 28, ...state } = UNDER) 
   return { ...page, lay, below };
 }
 
+// A press on the strip over the list is run as one on the list, a moment after.
+const pressTop = async (root, id, cx) => { click(find(find(root, "sheet-agents-top"), id), cx); for (let i = 0; i < 4; i++) await null; };
 // The unseen place in the list that it scrolls to: which child it is, and how far down it's put.
 const marker = (root) => { const list = kids(find(root, "sheet-agents")), at = list.findIndex((el) => el.view?.of); return { at, top: style(list[at].view.render(), "top") }; };
 // What the strip over the list says: what can be pressed there, and what's drawn over that while the list moves.
@@ -1359,11 +1361,11 @@ test("a press on the heading over the list folds its section, with the list at t
   const { side, cx, lay, draw } = await short(300, only("activity"));
   lay(); lay({ y: 500 });
   side.scroll.content = 1000;
-  click(find(find(draw(), "sheet-agents-top"), "section-activity"), cx);
+  await pressTop(draw(), "section-activity", cx);
   assert.equal(host.state.localStorage["activity.folded"] ?? localStorage.getItem("activity.folded"), "true");
   const { at, top } = marker(draw());
   assert.deepEqual([side.scroll.scrolledTo.at(-1), top], [at, 349]);
-  click(find(find(draw(), "sheet-agents-top"), "section-activity"), cx);
+  await pressTop(draw(), "section-activity", cx);
   assert.equal(side.scroll.scrolledTo.length, 1, "opened again, the list stays where it is");
 });
 
@@ -1372,7 +1374,7 @@ test("with less motion asked for, a section folded from over the list still leav
   lay(); lay({ y: 500 });
   side.scroll.content = 1000;
   setStill(true);
-  try { click(find(find(draw(), "sheet-agents-top"), "section-activity"), cx); assert.equal(side.sections.motion.folds.size, 0); assert.deepEqual([side.scroll.scrolledTo.at(-1), marker(draw()).top], [marker(draw()).at, 349], "with its rows gone at once"); } finally { setStill(false); }
+  try { await pressTop(draw(), "section-activity", cx); assert.equal(side.sections.motion.folds.size, 0); assert.deepEqual([side.scroll.scrolledTo.at(-1), marker(draw()).top], [marker(draw()).at, 349], "with its rows gone at once"); } finally { setStill(false); }
 });
 
 test("a heading's copies each light up on their own, so none stays lit where the pointer isn't", async () => {
@@ -1398,7 +1400,7 @@ test("a press right after a scroll is on the heading that shows, not the one tha
     const { side, cx, lay } = await short(300, only("activity"));
     lay(); const root = lay({ y: 200 });
     side.scroll.y = y;
-    click(find(find(root, "sheet-agents-top"), "section-agents"), cx);
+    await pressTop(root, "section-agents", cx);
     return ["agents", "activity"].filter((id) => localStorage.getItem(`${id}.folded`) === "true");
   };
   assert.deepEqual([await folded(210), await folded(349), await folded(320), await folded(340)], [["agents"], ["activity"], ["agents"], ["activity"]]);
@@ -1408,7 +1410,7 @@ test("a heading over the list can still be drawn once the last of its rows is go
   const at = Date.now(), push = { sha: "abc", branch: "x", state: "failed", title: "T", url: "https://ci/1", at: at - 1000, pushed: at - 2000 }, folder = { checkout: "/code/nav", repo: "/code/.git", branch: "main", added: null, removed: null, ahead: 0, made: [] };
   const { side, lay } = await short(300, { ...only("activity"), localStorage: { pipeline: JSON.stringify({ folders: { "/code/nav": folder }, repos: { "/code/.git": { pushes: [push], prs: [], merged: [] } } }) } });
   lay();
-  const draw = () => text(side.sections.faces.get("pushes").draw(false)), was = draw(), real = Date.now;
+  const draw = () => text(side.sections.faces.get("pushes").draw(false, theme())), was = draw(), real = Date.now;
   assert.match(was, /pushes1$/);
   try { Date.now = () => at + 1000 * HOUR * 60_000; side.agents.tabMarks(); assert.equal(side.sections.groups().length, 0); assert.equal(draw(), was); } finally { Date.now = real; }
 });
@@ -1425,11 +1427,11 @@ test("a turn of the wheel over the strip scrolls the list, as far as it goes", a
   turn(-60);
   assert.equal(side.scroll.scrolledTo.length, asked, "there's nowhere further to go");
   assert.equal(turn(5000), 0);
-  // The headings at the bottom answer it as they do a turn over the list.
-  const { moved } = side.sections; let looked = 0;
-  side.sections.moved = (...args) => { looked++; return moved.apply(side.sections, args); };
+  // The headings at the bottom answer it as they do a turn over the list, which has them, so that's what is drawn again.
+  let told = 0; side.top.onList = () => { told++; };
+  side.sections.moved = (view) => view.notify();
   cx.after.length = 0; turn(-60); cx.after.splice(0).forEach((fn) => fn(cx));
-  assert.equal(looked, 1);
+  assert.equal(told, 1);
 });
 
 test("the place the list scrolls to stays until the last of several turns is done, and then takes no room", async () => {
@@ -1451,11 +1453,11 @@ test("the place the list scrolls to stays until the last of several turns is don
 test("folding the agents from their heading goes to the top of the list, and the heading's look alone has no menu", async () => {
   const { side, cx, lay, draw } = await short(300, only("activity"));
   lay(); lay({ y: 200 });
-  click(find(find(draw(), "sheet-agents-top"), "section-agents"), cx);
+  await pressTop(draw(), "section-agents", cx);
   assert.deepEqual([side.scroll.scrolledTo.length, marker(draw()).top], [1, 0]);
   const menus = (el) => findAll(el, (one) => one.elementId === "sheet-agent-sort").length;
   localStorage.setItem("agents.folded", "false"); draw();
-  assert.deepEqual([menus(side.sections.faces.get("agents").draw(true)), menus(side.sections.faces.get("agents").draw(false))], [1, 0]);
+  assert.deepEqual([menus(side.sections.faces.get("agents").draw(true, theme())), menus(side.sections.faces.get("agents").draw(false, theme()))], [1, 0]);
 });
 
 test("in a list too short for every heading, the next ones stay at the bottom", async () => {
@@ -2139,9 +2141,9 @@ test("a busy day's Activity shows its newest seven until it's asked for the rest
   assert.deepEqual([rows(), text(row("activity-more"))], [7, "Show 5 more"]);
   // The line between the icons ends at the last one that shows.
   const ends = (id) => joined({ row }, `activity-${id}`);
-  assert.deepEqual([ends("e0"), ends("e5"), ends("e6")], [1, 2, 1]);
+  assert.deepEqual([ends("e0"), ends("e5"), ends("e6")], [1, 1, 0]);
   atNoonNow(() => click(find(page.draw(), "activity-more"), cx));
-  assert.deepEqual([rows(), text(row("activity-more")), ends("e6"), ends("e11")], [12, "Show fewer", 2, 1]);
+  assert.deepEqual([rows(), text(row("activity-more")), ends("e6"), ends("e11")], [12, "Show fewer", 1, 0]);
   atNoonNow(() => click(find(page.draw(), "activity-more"), cx));
   assert.equal(rows(), 7);
   atNoonNow(() => click(find(page.draw(), "activity-more"), cx));

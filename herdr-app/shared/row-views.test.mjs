@@ -125,3 +125,16 @@ test("what a press on the view puts off is run on the view too, and drawn", asyn
   read(); await turn(); await turn();
   assert.deepEqual(drawn, ["view", "view"], "and what it read shows");
 });
+
+test("a scroll bar or a menu's button is a view of its own, and so is what a turning mark needs over its row", () => {
+  const motion = new Motion(), views = new RowViews(), cx = { new: (View, props) => nested(View, props, cx), notify() {}, spawn() {}, timer: { after: (_ms, fn) => fn(cx) } };
+  const draw = () => views.drawing(cx, () => {
+    const t = Object.assign(Object.create(theme()), motion.on(theme(), cx));
+    return div().child(views.row(t, "a", () => div().child("row"), { over: div().id("ring") })).child(views.part(t, "bar", () => div().id("the-bar"), div().id("box")));
+  });
+  assert.equal(find(draw(), "ring"), null, "the first draw has the row in the list, which draws its own mark");
+  const root = draw(), under = (id) => find(root, id);
+  assert.ok(under("ring")); assert.equal(find(views.views.get("a").entity, "ring"), null, "a mark that turns in a nested view lays the whole mod out each time");
+  assert.equal(kids(under("box"))[0], views.views.get("bar").entity);
+  assert.ok(under("the-bar"));
+});

@@ -194,9 +194,10 @@ const open = a => a.pane ? run("pane.focus", { pane: a.pane }) : run("terminal.p
 const helperName = k => k.name || k.template || k.program?.name || k.address;
 
 // Its state's mark (shared/work-states.js), in a slot as wide for all of them. Idle draws nothing in it, so the
-// name doesn't move when it changes.
-function mark(t, status) {
-  return h_flex().w(14).h(18).flex_none().items_center().justify_center().children([stateMark(t, status)].filter(Boolean));
+// name doesn't move when it changes. `ring` false leaves the working ring's place empty (ringOver).
+const MARK_PX = 14, RING_PX = 12, LINE_PX = 20, ROW_X = 8, ROW_Y = 7;
+function mark(t, status, ring = true) {
+  return h_flex().w(MARK_PX).h(18).flex_none().items_center().justify_center().children([(ring || status !== "working") && stateMark(t, status)].filter(Boolean));
 }
 
 // Agent address -> helpers folded (true) or shown (false), as the person last chose. Read fresh
@@ -368,9 +369,22 @@ export class AgentList {
   // How it stands, at the end of its name's line: in words where there's room, else its mark alone. One at rest that no
   // step is known of has neither, so a list of them stays quiet and the name has the line.
   // `beside` is what else its name shares the line with, and `since` when it began what it's doing, where that's known.
-  stands(t, k, status, { room, beside = 0, since = null }) {
+  stands(t, k, status, { room, beside = 0, since = null, ring = true }) {
     const id = k?.address ?? "none", state = this.marked(k, status), steps = this.work?.of(k).steps;
-    return room - beside >= WORDS_FROM_PX && (steps || state !== "idle") ? statusWords(t, id, { state, steps, since }) : mark(t, state);
+    return room - beside >= WORDS_FROM_PX && (steps || state !== "idle") ? statusWords(t, id, { state, steps, since }, { ring }) : mark(t, state, ring);
+  }
+  // The working ring of a row that's a view of its own, where `stands` or HQ's mark leaves its place empty, or null for one
+  // that isn't at work.
+  ringOver(t, a) {
+    if (this.marked(this.byAddr.get(a.address), a.status) !== "working") return null;
+    const { room, beside } = this.roomIn(a, []), words = !this.isHq(a) && room - beside >= WORDS_FROM_PX;
+    return div().absolute().top(ROW_Y + (LINE_PX - RING_PX) / 2).right(ROW_X + (words ? STATUS_PX - MARK_PX : 0) + (MARK_PX - RING_PX) / 2).child(stateMark(t, "working"));
+  }
+  // The room a row's words have, and what its name shares its line with, so the words for its step never leave it no room.
+  roomIn(a, members) {
+    const machine = machineOf(a.address), indent = a.program?.icon ? INDENT_PX : 0;
+    // The row's padding and the list's 8 on each side.
+    return { machine, indent, room: this.width - 32 - indent, beside: (machine ? Math.min(Math.ceil(textPx(machine, TEXT)), Math.round(this.width / 5)) + GAP : 0) + (members.length ? FOLD_PX + GAP : 0) };
   }
 
   // The line under the name: what the agent says it's doing, or last said, or what went wrong; failing that
@@ -433,7 +447,7 @@ export class AgentList {
     return h_flex().id("hq-holding").h(STATUS_LINE_PX).gap(6).items_center().child(svg("mods/tc-side/circle-pause.svg").size(ICON).flex_none().text_color(t.muted)).child(div().min_w(0).truncate().text_color(t.foreground).child(says));
   }
 
-  row(t, a, { detail, tab }, members, now, byPriority, folded, forced) {
+  row(t, a, { detail, tab }, members, now, byPriority, folded, forced, ring = true) {
     const toggle = (_e, cx) => {
       cx.stop_propagation();
       saveHelperChoices({ ...helperChoices(), [a.address]: !folded });
@@ -441,7 +455,7 @@ export class AgentList {
       cx.notify();
     };
     const since = now - this.changed[a.address].at;
-    const machine = machineOf(a.address);
+    const { machine, indent, room, beside } = this.roomIn(a, members);
     const lead = this.isHq(a), look = lookOf(t);
     const pic = appIcon(a.program, ICON, t);
     const full = byPriority || a.pinned || lead;
@@ -452,11 +466,6 @@ export class AgentList {
     const where = [tab !== title && tab, full && a.space_name !== title && a.space_name].filter(Boolean).join(" · ");
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     const hovered = this.hovered === a.address;
-    const indent = pic ? INDENT_PX : 0;
-    // The row's padding and the list's 8 on each side.
-    const room = this.width - 32 - indent;
-    // What the name shares its line with, so the words for its step never leave it no room.
-    const beside = (machine ? Math.min(Math.ceil(textPx(machine, TEXT)), Math.round(this.width / 5)) + GAP : 0) + (members.length ? FOLD_PX + GAP : 0);
     const status = this.status(t, k, a.status, { room, beside, where, focused: a.focused, end: lead ? this.shippedToday(t, room) : null });
     const under = lead ? this.holding(t, room) : null;
     const pin = () => div().id(`pin-${a.address}`).p(2).rounded(4).flex_none().text_color(look.faint).cursor_pointer()
@@ -467,7 +476,7 @@ export class AgentList {
         this.togglePin(a, cx);
       })
       .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(ICON));
-    const row = v_flex().id(`agent-${a.address}`).px(8).pt(7).pb(8).mb(look.apart).gap(1).rounded(look.corner).flex_none()
+    const row = v_flex().id(`agent-${a.address}`).px(ROW_X).pt(ROW_Y).pb(8).mb(look.apart).gap(1).rounded(look.corner).flex_none()
       .when(a.focused, el => el.bg(t.selected))
       .map(lights(t, `agent-${a.address}`, { color: a.focused ? NO_FILL : t.hover })).cursor_pointer()
       .on_hover((over, cx) => {
@@ -476,7 +485,7 @@ export class AgentList {
         cx.notify();
       })
       .on_click((_e, cx) => this.go(cx, () => open(a)))
-      .child(h_flex().h(20).gap(GAP).items_center()
+      .child(h_flex().h(LINE_PX).gap(GAP).items_center()
         .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
           .when(members.length > 0 && !forced, icon => icon.map(tipOn(t, `agent-icon-${a.address}`, folded ? "Show helpers" : "Hide helpers")).on_click(toggle))))
         .child(div().min_w(0).truncate().when(!members.length, el => el.flex_1()).text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
@@ -494,7 +503,7 @@ export class AgentList {
         .when(members.length > 0, el => el.child(div().flex_1()))
         .when(!lead, el => el.child(h_flex().id(`pin-slot-${a.address}`).w(PIN_PX).flex_none().justify_end().children(hovered ? [pin()] : [])))
         // HQ has no steps, so its state is the mark alone and its line has the room.
-        .child((lead ? mark(t, this.marked(k, a.status)) : this.stands(t, k, a.status, { room, beside, since: this.changed[a.address].at })).id(`mark-${a.address}`)))
+        .child((lead ? mark(t, this.marked(k, a.status), ring) : this.stands(t, k, a.status, { room, beside, since: this.changed[a.address].at, ring })).id(`mark-${a.address}`)))
       .when(Boolean(status), el => el.child(div().pl(indent).child(status)))
       .when(Boolean(under), el => el.child(div().pl(indent).child(under)));
     return this.carded(t, k, row, { name: title, status: a.status, since });
@@ -639,8 +648,8 @@ export class AgentList {
         const kids = helpers.get(a.address);
         const { forced, folded } = foldedOf(a);
         // One with helpers folds them, which is the list's to draw, and so is a card's.
-        const draw = (t) => this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced);
-        return [kids.length || this.within || !this.views ? draw(t) : this.views.row(t, `agent-${a.address}`, draw),
+        const list = t, draw = (t) => this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced, t === list);
+        return [kids.length || this.within || !this.views ? draw(t) : this.views.row(t, `agent-${a.address}`, draw, { over: this.ringOver(t, a) }),
           ...t.motion.folded(`helpers-${a.address}`, !folded, () => kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];
       };
       if (id === "leads") return members.flatMap(rowsOf);
