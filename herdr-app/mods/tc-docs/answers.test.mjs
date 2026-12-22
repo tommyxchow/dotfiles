@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, kids, text, style } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, seen, text, style } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
@@ -115,8 +115,8 @@ test("nothing is sent before Send, and then every answer goes as one message and
   assert.deepEqual(page.sent, []);
   await page.click("answers-send");
   assert.deepEqual(page.sent, [["send", "t14", "20b\n21: both, for now\n\nAnswered in Docs, on \"Picks\"."]]);
-  assert.match(text(page.draw()), /Done.*Picked bSent \S+The reader\..*AnsweredSent \S+both, for now/s);
-  assert.match(bar(page), /^Sent to hq$/);
+  assert.match(text(page.draw()), /Done.*The readerPicked bSent \S+.*both, for nowAnsweredSent \S+/s);
+  assert.match(bar(page), /^All sent to hq$/);
 });
 
 test("an answered question folds with the code and words that go with its choices", async () => {
@@ -402,6 +402,46 @@ function slow() {
   return { sent, arrive: async () => { waits.shift()(); await settle(); await settle(); }, hc: (args) => { sent.push(args[2].split("\n\n")[0]); return new Promise((resolve) => waits.push(() => resolve({ code: 0, stdout: "", stderr: "" }))); } };
 }
 
+test("a sent answer closes up around what was picked, and nothing reads or writes a doc until it has", async (t) => {
+  const send = slow(), page = await open({ hc: send.hc }), { docs, cx } = page, [picked, other] = ["b", "a"].map((letter) => page.choice(0, letter));
+  let over = [], naps = [], reads = 0, logged = 0;
+  cx.timer.after = (_ms, fn) => over.push(fn); cx.sleep = (ms) => (ms > 100 ? new Promise((resolve) => naps.push(resolve)) : Promise.resolve());
+  const folder = host.state.exec; host.state.exec = (command, args, ...how) => { if (args?.[2] === "decided") { logged++; return Promise.resolve({ code: 0, stdout: "", stderr: "" }); } reads++; return folder(command, args, ...how); };
+  [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${KEY}|${i}`, 40)); docs.scrolls.get(KEY).viewport_size = () => ({ width: 700, height: 2000 });
+  await page.click(picked); page.draw(); const wide = () => style(page.at("answer-counts"), "min_w"), before = wide(); await page.click("answers-send"); page.draw();
+  await send.arrive();
+  t.after(() => { for (const nap of naps) nap(); });
+  assert.ok(page.at(picked) && page.at(other), "what wasn't picked is there to fade");
+  assert.doesNotMatch(seen(page.draw()), /The list/, "from the first draw after it went");
+  assert.match(bar(page), /^1 of 2 sent/);
+  assert.equal(wide(), before, "so the buttons beside it stay where they were");
+  assert.equal(logged, 1, "its tab can be closed from here on");
+  const was = reads; docs.load(cx); for (const tick of cx.ticks) tick(cx); await settle();
+  assert.equal(reads, was, "a save in the middle waits");
+  for (const nap of naps.splice(0)) nap(); for (const then of over.splice(0)) then(cx); await settle(); await settle();
+  assert.equal(page.at(other), null);
+  assert.ok(reads > was);
+  assert.match(seen(page.at(`answered-${page.q[0]}`)), /The reader.*Picked b/);
+});
+
+test("once an answer has gone the next question comes into view, unless they went on with something", async () => {
+  const jumps = async (meanwhile = () => {}, tall = 100) => {
+    const page = await open(), { docs, cx } = page, naps = [], went = [];
+    [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${KEY}|${i}`, 100)); docs.scrolls.get(KEY).viewport_size = () => ({ width: 700, height: tall });
+    docs.pieces.movedAt = 0; docs.jump = (_doc, at) => went.push(docs.doc().blocks[at].text);
+    cx.sleep = (ms) => (ms > 100 ? new Promise((resolve) => naps.push(resolve)) : Promise.resolve());
+    await page.click(page.choice(0, "b")); page.docs.answers.notes.get(`${KEY}|${page.q[0]}`).focused = true;
+    await page.click("answers-send"); await settle(); await meanwhile(page);
+    for (const nap of naps) nap(); await settle(); await settle();
+    return went;
+  };
+  assert.deepEqual(await jumps(), ["21. Answer here?"], "with the keyboard still in the note that went");
+  assert.deepEqual(await jumps(undefined, 5000), [], "in view already");
+  assert.deepEqual(await jumps(async (page) => { page.docs.answers.notes.get(`${KEY}|${page.q[0]}`).focused = false; await page.click(`change-${page.q[0]}`); }), [], "changing what they sent");
+  assert.deepEqual(await jumps((page) => { page.docs.comments.typingAt = () => 1; }), [], "writing a comment");
+  assert.deepEqual(await jumps((page) => { page.docs.pieces.movedAt = Date.now(); }), [], "reading somewhere else");
+});
+
 test("a note changed during a send stays open, since the message didn't have it", async () => {
   const send = slow(), page = await open({ hc: send.hc });
   await page.click(page.choice(0, "b")); await page.click("answers-send");
@@ -430,7 +470,7 @@ test("a question the session adds during the last send keeps the doc asking", as
   page.files["picks.md"] = `${PICKS}\n## 22. One more?\n\n- **a. Yes.**\n- **b. No.**\n`;
   await send.arrive();
   assert.ok(page.at("mark-done"));
-  assert.match(bar(page), /^2 of 3 answered, 2 sent/);
+  assert.match(bar(page), /^2 of 3 sent/);
 });
 
 test("a doc with choices that couldn't be read keeps asking and says where to answer them", async () => {
@@ -456,7 +496,7 @@ test("a doc that named its session never sends to another one that has it as its
 
 test("the Recommended tag shares a choice's first line, also when the choice has no name", async () => {
   const body = "# Picks\n\nVerdict: needs you: one.\n\n## 20. Who builds it?\n\n- **a (recommended):** one worker.\n- **b. Two workers.** Faster.\n";
-  const page = await open({ body }), [line] = findAll(page.at(page.choice(0, "a")), (n) => kids(n).some((c) => kids(c)[0] === "Recommended"));
+  const page = await open({ body }), [line] = findAll(page.at(page.choice(0, "a")), (n) => kids(n).some((c) => /-tag$/.test(c.elementId) && text(c) === "Recommended"));
   assert.equal(findAll(line, (n) => n.kind === "text_view")[0].arg.text, "one worker.", "its own words are on that line");
 });
 
@@ -647,7 +687,7 @@ test("a send whose doc gets a new question while the list can't be read leaves t
   host.state.exec = list;
   await page.docs.load(page.cx);
   assert.equal(done(), undefined, "and the new one still asks");
-  assert.match(bar(page), /2 of 3 answered/);
+  assert.match(bar(page), /2 of 3 sent/);
 });
 
 test("the sidebar's answered command settles the doc only from a fresh read", async () => {
@@ -1100,7 +1140,7 @@ test("a question sent back stays quiet while its session works, and asks again w
   page.docs.answers.ready(page.docs.doc());
   assert.equal(page.docs.answers.notes.get(page.docs.answers.noteKey(page.docs.doc(), { key: page.q[0] })).input.value(), "");
   assert.deepEqual(page.docs.answers.waiting(page.docs.doc()), []);
-  assert.match(text(page.at("answer-bar")), /1 of 2 answered, 1 sent/);
+  assert.match(text(page.at("answer-bar")), /1 of 2 sent/);
   assert.match(text(page.at(`told-${page.q[0]}`)), /^Your last note.*Sent.*Show me two more\.$/);
   await page.click(page.choice(0, "a"));
   assert.doesNotMatch(bar(page), /stopped/);
@@ -1490,4 +1530,18 @@ test("a verdict names its questions only when they're clearly all it asks", asyn
     "Answer question 164 and the go to push", "Answer question 164, your go on the push", "Answer question 164 with your go on the push", "Answer question 164, a sign-in to GitHub", "Answer question 164 (and sign in to GitHub)",
     "Answer question 164 - approve the push", "Answer question 164 — approve the push", "Answer question 164 & approve the push", "Answer question 164 plus sign in to GitHub", "Sign in to GitHub, question 164", "Approve the push (164)",
     "Pick a width (118), and whether to push", "Pick which lines go in (91), and how long a spinner waits", "Answer question 164 and whether this goes live", "Answer question 164 as well as the push", "Answer question 164 after you sign in to GitHub", "Answer questions 118-20"]) assert.equal(numbersIn(verdict), null, verdict);
+});
+
+test("the row over the page hears that a doc no longer asks only once its last answer has closed up", async () => {
+  const body = PICKS.slice(0, PICKS.indexOf("\n## 21."));
+  const page = await open({ body, panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1", name: "Docs" }], focused: { tab: "tab1", pane: "p2" }, spaces: [{ id: "s", tabs: [{ id: "tab1", name: "Docs" }] }] }), { docs, cx } = page, waits = [];
+  cx.sleep = (ms) => (ms > 100 ? new Promise(() => {}) : Promise.resolve()); // It never ends here.
+  docs.at = "tab1"; docs.saying = null; cx.timer.after = (ms, fn) => { waits.push([ms, fn]); return waits.length; };
+  const due = (upTo) => waits.splice(0).filter(([ms, fn]) => { if (ms > upTo) return true; fn(cx); return false; }), asks = () => host.state.shared["tc.docs.bar"].tab1.docs.map((doc) => doc.asks);
+  await page.click(page.choice(0, "b")); page.draw(); due(0);
+  assert.deepEqual(asks(), [true]);
+  const send = page.at("answers-send"); due(0); send.handlers.on_click({}, cx); await settle(); page.draw();
+  const later = due(0); assert.deepEqual(asks(), [true], "nothing draws the page again while it closes");
+  for (const [, fn] of later) fn(cx);
+  assert.deepEqual(asks(), [false]);
 });

@@ -198,7 +198,7 @@ test("a doc's title takes a little of its verdict's color, which goes once the a
     const header = find(draw(), `piece-${key(name)}|0`);
     // Later children draw over earlier ones, so the words come last.
     assert.ok(says(header[RAW].children.at(-1), docs.doc().title));
-    return findAll(header, (n) => n.kind === "paint_path" && n.arg?.stops).map((n) => n.arg.stops[0].color.replace(/14$/, ""));
+    return findAll(header, (n) => style(n, "opacity") === 1).flatMap((tint) => findAll(tint, (n) => n.kind === "paint_path" && n.arg?.stops)).map((n) => n.arg.stops[0].color.replace(/14$/, ""));
   };
 
   assert.deepEqual(behind("asks.md"), [t.blocked]);
@@ -4895,22 +4895,21 @@ test("a sent answer's choices grow out of its line and back into it, all at once
   const doc = docs.doc(), [one, two] = docs.answers.shown(doc), all = (q) => `choices-${doc.key}|${q.key}`, card = (letter) => find(draw(), `choice-${one.key}-${letter}`), tall = (letter) => style(card(letter), "h"), fade = (letter) => style(find(draw(), `choice-${one.key}-${letter}-comes`), "opacity");
   const says = (words) => { host.state.shared["tc.docs.answers"] = { [doc.key]: { said: words } }; }, picked = (more) => Object.fromEntries([one, two].map((q) => [q.key, { pick: "b", ...more }]));
   doc.blocks.forEach((_b, i) => docs.heights.set(`${doc.key}|${i + 1}`, 100)); docs.heights.set(`${doc.key}|0`, 50); // The view is 400 tall, so only the first question is in it.
-  const folds = () => [...docs.motion.folds.keys()], line = () => find(draw(), `answered-${one.key}`), shut = 67.5;
+  const folds = () => [...docs.motion.folds.keys()], line = () => find(draw(), `answered-${one.key}`), shut = 69.5;
   one.options.forEach((o, i) => docs.motion.sizes.set(`choice-${doc.key}|${o.at}`, 90 + i)); docs.motion.sizes.set(`note-${all(one)}`, 46); docs.motion.cx = cx;
   says(picked()); draw();
   // On its way it's still a card to pick, so its fill doesn't blink.
-  const fill = style(card("b"), "bg"); docs.answers.outgoing.set(doc.key, {}); assert.equal(style(card("b"), "bg"), fill); docs.answers.outgoing.delete(doc.key);
+  const fill = style(card("b"), "bg"); docs.answers.outgoing.set(doc.key, {}); assert.equal(style(card("b"), "bg"), fill);
   const note = () => style(find(draw(), `note-in-${all(one)}`), "h");
-  // Sent: from as tall as they are, the note under them too, and with no line over them yet.
+  // As tall as they are till it went, the note under them too. Then all of it goes from the first draw, with no line over them yet.
+  assert.deepEqual([tall("a"), tall("b"), note()], [90, 91, 46]); docs.answers.outgoing.delete(doc.key);
   says(picked({ sent: NOW })); draw();
-  assert.deepEqual([folds(), tall("a"), tall("b"), note(), line()], [[all(one)], 90, 91, 46, null]);
+  assert.deepEqual([folds(), tall("a"), tall("b"), note(), line()], [[all(one)], 0, shut, 0, null], "the picked one ends as tall as the line");
   // Every one is drawn until it's over, or one out of view could stay a gap as tall as it was.
   const { draw: pieces } = docs.pieces; let keep;
   docs.pieces.draw = function (cx, motion, how, make) { ({ keep } = how); return pieces.call(this, cx, motion, how, make); };
   draw(); assert.deepEqual(doc.blocks.map((_b, i) => i).filter((i) => keep.includes(i + 1)), one.options.map((o) => o.at));
   delete docs.pieces.draw;
-  docs.motion.folds.set(all(one), { ...docs.motion.folds.get(all(one)), up: false });
-  assert.deepEqual([tall("a"), tall("b"), note()], [0, shut, 0], "the picked one ends as tall as the line");
   assert.deepEqual([fade("a"), fade("b")], [0, undefined], "and stays as it is while the others fade");
   docs.motion.folds.clear();
   assert.deepEqual([card("a"), card("b")], [null, null]); assert.match(text(line()), /That one/);
@@ -5020,7 +5019,7 @@ test("a new section says New beside its heading, and a section that only gained 
 });
 
 test("a new choice among old ones says New, and one in a new question leaves that to its heading", async () => {
-  const more = [..."abcdefgh"].map((c) => `Words that were here before, ${c}.`).join("\n\n"), ask = "## 1. Which?\n\n- **a. This.** Recommended: it fits.\n- **b. That.** It lasts.\n", news = (page) => findAll(page.draw(), (n) => /^choice-/.test(n.elementId ?? "") && !/-(picked|more|comes)$/.test(n.elementId) && findAll(n, (one) => kids(one).includes("New")).length > 0).length;
+  const more = [..."abcdefgh"].map((c) => `Words that were here before, ${c}.`).join("\n\n"), ask = "## 1. Which?\n\n- **a. This.** Recommended: it fits.\n- **b. That.** It lasts.\n", news = (page) => findAll(page.draw(), (n) => /^choice-/.test(n.elementId ?? "") && !/-(picked|more|comes|tag)$/.test(n.elementId) && findAll(n, (one) => kids(one).includes("New")).length > 0).length;
   const doc = (rest) => `# Ask\n\nVerdict: needs you: pick one.\n\n${more}\n\n${rest}`;
   assert.equal(news(await reread("ask-old.md", doc(ask), doc(`${ask}- **c. More.** It is new here.\n`))), 1);
   assert.equal(news(await reread("ask-new.md", doc(""), doc(ask))), 0);

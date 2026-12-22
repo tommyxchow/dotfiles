@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod, find, kids, style, text } from "../test/fake-host.mjs";
 import { div } from "../test/fake-modules/gpui-kit.mjs";
 
-const { Motion, NO_FILL, SEEN, foldArrow, lit } = await loadMod("../shared/motion.js");
+const { Motion, NO_FILL, SEEN, foldArrow, lit, setStill } = await loadMod("../shared/motion.js");
 const theme = { hover: "#111", selected: "#222" };
 
 const pressed = (node) => { let bg; for (const [name, args] of node.calls) if (name === "active") args[0]({ bg: (color) => { bg = color; } }); return bg; };
@@ -78,6 +78,38 @@ test("parts that open as one all start from shut, one of them as tall as it stay
   assert.deepEqual([box("a", 60), box("b")], [80, 0], "one not measured yet waits");
   m.next();
   assert.deepEqual([box("a", 60), m.motion.part("q", "a", false)], [undefined, null]);
+});
+
+test("what an answer closes is ready a draw before, goes from one draw, and stays when it didn't go", () => {
+  const m = moving(), at = () => { m.on(); const part = m.motion.part("q", "a", false, 60); return part && [style(part.box(div()), "h"), style(part.fades(div()), "opacity"), style(part.comes(div()), "opacity")]; };
+  m.motion.part("q", "a", true).inside(div()).handlers.on_size_change({ height: 100 }, m.cx);
+  m.motion.ready("q");
+  assert.deepEqual(at(), [100, 1, 0], "all there still");
+  m.motion.stays("q");
+  assert.equal(at(), null);
+  m.motion.ready("q"); m.motion.fold("q", false, m.cx);
+  assert.deepEqual(at(), [60, 0, 1], "every target at once");
+  // A picture between two choices goes with them, from as tall as it was.
+  const between = () => { m.on(); const [el] = m.motion.folded("p", false, () => [div()]); return [style(el, "h"), style(find(el, "p-folded"), "opacity")]; };
+  find(m.motion.folded("p", true, () => [div()])[0], "p-folded").handlers.on_size_change({ height: 80 }, m.cx);
+  m.motion.ready("p"); assert.deepEqual(between(), [80, 1]);
+  m.motion.fold("p", false, m.cx); assert.deepEqual(between(), [0, 0]);
+  m.motion.ready("q"); m.motion.stays("q");
+  assert.deepEqual(at(), [60, 0, 1], "a draw in the middle changes none of them");
+  m.next();
+  assert.equal(at(), null);
+});
+
+test("with less motion an answer only fades, and closes once it has", () => {
+  const m = moving(); setStill(true);
+  try {
+    m.motion.part("q", "a", true).inside(div()).handlers.on_size_change({ height: 100 }, m.cx);
+    m.motion.ready("q"); m.motion.fold("q", false, m.cx); m.on();
+    const part = m.motion.part("q", "a", false, 60);
+    assert.deepEqual([style(part.box(div()), "h"), style(part.fades(div()), "opacity")], [100, 0]);
+    m.next();
+    assert.equal(m.motion.part("q", "a", false, 60), null);
+  } finally { setStill(false); }
 });
 
 test("an item that leaves a list shows its check, then folds away in its place, unless it comes back or the list wasn't on screen", (t) => {

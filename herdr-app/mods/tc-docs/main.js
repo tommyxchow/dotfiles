@@ -69,7 +69,7 @@ import { fitPages, pagesRow } from "./pages-row.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
 import { Said } from "./said.js";
 import { pictureKind } from "./shared/doc-images.js";
-import { Answers, choiceAt, choicesOf, askNow, holdsWords, askedBy, asker, follow, publishPlans, publishQuestions, settle, settleNamed } from "./answers.js";
+import { Answers, choiceAt, choicesOf, askNow, holdsWords, askedBy, asker, follow, publishPlans, publishQuestions, playing, settle, settleNamed } from "./answers.js";
 import { capital, named } from "./shared/decision.js";
 import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { oneRead } from "./shared/one-read.js";
@@ -94,7 +94,7 @@ import { field } from "./shared/field.js";
 import { cheer } from "./shared/cheer.js";
 import { tipOn } from "./shared/tip.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { AIMS, NO_FILL, PICK, Motion, more, DRIFT, entered, isStill, lit, lifted, pop, swap, checkOver, STEP_IN, fadedIn, slid } from "./shared/motion.js";
+import { AIMS, GOES_MS, NO_FILL, PICK, Motion, more, DRIFT, entered, isStill, lit, lifted, pop, swap, checkOver, STEP_IN, fadedIn, slid } from "./shared/motion.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { clock, count, datesOf, day, daysAgo, thousands } from "./shared/format.js";
@@ -232,6 +232,7 @@ export default class Docs extends View {
       this.past = []; this.future = []; // What Back and Forward go to: a doc's key, a page, or null for the list.
       this.comments = new Comments(() => this.pieces.moving()); this.comments.grew = (cx) => this.keepClear(cx, (doc) => this.comments.opensAt(doc)); this.comments.done = () => { if (this.zoomed) this.handle.focus(); }; // Or Escape and the arrows would reach nothing.
       this.answers = new Answers(async (key, cx) => { const doc = (await this.load(cx)) && this.docs.find((d) => d.key === key); return doc && !doc.stale ? doc : null; }, this.comments);
+      this.answers.wentBy = (doc, list, cx) => this.toNext(doc, list.at(-1), cx);
       this.answers.grew = (cx) => this.keepClear(cx, (doc) => this.answers.typingAt(doc)); this.answers.took = (at, cx) => this.keepClear(cx, () => at, true);
       this.find = InputState.new({ placeholder: "Search docs" });
       this.find.on("change", (_e, cx) => { this.query = this.find.value(); this.allFound = false; if (!this.query.trim()) this.only = null; this.cards.reset(); cx.notify(); });
@@ -260,7 +261,7 @@ export default class Docs extends View {
     if (this.row) { this.keepUp(cx); return; }
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
-    cx.timer.every(TICK, (cx) => { saveNext(); namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc)) cx.notify(); } this.freeKeys(); });
+    cx.timer.every(TICK, (cx) => { if (playing()) return; saveNext(); namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc)) cx.notify(); } this.freeKeys(); });
     cx.timer.every(1000, (cx) => { if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active); });
     cx.spawn(async (cx) => {
       for (;;) {
@@ -276,7 +277,7 @@ export default class Docs extends View {
 
   // The row is always on screen, so it does what no page may be there for.
   keepUp(cx) {
-    cx.timer.every(1000, () => { saveNext(); retireHome(); tidyTwins(); if (this.width) fitPages(); if (this.docs) oneRead(() => { follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); });
+    cx.timer.every(1000, () => { if (playing()) return; saveNext(); retireHome(); tidyTwins(); if (this.width) fitPages(); if (this.docs) oneRead(() => { follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -347,8 +348,11 @@ export default class Docs extends View {
   // Whether the list was read, and not only the one from before.
   async load(cx) {
     let read = false;
+    // A save in the middle of an answer closing up waits for it, since the page it brings would cut that short.
     try {
+      if (playing()) await cx.sleep(playing());
       const docs = await loadDocs(() => cx.sleep(1));
+      if (playing()) await cx.sleep(playing());
       if (!this.row) this.holdOver(docs);
       // The bar that's up in the open doc stays up through the save, even one that rewrites the doc after it was read.
       const open = this.row ? null : this.doc(), up = open && this.changed.now && this.changed.on === marks(open).pieces;
@@ -1799,9 +1803,9 @@ export default class Docs extends View {
       next: next?.to ? { many: next.many, title: next.to.title } : null, waits: Math.max(0, ...open.map((one) => this.nextAsk(one).many)), widens,
     };
   }
-  // Said once a draw is over, since every page is drawn again when it changes.
+  // Said once a draw is over, since every page is drawn again when it changes, and not in the middle of an answer closing up.
   sayBarSoon(cx) {
-    if (this.at) this.saying ??= cx.timer.after(0, () => { this.saying = null; oneRead(() => sayBar(this.at, this.bar())); });
+    if (this.at) this.saying ??= cx.timer.after(playing(), () => { this.saying = null; oneRead(() => sayBar(this.at, this.bar())); });
   }
 
   header(t, doc, width) {
@@ -1985,6 +1989,16 @@ export default class Docs extends View {
     });
   }
 
+  // Once some answers went, brings the next question still open into view, unless it's there already or they're off somewhere.
+  toNext(doc, sent, cx) {
+    const now = this.doc(), scroll = this.scrolls.get(doc.key), { said } = answersTo(doc);
+    // Or once they changed what they just sent, or write something.
+    if (now?.key !== doc.key || !needsYou(now, state()) || !said[sent.key]?.sent || this.comments.typingAt(now) !== null || this.search.open || this.glide.moving(scroll) || Date.now() - this.pieces.movedAt < 2 * GOES_MS || this.answers.typingAt(now) >= 0 || !this.measured(now)) return;
+    const open = questionsIn(now).filter((q) => !said[q.key]?.sent), next = open.find((q) => q.at > sent.at) ?? open[0], tops = this.tops(now), y = scroll.offset().y;
+    if (!next || (tops[next.at + 1] >= y && tops[next.options.at(-1).at + 2] <= y + this.overBar(now))) return;
+    this.jump(now, next.at, cx, startOf(now, next));
+  }
+
   foldAnswers(doc, cx) {
     const { y, tall } = { y: this.scrolls.get(doc.key).offset().y, tall: this.scrolls.get(doc.key).viewport_size().height || this.height }, tops = this.tops(doc);
     this.answers.foldChanged(doc, this.asks, this.motion, (at) => !this.search.open && tops[at + 2] > y && tops[at + 1] < y + tall, cx); // Find keeps them all open.
@@ -2018,13 +2032,16 @@ export default class Docs extends View {
     const { motion, answers } = this, all = choicesOf(doc, q), answer = answers.said(doc)[q.key] ?? {}, last = nth === q.options.length - 1, moving = motion.folds.has(all), just = answers.justSent.has(q.key);
     const picked = answer.pick === q.options[nth].letter, part = motion.part(all, choiceAt(doc, index), open, picked ? answers.lineTall(t, doc, q, width) : 0);
     const bar = moving && Boolean(answer.pick) ? motion.part(all, `bar-${all}`, open) : null, line = !nth && Boolean(answer.sent) && !(bar && just);
+    // An answer in your own words picked nothing that could close up to the line, so the line opens as the choices close.
+    const own = !nth && moving && just && !answer.pick ? motion.part(all, `own-${all}`, open) : null;
     const top = nth ? 4 : 8, bottom = last ? 12 : 4, note = last && (!answer.sent || (moving && just)) ? motion.part(all, `note-${all}`, open) : null;
-    return div().w(width).text_size(16).when(line, (e) => e.pt(8).child((bar ? bar.fades(div()) : div()).id(`line-${all}`).child(answers.line(t, doc, q, width, bar))))
+    return div().w(width).text_size(16).when(Boolean(own), (e) => e.child(own.opens(own.comes(div()), 8 + answers.lineTall(t, doc, q, width)).id(`own-${all}`).child(div().pt(8).child(answers.line(t, doc, q, width)))))
+      .when(line && !own, (e) => e.pt(8).child((bar ? bar.fades(div()) : div()).id(`line-${all}`).child(answers.line(t, doc, q, width, bar))))
       .when(!part && last, (e) => e.child(div().h(bottom)))
       .when(Boolean(part), (e) => e.child(div().w_full().when(Boolean(fresh?.above || fresh?.below), (e) => freshFill(t, fresh, top, bottom, { column: width })(e))
         // The space over the first and under the last is there when they're shut too.
-        .child(!nth && !line ? div().h(top) : part.gap(top)).child(answers.card(t, doc, { question: q, nth, fresh: Boolean(fresh), isNew: Boolean(fresh) && this.newInOld(doc, q) }, id, marks, onLink, part, width))
-        .when(Boolean(note), (e) => e.child(note.fades(note.box(div().id(`note-in-${all}`).w_full())).when(!answer.sent, (e) => e.child(note.inside(div().w_full().flex_none()).pt(8).child(answers.note(t, doc, q))))))
+        .child(!nth && !line && !own ? div().h(top) : part.gap(top)).child(answers.card(t, doc, { question: q, nth, fresh: Boolean(fresh), isNew: Boolean(fresh) && this.newInOld(doc, q) }, id, marks, onLink, part, width))
+        .when(Boolean(note), (e) => e.child(note.fades(note.box(div().id(`note-in-${all}`).w_full())).child(note.inside(div().w_full().flex_none()).pt(8).child(answers.note(t, doc, q)))))
         .child(last ? div().h(bottom) : part.gap(bottom, 1))));
   }
 
@@ -2177,13 +2194,13 @@ export default class Docs extends View {
     if (shows) { this.listAs = this.drawnSection; this.listAt = across.list; } // It keeps its rows and its place on its way out.
     if (!put) this.unrolled = null; // Back, it's as it should be from the start.
     this.tinted = this.tintedIn(doc); this.asks = this.answers.shown(doc); this.foldAnswers(doc, cx); this.comments.look(doc, this.tight()); // Asked once a draw, not for every piece.
-    // An ask marked done has nothing left to say, so its color goes.
-    const hue = needsYou(doc, state()) ? t.blocked : doc.verdict?.kind === "good" ? t.ansi2 : null;
-    const child = (i, el, behind = null) => slid(div().id(`piece-${doc.key}|${i}`), !this.entering, this.entering?.way).pl(left).w_full().flex_none()
+    // An ask marked done has nothing left to say, so its color goes, slowly: both are there, and one fades as the other comes.
+    const needs = needsYou(doc, state()), hues = doc.verdict ? [["red", t.blocked, needs], ["green", t.ansi2, !needs && doc.verdict.kind === "good"]] : [];
+    const child = (i, el, behind = []) => slid(div().id(`piece-${doc.key}|${i}`), !this.entering, this.entering?.way).pl(left).w_full().flex_none()
       .on_size_change((size, cx) => {
         this.heights.set(`${doc.key}|${i}`, size.height / zoom);
         if (this.holding()) { this.held.moved = true; cx.notify(); } else if (i && i - 1 === this.answers.typingAt(doc)) this.answers.grew(cx);
-      }).when(Boolean(behind), (e) => e.child(behind)).child(el);
+      }).children(behind).child(el);
     // A line and a wide gap between two questions. The line goes with what's above it, so a jump to a
     // question lands on the question.
     const breaks = breaksIn(doc), heads = (i) => /^h\d$/.test(doc.blocks[i].kind);
@@ -2191,7 +2208,7 @@ export default class Docs extends View {
     const under = new Set(questionsIn(doc).map((q) => q.at).filter((i) => heads(i) && doc.blocks[i - 1]?.kind === "image" && !breaks.has(i)));
     const apart = (i, el) => (!breaks.has(i) && !breaks.has(i + 1) && !under.has(i) ? el
       : v_flex().when(breaks.has(i), (e) => e.pt(heads(i) ? 12 : 36)).child(under.has(i) ? div().mt(-20).child(el) : el).when(breaks.has(i + 1), (e) => e.child(div().w(column).pt(40).border_b(1).border_color(t.border))));
-    const header = () => child(0, div().w(column).pt(this.top()).child(this.header(t, doc, column)), hue && wash(hue, WASH - TOP + this.top()).left(-STEP_IN).right(-STEP_IN)); // Past the pane by as far as a piece slides, so it never bares an edge.
+    const header = () => child(0, div().w(column).pt(this.top()).child(this.header(t, doc, column)), hues.map(([id, hue, on]) => wash(hue, WASH - TOP + this.top()).id(`tint-${id}-${doc.key}`).left(-STEP_IN).right(-STEP_IN).opacity(on ? 1 : 0).transition("opacity", DRIFT))); // Past the pane by as far as a piece slides, so it never bares an edge.
     const pieces = this.inTime(doc, cx, (i) => (i ? child(i, apart(i - 1, this.commented(t, doc, i - 1, across, this.piece(t, doc, doc.blocks[i - 1], i - 1, across, cx)))) : header())), [anchor] = this.anchors(doc);
     return this.comes(v_flex(), (el, id, ...how) => fadedIn(el, `${id}|${LOADED}`, ...how)).flex_1().min_h(0).w_full()
       .when(Boolean(put), (e) => e.child(put(this.outline(t, doc, this.listAt ?? across.list, shows))))

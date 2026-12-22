@@ -19,6 +19,11 @@ export const PICK = { duration: 120, easing: "ease-out" };
 const FOLD = { duration: 200, easing: "ease-out" }, SHUT = { duration: 140, easing: "ease-out" };
 // A check drawn from left to right, the small reward for something that worked. Slow enough to see.
 const DRAW = { duration: 260, easing: "ease-out" };
+// An answer as it goes. What wasn't picked fades, then it all closes up in one move, and Herdr plays both from one draw:
+// a draw for each step is what made it stutter, since a page takes longer to draw than a step lasts.
+const LET_GO = { duration: 140, easing: "ease-out" }, COME = { duration: 160, delay: 100, easing: "ease-out" }, CLOSE_UP = { duration: 260, delay: 80, easing: "ease-in-out" };
+// How long that is, with room for a draw that comes late.
+export const GOES_MS = CLOSE_UP.delay + CLOSE_UP.duration + 220;
 // What only follows along behind something else, like the page's tint and the bar of today's docs.
 export const DRIFT = { duration: 400, easing: "ease-out" };
 // How long something finished shows its check before it folds away: long enough to read what was sent.
@@ -190,12 +195,23 @@ export class Motion {
   arrive(id, cx) { this.coming.add(id); cx.notify(); cx.timer.after(NEXT, (cx) => { this.coming.delete(id); cx.notify(); }); }
   arrived(id) { return !this.coming.has(id); }
 
+  // Gets what `part` draws ready to go, since Herdr moves only what had its size and its motion a draw before. The next
+  // `fold` of it plays, and `stays` puts it back.
+  ready(id) { if (!this.folds.has(id)) this.folds.set(id, { turn: ++this.turn, open: false, ready: true, up: true, gone: false, moves: CLOSE_UP, fades: LET_GO, until: 0 }); }
+  stays(id) { if (this.folds.get(id)?.ready) this.folds.delete(id); }
+
   // Call it as a section opens or closes, then draw its rows with `folded`. `known` is how tall they are, for rows that
   // `spread` draws, which nothing has measured.
   fold(id, open, cx, known = null) {
-    if (still || !cx) { this.folds.delete(id); return; }
     const turn = ++this.turn, held = this.folds.get(id), tall = Math.min(known ?? this.sizes.get(id) ?? 0, windowTall());
     const later = (ms, then) => cx.timer.after(ms, (cx) => { if (this.folds.get(id)?.turn === turn) { then(); cx.notify(); } });
+    if (held?.ready && !open && cx) {
+      const ms = still ? LET_GO.duration + 2 * NEXT : GOES_MS;
+      this.folds.set(id, { ...held, turn, ready: false, up: still, gone: true, until: Date.now() + ms });
+      later(ms, () => this.folds.delete(id));
+      return;
+    }
+    if (still || !cx) { this.folds.delete(id); return; }
     if (open) {
       // Turned around on its way shut, it's drawn already, so nothing measures it again.
       this.folds.set(id, { turn, open, tall: held ? tall : 0, up: Boolean(held), until: Date.now() + FOLD.duration + 3 * NEXT });
@@ -262,21 +278,25 @@ export class Motion {
     return (el) => el.on_size_change((size, cx) => {
       const tall = size.height / (settings()?.zoom ?? 1), was = this.sizes.get(id);
       this.sizes.set(id, tall);
-      if (was !== tall && this.folds.size) cx.notify();
+      // One that's closing up has nowhere else to go, and a draw in the middle of it would cost it frames.
+      if (was !== tall && [...this.folds.values()].some((fold) => !fold.gone)) cx.notify();
     });
   }
   // One of several that open and shut as one, like the cards of a question: `fold(name)` moves them all, on one clock, so
   // nothing is squeezed on the way. Null once it's shut, or what to put on each: `box` on one that keeps a whole edge as
   // it grows, `inside` on all that's in it, padding too, `fades` on what isn't there
-  // when shut, and a `gap` that grows along. `low` is how tall it is when shut, for the one that stays in view.
+  // when shut, `comes` on what is only then, and a `gap` that grows along. `low` is how tall it is when shut, for the
+  // one that stays in view, and `opens` is for something that's only there when shut, that tall.
   part(name, id, open, low = 0) {
     const fold = this.folds.get(name);
     if (!open && !fold) return null;
-    const policy = fold?.open ? FOLD : SHUT, up = fold?.up ?? true;
+    const policy = fold?.moves ?? (fold?.open ? FOLD : SHUT), fading = fold?.fades ?? policy, up = fold?.up ?? true, gone = fold?.gone ?? !up;
     return {
       box: (el) => (fold ? el.overflow_hidden().h(up ? this.sizes.get(id) ?? low : low).transition("height", policy) : el),
       inside: this.measures(id),
-      fades: (el) => (fold ? el.opacity(up ? 1 : 0).transition("opacity", policy) : el),
+      fades: (el) => (fold ? el.opacity(gone ? 0 : 1).transition("opacity", fading) : el),
+      comes: (el) => (fold ? el.opacity(gone ? 1 : 0).transition("opacity", COME) : el),
+      opens: (el, tall) => (fold ? el.overflow_hidden().h(up ? 0 : tall).transition("height", policy) : el),
       gap: (px, nth = 0) => div().id(`${id}-gap-${nth}`).flex_none().h(up ? px : 0).when(Boolean(fold), (e) => e.transition("height", policy)),
     };
   }
@@ -292,9 +312,10 @@ export class Motion {
   folded(id, open, rows, gap = 0, hang = null) {
     const fold = this.folds.get(id);
     if (!open && !fold) return [];
-    const zoom = settings()?.zoom ?? 1, policy = fold?.open ? FOLD : SHUT;
-    return [div().id(`${id}-fold`).w_full().flex_none().when(Boolean(hang), (e) => e.ml(-hang.left).pl(hang.left).pr(hang.right).w(hang.left + hang.width + hang.right)).when(Boolean(fold), (e) => e.overflow_hidden().h(fold.tall).transition("height", policy))
-      .child(div().id(`${id}-folded`).w_full().flex().flex_col().flex_none().pt(gap).gap(gap).when(Boolean(fold), (e) => e.opacity(fold.tall ? 1 : 0).transition("opacity", policy))
+    // One that goes with an answer moves as its `part`s do.
+    const zoom = settings()?.zoom ?? 1, goes = Boolean(fold?.moves), policy = fold?.moves ?? (fold?.open ? FOLD : SHUT), tall = goes ? (fold.up ? this.sizes.get(id) ?? windowTall() : 0) : fold?.tall, seen = goes ? !fold.gone : tall > 0;
+    return [div().id(`${id}-fold`).w_full().flex_none().when(Boolean(hang), (e) => e.ml(-hang.left).pl(hang.left).pr(hang.right).w(hang.left + hang.width + hang.right)).when(Boolean(fold), (e) => e.overflow_hidden().h(tall).transition("height", policy))
+      .child(div().id(`${id}-folded`).w_full().flex().flex_col().flex_none().pt(gap).gap(gap).when(Boolean(fold), (e) => e.opacity(seen ? 1 : 0).transition("opacity", fold.fades ?? policy))
         .on_size_change((size, cx) => {
           const whole = size.height / zoom, tall = Math.min(whole, windowTall()), now = this.folds.get(id);
           this.sizes.set(id, whole);

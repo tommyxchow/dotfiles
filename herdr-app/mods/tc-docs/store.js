@@ -22,6 +22,13 @@ const reading = new Map();
 
 const SAME_SECOND = 5000; // With room for a slow listing.
 
+// Whether the file still says what this doc was read from, without listing every folder again, which takes a second on
+// Windows. It gives the doc as it was read last, or null.
+export async function stillAsRead({ path }) {
+  const known = parsed.get(path);
+  try { return known && (await readTextFile(path)) === known.text ? known.doc : null; } catch { return null; }
+}
+
 const windows = () => window()?.platform === "windows" || /^[a-z]:/i.test(home());
 
 // Both scripts end in `exit 0`, so any other code means the system didn't run them.
