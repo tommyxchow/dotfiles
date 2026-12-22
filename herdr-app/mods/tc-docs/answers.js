@@ -583,7 +583,7 @@ export class Answers {
   }
 
   // Stays put after everything is sent, to say so, until the doc is left.
-  bar(t, doc, { left, column, short, slim }, button) {
+  bar(t, doc, { left, column, short, slim, next = () => null }, button) {
     const told = this.told?.key === doc.key ? this.told.text : null, questions = questionsIn(doc), asks = questions.length > 0 && needsYou(doc, state()), comments = this.comments.waiting(doc).length;
     if (!asks && !comments && !told) return null;
     const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), picked = asks && this.waiting(doc).length > 0, ready = !sending && (picked || comments > 0);
@@ -608,6 +608,8 @@ export class Answers {
         .child(h_flex().min_h(30).when(!line, (e) => e.flex_wrap()).justify_end().gap_x(12).gap_y(8).items_center().child(says)
           .when(asks || comments > 0, (e) => e.child(h_flex().when(line, (e) => e.min_w(0)).when(!pair, (e) => e.flex_wrap()).when(!line, (e) => e.max_w_full()).justify_end().gap(12)
           .when(asks && this.leftToRecommend(doc).length > 0 && !sending, (buttons) => buttons.child(button("recommend", pair || questionsIn(doc).length === 1 ? "Use recommended" : "Use all recommended", () => this.recommend(doc))))
-          .child(go)))));
+          .child(go)))
+          // Once it has all gone, the way on to the next doc that needs you.
+          .children(asks || comments ? [] : [next()].filter(Boolean))));
   }
 }

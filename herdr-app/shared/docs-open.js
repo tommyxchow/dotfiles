@@ -217,13 +217,32 @@ export function pressPage(page) {
 const WAITING = "tc.docs.waiting";
 const MAKING_MS = 5000;
 
+// The docs a tab waits with: the one it was made for, and then whichever are open in it (`waitsWith`).
+const waitsFor = (wait) => [wait.key, ...(wait.also ?? [])].filter(Boolean);
+// The page of a waiting tab says which docs are open in it, so the tab stays until each is dealt with, and which one it
+// shows, so another tab that waits with only that one isn't needed. `at` is when the tab was made, which its page knows
+// before it can tell its `tab`.
+export function waitsWith({ at, tab }, open, shown) {
+  const all = shared(WAITING) ?? [], mine = all.find((wait) => (at && wait.at === at) || (tab && wait.tab === tab));
+  if (!mine) return;
+  const [key = null, ...also] = open, next = all.map((wait) => (wait === mine ? { ...wait, key, also } : waitsFor(wait).join() === shown ? { ...wait, replaced: true } : wait));
+  if (JSON.stringify(next) !== JSON.stringify(all)) setShared(WAITING, next);
+}
+// Whether the doc was opened after `since`, with a page still on screen.
+export function openedSince(doc, since) {
+  const want = shared(HANDOFF), here = shared(HERE), is = (path) => path && fold(slash(path)) === fold(doc.path);
+  return Boolean(shownDocs()) && ((is(want?.path) && want.at >= since) || (is(here?.path) && Date.parse(here.at) >= since));
+}
+
 // Herdr doesn't say which tab a command made, so it is the new one with the name and a page.
 function found(wait) {
   if (wait.tab) return wait;
   const tabs = allTabs(), made = tabs.find((tab) => tab.name === wait.name && !wait.before.includes(tab.id) && within(tab.id).some((p) => p.mod === MOD));
   // The wait can end while the tab stays, and its name is still one Docs gave.
   if (made) keepNamed(made.id, [wait.name]);
-  return made ? { key: wait.key, name: wait.name, tab: made.id } : wait;
+  if (!made) return wait;
+  const { before, ...kept } = wait;
+  return { ...kept, tab: made.id };
 }
 
 // Closes the waiting tabs `over` says are finished with, never the one on screen, or any while its doc's answers
@@ -243,10 +262,10 @@ export function tidyWaiting(over, newer = false, holds = () => false) {
     if (!tab || !gave(tab, [wait.name]) || held.some((p) => p.mod !== MOD)) return [];
     const { replaced, ...own } = wait;
     if (wait.tab === focused()?.tab) return [own];
-    if (!held.length || !(replaced || over(wait.key))) return [wait];
+    if (!held.length || !(replaced || waitsFor(wait).every(over))) return [wait];
     // Its own send can still fail, and only its page says so.
-    if (sendUnderWay(wait)) return [wait];
-    if (sending || holds(wait.key)) return [newer ? { ...wait, replaced: true } : wait];
+    if (waitsFor(wait).some((key) => sendUnderWay({ key }))) return [wait];
+    if (sending || waitsFor(wait).some(holds)) return [newer ? { ...wait, replaced: true } : wait];
     // One Herdr won't close now is tried again, and holds nothing else up meanwhile.
     try { run("tab.close", { id: wait.tab }); } catch { return [wait]; }
     return [];
@@ -256,7 +275,7 @@ export function tidyWaiting(over, newer = false, holds = () => false) {
 
 // Whether the doc at `path` waits in a tab that isn't the one on screen.
 export function waitsOffScreen(path) {
-  const wait = (shared(WAITING) ?? []).find((one) => fold(one.key) === fold(keyOf(slash(path))));
+  const wait = (shared(WAITING) ?? []).find((one) => waitsFor(one).some((key) => fold(key) === fold(keyOf(slash(path)))));
   return Boolean(wait?.tab) && wait.tab !== focused()?.tab;
 }
 
@@ -264,7 +283,7 @@ export function waitWith(doc, holds) {
   const name = tabName(doc.title);
   tidyWaiting((key) => key !== doc.key, true, holds);
   const all = shared(WAITING) ?? [], at = Date.now();
-  const waits = all.find((wait) => wait.key === doc.key);
+  const waits = all.find((wait) => waitsFor(wait).includes(doc.key));
   if (waits) { if (waits.replaced) setShared(WAITING, all.map((wait) => (wait === waits ? { ...wait, replaced: false } : wait))); return; }
   const before = allTabs().map((tab) => tab.id);
   // The time gives each waiting tab a storage of its own, since Herdr keeps one per props.
@@ -275,7 +294,7 @@ export function waitWith(doc, holds) {
 // A doc with a tab waiting for it opens there, which may be in another space.
 export function openDoc(path, question = null) {
   const file = fold(slash(path)), tabs = allTabs();
-  const waits = (shared(WAITING) ?? []).map(found).find((wait) => fold(wait.key.replace(/^~/, slash(home()))) === file && tabs.some((tab) => tab.id === wait.tab));
+  const waits = (shared(WAITING) ?? []).map(found).find((wait) => waitsFor(wait).some((key) => fold(key.replace(/^~/, slash(home()))) === file) && tabs.some((tab) => tab.id === wait.tab));
   if (!waits && !shownDocs()) return open(usual(), { path, question });
   ask({ path, question, from: waits ? openedFrom() : null }, waits?.tab ?? focused()?.tab);
   if (waits) run("tab.select", { id: waits.tab });

@@ -796,6 +796,15 @@ test("a waiting tab whose own answers couldn't be sent stays to say so, though a
   assert.equal(closed(), 1, "and closes once the doc is done");
 });
 
+test("a tab just made for a doc that another tab went on to goes, though Herdr hadn't said which it was", async () => {
+  await open(waitingTab);
+  const { waitsWith, tidyWaiting } = await loadMod("../shared/docs-open.js"), other = "~/other.md";
+  host.state.shared["tc.docs.waiting"] = [{ key: other, name: "Other", tab: "w2", at: 1 }, { key: KEY, name: "Picks", at: Date.now(), before: ["tab1"] }];
+  waitsWith({ at: 1 }, [KEY], KEY);
+  tidyWaiting(() => false);
+  assert.equal(closed(), 1);
+});
+
 test("a waiting tab Herdr won't close holds nothing else up, and is tried again", async () => {
   await open(waitingTab);
   const { tidyWaiting } = await loadMod("../shared/docs-open.js"), left = () => host.state.shared["tc.docs.waiting"].length;

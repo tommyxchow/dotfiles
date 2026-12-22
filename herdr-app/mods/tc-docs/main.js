@@ -30,7 +30,7 @@
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
 //   open=<file name or path>, folder=<name> to open or close one in the list, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
-//   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; answer=<number and letter, like 20c>,
+//   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-ask for the next doc that needs you; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; comment=<over, open, add, edit, remove, undo or cancel> <part, from 1, or 0 for the verdict> <words> for a comment on it; font for the other reading font;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
 //   agents=<cards or steps>; move=<below, beside or tab> for where the page on screen goes, this time only.
@@ -76,7 +76,7 @@ import { Pictures } from "./pictures.js";
 import { RightMenu } from "./right-menu.js";
 import { widthButton } from "./shared/width-switch.js";
 import { scaledTo } from "./zoom.js";
-import { HERE, PLACES, folders, slash, shownDocs, shownPlace, canOpen, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, waitWith, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
+import { HERE, PLACES, folders, slash, shownDocs, shownPlace, canOpen, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, waitWith, waitsWith, openedSince, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
 import { HANDOFF, PAGES, keptPage, madeFor, sayPage } from "./shared/pages.js";
 import { Menu } from "./shared/menu.js";
 import { listOf, codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
@@ -151,6 +151,9 @@ const showTip = (shows) => (shows ? "Hide what changed" : "Show what changed");
 const HOLD = 1000; // How long a resize's new heights have to come in.
 // A handoff still waiting after this is from before a restart.
 const HANDOFF_MS = 10000;
+// How long no other doc has come before the last one gets its tab, so many at once make one tab and not one after another.
+// Sessions that finish together send theirs within a second or so.
+const CALM = 1500;
 
 // How far the verdict's color runs behind a page's title. It ends above the reading text.
 const WASH = 170;
@@ -260,14 +263,27 @@ export default class Docs extends View {
   keepWaiting(cx) {
     const finished = (key) => { const doc = this.doc(key); return !doc || !needsYou(doc, state()); };
     const holds = this.holds = (key) => { const doc = this.doc(key); return Boolean(doc) && holdsWords(doc); };
-    cx.timer.every(1000, () => { saveNext(); retireHome(); if (this.width) fitPages(this.narrow()); if (this.docs) oneRead(() => { tidyWaiting(finished, false, holds); follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); });
+    cx.timer.every(1000, () => { saveNext(); retireHome(); if (this.width) fitPages(this.narrow()); if (this.docs) oneRead(() => { tidyWaiting(finished, false, holds); follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); this.openAsked(); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
         // Nothing else starts this again before Herdr does, so one that fails ends only itself.
-        try { await this.hear(command, cx); } catch (e) { console.log(`tc-docs: ${command} failed: ${e?.message ?? e}`); }
+        const heard = async (cx) => { try { await this.hear(command, cx); } catch (e) { console.log(`tc-docs: ${command} failed: ${e?.message ?? e}`); } };
+        // Those that come together share a read of the list, so none waits for the one before it.
+        if (command.startsWith("wait=")) cx.spawn(heard); else await heard(cx);
       }
     });
+  }
+  // A read of the list that starts after this, shared by all who ask before it does. Each lists every file, which takes
+  // half a second on Windows.
+  readAgain(cx) {
+    return this.nextRead ??= (this.lastRead ?? Promise.resolve()).then(() => { this.nextRead = null; return this.lastRead = this.load(cx); });
+  }
+  openAsked() {
+    if (!this.asked || Date.now() - this.asked.at < CALM) return;
+    const { key, at } = this.asked, doc = this.doc(key);
+    this.asked = null;
+    try { if (doc && needsYou(doc, state()) && !openedSince(doc, at)) waitWith(doc, this.holds); } catch (e) { console.log(`tc-docs: no tab for ${doc.path}: ${e?.message ?? e}`); }
   }
   async hear(command, cx) {
     if (command.startsWith("read=")) { const [, path, question] = /^(.+\.md)#(.+)$/i.exec(command.slice(5)) ?? [null, command.slice(5)]; openDoc(path, question); return; }
@@ -287,14 +303,14 @@ export default class Docs extends View {
     const words = /^wait=(.+)$/.exec(command)?.[1];
     if (!words) return;
     const { path, from } = splitAsk(words);
-    await this.load(cx); // It was likely saved a moment ago.
+    await this.readAgain(cx); // It was likely saved a moment ago.
     const doc = this.named(path);
     if (!doc) { console.log(`tc-docs: ${path} isn't one of the docs, so nothing says it's finished`); return; }
     if (from) askedBy(doc, from);
     askNow(doc);
     // What a doc asks is all that opens a tab by itself, whichever session sent it.
     if (needsYou(doc, state())) {
-      waitWith(doc, this.holds);
+      this.asked = { key: doc.key, at: Date.now() };
       return;
     }
     markSent(doc); cx.notify(); // Unread in the list.
@@ -377,6 +393,7 @@ export default class Docs extends View {
     else if (command === "wide" && this.doc()) this.setWide(this.doc(), !this.isWide(this.doc()));
     // For looking at a state with no pointer, as in a test window.
     else if ((command === "next-change" || command === "prev-change") && this.doc()) this.stepChange(this.doc(), command === "next-change", cx);
+    else if (command === "next-ask" && this.doc()) { const { to } = this.nextAsk(this.doc()); if (to) this.goNext(this.doc(), to, cx); }
     else if (command === "contents") this.contents = !this.contents;
     else if ((command === "next-image" || command === "prev-image") && this.zoomed?.set) this.stepImage(command === "next-image" ? 1 : -1, cx);
     else if (command === "image" || command.startsWith("image=")) this.enlarge(this.doc(), Number(command.slice(6)));
@@ -429,7 +446,7 @@ export default class Docs extends View {
     if (!mine) { this.taken = want.at; return; }
     // A tab waiting off screen is still for its own doc, so what was asked for goes to the page on screen.
     const own = props()?.waiting;
-    if (own && waitsOffScreen(own) && !(want.path && docLink(want.path, want.path, [slash(own)]))) { this.taken = want.at; return; }
+    if (own && waitsOffScreen(own) && !(want.path && waitsOffScreen(want.path))) { this.taken = want.at; return; }
     if (this.claimed !== want.at) { this.claimed = want.at; setShared(CLAIMED, want.at); }
     if (want.path && !this.docs) return;
     // One saved after this list was read, like a doc the sidebar has just heard of, isn't in it yet, so
@@ -503,6 +520,7 @@ export default class Docs extends View {
   save() {
     localStorage.setItem("open", JSON.stringify(this.open));
     localStorage.setItem("active", this.active ?? "");
+    if (props()?.waiting) waitsWith({ at: props().at, tab: this.at }, this.open, this.active);
   }
 
   // Shows a doc, opening it if it isn't, another page, or the list for null. Only opening one fades in:
@@ -589,6 +607,31 @@ export default class Docs extends View {
     if (this.active === key) { this.past.push(key); this.future = []; this.active = null; this.show(next, cx, true); }
     this.scrolls.get(key)?.release(); this.scrolls.delete(key); this.noted.delete(key); this.savedAt.delete(key);
     if (this.laidOut === key) this.laidOut = null; // Opened again, it's laid out from nothing.
+  }
+
+  // The other docs that ask now, from today or yesterday as in the sidebar's Inbox: how many, and the one to go to from
+  // this one, which is the next older, and the newest again after the oldest.
+  nextAsk(doc) {
+    const s = state(), after = (a, b) => b.at - a.at || (a.key < b.key ? -1 : 1);
+    const others = doc.verdict?.kind === "needs" ? this.docs.filter((d) => d.verdict?.kind === "needs" && d.key !== doc.key && asksNow(d.at) && needsYou(d, s)).sort(after) : [];
+    return { many: others.length, to: others.find((d) => after(doc, d) < 0) ?? others[0] ?? null };
+  }
+  // The doc's tab goes on to the next one, so going through ten of them leaves one tab. Back returns to it, and one with
+  // words in it that haven't gone keeps its tab.
+  goNext(doc, to, cx) {
+    const at = this.open.indexOf(doc.key), known = this.open.includes(to.key);
+    this.show(to.key, cx);
+    if (holdsWords(doc)) return;
+    this.close(doc.key, cx);
+    if (!known && at >= 0) { this.open.splice(this.open.indexOf(to.key), 1); this.open.splice(at, 0, to.key); this.save(); }
+  }
+  // `after` is the one beside what was just sent, where your hand is by then.
+  nextButton(t, doc, after = false) {
+    const { many, to } = this.nextAsk(doc), id = after ? "next-after" : "next-ask";
+    if (!to) return null;
+    const says = this.width < 700 ? "more" : many === 1 ? "more needs you" : "more need you";
+    return textButton(id, h_flex().gap(4).child(div().text_color(t.ansi9).child(figures(many, 13))).child(says), t, (cx) => this.goNext(doc, to, cx), null, !after)
+      .child(svg(`${ICON}/arrow-right.svg`).size(ICON_PX).flex_none()).accessibility_label(`${many} ${many === 1 ? "more needs you" : "more need you"}. Next: ${to.title}`).map(tipOn(t, id, `Go to ${to.title}, in this tab`));
   }
 
   // Text keeps a readable line length unless the doc asks to be wide or the button says so.
@@ -1634,7 +1677,9 @@ export default class Docs extends View {
       .when(sections, (e) => { const beside = this.outlineShows(doc); return e.child(tool("contents", "list", beside ? "On this page is beside the text" : "On this page", this.contents && !beside, () => { this.contents = !this.contents; }, !beside)); })
       .when(Boolean(doc) && widens, (e) => e.child(widthButton(t, this.isWide(doc), (wide, cx) => { this.setWide(doc, wide); cx.notify(); })))
       .when(Boolean(doc && layoutOptions().docs_font), (e) => e.child(tool("font", aa, serif() ? "Switch to sans" : "Switch to serif", serif(), () => this.switchFont())))
-      .children([this.placeMenu(t)].filter(Boolean));
+      .children([this.placeMenu(t)].filter(Boolean))
+      // Last, so it's under the pointer again on the next doc, whatever tools that one has.
+      .children([doc && this.nextButton(t, doc)].filter(Boolean).flatMap((next) => [line(), next]));
   }
   // Where the page is, and the other places it could be. In a space with no terminal there's only the one.
   canMove() { return canOpen("beside"); }
@@ -2108,7 +2153,7 @@ export default class Docs extends View {
     if (this.zoomed?.set) this.readImage(this.zoomed, cx);
     if (this.here() !== null || this.query.trim()) this.motion.forget("needs"); // Only one seen going folds away.
     if (this.here() !== null) { this.marked.clear(); this.cleared = null; }
-    const doc = this.doc(), bar = doc && this.width > 0 && !covered && !(this.height > 0 && this.height < FLAT) && this.answers.bar(t, doc, { ...this.across(doc), short: this.short(), slim: this.width < BARE }, (id, label, onClick) => this.button(t, id, label, onClick));
+    const doc = this.doc(), bar = doc && this.width > 0 && !covered && !(this.height > 0 && this.height < FLAT) && this.answers.bar(t, doc, { ...this.across(doc), short: this.short(), slim: this.width < BARE, next: () => this.nextButton(t, doc, true) }, (id, label, onClick) => this.button(t, id, label, onClick));
     const menu = () => this.menus().find((one) => one.open);
     return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (e) => {
       // A press that gets here isn't on the button by a selection. Herdr doesn't say so when that scrolled away from under the pointer.

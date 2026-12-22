@@ -3290,7 +3290,8 @@ async function row(files) {
   return {
     ...opened, tabs,
     waiting: () => tabs.slice(1).map((tab) => tab.name),
-    wait: async (name) => { host.command(`tc-docs.wait=${PLANS}/${name}`); await settleTabs(); },
+    // Several at once, and then a moment with no more of them.
+    wait: async (...names) => { for (const name of names) host.command(`tc-docs.wait=${PLANS}/${name}`); for (const _ of names) await settleTabs(); if (opened.docs.asked) opened.docs.asked.at -= 1500; opened.docs.openAsked(); await settleTabs(); },
     tick: async () => { for (const tick of opened.cx.ticks) tick(opened.cx); await settleTabs(); },
   };
 }
@@ -3356,6 +3357,145 @@ test("a waiting tab closes once its doc needs nothing, but never while it's the 
   host.state.focused = { tab: "tab1", pane: "p1" };
   await tick();
   assert.deepEqual(waiting(), []);
+});
+
+test("ten docs that ask at once make one tab, made once they've all come", async () => {
+  const names = Array.from({ length: 10 }, (_, i) => `ask-${i}.md`), files = Object.fromEntries(names.map((name, i) => [name, `# Ask ${i}\n\nVerdict: needs you: pick ${i}.\n`]));
+  const w = await row(files), made = [];
+  const { splice } = host.ran; host.ran.splice = (...of) => { const some = splice.apply(host.ran, of); made.push(...some.map(([command]) => command)); return some; };
+  for (const name of names) { await w.docs.hear(`wait=${PLANS}/${name}`, w.cx); await w.tick(); }
+  assert.deepEqual(w.waiting(), [], "none while they're still coming");
+  await w.wait();
+  assert.deepEqual([w.waiting(), made], [["Ask 9"], ["tab.new"]]);
+  await w.tick();
+  assert.deepEqual(w.waiting(), ["Ask 9"]);
+});
+
+test("docs sent together share a read of the list, and one sent during it gets another", async () => {
+  const files = { ...DOCS }, w = await row(files), { exec } = host.state;
+  let lists = 0, finish;
+  host.state.exec = async (...args) => { lists++; await new Promise((resolve) => { finish = resolve; }); return exec(...args); };
+  for (const name of ["asks.md", "report.md", "asks.md"]) host.command(`tc-docs.wait=${PLANS}/${name}`);
+  await settle();
+  assert.equal(lists, 1);
+  files["new.md"] = "# New one\n\nVerdict: needs you: look.\n"; host.command(`tc-docs.wait=${PLANS}/new.md`);
+  await settle(); finish(); await settle(); await settle(); finish(); await settle(); await settle();
+  await w.wait();
+  assert.deepEqual([lists, w.waiting()], [2, ["New one"]]);
+});
+
+test("a doc answered before its tab was made gets none", async () => {
+  const files = { ...DOCS }, w = await row(files);
+  await w.docs.hear(`wait=${PLANS}/asks.md`, w.cx);
+  good(files, "asks.md"); await w.docs.load(w.cx);
+  await w.wait();
+  assert.deepEqual(w.waiting(), []);
+});
+
+// Three docs that ask, newest first, the first one open in a tab that waits with it.
+const TRIO = { "one.md": "# One\n\nVerdict: needs you: pick one.\n\n## 1. Which?\n\n- **a. This.** Recommended: it fits.\n- **b. That.** It lasts.\n", "two.md": "# Two\n\nVerdict: needs you: pick two.\n", "three.md": "# Three\n\nVerdict: needs you: pick three.\n" };
+async function stepping(files = TRIO, more = []) {
+  const wait = (name, tab) => ({ key: key(name), name: tab, tab });
+  const p = await open(files, { spaces: [{ id: "s1", active: true, tabs: ["tab1", "w1", "w2"].map((id) => ({ id, name: id })) }], panes: [{ pane: "p1", tab: "tab1", terminal: "t1" }, { pane: "p2", mod: "tc-docs", tab: "w1" }, { pane: "p3", mod: "tc-docs", tab: "w2" }], focused: { tab: "w1", pane: "p2" }, props: { waiting: `${PLANS}/one.md`, at: Date.now() }, shared: { "tc.docs.waiting": [wait("one.md", "w1"), ...more.map((name) => wait(name, "w2"))] } });
+  p.docs.at = "w1";
+  if (!p.docs.doc()) p.docs.show(key("one.md"), p.cx); // The app's row has read the list by now, but this can start from the last test's.
+  const { tidyWaiting } = await loadMod("../shared/docs-open.js"), { holdsWords } = await loadMod("tc-docs/answers.js");
+  return {
+    ...p, next: () => find(p.draw(), "next-ask"), names: () => p.docs.open.map((one) => one.slice(one.lastIndexOf("/") + 1)),
+    waits: () => host.state.shared["tc.docs.waiting"].map(({ key: one, also = [] }) => [one, ...also].map((at) => at.slice(at.lastIndexOf("/") + 1))),
+    // What the sidebar's row does each second, with the person on another tab. Gives the tabs it closed.
+    leave: () => { host.state.focused = { tab: "tab1", pane: "p1" }; host.ran = []; tidyWaiting((at) => { const doc = p.docs.doc(at); return !doc || !doc.verdict || doc.verdict.kind !== "needs" || host.state.shared["tc.docs"].done[at] === doc.verdict.text; }, false, (at) => Boolean(p.docs.doc(at)) && holdsWords(p.docs.doc(at))); return host.ran.filter(([name]) => name === "tab.close").map(([, { id }]) => id); },
+  };
+}
+
+test("a doc that asks says how many more do and goes to the next, in its own place, and Back returns", async () => {
+  const p = await stepping({ ...TRIO, "good.md": "# Good\n\nVerdict: good, all of it.\n" });
+  assert.equal(text(p.next()), "2more need you");
+  const seen = [];
+  for (let i = 0; i < 3; i++) { click(p.next(), p.cx); seen.push([p.docs.doc().title, ...p.names()]); }
+  assert.deepEqual(seen, [["Two", "two.md"], ["Three", "three.md"], ["One", "one.md"]], "round again after the oldest, with one tab all along");
+  p.docs.go("back", p.cx);
+  assert.equal(p.docs.doc().title, "Three");
+
+  p.docs.show(key("good.md"), p.cx);
+  assert.equal(p.next(), null, "a doc that asks nothing leaves you to it");
+  p.docs.width = 455; p.docs.show(key("two.md"), p.cx);
+  assert.equal(text(p.next()), "2more");
+});
+
+test("the way on is under what was just sent too, once nothing in the doc is left to send", async () => {
+  const p = await stepping(), after = () => find(p.draw(), "next-after");
+  p.docs.runCommand("answer=1a", p.cx);
+  assert.equal(after(), null);
+  p.docs.answers.told = { key: p.docs.active, text: "Copied" }; click(find(p.draw(), "mark-done"), p.cx);
+  click(after(), p.cx);
+  assert.equal(p.docs.doc().title, "Two");
+});
+
+test("the way on stays once the doc is done, and goes with the last that asks", async () => {
+  const p = await stepping();
+  click(find(p.draw(), "mark-done"), p.cx);
+  assert.equal(text(p.next()), "2more need you");
+  click(p.next(), p.cx); click(find(p.draw(), "mark-done"), p.cx);
+  assert.equal(text(p.next()), "1more needs you");
+  click(p.next(), p.cx); click(find(p.draw(), "mark-done"), p.cx);
+  assert.equal(p.next(), null);
+});
+
+test("a doc left with words in it that haven't gone keeps its tab", async () => {
+  const p = await stepping();
+  p.docs.runCommand("answer=1a", p.cx);
+  click(p.next(), p.cx);
+  assert.deepEqual([p.docs.doc().title, p.names()], ["Two", ["one.md", "two.md"]]);
+  p.docs.runCommand("comment=open 0", p.cx); p.docs.comments.input.set_value("Not this one"); p.docs.comments.input.listeners.change?.({}, p.cx);
+  click(p.next(), p.cx);
+  assert.deepEqual(p.names(), ["one.md", "two.md", "three.md"]);
+  assert.deepEqual(p.waits(), [["one.md", "two.md", "three.md"]]);
+});
+
+test("a waiting tab taken on to another doc stays until that one is dealt with, and takes its other tab's place", async () => {
+  const p = await stepping(TRIO, ["two.md"]);
+  click(p.next(), p.cx);
+  assert.deepEqual(p.waits(), [["two.md"], ["two.md"]]);
+  assert.deepEqual(p.leave(), ["w2"], "one tab for it is enough");
+  host.state.focused = { tab: "w1", pane: "p2" };
+  click(find(p.draw(), "mark-done"), p.cx);
+  p.docs.show(key("three.md"), p.cx); // From the list, or a click in the Inbox.
+  assert.deepEqual(p.waits(), [["two.md", "three.md"]]);
+  assert.deepEqual(p.leave(), [], "it's on one that still asks");
+  host.state.focused = { tab: "w1", pane: "p2" };
+  click(find(p.draw(), "mark-done"), p.cx);
+  assert.deepEqual(p.leave(), ["w1"]);
+});
+
+test("a waiting tab stays for words in a quiet doc opened in it, and for one that began to ask while it was read", async () => {
+  const files = { ...TRIO, "good.md": "# Good\n\nVerdict: good, all of it.\n\nText.\n" }, p = await stepping(files), mark = () => click(find(p.draw(), "mark-done"), p.cx);
+  mark(); p.docs.show(key("good.md"), p.cx);
+  p.docs.runCommand("comment=open 0", p.cx); p.docs.comments.input.set_value("Not all of it"); p.docs.comments.input.listeners.change?.({}, p.cx); p.docs.comments.keep();
+  assert.deepEqual(p.leave(), []);
+  host.state.shared["tc.docs.comments"] = {};
+  files["good.md"] = "# Good\n\nVerdict: needs you: one more thing.\n"; await p.docs.load(p.cx);
+  assert.deepEqual(p.leave(), []);
+  mark();
+  assert.deepEqual(p.leave(), ["w1"]);
+});
+
+test("a doc asked for turns the waiting tab it's open in, before that tab is on screen too", async () => {
+  const p = await stepping();
+  p.docs.runCommand("answer=1a", p.cx); click(p.next(), p.cx); p.docs.show(key("one.md"), p.cx);
+  host.state.focused = { tab: "tab1", pane: "p1" };
+  const { openDoc } = await loadMod("../shared/docs-open.js");
+  openDoc(`${PLANS}/two.md`); p.docs.takeHandoff(p.cx);
+  assert.equal(p.docs.doc().title, "Two");
+});
+
+test("a doc opened before its tab was made gets none", async () => {
+  const w = await row({ ...DOCS });
+  await w.docs.hear(`wait=${PLANS}/asks.md`, w.cx);
+  host.state.panes.push({ pane: "p9", mod: "tc-docs", tab: host.state.focused.tab });
+  host.state.shared["tc.docs.open"] = { path: `${PLANS}/asks.md`, at: Date.now() + 1 };
+  await w.wait();
+  assert.deepEqual(w.waiting(), []);
 });
 
 // Two tabs of the page, both open at once in a window whose tabs act as Herdr's do: only the shown one draws.
