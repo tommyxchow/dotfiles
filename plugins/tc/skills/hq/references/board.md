@@ -13,7 +13,7 @@ When a worker's state changes, rewrite its line rather than appending, in the sa
 
 The other sections:
 
-- **`## Needs you`**, above the workers, lists only the decisions open with me, each with its question number and the doc that holds its options, if it's in one; delete one once I answer. Its words say what the task is, not only its name, since I've often forgotten by the time I read it. Under it, keep one line with the last question number used in this session, like `Last question this session: 7`, so a compaction can't reuse a cleared one.
+- **`## Needs you`**, above the workers, lists only the decisions open with me, each with its question number and the doc that holds its options, if it's in one; delete one once I answer. Its words say what the task is, not only its name, since I've often forgotten by the time I read it. Write each like `- 7. nav-flicker: keep the nav still while you scroll? (a, pick: yes, it stops the flicker / b: leave it). See ~/docs/nav-flicker/plan.md`, since my sidebar's Inbox reads the number, the name, and the choices from it. Under it, keep one line with the last question number used in this session, like `Last question this session: 7`, so a compaction can't reuse a cleared one.
 - **`## Parked`**, while I've set a focus, holds results and questions outside it. Bring me that list once a day, or when I ask.
 - **`## Reminders`** holds each reminder or recurring job you scheduled, with its time and what it does, since a fresh HQ starts with none. Schedule one that has a date or time in the same turn you write it, and end its line with the job's id, like ` · cron 3f2a`, since a line with no job never fires and nothing else shows which have one.
 
