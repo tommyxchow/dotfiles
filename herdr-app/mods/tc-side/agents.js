@@ -490,7 +490,7 @@ export class AgentList {
       .on_click((_e, cx) => this.go(cx, () => open(a)))
       .child(h_flex().h(LINE_PX).gap(GAP).items_center()
         .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
-          .when(members.length > 0 && !forced, icon => icon.map(tipOn(t, `agent-icon-${a.address}`, folded ? "Show helpers" : "Hide helpers")).on_click(toggle))))
+          .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
         .child(div().min_w(0).truncate().when(!members.length, el => el.flex_1()).text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
         .when(Boolean(machine), el => el.child(div().id(`machine-${a.address}`).max_w(Math.round(this.width / 5)).flex_none().truncate().text_color(look.faint).child(machine)))
         .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
@@ -499,7 +499,7 @@ export class AgentList {
           .h(18).px(3).rounded(4)
           .when(!forced, btn => btn.cursor_pointer()
             .map(lights(t, `helper-fold-${a.address}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
-            .on_click(toggle).map(tipOn(t, `helper-fold-${a.address}`, folded ? "Show helpers" : "Hide helpers")))
+            .on_click(toggle).accessibility_label(folded ? "Show helpers" : "Hide helpers"))
           .child(foldArrow(t, `helper-arrow-${a.address}`, !folded))
           .when(folded, btn => btn.child(figures(members.length, TEXT)))))
         // The fold sits beside the name, so the free width comes after it.

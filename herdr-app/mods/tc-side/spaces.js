@@ -670,7 +670,8 @@ export class SpaceList {
     // 8px gap, less 3, leaves the marks' own 5px after the branch.
     // Cut at the start: branches share a long prefix like tommyxchow/ and differ at the end.
     const whereText = div().id(`where-${id}`).flex_1().min_w(0).truncate().text_ellipsis_start().text_right().text_color(t.dim)
-      .map(tipOn(t, `where-${id}`, where)).when(hasMarks, (el) => el.mr(-3)).child(where);
+      // Said whole only where it's cut, or near it, since the width of its letters is an estimate.
+      .map(tipOn(t, `where-${id}`, textPx(where, TEXT) > placeRoom - 8 ? where : null)).when(hasMarks, (el) => el.mr(-3)).child(where);
     const marks = h_flex()
       .flex_none()
       .when(!where, (el) => el.ml_auto())
