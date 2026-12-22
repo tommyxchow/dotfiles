@@ -130,32 +130,32 @@ export function compact(count) {
 // edits against the last commit, plus new files git doesn't track yet, which
 // count as added the way a pull request shows them.
 function diffCounts({ checkout, sha }) {
+  // Called directly because run() trims, which would cut a leading space off the
+  // first line. The larger buffer fits a folder not ignored yet, like a fresh
+  // node_modules, whose file list passes the 1 MB default.
+  const status = spawnSync("git", ["-C", checkout, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all"], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (status.status !== 0) {
+    throw new Error(`git status failed: ${status.error?.message ?? status.stderr.trim()}`);
+  }
+  // The one macOS leaves in any folder someone looked at isn't a change.
+  const changed = status.stdout.split("\0").filter((line) => line && !/^\?\? (.*\/)?\.DS_Store$/.test(line));
+  const fresh = changed.filter((line) => line.startsWith("?? ")).map((line) => line.slice(3));
   // A repo with no commits yet has no HEAD, so there only staged files count.
-  const numstat = run("git", ["-C", checkout, "diff", "--numstat", sha ? "HEAD" : "--cached"]);
+  const numstat = changed.length > fresh.length ? run("git", ["-C", checkout, "diff", "--numstat", sha ? "HEAD" : "--cached"]) : "";
   let added = 0;
   let removed = 0;
-  const changed = numstat.split("\n").filter(Boolean);
-  for (const line of changed) {
+  for (const line of numstat.split("\n").filter(Boolean)) {
     // A binary file reports "-" for both counts, which Number turns into NaN.
     const [plus, minus] = line.split("\t").map(Number);
     added += plus || 0;
     removed += minus || 0;
   }
-  // Called directly because run() trims, which would cut a leading space off the
-  // first name. The larger buffer fits a folder not ignored yet, like a fresh
-  // node_modules, whose file list passes the 1 MB default.
-  const untracked = spawnSync("git", ["-C", checkout, "ls-files", "--others", "--exclude-standard", "-z"], {
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  if (untracked.status !== 0) {
-    throw new Error(`git ls-files failed: ${untracked.error?.message ?? untracked.stderr.trim()}`);
-  }
-  // The one macOS leaves in any folder someone looked at isn't a change.
-  const fresh = untracked.stdout.split("\0").filter((file) => file && !/(^|\/)\.DS_Store$/.test(file));
   for (const file of fresh) {
     const path = join(checkout, file);
-    // Undefined when a watcher or test run deleted the file after ls-files listed it.
+    // Undefined when a watcher or test run deleted the file after git listed it.
     const stat = lstatSync(path, { throwIfNoEntry: false });
     // A nested repo shows up as a folder and a symlink has no lines of its own.
     // Anything big, like a dump or a video, is left out rather than read whole
@@ -169,8 +169,8 @@ function diffCounts({ checkout, sha }) {
     removed: removed ? `−${compact(removed)}` : null,
     // The same two exactly, for the tooltip.
     lines: [added, removed],
-    // Any at all, since an image or an empty file has no lines to count.
-    loose: changed.length + fresh.length > 0,
+    // Any at all, since an image, an empty file, or an edit staged and then undone in the folder has no lines to count.
+    loose: changed.length > 0,
   };
 }
 

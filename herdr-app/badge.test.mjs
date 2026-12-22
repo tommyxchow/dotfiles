@@ -66,6 +66,11 @@ test("commits no remote has are the ones to push, and uncommitted lines count ap
   assert.deepEqual([folderState(mine).loose, folderState(mine).added], [true, null], "a new file with no lines is a change too");
   rmSync(join(mine, "empty")); writeFileSync(join(mine, ".DS_Store"), "");
   assert.equal(folderState(mine).loose, false, "but not the one macOS leaves");
+  writeFileSync(join(mine, "first"), "staged\n");
+  git(mine, "add", "first");
+  writeFileSync(join(mine, "first"), git(mine, "show", "HEAD:first") + "\n");
+  assert.deepEqual([folderState(mine).loose, folderState(mine).added], [true, null], "an edit only staged, undone in the folder since");
+  git(mine, "reset", "-q", "--hard");
 
   // push-watch sends a branch's work straight to main, with no branch of its own there.
   git(mine, "push", "origin", "HEAD:main");
