@@ -76,6 +76,9 @@ landed() {
     2) exists=; return 1 ;;
     *) return 2 ;;
   esac
+  # Right after a push the tip is the commit itself, and this clone has noted that
+  # already, so a fetch would only cost a second trip to origin.
+  [ "$tip" != "$sha" ] || [ "$(git rev-parse -q --verify "refs/remotes/origin/$branch")" != "$sha" ] || return 0
   # The tip is asked about by its own sha, since another session's fetch in this
   # folder can write FETCH_HEAD in between. Writing the commit graph takes a lock
   # that a second fetch in the same repo fails on.
