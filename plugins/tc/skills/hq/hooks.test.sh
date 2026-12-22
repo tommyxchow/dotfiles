@@ -319,6 +319,11 @@ lacks "background hc wait" "no children, no wait needed"
 for i in $(seq 1 101); do echo "line $i"; done >"$board"
 start compact s1
 has "^The board is 101 lines, over 100\." "it warns about a long board"
+lacks "utopilot" "it says nothing of autopilot while that is off"
+date +%s >"$HOME/.local/state/hq/autopilot"
+start compact s1
+has "^Autopilot has been on since [0-9][0-9]:[0-9][0-9][AP]M\. Read autopilot\.md\.$" "it says when autopilot is on"
+rm -f "$HOME/.local/state/hq/autopilot"
 sed -i.bak '$d' "$board"
 start compact s1
 lacks "board is" "a 100-line board is fine"

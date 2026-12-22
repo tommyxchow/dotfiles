@@ -5,7 +5,8 @@
 # "reason: moved" when a child's turn or status, checked every two minutes,
 # changed while the wait stayed silent, which a real wait once did for
 # 52 minutes, "reason: answered" with my words when I answered a child's
-# question in Docs, in the sidebar, or in its own terminal, "reason: idle"
+# question in Docs, in the sidebar, or in its own terminal, "reason: away" once
+# I have left the computer for 20 minutes, "reason: idle"
 # when no child is working, blocked, or starting and none has a question open
 # in Docs, or the wait's own `"reason":"timeout"` after two hours. Herdr lists a session
 # that only holds a background shell under Waiting, so a wait held with
@@ -47,6 +48,8 @@ total="${HQ_WAIT_TOTAL:-7200}"
 # background shell ended reads done for a moment before its next turn.
 grace="${HQ_IDLE_GRACE:-90}"
 confirm="${HQ_IDLE_CONFIRM:-5}"
+# Seconds with no key, no mouse, and nothing typed to HQ before I count as away.
+away_after="${HQ_AWAY_AFTER:-1200}"
 # An empty name would put files like .now in the folder this runs from.
 no_temp() { echo "hq-wait: no temp file could be made" >&2; exit 1; }
 out=$(mktemp) || no_temp
@@ -57,11 +60,12 @@ moved=$(mktemp) || no_temp
 step=$(mktemp) || no_temp # the pid of the loop's running hc wait or pause
 halt=$(mktemp -u) || no_temp
 idle=$(mktemp -u) || no_temp # made when no child is working, blocked, or starting
+empty=$(mktemp -u) || no_temp # made when nobody is at the computer
 answers=$(mktemp) || no_temp # what I answered, as HQ is told it
 looked=$(mktemp) || no_temp # its time is when the activity log was last read
 touch -t 200001010000 "$looked"
 gone=$(mktemp) || no_temp # addresses HQ ended on purpose lately, one a line
-cleanup() { rm -f "$gone" "$answers" "$answers.new" "$answers.to" "$answers.said" "$answers.at" "$looked" "$out" "$out.end" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle"; }
+cleanup() { rm -f "$gone" "$answers" "$answers.new" "$answers.to" "$answers.said" "$answers.at" "$looked" "$out" "$out.end" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle" "$empty"; }
 # The children as the last run left them, kept while HQ's state folder exists.
 handoff="$HOME/.local/state/hq/wait-children"
 # Terminals HQ or finished-workers.sh ended on purpose, one "<address>
@@ -150,6 +154,58 @@ asking() {
   jq -e --rawfile children "$1" '
     ($children | split("\n") | map(split(" ") | select(length > 3 and .[3] != "ended") | .[0])) as $mine
     | any(."tc.docs.questions"[]?; .needs and (.to.address as $to | $mine | index([$to]) != null))' "$shared" >/dev/null 2>&1
+}
+
+# Autopilot is on while this file holds the time it started, in seconds, and I
+# have typed nothing to HQ since. HQ writes it when I say I'm leaving, and this
+# script when it finds me gone, so it says so once.
+autopilot="$HOME/.local/state/hq/autopilot"
+# untouched: seconds since the last key or mouse on this computer, and nothing
+# where neither command exists. Neither one asks for a permission.
+untouched() {
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) powershell.exe -NoProfile -NonInteractive -Command - 2>/dev/null <<'PS' | tr -d '\r' ;;
+$last = Add-Type -PassThru -Namespace HQ -Name Last -MemberDefinition '[DllImport("user32.dll")] public static extern bool GetLastInputInfo(uint[] info);'
+$info = [uint32[]](8, 0)
+if ($last::GetLastInputInfo($info)) { [math]::Floor((([Environment]::TickCount - $info[1]) -band 0xffffffffL) / 1000) }
+PS
+    Darwin) ioreg -c IOHIDSystem 2>/dev/null | awk '/"HIDIdleTime"/ { print int($NF / 1000000000); exit }' ;;
+  esac
+}
+# since_typed: seconds since I last typed to HQ, from its Claude Code
+# transcript, since a message from my phone touches nothing on the computer. The
+# session's own id comes first, since the recorded one names the HQ before this
+# until a new HQ first compacts.
+since_typed() {
+  local id
+  id="$CLAUDE_CODE_SESSION_ID"
+  [ -n "$id" ] || id=$(tr -d '\r\n' 2>/dev/null <"$HOME/.local/state/hq/session-id")
+  [ -n "$id" ] || return
+  cat "$HOME/.claude/projects"/*/"$id.jsonl" 2>/dev/null | grep -F '"kind":"human"' | tail -n 1 |
+    jq -r '.timestamp | sub("\\.[0-9]+Z$"; "Z") | now - fromdateiso8601 | floor' 2>/dev/null | tr -d '\r'
+}
+# away: whether I have left. Its next look comes when I could first have been
+# gone long enough, so it starts a program about once in that time.
+away_due=0
+away() {
+  local quiet typed started
+  [ -d "${autopilot%/*}" ] && [ "$SECONDS" -ge "$away_due" ] || return 1
+  away_due=$((SECONDS + away_after))
+  quiet=$(untouched)
+  case "$quiet" in "" | *[!0-9]*) return 1 ;; esac
+  if [ "$quiet" -ge "$away_after" ]; then
+    typed=$(since_typed)
+    case "$typed" in "" | *[!0-9]*) typed="" ;; esac
+    if [ -f "$autopilot" ]; then
+      started=$(tr -d '\r\n' <"$autopilot")
+      case "$started" in "" | *[!0-9]*) started=0 ;; esac
+      [ -z "$typed" ] || [ "$started" -ge $(($(date +%s) - typed)) ] && return 1
+    fi
+    [ -n "$typed" ] && [ "$typed" -lt "$quiet" ] && quiet=$typed
+  fi
+  [ "$quiet" -ge "$away_after" ] && return 0
+  away_due=$((SECONDS + away_after - quiet))
+  return 1
 }
 
 # works <list>: whether any child in a children list can still bring news.
@@ -374,6 +430,11 @@ fi
         exit 0
       fi
     fi
+    if away; then
+      touch "$empty"
+      end_loop
+      exit 0
+    fi
   done
 ) >/dev/null 2>&1 &
 watch_pid=$!
@@ -466,6 +527,11 @@ fi
 if [ -s "$moved" ]; then
   echo "reason: moved"
   cat "$moved"
+  code=0
+fi
+if [ -e "$empty" ]; then
+  date +%s >"$autopilot"
+  echo "reason: away"
   code=0
 fi
 if [ -e "$idle" ] && [ -z "$news" ] && [ ! -s "$moved" ] && [ ! -s "$answers" ]; then

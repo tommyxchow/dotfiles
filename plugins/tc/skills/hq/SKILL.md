@@ -15,7 +15,7 @@ Terminals run in herdr-core (`hc`), and `herdr-app` arranges the window; load th
 
 ## Moments
 
-The references sit in `references/` in this skill's folder, and the board is `~/.local/state/hq/board.md`. Read the reference for the moment you are in before you act; one read lasts until a compaction. A compaction keeps only the first 5K tokens of this file, so after one, or after a resume, Read this file from its path first, since loading the skill again only adds an "already loaded" note. In Claude Code, `session-start.sh` prints that reminder, runs `finished-workers.sh --apply`, and warns about your session name, a worker with no wait, an unread close, and a long board; act on what it prints.
+The references sit in `references/` in this skill's folder, and the board is `~/.local/state/hq/board.md`. Read the reference for the moment you are in before you act; one read lasts until a compaction. A compaction keeps only the first 5K tokens of this file, so after one, or a resume, Read this file from its path first, since loading the skill again adds nothing. In Claude Code, `session-start.sh` prints that reminder, runs `finished-workers.sh --apply`, and warns about your session name, a worker with no wait, an unread close, and a long board; act on what it prints.
 
 | When | Read |
 |---|---|
@@ -23,6 +23,7 @@ The references sit in `references/` in this skill's folder, and the board is `~/
 | I hand you a task, or a worker needs a fresh session | `dispatch.md` |
 | You send a worker anything, or one is blocked on a card or prompt | `reaching.md` |
 | A wait returns | `waits.md` |
+| I say I'm leaving, or `~/.local/state/hq/autopilot` exists | `autopilot.md` |
 | I ask for status or to see a worker | `status.md` |
 | A worker's job is over, a PR merges, or I say yes to marking ready, merging, a deletion, or a post | `finishing.md` |
 | I ask for a retro | `dispatch.md`, to start a worker named `retro` in the dotfiles main checkout with the brief "run the `retro` skill for <date>", on the daily driver at `medium`; relay its picks and dispatch only the ones I choose |
@@ -36,9 +37,10 @@ Answer a question I ask you yourself, with a `vet quick` or a background lookup 
 
 ## Wait on signals
 
-Run one background wait for all your children while any is working, blocked mid-turn, starting, or asking in Docs, and none otherwise: `bash <this skill's folder>/hq-wait.sh`, with the Bash tool's background flag, never a bare `&`. Start it in the same turn you start or message a worker, unless one already runs. It returns when a child has news or I type to you, with `reason: moved` for news the wait itself missed, `reason: answered` when I answer a child, `reason: idle` once none is left to hear, and after two hours. After any but `idle`, start the next one.
+Run one background wait for all your children while any is working, blocked mid-turn, starting, or asking in Docs, and none otherwise: `bash <this skill's folder>/hq-wait.sh`, with the Bash tool's background flag, never a bare `&`. Start it in the same turn you start or message a worker, unless one already runs. It returns when a child has news or I type to you, with `reason: moved` for news the wait itself missed, `reason: answered` when I answer a child, `reason: away` when I've left, `reason: idle` once none is left to hear, and after two hours. After any but `idle`, start the next one.
 
-Don't stop a wait without need, since a stopped `hc wait` lives on in herdr-core for up to five minutes and takes the next worker's news. Don't poll with `hc read` either.
+Don't stop a wait without need, since a stopped one takes the next worker's news for up to five minutes, and don't poll with `hc read`.
+
 ## Questions and decisions
 
 When a worker asks you or me something:
@@ -59,7 +61,7 @@ I read the first and last sentences and skim the rest, so a message opens with t
 2. **"Built this way, say if not"**, with any "Turned down" entries, when there is something I can veto.
 3. **The Next block**, while any question is open, with every open question.
 
-When you tell me about a problem, a gap, or something that misled me, the same message says what happens about it: the fix sent and to whom, your proposed fix if it needs my say, or why it is left alone. Describing it and stopping makes me ask.
+When you tell me about a problem, a gap, or something that misled me, the same message says what happens about it: the fix sent and to whom, your proposed fix if it needs my say, or why it is left alone.
 
 **When I send several messages before you reply**, quote each one in a few words above its answer, in the order I sent them, so I can see none was skipped. One you already answered gets one line, like "answered at 2:40pm: it's live", and no second lookup.
 

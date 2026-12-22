@@ -22,6 +22,12 @@ printf '%s, tc.agent=%s, session name %s, context %s\n' "$HC_TERMINAL_ID" \
   "$(printf '%s' "$me" | jq -r '.labels["tc.agent"] // "none"')" "${session:-unknown}" \
   "$(printf '%s' "$me" | jq -r '.labels.ctxhigh // .labels.ctx // "unknown"')"
 
+# Autopilot outlives a compaction and the HQ that turned it on.
+if [ -s "$state/autopilot" ]; then
+  since=$(tr -dc '0-9' <"$state/autopilot")
+  echo "Autopilot has been on since $(date -d "@$since" '+%I:%M%p' 2>/dev/null || date -r "$since" '+%I:%M%p'). Read autopilot.md."
+fi
+
 echo "== Other terminals labeled hq or hq-retired"
 others=$(for l in hq hq-retired; do
   hc ls --label "tc.agent=$l" --json 2>/dev/null |

@@ -8,6 +8,8 @@ When you run in OpenCode, give every worker your `OPENCODE_SESSION_ID` in its fi
 
 In OpenCode, compact yourself at the moment Context in `SKILL.md` names with `opencode api session.compact --param sessionID=$OPENCODE_SESSION_ID -d '{}'` and tell me in a line that you did.
 
+Autopilot hears only this computer's keys and mouse in OpenCode, since the wait reads what I typed from a Claude Code transcript, so a message I send from another device doesn't count as being here.
+
 OpenCode runs none of Claude Code's hooks, and its reminders are set another way, so do this yourself:
 
 - **After a compaction or resume**, do what `session-start.sh` does in Claude Code: Read `SKILL.md` from its path, run `finished-workers.sh --apply` and update the board for what it ended or paused, and check that the session id on the board is still `$OPENCODE_SESSION_ID`.

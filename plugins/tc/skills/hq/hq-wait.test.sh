@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for hq-wait.sh. Run: bash plugins/tc/skills/hq/hq-wait.test.sh
-# With `answers` or `rest` it runs only that part, so the two can run at once.
+# With `answers`, `away` or `rest` it runs only that part, so they can run at once.
 # The wrapper runs beside a fake hc that waits for $STUB/news to appear,
 # prints it, and exits with $STUB/code. Every wait for
 # something to happen has a deadline of its own, well past what an idle
@@ -50,15 +50,29 @@ while [ "$SECONDS" -lt "$timeout" ]; do
 done
 echo '{"children":[{"status":"done","terminal":"t7g","turn":1}],"ended":false,"reason":"timeout","terminal":"t4r","turn":0}'
 EOF
-chmod +x "$stub/bin/hc"
+# How long the computer has gone untouched, on either system: $STUB/untouched
+# seconds, or none when that file is missing. Each look is counted.
+cat >"$stub/bin/powershell.exe" <<'EOF'
+#!/usr/bin/env bash
+echo look >>"$STUB/looks"
+cat "$STUB/untouched" 2>/dev/null
+EOF
+cat >"$stub/bin/ioreg" <<'EOF'
+#!/usr/bin/env bash
+echo look >>"$STUB/looks"
+[ -f "$STUB/untouched" ] && echo "    | | |   \"HIDIdleTime\" = $(cat "$STUB/untouched")000000000"
+EOF
+chmod +x "$stub/bin/hc" "$stub/bin/powershell.exe" "$stub/bin/ioreg"
+real_path="$PATH"
 export STUB="$stub" PATH="$stub/bin:$PATH" HQ_WATCH_EVERY=1 HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1 HC_TERMINAL_ID=t4r HOME="$tmp/home"
 handoff="$HOME/.local/state/hq/wait-children"
 log="$HOME/.local/state/activity"
+autopilot="$HOME/.local/state/hq/autopilot"
 mkdir -p "${handoff%/*}" "$log" "$HOME/.config/herdr-app"
 
 reset() {
-  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/on-ls "$stub"/next "$stub"/count "$stub"/idle "$stub"/news-once "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"
-  unset HQ_WAIT_INNER HQ_WAIT_TOTAL
+  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/on-ls "$stub"/next "$stub"/count "$stub"/idle "$stub"/news-once "$stub"/untouched "$stub"/looks "$autopilot" "$HOME/.local/state/hq/session-id" "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"
+  unset HQ_WAIT_INNER HQ_WAIT_TOTAL HQ_AWAY_AFTER CLAUDE_CODE_SESSION_ID
   export HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1
 }
 # within <seconds> <command...>: true once the command succeeds, false when
@@ -103,7 +117,7 @@ quiet_for() {
   wait "$wrapper" 2>/dev/null
 }
 
-if [ "${1:-}" != rest ]; then
+if [ "${1:-answers}" = answers ]; then
 # answer <to> <answer's other fields as JSON> [typed]: a line as activity.mjs
 # writes it, given now.
 answer() {
@@ -181,8 +195,68 @@ answer_at_ls 2
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "and so is one at the end of a start with nothing working" 0 "^reason: answered$" "$code" "$out"
 fi
-if [ "${1:-}" = answers ]; then
-  [ "$failed" = 0 ] && echo "hq-wait.sh answers: all passed"
+if [ "${1:-away}" = away ]; then
+# typed <seconds ago>: HQ's transcript, with something I typed to it then and a
+# worker's message and a tool's output since.
+typed() {
+  local at now
+  now=$(date +%s)
+  at=$(jq -nr --argjson t "$((now - $1))" '$t | todate | sub("Z$"; ".123Z")')
+  echo 1234 >"$HOME/.local/state/hq/session-id"
+  mkdir -p "$HOME/.claude/projects/C--repo"
+  {
+    jq -nc --arg at "$at" '{type: "user", origin: {kind: "human"}, message: {content: "hi"}, timestamp: $at}'
+    jq -nc '{type: "user", origin: {kind: "peer"}, message: {content: "done, {\"kind\":\"human\"}"}, timestamp: (now | todate)}'
+  } >"$HOME/.claude/projects/C--repo/1234.jsonl"
+}
+# A worker that works all along and says nothing.
+reset
+export HQ_AWAY_AFTER=1200
+echo 1300 >"$stub/untouched"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "nobody at the computer for 20 minutes ends the wait" 0 "^reason: away$" "$code" "$out"
+[ $(($(date +%s) - $(cat "$autopilot"))) -lt 60 ] || { echo "FAIL  autopilot should be on from now"; failed=1; }
+quiet_for 5 "autopilot already on was told again"
+typed 1300
+echo $(($(date +%s) - 1400)) >"$autopilot"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "one I typed after is over, so leaving again is told" 0 "^reason: away$" "$code" "$out"
+
+reset
+export HQ_AWAY_AFTER=1200
+echo 1300 >"$stub/untouched"
+typed 100
+quiet_for 5 "typing to HQ from my phone counted as being away"
+# A new HQ, with the one before it still recorded.
+echo 0000 >"$HOME/.local/state/hq/session-id"
+export CLAUDE_CODE_SESSION_ID=1234
+quiet_for 5 "typing to a new HQ from my phone counted as being away"
+unset CLAUDE_CODE_SESSION_ID
+echo 100 >"$stub/untouched"
+rm -f "$HOME/.local/state/hq/session-id" "$stub/looks"
+quiet_for 6 "someone at the computer counted as away"
+[ "$(wc -l <"$stub/looks" | tr -d ' ')" = 1 ] || { echo "FAIL  it should look once until I could be gone, looked: $(wc -l <"$stub/looks")"; failed=1; }
+rm -f "$stub/untouched"
+quiet_for 5 "a computer that can't say counted as away"
+reset
+export HQ_AWAY_AFTER=4
+echo 2 >"$stub/untouched"
+(within 30 test -s "$stub/looks"; echo 5 >"$stub/untouched") &
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "it looks again when I could be gone" 0 "^reason: away$" "$code" "$out"
+unset HQ_AWAY_AFTER
+
+# The real command, on the machine this runs on.
+sed -n '/^untouched()/,/^}/p' "$here/hq-wait.sh" >"$tmp/untouched.sh"
+echo untouched >>"$tmp/untouched.sh"
+real=$(PATH="$real_path" bash "$tmp/untouched.sh")
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN* | Darwin)
+    case "$real" in "" | *[!0-9]*) echo "FAIL  this computer should say how long it has gone untouched, said: $real"; failed=1 ;; esac ;;
+esac
+fi
+if [ "${1:-rest}" != rest ]; then
+  [ "$failed" = 0 ] && echo "hq-wait.sh $1: all passed"
   exit "$failed"
 fi
 

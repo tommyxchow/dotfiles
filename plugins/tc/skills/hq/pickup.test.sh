@@ -52,7 +52,10 @@ push failed 1 app b "fix the menu"
 push passed 0 app c "fix the menu again"
 push failed 0 dotfiles d "fix the nav flicker"
 jq -nc '{id: "note-1", kind: "decided", title: "use pickup for red runs", at: (now | todate)}' >>"$state/activity/$(date +%F).jsonl"
+date +%s >"$state/hq/autopilot"
 out=$(run)
+rm -f "$state/hq/autopilot"
+printf '%s\n' "$out" | grep -qE '^Autopilot has been on since [0-9]{2}:[0-9]{2}[AP]M\. Read autopilot\.md\.$' || { echo "FAIL  it says when autopilot is on"; failed=1; }
 pushes=$(section "Pushes to main that CI failed" | sort)
 [ "$pushes" = "CI failed on a push to main in dotfiles, by nav: fix the nav flicker https://github.com/me/dotfiles/actions/runs/1
 CI failed on a push to main in herdr, by nav: older fix https://github.com/me/herdr/actions/runs/1" ] ||

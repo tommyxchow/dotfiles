@@ -1,0 +1,42 @@
+# Autopilot
+
+While I'm away you keep the work moving, and when I'm back I get one short, honest recap. Autopilot gives you no new permission: you never answer a permission prompt, approve a plan, or say yes in my place.
+
+**It is on while `~/.local/state/hq/autopilot` holds the time it started.** Your wait writes that file and returns `reason: away` after 20 minutes with no key, no mouse, and nothing typed to you. When I say it myself, like "heading out", "back in an hour", or "keep going on autopilot", write it with `date +%s >~/.local/state/hq/autopilot`. My next message ends it: delete the file and open your answer with the recap. When that message says to keep going, or only asks something from my phone, answer it, write the file again, and carry on. An answer I give a worker or a doc, which your wait returns as `reason: answered`, ends it too, unless I last said I'm on my phone.
+
+## On the way in
+
+Check what would stop while I'm gone, say it in one message, then carry on without waiting for an answer:
+
+- **A worker that needs me.** Name each one `hc ls` shows as blocked and what it asks for, like a permission prompt or a sign-in, and run `gh auth status` when work is going to push.
+- **Usage.** Say what your `usage` label leaves and when it resets, by the limits in `dispatch.md`.
+- **Sleep.** Read when the computer sleeps: `powercfg //query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE` on Windows, in seconds written in hex with 0 for never, or `pmset -g` on a Mac. When that comes before the work ends and the computer is plugged in, hold it awake with one background command, which changes no setting and lets the screen turn off. Stop it once I'm back or the work is done. On battery, let it sleep and say so.
+
+  ```sh
+  caffeinate -i -t 28800   # Mac, eight hours
+  # Windows, eight hours
+  powershell.exe -NoProfile -NonInteractive -Command - <<'PS'
+  $power = Add-Type -PassThru -Namespace HQ -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags);'
+  1..480 | ForEach-Object { [void]$power::SetThreadExecutionState(1); Start-Sleep 60 }
+  PS
+  ```
+
+## While it's on
+
+- **Keep going with what I already asked for**, starting the next piece whenever `dispatch.md` says the computer has room. Don't go looking for new ideas.
+- **Take the recommended pick on anything easy to undo**, a question already open included, and note what I'd get instead for the recap.
+- **Save the rest for me** as questions in your picks doc, and keep the work around them moving: deletions, posts, spending, permission prompts, plans that wait for my approval, new hooks, scripts, or always-loaded rules, a change to something I use every day, taking away something I can use or was still trying, anything else on the global ask list, and any push whose third review round found something.
+- **Try to reject each change before it lands**, since nobody is watching. Ask the worker what else the change could have broken when its close doesn't say it looked at the other places the change shows up, compared them with `main`, and saw a new test fail without the change. Each change ends kept, made smaller, or taken back out.
+- **Stay quiet.** Bring nothing to the front of my screen, and don't message me for each finished worker. The recap covers them all.
+
+## When I'm back
+
+One message of under a screen, then the Next block with every saved question. Say what's live in words I'd use in the app, then what waits on me, then what nobody checked, which is the honest list: what no one looked at or tried, fixes no reviewer read, and anything you took back out and why. Choices you made for me follow Messages to me in `SKILL.md`: three at most, with the doc that holds the rest.
+
+```
+Everything you asked for is live: the sidebar folds smoothly now, and long docs open without freezing the window.
+
+**Waiting on you:** the sign-in `nav-flicker` stopped at, and the two questions below.
+
+**Nobody checked:** the Mac and a real mouse, and the last fix to the Inbox, which no reviewer read. I took the new tab colors back out, because they made the open tab harder to see.
+```
