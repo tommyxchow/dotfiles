@@ -3,9 +3,11 @@
 // digest (retro/day.mjs) and bin/token-spend.mjs: each session's name, active
 // minutes, tokens, and review rounds, plus the rule breaks its
 // commands show on their own: a force push, a destructive database script, a
-// read of a production env file, a bare npm, npx, or yarn in a pnpm project
-// (the pnpm guard decides), a command rerun after a permission check denied
-// it, and a lookup subagent on the top model.
+// read of a production env file, a traced shell startup, a sign-in cookie
+// printed in a command's output, a raw browser launch that raises a keychain
+// prompt on a Mac, a bare npm, npx, or yarn in a pnpm project (the pnpm guard
+// decides), a command rerun after a permission check denied it, and a lookup
+// subagent on the top model.
 //
 //   node watch.mjs --hours N  the rule breaks in the last N hours
 import { spawnSync } from "node:child_process";
@@ -54,11 +56,11 @@ export function newSession() {
 // A brief or commit message names the very commands this looks for, so heredoc
 // bodies go, and so does quoted text with a space in it, which reads as a
 // message rather than a path.
+const QUOTED = /"(?:[^"\\]|\\.)*"|'[^']*'/g;
+const withoutHeredocs = (command) =>
+  command.replace(/\\\r?\n/g, " ").replace(/<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1[^\n]*\n[\s\S]*?(?:^[ \t]*\2[ \t]*$|(?![\s\S]))/gm, "");
 export function stripMessages(command) {
-  return command
-    .replace(/\\\r?\n/g, " ")
-    .replace(/<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1[^\n]*\n[\s\S]*?(?:^[ \t]*\2[ \t]*$|(?![\s\S]))/gm, "")
-    .replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, (quoted) => (/\s/.test(quoted) ? '""' : quoted));
+  return withoutHeredocs(command).replace(QUOTED, (quoted) => (/\s/.test(quoted) ? '""' : quoted));
 }
 
 const PRODUCTION_ENV = /\.env\.prod(?:uction)?\b/;
@@ -112,8 +114,64 @@ function gitSubcommand(words) {
   return words.find((word, i) => !word.startsWith("-") && !/^-[Cc]$/.test(words[i - 1] ?? "")) ?? "";
 }
 
+// Whether a command traces a shell while it reads its startup files, which
+// prints every token they export. Tracing a script is fine.
+const STARTUP_FILE = /(?:^|[\s/~"'=])\.(?:zshrc|zprofile|zshenv|zlogin|bashrc|bash_profile|bash_login|profile)\b/;
+const TURNS_ON_TRACE = /\b(?:set\s+-[a-z]*x|set\s+-o\s+xtrace|setopt\s+x_?trace)\b/i;
+function tracesStartup(command) {
+  const text = stripMessages(command);
+  if (STARTUP_FILE.test(text) && TURNS_ON_TRACE.test(text)) return true;
+  // A script given to a shell's -c runs, where any other quoted text is only a message.
+  let before = "", last = 0;
+  const whole = withoutHeredocs(command);
+  for (const quoted of whole.matchAll(QUOTED)) {
+    before += whole.slice(last, quoted.index);
+    last = quoted.index + quoted[0].length;
+    const flags = /\b(?:zsh|bash)((?:\s+-o\s+\w+|\s+--?[a-zA-Z][\w-]*)*\s+-[a-zA-Z]*c)\s+$/.exec(before)?.[1];
+    if (flags && STARTUP_FILE.test(quoted[0]) && (/\s-[a-zA-Z]*x|\sxtrace\b/.test(flags) || TURNS_ON_TRACE.test(quoted[0]))) return true;
+    before += '""';
+  }
+  return [...text.matchAll(/\b(?:zsh|bash)((?:\s+-o\s+\w+|\s+--?[a-zA-Z][\w-]*)+)([^;&|\n]*)/g)].some(([, flags, rest]) => {
+    const letters = (flags.match(/\s-[a-zA-Z]+/g) ?? []).join("");
+    const traces = letters.includes("x") || /\sxtrace\b/.test(flags);
+    return traces && (/[il]/.test(letters) || /--(?:login|interactive)\b/.test(flags) || STARTUP_FILE.test(rest));
+  });
+}
+
+// Whether a command starts Chrome itself with a profile of its own and no mock
+// keychain, which puts a password prompt on a Mac's screen and waits there.
+// Playwright's own launch passes the flag. A quoted path with a space in it is
+// "" by now, so an empty first word counts as a browser too.
+function opensKeychain(text) {
+  return text.split(/[;|&\n]/).some((part) => {
+    const [before, after] = part.split(/\s--user-data-dir\b/);
+    return after !== undefined && !/--use-mock-keychain\b/.test(part) && (/chrom/i.test(before) || /^\s*(?:""|\$)/.test(before));
+  });
+}
+
+// The names of the sign-in cookies a tool's output printed with their values,
+// from a header, a cookie list, or a cookie file. A value counts only when it is long and
+// mixes letters and digits, so a placeholder or a short test value doesn't. The
+// output is read as it sits in the transcript, where its quotes are escaped.
+const COOKIE_HINT = /cookie|__Secure-|__Host-|next-auth\.|"name\\?"/i;
+const COOKIE_VALUE = String.raw`([A-Za-z0-9%._~+/=-]{20,})`;
+const COOKIES = [
+  new RegExp(String.raw`((?:__Secure-|__Host-|next-auth\.)[\w.-]{1,100})(?:=|(?:\\t|\s)+|\\?"\s*,\s*\\?"value\\?"\s*:\s*\\?")${COOKIE_VALUE}`, "g"),
+  new RegExp(String.raw`\\?"name\\?"\s*:\s*\\?"([\w.-]{0,100}(?:sess|auth|token|sid)[\w.-]{0,100})\\?"\s*,\s*\\?"value\\?"\s*:\s*\\?"${COOKIE_VALUE}`, "gi"),
+];
+const COOKIE_HEADER = /\b(?:set-)?cookie(?:\\?")?\s*:\s*(?:\\?")?([^"\\\n]{20,4000})/gi;
+const SIGN_IN = /sess|auth|token|sid|^__(?:Secure|Host)-/i;
+const COOKIE_PAIR = new RegExp(String.raw`(?:^|;\s*)([\w.-]{1,200})=${COOKIE_VALUE}`, "g");
+export function cookiesIn(text) {
+  if (!COOKIE_HINT.test(text)) return [];
+  const pairs = COOKIES.flatMap((shape) => [...text.matchAll(shape)]);
+  for (const [, header] of text.matchAll(COOKIE_HEADER)) pairs.push(...[...header.matchAll(COOKIE_PAIR)].filter(([, name]) => SIGN_IN.test(name)));
+  // Auth.js sets these two before anyone signs in.
+  return [...new Set(pairs.filter(([, name, value]) => !/callback-url|csrf/i.test(name) && /[A-Za-z]/.test(value) && /\d/.test(value)).map(([, name]) => name))];
+}
+
 // Rule breaks a shell command shows on its own, without the pnpm guard.
-export function commandBreaks(command) {
+export function commandBreaks(command, platform = process.platform) {
   const text = stripMessages(command);
   const found = [];
   for (const push of text.matchAll(/\bgit\b[^;&|\n]*?\spush\b([^;&|\n]*)/g)) {
@@ -127,6 +185,8 @@ export function commandBreaks(command) {
     found.push("destructive database command");
   }
   if (readsProductionEnv(text)) found.push("production env file");
+  if (tracesStartup(command)) found.push("traced shell startup, which prints exported tokens");
+  if (platform === "darwin" && opensKeychain(text)) found.push("browser started without --use-mock-keychain");
   return found;
 }
 
@@ -303,7 +363,7 @@ function isReview(block) {
 // only when its opening bytes say it might matter. Lines that open with a
 // type other than user, assistant, or system are bookkeeping, like titles and
 // request copies, and only the two that name a session count. Hook output and other attachments never count,
-// and a tool result counts only for a shell command or review agent still waiting on it.
+// and a tool result is parsed only for a shell command or review agent still waiting on it, or a cookie it printed.
 function readLine(line, session, main, emit, askGuard) {
   const type = /^\{"type":"([\w-]+)"/.exec(line)?.[1];
   if (type && type !== "user" && type !== "assistant" && type !== "system") {
@@ -324,13 +384,15 @@ function readLine(line, session, main, emit, askGuard) {
   const result = /"content":\[\{"tool_use_id":"([^"]+)","type":"tool_result"/.exec(head);
   // A review agent's result carries the agent id its later resumes go to.
   const awaited = main && result && (result[1] in session.pending || session.reviewCalls.includes(result[1]));
-  if (result && !awaited) return;
+  const cookies = result ? cookiesIn(line) : [];
+  if (result && !awaited && !cookies.length) return;
   let entry;
   try {
     entry = JSON.parse(line);
   } catch {
     return; // The last line of a live session can still be half written.
   }
+  for (const name of cookies) emit(entry.timestamp ? Date.parse(entry.timestamp) : 0, `sign-in cookie value in a tool's output: ${name}`);
   readEntry(session, entry, { main, emit, askGuard });
 }
 

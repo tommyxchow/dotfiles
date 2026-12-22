@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { askPnpmGuard, commandBreaks, emptyState, minutes, run, scan } from "./watch.mjs";
+import { askPnpmGuard, commandBreaks, cookiesIn, emptyState, minutes, run, scan } from "./watch.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const START = Date.parse("2026-12-05T20:00:00Z");
@@ -380,6 +380,53 @@ test("force pushes and database scripts are found in the command, not in its mes
   assert.deepEqual(commandBreaks("pnpm db:push && pnpm dev"), ["destructive database command"]);
   assert.deepEqual(commandBreaks('git commit -m "never git push --force or pnpm db:push"'), []);
   assert.deepEqual(commandBreaks("hc send t3 \"$(cat <<'MSG'\nrun pnpm db:push, then git push --force\nMSG\n)\""), []);
+});
+
+test("tracing a shell's startup is found, and tracing a script isn't", () => {
+  const traced = ["traced shell startup, which prints exported tokens"];
+  for (const command of ["zsh -ixc 'echo hi'", "bash -x -l -c true", "bash --login -x", "zsh -o xtrace -i -c exit", "bash -x ~/.bashrc", "set -x; source ~/.zshrc", "bash -x -c 'source ~/.zshrc'", "bash -c 'set -x; . ~/.bashrc'", "setopt xtrace && . ~/.zprofile"]) {
+    assert.deepEqual(commandBreaks(command), traced, command);
+  }
+  for (const command of ["bash -x scripts/build.sh", "bash -ex -o pipefail deploy.sh", "bash -lc 'pnpm test'", "cat ~/.zshrc", "set -x; pnpm build", 'git commit -m "never run bash -lx again"', "bash --norc -x ./install.sh", "bash -c 'source ~/.zshrc && pnpm test'", 'git commit -m "say why" -m "set -x in ~/.zshrc leaks"']) {
+    assert.deepEqual(commandBreaks(command), [], command);
+  }
+});
+
+test("a browser started by hand without the mock keychain is found on a Mac only", () => {
+  const found = ["browser started without --use-mock-keychain"];
+  const byPath = '"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --user-data-dir=/tmp/p https://localhost:3001';
+  assert.deepEqual(commandBreaks(byPath, "darwin"), found);
+  assert.deepEqual(commandBreaks("$CHROME --headless --user-data-dir=/tmp/p", "darwin"), found);
+  assert.deepEqual(commandBreaks(byPath, "win32"), []);
+  assert.deepEqual(commandBreaks(`${byPath} --use-mock-keychain`, "darwin"), []);
+  assert.deepEqual(commandBreaks("rg -- --user-data-dir src", "darwin"), []);
+});
+
+// Made up, long enough to read as a token.
+const COOKIE = "eyJhbGciOiJub25lIn0.abc123def456";
+
+test("a sign-in cookie printed in a tool's output is listed by its name, never its value", () => {
+  const session = transcript();
+  session.shell(1, "curl -sv localhost:3001", `< Set-Cookie: theme=dark; next-auth.session-token=${COOKIE}; Path=/`);
+  // A Read isn't waited on, so its result is parsed only for the cookie.
+  session.result(2, session.call(2, 1000, { name: "Read", input: { file_path: "C:/work/cookies.json" } }), JSON.stringify([{ name: "app_session", value: COOKIE }]));
+  const lines = session.breaks(3);
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /sign-in cookie value in a tool's output: next-auth\.session-token$/);
+  assert.match(lines[1], /sign-in cookie value in a tool's output: app_session$/);
+  assert.ok(!lines.join("").includes(COOKIE));
+});
+
+test("a cookie counts only with a value that reads as a token", () => {
+  assert.deepEqual(cookiesIn(`cookie: a=1; sid=${COOKIE}`), ["sid"]);
+  assert.deepEqual(cookiesIn(`localhost\tFALSE\t/\tTRUE\t0\t__Host-token\t${COOKIE}`), ["__Host-token"]);
+  for (const text of ["Set-Cookie: session=abc123", "Cookie: session=your-session-token-goes-here", "Cookie: session=${token}", "Set-Cookie: session=[redacted]", `set-cookie: __cf_bm=${COOKIE}; _ga=${COOKIE}`, `set-cookie: __Host-next-auth.csrf-token=${COOKIE}`, "set-cookie: next-auth.callback-url=http%3A%2F%2Flocalhost%3A3000", `the cookie banner at commit ${COOKIE}`, JSON.stringify({ name: "theme", value: COOKIE })]) {
+    assert.deepEqual(cookiesIn(text), [], text);
+  }
+  // Repetitive text once took the name patterns over ten seconds.
+  const started = performance.now();
+  for (const text of [`"name":"${"sid_".repeat(100_000)}`, "next-auth.".repeat(40_000), `cookie: ${"sid;".repeat(100_000)}`]) assert.deepEqual(cookiesIn(text), []);
+  assert.ok(performance.now() - started < 5000);
 });
 
 test("a line still being written is skipped, and the lines before it still count", () => {
