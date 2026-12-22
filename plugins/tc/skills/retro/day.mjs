@@ -294,8 +294,11 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
   // wasn't a finish. A notice that came mid-turn is an attachment, not a
   // prompt, so it leaves the next real finish alone.
   let lastEnd = null;
+  const noteCorrection = (prompt, where) => {
+    if (!prompt.startsWith("<") && !prompt.startsWith("Stop hook feedback:") && prompt.length < 600 && CORRECTION.test(prompt)) out.corrections.push({ where, text: short(prompt, 140) });
+  };
   text.split("\n").forEach((line, index) => {
-    if (!line.includes('"type":"user"') && !line.includes('"type":"assistant"') && !line.includes('"subtype":"turn_duration"')) return;
+    if (!line.includes('"type":"user"') && !line.includes('"type":"assistant"') && !line.includes('"subtype":"turn_duration"') && !line.includes('"queued_command"')) return;
     let entry;
     try {
       entry = JSON.parse(line);
@@ -340,6 +343,12 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
       }
       return;
     }
+    // What I type while a session works is kept as an attachment, not a prompt.
+    if (entry.type === "attachment") {
+      const queued = entry.attachment;
+      if (queued?.type === "queued_command" && queued.origin?.kind === "human") noteCorrection(textOf(queued.prompt).trim(), where);
+      return;
+    }
     if (entry.type !== "user") return;
     const content = entry.message?.content;
     if (typeof content === "string" || (Array.isArray(content) && content.every((block) => block.type === "text"))) {
@@ -349,8 +358,8 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
       lastEnd = null;
       if (/^\[Request interrupted by user/.test(prompt)) {
         out.interrupts.push({ where, text: short(prompt.replace(/^\[Request interrupted by user[^\]]*\]/, "").trim() || "(no words)", 120) });
-      } else if (!prompt.startsWith("<") && !prompt.startsWith("Stop hook feedback:") && prompt.length < 600 && CORRECTION.test(prompt)) {
-        out.corrections.push({ where, text: short(prompt, 140) });
+      } else {
+        noteCorrection(prompt, where);
       }
       return;
     }

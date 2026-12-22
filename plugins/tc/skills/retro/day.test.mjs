@@ -24,6 +24,7 @@ function background(id, command, hour) {
 }
 const fail = (id, text, hour) => ({ type: "user", timestamp: at(hour), message: { content: [{ type: "tool_result", tool_use_id: id, is_error: true, content: text }] } });
 const prompt = (text, hour) => ({ type: "user", timestamp: at(hour), message: { content: text } });
+const queued = (text, hour, kind = "human") => ({ type: "attachment", timestamp: at(hour), attachment: { type: "queued_command", prompt: text, origin: { kind } } });
 const ok = (id, text, hour) => ({ type: "user", timestamp: at(hour), message: { content: [{ tool_use_id: id, type: "tool_result", content: [{ type: "text", text }] }] } });
 const turnEnd = (hour) => ({ type: "system", subtype: "turn_duration", timestamp: at(hour), durationMs: 1 });
 
@@ -43,6 +44,8 @@ function fixture() {
     fail("t1", "Exit code 1\nPreToolUse:Bash hook error: [command hook]: This is a pnpm project (pnpm-lock.yaml in C:/x/y)", 1),
     bash("t2", `git -C ${MAIN} push origin 3da4a4f:main`, 2),
     prompt("no, that's not what I asked", 3),
+    queued("wait, not that one", 3),
+    queued("stop, HQ needs this first", 3, "peer"),
     prompt("[Request interrupted by user]", 3),
     bash("t3", "git worktree remove \"$w\"", 3),
     fail("t3", "Permission for this command was denied by a built-in Claude Code safety check, not by the user.", 3),
@@ -164,7 +167,7 @@ test("pushTarget follows -C, then the last cd, then the session folder", () => {
 
 test("keeps typed corrections and interrupts, not messages from other sessions", () => {
   const data = fixture();
-  assert.deepEqual(data.corrections.map((c) => c.text), ["no, that's not what I asked"]);
+  assert.deepEqual(data.corrections.map((c) => c.text), ["no, that's not what I asked", "wait, not that one"]);
   assert.equal(data.interrupts.length, 1);
 });
 
