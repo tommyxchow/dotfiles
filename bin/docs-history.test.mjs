@@ -199,9 +199,10 @@ test("a deleted doc is saved as deleted and can still be read", (t) => {
   assert.equal(h.git("show", "HEAD~1:nav/[old] note.md"), "note\n");
 });
 
-test("videos, files over 10 MB, and a git repo inside ~/docs are left out, and don't stop the rest", (t) => {
+test("videos, a phone's copies, files over 10 MB, and a git repo inside ~/docs are left out, and don't stop the rest", (t) => {
   const h = started(t);
   h.write("nav/walk.mp4", "video");
+  h.write("phone/Nav.pdf", "made from nav/plan.md");
   h.write("nav/huge.png", Buffer.alloc(10 * 1024 * 1024 + 1));
   execFileSync("git", ["init", "-q", path.join(h.dir, "docs/nav/clone")], { env: h.env });
   h.write("nav/clone/readme.md", "x");

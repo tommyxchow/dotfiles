@@ -23,8 +23,8 @@ const POINTER = path.join(DOCS, ".git");
 
 // Past this a file is left out, since every version of it would be kept whole.
 const MAX_BYTES = 10 * 1024 * 1024;
-// Videos are big, and recorded again rather than read back.
-const EXCLUDE = ["node_modules/", "*.mp4", "*.webm", "*.mov"];
+// Videos are big, and recorded again rather than read back. A phone's copy of a doc (phone-doc.mjs) is made again from the doc.
+const EXCLUDE = ["node_modules/", "/phone/", "*.mp4", "*.webm", "*.mov"];
 
 // How long a save waits for another one, or for a git command of the user's.
 const WAIT_MS = 10_000;
