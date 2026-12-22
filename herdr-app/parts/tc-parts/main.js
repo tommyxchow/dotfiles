@@ -36,7 +36,7 @@ import { namedSteps, stepBar } from "./shared/steps-view.js";
 import { stepsOf } from "./shared/steps.js";
 import { picture } from "./shared/tab.js";
 import { Tips, tipOn } from "./shared/tip.js";
-import { needsHue, tinted, wash } from "./shared/wash.js";
+import { needsHue, wash } from "./shared/wash.js";
 import { widthButton } from "./shared/width-switch.js";
 import { WORK_STATES, stateMark, workColor } from "./shared/work-states.js";
 
@@ -185,7 +185,7 @@ export default class Parts extends View {
       this.part(t, "What you picked", [["One that won", div().w(300).child(choiceRow(t, pick, at, said))], ["One that lost", div().w(300).child(choiceRow(t, { ...lost[0], won: false }, at, said))], ["The rest, on a line", div().w(300).child(lostRow(t, lost, at, 300, said))]]),
       this.part(t, "Its story", [["In Activity", div().w(340).child(answersStory(t, entry))]]),
       this.part(t, "Comment", [["One you wrote", commentRow(h_flex(), FILLED, t.accent).w(340).child(div().flex_1().min_w(0).text_color(t.foreground).child(SENTENCE))], ["Removed", commentRow(h_flex(), BUBBLE, t.dim).w(340).child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(removedWords(SENTENCE)))]]),
-      this.part(t, "Tint", [["Needs you", tint(needsHue(t, true))], ["Nothing does", tint(needsHue(t, false))], ["Filled, red", color(tinted(t, t.blocked))], ["Filled, green", color(tinted(t, t.ansi2))]]),
+      this.part(t, "Tint", [["Needs you", tint(needsHue(t, true))], ["Nothing does", tint(needsHue(t, false))]]),
     ];
   }
 

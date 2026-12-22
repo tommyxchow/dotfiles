@@ -2,8 +2,7 @@
 // first child of a relative box, so the words sit on it and it scrolls away with them.
 
 import { div, Background, PathBuilder } from "gpui-kit";
-import { mix } from "./look.js";
-export { mix };
+export { mix } from "./look.js";
 
 const RECT = PathBuilder.fill().move_to(0, 0).line_to("100%", 0).line_to("100%", "100%").line_to(0, "100%").close().build();
 // `strength` is its alpha at the top, in hex: 8%, unless it is too short to show at that.
@@ -13,8 +12,3 @@ export const wash = (color, height, strength = "14") => div().absolute().top(0).
 // Red while something needs the person, green once nothing does. These are for the tint and for
 // marks; words in red take t.ansi9, which reads better as text.
 export const needsHue = (t, needs) => (needs ? t.blocked : t.ansi2);
-
-// A solid step off the page for a filled card: the page with a little of the text color and of
-// `hue` in it, so it's lighter in dark and darker in light. Solid, since a see-through one changes
-// down the page's own wash.
-export const tinted = (t, hue, step = 0) => mix(mix(t.background, t.foreground, 0.03 + step / 2), hue, 0.1 + step);
