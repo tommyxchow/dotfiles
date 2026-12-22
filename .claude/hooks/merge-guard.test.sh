@@ -19,7 +19,7 @@ cat >"$tmp/bin/gh" <<'EOF'
 echo "$PWD :: $* :: host=$GH_HOST" >>"$FAKE_GH/log"
 pr=current
 [ "$3" != "--json" ] && [ "$3" != "--repo" ] && pr="$3"
-[ -f "$FAKE_GH/bodies/$pr.slow" ] && sleep 5
+[ -f "$FAKE_GH/bodies/$pr.slow" ] && sleep 5 && echo "finished $pr" >>"$FAKE_GH/log"
 if [ -f "$FAKE_GH/bodies/$pr.fail" ]; then
   echo "GraphQL: Could not resolve to a PullRequest with the number of $pr." >&2
   exit 1
@@ -159,9 +159,12 @@ expect_quiet 'gh pr merge 1 --disable-auto'                  "turning auto-merge
 expect_quiet 'git commit -m "fix: run gh pr merge after checks"' "gh pr merge in a quoted message is not a command"
 expect_quiet 'gh pr view 1'                                  "other gh pr commands run"
 
-started=$(date +%s)
-expect_ask 'gh pr merge 9 --squash'                          'more than 1 seconds'      "a gh that stalls past the limit asks"
-[ $(($(date +%s) - started)) -lt 4 ] || { echo "FAIL  a stalled gh is stopped at the limit"; failed=1; }
+# A gh that stalls is left to finish, since it may be renewing the sign-in, and neither it nor a second one is waited for.
+started=$SECONDS
+expect_ask 'gh pr merge 9 --squash; gh pr merge 9'           'more than 1 seconds'      "a gh that stalls past the limit asks"
+[ $((SECONDS - started)) -lt 4 ] || { echo "FAIL  the guard waits only up to the limit, not $((SECONDS - started))s"; failed=1; }
+until grep -q 'finished 9' "$tmp/log" || [ $((SECONDS - started)) -gt 30 ]; do sleep 0.2; done
+grep -q 'finished 9' "$tmp/log" || { echo "FAIL  a stalled gh is left to finish"; failed=1; }
 
 : >"$tmp/log"
 run 'gh pr merge 7 -R someone/app --squash' >/dev/null

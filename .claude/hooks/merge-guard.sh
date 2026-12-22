@@ -83,7 +83,7 @@ resolve() {
 
 limit="${MERGE_GUARD_TIMEOUT:-10}"
 tmp="${TMPDIR:-/tmp}/merge-guard.$$"
-trap 'rm -f "$tmp.body" "$tmp.err" "$tmp.timeout"' EXIT
+trap 'rm -f "$tmp.body" "$tmp.err"' EXIT
 reasons=()
 
 for merge in "${merges[@]}"; do
@@ -109,20 +109,20 @@ for merge in "${merges[@]}"; do
   [ -n "$repo" ] && args+=(--repo "$repo")
   args+=(--json body --jq .body)
 
-  # gh runs in the background so a watcher can stop it at the limit. The
-  # watcher's output goes nowhere, so a leftover sleep can't hold the hook open.
-  rm -f "$tmp.timeout"
-  (cd "$dir" 2>/dev/null; exec env "${env_words[@]}" gh "${args[@]}") >"$tmp.body" 2>"$tmp.err" &
-  gh_pid=$!
-  (sleep "$limit"; : >"$tmp.timeout"; kill "$gh_pid") >/dev/null 2>&1 &
-  watcher=$!
-  wait "$gh_pid"
-  status=$?
-  kill "$watcher" 2>/dev/null
-
-  if [ -f "$tmp.timeout" ]; then
-    reasons+=("gh took more than $limit seconds to read $name, so it couldn't check the body for a migration or release step")
-    continue
+  # Past the limit gh is left to finish, since any gh command can first renew
+  # the sign-in, and one stopped halfway signs you out. It has none of the
+  # hook's own streams, so it can't hold the hook open.
+  status=
+  IFS= read -r -t "$limit" status < <(
+    exec 2>/dev/null </dev/null
+    cd "$dir"
+    env "${env_words[@]}" gh "${args[@]}" >"$tmp.body" 2>"$tmp.err"
+    echo $?
+  )
+  if [ -z "$status" ]; then
+    # GitHub isn't answering, and waiting on each merge would outlast the hook.
+    reasons+=("gh took more than $limit seconds to read $name, so it couldn't check the body for a migration or release step, there or in any merge after it")
+    break
   fi
   if [ "$status" != 0 ]; then
     error=
