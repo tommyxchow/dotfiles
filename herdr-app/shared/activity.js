@@ -200,7 +200,8 @@ export function weighed(lines) {
 // passed speaks for the first message of its session after it began, when that left nothing unpushed
 // and no later push had begun. With no such message, it speaks for one that ended on the very commit it
 // pushed, like a session that asked whether to push, and so does a push no session is known for, which
-// is what the sidebar writes of a plain `git push`. Anything else the session says is other work.
+// is what the sidebar writes of a plain `git push`. Work it `carries` for another session is live too, by the last
+// message of that session before it. Anything else the session says is other work.
 function shipped(lines) {
   const live = new Map(), closes = lines.filter((line) => line.closed), pushes = new Map();
   // Watching a commit again is still the same push, which began when it first did. A failure says more than a pass that
@@ -214,11 +215,19 @@ function shipped(lines) {
   // whole log is thousands of lines.
   const by = (name, list) => { const groups = Map.groupBy(list.filter((one) => one[name]), (one) => `${one[name]}\n${one.repo}`); return (push) => (push[name] && groups.get(`${push[name]}\n${push.repo}`)) || []; };
   const said = by("session", closes), on = by("sha", closes), others = by("session", all);
+  // What it carried for others: of each session the last message before it began, or the first after, with what that one
+  // was still told of. What a session says later on the same commit is about something else.
+  const took = (push) => {
+    const theirs = [...new Set(push.carries ?? [])].flatMap((sha) => on({ sha, repo: push.repo })).filter((close) => close.ahead && close.session && close.session !== push.session).sort((a, b) => a.at - b.at);
+    return [...Map.groupBy(theirs, (close) => close.session).values()].map((some) => { const then = some.findLast((close) => close.at <= push.since) ?? some[0]; return some.findLast((close) => close.id === then.id); });
+  };
   for (const push of all.filter((one) => one.push === "passed")) {
     const later = Math.min(...others(push).filter((one) => one.since > push.since).map((one) => one.since));
     const first = push.session ? said(push).find((close) => !close.ahead && close.at >= push.since && close.at < later) : on(push).find((close) => !close.ahead);
     const waited = on(push).filter((close) => close.ahead && !(first?.session && close.session === first.session));
     for (const close of [first, ...waited].filter(Boolean)) live.set(close, { at: Math.max(live.get(close)?.at ?? 0, push.at), commit: commitAt(push), change: push.title, push });
+    // The push's own title is of its last commit, which is someone else's work.
+    for (const close of took(push)) if (!live.has(close)) live.set(close, { at: push.at, commit: commitAt(push), push });
   }
   return { live, merges: times(lines, live, all, closes) };
 }

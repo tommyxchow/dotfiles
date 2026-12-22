@@ -247,6 +247,17 @@ test("a message that waited for a go ships when its own commit does, whoever pus
   assert.deepEqual(told(asks, push("1", "passed", 9, 10, { sha: "one" }), closed("b", 9, 12)), ["shipped: Work b"], "its session's next message says it better");
 });
 
+test("work another session took to main ships too, once CI passes, by the last its own session said of it", () => {
+  const waits = [closed("a", 8, 0, { ahead: 1, sha: "one", session: "s2" }), closed("b", 8, 40, { ahead: 2, sha: "two", session: "s2" }), closed("c", 8, 50, { ahead: 1, sha: "three", session: "s3" })];
+  const lands = (result, hour, sha, more) => push(sha, result, hour, 10, { sha, ...more }), carries = ["one", "two"];
+  assert.deepEqual(told(...waits, lands("passed", 9, "z", { carries })), ["shipped: Work b"], "and not the one it didn't take");
+  assert.deepEqual(told(...waits, lands("failed", 9, "z", { carries })), ["wrong: CI failed on a push to main in app"]);
+  assert.deepEqual(told(...waits, lands("failed", 9, "z", { carries }), lands("passed", 10, "y", { carries })).filter((one) => /^shipped/.test(one)), ["shipped: Work b"], "with the push that fixed it");
+  assert.deepEqual(told(...waits, lands("passed", 9, "x"), lands("passed", 10, "z", { carries })), ["shipped: Work b"]);
+  const entry = only(...waits, lands("passed", 9, "z", { carries, title: "fix: someone else's last commit" }))[0];
+  assert.equal(entry.change, undefined, "the push is named for its last commit, which isn't this work's");
+});
+
 test("an old green push never marks newer text: what shipped stays until the new commit passes too", () => {
   const shippedA = [push("1", "passed", 9, 5, { sha: "A" }), closed("a", 9, 6, { sha: "A", title: "A is live", more: "Its story", report: "2026-12-19-a.md" })];
   const brokeB = [push("2", "failed", 9, 15, { sha: "B" }), closed("a", 9, 16, { sha: "B", title: "B failed CI", report: "2026-12-19-b.md" })];
@@ -493,6 +504,26 @@ test("a push says which waiting work it took to main, by its own name and rebase
   const [, landed, next] = said().filter((one) => one.push);
   assert.deepEqual(landed.carries.toSorted(), [waiting.nav, waiting.tabs].sort());
   assert.deepEqual(next.carries, [waiting.later]);
+});
+
+test("what another session says later on the commit that landed doesn't take the place of the work", () => {
+  const carried = push("z", "passed", 9, 10, { sha: "z", carries: ["one"] }), waits = (id, hour) => closed(id, hour, 0, { ahead: 1, sha: "one", session: "s2" });
+  assert.deepEqual(told(waits("nav", 8), carried, waits("question", 15)), ["shipped: Work nav"]);
+});
+
+test("a push says what waited is on main, and leaves out what was reverted on the way", () => {
+  const as = ["-c", "user.name=t", "-c", "user.email=t@t.test"], ago = (n) => String(Math.floor(Date.now() / 1000) - n * 60);
+  const shipped = (backIn, merge) => {
+    const p = project(), land = (result, minutes) => { p.push(); cli(["pushed", result, "--branch", "main", "--since", ago(minutes)], { env: { ...p.env, CLAUDE_CODE_SESSION_ID: "land" }, home: p.home, cwd: p.folder }); };
+    p.pushed("passed", "--branch", "main", "--since", ago(30));
+    p.git("checkout", "-q", "-b", "nav", p.first); p.commit("feat: nav"); p.close("The nav is ready.\n\nChecks: ran.");
+    p.git("checkout", "-q", "main"); p.commit("feat: other"); p.git(...as, ...(merge ? ["merge", "-q", "--no-ff", "-m", "merge nav"] : ["cherry-pick"]), "nav"); land("failed", 20);
+    p.git(...as, "revert", "--no-edit", ...(merge ? ["-m", "1"] : []), "HEAD");
+    if (backIn) { land("failed", 15); p.git(...as, "revert", "--no-edit", "HEAD"); }
+    land("passed", 10);
+    return cli(["--json"], { home: p.home }).stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((entry) => entry.kind === "shipped").map((entry) => entry.title);
+  };
+  assert.deepEqual([shipped(false), shipped(true), shipped(false, true), shipped(true, true)], [[], ["The nav is ready"], [], ["The nav is ready"]]);
 });
 
 test("a closing message says when a person's first message for that work was", () => {

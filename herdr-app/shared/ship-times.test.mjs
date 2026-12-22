@@ -37,7 +37,7 @@ test("with no start there's no total, and nothing says 0m", () => {
 
 test("work another session took to main, rebased on the way, was live with that push", () => {
   const carried = push("z", [10, 0], { session: "s9", carries: ["a"] });
-  assert.deepEqual(parts(waits("a", [9, 40], { began: iso(9, 0) }), carried, push("b", [12, 0]), closed("b", [12, 5])), { build: 40, land: 20 });
+  assert.deepEqual(parts(waits("a", [9, 40], { began: iso(9, 0) }), carried), { build: 40, land: 20 });
 });
 
 test("work was live with the push that first had it, though CI only passed on the next", () => {
