@@ -417,6 +417,12 @@ test("at the panel's narrowest a long file name cuts inside its own cell, leavin
   assert.equal(style(folder, "flex_shrink"), 1000, "the folder gives way before the name");
 });
 
+test("the file header says the path only where it's cut", async () => {
+  const panel = await panelOnRepo(), tip = (path, width) => { panel.show({ path }, cx); panel.width = width; return find(panel.render(cx), "file-path").tip; };
+  assert.equal(tip("src/a.js", 440), undefined);
+  assert.equal(tip("src/components/a-folder-with-a-long-name/a-file-with-a-long-name.tsx", 300), "src/components/a-folder-with-a-long-name/a-file-with-a-long-name.tsx");
+});
+
 test("a file opened from the tree goes back to the tree, leaving Changes alone", async () => {
   const panel = await panelOnRepo();
   panel.show({ path: "src/a.js" }, cx);

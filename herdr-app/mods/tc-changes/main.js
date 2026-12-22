@@ -2775,13 +2775,15 @@ export default class Changes extends View {
     const room = () => this.diffWidth() - 12 - 2 * (parts.steps ? PATH_PAD : 8) - 4 * ROW - 4 * 2 - FILE_GIVE_WAY.reduce((sum, part) => sum + (parts[part] ? px[part] : 0), 0);
     const keeps = Math.min(NAME_KEEPS, textPx(basename(file.path), TEXT));
     if (this.width) for (const part of FILE_GIVE_WAY) if (room() < keeps) parts[part] = false;
+    // Over the whole path a tooltip would only repeat it. Of a moved file it shows where that was, and not where it is.
+    const whole = !this.width || textPx(basename(file.path), TEXT) + (file.path.includes("/") ? FOLDER_GAP + textPx(dirname(file.path), TEXT) : 0) <= room();
     const openTip = gone ? "This file was deleted" : "Open in Files";
     return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border).text_size(TEXT)
       .when(parts.steps, (e) => e.child(h_flex().id("file-steps").flex_none().gap(2).items_center()
         .child(iconButton("file-prev", "mods/workspace-chrome/chevron-left.svg", at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
         .when(counted, (e) => e.child(h_flex().flex_none().min_w(figuresPx(counter, TEXT)).justify_center().text_color(t.dim).child(figures(`${thousands(at + 1)} of ${thousands(shown.length)}`, TEXT))))
         .child(iconButton("file-next", "mods/workspace-chrome/chevron-right.svg", at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file"))))
-      .child(h_flex().id("file-path").flex_1().min_w(0).px(parts.steps ? PATH_PAD : 8).overflow_hidden().font_medium().map(tipOn(t, "file-path", file.oldPath ? `${file.oldPath} → ${file.path}` : file.path))
+      .child(h_flex().id("file-path").flex_1().min_w(0).px(parts.steps ? PATH_PAD : 8).overflow_hidden().font_medium().map(tipOn(t, "file-path", file.oldPath ? `${file.oldPath} → ${file.path}` : !whole && file.path))
         .children(this.pathParts(file, room(), t, true)))
       .when(parts.tools, (e) => e
         .child(iconButton("open-files", "mods/workspace-chrome/file-text.svg", !gone, t, () => this.openInFiles(), openTip))
@@ -2981,7 +2983,6 @@ export default class Changes extends View {
           // pl(5): the chevron's glyph sits 3px inside its box, so its ink starts 14px in, on
           // the file letters' column.
           .child(h_flex().id("comments-toggle").h(BAR - 1).pl(5).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, "comments-toggle"))
-            .map(tipOn(t, "comments-toggle", this.commentsOpen ? "Hide comments" : "Show comments"))
             .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; this.motion.fold("comments", this.commentsOpen, cx); cx.notify(); })
             .child(div().flex_none().text_color(t.dim).child(foldArrow(t, "comments-arrow", this.commentsOpen)))
             .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(comments.length ? count(comments.length, "comment", "comments") : "No comments"))

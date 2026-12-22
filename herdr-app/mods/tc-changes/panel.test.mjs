@@ -2966,6 +2966,13 @@ test("a drag goes on when the agent saves the file under it, and ends with its l
   assert.equal(panel.dragging, false);
 });
 
+test("the file header says the path only where it's cut, and always where a file moved from", async () => {
+  const tip = async (file, width) => { const panel = await panelOnRepo([{ status: "M", add: 1, del: 1, ...file }]); Object.assign(panel, { open: file.path, width }); return find(panel.fileHeader(panel.files, theme()), "file-path").tip; };
+  assert.equal(await tip({ path: "src/a.js" }, 700), undefined);
+  assert.equal(await tip({ path: `${longFolder}${longName}` }, 440), `${longFolder}${longName}`);
+  assert.equal(await tip({ path: "src/b.js", oldPath: "lib/b.js" }, 700), "lib/b.js → src/b.js");
+});
+
 test("a file's diff is asked for by its exact name, brackets and all", async () => {
   const { panel, goTo } = await followingPanel(), asked = [], { exec } = host.state;
   host.state.exec = (cmd, args, more) => { if (args.includes("--no-color")) asked.push(args); return exec(cmd, args, more); };

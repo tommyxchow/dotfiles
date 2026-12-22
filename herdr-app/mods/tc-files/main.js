@@ -1206,11 +1206,13 @@ export default class Files extends View {
     // the file's name two letters.
     const iconOnly = pages && this.width > 0 && full < NAME_MIN, room = full + (iconOnly ? EDITOR_WIDTH - ROW : 0);
     const folder = !this.width || room - textPx(name, TEXT) - textPx(line, TEXT) - FOLDER_GAP >= Math.min(FOLDER_MIN, textPx(path, TEXT)) ? path.replace(/\/$/, "") : "";
+    // Over the whole path a tooltip would only repeat it.
+    const whole = !this.width || textPx(name, TEXT) + textPx(line, TEXT) + (path ? FOLDER_GAP + textPx(path.replace(/\/$/, ""), TEXT) : 0) <= room;
     return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border).text_size(TEXT)
       .when(goesBack, (e) => e.child(iconButton("file-back", "mods/workspace-chrome/chevron-left.svg", true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.prev ? `Back to ${basename(file.prev.path)}` : file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files")))
       // The folder gives way first; then, at the panel's narrowest, the name cuts rather than
       // drawing over the VS Code button.
-      .child(h_flex().id("file-path").flex_1().min_w(0).px(goesBack ? 6 : 8).overflow_hidden().map(tipOn(t, "file-path", file.line > 1 ? `${file.path}:${file.line}` : file.path))
+      .child(h_flex().id("file-path").flex_1().min_w(0).px(goesBack ? 6 : 8).overflow_hidden().map(tipOn(t, "file-path", !whole && (file.line > 1 ? `${file.path}:${file.line}` : file.path)))
         // Beside its folder the name fits whole, and takes no part in the squeeze, as in Changes' rows.
         .child(div().min_w(0).when(Boolean(folder) && this.width > 0, (e) => e.flex_none()).truncate().text_ellipsis_middle().font_medium().child(name))
         .when(Boolean(line), (e) => e.child(div().flex_none().text_color(t.dim).child(line)))

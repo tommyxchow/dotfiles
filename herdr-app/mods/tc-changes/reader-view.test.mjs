@@ -112,6 +112,12 @@ test("List shows only the file asked for where a folder took its name", async ()
   } finally { git("reset", "-q", "--hard"); write("notes.md", "# Notes\n\nNot committed.\n"); }
 });
 
+test("a file's row and bar say its path only where it isn't all there, and a row its note as well", async () => {
+  const { draw } = await open(), page = draw();
+  assert.equal(find(page, "line-guide.md").tip, "Setup");
+  assert.equal(find(page, "band-guide.md").tip, undefined);
+});
+
 test("the files' totals end the heading, in the columns of the numbers they add up", async () => {
   const { draw } = await open(), page = draw();
   const widths = (node) => findAll(node, (n) => /^[+−]\d+$/.test(text(n)) && style(n, "w")).map((n) => style(n, "w"));

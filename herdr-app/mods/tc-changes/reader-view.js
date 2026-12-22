@@ -629,11 +629,14 @@ export class Reader {
       .children(listed.map((file) => {
         // A name keeps its whole self while its note does too, and past that at least 45% of the line.
         const note = sections.get(file.path)?.note ?? oneLine(file) ?? "", path = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
+        // The path only where the row doesn't have all of it: most show the name alone.
+        const name = this.names.get(file.path), nameMost = narrow ? column : Math.max(Math.round(column * 0.45), column - slots.add - slots.del - (file.viewed ? 90 : 64) - textPx(note, TEXT));
+        const tip = [(name !== path || textPx(name, TEXT) > nameMost) && path, note].filter(Boolean).join("\n");
         return h_flex().id(`line-${file.path}`).ml(-8).mr(-8).h(32).px(8).gap(10).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `line-${file.path}`))
-          .map(tipOn(t, `line-${file.path}`, note ? `${path}\n${note}` : path)).when(Boolean(file.viewed), (e) => e.opacity(0.7))
+          .map(tipOn(t, `line-${file.path}`, tip)).when(Boolean(file.viewed), (e) => e.opacity(0.7))
           .on_click((_e, cx) => { if (onPage.has(file.path)) this.goTo(file.path); else this.panel.toList(file.path, null, cx); cx.notify(); })
           .child(this.letter(file, t))
-          .child(div().min_w(0).max_w(narrow ? column : Math.max(Math.round(column * 0.45), column - slots.add - slots.del - (file.viewed ? 90 : 64) - textPx(note, TEXT))).truncate().text_ellipsis_middle().text_size(TEXT).font_medium().child(this.names.get(file.path)))
+          .child(div().min_w(0).max_w(nameMost).truncate().text_ellipsis_middle().text_size(TEXT).font_medium().child(name))
           .when(narrow && fits(file, note), (e) => e.child(div().flex_none().text_size(TEXT).text_color(t.muted).child(note)))
           .child(div().flex_1().min_w(0).when(narrow, (e) => e.ml(-10)).truncate().text_size(TEXT).text_color(t.muted).child(narrow ? "" : note))
           .when(Boolean(file.viewed), (e) => e.child(svg("mods/workspace-chrome/check.svg").size(ICON).flex_none().text_color(t.muted)))
@@ -653,11 +656,13 @@ export class Reader {
     // A narrow bar keeps the counts, then the word Viewed, while the name still has its room, and its note cuts before its name.
     const sizes = [file.add && `+${thousands(file.add)}`, file.del && `−${thousands(file.del)}`].filter(Boolean), counts = sizes.reduce((sum, text) => sum + 8 + figuresPx(text, TEXT), 0);
     const spare = column - 110 - textPx(name, TEXT), sized = !small || spare >= counts, labeled = !small || spare >= counts + 56 + (note ? 8 + textPx(note, TEXT) : 0);
+    const folderRoom = Math.max(1, spare - counts - 64 - (note ? 8 + textPx(note, TEXT) : 0));
+    const whole = folder ? !small && textPx(folder, TEXT) <= folderRoom : spare >= (sized ? counts : 0) + (labeled ? 56 : 0);
     return div().w(column).pt(gapOver({ close })).pb(alone ? 0 : 4).child(h_flex().h(BAND).pl(12).pr(BAND_PAD).gap(8).items_center().rounded(lookOf(t).box).bg(lookOf(t).card).text_size(TEXT)
       .child(this.letter(file, t))
-      .child(h_flex().id(`band-${path}`).flex_1().min_w(0).gap(8).items_center().overflow_hidden().map(tipOn(t, `band-${path}`, file.oldPath ? `${file.oldPath} → ${path}` : path))
+      .child(h_flex().id(`band-${path}`).flex_1().min_w(0).gap(8).items_center().overflow_hidden().map(tipOn(t, `band-${path}`, file.oldPath ? `${file.oldPath} → ${path}` : !whole && path))
         .child(div().min_w(0).truncate().text_ellipsis_middle().font_semibold().child(name))
-        .when(!small && Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_start().text_color(t.dim).child(folderIn(folder, Math.max(1, spare - counts - 64 - (note ? 8 + textPx(note, TEXT) : 0)), TEXT))))
+        .when(!small && Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_start().text_color(t.dim).child(folderIn(folder, folderRoom, TEXT))))
         .when(Boolean(note), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_color(t.muted).child(note))))
       .when(sized, (e) => e.child(this.counts(file, t)))
       .child(h_flex().flex_none().gap(2)
