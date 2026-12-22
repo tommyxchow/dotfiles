@@ -1569,6 +1569,101 @@ test("at every width a wide picture leaves room for the comment button and the s
   }
 });
 
+test("in wide view a big picture or table takes the list's place too, up to its real size and what fits the pane", async () => {
+  const long = "words ".repeat(40).trim(), files = { "a.md": `# A\n\n![](a.png)\n\n${tableOf(long, long, long)}\n\n${tableOf("a", "b")}\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n` }, { docs, draw, cx } = await open(files, here);
+  docs.show(key("a.md"), cx); docs.width = 1490;
+  const doc = docs.doc(); docs.setWide(doc, true);
+  const picture = (size, height = 2160) => { docs.height = height; docs.images.set(`${doc.key}|a.png`, { hash: doc.hash, path: "a.png", size }); return style(find(draw(), `image-${doc.key}|1`)[RAW].children[0][RAW].children[0][RAW].children[0], "w") + 2; };
+  const whole = 1490 - 2 * EDGE, { left, column, list } = docs.across(doc);
+  assert.deepEqual([left, left + column + 44], [EDGE, list], "the words still end before the list");
+  assert.equal(picture({ width: 3706, height: 1672 }), whole);
+  assert.equal(picture({ width: 1300, height: 700 }), 1302, "never past its real size");
+  assert.ok(picture({ width: 3706, height: 1672 }, 700) < whole, "nor past what fits");
+  docs.height = 2160;
+  const [needs, fits] = [2, 3].map((i) => style(partIn(draw(), "a.md", i), "w"));
+  assert.ok(needs > column && needs <= whole && fits === column, `a table only as far as its words need: ${needs}`);
+  docs.setWide(doc, false);
+  assert.ok(picture({ width: 3706, height: 1672 }) < whole);
+});
+
+test("in wide view the list goes once for a picture and comes back once, with the rows it had, however the page is scrolled", async () => {
+  const subs = Array.from({ length: 6 }, (_, i) => `### Sub ${i}\n\nWords.`).join("\n\n"), { docs, cx } = await open({ "a.md": `# A\n\nTop.\n\n## One\n\n${"Line.\n\n".repeat(6)}## Two\n\n${subs}\n\n![](a.png)\n\n## Three\n\n${"More.\n\n".repeat(30)}` }, here);
+  docs.show(key("a.md"), cx); docs.width = 1500; docs.height = 900;
+  const doc = docs.doc(), scroll = docs.scrolls.get(doc.key), waits = [], timed = { ...cx, timer: { every() {}, after: (ms, fn) => waits.push({ at: Date.now() + ms, fn }) } };
+  scroll.viewport = 850; docs.setWide(doc, true);
+  const now = Date.now; let clock = now();
+  const frame = (y) => {
+    clock += 16; for (const one of waits.splice(0)) if (one.at <= clock) one.fn(timed); else waits.push(one);
+    docs.images.set(`${doc.key}|a.png`, { hash: doc.hash, path: "a.png", size: { width: 3000, height: 1400 } });
+    [null, ...doc.blocks].forEach((b, i) => docs.heights.set(`${doc.key}|${i}`, !b ? 200 : b.kind === "image" ? 640 : 40));
+    if (y !== undefined) { scroll.y = y; docs.pieces.movedAt = clock; docs.followScroll(timed); }
+    const list = find(docs.render(timed), "outline");
+    return list ? [style(list, "opacity") ?? 1, findAll(list, (n) => /^to-\d+$/.test(n.elementId ?? "")).length].join(" ") : "gone";
+  };
+  const go = (from, to, by) => Array.from({ length: Math.ceil(Math.abs(to - from) / by) + 1 }, (_, i) => from + Math.sign(to - from) * Math.min(i * by, Math.abs(to - from)));
+  Date.now = () => clock;
+  try {
+    for (const [name, ys] of [["slowly down", go(0, 1700, 6)], ["slowly up", go(1700, 0, 6)], ["quickly down", go(0, 1700, 80)], ["quickly up", go(1700, 0, 80)], ["back and forth", [1, 2, 3].flatMap(() => [...go(0, 1700, 120), ...go(1700, 0, 120)])]]) {
+      const seen = [...ys, ...Array(40)].map(frame).filter((one, i, all) => one !== all[i - 1]), first = seen.findIndex((one) => one.startsWith("0 "));
+      assert.equal(seen[first].slice(2), seen[first - 1].slice(2), `${name}: it goes with the rows it had`);
+      assert.deepEqual(seen.slice(first + 1).map((one) => one.split(" ")[0]), ["gone", "0", "1"], `${name}: gone once, back once`);
+    }
+  } finally { Date.now = now; }
+});
+
+// A doc in wide view with each piece as tall as `tall` says, and how much the list beside it shows.
+async function inWide(body, { width = 1500, tall = () => 40 } = {}) {
+  const files = { "a.md": body }, { docs, draw, cx } = await open(files, here);
+  docs.show(key("a.md"), cx); docs.width = width; docs.height = 900;
+  docs.setWide(docs.doc(), true); docs.scrolls.get(key("a.md")).viewport = 850;
+  const lay = () => { const doc = docs.doc(); [null, ...doc.blocks].forEach((b, i) => docs.heights.set(`${doc.key}|${i}`, tall(b, i))); };
+  const picture = (image) => docs.images.set(`${key("a.md")}|a.png`, { hash: docs.doc().hash, ...image });
+  return { files, docs, draw, cx, lay, picture, shows: () => { const list = find(draw(), "outline"); return list ? style(list, "opacity") ?? 1 : null; } };
+}
+const BIG = { path: "a.png", size: { width: 3000, height: 1400 } };
+
+test("in wide view the list is as tall as its headings wrap, so none of it is left under a picture", async () => {
+  const doc = (name) => `# A\n\nTop.\n\n![](a.png)\n\n${Array.from({ length: 9 }, (_, i) => `## ${name} ${i}\n\nWords.`).join("\n\n")}`, tall = (b, i) => (i === 0 ? 410 : b.kind === "image" ? 640 : 40);
+  const short = await inWide(doc("Part"), { tall }), long = await inWide(doc("A heading long enough to wrap onto a second line"), { tall });
+  for (const one of [short, long]) { one.picture(BIG); one.lay(); }
+  assert.equal(short.shows(), 1, "it ends above the picture");
+  assert.notEqual(long.shows(), 1);
+});
+
+test("in wide view the list beside a doc waits for its pictures, so it never comes and goes as a wide one loads", async () => {
+  const { picture, lay, shows, docs } = await inWide("# A\n\n![shot](a.png)\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n", { tall: () => 100 });
+  picture({ loading: true }); lay();
+  assert.notEqual(shows(), 1);
+  picture(BIG);
+  assert.notEqual(shows(), 1);
+  picture({ path: "a.png", size: { width: 300, height: 100 } }); docs.pieces.movedAt = 0;
+  assert.ok(find(docs.render(context()), "outline"), "a small one leaves it");
+});
+
+test("in wide view a save that adds to the doc doesn't blink the list", async () => {
+  const { files, docs, cx, picture, lay, shows } = await inWide(`# A\n\nTop.\n\n${Array.from({ length: 26 }, (_, i) => `## Part ${i}\n\nWords.`).join("\n\n")}\n\n![](a.png)\n\n${"More.\n\n".repeat(26)}`, { tall: (b) => (b?.kind === "image" ? 640 : 40) });
+  picture(BIG); lay(); docs.scrolls.get(key("a.md")).y = 3000;
+  assert.equal(shows(), 1);
+  files["a.md"] += "\nOne more.\n"; await docs.load(cx); picture(BIG);
+  assert.equal(shows(), 1);
+});
+
+test("the list fades where it was when the pane gets too narrow for it", async () => {
+  const { docs, draw, lay } = await inWide("# A\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n", { width: 1100 });
+  lay(); const at = style(find(draw(), "outline"), "left");
+  docs.width = 990; const going = find(draw(), "outline");
+  assert.deepEqual([style(going, "opacity"), style(going, "left")], [0, at]);
+});
+
+test("the width button is there only where it widens the text", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# A\n\nWords.\n" }, here);
+  docs.show(key("a.md"), cx); const doc = docs.doc();
+  for (const width of [700, 721, 744, 745, 800, 1200]) {
+    docs.width = width; docs.setWide(doc, false); const narrow = docs.across(doc); docs.setWide(doc, true);
+    assert.equal(narrow.widens, docs.across(doc).column > narrow.column, `at ${width}`);
+  }
+});
+
 test("a jump lets go of find's match, and a save on the way never leaves the page asking for a piece it hasn't got", async () => {
   const files = { "a.md": "# A\n\nText.\n\n## One\n\na\n\n## Two\n\nb\n" }, { docs, draw, cx } = await open(files, here);
   docs.show(key("a.md"), cx); docs.width = 1500; docs.height = 800; draw();

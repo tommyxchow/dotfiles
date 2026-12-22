@@ -156,6 +156,7 @@ const h2s = new WeakMap(), headings = (blocks) => { if (!h2s.has(blocks)) h2s.se
 const LOADED = Date.now();
 const STEP = 8; // Between two slices of a doc being read, in ms.
 const ANCHOR = 0; // The scroll area's first child, which is what it scrolls to.
+const WIDENS = new Set(["image", "table"]); // The pieces that go past the text's edges.
 const NOTHING = []; // What changed with the highlights off: one list, so nothing takes it for another reading.
 const READING_LINE = 90;
 const MARGIN = 40, BUTTON_ROOM = 18, BAR_ROOM = 60, SETTLES = 60; // A comment's button beside a part or over one, the bar that sends it, and how long a size takes to be known, in ms.
@@ -234,8 +235,8 @@ export default class Docs extends View {
       this.sideways = ScrollHandle.new(); this.sideAt = null; // The block of code find last went to, which may scroll sideways.
       this.tabRoom = 0; this.tabsFrom = 0; this.tabList = new Menu("tab-list", cx);
       this.sections = []; this.listed = new Map(); this.only = null; this.allFound = false; // The list's parts, how tall each is, and the one kind a search keeps.
-      this.heights = new Counted(); this.images = new Counted(); this.placed = new WeakMap(); // How tall each piece is, the pictures read so far, and what's worked out from them.
-      this.width = 0; this.height = 0; this.entering = null; this.zoomed = null; this.leaving = null; this.pane = null; this.pressed = null; this.contents = false; this.laidOut = null; this.glide = new Glide(); this.drawnIn = 0; this.taken = 0; this.born = shared(HANDOFF)?.at ?? 0; this.claimed = null; this.last = null; this.settling = this.settled = false; this.noted = new Map(); this.from = null; this.query = "";
+      this.heights = new Counted(); this.images = new Counted(); this.placed = new WeakMap(); this.wides = new WeakMap(); // How tall each piece is, the pictures read so far, and what's worked out from them.
+      this.width = 0; this.height = 0; this.entering = null; this.zoomed = null; this.leaving = null; this.pane = null; this.pressed = null; this.contents = false; this.listAway = null; this.laidOut = null; this.glide = new Glide(); this.drawnIn = 0; this.taken = 0; this.born = shared(HANDOFF)?.at ?? 0; this.claimed = null; this.last = null; this.settling = this.settled = false; this.noted = new Map(); this.from = null; this.query = "";
       this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // The task folders open in the list, and the older days and kinds.
       this.harnesses = new Harnesses();
       this.view = localStorage.getItem("view") === "kind" ? "kind" : "day"; // How the list's last part is grouped.
@@ -739,13 +740,15 @@ export default class Docs extends View {
 
   // Where things go across the page, for the list or a doc.
   across(doc = null) {
-    const width = this.width, pad = this.tight() ? 24 : width < 700 ? 36 : 40, beside = OUTLINE + OUTLINE_GAP, widens = width - 2 * pad > TEXT;
+    const width = this.width, pad = this.tight() ? 24 : width < 700 ? 36 : 40, beside = OUTLINE + OUTLINE_GAP;
     // On both sides of a doc's text, and of what is wider than that, there's always room for a comment's button and the
     // scrollbar, or the button would be under the bar. In a narrow pane the button is slim enough for the usual margin.
-    const edge = doc && !this.tight() ? EDGE : pad, sections = doc ? headings(doc.blocks) >= OUTLINE_FROM : false;
+    const edge = doc && !this.tight() ? EDGE : pad, widens = width - 2 * edge > TEXT, sections = doc ? headings(doc.blocks) >= OUTLINE_FROM : false;
     if (doc && this.isWide(doc)) {
       const outlined = sections && width >= 1000, column = width - (outlined ? pad + beside : edge) - edge;
-      return { left: edge, column, bleed: outlined ? 0 : edge, reach: 0, past: 0, sections, outlined, widens };
+      // The text fills the pane up to the list, and a wide picture or table takes the list's place too, which steps aside.
+      const past = width - 2 * edge - column;
+      return { left: edge, column, bleed: past + edge, reach: 0, past, list: edge + column + OUTLINE_GAP, sections, outlined, widens };
     }
     const full = Math.min(COLUMN, width - 2 * edge), column = doc ? Math.min(TEXT, full) : full;
     const outlined = sections && width >= COLUMN + beside + 2 * pad;
@@ -755,11 +758,52 @@ export default class Docs extends View {
     // the pane, so there's room for that before it, and the two never meet. In a very wide pane it stays within reach.
     const past = outlined ? Math.min(OUTLINE_AWAY, width - pad - beside - left - column) : width - edge - left - column;
     const reach = outlined ? Math.min(left - edge, past) : left - edge;
-    return { left, column, bleed: outlined ? past : past + edge, reach, past, sections, outlined, widens };
+    return { left, column, bleed: outlined ? past : past + edge, reach, past, list: left + column + past + OUTLINE_GAP, sections, outlined, widens };
   }
 
   // Whether every piece has been drawn once, which is when it's known where each one is.
   measured(doc) { return this.standing(doc).whole; }
+
+  // Whether something wide is where the list is now, which steps aside until it's past. Only in wide view: anywhere else
+  // all of it stops before the list.
+  passing(doc) {
+    const across = this.across(doc), scroll = this.scrolls.get(doc.key);
+    if (!scroll || !across.outlined || !this.isWide(doc)) return false;
+    // Until the page has been laid out, a picture that isn't read yet and a piece that isn't drawn can turn out to be
+    // wide, so the list waits for those beside it. What a save adds later doesn't take away a list that's up.
+    const { wides, unread, longest } = this.widest(doc, across), unsure = this.laidOut !== doc.key, may = unsure ? [...wides, ...unread] : wides;
+    if (!may.length) return false;
+    // Going somewhere, like back to where it was left, it's judged from there.
+    const held = this.holding(), y = this.glide.goal ?? (held?.resuming ? this.heldAt(doc, held).top : scroll.offset().y), { tops, unknown } = this.standing(doc);
+    // It's taken as tall as its longest section makes it. By how tall it is now, one that opened its sub-headings would
+    // grow into the picture and go again at once.
+    const tall = Math.min(this.top() + 60 + longest, scroll.viewport_size().height);
+    if (unsure && unknown <= pieceAt(tops, y + tall)) return true;
+    // One with no height isn't drawn, like a picture between the choices of an answered question. A page rests on
+    // whole pixels and a piece may not end on one, so one that ends within a pixel of the top is past.
+    return may.some((i) => tops[i + 2] > y + 1 && tops[i + 1] < y + tall && tops[i + 2] !== tops[i + 1]);
+  }
+  // Once out of the way it stays so until the page holds still, so going back and forth past a picture doesn't make it blink.
+  outlineAway(doc) { return this.passing(doc) || (this.listAway === doc.key && this.across(doc).outlined && this.isWide(doc) && this.pieces.moving()); }
+  // The pieces that reach the list, by their place among the doc's, the pictures not read yet, and how tall the list's rows
+  // are at their most.
+  widest(doc, across) {
+    const { column, past } = across, as = [column, past, this.height, this.images.turn].join("|"), known = this.wides.get(doc);
+    if (known?.as === as) return known;
+    const wides = doc.blocks.flatMap((b, i) => {
+      if (!WIDENS.has(b.kind)) return [];
+      const { wide, full } = b.kind === "image" ? imageBox(this.images.get(`${doc.key}|${b.src}`)?.size, { ...across, height: this.height }) : blockBox(b, across);
+      return full || wide - column > OUTLINE_GAP / 2 ? [i] : [];
+    });
+    const unread = doc.blocks.flatMap((b, i) => { const image = b.kind === "image" && (this.images.get(`${doc.key}|${b.src}`) ?? { loading: true }); return image?.loading && !image.size ? [i] : []; });
+    // As sectionLinks draws them: a heading takes as many lines as it wraps to, and a little more is counted for the words
+    // that don't fill theirs.
+    const high = ({ at, sub, asks }) => { const room = OUTLINE - (sub ? 28 : 16) - (asks ? 22 : 10), px = textPx(doc.blocks[at].text, 13); return 18 * (px > room ? Math.ceil(px / (room - 24)) : 1) + (sub ? 8 : 12); };
+    const rows = outlineOf(doc.blocks, () => true, { questions: questionsIn(doc) }), sum = (some) => some.reduce((all, one) => all + high(one), 0), under = [...Map.groupBy(rows.filter(({ sub }) => sub), (one) => one.under).values()].map(sum);
+    const now = { as, wides, unread, longest: sum(rows.filter(({ sub }) => !sub)) + Math.max(0, ...under) };
+    this.wides.set(doc, now);
+    return now;
+  }
 
   // Where each of a doc's pieces starts in its scroll area; piece 0 is the header. It's asked for many times with each
   // step of a scroll, so it's added up again only once a height has changed.
@@ -1033,12 +1077,15 @@ export default class Docs extends View {
     setShared(HERE, { path: doc.path, title: doc.title, section, at: new Date().toISOString() });
   }
 
+  // Whether the list is there to see and press beside the text.
+  outlineShows(doc) { return this.across(doc).outlined && !this.outlineAway(doc); }
+
   followScroll(cx) {
     const doc = this.doc();
     if (!doc) return;
     const ahead = this.zoomed?.phase !== "open" && (this.comments.pointsElsewhere() || this.pieces.near(this.scrolls.get(doc.key).offset().y));
     const moved = this.moved(this.section(doc)) || this.changed.moved(this.changesAt(doc));
-    if (ahead || moved) cx.notify();
+    if (ahead || moved || (this.listAway === doc.key) !== this.outlineAway(doc)) cx.notify();
   }
 
   // ---- finding in a doc
@@ -1791,7 +1838,7 @@ export default class Docs extends View {
         .when(Boolean(doc) && this.changesIn(doc) > 0, (e) => { const shows = this.highlighted(doc); return e.child(tool("changes", "diff", showTip(shows), shows, () => this.setHighlighted(doc, !shows))); })
         .when(Boolean(doc), (e) => e.child(tool("find-open", "search", `Find in this doc (${findKey()})`, this.search.open, () => (this.search.open ? this.closeFind() : this.openFind()))))
         // Always there, so nothing beside it moves as the list beside the text comes and goes. It has nothing to open while that one shows.
-        .when(sections, (e) => { const beside = this.across(doc).outlined; return e.child(tool("contents", "list", beside ? "On this page is beside the text" : "On this page", this.contents && !beside, () => { this.contents = !this.contents; }, !beside)); })
+        .when(sections, (e) => { const beside = this.outlineShows(doc); return e.child(tool("contents", "list", beside ? "On this page is beside the text" : "On this page", this.contents && !beside, () => { this.contents = !this.contents; }, !beside)); })
         .when(Boolean(doc) && widens, (e) => e.child(widthButton(t, this.isWide(doc), (wide, cx) => { this.setWide(doc, wide); cx.notify(); })))
         .when(Boolean(doc && layoutOptions().docs_font), (e) => e.child(tool("font", aa, serif() ? "Switch to sans" : "Switch to serif", serif(), () => this.switchFont())))
         .children([this.placeMenu(t)].filter(Boolean))
@@ -2038,8 +2085,8 @@ export default class Docs extends View {
   moved({ section, sub }) { return section !== this.drawnSection?.section || sub !== this.drawnSection?.sub; }
 
   // With no `onPick` they are only words, for a list on its way out.
-  sectionLinks(t, doc, onPick) {
-    const said = this.answers.said(doc), { section, sub: reading } = this.drawnSection;
+  sectionLinks(t, doc, onPick, { section, sub: reading } = this.drawnSection) {
+    const said = this.answers.said(doc);
     // The sub-headings of the section being read open under it as the ones before fold away.
     const was = this.unrolled, name = (at) => `under-${doc.key}|${at}`;
     if (was?.key === doc.key && was.hash === doc.hash && was.section !== section) for (const at of [was.section, section]) this.motion.fold(name(at), at === section, t.motion.cx);
@@ -2063,13 +2110,14 @@ export default class Docs extends View {
     return [v_flex().children(rows.filter(({ sub }) => !sub).flatMap((head, i) => [row(head).when(i > 0, (e) => e.mt(2)), ...(under.has(head.at) ? this.motion.folded(name(head.at), head.at === section, () => under.get(head.at).map(row), 2) : [])]))];
   }
 
-  // It fades as the pane gets too narrow for it, and ends over the changes bar. `shows` is whether it can be pressed.
+  // It fades as something wide needs its room or the pane gets too narrow for it. It's behind the page, so what is wide
+  // passes over it while it goes, and it ends over the changes bar. `shows` is whether it can be pressed.
   outline(t, doc, left, shows) {
     return v_flex().id("outline").absolute().top(0).bottom(this.changed.takes).left(left).w(OUTLINE).overflow_y_scroll()
       // Its own in each doc, or one as tall as the last doc's would never say how tall it is.
       .child(v_flex().id(`outline-in-${doc.key}`).flex_none().pt(this.top() + 4).pb(24).gap(2)
         .child(div().pb(6).px(16).text_size(13).font_medium().text_color(t.dim).child("On this page"))
-        .children(this.sectionLinks(t, doc, shows ? (i, cx) => this.jump(doc, i, cx) : null)));
+        .children(this.sectionLinks(t, doc, shows ? (i, cx) => this.jump(doc, i, cx) : null, this.listAs)));
   }
 
   // A layer over the page. Herdr gives a click or a scroll to everything under the pointer,
@@ -2081,7 +2129,7 @@ export default class Docs extends View {
 
   // The same sections from a button, in a pane too narrow to keep them beside the text.
   contentsMenu(t, doc) {
-    const open = this.contents && !this.across(doc).outlined, put = this.motion.aside("contents", open, doc.key, (el, up) => pop(el, up, { top: -4 }));
+    const open = this.contents && !this.outlineShows(doc), put = this.motion.aside("contents", open, doc.key, (el, up) => pop(el, up, { top: -4 }));
     if (!put) return [];
     // It ends under its own button while there's room to its left: 32 for each tool after that one.
     const after = 12 + 32 * [this.across(doc).widens, layoutOptions().docs_font, this.canMove()].filter(Boolean).length;
@@ -2144,14 +2192,17 @@ export default class Docs extends View {
     if (this.font && this.font !== pageFont()) this.holdPlace();
     this.font = pageFont();
     const across = this.across(doc), { left, column, outlined } = across, zoom = settings().zoom ?? 1;
-    this.drawnSection = this.section(doc); this.drawn = true;
+    this.drawnSection = this.section(doc); this.listAway = this.outlineAway(doc) ? doc.key : null; this.drawn = true;
     const now = this.changesAt(doc), putBar = this.motion.aside("changes", Boolean(now), doc.key), says = now ?? this.changed.last;
     this.changed.now = now; if (now) this.changed.last = now;
     if (now) this.keepShown(doc);
     const bar = putBar && says; this.changed.takes = bar ? STRIP : 0;
     if (this.measured(doc) && !this.loading(doc) && this.scrolls.get(doc.key).viewport_size().height > 0) this.laidOut = doc.key;
-    if (outlined) this.contents = false; // The menu isn't needed, and shouldn't be back when this one goes.
-    const put = this.motion.aside("outline", outlined, doc.key);
+    const shows = outlined && !this.listAway;
+    if (shows) this.contents = false; // The menu isn't needed, and shouldn't be back when this one goes.
+    const put = this.motion.aside("outline", shows, doc.key);
+    if (shows) { this.listAs = this.drawnSection; this.listAt = across.list; } // It keeps its rows and its place on its way out.
+    if (!put) this.unrolled = null; // Back, it's as it should be from the start.
     this.tinted = this.tintedIn(doc); this.asks = this.answers.shown(doc); this.foldAnswers(doc, cx); this.comments.look(doc, this.tight()); // Asked once a draw, not for every piece.
     // An ask marked done has nothing left to say, so its color goes.
     const hue = needsYou(doc, state()) ? t.blocked : doc.verdict?.kind === "good" ? t.ansi2 : null;
@@ -2167,7 +2218,7 @@ export default class Docs extends View {
     const header = () => child(0, div().w(column).pt(this.top()).child(this.header(t, doc, column)), hue && wash(hue, WASH - TOP + this.top()).left(-STEP_IN).right(-STEP_IN)); // Past the pane by as far as a piece slides, so it never bares an edge.
     const pieces = this.inTime(doc, cx, (i) => (i ? child(i, apart(i - 1, this.commented(t, doc, i - 1, across, this.piece(t, doc, doc.blocks[i - 1], i - 1, across, cx)))) : header())), [anchor] = this.anchors(doc);
     return this.comes(v_flex(), (el, id, ...how) => fadedIn(el, `${id}|${LOADED}`, ...how)).flex_1().min_h(0).w_full()
-      .when(Boolean(put), (e) => e.child(put(this.outline(t, doc, left + column + across.past + OUTLINE_GAP, outlined))))
+      .when(Boolean(put), (e) => e.child(put(this.outline(t, doc, this.listAt ?? across.list, shows))))
       .child(v_flex().id(`scroll-${doc.key}`).w_full().flex_1().min_h(0).overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get(doc.key))
         .font_family(pageFont()).on_scroll_wheel((_e, cx) => { this.letGo(); this.glide.stop(); this.pieces.movedAt = Date.now(); this.followScroll(cx); })
         .child(anchor ? scrollAnchor(anchor) : div().absolute().size(0))
