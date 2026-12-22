@@ -94,7 +94,8 @@ function builtAlready(blocks, items, title) {
 
 // Each is { key, id, title, options }: `id` is its number, "20" or "R1", or null, and each option's
 // `at` is its block, as the question's own is the one that names it. `key` stays the same while the
-// question and what its choices say do, so a pick never moves to a choice that now says something else.
+// question and what its choices say do, so a pick never moves to a choice that now says something else. For one with no words
+// that's what its picture shows and which file it is, since "Option A" stays when the files are swapped.
 const known = new WeakMap();
 function read(doc) {
   if (known.has(doc)) return known.get(doc);
@@ -106,7 +107,7 @@ function read(doc) {
     const options = choicesAt(blocks, i), number = options[0]?.number, by = name ?? (number ? above : null);
     const id = number ?? by?.id;
     if (options.length > 1 && by && (id || !builtAlready(blocks, options.map((o) => o.at), by.title))) {
-      const base = [id, by.title, ...options.map((o) => o.letter + (o.label.text || o.body.text))].join("|");
+      const base = [id, by.title, ...options.map((o) => o.letter + (o.label.text || o.body.text || `${o.shows ?? ""}${blocks[o.at + 1]?.src ?? ""}`))].join("|");
       let key = hash(base);
       for (let n = 2; taken.has(key); n++) key = hash(`${base}|${n}`);
       taken.add(key);

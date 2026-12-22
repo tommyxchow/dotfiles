@@ -131,6 +131,13 @@ test("a choice may carry its question's number, and a second number starts a sec
   assert.deepEqual(shape("## Both\n\n- **1a. Yes.**\n- **1b. No.**\n- **2a. Yes.**\n- **2b. No.**\n"), ["1ab", "2ab"]);
 });
 
+test("a pick doesn't stay on a letter whose picture was swapped for another", () => {
+  const key = (...pictures) => asks(`## 5. Which look?\n\n${pictures.map((picture, i) => `- **${"ab"[i]}.**\n\n${picture}\n`).join("\n")}`)[0].key;
+  const [bar, list] = ["![A bar](bar.png)", "![A list](list.png)"], swapped = (alts) => assert.notEqual(key(...alts.map((alt, i) => `![${alt}](${["bar", "list"][i]}.png)`)), key(...alts.map((alt, i) => `![${alt}](${["list", "bar"][i]}.png)`)), alts[0]);
+  assert.equal(key(bar, list), key(bar, list)); assert.notEqual(key(bar, list), key(list, bar));
+  for (const alts of [["Screenshot", "Screenshot"], ["Option A", "Option B"], ["5a", "5b"]]) swapped(alts);
+});
+
 test("(recommended) counts wherever it stands by a choice's letter or name, and never shows twice", () => {
   const says = (line) => { const [q] = asks(`## 1. Which?\n\n- ${line}\n- **b. Call.** Slower.\n`), [a] = q.options, source = line.toLowerCase(); assert.equal(a.tagAt[0], source.indexOf("recommended") + 2); return [a.recommended, a.label.text, a.body.text]; };
   for (const line of ["**a. Letter** (recommended). Quick.", "**a. Letter (recommended).** Quick.", "**a. Letter (recommended)** - Quick.", "**a. Letter** (Recommended) — Quick.", "**a (recommended): Letter** Quick."]) assert.deepEqual(says(line), [true, "Letter", "Quick."], line);
