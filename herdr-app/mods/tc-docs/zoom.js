@@ -11,10 +11,11 @@ export function fitted(size, room) {
   return placed({ scale, x: 0, y: 0 }, size, room);
 }
 
-// An image smaller than the pane stays in its middle, on whole pixels, and a larger one can't be dragged away.
+// An image smaller than the pane stays in its middle, on whole pixels, and a larger one can't be dragged away. Its end
+// goes `room.spare` further up than the pane's, for one with something over it there.
 export function placed({ scale, x, y }, size, room) {
-  const along = (at, long, has) => (long + 2 * MARGIN <= has ? Math.round((has - long) / 2) : Math.min(MARGIN, Math.max(has - long - MARGIN, at)));
-  return { scale, x: along(x, size.width * scale, room.width), y: along(y, size.height * scale, room.height) };
+  const along = (at, long, has, spare = 0) => (long + 2 * MARGIN <= has + 0.01 ? Math.round((has - long) / 2) : Math.min(MARGIN, Math.max(has - long - MARGIN - spare, at)));
+  return { scale, x: along(x, size.width * scale, room.width), y: along(y, size.height * scale, room.height, room.spare) };
 }
 
 // What's under `point` stays under it. An image never gets smaller than it is fitted, since

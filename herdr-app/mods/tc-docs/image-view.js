@@ -26,6 +26,7 @@ const STEP = 1.5, ARROW = 80;
 export const GROW = 260, BACK = 200; // In ms: long enough to follow, and shorter going, since by then it's in the way.
 const EDGE = 16, BAR = ROW + 2 * FLOAT_PAD + 2, GAP = 10, LINE = 19, CAPTION = 640, LINES = 5; // The bar is EDGE off the bottom, with the caption GAP above it: as wide as reads well, and at most LINES tall.
 const LEAST = 240; // A pane that would leave the picture less than this has them over it.
+const SPARE = 200; // What a comment's box at its tallest covers of the picture above the bar.
 const DRAGGED = 4; // A press that moves less than this is a click.
 // A mouse wheel reports lines, three to a notch, and a trackpad only pixels.
 const PER_LINE = 0.07, PER_PIXEL = 0.005;
@@ -149,11 +150,14 @@ export class ImageView {
   draw(t, room, icons, close, { copy = null, ask = null, comment = null, box: written = null, back = close } = {}) {
     const { among } = this;
     const caption = this.caption(room), taken = EDGE + BAR + GAP + caption.tall;
-    this.room = room.height - taken < LEAST ? room : { width: room.width, height: room.height - taken };
+    // It keeps the spare room once the box is gone, so the picture doesn't jump then.
+    if (written) this.spare = SPARE;
+    const short = room.height - taken < LEAST;
+    this.room = { width: room.width, height: short ? room.height : room.height - taken, spare: this.spare };
     const { path, size, phase } = this, home = phase === "placed" || phase === "back", ms = { duration: phase === "back" ? BACK : phase === "open" ? 0 : GROW, easing: "ease-out" };
     const view = size && this.shown(), inside = view && this.zoomedIn();
     // Closer to its picture than to the bar. Over the picture, it's right above the bar.
-    const under = (e) => (this.room === room ? e.bottom(EDGE + BAR + GAP) : e.top(this.room.height - GAP));
+    const under = (e) => (short ? e.bottom(EDGE + BAR + GAP) : e.top(this.room.height - GAP));
     const { corner, box, line } = lookOf(t); // The corners and edge every menu has.
     const quiet = (e) => e.on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_up("left", (_e, cx) => cx.stop_propagation());
     const button = (id, glyph, tip, onClick, on = true) => iconButton(id, `${icons}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);

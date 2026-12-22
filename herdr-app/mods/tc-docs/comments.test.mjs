@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, style, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { scaledTo } from "./zoom.js";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const DIR = "/fake/home/.claude/plans", KEY = "~/.claude/plans/plan.md";
@@ -605,6 +606,14 @@ test("a picture doesn't fly back to a place that a box closed above it has moved
   const page = await enlarged(), { docs, cx } = page, from = { x: 1, y: 2, width: 3, height: 4 }, i = page.part("Words");
   const opens = async (index) => { docs.closeImage(); docs.comments.open(docs.doc(), index); page.enlarge(); docs.zoomed.from = docs.zoomed.set.first.from = from; await page.click("zoomed-comment"); return docs.zoomed.from; };
   assert.equal(await opens(page.part("First") - 1), null); assert.equal(await opens(i), from, "and one below it moves nothing");
+});
+
+test("a zoomed picture's end can be dragged clear of the comment's box, and stays there once it's gone", async () => {
+  const page = await enlarged(), { docs, cx } = page, view = docs.zoomed, end = () => { const { y, scale } = view.shown(); return Math.round(view.room.height - (y + view.size.height * scale)); };
+  const down = () => { view.jump(scaledTo(view.fit(), 1, view.middle(), view.size, view.room)); view.wheel({ delta: { x: 0, y: -9000 }, local_position: { x: 9, y: 9 } }, cx); page.draw(); return end(); };
+  const fit = page.sits(); assert.equal(down(), 24);
+  view.jump(view.fit()); await page.say("Mine"); page.draw(); assert.deepEqual(page.sits(), fit, "a fitted one holds still");
+  assert.equal(down(), 224); page.keys("escape"); page.draw(); assert.equal(end(), 224);
 });
 
 test("a picture from a link has no comment button, and one that takes comments does", async () => {
