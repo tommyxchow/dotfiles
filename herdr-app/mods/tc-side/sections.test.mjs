@@ -171,6 +171,19 @@ test("a question with a pick goes quiet, so what is left stands out", async () =
   assert.deepEqual([color("9"), color("10")], [theme().muted, theme().dim]);
 });
 
+test("a doc's row starts with the first number it still asks, and says them all under its title", async () => {
+  const drawn = async (ids, sent = []) => {
+    const doc = asking({ questions: ids.map((id) => ({ ...asking().questions[0], id, key: `k${id}` })), to: { ...asking().to, guessed: true } });
+    const { row } = await open({ files: {}, terminals: [], shared: { "tc.docs.needs": [{ ...needs[0], ask: ids.length > 1 ? "Pick a look." : `${ids[0]}. Pick a look.` }], "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: Object.fromEntries(sent.map((id) => [`k${id}`, { pick: "a", sent: Date.now() }])) } } } });
+    return [text(row(`start-${PICKS}`)), text(row(`says-${PICKS}`)).split(" · ").at(-1)];
+  };
+  assert.deepEqual(await drawn(["84", "85", "86", "87", "88", "89", "90", "91"]), ["84", "84–91: Pick a look."]);
+  assert.deepEqual(await drawn(["84", "85", "86", "87", "88", "89"], ["84"]), ["85", "85–89: Pick a look."], "one that's answered is off it");
+  assert.deepEqual(await drawn(["99"]), ["99", "Pick a look."]);
+  const { numbersOf } = await loadMod("tc-side/inbox.js");
+  assert.deepEqual([["99"], ["84", "85"], ["84", "86", "87", "88"], ["1", "3", "5", "7", "8", "9"], []].map(numbersOf), ["99", "84, 85", "84, 86–88", "1, 3 +4", ""]);
+});
+
 test("on the narrowest sidebar a question's line still says which choice, recommended or picked", async () => {
   const { sections, row, cx } = await open(), says = (width) => text(find({ children: sections.rows(theme(), width) }, "says-10")), bunched = (words) => words.replaceAll(" ", "");
   assert.deepEqual([says(268), says(160)].map(bunched), ["nav-menu·Recommended10a:threesections", "nav-menu·Rec10a:threesections"]);

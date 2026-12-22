@@ -507,7 +507,7 @@ export class Inbox {
     this.leaves = drawn.filter(({ going }) => going).map(({ item }) => item);
     for (const item of this.leaves) if (!before.has(item.key)) this.left(item, motion, cx);
     // The widest number sets where every row's words start.
-    this.lead = Math.max(ICON + 2, ...drawn.map(({ item }) => idBesideIcons(item.ask?.id)));
+    this.lead = Math.max(ICON + 2, ...drawn.map(({ item }) => idBesideIcons(item.ask?.id ?? (item.doc && idsOf(item.doc)[0]))));
     this.keepPast(answers, all ? this.card.look : this.looking());
     const { lately, open: looks } = this.past, groups = new Map(shown.map((group) => [group.id, group]));
     const now = Date.now(), room = width - SIDES_PX - INDENT_PX, firstDoc = drawn.findIndex(({ item }) => item.doc);
@@ -824,14 +824,18 @@ export class Inbox {
   doc(t, doc, now, apart, room, done = false) {
     // One sent back and asked again says so, since the doc's own line is from before the answers.
     const asked = (shared(DOC_QUESTIONS) ?? []).find((one) => one.path === doc.path), asker = asked?.to, owner = this.owner(doc.path, asker?.name, asker?.address);
+    const ids = idsOf(doc);
     const back = asked ? asked.questions.filter((q) => q.id && answersTo(asked).said[q.key]?.returned).map((q) => q.id) : [];
-    const ask = back.length ? `Stopped with the same choices for ${back.join(" and ")}` : doc.ask.replaceAll("`", "");
+    const ask = back.length ? `Stopped with the same choices for ${back.join(" and ")}` : doc.ask.replaceAll("`", "").slice(ids.length === 1 && doc.ask.startsWith(`${ids[0]}. `) ? ids[0].length + 2 : 0);
+    // Its first question's number leads it, as a question's own does, so it can be found from the number HQ said. All of
+    // them go in the line under the title, or this title would start further in than the others.
+    const words = ids.length > 1 && !back.length ? `${numbersOf(ids)}: ${ask}` : ask;
     const row = h_flex().id(`needs-${doc.path}`).px(8).py(6).gap(6).flex_none().items_start().rounded(lookOf(t).corner).cursor_pointer()
       .map(lights(t, `needs-${doc.path}`)).when(this.card.open, (el) => el.map(tipOn(t, `needs-${doc.path}`, `${owner.name ? `${owner.name}: ` : ""}${doc.title}. ${ask}`))).on_click((_e, cx) => this.leave(cx, () => openDoc(doc.path)))
-      .child(this.start(t, doc.path, docMark(t), done))
+      .child(this.start(t, doc.path, ids.length ? number(t, ids[0]) : docMark(t), done))
       .child(v_flex().flex_1().min_w(0).when(done, (el) => el.text_color(t.muted))
         .child(h_flex().gap(GAP).child(line(doc.title).flex_1().min_w(0)).child(line(day(doc.at, { now })).id(`saved-${doc.path}`).when(this.card.open, (el) => el.map(tipOn(t, `saved-${doc.path}`, `Saved ${moment(doc.at)}`))).flex_none().text_color(lookOf(t).faint)).child(this.docButton(t, `needs-open-${doc.path}`, "Open it", () => openDoc(doc.path))))
-        .child(this.says(t, doc.path, owner, ask, room, { most: 1 })));
+        .child(this.says(t, doc.path, owner, words, room, { most: 1 })));
     const el = this.card.open ? row : this.cards.card(`needs-${doc.path}`, t, row, () => docCard(t, { title: doc.title, owner, when: `Saved ${day(doc.at, { now, within: true, time: true })}`, why: doc.why, ask, questions: stillAsked(asked), points: doc.points }), { beside: true });
     return el.when(apart, (el) => el.mt(APART));
   }
@@ -871,6 +875,15 @@ const isAsk = (one, ask) => {
   }
   return [ask.title, ask.inDoc].some((title) => sameQuestion(one.title, title));
 };
+// The numbers of the questions a doc still asks.
+const idsOf = (doc) => stillAsked((shared(DOC_QUESTIONS) ?? []).find((one) => one.path === doc.path)).map(({ id }) => id).filter(Boolean);
+// Them as they're said, like "84 to 91" or "84, 86". Past two of those the rest are a count, so the title keeps its room.
+export function numbersOf(ids) {
+  const runs = [];
+  for (const id of ids) { const run = runs.at(-1); if (run && Number(id) === Number(run.at(-1)) + 1) run.push(id); else runs.push([id]); }
+  const said = runs.flatMap((run) => (run.length > 2 ? [{ says: `${run[0]}–${run.at(-1)}`, of: run.length }] : run.map((id) => ({ says: String(id), of: 1 })))), rest = said.slice(2).reduce((sum, { of }) => sum + of, 0);
+  return said.slice(0, 2).map(({ says }) => says).join(", ") + (rest ? ` +${rest}` : "");
+}
 // What its rows move with, which a test's bare theme has none of.
 const motionOf = (t) => (t.motion instanceof Motion ? t.motion : null);
 // Where the doc button goes on a question that has none, which is a small one asked in chat, so nobody looks for a doc to come.
