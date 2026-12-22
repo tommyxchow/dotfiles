@@ -9,7 +9,7 @@ import { goToSession } from "./shared/doc-session.js";
 import { isAgent } from "./shared/sessions.js";
 import { iconButton, solidButton } from "./shared/buttons.js";
 import { textPx } from "./shared/lines.js";
-import { CARD_RADIUS, ROW, TEXT } from "./shared/look.js";
+import { ROW, TEXT, lookOf } from "./shared/look.js";
 
 // A session in another tab or space is on screen within a few frames; past two seconds it isn't coming.
 const LOOK_MS = 50, SHOWN_MS = 2000;
@@ -95,8 +95,8 @@ export class SendBar {
   }
 
   render(t) {
-    const hold = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
-    return h_flex().id("send-bar").h(ROW + 16).pl(14).pr(8).gap(12).items_center().rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.popover).text_size(TEXT).font_medium().text_color(t.muted)
+    const { box, line } = lookOf(t), hold = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
+    return h_flex().id("send-bar").h(ROW + 16).pl(14).pr(8).gap(12).items_center().rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT).font_medium().text_color(t.muted)
       .child(h_flex().gap(4).child(this.failed ? "Couldn't press Enter in" : typed(this.said)).child(div().max_w(NAME_MAX).truncate().text_color(t.foreground).child(this.to.name)).when(Boolean(this.copied), (e) => e.child(COPIED)))
       .child(h_flex().gap(8).items_center()
         .child(hold(solidButton("send-now", this.sending ? "Sending…" : "Send", t, (cx) => cx.spawn((cx) => this.send(cx)))))

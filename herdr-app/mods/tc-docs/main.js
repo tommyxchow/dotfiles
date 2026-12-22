@@ -2469,9 +2469,8 @@ export default class Docs extends View {
   }
   draw(cx) {
     this.drew = true;
-    let t = this.motion.on(theme(), cx);
+    const t = dress(this.motion.on(theme(), cx));
     if (this.sender) return this.sender.render(t);
-    t = dress(t);
     if (this.row) return this.sidebarRow(t, cx);
     const want = shared(HANDOFF);
     if (want?.at > this.taken && (!this.at || this.at === want.tab)) cx.timer.after(0, (cx) => this.takeHandoff(cx)); // At once, and not up to a tick later.

@@ -4662,7 +4662,8 @@ test("a block set not to wrap before code stopped wrapping by itself still doesn
 const STEP = "# Two commits\n\nVerdict: needs you: say yes.\n\nType `yes` in the `nav` session.\n";
 
 test("the Send bar is drawn in place of the page, and goes without an error", async () => {
-  const { docs, draw, cx } = await open(DOCS, { props: { part: "send", to: { name: "nav", address: "t7" }, said: "“yes”", overlay: "o1" }, terminals: [NAV_SESSION] });
+  const { dress, lookOf } = await loadMod("../shared/look.js"), { docs, draw, cx } = await open(DOCS, { props: { part: "send", to: { name: "nav", address: "t7" }, said: "“yes”", overlay: "o1" }, terminals: [NAV_SESSION] });
+  assert.equal(style(find(draw(), "send-bar"), "border_color"), lookOf(dress(theme())).line, "in the look the rest of Docs has");
   assert.match(text(draw()), /Typed “yes” into.*nav.*Send/);
   docs.close(cx);
 });

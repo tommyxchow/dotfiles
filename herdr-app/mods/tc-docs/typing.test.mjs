@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, text } from "../../test/fake-host.mjs";
+import { dress } from "../../shared/look.js";
+import { host, loadMod, find, text, theme } from "../../test/fake-host.mjs";
 
 const NAV = { name: "nav", address: "t7" };
 // The session's tab comes up on the second look, as Herdr's does.
@@ -75,7 +76,7 @@ test("with no text to put back, the words stay copied and the bar is told", asyn
 async function bar(status = "idle") {
   const page = await start({ status }), realNow = Date.now;
   host.state.focused = { tab: "tab2", terminal: "t7" }; host.state.props = { part: "send", to: NAV, said: "“yes”", doc: { path: "/docs/a.md", hash: "h1" }, overlay: "o1" };
-  const send = new page.SendBar(page.cx), draw = () => send.render(host.theme ?? new Proxy({}, { get: (_t, name) => `#${String(name)}` }));
+  const send = new page.SendBar(page.cx), draw = () => send.render(dress(theme()));
   return { ...page, send, draw, later(ms) { const at = realNow() + ms; Date.now = () => at; }, back() { Date.now = realNow; },
     tick(next) { host.state.terminals = next ? [{ address: "t7", name: "nav", state: "live", report: {}, status: next }] : []; for (const fn of page.cx.ticks) fn(page.cx); } };
 }

@@ -48,8 +48,8 @@ export const SIDE_WIDTH = "tc.sideWidth";
 //
 // A look is a set of values worked out from the theme, each named for its job, so a new theme is new
 // values and no code. A panel puts it on with `const t = dress(theme)` and draws with that `t`: the shared
-// pieces read the look off it, and a panel types in no color or corner of its own. One that isn't dressed
-// is drawn as `today`, so the panels change over one at a time.
+// pieces read the look off it, and a panel types in no color or corner of its own. All of them
+// do, and one that isn't dressed is drawn as `today`.
 //
 // Two parts have no values here, since each was picked to stay close to today and still has its own code:
 // a section's heading (260a: today's, with its totals at the right over the numbers they add up, no line and
@@ -107,7 +107,7 @@ const approved = (t) => {
   };
 };
 
-// What was there before the sheet, and what a panel not dressed yet still draws: the theme's own fills,
+// What was there before the sheet, and what one that isn't dressed draws: the theme's own fills,
 // and a text box that is only an outline. Every shared piece asks for it, so nothing here is worked out.
 const NONE = "#00000000";
 const today = (t) => ({

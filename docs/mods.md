@@ -70,8 +70,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   a time, a date, a duration or a count from `format.js`,
   anything else from `tc-docs`, and colors from Herdr's theme unless ours would be better, so a mod follows when Herdr's own design changes. When two mods need the
   same part, move it to `shared`. Herdr's default icons, rows and marks are a starting point, not a limit: replace one when ours would be better, and say so in the close. Look at Herdr's own design again only when it ships a redesign or a design update: then check what we still take from its defaults and whether to base ours on the new one. A total overhaul of Herdr's look is fine when it's needed, too.
-- **Every color and corner of the approved look is in `herdr-app/shared/look.js`.** The panels take
-  it one at a time, all but Docs' own list and docs so far: a panel puts it on with `const t = dress(...)` in `render`, draws
+- **Every color and corner of the approved look is in `herdr-app/shared/look.js`.** Every panel
+  takes it: it puts it on with `const t = dress(...)` in `render`, draws
   with that `t`, and types in no fill, line or corner of its own, taking what `t.hover` and
   `t.selected` don't cover from `lookOf(t)`. The shared pieces already read it, and draw a panel
   that isn't dressed as before. Changing `LOOK` there to `original` or `today` takes every dressed panel back.
