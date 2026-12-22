@@ -42,6 +42,16 @@ test("a dragged tab shows where it lands before the drop, and lands there", asyn
   assert.deepEqual(r.ran("tab.move"), [{ id: "one", index: 2 }]);
 });
 
+test("while a tab is dragged only its own ring turns, since Herdr draws one that turns over it", async () => {
+  const r = await open(), turns = (el) => findAll(el, (n) => style(n, "spin")).length;
+  for (const pane of host.state.panes) pane.status = "working";
+  assert.equal(turns(r.draw()), 3);
+  r.press("one", 50); r.move(120);
+  assert.deepEqual([turns(r.draw()), turns(r.lifted())], [1, 1]);
+  r.drop(); assert.equal(turns(r.draw()), 1, "and until it's in its place");
+  r.settle(); r.settle(); assert.equal(turns(r.draw()), 3);
+});
+
 test("let go well below the row, or where it was, it moves nothing", async () => {
   const r = await open();
   r.press("one", 50); r.move(250); r.move(250, 300);

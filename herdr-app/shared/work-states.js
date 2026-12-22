@@ -10,7 +10,7 @@ const between = (a, b) => (/^#[0-9a-f]{6}/i.test(a ?? "") && /^#[0-9a-f]{6}/i.te
 export const WORK_STATES = [
   { id: "blocked", name: "Needs you", color: (t) => t.ansi9, draw: (color, t) => div().size(lookOf(t).dot).flex_none().rounded_full().bg(color) },
   { id: "wrong", name: "Went wrong", color: (t) => between(t.ansi1, t.ansi3), icon: `${OWN}/triangle-alert.svg` },
-  { id: "working", name: "Working", color: (t) => t.working, draw: (color) => svg(`${CHROME}/spinner.svg`).size(12).flex_none().text_color(color).spin(900) },
+  { id: "working", name: "Working", color: (t) => t.working, draw: (color, _t, still) => svg(`${CHROME}/spinner.svg`).size(12).flex_none().text_color(color).when(!still, (el) => el.spin(900)) },
   { id: "waiting", name: "Waiting", color: (t) => t.working, icon: `${OWN}/circle-dashed.svg` },
   { id: "next", name: "Up next", color: (t) => t.dim, draw: (color) => div().size(8).flex_none().rounded_full().border_1().border_color(color) },
   { id: "shipped", name: "Shipped", color: (t) => t.ansi2, icon: "mods/tc-docs/check.svg" },
@@ -34,8 +34,9 @@ export const MARKS = "tc.marks";
 // The color of the step work is at: red while it needs you, amber while someone's on it, orange when it stopped with
 // something wrong.
 export const workColor = (t, status, wrong) => (status === "blocked" ? stateColor(t, "blocked") : status === "working" || status === "waiting" ? stateColor(t, "working") : wrong ? stateColor(t, "wrong") : t.foreground);
-// Its mark, for a 14px slot. A finished turn has the check of shipped work, and one at rest has none.
-export function stateMark(t, id) {
+// Its mark, for a 14px slot. A finished turn has the check of shipped work, and one at rest has none. `still` holds the
+// working ring, for one something passes over: Herdr draws all that spins over everything else.
+export function stateMark(t, id, still = false) {
   const state = byId.get(id === "done" ? "shipped" : id);
-  return state ? state.draw?.(state.color(t), t) ?? svg(state.icon).size(12).flex_none().text_color(state.color(t)) : null;
+  return state ? state.draw?.(state.color(t), t, still) ?? svg(state.icon).size(12).flex_none().text_color(state.color(t)) : null;
 }

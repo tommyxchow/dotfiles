@@ -360,8 +360,8 @@ export default class Tabs extends View {
 
   // The end of a tab, one size whatever is in it: its mark, or a × where it has none. The open one's mark gives way to the ×
   // under the pointer. A closed one's doesn't, so a press meant to open what needs you never closes it.
-  ending(t, tab, { state }, { open, sheet, squeeze }, ink) {
-    const { corner, faint } = lookOf(t), mark = stateMark(t, state), close = !squeeze && (!mark || open), shown = !mark || this.motion.has(`tab-${tab.id}`);
+  ending(t, tab, { state }, { open, sheet, squeeze }, ink, lifted) {
+    const { corner, faint } = lookOf(t), mark = stateMark(t, state, !lifted && Boolean(this.dragging() || this.rest)), close = !squeeze && (!mark || open), shown = !mark || this.motion.has(`tab-${tab.id}`);
     const layer = (id, on, el) => div().id(`${id}-${tab.id}`).absolute().inset_0().flex().items_center().justify_center().opacity(on ? 1 : 0).transition("opacity", PICK).child(el);
     return div().relative().size(ICON).ml(squeeze ? 4 : GAP).flex_none()
       .when(Boolean(mark), el => el.child(layer("mark", !close || !shown, mark)))
@@ -390,7 +390,7 @@ export default class Tabs extends View {
       .child(cutName(div().min_w(0).max_w(NAME_MOST), face.name).child(face.name))
       .when(!squeeze && Boolean(tab.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).ml(GAP).flex_none().text_color(t.accent)))
       // With no room to spare only a mark stays.
-      .when(!squeeze || Boolean(stateMark(t, face.state)), el => el.child(this.ending(t, tab, face, { open, sheet, squeeze }, ink)));
+      .when(!squeeze || Boolean(stateMark(t, face.state)), el => el.child(this.ending(t, tab, face, { open, sheet, squeeze }, ink, lifted)));
   }
 
   // A tab in its room, the open one with its feet.
