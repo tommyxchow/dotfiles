@@ -10,7 +10,7 @@ import { textButton, toggleButton } from "./buttons.js";
 import { codeFont } from "./code-font.js";
 import { textPx } from "./lines.js";
 import { SERIFS } from "./serifs.js";
-import { lit, checkOver, isStill } from "./motion.js";
+import { lit, checkOver, isStill, loadedIn } from "./motion.js";
 import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, UI_FONT } from "./look.js";
 import { tipOn } from "./tip.js";
 
@@ -218,7 +218,8 @@ const front = (t, rows, width, freshNames) => v_flex().relative().text_size(TEXT
 // The bar beside what changed, in the margin, so the text it's about stays as easy to read as the rest.
 // `top` and `bottom` are the piece's own space, which the bar leaves out at the end of a run, and `x` is
 // where its text starts.
-const BAR = 2, BAR_OFF = 14;
+const BAR = 2;
+export const BAR_OFF = 14;
 export const changeBar = (t, fresh, top, bottom, x = 0) => (el) => el.relative().child(div().absolute().left(x - BAR_OFF).w(BAR).top(fresh.above ? 0 : top).bottom(fresh.below ? 0 : bottom).rounded(fresh.above || fresh.below ? 0 : 1).bg(t.accent));
 
 // The space over and under what a piece draws, which is part of it.
@@ -235,7 +236,7 @@ export function spaceAround(blocks, index) {
 // go past it, `reach` to the left and `past` to the right, and the pane's `height`, which a picture has to
 // fit in. A table too wide for all that scrolls sideways, from `left` before the text, the pane's edge, to
 // `bleed` after it. The last argument is what the mod adds:
-// - `onLink(url, cx)`, and `picture(block)` with an image's { path, size, loading }, which a click opens with `openPicture`
+// - `onLink(url, cx)`, and `picture(block)` with an image's { path, size, loading }, which a click opens with `openPicture`. It fades in as its `came` turns true
 //   (its `id` says which), after `pressPicture` hears where on screen it is. `away` hides one that is flying,
 //   and `framed(el, { id, path, src, wide, high })` adds to the box it's in, like a button. `high` is null where the file's size can't be read
 // - `fresh` puts a bar beside a piece that changed, and says whether the one `above` and the one `below` did, so
@@ -255,12 +256,12 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
     return el.child(div().id(`heading-${id}`).on_hover(copy.over).child(withButton(id, block.text, found, { width, size: big ? 22 : 18, onSelect, on: copy.on || copy.done }, copyButton(t, `link-${id}`, copy, "Copy a link to this section"))));
   }
   if (block.kind === "image") {
-    const { path, size, loading } = picture(block);
+    const { path, size, loading, came = true } = picture(block);
     if (!path) return div().w(width).py(8).when(Boolean(fresh), (e) => changeBar(t, fresh, 8, 8)(e)).text_size(16).text_color(t.dim).child(noPicture(block.alt, block.src, loading));
     const { wide, out } = imageBox(size, across), caption = captionOf(blocks, index, size), shown = size ? Math.min(size.width, wide - 2) : wide;
     return div().id(`image-${id}`).ml(-out).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).when(Boolean(openPicture), (e) => e.cursor_pointer().on_click((_e, cx) => { openPicture({ path, size, alt: block.alt, id }, cx); cx.notify(); }))
       // The edge keeps a dark screenshot from melting into a dark page.
-      .child(h_flex().child(framed(div().id(`frame-${id}`).flex_none().rounded(8).border_1().border_color(t.border).when(away, (e) => e.opacity(0))
+      .child(loadedIn(h_flex(), `came-${id}`, came).child(framed(div().id(`frame-${id}`).flex_none().rounded(8).border_1().border_color(t.border).when(away, (e) => e.opacity(0))
         .when(Boolean(pressPicture), (e) => e.on_mouse_down("left", (e) => pressPicture(e.bounds))).child(drawn(path, size, wide - 2).rounded(7)), { id, path, src: block.src, wide: shown, high: size && shown * size.height / size.width })))
       .when(Boolean(caption), (e) => e.child(div().ml(out).mt(8).w(width).text_size(13).line_height(1.45).child(copyable(`${id}-caption`, caption, t.dim, onSelect))));
   }

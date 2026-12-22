@@ -21,7 +21,7 @@ import { askedAgain, cameBack, hasBegun, hasStopped, isOnIt, isOut, isReworded, 
 import { sendFailure } from "./shared/send.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { NO_FILL, PICK, checkOver, lit } from "./shared/motion.js";
+import { NO_FILL, PICK, Motion, checkOver, lit } from "./shared/motion.js";
 import { ICON, lookOf } from "./shared/look.js";
 import { solidButton, textButton } from "./shared/buttons.js";
 import { tipOn } from "./shared/tip.js";
@@ -287,10 +287,21 @@ export function askNow(doc) {
 // What "Use recommended" and "Copy answers" take side by side: their words, their padding and borders, and the gap.
 const PAIR = textPx("Use recommended", 13) + 22 + 12 + textPx("Copy answers", 13) + 28;
 
+// The name a choice, or what is between two of them, folds under.
+export const choiceAt = (doc, at) => `choice-${doc.key}|${at}`;
+// Its choices as one, for what folds them.
+export const choicesOf = (doc, q) => `choices-${doc.key}|${q.key}`;
+
+// The line around a card. Its padding and this go on what's inside it, since Herdr won't draw a box shorter than its own.
+const edge = (round, color) => div().absolute().inset_0().rounded(round).border_1().border_color(color);
+// What that line says, and a name for its height with those words at that width.
+const saysOf = (option, answer) => [option && (plain(option.label.text) || plain(option.body.text)), answer.words, answer.note?.trim()].filter(Boolean);
+const lineId = (q, option, answer, width) => `line-${q.key}|${width}|${saysOf(option, answer).join("|")}`;
+
 export class Answers {
   // `latest` reads the doc again and gives it back, or null once it's gone or when it can't be read.
   // `comments` are the ones on the doc's other parts (comments.js), which go in the same message.
-  constructor(latest, comments) { this.latest = latest; this.comments = comments; this.outgoing = new Map(); this.busy = 0; this.notes = new Map(); this.failed = null; this.told = null; this.unfolded = new Set(); this.dropped = []; this.writing = null; } // `writing` is the note being typed: { key, question }.
+  constructor(latest, comments) { this.latest = latest; this.comments = comments; this.outgoing = new Map(); this.busy = 0; this.notes = new Map(); this.failed = null; this.told = null; this.unfolded = new Set(); this.justSent = new Set(); this.dropped = []; this.writing = null; } // `writing` is the note being typed: { key, question }.
 
   // The questions to draw as cards: all of them while the doc asks, then only the answered ones.
   // One answered in chat instead goes back to the plain list it was written as.
@@ -510,18 +521,26 @@ export class Answers {
   // An answered question is one line with what was picked, and a click shows its choices again.
   // Its first choice draws the line, and the others draw nothing.
   folded(doc, q) { return Boolean(answersTo(doc).said[q.key]?.sent) && !this.unfolded.has(this.noteKey(doc, q)); }
-  line(t, doc, q) {
+  // While they move, the picked one grows out of this line or shrinks back to it, and `bar` is the part over it that comes
+  // in to hide them.
+  line(t, doc, q, width, bar = null) {
     const key = this.noteKey(doc, q), answer = answersTo(doc).said[q.key], open = this.unfolded.has(key), option = q.options.find((o) => o.letter === answer.pick);
     // Open, the picked choice below has all of it.
-    const below = open && Boolean(option), named = Boolean(option?.label.text), [says, ...more] = below ? ["Hide the other choices"] : [option && (plain(option.label.text) || plain(option.body.text)), answer.words, answer.note?.trim()].filter(Boolean);
-    return lit(t, `answered-${q.key}`, h_flex(), { radius: lookOf(t).box - 1 }).w_full().px(13).py(10).gap(12).items_start().line_height(1.5).rounded(lookOf(t).box).border_1().border_color(below ? t.border : `${t.foreground}90`).when(!below, (e) => e.bg(pickedFill(t, true))).cursor_pointer().when(!below, (e) => e.map(tipOn(t, `answered-${q.key}`, open ? "Hide the choices" : "Show the choices")))
+    const below = Boolean(option) && (open || Boolean(bar)), named = Boolean(option?.label.text), [says, ...more] = below ? ["Hide the other choices"] : saysOf(option, answer);
+    const inside = (el) => (below ? bar?.inside(el) ?? el : t.motion instanceof Motion ? t.motion.measures(lineId(q, option, answer, width))(el) : el);
+    return (below && bar ? bar.box : (el) => el)(lit(t, `answered-${q.key}`, h_flex(), { radius: lookOf(t).box }).w_full().items_start().line_height(1.5).rounded(lookOf(t).box).child(edge(lookOf(t).box, below ? t.border : `${t.foreground}90`)).when(!below, (e) => e.bg(pickedFill(t, true))).cursor_pointer().when(!below, (e) => e.map(tipOn(t, `answered-${q.key}`, open ? "Hide the choices" : "Show the choices")))
       .on_click((_e, cx) => { if (open) this.unfolded.delete(key); else this.unfolded.add(key); cx.notify(); })
       // Their own words show whole, under the pick they came with.
-      .child(v_flex().flex_1().min_w(0).gap(2)
+      .child(inside(h_flex()).flex_1().min_w(0).px(14).py(11).gap(12).items_start().child(v_flex().flex_1().min_w(0).gap(2)
         .when(!below, (e) => e.child(this.went(t, answer, option ? `Picked ${option.letter}` : "Answered")))
         .child(div().text_color(below ? t.muted : t.foreground).map((e) => (below ? e.text_size(13).font_medium() : named ? e.font_semibold() : e)).child(says)).children(more.map((words) => div().text_color(t.foreground).child(words))))
       .when(needsYou(doc, state()), (e) => e.child(lit(t, `change-${q.key}`, h_flex(), { color: t.selected }).flex_none().h(28).px(8).my(-4).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted).map(tipOn(t, `change-${q.key}`, "Change this answer and send it again"))
-        .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change")));
+        .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change")))));
+  }
+  // How tall that line is, for the picked choice to end at. One not drawn yet is counted from its words.
+  lineTall(t, doc, q, width) {
+    const answer = answersTo(doc).said[q.key] ?? {}, option = q.options.find((o) => o.letter === answer.pick), room = width - 28 - (needsYou(doc, state()) ? textPx("Change", 13) + 22 : 0);
+    return t.motion?.sizes.get(lineId(q, option, answer, width)) ?? saysOf(option, answer).reduce((sum, words) => sum + 2 + 24 * words.split("\n").reduce((lines, line) => lines + Math.max(1, Math.ceil(textPx(line, 16) / room)), 0), 41.5);
   }
   // Green, as a sent answer is in the Inbox: it's done, which a pick still to send isn't.
   went(t, answer, says) {
@@ -535,8 +554,24 @@ export class Answers {
     return div().w(14).flex_none().line_height(1.5).font_medium().text_color(on ? t.foreground : t.dim).child(letter);
   }
 
+  // Its choices fold away as it's sent, and open and close with a click on its line. `near(i)` says whether a block is
+  // near the view: a question that isn't only changes, since nobody would see it move.
+  foldChanged(doc, asks, motion, near, cx) {
+    const now = new Map(asks.map((q) => [q.key, { shut: this.folded(doc, q), sent: Boolean(answersTo(doc).said[q.key]?.sent) }])), was = this.choices?.key === doc.key ? this.choices.now : null;
+    this.choices = { key: doc.key, now };
+    if (was) for (const q of asks) {
+      const { shut } = now.get(q.key), before = was.get(q.key), first = q.options[0].at, all = Array.from({ length: q.options.at(-1).at - first + 1 }, (_, i) => first + i);
+      if (!before || before.shut === shut || !all.some(near)) continue;
+      // Sent just now, they had no line over them yet, and a note under them.
+      if (shut && !before.sent) this.justSent.add(q.key); else this.justSent.delete(q.key);
+      motion.fold(choicesOf(doc, q), !shut, cx);
+      for (const at of all) if (!q.options.some((o) => o.at === at)) motion.fold(choiceAt(doc, at), !shut, cx); // A picture between two of them.
+    }
+  }
+
   // A choice as a card. `marks` are [from, to, color] in the block's own source.
-  card(t, doc, { question: q, nth }, id, marks, onLink) {
+  // `part` is how it's moving, from Motion.
+  card(t, doc, { question: q, nth }, id, marks, onLink, part) {
     const answer = this.said(doc)[q.key] ?? {}, option = q.options[nth], on = answer.pick === option.letter, open = !answer.sent && !this.sending(doc), last = nth === q.options.length - 1;
     const words = (part, name) => marks.reduce((el, [from, to, color]) => { const at = part.range(from, to); return at ? el.highlight_range(...at, color) : el; },
       TextView.markdown(`${id}-${name}`, part.text).on_link_click(onLink));
@@ -547,20 +582,21 @@ export class Answers {
     // The picked one's fill and edge fade in over the plain card, since a color can't change slowly.
     // A fine line says a choice can be pressed, where the plain fill of the TL;DR's card can't. Herdr draws it over what's inside, so it goes once picked.
     const spot = `choice-${q.key}-${option.letter}`, { box, card: face, line } = lookOf(t), fill = pickedFill(t, answer.sent);
-    const card = (open ? lit(t, spot, h_flex().bg(face), { radius: box - 1, color: on ? NO_FILL : fill, press: t.hover }) : h_flex().id(spot).relative().bg(face)).w_full().px(13).py(11).gap(12).items_start().rounded(box).border_1().border_color(on ? NO_FILL : line)
-      .child(div().id(`${spot}-picked`).absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(box).border_1().border_color(`${t.foreground}90`).bg(fill).opacity(on ? 1 : 0).transition("opacity", PICK))
+    const card = part.box((open ? lit(t, spot, h_flex().bg(face), { radius: box, color: on ? NO_FILL : fill, press: t.hover }) : h_flex().id(spot).relative().bg(on && answer.sent ? NO_FILL : face)).w_full().items_start().rounded(box).child(edge(box, on ? NO_FILL : line)))
+      .child(div().id(`${spot}-picked`).absolute().inset_0().rounded(box).border_1().border_color(`${t.foreground}90`).bg(fill).opacity(on ? 1 : 0).transition("opacity", PICK))
       .when(Boolean(answer.sent) && !on, (e) => e.opacity(0.6))
       .when(open, (e) => e.cursor_pointer().on_click((_e, cx) => { this.pick(doc, q, option.letter); cx.notify(); }))
-      .child(this.letter(t, option.letter, on))
+      .child(part.inside(h_flex()).flex_1().min_w(0).px(14).py(12).gap(12).items_start().child(this.letter(t, option.letter, on))
       .child(v_flex().flex_1().min_w(0).gap(2).line_height(1.5)
         .when(on && Boolean(answer.sent), (e) => e.child(this.went(t, answer, "Picked")))
         // The tag ends the choice's first line, its name or else its only text.
         .child(h_flex().gap(10).items_start()
           .child(div().flex_1().min_w(0).text_color(t.foreground).when(named, (e) => e.font_semibold()).child(named ? words(option.label, "label") : words(option.body, "body")))
           .when(option.recommended && (!(on && answer.sent) || Boolean(hit)), (line) => line.child(tag())))
-        .when(named && Boolean(option.body.text), (e) => e.child(div().child(words(option.body, "body").text_color(t.muted))))
-        .when(on && Boolean(answer.sent) && Boolean(answer.note?.trim()), (e) => e.child(div().mt(6).text_color(t.foreground).child(`Your note: ${answer.note.trim()}`))));
-    return v_flex().gap(8).when(Boolean(answer.sent) && nth === 0, (e) => e.child(this.line(t, doc, q))).child(card).when(last && !answer.sent, (e) => e.child(this.note(t, doc, q)));
+        .when(named && Boolean(option.body.text), (e) => e.child((on ? part.fades(div()) : div()).id(`${spot}-more`).child(words(option.body, "body").text_color(t.muted))))
+        .when(on && Boolean(answer.sent) && Boolean(answer.note?.trim()), (e) => e.child(div().mt(6).text_color(t.foreground).child(`Your note: ${answer.note.trim()}`)))));
+    // The picked one stays, all but its second line, since it's the line they fold to.
+    return (on ? div() : part.fades(div())).id(`${spot}-comes`).w_full().child(card);
   }
 
   note(t, doc, q) {

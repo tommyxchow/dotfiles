@@ -24,6 +24,12 @@ export const DRIFT = { duration: 400, easing: "ease-out" };
 // How long something finished shows its check before it folds away.
 const SEEN = 480;
 export const GONE_MS = GONE.duration;
+// A page someone came to by a link, a row or Back, from the side it's on. Drawn once, so what moves is small.
+// It starts part way in: a page that blinks out on every step tires, and one whose next draw is cut off can still be read.
+const ENTER = { duration: 180, easing: "ease-out" }, PART_IN = 0.4;
+export const STEP_IN = 8;
+// A picture once its file is in, a little slower since it's large.
+const SHOWN = { duration: 220, easing: "ease-out" };
 // Something large at the side of a page, which leaves as something else needs its room.
 const ASIDE = { duration: 200, easing: "ease-out" }, AWAY = { duration: 140, easing: "ease-out" };
 // How far a card or a menu travels as it comes, and a card as the pointer lifts it.
@@ -66,6 +72,15 @@ export function pop(el, shown, from = { top: RISE }) {
   return moved;
 }
 
+// A page as it comes in: `way` is 1 for one further on, which comes from the right, -1 for one gone back to, or 0
+// for one that only fades. Give each page an id of its own, or it would start from where the last one was.
+export const entered = (el, id, here, way = 0) => slid(fadedIn(el, id, here, way), here, way);
+// The two apart, for a page whose words slide over a tint that stays: the page fades, and each piece slides.
+export const fadedIn = (el, id, here, way = 0) => el.id(id).opacity(here ? 1 : way ? PART_IN : 0).transition("opacity", ENTER);
+export const slid = (el, here, way = 0) => el.relative().when(!still, (e) => e.left(here ? 0 : way * STEP_IN).transition("left", ENTER));
+// A picture that has just loaded.
+export const loadedIn = (el, id, here) => el.id(id).opacity(here ? 1 : 0).transition("opacity", SHOWN);
+
 // A check that draws itself in when `on` turns true, over `under` that fades out, in the same square.
 // `under` is an icon's path, anything else to draw there, or null, and it goes first. What moves needs an id of its own, or
 // Herdr tells one from another by its place, and a row that goes away hands its motion to the next.
@@ -81,14 +96,14 @@ export const swap = (id, on, first, second, size = ICON) => div().relative().siz
 // one in init() and draws with `const t = this.motion.on(theme(), cx)`, which carries it to every
 // shared piece, so a button needs no state of its own.
 export class Motion {
-  constructor() { this.over = new Set(); this.drawn = new Set(); this.folds = new Map(); this.sizes = new Map(); this.coming = new Set(); this.shown = new Set(); this.settled = new Set(); this.cx = null; this.lists = new Map(); this.asides = new Map(); this.turn = 0; this.began = 0; this.whole = true; this.looking = false; this.missed = 0; }
+  constructor() { this.over = new Set(); this.drawn = new Set(); this.folds = new Map(); this.sizes = new Map(); this.coming = new Set(); this.shown = new Set(); this.settled = new Set(); this.cx = null; this.lists = new Map(); this.asides = new Map(); this.turn = 0; this.began = 0; this.whole = true; this.finished = true; this.looking = false; this.missed = 0; }
 
   // Every view draws inside this. Herdr stops a draw at about 50ms and shows "This view could not be
   // re-rendered" until one makes it, and a busy computer can do that to any of them. Nothing in the draw
   // can catch it, so a look a moment later sees whether it finished and draws again. One that keeps
   // missing is tried less and less often, since its bar would stay otherwise.
   drawing(cx, draw) {
-    this.began = Date.now(); this.whole = false;
+    this.began = Date.now(); this.finished = this.whole; this.whole = false;
     if (cx?.theme) followCodeFont(cx); // Some tests draw with none.
     // A check tears the view down after one draw, and reports a timer still waiting.
     if (!this.looking && cx?.timer?.after && !checking()) {
@@ -108,9 +123,12 @@ export class Motion {
   on(t, cx) {
     // Herdr never says the pointer left something that went away under it, so what the last draw
     // left out isn't pointed at any more.
-    for (const id of this.over) if (!this.drawn.has(id)) this.over.delete(id);
+    // One that was cut off drew only some of it, so that says nothing.
+    if (this.finished) {
+      for (const id of this.over) if (!this.drawn.has(id)) this.over.delete(id);
+      for (const id of this.settled) if (!this.shown.has(id)) this.settled.delete(id);
+    }
     this.drawn.clear();
-    for (const id of this.settled) if (!this.shown.has(id)) this.settled.delete(id);
     this.shown.clear();
     this.tips?.next(); // Made by the first tooltip (tip.js).
     this.cx = cx; // For this draw only.
@@ -139,15 +157,16 @@ export class Motion {
 
   // Something that comes and goes by fading, like a list that makes room for a wide table: null once it's
   // gone, or what to put on it. `at` is the page it's on, since on a new page it's there or not from the start.
-  aside(id, on, at) {
+  // `how(el, up)` moves it some other way than a fade, like a menu's.
+  aside(id, on, at, how = (el, up) => el.opacity(up ? 1 : 0).transition("opacity", on ? ASIDE : AWAY)) {
     const was = this.asides.get(id), now = Date.now();
-    if (!was || was.at !== at) { this.asides.set(id, { at, on, up: on, until: 0 }); return on ? (el) => el.opacity(1).transition("opacity", ASIDE) : null; }
+    if (!was || was.at !== at) { this.asides.set(id, { at, on, up: on, until: 0 }); return on ? (el) => how(el, true) : null; }
     if (was.on !== on) {
       was.on = on; was.until = on ? 0 : now + AWAY.duration + NEXT;
       this.cx?.timer.after(on ? (was.up ? 0 : NEXT) : AWAY.duration + NEXT, (cx) => { if (was.on === on) { was.up = on; cx.notify(); } });
     }
     if (!on && now >= was.until) { was.up = false; return null; }
-    return (el) => el.opacity(on && was.up ? 1 : 0).transition("opacity", on ? ASIDE : AWAY);
+    return (el) => how(el, on && was.up);
   }
 
   // Something that arrives: `arrive` as it opens, then `arrived` is false for its first frames.
@@ -161,13 +180,15 @@ export class Motion {
     const later = (ms, then) => cx.timer.after(ms, (cx) => { if (this.folds.get(id)?.turn === turn) { then(); cx.notify(); } });
     if (open) {
       // Turned around on its way shut, it's drawn already, so nothing measures it again.
-      this.folds.set(id, { turn, open, tall: held ? tall : 0 });
+      this.folds.set(id, { turn, open, tall: held ? tall : 0, up: Boolean(held), until: Date.now() + FOLD.duration + 3 * NEXT });
+      if (!held) later(NEXT, () => this.folds.set(id, { ...this.folds.get(id), up: true }));
       later(FOLD.duration + 3 * NEXT, () => this.folds.delete(id));
       return;
     }
     // From its own height, which it has to be given before it can change.
-    this.folds.set(id, { turn, open, tall });
-    later(wait + (held ? 0 : NEXT), () => this.folds.set(id, { turn, open, tall: 0 }));
+    const until = Date.now() + wait + SHUT.duration + 2 * NEXT;
+    this.folds.set(id, { turn, open, tall, up: true, until });
+    later(wait + (held ? 0 : NEXT), () => this.folds.set(id, { turn, open, tall: 0, up: false, until }));
     later(wait + SHUT.duration + 2 * NEXT, () => this.folds.delete(id));
   }
 
@@ -203,14 +224,41 @@ export class Motion {
     this.lists.delete(name);
   }
 
+  // How long until a fold of `id` is over, or 0.
+  lasts(id) { return Math.max(0, (this.folds.get(id)?.until ?? 0) - Date.now()); }
+  // Keeps how tall `el` is under `id`.
+  measures(id) {
+    return (el) => el.on_size_change((size, cx) => {
+      const tall = size.height / (settings()?.zoom ?? 1), was = this.sizes.get(id);
+      this.sizes.set(id, tall);
+      if (was !== tall && this.folds.size) cx.notify();
+    });
+  }
+  // One of several that open and shut as one, like the cards of a question: `fold(name)` moves them all, on one clock, so
+  // nothing is squeezed on the way. Null once it's shut, or what to put on each: `box` on one that keeps a whole edge as
+  // it grows, `inside` on all that's in it, padding too, `fades` on what isn't there
+  // when shut, and a `gap` that grows along. `low` is how tall it is when shut, for the one that stays in view.
+  part(name, id, open, low = 0) {
+    const fold = this.folds.get(name);
+    if (!open && !fold) return null;
+    const policy = fold?.open ? FOLD : SHUT, up = fold?.up ?? true;
+    return {
+      box: (el) => (fold ? el.overflow_hidden().h(up ? this.sizes.get(id) ?? low : low).transition("height", policy) : el),
+      inside: this.measures(id),
+      fades: (el) => (fold ? el.opacity(up ? 1 : 0).transition("opacity", policy) : el),
+      gap: (px, nth = 0) => div().id(`${id}-gap-${nth}`).flex_none().h(up ? px : 0).when(Boolean(fold), (e) => e.transition("height", policy)),
+    };
+  }
+
   // The rows of a section, in a list to spread among its siblings: none while it's closed. `rows` is
   // called only when they show. The space above the first one folds with them, so draw this in a parent
-  // with no gap of its own, or the last of a close would jump by it.
-  folded(id, open, rows, gap = 0) {
+  // with no gap of its own, or the last of a close would jump by it. `hang` is { left, right, width } for rows with
+  // something past their edges, which the fold would cut: how far on each side, and how wide they are without it.
+  folded(id, open, rows, gap = 0, hang = null) {
     const fold = this.folds.get(id);
     if (!open && !fold) return [];
     const zoom = settings()?.zoom ?? 1, policy = fold?.open ? FOLD : SHUT;
-    return [div().id(`${id}-fold`).w_full().flex_none().when(Boolean(fold), (e) => e.overflow_hidden().h(fold.tall).transition("height", policy))
+    return [div().id(`${id}-fold`).w_full().flex_none().when(Boolean(hang), (e) => e.ml(-hang.left).pl(hang.left).pr(hang.right).w(hang.left + hang.width + hang.right)).when(Boolean(fold), (e) => e.overflow_hidden().h(fold.tall).transition("height", policy))
       .child(div().id(`${id}-folded`).w_full().flex().flex_col().flex_none().pt(gap).gap(gap).when(Boolean(fold), (e) => e.opacity(fold.tall ? 1 : 0).transition("opacity", policy))
         .on_size_change((size, cx) => {
           const tall = Math.min(size.height / zoom, FOLD_MOST), now = this.folds.get(id);

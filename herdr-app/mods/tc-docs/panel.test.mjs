@@ -1496,10 +1496,13 @@ test("the toolbar's button for the list stays put, and opens the list only while
   docs.show(key("asks.md"), cx); docs.height = 2000;
   const menu = (width) => { docs.width = width; find(draw(), "contents").handlers.on_click?.({}, cx); return Boolean(find(draw(), "contents-menu")); };
   assert.deepEqual([menu(1500), menu(800)], [false, true]);
+  docs.contents = true; assert.ok(find(draw(), "contents-menu")); docs.key({ key: "escape" }, cx);
+  assert.equal(find(draw(), "contents-menu"), null, "Escape closes it at once"); docs.contents = true; draw();
+  const menuNow = () => { draw(); docs.motion.asides.clear(); return find(draw(), "contents-menu"); }; // Once it has faded out.
   docs.width = 1500; draw(); docs.width = 800;
-  assert.equal(find(draw(), "contents-menu"), null, "it doesn't open again by itself after the list was there");
+  assert.equal(menuNow(), null, "it doesn't open again by itself after the list was there");
   menu(600); docs.key({ key: "escape" }, context());
-  assert.equal(find(draw(), "contents-menu"), null, "Escape closes it, like any menu");
+  assert.equal(menuNow(), null, "Escape closes it, like any menu");
 });
 
 test("a question's cards end at the text's edge too", async () => {
@@ -3416,6 +3419,9 @@ test("a doc that asks says how many more do and goes to the next, in its own pla
   assert.deepEqual(seen, [["Two", "two.md"], ["Three", "three.md"], ["One", "one.md"]], "round again after the oldest, with one tab all along");
   p.docs.go("back", p.cx);
   assert.equal(p.docs.doc().title, "Three");
+  click(p.next(), { ...p.cx, spawn() {} });
+  assert.equal(p.docs.entering.way, 1, "it comes from the right, as a link's page does");
+  p.docs.go("back", p.cx);
 
   p.docs.show(key("good.md"), p.cx);
   assert.equal(p.next(), null, "a doc that asks nothing leaves you to it");
@@ -4357,12 +4363,13 @@ test("a bar beside the first new words under the card starts there, not at the T
 });
 
 // A doc in a real folder, so what it links to can be there or not. `press` follows a link, and `said` is what it says it did.
-async function linked() {
+async function linked(files = DOCS) {
   const root = mkdtempSync(join(tmpdir(), "docs-links-")).replace(/\\/g, "/");
   mkdirSync(`${root}/docs/task`, { recursive: true }); mkdirSync(`${root}/away`);
   for (const [name, body] of [["docs/task/near.png", "p"], ["docs/task/two words.png", "p"], ["away/far.JPG", "p"], ["docs/task/data.csv", "a"], ["docs/task/100%.txt", "a"], ["docs/task/cafe\u0301.csv", "a"]]) writeFileSync(`${root}/${name}`, body);
-  const opened = await open(DOCS, here), { docs, draw, cx } = opened, copied = [];
-  docs.show(key("asks.md"), cx); Object.assign(docs, { width: 1000, height: 800 });
+  mkdirSync(`${root}/app/docs-images`, { recursive: true });
+  const opened = await open(files, { ...here, appHome: `${root}/app` }), { docs, draw, cx } = opened, copied = [];
+  docs.show(key(Object.keys(files)[0]), cx); Object.assign(docs, { width: 1000, height: 800 });
   // A click's own cx is spent once the click is over, as Herdr has it; what it starts gets another.
   let spent = false;
   Object.assign(cx, { write_to_clipboard: (words) => copied.push(words), timer: { every() {}, after() {} } });
@@ -4416,4 +4423,148 @@ test("a link to a doc or a web page still opens it, and a picture that comes aft
   docs.show(key("asks.md"), cx); // Back before it was read.
   for (let i = 0; i < 10; i++) await new Promise((done) => setTimeout(done, 5));
   assert.deepEqual([docs.zoomed, docs.said.now], [null, null]);
+});
+
+// A cx whose clock runs what is due when told to.
+function clocked(cx) {
+  const waits = [], over = { ...cx, sleep: () => new Promise((done) => waits.push(done)) };
+  over.spawn = (fn) => { fn(over); };
+  over.timer = { every() {}, after: (_ms, fn) => waits.push(() => fn(over)) };
+  return { cx: over, due: async () => { for (const next of waits.splice(0)) next(); await settle(); } };
+}
+
+test("a page come to by a link, a row or Back slides in from its side, and one by a tab or a key is just there", async () => {
+  const { docs, cx: plain, draw } = await open(DOCS, here);
+  const { cx, due } = clocked(plain), page = (id) => { const at = find(draw(), `page-${id}`); return [style(at, "opacity") === 1, style(find(at, `piece-${id}|0`) ?? at, "left")]; };
+  docs.show(key("asks.md"), cx);
+  assert.deepEqual(page(key("asks.md")), [false, 0], "opened, it only fades");
+  await due();
+  docs.openLink("report.md", docs.doc())(cx);
+  assert.deepEqual(page(key("report.md")), [false, 8]);
+  await due();
+  assert.deepEqual(page(key("report.md")), [true, 0]);
+  click(find(draw(), "back"), cx);
+  assert.deepEqual(page(key("asks.md")), [false, -8]);
+  await due();
+  click(find(draw(), `tab-${key("report.md")}`), cx);
+  assert.deepEqual(page(key("report.md")), [true, 0], "a tab");
+  docs.runCommand("back", cx);
+  assert.deepEqual(page(key("asks.md")), [true, 0], "a key");
+  // Left before it had come in, the next page is there whole.
+  docs.openLink("report.md", docs.doc())(cx); docs.runCommand("back", cx);
+  assert.deepEqual(page(key("asks.md")), [true, 0]);
+  // A result of a search, one press for a doc that's open already and one for Enter.
+  const found = { doc: docs.doc(key("report.md")), inText: false };
+  docs.openFound(found, cx, true);
+  assert.deepEqual(page(key("report.md")), [false, 8]);
+  await due(); docs.show(key("asks.md"), cx); docs.openFound(found, cx);
+  assert.deepEqual(page(key("report.md")), [true, 0], "Enter");
+});
+
+test("a picture fades in once its file is there, and one saved again since stays as it is", async () => {
+  const { docs, cx: plain, draw, root } = await linked({ "a.md": "# A\n\n![shot](near.png)\n" });
+  const { cx, due } = clocked(plain), doc = docs.doc(), id = `${doc.key}|near.png`, came = () => style(find(draw(), `came-${doc.key}|1`), "opacity");
+  const read = async (hash) => { let load; doc.hash = hash; docs.imageOf(doc.blocks[0], doc, { ...cx, spawn: (run) => { load = run(cx); } }); await load; assert.ok(docs.images.get(id).path); };
+  doc.path = `${root}/docs/task/a.md`; docs.images.clear();
+  await read("one");
+  assert.equal(came(), 0);
+  await due();
+  assert.equal(came(), 1);
+  await read("two");
+  assert.equal(came(), 1, "saved again");
+});
+
+test("a sent answer's choices grow out of its line and back into it, all at once, and those out of view only change", async () => {
+  const ask = (n) => `## ${n}. Which way?\n\n- **a. This one (recommended).** It's short.\n- **b. That one.** It's long.\n\n`;
+  const { docs, cx: plain } = await open({ "q.md": `# Q\n\nVerdict: needs you: pick two.\n\n${ask(1)}${ask(2)}` }, here);
+  const { cx } = clocked(plain), draw = () => docs.render(cx);
+  docs.show(key("q.md"), cx); docs.height = 900;
+  const doc = docs.doc(), [one, two] = docs.answers.shown(doc), all = (q) => `choices-${doc.key}|${q.key}`, card = (letter) => find(draw(), `choice-${one.key}-${letter}`), tall = (letter) => style(card(letter), "h"), fade = (letter) => style(find(draw(), `choice-${one.key}-${letter}-comes`), "opacity");
+  const says = (words) => { host.state.shared["tc.docs.answers"] = { [doc.key]: { said: words } }; }, picked = (more) => Object.fromEntries([one, two].map((q) => [q.key, { pick: "b", ...more }]));
+  doc.blocks.forEach((_b, i) => docs.heights.set(`${doc.key}|${i + 1}`, 100)); docs.heights.set(`${doc.key}|0`, 50); // The view is 400 tall, so only the first question is in it.
+  const folds = () => [...docs.motion.folds.keys()], line = () => find(draw(), `answered-${one.key}`), shut = 67.5;
+  one.options.forEach((o, i) => docs.motion.sizes.set(`choice-${doc.key}|${o.at}`, 90 + i)); docs.motion.sizes.set(`note-${all(one)}`, 46); docs.motion.cx = cx;
+  says(picked()); draw();
+  // On its way it's still a card to pick, so its fill doesn't blink.
+  const fill = style(card("b"), "bg"); docs.answers.outgoing.set(doc.key, {}); assert.equal(style(card("b"), "bg"), fill); docs.answers.outgoing.delete(doc.key);
+  const note = () => style(find(draw(), `note-in-${all(one)}`), "h");
+  // Sent: from as tall as they are, the note under them too, and with no line over them yet.
+  says(picked({ sent: NOW })); draw();
+  assert.deepEqual([folds(), tall("a"), tall("b"), note(), line()], [[all(one)], 90, 91, 46, null]);
+  // Every one is drawn until it's over, or one out of view could stay a gap as tall as it was.
+  const { draw: pieces } = docs.pieces; let keep;
+  docs.pieces.draw = function (cx, motion, how, make) { ({ keep } = how); return pieces.call(this, cx, motion, how, make); };
+  draw(); assert.deepEqual(doc.blocks.map((_b, i) => i).filter((i) => keep(i + 1)), one.options.map((o) => o.at));
+  delete docs.pieces.draw;
+  docs.motion.folds.set(all(one), { ...docs.motion.folds.get(all(one)), up: false });
+  assert.deepEqual([tall("a"), tall("b"), note()], [0, shut, 0], "the picked one ends as tall as the line");
+  assert.deepEqual([fade("a"), fade("b")], [0, undefined], "and stays as it is while the others fade");
+  docs.motion.folds.clear();
+  assert.deepEqual([card("a"), card("b")], [null, null]); assert.match(text(line()), /That one/);
+  // Opened: the picked one starts as the line, under one that hides the rest.
+  click(line(), cx); draw();
+  assert.deepEqual([tall("a"), tall("b"), fade("a")], [0, shut, 0]); assert.match(text(line()), /Hide the other choices/);
+  assert.equal(style(line(), "h"), 0);
+  docs.motion.folds.set(all(one), { ...docs.motion.folds.get(all(one)), up: true });
+  assert.deepEqual([tall("a"), tall("b"), fade("a")], [90, 91, 1]);
+  // And shut again halfway.
+  click(line(), cx); draw();
+  assert.deepEqual([docs.motion.folds.get(all(one)).open, tall("a")], [false, 90]);
+  assert.match(text(line()), /Hide the other choices/, "it leaves as it came");
+  docs.motion.folds.clear();
+  click(find(draw(), `answered-${two.key}`), cx); draw();
+  assert.deepEqual(folds(), [], "below the view");
+  docs.openFind(); docs.search.open = true;
+  click(line(), cx);
+  assert.ok(card("a")); assert.deepEqual(folds(), [], "Find keeps every choice open, so nothing moves");
+});
+
+test("the list beside a doc waits for its pictures, so it never comes and goes as a wide one loads", async () => {
+  const { docs, cx, draw } = await open({ "a.md": "# A\n\n![shot](shot.png)\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n" }, here);
+  docs.show(key("a.md"), cx); docs.width = 1500; docs.height = 900;
+  const doc = docs.doc(), id = `${doc.key}|shot.png`, outline = () => style(find(draw(), "outline"), "opacity");
+  docs.images.set(id, { hash: doc.hash, loading: true });
+  [null, ...doc.blocks].forEach((_b, i) => docs.heights.set(`${doc.key}|${i}`, 100));
+  assert.equal(outline(), 0);
+  docs.images.set(id, { hash: doc.hash, path: "a.png", size: { width: 300, height: 100 } });
+  assert.equal(outline(), 1);
+});
+
+test("the room for a new comment opens once, stays while it's emptied, and closes on Cancel but not on a key", async () => {
+  const { docs, cx: plain, draw } = await open(DOCS, here);
+  const { cx } = clocked(plain), comments = docs.comments;
+  docs.show(key("asks.md"), cx);
+  const page = () => docs.render(cx), room = (id) => { const at = find(page(), `${id}-fold`); return at && [style(at, "h"), Boolean(find(at, "comment-box"))]; };
+  comments.open(docs.doc(), 0);
+  const id = comments.boxId();
+  assert.deepEqual(room(id), [0, true]);
+  assert.ok(docs.motion.lasts(id) > 200, "it's brought into view once it's open");
+  docs.motion.folds.clear();
+  for (const words of ["H", ""]) { comments.box.text = words; assert.deepEqual(room(id), [undefined, true], words || "emptied"); }
+  docs.motion.sizes.set(id, 70);
+  click(find(page(), "comment-cancel"), cx);
+  assert.deepEqual(room(id), [70, false], "closing");
+  docs.motion.folds.clear();
+  assert.equal(room(id), null);
+  comments.open(docs.doc(), 0); const next = comments.boxId(); page(); comments.cancel(docs.doc());
+  docs.motion.folds.delete(next);
+  assert.equal(room(next), null, "a key");
+  comments.open(docs.doc(), 0); Object.assign(comments.box, { text: "Hi", typed: 1 }); comments.add(docs.doc());
+  comments.edit(docs.doc(), comments.all(docs.doc())[0].id);
+  assert.equal(room(comments.boxId()), null, "one that opens over a comment is just there");
+  // Under a comment that's there already, it comes and goes the same.
+  click(find(page(), "comment-cancel"), cx); comments.open(docs.doc(), 0);
+  const second = comments.boxId();
+  assert.deepEqual(room(second), [0, true]);
+  docs.motion.folds.clear(); docs.motion.sizes.set(second, 78);
+  click(find(page(), "comment-cancel"), cx);
+  assert.deepEqual(room(second), [78, false]);
+});
+
+test("a draw that was cut off doesn't bring in again what was already up", async () => {
+  const { docs, cx: plain } = await open(DOCS, here), { cx, due } = clocked(plain), { motion } = docs;
+  const drawn = () => motion.drawing(cx, () => { motion.on(theme(), cx); return motion.here("quote"); });
+  assert.equal(drawn(), false); await due(); assert.equal(drawn(), true);
+  assert.throws(() => motion.drawing(cx, () => { motion.on(theme(), cx); throw new Error("interrupted"); }));
+  assert.equal(drawn(), true);
 });

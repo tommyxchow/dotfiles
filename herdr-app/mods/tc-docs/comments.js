@@ -12,10 +12,11 @@ import { solidButton, textButton } from "./shared/buttons.js";
 import { tipOn } from "./shared/tip.js";
 import { ICON, TEXT, lookOf } from "./shared/look.js";
 import { textPx, wide } from "./shared/lines.js";
-import { lit } from "./shared/motion.js";
+import { Motion, lit } from "./shared/motion.js";
 
 export const BUTTON = 24, BESIDE = 14; // The button in the margin, and how far it is from the text, past the fill behind that.
 const THIN = 12; // How wide it is in a narrow pane, whose margin has the scrollbar too.
+const RING = 5; // The ring around a box being typed in, past its line.
 const ROOM = 12; // How far the fill behind a part goes past its text and past the box under it.
 const UNDER = { head: 14, foot: 20 }, APART = 4; // From a part's words to the comment on them, from that to the next part, and between two on one part.
 const LINES = 8, IDLE = 500; // How many lines of a comment a card shows first, and how long typing rests before it's kept, in ms.
@@ -92,7 +93,7 @@ export class Comments {
   }
   open(doc, index) {
     if (this.box && this.box.key === doc.key && !this.box.text.trim() && placeOf(doc, this.box.on).index === index) { this.input.focus(); return; }
-    this.start(doc, { id: commentId(), on: anchorOf(doc, index), text: "" });
+    this.start(doc, { id: commentId(), on: anchorOf(doc, index), text: "", added: true });
   }
   edit(doc, id) {
     const comment = this.all(doc).find((c) => c.id === id);
@@ -111,6 +112,13 @@ export class Comments {
     if (own || next !== list) keepComments(doc, { list: next, drafts: without(drafts, box.id) });
   }
   add(doc) { this.settle(doc); this.input.blur(); }
+  // A press on Cancel closes the room of a new one. Escape is a key, so that's at once.
+  closes(t, doc, cx) {
+    const { box } = this;
+    if (!box?.added || box.text.trim() || !(t.motion instanceof Motion)) return;
+    this.left = { id: this.boxId(), key: doc.key, index: placeOf(doc, box.on).index };
+    t.motion.fold(this.left.id, false, cx);
+  }
   // The words of a new one can be brought back, and one that was being edited is as it was.
   cancel(doc) {
     const { box } = this, { list, drafts } = commentsOn(doc);
@@ -197,11 +205,23 @@ export class Comments {
     const row = div().id(`part-${doc.key}|${index}`).relative().when(button && !edge, (e) => e.on_hover(over)).when(button && edge > 0, (e) => e.child(div().id(`near-${doc.key}|${index}`).absolute().top(0).bottom(0).left(0).right(-edge).on_hover(over)))
       .child(el).when(on && button, (e) => e.child(div().absolute().top(top + (line - BUTTON) / 2).left(right + beside).child(this.square(t, id, BUBBLE, "Comment on this", (cx) => this.open(doc, index), covers, this.thin))));
     const fill = (e) => e.child(div().absolute().top(top - Math.min(ROOM - 4, top + 2)).bottom(foot).left(left - ROOM).w(right - left + 2 * ROOM).rounded(lookOf(t).box).bg(lookOf(t).over));
-    if (!under) return div().relative().when(Boolean(marked), fill).child(row);
+    // Room a box left behind closes. One that said something leaves a line to undo that in its place.
+    const { left: gone } = this, closing = gone?.index === index && gone.key === doc.key && t.motion?.folds.has(gone.id) ? t.motion.folded(gone.id, false, () => []) : [];
+    if (!under) return closing.length ? v_flex().relative().child(row).children(closing) : div().relative().when(Boolean(marked), fill).child(row);
     const room = Math.min(WIDEST, width - 2 * inset) - indent; // Every one ends at the same edge, set in or not.
-    return v_flex().relative().when(Boolean(marked), fill).child(row).child(v_flex().w(room + inset + indent).pl(inset + indent).pt(inset ? UNDER.head : Math.max(2, UNDER.head - bottom)).pb(inset ? 4 : UNDER.foot).gap(APART)
-      .children(under.map((entry) => (entry.box ? this.writer(t, doc, entry, room, tint) : entry.removed ? this.gone(t, doc, entry.c) : this.card(t, doc, entry, room)))));
+    const wide = room + inset + indent, alone = under.length === 1 && writes, whole = (el) => (alone ? this.coming(t, el, wide) : el);
+    return v_flex().relative().when(Boolean(marked), fill).child(row).child(whole(v_flex().w(room + inset + indent).pl(inset + indent).pt(inset ? UNDER.head : Math.max(2, UNDER.head - bottom)).pb(inset ? 4 : UNDER.foot).gap(APART)
+      .children(under.map((entry) => (entry.box ? ((el) => (alone ? el : this.coming(t, el, room, APART)))(this.writer(t, doc, entry, room, tint)) : entry.removed ? this.gone(t, doc, entry.c) : this.card(t, doc, entry, room)))))).children(closing);
   }
+  // A box for a new comment rises in under its part. One that opens over a comment is there at once, in its place.
+  // The room for it opens with it, and `hang` leaves the box's ring whole. `space` is what's between it and a comment over it.
+  coming(t, el, width, space = 0) {
+    const { added } = this.box, id = this.boxId();
+    if (!added || !(t.motion instanceof Motion)) return el;
+    if (!this.box.came) { this.box.came = true; t.motion.fold(id, true, t.motion.cx); }
+    return div().w_full().mt(-space).children(t.motion.folded(id, true, () => [el], space, { left: RING, right: RING, width }));
+  }
+  boxId(box = this.box) { return `box-${box?.id}`; }
   point(on, index, cx) {
     if (on ? this.over === index : this.over !== index) return;
     this.over = on ? index : null;
@@ -245,7 +265,7 @@ export class Comments {
   writer(t, doc, { changed }, width, filled) {
     const { box } = this, edits = commentsOn(doc).list.some((c) => c.id === box.id), stacked = width < STACKED;
     const buttons = h_flex().flex_none().gap(2).items_center().justify_end()
-      .child(textButton("comment-cancel", "Cancel", t, () => this.cancel(doc), null, true))
+      .child(textButton("comment-cancel", "Cancel", t, (cx) => { this.closes(t, doc, cx); this.cancel(doc); }, null, true))
       .child(solidButton("comment-add", edits ? "Save" : "Add comment", t, (cx) => { this.add(doc); cx.notify(); }, !box.text.trim()));
     return commentRow(commentBox(h_flex().id("comment-box").relative().cursor_text(), t, this.focused, true, lookOf(t).corner, !filled), FILLED, t.foreground, 1).on_click(() => this.input.focus()).on_size_change((_size, cx) => this.grew?.(cx))
       .child(v_flex().flex_1().min_w(0)

@@ -35,10 +35,22 @@ test("a section opens to the height its rows measure, and its rows stay until it
   assert.equal(tall(draw(true)), 0);
   find(draw(true), "s-folded").handlers.on_size_change({ height: 80 }, m.cx);
   assert.equal(tall(draw(true)), 80);
+  m.next(); assert.equal(tall(draw(true)), 80);
   m.next(); assert.equal(tall(draw(true)), undefined, "then it's as tall as its rows are");
   m.motion.fold("s", false, m.cx);
   assert.equal(tall(draw(false)), 80); m.next(); assert.equal(tall(draw(false)), 0); assert.equal(text(draw(false)), "row");
   m.next(); assert.equal(text(draw(false)), "");
+});
+
+test("parts that open as one all start from shut, one of them as tall as it stays, and go to what each measured", () => {
+  const m = moving(), box = (id, low) => { m.on(); const part = m.motion.part("q", id, true, low); return style(part.box(div()), "h"); };
+  m.motion.fold("q", true, m.cx);
+  m.motion.part("q", "a", true).inside(div()).handlers.on_size_change({ height: 80 }, m.cx);
+  assert.deepEqual([box("a", 60), box("b")], [60, 0]);
+  m.next();
+  assert.deepEqual([box("a", 60), box("b")], [80, 0], "one not measured yet waits");
+  m.next();
+  assert.deepEqual([box("a", 60), m.motion.part("q", "a", false)], [undefined, null]);
 });
 
 test("an item that leaves a list folds away in its place, unless it comes back or the list wasn't on screen", () => {
