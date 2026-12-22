@@ -35,7 +35,10 @@ mkdir -p "$stub/bin" "$state/closes"
 # $stub/arrived.json show from the second ls of a run on, like a session
 # started after the listing. "<worker> <terminal>" in $stub/resumes puts the
 # worker at work on its next turn once that terminal is killed, as if a message
-# reached it while --apply was stopping its leftovers.
+# reached it while --apply was stopping its leftovers. attach draws a terminal's
+# input box with the words in $stub/box-<terminal>, which keys change, and enter
+# moves to sent-<terminal>. $stub/joins-<terminal> holds words someone types
+# just before the next keys, and $stub/menu-<terminal> hides the box.
 cat >"$stub/bin/hc" <<'EOF'
 #!/bin/bash
 case "$1" in
@@ -62,7 +65,25 @@ case "$1" in
          state: (if $quit then "finished" else "live" end),
          labels: (.labels // {}), records: (if $busy then {job1: {state: "working", title: "Watch CI"}} else {} end)}' "$STUB/ls.json" ;;
   kill | rm) echo "$1 $2" >>"$STUB/log" ;;
-  keys) shift; echo "keys $*" >>"$STUB/log" ;;
+  keys)
+    shift
+    echo "keys $*" >>"$STUB/log"
+    t=$1
+    shift
+    words=$(cat "$STUB/joins-$t" "$STUB/box-$t" 2>/dev/null)
+    rm -f "$STUB/joins-$t"
+    for key in "$@"; do
+      case $key in
+        enter) echo "$words" >"$STUB/sent-$t"; words="" ;;
+        backspace) words=${words%?} ;;
+        *) words=$words$key ;;
+      esac
+    done
+    printf '%s' "$words" >"$STUB/box-$t" ;;
+  attach) # --observe <terminal>
+    rule=$(printf '%030d' 0 | sed 's/0/─/g')
+    if [ -f "$STUB/menu-$3" ]; then echo "Pick a model"; else printf '%s\n❯ %s\n%s\n' "$rule" "$(cat "$STUB/box-$3" 2>/dev/null)" "$rule"; fi
+    exec sleep 30 ;;
 esac
 EOF
 # A stubbed Mac process table for the orphan sweep: ps and lsof answer from
@@ -424,6 +445,22 @@ terminals=$(jq -c --arg c "$tmp/main" '. + [
   {address: "t898", name: "between", cwd: $c, agent: "claude-code", status: "idle", turn: 1, parent: "t896"},
   {address: "t897", name: "helper", cwd: $c, agent: "claude-code", status: "working", turn: 1, parent: "t898"}]' <<<"$terminals")
 
+# Someone's unsent words: in a worker's input, in that of an agent it started,
+# typed as /exit goes in, and maybe under a menu. Nothing of theirs is sent or
+# stopped, the first one's server included.
+for each in typing:t922 typing-child:t924 joining:t926 menu:t927; do
+  name=${each%:*}
+  worktree "$name"; worker "${each#*:}" "$name" "$tmp/wt/$name" claude-code done
+  close "$name" "Done. Pushed."
+done
+server t923 t922 "$tmp/wt/typing"
+terminals=$(jq -c --arg c "$tmp/main" '. + [{address: "t925", name: "asked-by-it", cwd: $c, agent: "claude-code", status: "idle", turn: 1, parent: "t924"}]' <<<"$terminals")
+printf 'also fix the nav' >"$stub/box-t922"
+printf 'and the footer' >"$stub/box-t925"
+printf 'wait, ' >"$stub/joins-t926"
+touch "$stub/menu-t927"
+kept="$kept t922 t923 t924 t925 t927"
+
 # The same question, settled: the next session in its worktree has closed since.
 worktree moot;      worker t77 moot      "$tmp/wt/moot"      claude-code done
 old_close moot "Should I also drop the old page?"
@@ -759,6 +796,19 @@ for t in t12 t30; do
   printf '%s\n' "$log" | grep -q "^keys $t " && { echo "FAIL  --apply types nothing into $t, which isn't Claude Code"; failed=1; }
   printf '%s\n' "$log" | grep -qx "kill $t" || { echo "FAIL  --apply kills $t"; failed=1; }
 done
+# Unsent words are never sent and never lost.
+[ "$(cat "$stub/box-t922" "$stub/box-t925" "$stub/box-t926")" = "also fix the navand the footerwait, " ] && [ ! -e "$stub/sent-t926" ] &&
+  ! printf '%s\n' "$log" | grep -qE "^(kill|rm) t926$" ||
+  { echo "FAIL  words typed before /exit, or as it goes in, are neither sent nor lost"; failed=1; }
+[ "$(cat "$stub/sent-t10")" = /exit ] || { echo "FAIL  /exit goes out alone, got: $(cat "$stub/sent-t10")"; failed=1; }
+for case in "typing|: words wait unsent in the input of t922" "typing-child|: words wait unsent in the input of t925" "joining|not ended: joining has words unsent" "menu|or it can't be read"; do
+  printf '%s\n' "$out" | grep -A1 "^[a-z]* *${case%%|*} (" | grep -q "${case#*|}" || { echo "FAIL  --apply says unsent words kept ${case%%|*} open"; failed=1; }
+done
+grep -q "^t922$(printf '\t')3$(printf '\t')0$(printf '\t')0$(printf '\t')words wait unsent" "$state/kept" || { echo "FAIL  and notes it for wait-guard.sh"; failed=1; }
+# By hand, words still keep a session, and a menu doesn't.
+quit() { bash "$(dirname "$script")/quit.sh" "$@"; }
+[ "$(quit t922 1)" = typed ] && [ "$(quit t927 1)" = killed ] && ! grep -q "^\(kill\|keys\) t922" "$stub/log" ||
+  { echo "FAIL  quit.sh by hand leaves unsent words, and ends one with a menu open"; failed=1; }
 # A session found gone at a later look did quit.
 [ "$(bash "$(dirname "$script")/quit.sh" --unless-moved 3 t10 1)" = exited ] ||
   { echo "FAIL  quit.sh reports a session that quit between two looks as exited"; failed=1; }

@@ -353,4 +353,8 @@ async function main(what, sessions) {
   console.log(JSON.stringify(out));
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) await main(process.argv[2], JSON.parse(process.argv[3]));
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  // HQ's quit.sh hands over a picture it took itself, and gets the words, or a failure when no box is on it.
+  if (process.argv[2] === "typed") { const typed = typedIn(readFileSync(0, "utf8")); if (typed === null) process.exitCode = 1; else console.log(typed); }
+  else await main(process.argv[2], JSON.parse(process.argv[3]));
+}

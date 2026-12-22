@@ -192,6 +192,16 @@ busy_children() {
     | join(", ")' | tr -d '\r'
 }
 
+# The first of $address and the agents it started whose input holds words
+# someone left unsent, or can't be read, which their end would send or lose.
+unsent_words() {
+  local t
+  for t in "$address" $(printf '%s' "$terminals" | jq -r --arg w "$address" "$agents"'
+    .terminals[] | select(.parent == $w and is_agent) | .address' | tr -d '\r'); do
+    bash "$here/quit.sh" --look "$t" >/dev/null || { echo "$t"; return; }
+  done
+}
+
 # How many background jobs hc still lists as working in the hc get answer on
 # stdin, like a CI watch a worker left running after its turn ended. Only hc
 # get carries them, and hc get also marks the worker's news seen, which would
@@ -517,7 +527,7 @@ end_worker() {
     forget "$t"
     if ! bash "$here/quit.sh" ${child:+--unless-moved "$child"} "$t" "$quit_seconds" >/dev/null; then
       remember "$t"
-      echo "      not ended: $t, which it started, took a new turn${ended:+; stopped its terminals$ended}"
+      echo "      not ended: $t, which it started, took a new turn or has words unsent in its input${ended:+; stopped its terminals$ended}"
       return
     fi
     hc rm "$t" >/dev/null 2>&1 && ended="$ended $t"
@@ -545,7 +555,8 @@ end_worker() {
   # /exit first, so a Claude Code worker archives its Remote Control session.
   if ! how=$(bash "$here/quit.sh" --unless-moved "$turn" "$address" "$quit_seconds"); then
     remember "$address"
-    echo "      not ended: $name took a new turn, or couldn't be read, while its leftovers were being stopped${ended:+; stopped its terminals$ended too}"
+    [ "$how" = typed ] && how="has words unsent in its input" || how="took a new turn, or couldn't be read,"
+    echo "      not ended: $name $how while its leftovers were being stopped${ended:+; stopped its terminals$ended too}"
     [ -n "$swept" ] && printf '%s\n' "$swept" | sed 's/^/        /'
     return
   fi
@@ -737,6 +748,12 @@ EOF
     hint=end why="done with its close read, no open PR, and nothing unpushed${merged:+ (PR $merged merged)}"
   fi
 
+  # Only --apply looks, since it takes a second and only matters to an end.
+  case "$apply$hint" in
+    1end | 1pause)
+      words=$(unsent_words)
+      [ -z "$words" ] || quiet=0 hint=keep why="words wait unsent in the input of $words, or it can't be read" ;;
+  esac
   printf '%-5s %s (%s): %s\n' "$hint" "$name" "$address" "$why"
   [ -n "$apply" ] || continue
   case "$hint" in
