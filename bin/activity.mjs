@@ -46,14 +46,14 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { ACTIVITY_DIR, ASK_LINKS_MOST, ASK_OPEN, ASK_STANDS, KINDS, LEAVE_OUT, REPORTS, SAME_WORK_MS, askLine, askNumber, asksOf, dayFile, dayIn, dayOf, answersIn, entriesIn, entriesOf, firstDay, kindOf, linesIn, oneLine } from "../herdr-app/shared/activity.js";
+import { ACTIVITY_DIR, ASK_LINKS_MOST, ASK_OPEN, ASK_STANDS, KINDS, LEAVE_OUT, REPORTS, SAME_WORK_MS, askLine, askNumber, asksOf, dayFile, dayIn, dayOf, answersIn, entriesIn, entriesOf, firstDay, kindOf, linesIn, oneLine, startOf, weighed } from "../herdr-app/shared/activity.js";
 import { clock } from "../herdr-app/shared/format.js";
 import { alike, sameChoice, sameQuestion } from "../herdr-app/shared/answer-text.js";
 import { answersTyped, isTyped } from "../herdr-app/shared/chat-answers.js";
 import { decision, named as optionWords, recorded } from "../herdr-app/shared/decision.js";
 import { questionsOn } from "../herdr-app/mods/tc-side/asks.js";
 import { bare, ownTitle } from "../herdr-app/shared/titles.js";
-import { titleIn, transcriptTail } from "./transcript.mjs";
+import { firstTyped, titleIn, transcriptTail } from "./transcript.mjs";
 
 // A title is one plain sentence that a sidebar shows in two lines. The longest on 12/19, picked by
 // hand, had 66 characters, so twice that is already a story and belongs in --more.
@@ -296,7 +296,37 @@ function close(input, now = Date.now()) {
   const report = (same && before.sha === sha && (doc || !before.doc?.is) && before.report) || `${dayOf(now)}-${same ? newId(now) : id}.md`;
   fs.mkdirSync(path.join(dir, REPORTS), { recursive: true });
   fs.writeFileSync(path.join(dir, REPORTS, report), message);
-  append({ id, closed: true, session, sha, branch, ahead, title, more, by, repo, links, report, doc }, now);
+  // This work began after the last of the session's that went out, in any repo, by its own push or by one that carried it.
+  const own = new Set(lines.filter((line) => line.closed && line.session === session).map((line) => line.sha));
+  const passed = weighed(lines).filter((line) => line.push === "passed" && line.sha !== sha), after = (failed) => passed.filter((line) => line.repo === failed.repo && startOf(line) > startOf(failed)).sort((a, b) => startOf(a) - startOf(b))[0];
+  const fixed = lines.filter((line) => line.push === "failed" && line.session === session).map(after); // Whoever's push passed after one of its own failed took that work live too.
+  const out = passed.filter((line) => (fixed.includes(line) || line.session === session || line.carries?.some((one) => own.has(one))));
+  const began = session && firstTyped(said.transcript_path, Math.max(0, ...out.map((line) => line.since || line.at)));
+  append({ id, closed: true, session, sha, branch, ahead, title, more, by, repo, links, report, doc, ...(began && { began: new Date(began).toISOString() }) }, now);
+}
+
+// The commits that closing messages waited on and this push took to main. A branch is often rebased on its way there, by its
+// own session or by one that lands several, which gives its commits other names, and a commit keeps the time it was
+// written and its subject through that. Only what's new since the last push CI passed counts, so one after a failed push
+// has what that one brought, and what was reverted on the way is left out.
+function carried(cwd, repo, branch, sha, since) {
+  const lines = linesIn(dayTexts(logDir()).slice(-3)), here = lines.filter((line) => (line.repo ?? "") === repo);
+  const waited = [...new Set(here.filter((line) => line.closed && line.ahead && line.sha).map((line) => line.sha))];
+  const before = here.filter((line) => line.push === "passed" && line.branch === branch && line.sha !== sha && startOf(line) < since).sort((a, b) => startOf(a) - startOf(b)).at(-1);
+  if (!waited.length || !before) return [];
+  const commits = (...args) => git(cwd, "log", "--format=%H%x09%at %s", ...args).split("\n").filter(Boolean).map((line) => line.split("\t"));
+  const undone = new Set(), arrived = new Set();
+  // Newest first, so a revert that was itself reverted undoes nothing.
+  for (const one of git(cwd, "log", "-z", "--topo-order", "--format=%H%x09%at %s%x09%b", `${before.sha}..${sha}`).split("\0").filter(Boolean)) {
+    const [name, written, body = ""] = one.split("\t");
+    if (undone.has(name)) continue;
+    for (const [, back, merge] of body.matchAll(/This reverts commit ([0-9a-f]{40})(?:, reversing\s+changes made to ([0-9a-f]{40}))?/g)) {
+      undone.add(back);
+      if (merge) for (const name of git(cwd, "rev-list", `${merge}..${back}`).split("\n")) undone.add(name);
+    }
+    arrived.add(written);
+  }
+  return arrived.size ? commits("--no-walk", "--ignore-missing", ...waited).filter(([, written]) => arrived.has(written)).map(([name]) => name) : [];
 }
 
 function pushed(args) {
@@ -306,8 +336,8 @@ function pushed(args) {
   if (values.branch !== mainBranch(cwd) || leaves(cwd, by, repo) || tooOld(at, logDir())) return;
   const sha = git(cwd, "rev-parse", "-q", "--verify", `${values.commit}^{commit}`) || (values.by !== undefined && /^[0-9a-f]{40}$/.exec(values.commit)?.[0]);
   if (!sha) throw new Misuse(`${values.commit} isn't a commit here`);
-  const since = Number(values.since) * 1000 || at;
-  append({ id: `push-${sha.slice(0, 12)}`, push: result, sha, since: new Date(since).toISOString(), ...(values.by === undefined && { session: sessionHere() }), branch: values.branch, repo, by, title: git(cwd, "log", "-1", "--format=%s", sha) || values.title, // GitHub cuts a long one, so that is for a commit that isn't here.
+  const since = Number(values.since) * 1000 || at, carries = carried(cwd, repo, values.branch, sha, since);
+  append({ id: `push-${sha.slice(0, 12)}`, push: result, sha, since: new Date(since).toISOString(), ...(carries.length && { carries }), ...(values.by === undefined && { session: sessionHere() }), branch: values.branch, repo, by, title: git(cwd, "log", "-1", "--format=%s", sha) || values.title, // GitHub cuts a long one, so that is for a commit that isn't here.
     links: values.link ?? [] }, at);
 }
 

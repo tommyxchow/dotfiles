@@ -481,6 +481,45 @@ test("the same session in another repo is other work, and one on a new commit ke
   assert.deepEqual(list(), ["wrong: CI failed on a push to main in app", "shipped: The nav is live"]);
 });
 
+test("a push says which waiting work it took to main, by its own name and rebased, and never what was there before", () => {
+  const { git, commit, push, pushed, close, said, first } = project(), minutes = (n) => String(Math.floor(Date.now() / 1000) - n * 60);
+  const as = ["-c", "user.name=t", "-c", "user.email=t@t.test"], waiting = {};
+  pushed("passed", "--branch", "main", "--since", minutes(30));
+  for (const name of ["nav", "tabs", "later"]) { git("checkout", "-q", "-b", name, first); waiting[name] = commit(`feat: ${name}`); close(`The ${name} work is ready.\n\nChecks: ran.`); }
+  git("checkout", "-q", "main"); git(...as, "merge", "-q", "--ff-only", "nav"); git(...as, "cherry-pick", "tabs"); push();
+  pushed("passed", "--branch", "main", "--since", minutes(20));
+  git(...as, "cherry-pick", "later"); push();
+  pushed("failed", "--branch", "main", "--since", minutes(10));
+  const [, landed, next] = said().filter((one) => one.push);
+  assert.deepEqual(landed.carries.toSorted(), [waiting.nav, waiting.tabs].sort());
+  assert.deepEqual(next.carries, [waiting.later]);
+});
+
+test("a closing message says when a person's first message for that work was", () => {
+  const { home, folder, env, git, commit, push, pushed, said } = project(), file = join(home, "s1.jsonl"), ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const message = (minutes, kind) => JSON.stringify({ type: "user", timestamp: ago(minutes), origin: { kind }, message: { content: "go" } });
+  const close = () => { ended(home, DONE, { cwd: folder, transcript_path: file }, env); return Date.parse(said().at(-1).began ?? "") || null; };
+  assert.equal(close(), null, "no transcript");
+  const lines = [message(60, "peer"), message(50, "human"), message(40, "human")];
+  writeFileSync(file, lines.join("\n"));
+  const began = Date.parse(JSON.parse(lines[1]).timestamp);
+  assert.equal(close(), began);
+  commit("feat: nav"); push();
+  pushed("passed", "--branch", "main", "--since", String(Math.floor(Date.now() / 1000) - 30 * 60));
+  assert.equal(close(), began, "still about what went out");
+  commit("feat: tabs");
+  assert.equal(close(), null, "nobody has typed since that push");
+  lines.push(message(20, "task-notification"), message(10, "human"), message(5, "human"));
+  writeFileSync(file, lines.join("\n"));
+  assert.equal(close(), Date.parse(JSON.parse(lines[4]).timestamp));
+  // Its deploy failed, the sidebar saw GitHub's own runs of that same commit pass, and it's fixed forward.
+  const since = (seconds) => String(Math.floor(Date.now() / 1000) - seconds), run = "https://github.com/me/app/actions/runs/1";
+  push(); pushed("failed", "--branch", "main", "--since", since(480), "--link", "https://dash.test/d");
+  cli(["pushed", "passed", "--branch", "main", "--since", since(473), "--commit", git("rev-parse", "HEAD"), "--link", run], { home, env: { ...env, CLAUDE_CODE_SESSION_ID: "" }, cwd: folder });
+  commit("fix: ci"); push(); pushed("passed", "--branch", "main", "--since", since(60), "--link", run);
+  assert.equal(close(), Date.parse(JSON.parse(lines[4]).timestamp), "the failed commit's own pass isn't the fix");
+});
+
 test("a push has its commit's whole subject, since GitHub's title for a run is cut", () => {
   const { pushed, said, commit, push } = project(), title = "fix(nav): keep the menu open while a row in it is dragged to another list";
   const sha = commit(title), gone = "f".repeat(40);

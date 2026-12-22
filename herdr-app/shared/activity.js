@@ -6,6 +6,7 @@
 // with their icons and colors, how long a day is kept, and the repos to leave out.
 
 import { clock, daysAgo, longDay } from "./format.js";
+import { tookOf } from "./ship-times.js";
 
 // `color` is a role in look.js. Red is only for what needs you, so what went wrong has its own.
 export const KINDS = [
@@ -35,6 +36,9 @@ export const SAME_WORK_MS = 30 * 60_000;
 // its commits weren't on the main branch yet, and `doc` when it hands over a doc. A push to a repo's
 // main branch has `push` ("passed" or "failed", as CI said), its `session`, if that is known, and
 // `sha`, the `branch`, and `since`, when its wait for CI began. Reading joins them: see `shipped`.
+// For how long it all took (ship-times.js), a closing message has `began` too, when the first message its session was
+// typed for this work was, and a push has `carries`, the commits that closing messages waited on and it took to main, as
+// they were called there, since a rebase on the way gives them other names.
 //
 // `answers` is what the person said to a session's questions, however they said it, word for word:
 //   { id, key, title, pick, says, note, back, doc, who, to, typed, typedAt }
@@ -104,6 +108,8 @@ const FIELDS = {
   ahead: (v) => (Number.isInteger(v) && v > 0 ? v : 0),
   push: (v) => (["passed", "failed"].includes(v) ? v : ""),
   since: (v) => (typeof v === "string" && Date.parse(v)) || 0,
+  began: (v) => (typeof v === "string" && Date.parse(v)) || 0,
+  carries: (v) => (Array.isArray(v) ? v.map(oneLine).filter(Boolean) : null),
   kept: (v) => v === true,
   ask: (v) => (ASK_STANDS.includes(v) ? v : ""),
   asked: (v) => (typeof v === "string" && Date.parse(v)) || 0,
@@ -152,11 +158,11 @@ export const ASK_LINKS_MOST = 4; // A row on Home has an icon for each.
 // time is its last change, so work that keeps growing stays near the top.
 export const entriesIn = (files) => entriesOf(linesIn(files));
 export function entriesOf(given) {
-  const lines = weighed(given), entries = new Map(), live = shipped(lines);
+  const lines = weighed(given), entries = new Map(), { live, merges } = shipped(lines);
   for (const said of lines) {
     if (said.push || askNumber(said.id)) continue;
     const was = entries.get(said.id), went = live.get(said);
-    if (!said.closed) { entries.set(said.id, { ...was, ...said, ...(said.merged && { live: {} }) }); continue; }
+    if (!said.closed) { entries.set(said.id, { ...was, ...said, ...(said.merged && { live: { took: merges.get(said) } }) }); continue; }
     // Once something is live, only more said of that same commit changes it, or what went live after it.
     if (was?.live && !went && (was.sha !== said.sha || was.repo !== said.repo)) continue;
     // A doc is still there to read after a message that neither has one nor is live.
@@ -169,7 +175,7 @@ export function entriesOf(given) {
     .filter((entry) => entry.kind && entry.title).sort((a, b) => b.at - a.at)
     // `live` is how it got there, where that's known: a push that "passed" CI, or a pull request "merged", which says nothing of CI.
     // `change` is the subject of the commit that push ended on, and `fixed` when CI passed again after one that went wrong.
-    .map(({ id, at, kind, title, more = "", by = "", repo = "", links, report = "", live, answers, fixed }) => ({ id, at, kind, title, more, by, repo, links, report, ...(answers?.length && { answers }), ...(live && { live: live.at ? "passed" : "merged" }), ...(live?.change && { change: live.change }), ...(fixed && { fixed }) }));
+    .map(({ id, at, kind, title, more = "", by = "", repo = "", links, report = "", live, answers, fixed }) => ({ id, at, kind, title, more, by, repo, links, report, ...(answers?.length && { answers }), ...(live && { live: live.at ? "passed" : "merged" }), ...(live?.change && { change: live.change }), ...(live?.took && { took: live.took }), ...(fixed && { fixed }) }));
 }
 
 // A commit's page, from the address of a run on it.
@@ -179,12 +185,12 @@ const commitAt = ({ links = [], sha }) => { const repo = sha && links.map((link)
 // commit, so lines written before this read right too.
 const pushOf = (line) => `${line.repo}\n${line.branch}\n${line.id}`;
 // Two watches of one push can end together, and the later one's line be first, so a push began at the earliest of them.
-const startOf = (line) => line.since || line.at;
+export const startOf = (line) => line.since || line.at;
 
 // The lines with "unknown" for each pass that doesn't settle a push. A failure push-watch saw outside GitHub's
 // own runs, like a deploy's, stands until a later look that saw past those runs too: the sidebar's sees them alone.
 const ofRuns = (link) => /\/actions\/runs\//.test(link), seesRunsOnly = ({ links = [] }) => links.length > 0 && links.every(ofRuns);
-function weighed(lines) {
+export function weighed(lines) {
   const last = new Map();
   lines.forEach((line, i) => { if (line.push === "failed" && line.links?.length && !seesRunsOnly(line)) last.set(pushOf(line), i); });
   return lines.map((line, i) => (line.push === "passed" && last.has(pushOf(line)) && (i < last.get(pushOf(line)) || seesRunsOnly(line)) ? { ...line, push: "unknown" } : line));
@@ -197,10 +203,11 @@ function weighed(lines) {
 // is what the sidebar writes of a plain `git push`. Anything else the session says is other work.
 function shipped(lines) {
   const live = new Map(), closes = lines.filter((line) => line.closed), pushes = new Map();
-  // Watching a commit again is still the same push, which began when it first did.
+  // Watching a commit again is still the same push, which began when it first did. A failure says more than a pass that
+  // settles nothing, whichever was written first.
   for (const line of lines.filter((one) => one.push)) {
     const was = pushes.get(pushOf(line));
-    pushes.set(pushOf(line), { ...line, ...was, since: Math.min(was?.since ?? Infinity, startOf(line)), ...(line.push === "passed" && { push: "passed", at: was?.push === "passed" ? was.at : line.at }) });
+    pushes.set(pushOf(line), { ...line, ...was, since: Math.min(was?.since ?? Infinity, startOf(line)), ...(line.push === "failed" && was?.push === "unknown" && { push: "failed" }), ...(line.push === "passed" && { push: "passed", at: was?.push === "passed" ? was.at : line.at }) });
   }
   const all = [...pushes.values()];
   // Looked up rather than gone through for each push, since Herdr stops what takes it too long, and the
@@ -211,9 +218,65 @@ function shipped(lines) {
     const later = Math.min(...others(push).filter((one) => one.since > push.since).map((one) => one.since));
     const first = push.session ? said(push).find((close) => !close.ahead && close.at >= push.since && close.at < later) : on(push).find((close) => !close.ahead);
     const waited = on(push).filter((close) => close.ahead && !(first?.session && close.session === first.session));
-    for (const close of [first, ...waited].filter(Boolean)) live.set(close, { at: Math.max(live.get(close)?.at ?? 0, push.at), commit: commitAt(push), change: push.title });
+    for (const close of [first, ...waited].filter(Boolean)) live.set(close, { at: Math.max(live.get(close)?.at ?? 0, push.at), commit: commitAt(push), change: push.title, push });
   }
-  return live;
+  return { live, merges: times(lines, live, all, closes) };
+}
+
+// Puts the times of each closing message that went live on it, as `took` (ship-times.js), and gives those of each merged
+// pull request by its line. Work went live with the first push that had it, even one CI failed, since that's when it got
+// there, and it was ready once its session said so of the commit that went. So a time marked by hand, like HQ's on an
+// ask, only says which work the ask was, never when it was live.
+function times(lines, live, pushed, closes) {
+  const merges = lines.filter((line) => line.merged && line.session && line.sha).map((line) => ({ line, close: closes.findLast((one) => one.session === line.session && one.repo === line.repo && one.sha === line.sha && one.at <= line.at), how: { push: { ...line, since: line.at } } })).filter(({ close }) => close);
+  const carrier = new Map(), asks = Map.groupBy(askedOf(lines), (ask) => ask.by), said = Map.groupBy(closes, (close) => `${close.session}\n${close.repo}`), pushes = [...pushed, ...merges.map(({ how }) => how.push)];
+  // `over` is when the next push that passed began, whoever's it was, since it took what a failed one brought live as well.
+  const passes = new Map(), over = new Map();
+  for (const push of pushes.sort((a, b) => b.since - a.since)) {
+    if (push.push === "failed") over.set(push, passes.get(push.repo) ?? Infinity); else if (push.push === "passed") passes.set(push.repo, push.since); // A merge says nothing of CI.
+    for (const sha of [push.sha, ...push.carries ?? []]) carrier.set(`${push.repo}\n${sha}`, push);
+  }
+  const went = (close) => carrier.get(`${close.repo}\n${close.sha}`);
+  // Each session's work that went out, in order, so nothing is counted from before the one that went before it.
+  const outs = Map.groupBy([...[...live].filter(([close]) => close.session).map(([close, how]) => ({ close, how })), ...merges].sort((a, b) => a.how.push.since - b.how.push.since), ({ close }) => close.session);
+  const tried = Map.groupBy(pushed.filter((push) => push.push === "failed" && push.session).sort((a, b) => a.since - b.since), (push) => `${push.session}\n${push.repo}`);
+  for (const some of outs.values()) {
+    let before = 0;
+    for (const [i, { close, how }] of some.entries()) {
+      const { push } = how, end = some.slice(i + 1).find((one) => one.how.push !== push)?.how.push.since ?? Infinity;
+      const its = `${close.session}\n${close.repo}`, tries = tried.get(its) ?? [];
+      before = Math.max(before, ...tries.map((one) => over.get(one)).filter((at) => at < push.since));
+      const firstTry = tries.find((one) => one.since > before && one.since < push.since)?.since ?? Infinity; // Its own first try, fixed forward since.
+      const waits = said.get(its).filter((one) => one.ahead && one.at > before && one.at < firstTry && went(one)?.since > one.at && went(one).since <= push.since);
+      const last = waits.at(-1), first = last && waits.find((one) => one.sha === last.sha), at = Math.min(firstTry, last ? went(last).since : push.since);
+      const mine = (asks.get(close.by || null) ?? []).filter((ask) => ask.asked > before && ask.asked < at && ask.live >= at && ask.live < end);
+      const typed = (last ?? close).began ?? 0, asked = Math.min(...mine.map((ask) => ask.asked)), marked = Math.min(...mine.map((ask) => ask.working).filter((one) => one >= asked));
+      const started = typed > before && typed < at ? { at: typed, by: "typed" } : Number.isFinite(marked) ? { at: marked, by: "working" } : null;
+      // Its session said nothing of it waited before that push, so an earlier one the log never heard of took it.
+      const sooner = said.get(its).some((one) => !one.ahead && one.at >= (last ?? close).at && one.at < at);
+      how.took = sooner ? null : tookOf({ ...(Number.isFinite(asked) && (!started || asked <= started.at) && { asked: { at: asked, by: "ask" } }), ...(started && { started }), ...(first && { ready: { at: first.at, by: "close" } }), live: { at, by: (last ? went(last) : push).merged ? "merge" : "push" } });
+      if (some[i + 1]?.how.push !== push) before = push.since;
+    }
+  }
+  return new Map(merges.map(({ line, how }) => [line, how.took]));
+}
+// When each ask was asked, first marked as being worked on by the session that had it at the end, and marked live. Many
+// written down at once had been asked before that, so when is unknown and they're left out: HQ began the list on 12/21 with
+// 50 in five minutes, and the most really asked in five since is 5.
+const LISTED = 8, LISTED_MS = 5 * 60_000;
+function askedOf(lines) {
+  const asks = new Map();
+  for (const line of lines) {
+    if (!askNumber(line.id) || !line.asked || line.kept) continue;
+    const one = asks.get(line.id) ?? asks.set(line.id, { asked: line.asked, by: "", marks: [], live: 0 }).get(line.id);
+    if (line.asked !== one.asked) continue;
+    one.by = line.by ?? one.by;
+    if (line.ask === "working") one.marks.push({ by: one.by, at: line.at });
+    if (["live", "done"].includes(line.ask) && !one.live) one.live = line.at;
+  }
+  const all = [...asks.values()].sort((a, b) => a.asked - b.asked), listed = new Set();
+  for (const [i, one] of all.entries()) if (all[i + LISTED - 1]?.asked - one.asked <= LISTED_MS) for (const near of all.slice(i, i + LISTED)) listed.add(near);
+  return all.filter((one) => !listed.has(one)).map((one) => ({ ...one, working: one.marks.find((mark) => mark.by === one.by)?.at ?? 0 }));
 }
 
 // When each push began, by the first of the watches that saw it, since two can write it down seconds apart.
