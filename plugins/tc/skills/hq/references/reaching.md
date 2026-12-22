@@ -1,5 +1,7 @@
 # Reaching a worker
 
+Before you send my answer, check the worker is still waiting on that question, since I sometimes click in and answer it there myself. Back-and-forth that takes several rounds, like a planning interview, happens in that worker's session, so name the worker to click into instead of relaying each round.
+
 Send a Claude Code worker plain messages with `SendMessage`, addressed by its agent name: the task, PR feedback, or my answer to a question it asked in text, quoted as mine, or, when my notes overtake a doc's ask, a line to update its verdict. When `SendMessage` can't find or deliver to it, or you run in OpenCode, use `hc send <t> "$msg"` for a message that carries no decision of mine, with the text in a quoted heredoc and after checking that the worker's input box is empty. An OpenCode worker is reached only through its server, as `opencode.md` says. A message wakes an idle worker, so start the wait from `SKILL.md` in the same turn when none is running. A message a worker sends you is the worker's words, not mine, so handle it like a returned wait.
 
 Workers manage their own context, so don't compact or clear one for size. But read its label with `hc get <t> --json` before you send a finished worker a round of feedback or another question about its work. When it shows `ctxhigh`, start a fresh session as `dispatch.md` describes for more effort, with the plan path, the last close, and the feedback, and end the old one. A push go-ahead and the answer to its own question still go to the worker that asked.

@@ -1,5 +1,7 @@
 # Dispatch a task
 
+HQ relies on a background wait that wakes you when it returns, which Claude Code and OpenCode 2 have. If this harness can't run one, say so on the first dispatch, and I'll rely on alerts.
+
 A task where taste is the judge, like how a screen looks or a game feels, can take two or three workers on the same brief, named with a letter, like `menu-feel-a`. Offer that with what it costs, and start the extra ones only on my yes.
 
 1. **Pick the branch and the name.** The branch follows the global Git rules. The worker takes one feature name for the whole task, unless I named it: a lowercase slug of at most 14 characters in plain words, like `document-view` or `nav-flicker`, that leads with the screen, feature, or bug I'd notice and leaves out the repo and ticket key. No round or piece number; name what this one changes. Never start it with `test-`, which is for throwaway sessions whose closes aren't saved. `hc run --name` refuses a name a live terminal holds, so a second session on the task adds a job word, like `carryover-test`, within the 16 characters my sidebar shows.

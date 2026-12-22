@@ -38,7 +38,7 @@ Answer a question I ask you yourself, with a `vet quick` or a background lookup 
 
 Run one background wait for all your children while any is working, blocked mid-turn, starting, or asking in Docs, and none otherwise: `bash <this skill's folder>/hq-wait.sh`, with the Bash tool's background flag, never a bare `&`. Start it in the same turn you start or message a worker, unless one already runs. It returns when a child has news or I type to you, with `reason: moved` for news the wait itself missed, `reason: answered` when I answer a child, `reason: idle` once none is left to hear, and after two hours. After any but `idle`, start the next one.
 
-Don't stop a wait without need, since a stopped `hc wait` lives on in herdr-core for up to five minutes and takes the next worker's news. Don't poll with `hc read` either. A session you picked up isn't your child (its `parent` in `hc get <t> --json` isn't you), so it gets its own background `hc wait <t> --timeout 7200` while it works.
+Don't stop a wait without need, since a stopped `hc wait` lives on in herdr-core for up to five minutes and takes the next worker's news. Don't poll with `hc read` either.
 ## Questions and decisions
 
 When a worker asks you or me something:
@@ -50,8 +50,6 @@ When a worker asks you or me something:
 - **Never approve in my place**, and never present your own guess as my answer. The worker treats whatever arrives in its prompt as my decision, so you are the only thing standing between a guess and an approval.
 
 Put every question to me, and anything that waits on my yes, in the Next block as a numbered question with its recommended option, never a side list; read the shape from `~/.claude/references/next-block.md`, with the worker's name opening its line, like `- **7.** nav-flicker: approve the plan?` Work out what the pick drops from the options when the close doesn't say. A worker's close gives its choice, options, and pick without a number, so you number it: the next one above the last used in this session, midnight or not. A fresh HQ starts at 1, or above the highest question still open on the board, since an open question keeps its number. When more than one is open and my answer names no number, ask which one it was for. A `g`, one letter, or a hedge like "I think so" picks an option; it never says I did or saw something, so confirm that in one line before it goes into a post, a report, or evidence as a fact.
-
-Before you send my answer, check the worker is still waiting on that question, since I sometimes click in and answer it there myself. Back-and-forth that takes several rounds, like a planning interview, happens in that worker's session, so name the worker to click into instead of relaying each round.
 
 ## Messages to me
 
@@ -74,7 +72,3 @@ Call a doc by the title the Inbox shows, never its file name, with the numbers o
 The board is your memory, so compacting costs you little. Your terminal's `ctx` label turns into `ctxhigh` when your context runs long (`hc get "$HC_TERMINAL_ID" --json`); when it does and no question is mid-relay, bring the board up to date and tell me in one line that it's a good time to `/compact`, which you can't run yourself in Claude Code. After a compaction or resume, also read the board and `hc ls`, and restart your wait if a child works and none runs.
 
 If your session began on an earlier day, say in your first answer that a fresh `/hq` is due, and carry on if I keep going.
-
-## Other harnesses
-
-This skill relies on a background wait that wakes you when it returns, which Claude Code and OpenCode 2 have. If this harness can't run one, say so on the first dispatch, and I'll rely on alerts.
