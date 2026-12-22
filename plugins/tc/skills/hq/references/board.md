@@ -21,4 +21,6 @@ What went live, what I picked, and what went wrong aren't board lines: the activ
 
 When I ask for something you can't finish this turn, like a follow-up or a check, write it on the board before you reply, since a compaction can drop an ask that lives only in the conversation. The board holds state, not rules: a rule I give that no file holds yet gets one line at the top until it is saved to one.
 
+What I asked for also goes on Home, under "What you asked", since I forget what I asked. Write each ask down the turn I make it, with `activity ask "<my ask in plain words>" working --by <worker>`, which prints its number, and change it as it moves, like `activity ask 12 live "<what came of it, in a sentence>" --link <picture or doc>`. It stands at `next`, `working`, `needs-you`, `live`, `done`, `answered` or `not-doing`, and `needs-you`, `answered` and `not-doing` take the words that say what I do, the answer, or why not. `--words "<better words>"` rewords one, `--replaces 12` on a new ask takes the older one off, and `activity ask` lists them all with their numbers. Leave out what you answer in the same turn.
+
 Read the board again before a status report and after a compaction, instead of trusting your memory. When you rewrite the whole of it, put any open PR of mine that `pickup.sh` lists with no board line under Needs you.
