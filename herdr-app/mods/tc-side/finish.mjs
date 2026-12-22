@@ -138,14 +138,16 @@ export function scheduled(found, now = Date.now()) {
 // ---- the words waiting in its input
 
 // What `hc attach --observe` paints, with its colors. Null when no input box is on it, like under a menu. Claude Code's
-// own suggestion sits in the box too, and only being dim tells it from typed words.
+// own suggestion sits in the box too, and only being dim tells it from typed words. A shell command keeps its !, so none reads
+// as nothing typed or as our own /exit.
 export function typedIn(paint) {
   const rows = paint.split(/\r?\n/), plain = (row) => row.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "").replace(/\x1b\[[\d;:?<=>]*[ -/]*[@-~]/g, "").replace(/\xa0/g, " ");
-  const rules = rows.map((row, i) => (/─{20,}/.test(plain(row)) ? i : -1)).filter((i) => i >= 0), [top, bottom] = rules.slice(-2);
-  if (bottom === undefined || bottom - top < 2) return null;
+  // Every row of what's typed is indented, so a line drawn in it isn't an edge of the box.
+  const rules = rows.map((row, i) => (/^─{20,}/.test(plain(row)) ? i : -1)).filter((i) => i >= 0), [top, bottom] = rules.slice(-2);
+  const mark = bottom === undefined ? "" : plain(rows[top + 1])[0];
+  if (mark !== "❯" && mark !== "!") return null;
   const box = rows.slice(top + 1, bottom).join("\n").replace(/\x1b\[2m[\s\S]*?(\x1b\[(?:0|22)?m|$)/g, "");
-  const typed = plain(box).trim();
-  return typed.startsWith("❯") ? typed.slice(1).trim() : typed;
+  return plain(box).slice(mark === "!" ? 0 : 1).trim();
 }
 
 // Watches a terminal, without typing or resizing, until its first full picture is in.

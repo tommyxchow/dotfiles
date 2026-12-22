@@ -77,7 +77,11 @@ test("typed words are told from the suggestion Claude Code draws in their place"
   assert.equal(typedIn(box("❯\xa0first line\n  second line")), "first line\n  second line");
   assert.equal(typedIn(box("❯\xa0\x1b[7mr\x1b[0m\x1b[2mun the tests\x1b[0m".replace("\x1b[7mr\x1b[0m", "\x1b[2mr\x1b[0m"))), "");
   assert.equal(typedIn(box("❯\xa0")), "");
+  assert.equal(typedIn(box(`❯\xa0draft one\n  ${"─".repeat(25)}\n\n`)), `draft one\n  ${"─".repeat(25)}`, "a line drawn in the words is one of them");
   assert.equal(typedIn("a menu with no box"), null, "what can't be read isn't taken for empty");
+  assert.equal(typedIn(box("!\xa0pnpm build")), "! pnpm build", "an unsent shell command");
+  assert.equal(typedIn(box("!\xa0")), "!", "nor is a box that would run /exit as a shell command");
+  assert.equal(typedIn(box("!\xa0/exit")), "! /exit", "and one that's about to isn't our own /exit");
 });
 
 // A repo with an origin and its first commit on main, made once and copied for each test, since Git takes a second to make one.
