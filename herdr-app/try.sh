@@ -447,7 +447,7 @@ start_minimized() {
   TRY_EXE="$1" HERDR_APP_HOME="$2" TRY_DIR="$(cygpath -w "$3")" powershell.exe -NoProfile -Command '
     $ErrorActionPreference = "Stop"
     Add-Type -TypeDefinition @"
-      using System; using System.ComponentModel; using System.IO; using System.Runtime.InteropServices;
+      using System; using System.ComponentModel; using System.Diagnostics; using System.IO; using System.Runtime.InteropServices;
       public static class Quiet {
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct Startup { public int cb; public string a, desktop, title; public int x, y, w, h, cw, ch, fill, flags; public short show, b; public IntPtr c, input, output, error; }
@@ -473,8 +473,13 @@ start_minimized() {
             Info i;
             // 0x08000000 is CREATE_NO_WINDOW: no console window either.
             if (!CreateProcessW(exe, null, IntPtr.Zero, IntPtr.Zero, true, 0x08000000, IntPtr.Zero, null, ref s, out i)) throw new Win32Exception();
-            // Asked through the handle, since an app already gone has no pid to look up.
-            bool exited = WaitForSingleObject(i.process, 200) == 0;
+            // It has started once it has a window. One that quits instead can take seconds to on a
+            // busy machine, and is asked through the handle, since an app already gone has no pid to look up.
+            bool exited = false, shown = false;
+            for (var clock = Stopwatch.StartNew(); !exited && !shown && clock.ElapsedMilliseconds < 10000;) {
+              exited = WaitForSingleObject(i.process, 50) == 0;
+              try { using (var p = Process.GetProcessById(i.pid)) shown = p.MainWindowHandle != IntPtr.Zero; } catch (Exception) { }
+            }
             CloseHandle(i.process); CloseHandle(i.thread);
             if (exited) throw new Exception("it exited right away");
             return i.pid;
@@ -483,7 +488,7 @@ start_minimized() {
       }
 "@
     $started = [Quiet]::Start($env:TRY_EXE, "$env:TRY_DIR\app.log")
-    # A busy machine can take longer than the wait in Start to see it go.
+    # It can still go right after its window came up.
     $p = Get-Process -Id $started -ErrorAction SilentlyContinue
     if (-not $p) { throw "it exited right away" }
     [IO.File]::WriteAllText("$env:TRY_DIR\app.pid", "win $($p.Id) $($p.StartTime.Ticks)`n")

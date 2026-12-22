@@ -612,7 +612,8 @@ if command -v cygpath >/dev/null 2>&1; then
     fail "up with a broken exe: $out"
   fi
 
-  cp "$(cygpath -u 'C:\Windows\System32\whoami.exe')" "$tmp/brief.exe"
+  # One that takes a while to quit, as any program does on a busy machine. Given a command, like status, it fails.
+  BRIEF="$(cygpath -w "$tmp/brief.exe")" powershell.exe -NoProfile -Command 'Add-Type -OutputType ConsoleApplication -OutputAssembly $env:BRIEF -TypeDefinition "class P { static int Main(string[] given) { if (given.Length > 0) return 1; System.Console.WriteLine(1); System.Threading.Thread.Sleep(1500); return 0; } }"' </dev/null
   out="$(quiet "$tmp/brief.exe")"
   if [ $? -ne 0 ] && printf '%s' "$out" | grep -q 'exited right away' && [ ! -e "$dir3/app.pid" ] && [ -s "$dir3/app.log" ]; then
     pass "up fails when the app exits at once, and keeps what it printed"
