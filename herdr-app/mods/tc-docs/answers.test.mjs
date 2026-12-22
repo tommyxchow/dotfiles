@@ -465,6 +465,13 @@ test("a choice's name ends without its full stop over a reason, and keeps a ques
   assert.deepEqual([/The list(?!\.)/, /The reader/, /Both\?/, /Or\.\.\./, /Neither\./].map((words, i) => words.test(said[i])), [true, true, true, true, true], JSON.stringify([said, name("a")]));
 });
 
+test("the Recommended tag goes over a choice's name that needs the whole line", async () => {
+  const LONG = "The order stays in the list with the day the money should arrive, and a line that says it's on its way.";
+  const page = await open({ body: `# Picks\n\nVerdict: needs you: one.\n\n## 20. Which?\n\n- **a. ${LONG}** Recommended: nobody asks.\n- **b. A mail.** It's missed.\n` });
+  const said = text(page.at(page.choice(0, "a")));
+  assert.ok(said.indexOf("Recommended") < said.indexOf("The order stays"), said);
+});
+
 test("find marks the Recommended tag for the word it stands for", async () => {
   const page = await open(), tags = () => findAll(page.draw(), (n) => n.kind === "div" && text(n) === "Recommended" && style(n, "bg"));
   assert.equal(tags().length, 0);

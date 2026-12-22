@@ -2016,7 +2016,7 @@ export default class Docs extends View {
       .when(!part && last, (e) => e.child(div().h(bottom)))
       .when(Boolean(part), (e) => e.child(div().w_full().when(Boolean(fresh), changeBar(t, fresh ?? {}, top, bottom))
         // The space over the first and under the last is there when they're shut too.
-        .child(!nth && !line ? div().h(top) : part.gap(top)).child(answers.card(t, doc, { question: q, nth }, id, marks, onLink, part))
+        .child(!nth && !line ? div().h(top) : part.gap(top)).child(answers.card(t, doc, { question: q, nth }, id, marks, onLink, part, width))
         .when(Boolean(note), (e) => e.child(note.fades(note.box(div().id(`note-in-${all}`).w_full())).when(!answer.sent, (e) => e.child(note.inside(div().w_full().flex_none()).pt(8).child(answers.note(t, doc, q))))))
         .child(last ? div().h(bottom) : part.gap(bottom, 1))));
   }

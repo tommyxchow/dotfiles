@@ -573,7 +573,7 @@ export class Answers {
 
   // A choice as a card. `marks` are [from, to, color] in the block's own source.
   // `part` is how it's moving, from Motion.
-  card(t, doc, { question: q, nth }, id, marks, onLink, part) {
+  card(t, doc, { question: q, nth }, id, marks, onLink, part, width) {
     const answer = this.said(doc)[q.key] ?? {}, option = q.options[nth], on = answer.pick === option.letter, open = !answer.sent && !this.sending(doc), last = nth === q.options.length - 1;
     const words = (part, name) => marks.reduce((el, [from, to, color]) => { const at = part.range(from, to), end = at && Math.min(at[1], part.text.length); return at && at[0] < end ? el.highlight_range(at[0], end, color) : el; },
       TextView.markdown(`${id}-${name}`, part.text).on_link_click(onLink));
@@ -582,6 +582,8 @@ export class Answers {
     // Find can land on the word the tag stands for.
     const hit = option.tagAt && marks.find(([from, to, , found]) => found && from < option.tagAt[1] && to > option.tagAt[0]);
     const tag = () => div().flex_none().mt(2).rounded(3).when(Boolean(hit), (e) => e.bg(hit[2])).text_size(13).font_medium().text_color(t.muted).child("Recommended");
+    // It ends the choice's first line, its name or else its only text, and goes over one that wouldn't fit beside it.
+    const tagged = option.recommended && (!(on && answer.sent) || Boolean(hit)), over = tagged && textPx(plain((named ? name : option.body).text), 16) > width - 2 * 14 - 14 - 12 - 10 - textPx("Recommended", 13);
     // The picked one's fill and edge fade in over the plain card, since a color can't change slowly.
     // A fine line says a choice can be pressed, where the plain fill of the TL;DR's card can't. Herdr draws it over what's inside, so it goes once picked.
     const spot = `choice-${q.key}-${option.letter}`, { box, card: face, line } = lookOf(t), fill = pickedFill(t, answer.sent);
@@ -592,10 +594,10 @@ export class Answers {
       .child(part.inside(h_flex()).flex_1().min_w(0).px(14).py(12).gap(12).items_start().child(this.letter(t, option.letter, on))
       .child(v_flex().flex_1().min_w(0).gap(2).line_height(1.5)
         .when(on && Boolean(answer.sent), (e) => e.child(this.went(t, answer, "Picked")))
-        // The tag ends the choice's first line, its name or else its only text.
+        .when(over, (e) => e.child(h_flex().child(tag())))
         .child(h_flex().gap(10).items_start()
           .child(div().flex_1().min_w(0).text_color(t.foreground).when(named, (e) => e.font_semibold()).child(named ? words(name, "label") : words(option.body, "body")))
-          .when(option.recommended && (!(on && answer.sent) || Boolean(hit)), (line) => line.child(tag())))
+          .when(tagged && !over, (line) => line.child(tag())))
         .when(named && Boolean(option.body.text), (e) => e.child((on ? part.fades(div()) : div()).id(`${spot}-more`).child(words(option.body, "body").text_color(t.muted))))
         .when(on && Boolean(answer.sent) && Boolean(answer.note?.trim()), (e) => e.child(div().mt(6).text_color(t.foreground).child(`Your note: ${answer.note.trim()}`)))));
     // The picked one stays, all but its second line, since it's the line they fold to.
