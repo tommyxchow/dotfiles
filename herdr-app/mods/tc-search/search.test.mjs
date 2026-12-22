@@ -318,3 +318,12 @@ test("a long group shown whole draws only the rows near the view and the pick, a
   Object.assign(view.scroll, { y: 199 * 28 - 200, viewport: 400 });
   assert.equal(last(), true, "scrolled to, it's drawn");
 });
+
+test("what's typed goes on after a reload, on the list it had found", async () => {
+  const search = await open(); search.search.input.listeners.focus({}, null);
+  search.type("nav"); const found = search.rows();
+
+  const again = await open();
+  assert.equal(again.search.input.value(), "nav");
+  assert.deepEqual(again.rows(), found);
+});

@@ -19,6 +19,7 @@ import { find, grouped } from "./find.js";
 import { agentItems, docItems, pageItems, placeItems } from "./places.js";
 import { textButton } from "./shared/buttons.js";
 import { field } from "./shared/field.js";
+import { KeepTyping } from "./shared/keep-typing.js";
 import { day, thousands } from "./shared/format.js";
 import { FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf } from "./shared/look.js";
 import { Motion, NEXT, afterScroll } from "./shared/motion.js";
@@ -51,6 +52,8 @@ const ORDER = ["Pages", "Agents", "Docs", "Spaces and tabs", "Commands"];
 const RECENT = "recent", TALL = "tall", MORE = "more:";
 const CHEVRON = "mods/workspace-chrome/chevron-down.svg";
 
+const keeps = new KeepTyping("tc-search"); // What's typed stays through a reload.
+
 export default class Search extends View {
   init(_props, cx) {
     this.motion = new Motion();
@@ -65,12 +68,16 @@ export default class Search extends View {
     this.input = InputState.new({ placeholder: "Search agents, docs, spaces and commands" });
     this.input.on("change", (_e, cx) => { this.asks(this.input.value(), cx); });
     this.input.on("submit", (_e, cx) => this.go(this.picked(), cx));
-    this.input.focus();
+    this.input.on("focus", () => keeps.on(this.input, () => null));
+    this.input.on("blur", () => keeps.off(this.input));
+    this.wasTyping = checking() ? null : keeps.back();
+    if (this.wasTyping && keeps.mine(this.wasTyping)) keeps.give(this.wasTyping, this.input, (words) => { if (words !== this.query) this.asks(words, cx); });
+    else { this.wasTyping = null; this.input.focus(); }
     cx.spawn(async (cx) => {
       const mods = await modPalettes(appHome());
       if (mods.length) { this.commands = this.commandItems(mods); cx.notify(); }
     });
-    if (!checking()) cx.timer.after(FOCUS_AGAIN, () => this.input.focus());
+    if (!checking()) cx.timer.after(FOCUS_AGAIN, () => { if (!this.wasTyping) this.input.focus(); });
     cx.notify();
   }
 
@@ -196,6 +203,7 @@ export default class Search extends View {
     });
     const card = v_flex().id("search").track_focus(this.handle).w_full().max_w(WIDTH).max_h_full().min_h(0).relative().p(FLOAT_PAD).when(drawn.length > 0, (e) => e.pb(CLEAR)).rounded(box).border_1().border_color(`${t.popover}00`).bg(t.popover).shadow_lg().text_size(TEXT).text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_down("right", (_e, cx) => cx.stop_propagation())
+      .children(this.wasTyping ? [keeps.stand(this.wasTyping, cx, () => { this.wasTyping = null; })] : [])
       .child(field(t, "search-field", this.input, true, { note: this.query ? "" : "Esc", clear: this.query ? (cx) => this.clear(cx) : null }))
       .child(drawn.length
         ? v_flex().relative().min_h(0).mt(4)
