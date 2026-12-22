@@ -55,7 +55,7 @@ import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
 import { loadDocs, lastDocs, state, firstRun, setDone, setAllDone, askAgain, markRead, markUnread, markSent, markOpened, forgetMarks, marks, lastRead, copyImage, folderThere, isMissing, openDocs, staleDocs, lookedAt, saveNext } from "./store.js";
 import { nextOf } from "./next.js";
-import { inPile, nextIn, pileOf, whyOf } from "./pile.js";
+import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { SendBar, typeInto } from "./typing.js";
 import { asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
@@ -1872,22 +1872,27 @@ export default class Docs extends View {
     const says = () => this.found(t, doc, 0, "verdict").reduce((el, hit) => el.highlight_range(...hit),
       TextView.markdown(`verdict-${doc.key}`, read.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, HEAD.verdict)));
     const text = () => div().min_w(0).text_size(16).line_height(1.5).font_medium().text_color(t.foreground).when(Boolean(read.text), (e) => e.child(says()));
-    // Only words until it's pointed at, since answering is what the card is for, and pulled out by its padding so they end where the card's words do.
-    const act = () => (done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false), null, true) : this.button(t, "mark-done", "Mark as done", () => setDone(doc, true), null, true)).mr(-10);
+    // A doc clears itself, by its answers, its step or its agent. Only one with no session left to do that has a button for it, in
+    // words until it's pointed at, since answering is what the card is for, and pulled out by its padding so they end where the card's words do.
+    const agent = asks ? agentOf(doc, this.sessions) : {}, next = asks ? this.nextOf(doc) : null, none = agent.is === "closed" ? `${agent.name} has closed.` : agent.is === null ? "Can't tell which session asked." : null;
+    const does = done ? "Undo" : none && next?.kind !== "type" ? "Clear it" : null;
+    const act = () => this.button(t, done ? "undo-done" : "clear-it", does, () => setDone(doc, !done), null, true).mr(-10).my(-2); // No taller than the words, so nothing under them moves as it comes.
+    const gone = agent.is === undefined ? null : next?.closed ? `${next.closed} has closed.` : does && none; // Why there's a button to clear it, or to copy a step.
     const { box, card } = lookOf(t), room = (doc.tldr || line) && v && v.kind !== "needs" ? QUIET : ASKS;
     // Only the verdict has its color, so a long TL;DR under it stays as easy to read as the page.
     const verdict = () => {
-      const own = div().px(CARD_SIDE).py(room.pad).rounded_t(box).when(!doc.tldr && !line, (e) => e.rounded_b(box)).bg(mix(t.background, color, TINT)), next = asks && this.nextOf(doc);
+      const own = div().px(CARD_SIDE).py(room.pad).rounded_t(box).when(!doc.tldr && !line, (e) => e.rounded_b(box)).bg(mix(t.background, color, TINT));
       // The step sits under what it asks, with the rest quieter beside it. Answers have the bar below the page.
       if (next?.words) return own.child(v_flex().gap(narrow ? 6 : 8).child(narrow ? v_flex().gap(2).child(label()).child(text()) : h_flex().gap(10).items_start().child(label()).child(text().flex_1())).child(h_flex().flex_wrap().pt(4).gap_x(6).gap_y(6).items_center().child(this.mainButton(t, doc, this.actionOf(doc)))
         .when(next.kind === "type" && doc.step.at === undefined, (e) => { const copy = this.copies.at(`words-${doc.key}`, next.words); return e.child(this.button(t, "copy-words", copy.done ? "Copied" : "Copy", (cx) => copy.click(cx), null, true)); })
-        .child(this.button(t, "mark-done", "Mark as done", () => setDone(doc, true), null, true))
-        .when(Boolean(next.closed), (e) => e.child(div().px(4).text_size(13).text_color(t.muted).child(`${next.closed} has closed.`)))));
+        .when(does !== null, (e) => e.child(act().mr(0).my(0)))
+        .when(Boolean(gone), (e) => e.child(div().px(4).text_size(13).text_color(t.muted).child(gone)))));
       // Words that don't fit on the button's line have the whole width under it, or it would hold a column beside them all.
-      const beside = width - 2 * CARD_SIDE - textPx(done ? "Done" : read.label, 16) - textPx(done ? "Undo" : "Mark as done", TEXT_PX) - 60;
-      if (v.kind === "needs" && (narrow || textPx(plain(read.text), 16) > beside)) return own.child(v_flex().gap(8).child(h_flex().items_center().justify_between().gap(10).child(label()).child(act())).child(text()));
-      if (narrow) return own.child(v_flex().gap(2).child(label()).child(text()));
-      return own.child(h_flex().gap(10).items_start().child(label()).child(text().flex_1()).when(v.kind === "needs", (e) => e.child(act())));
+      const beside = width - 2 * CARD_SIDE - textPx(done ? "Done" : read.label, 16) - textPx(does ?? "", TEXT_PX) - 60;
+      const whole = (el, inset = 0) => own.child(v_flex().gap(4).child(el).when(Boolean(gone), (e) => e.child(div().pl(inset).text_size(13).line_height(1.5).text_color(t.muted).child(gone))));
+      if (does && (narrow || textPx(plain(read.text), 16) > beside)) return whole(v_flex().gap(8).child(h_flex().items_center().justify_between().gap(10).child(label()).child(act())).child(text()));
+      if (narrow) return whole(v_flex().gap(2).child(label()).child(text()));
+      return whole(h_flex().gap(10).items_start().child(label()).child(text().flex_1()).when(does !== null, (e) => e.child(act())), 16); // Under the words, past the dot.
     };
     // The line under the verdict says since when, where there is one.
     const news = !parts || line?.whole || (line?.since && !stops) ? null : line?.since ? counted(stops) : `${stops ? counted(stops) : "Changed"} since you read it`;

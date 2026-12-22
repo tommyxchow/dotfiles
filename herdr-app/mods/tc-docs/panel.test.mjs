@@ -217,7 +217,7 @@ test("a doc's title takes a little of its verdict's color, which goes once the a
   for (const plain of ["notes.md", "later.md", "free.md"]) assert.deepEqual(behind(plain), [], plain);
 
   docs.show(key("asks.md"), cx);
-  click(find(draw(), "mark-done"), cx);
+  docs.runCommand("done", cx);
   assert.deepEqual(behind("asks.md"), []);
 });
 
@@ -4668,10 +4668,20 @@ test("a step for a running session is the solid button on its card and under its
   assert.equal(text(find(draw(), id)), "Go to session");
   docs.show(key("a.md"), cx);
   assert.equal(text(find(draw(), id)), "Go to session");
-  assert.ok(find(draw(), "copy-words") && find(draw(), "mark-done"));
+  assert.ok(find(draw(), "copy-words") && !find(draw(), "clear-it"), "its session clears it");
   host.state.terminals = [];
   assert.equal(text(find(draw(), id)), "Copy");
-  assert.match(text(draw()), /nav has closed\./);
+  assert.match(text(draw()), /nav has closed\./); assert.ok(find(draw(), "clear-it"));
+  host.state.machines = [{ name: null, layout: "loading" }];
+  assert.doesNotMatch(text(find(draw(), "top-card")), /has closed|Clear it/, "Herdr is only starting"); host.state.machines = [];
+  host.state.terminals = [{ ...NAV_SESSION, address: "t1", name: "hq" }]; host.state.shared["tc.docs.answers"][key("a.md")].from = { address: "t1", name: "hq" };
+  assert.match(text(find(draw(), "top-card")), /nav has closed\.$/, "the one that asked can still clear it"); assert.ok(!find(draw(), "clear-it"));
+});
+
+test("a command to run says why it has a button to clear it", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# A\n\nVerdict: needs you: start it.\n\nRun `pnpm dev`.\n" });
+  docs.show(key("a.md"), cx);
+  assert.match(text(find(draw(), "top-card")), /Clear itCan't tell which session asked\.$/);
 });
 
 test("a doc's card on Home has the button it has in Docs, and one question on HQ's board keeps Answer", async () => {
@@ -4893,6 +4903,16 @@ test("a draw of the page that was cut off is tried again", async () => {
   assert.equal(redrawn, 1);
 });
 
+test("the top of a doc has a button to clear it only once its agent has closed, and one marked done has Undo", async () => {
+  const p = await asked({ "one.md": ["closed-one", "gone"], "two.md": ["stopped-one", "idle"], "three.md": ["also-gone", "gone"] }), card = () => text(find(p.draw(), "top-card")), button = (id) => find(p.draw(), id);
+  p.docs.show(key("two.md"), p.cx); assert.equal(card(), "Needs youPick two.");
+  p.docs.show(key("three.md"), p.cx); assert.equal(card(), "Needs youPick three.Clear italso-gone has closed.");
+  p.docs.show(key("one.md"), p.cx); assert.equal(card(), "Needs youPick one.Clear itclosed-one has closed.");
+  host.state.machines = [{ name: null, layout: "loading" }]; assert.equal(button("clear-it"), null, "not while Herdr is starting"); host.state.machines = [];
+  click(button("clear-it"), p.cx); assert.equal(card(), "DonePick one.Undo");
+  click(button("undo-done"), p.cx); assert.ok(button("clear-it"));
+});
+
 // ---- the TL;DR in the top card
 
 const SUMMED = "\n\n**TL;DR**\n\n- One menu, not two. See [the report](report.md).\n- It closes on Esc.\n\n## How\n\nEsc is the only key.\n";
@@ -4903,8 +4923,8 @@ const pieceText = (draw, name, i) => text(find(draw(), `piece-${key(name)}|${i}`
 
 test("what a doc needs from you runs under its button once it doesn't fit beside it", async () => {
   const says = async (ask) => { const { docs, draw, cx } = await open({ "a.md": `# A\n\nVerdict: needs you: ${ask}.\n` }, here); docs.width = 1400; docs.show(key("a.md"), cx); return text(cardOf(draw)).replace(/\s+/g, " "); };
-  assert.match(await says("pick one"), /Needs youPick one\.Mark as done/);
-  assert.match(await says("pick what a customer sees while a refund is on its way, and say whether partial refunds wait"), /Needs youMark as donePick what/);
+  assert.match(await says("pick one"), /Needs youPick one\.Clear it/);
+  assert.match(await says("pick what a customer sees while a refund is on its way, and say whether partial refunds wait"), /Needs youClear itPick what/);
 });
 
 test("a doc's TL;DR shares the top card with its verdict, and isn't drawn again on the page", async () => {

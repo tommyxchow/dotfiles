@@ -422,6 +422,12 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   at the end. It never moves on by itself after I send. It beat a button that
   only says where it goes, and a list that stays open beside the doc.
 
+- **A doc has no Mark as done at its top (2026-12-21, my pick 3a).** It stood
+  out more than the answers did, and I never knew when to press it. Answers, a
+  step or the agent clear a doc by themselves. Only one whose agent has closed
+  has a quiet Clear it there, since nobody is left to. The lists' right-click
+  menu still marks any doc done.
+
 - **Keep editor helpers in `vscode/`.** I still make rare manual edits and run
   the Flutter debugger, so formatters, linters, debug settings, and themes
   stay. Suggest a drop only for deprecated extensions, secondary AI tools, and

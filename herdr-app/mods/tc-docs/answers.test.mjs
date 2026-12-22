@@ -129,7 +129,7 @@ test("an answered question folds with the code and words that go with its choice
 test("sending some leaves the rest open, and what was sent can't change or go twice", async () => {
   const page = await open();
   await page.click(page.choice(0, "b")); await page.click("answers-send");
-  assert.ok(find(page.draw(), "mark-done"), "one question is still open");
+  assert.equal(find(page.draw(), "undo-done"), null, "one question is still open");
   assert.equal(page.at(page.choice(0, "a")), null, "the answered one is folded to what was picked");
   await page.click(page.choice(1, "a")); await page.click("answers-send");
   assert.deepEqual(page.sent.map(([, , words]) => words.split("\n")[0]), ["20b", "21a"]);
@@ -173,7 +173,7 @@ test("a send that fails keeps every answer and says why", async () => {
   const page = await open({ hc: async () => ({ code: 9, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }) });
   await page.click(page.choice(0, "b")); await page.click("answers-send");
   assert.match(bar(page), /Couldn't send to hq: it's waiting on a prompt.*1 of 2 answered/);
-  assert.ok(find(page.draw(), "mark-done"));
+  assert.equal(find(page.draw(), "undo-done"), null);
   assert.ok(page.at(page.choice(0, "a")).handlers.on_click, "it can still change");
 });
 
@@ -201,7 +201,7 @@ test("Undo opens the questions again with what was picked, to change and send ag
 
 test("a doc marked done without an answer, or one that never asked, keeps its plain list", async () => {
   const page = await open();
-  await page.click("mark-done");
+  page.docs.runCommand("done", page.cx);
   assert.equal(page.at(page.choice(0, "a")), null);
   assert.equal(page.at("answer-bar"), null);
   const good = await open({ body: PICKS.replace("needs you: two questions", "good") });
@@ -469,14 +469,14 @@ test("a question the session adds during the last send keeps the doc asking", as
   await page.click("recommend"); await page.click("answers-send");
   page.files["picks.md"] = `${PICKS}\n## 22. One more?\n\n- **a. Yes.**\n- **b. No.**\n`;
   await send.arrive();
-  assert.ok(page.at("mark-done"));
+  assert.equal(page.at("undo-done"), null);
   assert.match(bar(page), /^2 of 3 sent/);
 });
 
 test("a doc with choices that couldn't be read keeps asking and says where to answer them", async () => {
   const page = await open({ body: `${PICKS}\n## 22. One more?\n\n- **b. Yes.**\n- **c. No.**\n` });
   await page.click("recommend"); await page.click("answers-send");
-  assert.ok(page.at("mark-done"));
+  assert.equal(page.at("undo-done"), null);
   assert.match(bar(page), /Answer the rest in chat\./);
 });
 

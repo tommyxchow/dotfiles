@@ -97,7 +97,7 @@ test("answers and comments go together, each as what it is, and comments alone l
   await page.click("answers-send");
   assert.equal(page.sent.length, 1);
   assert.match(text(page.at("answer-bar")), /^0 of 2 answered/);
-  assert.ok(page.at("mark-done"), "it still needs an answer");
+  assert.equal(page.at("undo-done"), null, "it still needs an answer");
   await page.click(`choice-${q.key}-b`); await page.write("Which way", "Is there a third?");
   assert.match(text(page.at("answer-bar")), /^1 of 2 answered, 1 unsent comment/);
   await page.click("answers-send");
