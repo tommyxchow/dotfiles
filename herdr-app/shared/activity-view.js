@@ -5,7 +5,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { home, readTextFile, run, terminals, watchFolder } from "herdr";
 import * as fs from "fs/promises";
-import { ACTIVITY_DIR, REPORTS, dayIn, entriesOf, kindOf, linesIn, pushesIn } from "./activity.js";
+import { ACTIVITY_DIR, REPORTS, asksOf, dayIn, entriesOf, kindOf, linesIn, pushesIn } from "./activity.js";
 import { clock, day, daysAgo } from "./format.js";
 import { harnessIcon } from "./app-icon.js";
 import { answersStory } from "./decided-view.js";
@@ -71,14 +71,14 @@ export class LogReader {
 }
 
 export class ActivityLog extends LogReader {
-  constructor(days) { super(days); this.entries = []; this.pushes = new Map(); this.apps = appsIn([]); this.more = false; this.ready = false; }
+  constructor(days) { super(days); this.entries = []; this.pushes = new Map(); this.asks = []; this.apps = appsIn([]); this.more = false; this.ready = false; }
 
   async load(cx) {
     const lines = await this.lines(), from = this.from(), entries = entriesOf(lines).filter((entry) => !from || entry.at >= from), more = Boolean(this.before);
     // A session's closing line can say its harness and add no entry.
-    const apps = appsIn(lines), pushes = pushesIn(lines), told = JSON.stringify([...apps.names, ...pushes]);
+    const apps = appsIn(lines), pushes = pushesIn(lines), asks = asksOf(lines), told = JSON.stringify([...apps.names, ...pushes, ...asks]);
     if (this.ready && this.more === more && this.told === told && JSON.stringify(entries) === JSON.stringify(this.entries)) return;
-    Object.assign(this, { entries, pushes, more, apps, told, ready: true });
+    Object.assign(this, { entries, pushes, asks, more, apps, told, ready: true });
     cx.notify();
   }
   watch(cx) { return super.watch(cx, (cx) => this.load(cx)); }

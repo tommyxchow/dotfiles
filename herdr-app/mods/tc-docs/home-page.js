@@ -8,6 +8,7 @@
 import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { shared, window } from "herdr";
+import { HeldList, LastLook, asked } from "./home-asked.js";
 import { cards, agents } from "./home-cards.js";
 import { decided, shipped, wrong } from "./home-day.js";
 import { docs } from "./home-docs.js";
@@ -36,6 +37,7 @@ export const HOME = "home", AGENTS = "agents";
 const SECTIONS = {
   main: [
     needs,
+    asked,
     agents,
     loose,
   ],
@@ -67,25 +69,27 @@ export class HomePage {
   // `log` is the activity log, which the Activity page reads too.
   constructor(log) {
     this.log = log; this.data = new HomeData(); this.looks = new Looks(); this.cards = new HoverCards(); this.clicks = new Clicks();
-    this.allNeeds = false; this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
+    this.looked = new LastLook(); this.held = new HeldList(); this.allNeeds = this.allAsked = false; this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
     this.awake = this.ticked = Date.now();
   }
 
   // Once a second while `id` is the page on screen.
   tick(cx, id) {
     this.look();
+    if (id === HOME) this.looked.tick();
+    if (this.held.tick()) cx.notify();
     this.data.tick(cx);
     this.looks.tick(cx);
     // Times to go and the day's strip move on by the minute.
     const minute = Math.floor(Date.now() / 60_000);
     if (minute !== this.minute || this.edges(id) !== this.fadesDrawn || this.isStale() !== this.staleDrawn) { this.minute = minute; cx.notify(); }
   }
-  leave() { this.cards.reset(); }
+  leave() { this.held.drop(); this.cards.reset(); }
   pick(id) { localStorage.setItem(VIEW, id); this.cards.reset(); this.scrolls.get(AGENTS).scroll_to_item(0); }
 
   // Notes that the page is on screen, and since when: nothing asks for it while it isn't, and it can be drawn meanwhile.
   look(now = Date.now()) {
-    if (now - this.ticked > AWAKE_MS) { this.awake = now; this.cards.reset(); } // The pointer left while it was away.
+    if (now - this.ticked > AWAKE_MS) { this.awake = now; this.held.drop(); this.cards.reset(); } // The pointer left while it was away.
     this.ticked = now;
   }
   // What the sidebar shared, or { stale } when it plainly stopped. Just back on screen, the last of it stays up until the
@@ -118,14 +122,14 @@ export class HomePage {
       .child(v_flex().gap(SECTION).children([any && shown.draw(t, under, cx), loose(t, under)].filter(Boolean)));
   }
 
-  // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, docs, chip, show(id), actionOn(path) }, where `top` is
+  // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, docs, chip, show(id), actionOn(path), follow(link) }, where `top` is
   // how far under the bar a page starts and `docs` every doc, or null until they've been read, and `chip(t, doc)` says what kind one is.
-  draw(t, id, { width, height, top, motion, docs, chip, show, actionOn }, cx) {
+  draw(t, id, { width, height, top, motion, docs, chip, show, actionOn, follow }, cx) {
     if (window()?.visible) this.look();
     this.staleDrawn = this.isStale();
     const at = layoutOf(width, height), now = Date.now(), { data } = this, scroll = this.scrolls.get(id);
     this.looks.want([]); this.looks.cx = cx; // For this draw only.
-    const view = { at, motion, looks: this.looks, needs: this.fresh(NEEDS, now), work: this.fresh(WORK, now), log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
+    const view = { at, motion, looks: this.looks, needs: this.fresh(NEEDS, now), work: this.fresh(WORK, now), log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, looked: this.looked, held: this.held, allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
     const said = headlineOf(view.needs), tinted = id === HOME && (said.needs || said.clear);
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) motion.forget(LEAVING);

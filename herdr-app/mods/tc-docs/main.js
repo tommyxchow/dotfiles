@@ -137,6 +137,7 @@ export function pictureAfter(before, after, index) {
   const same = now.filter((one) => one.block.src === src), nth = was.slice(0, at).filter((one) => one.block.src === src).length;
   return (same[nth] ?? same.at(-1) ?? now[Math.min(at, now.length - 1)])?.index ?? -1;
 }
+const NOWHERE = { path: "/", blocks: [] }; // Where a link on Home is, whose files are named by their whole path.
 const NOTHING = []; // What changed with the highlights off: one list, so nothing takes it for another reading.
 const WIDENS = new Set(["image", "table"]); // The pieces that go past the text's edges.
 const READING_LINE = 90;
@@ -2232,7 +2233,7 @@ export default class Docs extends View {
       // The scrollbar keeps its presses to itself, and a press outside an empty piece is seen all the same.
       .child(div().id("press").absolute().size(0).on_mouse_down_out((_e, cx) => this.drawWhole(cx)))
       .child(this.tabs(t))
-      .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height - TABS, top: this.top(), motion: this.motion, docs: this.docs, chip: (t, doc) => this.chip(t, doc), show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); } }, cx))))
+      .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height - TABS, top: this.top(), motion: this.motion, docs: this.docs, chip: (t, doc) => this.chip(t, doc), show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); }, follow: (link, cx) => this.openLink(link, NOWHERE)(cx) }, cx))))
       .when(this.width > 0 && ![HOME, AGENTS].includes(this.here()), (e) => e.child(doc ? (covered ? div() : this.page(t, doc, cx)) : this.comes(div()).flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx))))
       .child(this.code.ruler(cx))
       .when(Boolean(bar), (e) => e.child(bar))

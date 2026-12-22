@@ -24,8 +24,10 @@ export const SECTION = 32, SECTION_SHORT = 24;
 // How many rows Home's lists have before the rest are a press away, on a short page, a usual one and a tall one. A tall
 // window has the room to read down, and on a usual one the last list still starts in sight.
 //   asks: the questions listed inside the docs that need you, all of them together.
+//   asked: what you asked for.
 const ROWS = {
   asks: [0, 5, 10],
+  asked: [2, 5, 10],
   shipped: [3, 12, 18],
   docs: [2, 3, 8],
   decided: [2, 3, 8],

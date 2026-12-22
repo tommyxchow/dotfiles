@@ -19,9 +19,10 @@ const CLEAR = { open: 0, older: 0, quiet: { kind: "clear", says: "Nothing needs 
 const asks = (items, more = {}) => ({ open: items.length, older: 0, quiet: null, items, ...more });
 const doc = (n) => ({ id: `doc ${n}`, kind: "doc", title: `Pick ${n}`, doc: `Doc ${n}`, at: Date.now(), path: `/docs/${n}.md` });
 // `execs` is what each script answers, and `entries` the activity log.
-async function mod({ entries = [], execs = {}, ...state } = {}) {
+async function mod({ entries = [], asked: list = [], execs = {}, ...state } = {}) {
   const asked = [], page = await homePage({ exec: async (_node, args) => { const name = args[0].split("/").at(-1); if (args[0].endsWith(".mjs") || execs[name]) asked.push([name, ...args.slice(1)]); return { code: execs[name] ? 0 : 1, stdout: JSON.stringify(execs[name] ?? null), stderr: "no" }; }, ...state });
   Object.defineProperty(page.it.log, "entries", { get: () => entries, set() {} });
+  Object.defineProperty(page.it.log, "asks", { get: () => list, set() {} });
   return { ...page, asked };
 }
 const shared = (needs, its, more = {}) => ({ shared: { [NEEDS]: { at: Date.now(), ...needs }, [WORK]: { at: Date.now(), ...its }, ...more } });
@@ -560,4 +561,75 @@ test("every color on the page is one Herdr can read, on each day of the week, in
     page.docs.width = 1490; page.it.pick("steps"); check(page.draw()); page.it.pick("cards");
   }
   assert.deepEqual([...wrong], []);
+});
+
+// What you asked for, as the log gives it. The last look was an hour ago.
+const want = (number, stands, ago = 2 * HOUR, more = {}) => ({ id: `ask-${number}`, number, stands, title: `Ask ${number}`, more: "", by: "", links: [], asked: Date.now() - 9 * HOUR, at: Date.now() - ago, ...more });
+const LOOKED = { "home.looked": JSON.stringify({ since: Date.now() - HOUR, at: Date.now() }) }, titles = (page) => findAll(page.at("section-asked"), (n) => /^asked-\d+$/.test(n.elementId ?? "")).map((n) => Number(n.elementId.slice(6)));
+
+test("what you asked leads with what's new, then what's open, then what's finished lately, and isn't there with nothing kept", async () => {
+  assert.equal((await mod(shared(CLEAR, work()))).at("section-asked"), null);
+  const list = [want(1, "live"), want(2, "next"), want(3, "working", 2 * HOUR, { by: "nav" }), want(4, "needs-you", 2 * HOUR, { more: "Pick a or b" }), want(5, "live", 60_000), want(6, "done", 9 * 24 * HOUR), want(7, "working", 1000, { asked: Date.now() - 1000 })];
+  const page = await mod({ ...shared(CLEAR, work()), asked: list, localStorage: LOOKED, height: 2100 });
+  assert.deepEqual(titles(page), [5, 4, 3, 7, 2, 1], "one you only just asked isn't news, and one from long ago waits under the button");
+  assert.match(text(page.at("section-asked")), /^What you asked1 new, 4 openAsk 5.*Needs youPick a or b.*Being worked on in nav.*Show 1 more$/);
+  page.click("asked-more");
+  assert.deepEqual(titles(page), [5, 4, 3, 7, 2, 1, 6]);
+  assert.match(text(page.at("section-asked")), /Show fewer$/);
+  const over = await mod({ ...shared(CLEAR, work()), asked: [want(1, "live"), want(2, "answered", 2 * HOUR, { more: "Yes" }), want(3, "not-doing", 2 * HOUR, { more: "Slower" })] });
+  assert.match(text(over.at("section-asked")), /^What you askedall done.*AnsweredYes.*Not doingSlower/);
+  const old = await mod({ ...shared(CLEAR, work()), asked: [want(1, "live", 72 * HOUR), want(2, "done", 96 * HOUR)] });
+  assert.equal(text(old.at("section-asked")), "What you askedall doneShow 2 more", "the ones from days ago stay in reach");
+});
+
+test("a row keeps its place once you open it, and the list holds still while the pointer is on it", async () => {
+  let list = [want(1, "needs-you"), want(2, "live", 60_000, { links: ["/a.png", "https://b.test/x"] }), want(3, "live", 90_000)], page = await mod({ ...shared(CLEAR, work()), asked: list, localStorage: LOOKED });
+  assert.deepEqual(titles(page), [2, 3, 1]);
+  page.click("asked-2-link-1");
+  assert.deepEqual(page.opened, ["https://b.test/x"]);
+  assert.deepEqual(titles(page), [2, 3, 1]);
+  assert.match(text(page.at("section-asked")), /^What you asked1 new, 1 open/, "and only its dot is gone");
+  const move = () => page.at("section-asked").handlers.on_mouse_move({}, page.cx), over = (on) => page.at("section-asked").handlers.on_hover(on, page.cx);
+  Object.defineProperty(page.it.log, "asks", { get: () => list, set() {} });
+  over(true); list = [want(9, "live", 5), ...list];
+  assert.deepEqual(titles(page), [2, 3, 1], "a new one waits");
+  page.click("asked-2-link-1");
+  assert.deepEqual(titles(page), [2, 3, 1], "through a press too");
+  over(false);
+  assert.deepEqual(titles(page), [9, 2, 3, 1]);
+  // The pointer can go with the page, and then nothing says it left.
+  over(true); page.it.leave(); list = [want(8, "live", 1), ...list];
+  assert.deepEqual(titles(page), [8, 9, 2, 3, 1]);
+  // One left lying on the list lets go of it, and one that keeps moving doesn't. Nor does a window you aren't in hold it.
+  host.state.window = { visible: true, active: true };
+  over(true); later(4000, move); later(8000, () => page.it.held.tick()); list = [want(7, "live", 0), ...list];
+  assert.deepEqual(titles(page), [8, 9, 2, 3, 1]);
+  later(9500, () => assert.equal(page.it.held.tick(), true));
+  assert.deepEqual(titles(page), [7, 8, 9, 2, 3, 1]);
+  over(true); host.state.window = { visible: true, active: false };
+  assert.equal(page.it.held.tick(), true);
+});
+
+test("one being worked on opens its session, and one with nothing to open isn't pressed", async () => {
+  const nav = { address: "t7", title: "nav", state: "live", labels: {}, program: { agent: true }, status: { app: "claude-code" } }, page = await mod({ ...shared(CLEAR, work()), terminals: [nav], asked: [want(1, "working", 2 * HOUR, { by: "nav" }), want(2, "working", 2 * HOUR, { by: "gone" }), want(3, "next")] });
+  page.click("asked-1");
+  assert.deepEqual(said().at(-1), ["terminal.peek", { terminal: "t7" }]);
+  for (const n of [2, 3]) assert.equal(page.at(`asked-${n}`).handlers.on_click, undefined);
+});
+
+test("what's new counts from when you last left Home, and a short trip away is the same look", async () => {
+  const { LastLook } = await loadMod("tc-docs/home-asked.js"), at = (min) => Date.now() + min * 60_000, news = (ago) => want(1, "live", -ago * 60_000);
+  const page = await mod({ ...shared(CLEAR, work()), window: { visible: true, active: true } });
+  localStorage.removeItem("home.looked");
+  const look = new LastLook(); look.tick(at(0));
+  assert.equal(look.isNew(news(-5)), false, "nothing is news the first time");
+  assert.equal(look.isNew(news(1)), true);
+  look.tick(at(5)); assert.equal(look.isNew(news(1)), true, "five minutes on, the dot is still there");
+  look.tick(at(30)); assert.equal(look.isNew(news(1)), false); assert.equal(look.isNew(news(20)), true);
+  host.state.window = { visible: true, active: false };
+  look.tick(at(90)); assert.equal(look.isNew(news(20)), true, "a window you aren't in isn't a look");
+  host.state.window = { visible: true, active: true };
+  look.tick(at(30) - 2000); assert.equal(look.isNew(news(20)), true, "a clock set back a little keeps what's new");
+  look.tick(at(-60)); assert.equal(look.isNew(news(-50)), true, "and one set back a lot starts the look over");
+  assert.ok(page);
 });
