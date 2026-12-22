@@ -74,14 +74,17 @@ live=$(printf '%s' "$terminals" | jq -r --arg me "$HC_TERMINAL_ID" '.terminals[]
   | .name // (if .parent == $me then empty else "?\(.address)" end)' | tr -d '\r' | while IFS= read -r name; do
   case "$name" in (\?*) label "${name#?}" tc.agent ;; (*) printf '%s\n' "$name" ;; esac
 done)
-is_live() { printf '%s\n' "$live" | grep -qxF -- "$1"; }
+# The names board lines start with. Both lists are asked about in the shell, since
+# a grep and a basename for each of a few hundred closes took 16 seconds on Windows.
+on_board=$([ -f "$board" ] && tr -d '\r' <"$board" | awk '/^- [^ :(]+[ :(]/ { sub(/^- /, ""); sub(/[ :(].*/, ""); print }')
+has_line() { case $'\n'"$1"$'\n' in *$'\n'"$2"$'\n'*) ;; *) return 1 ;; esac; }
 found=""
 for f in "$state"/closes/*.md; do
   [ -f "$f" ] || continue
-  name=$(basename "$f" .md)
-  if [ -f "$board" ] && grep -qE "^- $name[ :(]" "$board"; then
+  name=${f##*/} name=${name%.md}
+  if has_line "$on_board" "$name"; then
     found="$found $name (tracked)"
-  elif is_live "$name"; then
+  elif has_line "$live" "$name"; then
     found="$found $name (live with no board line: read it)"
   else
     found="$found $name (untracked: delete)"
@@ -91,8 +94,8 @@ echo "${found# }" | sed 's/^$/none/'
 seen=""
 for f in "$state"/closes/seen/*.md; do
   [ -f "$f" ] || continue
-  name=$(basename "$f" .md)
-  [ -f "$board" ] && grep -qE "^- $name[ :(]" "$board" || is_live "$name" || seen="$seen $name"
+  name=${f##*/} name=${name%.md}
+  has_line "$on_board" "$name" || has_line "$live" "$name" || seen="$seen $name"
 done
 [ -z "$seen" ] || echo "seen/ holds closes of untracked workers (delete):$seen"
 
@@ -152,9 +155,8 @@ fi
 echo "== Machine"
 free_gb=$(df -Pk "$HOME" 2>/dev/null | awk 'NR == 2 { print int($4 / 1048576) }')
 case "$(uname -s)" in
-  MINGW* | MSYS* | CYGWIN*)
-    memory_gb=$(powershell.exe -NoProfile -NonInteractive -Command \
-      '[int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB)' 2>/dev/null | tr -d '\r') ;;
+  # Git Bash's own copy of what Windows counts as free, with no PowerShell to start.
+  MINGW* | MSYS* | CYGWIN*) memory_gb=$(awk '/^MemFree:/ { print int($2 / 1048576) }' /proc/meminfo) ;;
   # What can be had without swapping, as psutil counts it on a Mac.
   Darwin) memory_gb=$(vm_stat | awk '
     /page size of/ { for (i = 1; i < NF; i++) if ($i == "of") size = $(i + 1) }
