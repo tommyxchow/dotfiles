@@ -153,6 +153,7 @@ test("the tag goes over a name it would squeeze, and is never shortened", async 
   };
   assert.equal(await drawn("a page of its own in Docs", 234), "aRecommendedA page of its own in Docs");
   assert.equal(await drawn("documentation for every separate panel", 234), "aRecommendedDocumentation for every separate panel");
+  assert.equal(await drawn("the page you came from before you signed in", 362), "aRecommendedThe page you came from before you signed in", "one of two lines too, which it would squeeze both of");
 });
 
 test("a question with a pick goes quiet, so red marks only what is left", async () => {

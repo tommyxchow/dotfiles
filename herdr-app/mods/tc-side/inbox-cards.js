@@ -57,8 +57,8 @@ const checked = (t, el, high = LINE) => [el.min_w(0), h_flex().h(high).flex_none
 // wide its words can be and `high` how tall a line of them is.
 export function choiceWords(t, { label, why: whole, recommended }, { on, picked, sent, note = "", room, high = LINE }) {
   const { faint } = lookOf(t), { why, drops } = label ? reasonOf(whole) : { why: whole, drops: "" }, tag = picked ? (sent ? "" : "Your pick") : recommended ? "Recommended" : "", name = capital(label || why);
-  // Beside a long name the tag would squeeze it, so it goes over it.
-  const named = div().text_color(on || !sent ? t.foreground : faint).when(on, (el) => el.font_medium()).child(name), over = Boolean(tag) && twoLines(name, TEXT, room - TAG).cut, tagged = () => div().flex_none().text_color(faint).child(tag);
+  // Beside a name of more than one line the tag would squeeze every line, so it goes over it.
+  const named = div().text_color(on || !sent ? t.foreground : faint).when(on, (el) => el.font_medium()).child(name), over = Boolean(tag) && Boolean(twoLines(name, TEXT, room - TAG).rest), tagged = () => div().flex_none().text_color(faint).child(tag);
   return v_flex().flex_1().min_w(0).children(over ? [tagged()] : [])
     .child(h_flex().gap(GAP).items_start().children(sent && on ? checked(t, named, high) : [named.flex_1().min_w(0)])
       .when(Boolean(tag) && !over, (el) => el.child(tagged())))
