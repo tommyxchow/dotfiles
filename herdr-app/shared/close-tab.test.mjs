@@ -73,6 +73,15 @@ test("a tab, a half or a space with Docs in it stays until Docs has sent, and an
   assert.deepEqual([did(() => closeTab("t2")), said], [[["tab.close", { id: "t2" }]], []], "the sidebar's own send goes on without it");
 });
 
+test("a tab, a half or a space with Changes in it stays until your comments have gone", () => {
+  const said = [], sending = (at) => { setUp({ shop: { t1: "k0", t2: "k1" }, api: { t3: "k2 k3" } }); host.state.panes[1].mod = "tc-changes"; host.state.shared = { "tc.changes.sending": { "/shop": at } }; host.state.notify = ({ title }) => said.push(title); };
+  sending(Date.now());
+  for (const close of [() => closeTab("t2"), () => closePane("p-k1"), () => closeSpace("shop")]) assert.deepEqual([did(close), said.splice(0)], [[], ["Changes is still sending"]]);
+  assert.deepEqual([did(() => closeTab("t1")), said], [[["tab.close", { id: "t1" }]], []], "with no Changes in it");
+  sending(Date.now() - 61000);
+  assert.deepEqual([did(() => closeTab("t2")), said], [[["tab.close", { id: "t2" }]], []], "a send that never came back holds it a minute at most");
+});
+
 test("with nothing named, it closes what's in front of you", () => {
   setUp({ shop: { t1: "k0 k1", t2: "k2" } });
   assert.deepEqual(did(() => closeHere("tab.close")), [["tab.close", { id: "t1" }]]);

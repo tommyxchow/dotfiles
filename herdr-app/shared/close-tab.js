@@ -7,6 +7,7 @@ import { openDialog } from "./dialog.js";
 import { pageSending } from "./doc-answers.js";
 import { count } from "./format.js";
 import { MOD } from "./pages.js";
+import { changesSending } from "./panel-tab.js";
 import { liveTerminals, paneName, tabFace } from "./tab.js";
 
 // The most of a name the title takes, about two lines: a session's own title can be a whole sentence.
@@ -39,10 +40,13 @@ export function closing(what, id) {
   };
 }
 
+// Closing one of these while it sends stops it before it notes what went, so the same could go again (closeHalf in docs-open.js
+// asks it for half a page).
+const SENDERS = [{ mod: MOD, name: "Docs", sending: pageSending }, { mod: "tc-changes", name: "Changes", sending: changesSending }];
 const close = (what, id) => {
   const it = closing(what, id);
-  // Closing Docs while it sends stops it before it notes that the answers went, so they could go again (closeHalf in docs-open.js).
-  if (it && pageSending() && panes().some(({ pane, mod }) => mod === MOD && it.panes.includes(pane))) { notify({ title: "Docs is still sending", body: "Close it once that's done.", level: "info" }); return; }
+  const busy = it && SENDERS.find(({ mod, sending }) => sending() && panes().some((one) => one.mod === mod && it.panes.includes(one.pane)));
+  if (busy) { notify({ title: `${busy.name} is still sending`, body: "Close it once that's done.", level: "info" }); return; }
   if (it?.asks) openDialog({ close: what, id });
   else if (what === "worktree") openOverlay(removal(id));
   else run(`${what}.close`, what === "pane" ? { pane: id } : { id });

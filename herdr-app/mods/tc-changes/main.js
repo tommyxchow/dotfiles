@@ -230,7 +230,7 @@ import { SEND_LIMIT } from "./shared/doc-answers.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { inDocs, openDoc, slash } from "./shared/docs-open.js";
 import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, SessionPicker, PICKER_FLOOR } from "./shared/sessions.js";
-import { nameTabPane, openedOn } from "./shared/panel-tab.js";
+import { CHANGES_SENDING as SENDING, changesSending, nameTabPane, openedOn } from "./shared/panel-tab.js";
 import { findKey } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -395,9 +395,6 @@ const TAB_WIDTH = "tc-changes.tabWidth";
 const HANDOFF = "tc-changes.handoff";
 // What "Open in Files" leaves for tc-files, which reads it once.
 const FILES_HANDOFF = "tc-files.open";
-// When each checkout's send still under way was last known to be, by its comments' key. Shared, since a copy that closes or
-// reloads during one never hears whether it went, and the next one would send the same comments again.
-const SENDING = "tc.changes.sending";
 // What tc-files' "Back to changes" leaves: the session and file to show again.
 const BACK_HANDOFF = "tc-changes.back";
 
@@ -1624,8 +1621,7 @@ export default class Changes extends View {
   toggleTab() {
     if (!firstCopy(tabToggle)) return;
     const tab = this.reviewTab();
-    // Whichever checkout that is, since this copy can show another one than the tab does.
-    if (tab && Object.values(shared(SENDING) ?? {}).some((at) => Date.now() - at < SEND_LIMIT)) { notify({ title: "Changes is still sending", body: "Close it once that's done.", level: "info" }); return; }
+    if (tab && changesSending()) { notify({ title: "Changes is still sending", body: "Close it once that's done.", level: "info" }); return; }
     if (tab) { closeTab(tab.id); return; }
     // Following focus, the new tab's own pane takes focus, so it starts from what's on screen now.
     const view = this.view(), place = view === "reader" ? this.reader.place() : null, open = view === "reader" ? place?.path ?? null : this.open;

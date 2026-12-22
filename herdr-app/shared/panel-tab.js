@@ -2,11 +2,18 @@
 // opened from. In a tab each follows the terminal last used, as it does at the side.
 
 import { focused, panes, run, setShared, shared, spaces } from "herdr";
+import { SEND_LIMIT } from "./doc-answers.js";
 
 export const PANELS = [
   { id: "files", name: "Files", icon: "mods/files/file.svg", mod: "tc-files" },
   { id: "changes", name: "Changes", icon: "mods/tc-tabs/git-branch.svg", mod: "tc-changes" },
 ];
+
+// When each checkout's send still under way was last known to be, by its comments' key. Shared, since a copy that closes or
+// reloads during one never hears whether it went, and the next one would send the same comments again.
+export const CHANGES_SENDING = "tc.changes.sending";
+// Whichever checkout that is, since a tab can show another one than the copy that asks.
+export const changesSending = () => Object.values(shared(CHANGES_SENDING) ?? {}).some((at) => Date.now() - at < SEND_LIMIT);
 
 const fromOf = (mod) => `${mod}.tabFrom`, FROM_MS = 10000;
 
