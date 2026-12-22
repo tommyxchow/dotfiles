@@ -383,6 +383,11 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   for something I can toggle in the UI. Propose one only when it shows
   information I can't get otherwise, like CI in the sidebar badge.
 
+- **Tabs leave 120px of their row to grab the window by (2026-12-21).** With
+  15 tabs open there were about 17px left, so the window was hard to move. A
+  title line over the tabs would do it too and takes a row from every screen.
+  In a narrow row Files and Changes lose their words first, then this gives way.
+
 - **Keep editor helpers in `vscode/`.** I still make rare manual edits and run
   the Flutter debugger, so formatters, linters, debug settings, and themes
   stay. Suggest a drop only for deprecated extensions, secondary AI tools, and

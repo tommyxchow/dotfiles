@@ -14,6 +14,8 @@
 // - The new tab menu and the list of hidden tabs hang under their button (Herdr's open over it, at the pointer), and
 //   the new tab and right-click menus are ours (tc-menu).
 // - A count of hidden tabs has the red dot when one of them needs you, and the orange mark when its work went wrong.
+// - Tabs never take the last stretch before Files and Changes, so there's always somewhere to grab the window (Herdr leaves
+//   10px there, and tabs take the rest).
 // - Colors, corners, text and icons are the look our mods share (shared/look.js), and Changes has a branch for its
 //   icon, which is Lucide's (ISC).
 
@@ -49,6 +51,9 @@ const PULL_MS = 260;
 const SENT_MS = 1500;
 // The fade over tabs cut off at an end of the strip.
 const FADE = 36;
+// The free stretch that moves the window, about as wide as a tab so it's hit without aiming, and what's left of it where
+// the row is too narrow for that, the open tab at `TAB_LEAST` and the panels' icons.
+const GRAB = 120, GRAB_LEAST = 10, TAB_LEAST = 110;
 // Tabs making room and closing a gap, at the pace of everything else of ours. What was just drawn somewhere else is
 // put there `AT_ONCE`, since Herdr moves only what had a policy before it changed.
 const SLIDE = { duration: 160, easing: "ease-out" }, AT_ONCE = { duration: 1 };
@@ -407,14 +412,15 @@ export default class Tabs extends View {
     const compact = rowWidth - Math.max(11, lightsPadding) - 12 - captions - restore - 28 < 90;
     const left = Math.max(compact ? 4 : 11, lightsPadding);
     const right = compact ? 4 : 12;
-    const apart = compact ? 0 : 10; // Between + and the panels, when tabs take all the room there is.
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
-    const tabRoom = rowWidth - left - right - restore - captionWidth - 28 - apart;
+    const allRoom = rowWidth - left - right - restore - captionWidth - 28;
     // Keep room for the active tab before giving any of it to the panels.
     const panelWidths = (enabled.includes("files") ? 66 : 0) + (enabled.includes("changes") ? 92 : 0);
     const iconWidths = enabled.filter(panel => panel === "files" || panel === "changes").length * 34;
-    const panelLabels = tabRoom >= 110 + panelWidths;
-    const panelIcons = panelLabels || tabRoom >= 110 + iconWidths;
+    // Between + and the panels, which lose their words before it gets any narrower.
+    const grab = compact ? 0 : Math.max(GRAB_LEAST, Math.min(GRAB, allRoom - TAB_LEAST - iconWidths)), tabRoom = allRoom - grab;
+    const panelLabels = tabRoom >= TAB_LEAST + panelWidths;
+    const panelIcons = panelLabels || tabRoom >= TAB_LEAST + iconWidths;
     const tabWidth = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths : 0);
     const narrowTab = tabWidth < 145;
 
@@ -533,7 +539,7 @@ export default class Tabs extends View {
       .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
       .child(div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center()
         .child(this.button(t, "tab-new", svg("mods/workspace-chrome/plus.svg").size(ICON), "New tab", () => openMenu(this.hung(), { width: 250, height: 480 }, { tab: "new" }))))
-      .child(div().flex_1().min_w(apart))
+      .child(div().id("grab").flex_1().min_w(grab))
       .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center().gap(2)
         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
         .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/tc-tabs/git-branch.svg")))

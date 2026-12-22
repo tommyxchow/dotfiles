@@ -299,3 +299,13 @@ test("a close Herdr refuses leaves the keys working for the next press", async (
   host.command("close-tab"); await new Promise((done) => setImmediate(done));
   assert.equal(r.ran("openOverlay").length, 1);
 });
+
+test("with any number of tabs there's room to grab the window, which a narrow row gives up last", async () => {
+  const names = Array.from({ length: 15 }, (_, i) => `t${i}`), r = await open({ names, active: "t0", window: { buttons: true, platform: "windows" } });
+  const at = (width) => { r.bar().on_size_change({ width }, r.cx); const row = r.draw(); return [style(find(row, "grab"), "min_w"), text(find(row, "panel-files")), Boolean(find(row, "panel-changes"))]; };
+  assert.deepEqual([1490, 1870, 1626].map(at), [[120, "Files", true], [120, "Files", true], [120, "Files", true]], "his sizes, with the sidebar open and folded");
+  assert.deepEqual(at(520), [120, "", true], "the panels lose their words first");
+  assert.deepEqual(at(400), [55, "", true], "then it gets narrower, and the panels stay");
+  assert.deepEqual([at(355), at(330)], [[10, "", true], [10, "", false]], "to what there always is, and then they go");
+  assert.equal(at(200)[0], 0, "a sliver has only its tab");
+});
