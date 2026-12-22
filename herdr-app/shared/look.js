@@ -91,9 +91,10 @@ const approved = (t) => {
     corner: 9, box: 14,
     // The page left between two rows, so a lit one beside the open one doesn't run into it, and how far under its button a menu opens.
     apart: 1, drop: 4,
-    // The six steps (steps-view.js): what's done, dots and line alike, the line ahead, the dot on it for a step to come, and the
+    // The six steps (steps-view.js): what's done, dots and line alike, in a quieter green than work that shipped,
+    // the gray for what nothing proves, the line ahead, the dot on it for a step to come, and the
     // edge of one that was skipped. The one it's at has its state's color.
-    steps: { done: mix(t.background, t.muted, dark ? 0.62 : 0.66), ahead: step(0.26), next: mix(t.background, t.muted, 0.46), skipped: `${mix(t.dim, t.muted, 0.5)}b3` },
+    steps: { done: mix(t.background, t.ansi2, dark ? 0.74 : 0.88), plain: mix(t.background, t.muted, dark ? 0.62 : 0.66), ahead: step(0.26), next: mix(t.background, t.muted, 0.46), skipped: `${mix(t.dim, t.muted, 0.5)}b3` },
     // The dot that says something needs you.
     dot: 10,
     // A closed tab in the window's top bar: how tall the fill under the pointer is, and how strong its icon.
@@ -110,7 +111,7 @@ const today = (t) => ({
   get fresh() { return freshOf(t); }, // Only when asked for.
   over: t.hover, on: t.selected, picked: t.raised, faint: t.dim, line: t.border, rule: t.border, thread: `${t.dim}80`, card: t.hover, cardOver: t.selected, cardPress: t.selected,
   key: NONE, keyOver: t.hover, keyPress: t.selected, solidOver: `${t.background}24`, solidPress: `${t.background}42`, field: NONE, fieldOver: NONE, fieldLine: edge(t), fieldLineOver: edge(t),
-  corner: RADIUS, box: CARD_RADIUS, apart: 0, drop: 8, steps: { done: t.dim, ahead: `${t.dim}59`, next: `${t.dim}a6`, skipped: `${t.dim}66` },
+  corner: RADIUS, box: CARD_RADIUS, apart: 0, drop: 8, steps: { done: t.dim, plain: t.dim, ahead: `${t.dim}59`, next: `${t.dim}a6`, skipped: `${t.dim}66` },
   dot: 8, tab: { tall: 35, icon: 0.6 }, clear: { icon: "mods/tc-docs/check.svg", of: 2 / 3 },
 });
 

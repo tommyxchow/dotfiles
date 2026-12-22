@@ -92,11 +92,11 @@ Then stop.
 ![A picture that is gone](gone.png)
 `;
 
-// The six steps at each point: begun, partway, stuck, shipped, and shipped with some skipped.
+// The six steps at each point: begun, partway, stuck, shipped, with CI only its session says passed, and shipped with some skipped.
 const STEPS = [
   ["Plan", stepsOf({ now: "plan" }), "working"], ["Build", stepsOf({ now: "build", done: ["plan"], expected: ["review", "uat"] }), "working"],
   ["CI, needs you", stepsOf({ now: "ci", done: ["build"] }), "blocked"], ["Review, went wrong", stepsOf({ now: "review", done: ["plan", "build", "ci"] }), "idle", true],
-  ["Shipped", stepsOf({ now: null, done: ["plan", "build", "ci", "review", "uat"] }), "idle"], ["Shipped, some skipped", stepsOf({ now: null, done: ["build"] }), "idle"],
+  ["Shipped", stepsOf({ now: null, done: ["plan", "build", "ci", "review", "uat"] }), "idle"], ["CI only claimed", stepsOf({ now: "uat", done: ["plan", "build", "ci", "review"], claimed: ["ci"] }), "working"], ["Shipped, some skipped", stepsOf({ now: null, done: ["build"] }), "idle"],
 ];
 const AGENT = {
   id: "full", name: LONG, icon: null, state: "blocked", now: "blocked", says: "Needs you", age: "3 minutes", task: "Stop the nav flicker on sign-in", steps: STEPS[2][1], doing: "Push it to main?", said: SENTENCE,

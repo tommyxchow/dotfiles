@@ -314,6 +314,14 @@ test("the table's steps are the marks a row has: filled when done, hollow when s
   assert.equal(fill("b", "shipped"), t.ansi2);
 });
 
+test("a step nothing proves says why under the pointer, and one that's proven says nothing", async () => {
+  const page = await mod({ page: "agents", ...shared(CLEAR, work([agent("a", "working", { steps: stepsOf({ now: "uat", done: ["build", "ci", "review"], claimed: ["ci"] }) })])) });
+  localStorage.setItem("agents.view", "steps");
+  const drawn = page.draw();
+  const tips = (n) => n.tip ?? style(n, "accessibility_label"), said = findAll(drawn, tips).map(tips).filter((words) => /skipped:|only the agent/.test(words));
+  assert.deepEqual(said, ["Plan skipped: no plan file", "CI: only the agent says it passed"]);
+});
+
 test("with no room for the table's columns, a row says its step in words over the bar, as the sidebar does", async () => {
   const page = await mod({ page: "agents", width: 500, ...shared(CLEAR, work([agent("a", "working", { says: "On it" }), agent("b", "idle", { steps: null }), agent("c", "working", { steps: null, since: Date.now() - 12.5 * 60_000 })])) });
   localStorage.setItem("agents.view", "steps");

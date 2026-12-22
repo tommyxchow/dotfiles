@@ -29,9 +29,9 @@ export function nowOf(t, { state, says, since, finished }) {
 
 const NAME_LEAST = 90; // As in the sidebar.
 const AFTER_STEPS = 16; // Between the last column and how it stands, so the two don't touch.
-// A mark under each of the table's columns, joined. A skipped one says why on hover. With no step known it says so,
+// A mark under each of the table's columns, joined. A skipped one says why on hover, and so does CI only its agent says passed. With no step known it says so,
 // since six empty marks would read as none of them done.
-const stepsOf = (t, row, step, now) => !row.steps ? div().w(6 * step).flex_none().text_color(t.dim).child("No steps yet") : stepColumns(t, row.id, row.steps, now, step, { tall: 20, each: ({ name, why }, cell) => cell.when(Boolean(why), (e) => e.map(tipOn(t, `skipped-${row.id}-${name}`, `${name} skipped: ${why}`))) });
+const stepsOf = (t, row, step, now) => !row.steps ? div().w(6 * step).flex_none().text_color(t.dim).child("No steps yet") : stepColumns(t, row.id, row.steps, now, step, { tall: 20, each: ({ name, why, claimed }, cell) => cell.when(Boolean(why || claimed), (e) => e.map(tipOn(t, `why-${row.id}-${name}`, claimed ? `${name}: only the agent says it passed` : `${name} skipped: ${why}`))) });
 
 function line(t, row, columns, table, clicks) {
   const [stands, color] = nowOf(t, row), who = clicks.says(row.id) ?? stands, app = row.app && appIcon(row.app, ICON, t), under = columns.who > 0 ? row.task : who; // Never the same words twice on a row.

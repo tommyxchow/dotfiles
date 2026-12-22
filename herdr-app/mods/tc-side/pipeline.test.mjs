@@ -244,6 +244,14 @@ test("what a session says of itself counts unless GitHub says something worse, o
   assert.equal(drawn(null), undefined, "nothing is known, so there's no bar");
 });
 
+test("CI is claimed when only the session says it passed, and not once GitHub does", () => {
+  const claimed = (row, more) => stepsFor(row, more).filter((step) => step.claimed).map(({ id }) => id), label = "plan,build,ci,review";
+  assert.deepEqual([claimed(null, { label }), claimed({ state: "lines" }, { label }), claimed({ state: "open", number: 7, ci: null }, { label }), claimed(null, { label, shipped: { live: "merged" } })], [["ci"], ["ci"], ["ci"], ["ci"]]);
+  assert.deepEqual([claimed({ state: "passed" }, { label }), claimed({ state: "open", number: 7, ci: "passed" }, { label }), claimed(null, { label, shipped: { live: "passed" } })], [[], [], []]);
+  assert.deepEqual([claimed({ state: "lines", also: [{ state: "passed" }] }, { label }), claimed({ state: "push", also: [{ state: "open", number: 7, ci: "passed" }] }, { label }), claimed({ state: "lines" }, { label, shipped: { live: "passed" } })], [[], [], []], "a stray change on top doesn't undo it");
+  assert.deepEqual(claimed(null, { label: "plan,build,review" }), [], "and one nobody named is skipped");
+});
+
 test("the card names each step under its mark, and one nobody has asked for is ahead like the rest", async () => {
   const id = "push-/code/app/.git-main-a", card = rest(await sidebar(() => answer([fresh("a", "failed")])), `work-${id}`), t = theme();
   const fill = (step) => { const mark = find(card, `step-${id}-${step}`); return mark && (style(mark, "bg") ?? style(mark, "border_color")); };

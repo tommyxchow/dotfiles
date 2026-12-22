@@ -139,21 +139,22 @@ export function spelled(row) {
 // file, `label` what its session said of itself, and `shipped` what it did last, when that's live, as its log entry.
 // Any row is proof of a change, and only a run that passed is proof of CI. A step its session named is behind it
 // once the work has got past it.
-// A review can start before CI passes, which then isn't done.
+// A review can start before CI passes, which then isn't done. CI that only the session says passed is `claimed`, since that's the
+// one step GitHub would know of. Its proof can be behind the row, under changes not pushed yet. The rest are the session's own doing, so its word is the best there is.
 export function stepsFor(row, { plan = false, label = null, shipped = null } = {}) {
-  const said = labelled(label), done = [plan && "plan", ...(said?.done ?? [])].filter(Boolean);
+  const said = labelled(label), done = [plan && "plan", ...(said?.done ?? [])].filter(Boolean), passed = row ? (row.number ? row.ci : row.state) === "passed" : shipped?.live === "passed", proven = passed || shipped?.live === "passed" || row?.also?.some((one) => (one.number ? one.ci : one.state) === "passed"), claimed = proven ? [] : ["ci"];
   // `live` is there for one pushed or merged, and says whether CI passed.
-  if (!row) return shipped ? stepsOf({ now: null, done: [...done, said?.now, shipped.live && "build", shipped.live === "passed" && "ci"] }) : said || plan ? stepsOf({ now: said?.now ?? "plan", done }) : null;
-  const { state, number, ci, main } = row, its = stateOf(state);
+  if (!row) return shipped ? stepsOf({ now: null, done: [...done, said?.now, shipped.live && "build", passed && "ci"], claimed }) : said || plan ? stepsOf({ now: said?.now ?? "plan", done, claimed }) : null;
+  const { state, number, main } = row, its = stateOf(state);
   done.push("build");
-  if (number ? ci === "passed" : state === "passed") done.push("ci");
+  if (passed) done.push("ci");
   if (state === "approved") done.push("review");
   // Passed on the main branch is live, and on another it still has to get there.
   const now = state === "passed" ? (main ? null : "shipped") : state === "approved" ? "shipped" : its.step;
   // Trouble is where the work stands, whatever its session said before.
   const at = now && said && !its.loud ? laterOf(now, said.now) : now;
   if (said && (!at || laterOf(at, said.now) !== said.now)) done.push(said.now);
-  return stepsOf({ now: at, done, expected: number ? ["review"] : [] });
+  return stepsOf({ now: at, done, expected: number ? ["review"] : [], claimed });
 }
 
 // What the activity log should hear of, from what the script answered: each push CI is done with, and

@@ -26,13 +26,14 @@ export const laterOf = (a, b) => (indexOf.get(b) > indexOf.get(a) ? b : a);
 // The six for one piece of work: { id, name, at, why }. `at` is "done", "now", "next" or "skipped", and `why` is
 // there for a skipped one it has passed; one still ahead that nothing asks for has none. `now` is
 // the step it's at, or null once it shipped. `done` are the steps something says are behind it, and
-// `expected` those still sure to come. A step nothing speaks for is skipped, wherever it stands, so it can't be
+// `expected` those still sure to come, and `claimed` any of the done ones that could be proven and
+// weren't, which are `claimed` here too, so they aren't drawn as if they were. A step nothing speaks for is skipped, wherever it stands, so it can't be
 // taken for done.
-export function stepsOf({ now, done = [], expected = [] }) {
+export function stepsOf({ now, done = [], expected = [], claimed = [] }) {
   const at = now == null ? STEPS.length : indexOf.get(now);
   return STEPS.map(({ id, name, none }, i) => {
     if (i === at) return { id, name, at: "now" };
-    if (done.includes(id) || (now == null && id === "shipped")) return { id, name, at: "done" };
+    if (done.includes(id) || (now == null && id === "shipped")) return { id, name, at: "done", ...(claimed.includes(id) && { claimed: true }) };
     // Work that isn't there yet still has to be built, checked and shipped. A review or a try by hand may not be coming.
     if (i > at && (expected.includes(id) || ["build", "ci", "shipped"].includes(id))) return { id, name, at: "next" };
     return { id, name, at: "skipped", why: i > at ? "" : none };

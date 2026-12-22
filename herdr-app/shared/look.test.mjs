@@ -14,7 +14,7 @@ test("a list's column grows with its panel, stops before names sit far from thei
 });
 
 // Our two themes as Herdr hands them over, and what a see-through color comes out as on a solid one.
-const themes = ["dark", "light"].map((name) => { const { background, colors } = JSON.parse(readFileSync(new URL(`../themes/flexoki-${name}.json`, import.meta.url), "utf8")); return [name, { background, ...colors }]; });
+const themes = ["dark", "light"].map((name) => { const { background, ansi, colors } = JSON.parse(readFileSync(new URL(`../themes/flexoki-${name}.json`, import.meta.url), "utf8")); return [name, { background, ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors }]; });
 const channels = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const on = (under, color) => { const alpha = color.length > 7 ? parseInt(color.slice(7), 16) / 255 : 1; return `#${channels(under).map((a, i) => Math.round(a + (channels(color)[i] - a) * alpha).toString(16).padStart(2, "0")).join("")}`; };
 const light = (c) => channels(c).map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
@@ -48,10 +48,11 @@ test("words stay readable on everything the look fills, a small gray detail incl
 test("a finished step stands out from the page and from a card, the line behind the work from the line ahead, and a time on a card is readable", () => {
   for (const [name, theme] of themes) {
     const t = dress(theme, LOOKS.approved(theme)), { steps, card, faint } = t.look;
-    for (const fill of [t.background, on(t.background, card)]) assert.ok(contrast(on(fill, steps.done), fill) >= 3, `${name}: ${contrast(on(fill, steps.done), fill).toFixed(2)} on ${fill}`);
+    for (const fill of [t.background, on(t.background, card)]) for (const mark of [steps.done, steps.plain]) assert.ok(contrast(on(fill, mark), fill) >= 3, `${name}: ${contrast(on(fill, steps.done), fill).toFixed(2)} on ${fill}`);
     assert.ok(contrast(steps.done, steps.ahead) >= 2, `${name}: how far it got, ${contrast(steps.done, steps.ahead).toFixed(2)}`);
-    assert.equal(new Set([steps.done, steps.ahead, steps.next]).size, 3);
-    for (const [look, of] of Object.entries(LOOKS)) assert.deepEqual(["done", "ahead", "next", "skipped"].filter((kind) => !of(theme).steps[kind]), [], `${look} has a color for each`);
+    assert.equal(new Set([steps.done, steps.plain, steps.ahead, steps.next, t.ansi2]).size, 5);
+    assert.ok(contrast(t.ansi2, t.background) > contrast(steps.done, t.background) + 0.5, `${name}: a finished step is quieter than work that shipped`);
+    for (const [look, of] of Object.entries(LOOKS)) assert.deepEqual(["done", "plain", "ahead", "next", "skipped"].filter((kind) => !of(theme).steps[kind]), [], `${look} has a color for each`);
     assert.ok(contrast(faint, on(t.background, card)) >= 4.5, `${name}: a time, ${contrast(faint, on(t.background, card)).toFixed(2)}`);
   }
 });
