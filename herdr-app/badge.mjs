@@ -1,7 +1,8 @@
 // Prints the sidebar values for the git checkout around a folder, as JSON:
 // `branch`, `pr`, the state of the branch's pull request and its CI (or just the
 // CI on the default branch, which has no pull request), and `added` and
-// `removed`, the uncommitted lines, with their exact counts in `lines`. The
+// `removed`, the uncommitted lines, with their exact counts in `lines`, and `loose`,
+// whether any file is changed or new. The
 // sidebar's Spaces list runs it as `node badge.mjs <folder>`.
 //
 // `node badge.mjs --pipeline <folder>...` prints what the sidebar's Pipeline section shows:
@@ -122,7 +123,8 @@ function diffCounts(checkout) {
   const numstat = run("git", ["-C", checkout, "diff", "--numstat", hasHead ? "HEAD" : "--cached"]);
   let added = 0;
   let removed = 0;
-  for (const line of numstat.split("\n").filter(Boolean)) {
+  const changed = numstat.split("\n").filter(Boolean);
+  for (const line of changed) {
     // A binary file reports "-" for both counts, which Number turns into NaN.
     const [plus, minus] = line.split("\t").map(Number);
     added += plus || 0;
@@ -138,7 +140,9 @@ function diffCounts(checkout) {
   if (untracked.status !== 0) {
     throw new Error(`git ls-files failed: ${untracked.error?.message ?? untracked.stderr.trim()}`);
   }
-  for (const file of untracked.stdout.split("\0").filter(Boolean)) {
+  // The one macOS leaves in any folder someone looked at isn't a change.
+  const fresh = untracked.stdout.split("\0").filter((file) => file && !/(^|\/)\.DS_Store$/.test(file));
+  for (const file of fresh) {
     const path = join(checkout, file);
     // Undefined when a watcher or test run deleted the file after ls-files listed it.
     const stat = lstatSync(path, { throwIfNoEntry: false });
@@ -154,6 +158,8 @@ function diffCounts(checkout) {
     removed: removed ? `−${compact(removed)}` : null,
     // The same two exactly, for the tooltip.
     lines: [added, removed],
+    // Any at all, since an image or an empty file has no lines to count.
+    loose: changed.length + fresh.length > 0,
   };
 }
 

@@ -303,6 +303,62 @@ test("a sidebar with no room beside Close finished leaves the unfinished to the 
   assert.ok(await least() >= 306, "the words come only once they fit");
 });
 
+const READY = "Ready to push", WAITING = "agent-section-status-waiting";
+// One that ended a turn, and its pull request.
+const rested = (name, more = {}) => worker(name, { turn: 1, ...more }), pull = (review) => ({ number: 41, title: "feat: x", url: "https://pr/41", branch: "nav", review, ci: "passed", at: Date.now() });
+test("a session whose turn is over and whose commits only wait to be pushed says so, under Waiting and past Build", async () => {
+  const t = theme(), { row, markOf, slots } = await sidebar({ workers: [rested("nav", { report: { msg: "The nav holds still now" } }), worker("plain")], folders: { nav: { ahead: 3 } } });
+  assert.deepEqual([text(row(WAITING)), text(row("agent-section-status-idle"))], ["Waiting1", "Idle1"]);
+  assert.equal(text(row("status-nav")), READY);
+  assert.equal(markOf("nav")[0], "mods/tc-side/circle-dashed.svg");
+  assert.equal(text(row("mark-nav")), "To ship");
+  assert.equal(slots("nav")[1], done, "Build is behind it");
+  assert.equal(slots("nav")[5], stateColor(t, "waiting"));
+  const working = await sidebar({ workers: [rested("nav", { status: "working" })], folders: { nav: { ahead: 3 } } });
+  assert.equal(text(working.row("mark-nav")), "Build2 of 6", "one at work again is back to building");
+});
+
+test("only a session at rest, with nothing loose and nothing sooner in the way, is ready to push", async () => {
+  const says = async (more = {}, k = {}) => { const { row } = await sidebar({ workers: [rested("nav", k)], width: 280, folders: { nav: { ahead: 3 } }, ...more }), line = row("status-nav"); return [Boolean(row(WAITING)), Boolean(line) && text(line).startsWith(READY)]; };
+  const yes = [true, true], no = [false, false];
+  assert.deepEqual(await says(), yes);
+  assert.deepEqual(await says({}, { status: "done" }), yes);
+  assert.deepEqual(await says({}, { status: "working" }), no);
+  assert.deepEqual(await says({}, { status: "blocked" }), no, "it asks you something first");
+  assert.deepEqual(await says({}, { turn: 0 }), no, "one just opened on commits that were there made none of them");
+  assert.deepEqual(await says({ folders: { nav: { ahead: 3, added: "+4" } } }), no, "stopped partway");
+  assert.deepEqual(await says({ folders: { nav: { ahead: 3, loose: true } } }), no, "a changed picture has no lines");
+  assert.deepEqual(await says({ folders: {} }), no, "no commits");
+  assert.deepEqual(await says({ folders: {}, prs: [pull("draft")] }), no, "a draft has them on GitHub");
+  assert.deepEqual(await says({ prs: [pull("draft")] }), yes, "and one with newer commits waits for those");
+  assert.deepEqual(await says({ prs: [pull("open")] }), [true, false], "a review is what it waits on");
+  assert.deepEqual(await says({ prs: [pull("changes")] }), no);
+});
+
+test("ready to push shows the same wherever a session does: under its parent, by space, folded, on Home and on its tab", async () => {
+  const at = (address, status) => ({ address, status, pane: `p-${address}`, tab: `t-${address}`, space: "s1", space_name: "app", tab_name: "2", title: "", program: claude, seq: 2, pinned: false, focused: false });
+  const workers = [rested("lead", { parent: null, status: "working" }), rested("kid", { parent: "lead" }), rested("own", { parent: null })], agents = [at("lead", "working"), at("own", "idle")], folders = { kid: { ahead: 1 }, own: { ahead: 2 } };
+  const page = await sidebar({ terminals: workers, workers, agents, folders });
+  assert.deepEqual(["kid", "own"].map((id) => text(page.row(`status-${id}`))), [READY, READY], "a session of your own needs no HQ");
+  assert.equal(page.side.agents.counts(page.side.agents.arrange()).waiting, 2, "on the folded sidebar");
+  assert.deepEqual(page.side.agents.forHome().filter(({ address }) => address === "own").map(({ state, says }) => [state, says]), [["waiting", READY]]);
+  assert.deepEqual(page.side.agents.tabMarks(), { own: "waiting" });
+  const bySpace = await sidebar({ terminals: workers, workers, agents, folders, shared: { "agents.sort": "grouped" } });
+  assert.deepEqual([bySpace.row(WAITING), text(bySpace.row("status-own"))], [null, READY]);
+});
+
+test("a changed picture, which has no lines, is work left like any other change", async () => {
+  for (const at of [{ loose: true }, { loose: true, ahead: 3 }]) {
+    const { row, rest } = await sidebar({ workers: [rested("nav")], folders: { nav: at } });
+    assert.deepEqual([text(row("agent-section-status-idle")), text(row("mark-nav"))], ["Idle1", "Build2 of 6"]);
+    assert.match(text(rest("nav")), /not committed/);
+  }
+});
+
+test("a draft with newer commits to push is at the last step, as its words say", async () => {
+  assert.equal(text((await sidebar({ workers: [rested("nav")], folders: { nav: { ahead: 3 } }, prs: [pull("draft")] })).row("mark-nav")), "To ship");
+});
+
 test("folding the agents keeps the work no agent has", async () => {
   const { row } = await sidebar({ workers: [worker("nav")], pushes: [push("gone", "failed")], localStorageMore: { "agents.folded": "true" } });
   assert.equal(row("agent-nav"), null);

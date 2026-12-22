@@ -142,7 +142,7 @@ export class Sections {
       .on_click((_e, cx) => { this.clicks.press(row, cx, goTo); if (!row.url && !this.clicks.says(row.id)) this.within?.hide(cx); })
       .child(svg(icon).size(ICON).flex_none().text_color(isReview(row) ? t.muted : hueOf(t, row))).child(line(row.name).flex_1().min_w(0))
       // Where there's no room for it, the mark's color and the card say it, and only what a click did takes the name's.
-      .when(fits || clicked, (e) => e.child(row.state === "lines" && !clicked ? lineCounts(t, row, TEXT) : line(clicked ?? standsOf(row)).flex_none().text_color(loud && !clicked ? stateColor(t, "wrong") : lookOf(t).faint)))
+      .when(fits || clicked, (e) => e.child(row.state === "lines" && (row.added || row.removed) && !clicked ? lineCounts(t, row, TEXT) : line(clicked ?? standsOf(row)).flex_none().text_color(loud && !clicked ? stateColor(t, "wrong") : lookOf(t).faint)))
       .child(h_flex().w(ICON).flex_none().justify_center().child(svg(`mods/tc-docs/arrow-${row.url ? "up-right" : "right"}.svg`).size(12).text_color(t.dim)));
     return div().id(`work-row-${row.id}`).flex_none().child(this.within ? el : this.cards.card(`work-${row.id}`, t, el, () => (isReview(row) ? reviewCard(t, row) : this.workCard(t, row, stepsFor(row))), { beside: true }));
   }

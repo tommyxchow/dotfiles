@@ -3,7 +3,7 @@
 
 import { hc, shared, terminals } from "herdr";
 import { isHq, loading, nameOf, sayOf } from "./parts.js";
-import { countsOf, spelled, stateOf, stepsFor } from "./pipeline.js";
+import { countsOf, readyToPush, spelled, stateOf, stepsFor } from "./pipeline.js";
 import { dayOf, oneLine } from "./shared/activity.js";
 import { day } from "./shared/format.js";
 import { drawn, hueIn } from "./shared/agent-card.js";
@@ -83,7 +83,7 @@ export class Work {
   // { row, by } for each no agent in `shown` has, for a list that leaves some agents out, so none is lost between the two.
   besides(shown) { return (this.all ?? []).filter(({ owner }) => !shown.has(owner)); }
 
-  // { row, steps, wrong, plan, did } for one agent.
+  // { row, steps, wrong, ready, plan, did } for one agent.
   of(k) {
     if (!k || isHq(k)) return { did: this.did.get(k && nameOf(k)) ?? [] };
     const row = this.owned.get(k.address) ?? null, plan = this.plans.get(k.address) ?? null, did = this.did.get(nameOf(k)) ?? [];
@@ -92,7 +92,9 @@ export class Work {
     const last = this.went.get(nameOf(k))?.find((entry) => entry.at >= (k.created_ms ?? 0) && (k.status !== "working" || dayOf(entry.at) === this.today)), label = k.labels?.[STEP_LABEL];
     // Back at the start since then, it's on the next thing.
     const anew = ["plan", "build"].includes(labelled(label)?.now) && this.labels.get(k.address)?.at > last?.at;
-    return { row, plan, did, goal: oneLine(k.labels?.[GOAL_LABEL]), wrong: Boolean(row && stateOf(row.state).loud), steps: stepsFor(row, { plan: Boolean(plan), label, shipped: last?.kind === "shipped" && !anew ? last : null }) };
+    // Its turn is over and its commits only wait to be pushed. One that never had a turn made none of them.
+    const ready = ["idle", "done"].includes(k.status) && k.turn > 0 && readyToPush(row);
+    return { row, plan, did, ready, goal: oneLine(k.labels?.[GOAL_LABEL]), wrong: Boolean(row && stateOf(row.state).loud), steps: stepsFor(row, { plan: Boolean(plan), label, ready, shipped: last?.kind === "shipped" && !anew ? last : null }) };
   }
 
   // What it's for, by its label, else its plan's title, else its change's.

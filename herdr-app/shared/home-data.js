@@ -7,7 +7,7 @@
 export const STALE_MS = 3 * 60_000;
 
 // { at, agents, loose, reviews }, worst first. `reviews` are teammates' pull requests that wait for you, as review-card.js takes them. Each agent is { address, name, app, state, since, says, task, steps, wrong },
-// where `state` is one of the six (work-states.js), "done" for a finished turn whose work isn't pushed, or "idle", `app` is { icon, tint }, `since` when it came to
+// where `state` is one of the six (work-states.js), "done" for a finished turn nobody has looked at, or "idle", `app` is { icon, tint }, `since` when it came to
 // that state, `task` what it's on, and `steps` the six (steps.js), or null while nothing is known of its work. HQ
 // isn't one of them: it has no work of its own. An agent also has what its card needs (tc-docs/home-cards.js): `folder` it runs in, `born`
 // when it started, `plan` its plan file, `run` the page of a CI run or pull request still going or failed (`going` while it is), and `model`,

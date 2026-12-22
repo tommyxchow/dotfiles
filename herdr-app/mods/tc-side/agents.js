@@ -42,7 +42,7 @@
 //   (Herdr counts top-level agents); a space counts all of its own.
 // - Idle draws no mark, in a slot of Herdr's width (Tommy's choice in 37d5f71), except a check on work that's live.
 // - A session out of its turn that only waits on a background shell command, like HQ's
-//   wait or a CI watch, or whose work waits on CI, a review or a merge, draws a still, dashed ring between Working and Idle,
+//   wait or a CI watch, or whose work waits on CI, a review, a merge or a push, draws a still, dashed ring between Working and Idle,
 //   and its line says what it waits on (shared/waiting.js).
 //   Herdr spins it, since Claude Code still reports it working.
 // - The Idle heading has "Close finished" once a session under it is done with (finished.js).
@@ -335,11 +335,11 @@ export class AgentList {
   isHq(a) { return isHq(this.byAddr.get(a.address)); }
 
   // One that stopped with its work in trouble, like a failed CI run, isn't finished, and one whose CI or review is
-  // still going, or that's approved and not merged, waits.
+  // still going, or that's approved and not merged, or whose commits only wait to be pushed, waits.
   shownAs(k, status) {
     if (!this.work || (status !== "done" && status !== "idle")) return status;
-    const { row, wrong } = this.work.of(k);
-    return wrong ? "wrong" : ["running", "open", "approved"].includes(row?.state) ? "waiting" : status;
+    const { row, wrong, ready } = this.work.of(k);
+    return wrong ? "wrong" : ready || ["running", "open", "approved"].includes(row?.state) ? "waiting" : status;
   }
   // Its mark: work that's live keeps its check once the session rests.
   marked(k, status) { const steps = status === "idle" && this.work?.of(k).steps; return steps && isShipped(steps) ? "shipped" : status; }
@@ -356,7 +356,8 @@ export class AgentList {
   // What it says it's doing, after the question you sent back to it, while it's on that.
   says(k, status) {
     // At rest, where its work stands is newer than what it said last.
-    const row = status === "wrong" || (status === "waiting" && !waitingOnly(k)) ? this.work?.of(k).row : null;
+    const { row = null, ready = false } = (status === "wrong" || (status === "waiting" && !waitingOnly(k))) && this.work ? this.work.of(k) : {};
+    if (ready) return "Ready to push";
     if (row) return row.state === "running" ? "Waiting on CI" : wordsOf(row);
     const says = (status === "waiting" && waitingOn(k)) || activity(k), ids = status !== "blocked" && (this.redone?.get(k?.address) ?? this.redone?.get(k?.name || k?.labels?.["tc.agent"]));
     return ids ? [`Reworking ${ids.length ? `${ids.length > 1 ? "questions" : "question"} ${ids.join(", ")}` : "your question"}`, says].filter(Boolean).join(" · ") : says;

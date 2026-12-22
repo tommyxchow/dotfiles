@@ -102,9 +102,9 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
     }
   }
   for (const checkout of checkouts) {
-    const { ahead, added, removed, lines } = checkout.at, row = { checkout, name: checkout.at.checkout.split("/").at(-1), address: checkout.sessions[0].address, whose: checkout.sessions.map((s) => s.address), at: 0 };
-    if (ahead) rows.push({ ...row, id: `to-push-${checkout.at.checkout}`, state: "push", count: ahead });
-    if (added || removed) rows.push({ ...row, id: `lines-${checkout.at.checkout}`, state: "lines", added, removed, lines });
+    const { ahead, added, removed, lines, loose = Boolean(added || removed) } = checkout.at, row = { checkout, name: checkout.at.checkout.split("/").at(-1), address: checkout.sessions[0].address, whose: checkout.sessions.map((s) => s.address), at: 0 };
+    if (ahead) rows.push({ ...row, id: `to-push-${checkout.at.checkout}`, state: "push", count: ahead, loose });
+    if (loose) rows.push({ ...row, id: `lines-${checkout.at.checkout}`, state: "lines", added, removed, lines });
   }
 
   rows.sort((a, b) => rankOf.get(a.state) - rankOf.get(b.state) || b.at - a.at);
@@ -120,7 +120,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
 
 // A row's state in words, like "#37 changes requested", "CI failed" or "2 to push".
 export function wordsOf(row) {
-  if (row.state === "lines") return [row.added, row.removed].filter(Boolean).join(" ");
+  if (row.state === "lines") return [row.added, row.removed].filter(Boolean).join(" ") || stateOf("lines").says; // A changed picture has no lines.
   if (row.state === "push") return `${thousands(row.count)} ${stateOf("push").says}`;
   return row.number ? `#${row.number} ${stateOf(row.state).says}` : stateOf(row.state).says;
 }
@@ -130,6 +130,9 @@ export function countsOf({ added, removed, lines }) {
   const [more, less] = lines ?? [];
   return lines ? { added: more ? `+${thousands(more)}` : null, removed: less ? `−${thousands(less)}` : null } : { added, removed };
 }
+// Whether its commits only wait to go to GitHub: some aren't there, no file is changed, and nothing sooner is in the way, like
+// a failed run or a review under way.
+export const readyToPush = (row) => ["push", "draft"].includes(row?.state) && [row, ...row.also].some((one) => one.state === "push" && !one.loose);
 // The same for the row's hover card, which has room to say what the numbers are, and has changed lines as counts before it.
 export function spelled(row) {
   if (row.state === "lines") return stateOf("lines").says;
@@ -143,7 +146,8 @@ export function spelled(row) {
 // once the work has got past it.
 // A review can start before CI passes, which then isn't done. CI that only the session says passed is `claimed`, since that's the
 // one step GitHub would know of. Its proof can be behind the row, under changes not pushed yet. The rest are the session's own doing, so its word is the best there is.
-export function stepsFor(row, { plan = false, label = null, shipped = null } = {}) {
+// `ready` is work at rest that's only left to push, which is at the last step, as an approved pull request is, and not still at Build.
+export function stepsFor(row, { plan = false, label = null, shipped = null, ready = false } = {}) {
   const said = labelled(label), done = [plan && "plan", ...(said?.done ?? [])].filter(Boolean), passed = row ? (row.number ? row.ci : row.state) === "passed" : shipped?.live === "passed", proven = passed || shipped?.live === "passed" || row?.also?.some((one) => (one.number ? one.ci : one.state) === "passed"), claimed = proven ? [] : ["ci"];
   // `live` is there for one pushed or merged, and says whether CI passed.
   if (!row) return shipped ? stepsOf({ now: null, done: [...done, said?.now, shipped.live && "build", passed && "ci"], claimed }) : said || plan ? stepsOf({ now: said?.now ?? "plan", done, claimed }) : null;
@@ -152,7 +156,7 @@ export function stepsFor(row, { plan = false, label = null, shipped = null } = {
   if (passed) done.push("ci");
   if (state === "approved") done.push("review");
   // Passed on the main branch is live, and on another it still has to get there.
-  const now = state === "passed" ? (main ? null : "shipped") : state === "approved" ? "shipped" : its.step;
+  const now = state === "passed" ? (main ? null : "shipped") : state === "approved" || ready ? "shipped" : its.step;
   // Trouble is where the work stands, whatever its session said before.
   const at = now && said && !its.loud ? laterOf(now, said.now) : now;
   if (said && (!at || laterOf(at, said.now) !== said.now)) done.push(said.now);
