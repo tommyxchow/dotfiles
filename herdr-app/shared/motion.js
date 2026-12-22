@@ -139,6 +139,8 @@ export class Motion {
   }
 
   has(id) { return this.over.has(id); }
+  // For a click that opens a menu, which takes the pointer without Herdr saying it left what's under it.
+  away() { this.over.clear(); }
   hovering(id) { this.drawn.add(id); return (over, cx) => { if (over) this.over.add(id); else this.over.delete(id); this.lights(cx); }; }
   // What slides under a pointer that holds still lights up once the page has stopped, since a draw for each row passing
   // there is what makes a long page drag. A view with a long page says when that is in `scrolling`.

@@ -282,6 +282,10 @@ done
 for pid in 730 733 203 734 735 736 737 760 761 762 763 764 765 766 767 772 780 781 782 783 784; do
   printf '%s\n' "$out" | grep -q " $pid in " && fail "--started leaves out $pid, which nobody else uses there"
 done
+# Asked about anywhere, one in another folder counts too, and a helper still doesn't.
+out=$(ORPHANS_ANYWHERE=1 bash "$script" --started "$wt/ending" 200 999999)
+printf '%s\n' "$out" | grep -q " 736 in " || fail "--started names one outside the folder when asked about anywhere, got: $out"
+printf '%s\n' "$out" | grep -q " 735 in " && fail "--started leaves out a language server when asked about anywhere"
 # A folder or a shell that only mentions such a name hides no server: in the
 # worktree's path in either form, and in a log beside the server's folder.
 unixy=$(printf '%s' "$wt" | sed 's|^\([A-Za-z]\):|/\1|')

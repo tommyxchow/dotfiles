@@ -27,6 +27,7 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { checking, layout, openOverlay, props, run, setShared, settings, shared, spaces, terminals, theme, updates, window } from "herdr";
 import { topRow } from "./top.js";
 import { AgentList, agentCount, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
+import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare } from "./home.js";
 import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, icon } from "./menus.js";
@@ -54,6 +55,7 @@ export default class SheetSide extends View {
   init(_props, cx) {
     const options = props();
     this.motion = new Motion();
+    if (options?.finished) { this.card = new FinishedCard(options.finished, cx); return; } // Opened by the Idle heading's button.
     this.part = options?.part ?? "spaces";
     const persist = !checking();
     this.persist = persist;
@@ -301,6 +303,7 @@ export default class SheetSide extends View {
   render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
   draw(cx) {
     const t = dress(this.motion.on(theme(), cx));
+    if (this.card) return this.card.render(t);
     const root = layout();
     const node = findNode(root, SIDEBAR.id);
     const width = node?.size?.px ?? DEFAULT_SIDEBAR_WIDTH;

@@ -44,6 +44,7 @@
 //   wait or a CI watch, or whose work waits on CI, a review or a merge, draws a still, dashed ring between Working and Idle,
 //   and its line says what it waits on (shared/waiting.js).
 //   Herdr spins it, since Claude Code still reports it working.
+// - The Idle heading has "Close finished" once a session under it is done with (finished.js).
 // - An OpenCode row's title drops OpenCode's leading "OC | ", since its icon says so.
 // - A worker's branch cuts at the start, keeping the end that differs.
 
@@ -51,6 +52,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, terminals, focused, spaces, machines, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
 import { beingRedone } from "./answering.js";
+import { Finished } from "./finished.js";
 import { GROUP_H, GROUP_TOP, HOLDING, isHq } from "./parts.js";
 import { amberText } from "./tc.js";
 import { ownTitle } from "./shared/titles.js";
@@ -251,6 +253,7 @@ export class AgentList {
     catch { this.changed = {}; }
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
     this.cards = new HoverCards();
+    this.finished = new Finished();
     this.work = null; // whose work is whose (work.js), set by the view before each draw
     this.git = {}; // folder -> { branch, added, removed }, the pipeline's (pipeline.js), set by the view before each draw
     this.width = Infinity; // the sidebar's, set by the view before each draw
@@ -576,10 +579,17 @@ export class AgentList {
     // HQ leads without being pinned, since everything else is what it's running.
     const hq = top.filter(item => this.isHq(item.agent)), others = top.filter(item => !this.isHq(item.agent));
     const leads = [...hq, ...others.filter(item => item.agent.pinned)], rest = others.filter(item => !item.agent.pinned);
+    if (byPriority) this.lookFinished(cx, rest.filter(({ state }) => (state ?? "idle") === "idle").map(item => item.agent), helpers);
     const ordered = [...leads, ...rest];
     // Keys move between panes, so one without a pane isn't in the order.
     setAgentOrder(ordered.filter(({ agent }) => agent.pane).map(({ agent }) => agent.address));
     return { list, helpers, listed, now, byPriority, leads, rest, ordered };
+  }
+
+  // Which of those under Idle are done with, for the heading's button. By space there's no Idle heading.
+  lookFinished(cx, idle, helpers) {
+    const titles = labelsFor(idle, a => this.ownName(a));
+    this.finished.look(this.persist ? cx : null, idle.map(({ address, tab, tab_name, program }) => ({ address, tab, name: titles.get(address).detail || program?.name || tab_name, program, helpers: helpers.get(address).length })), this.byAddr, k => this.work?.of(k).row?.state);
   }
 
   // The picture of the first one listed, HQ if it's there, for the folded sidebar when it has nothing to count.
@@ -645,14 +655,15 @@ export class AgentList {
         .text_color(t.dim).child(div().font_medium().truncate().child(label))
         // Quiet, since the rows' marks have the color. Only a count of what's yours to act on takes it.
         .when(byPriority || !open, el => el.child(div().text_color(state === "blocked" || state === "wrong" ? statusText(t, state) : t.dim).child(figures(count, TEXT))))
-        .when(!all, el => el.cursor_pointer().map(lights(t, `agent-section-${id}`)).on_click(toggle))
+        .when(!all, el => el.cursor_pointer().map(lights(t, `agent-section-${id}`, idle && this.finished.over ? { color: NO_FILL } : {})).on_click(toggle))
         .child(div().flex_1())
+        .when(idle, el => el.children(this.finished.button(t, { folded: !open, tip: !this.within, reset: () => this.cards.reset(), hide: cx => this.within?.hide(cx) })))
         // A space's name doesn't say how its agents are, as a state's does.
         .when(!open && !byPriority && top && top !== "idle", el => el.child(mark(t, top)))
         .when(!open, el => el.child(svg(`mods/workspace-chrome/chevron-right.svg`).size(ICON).text_color(t.dim)));
       // Closed, Idle still shows the ones with work under way, so none of it is out of sight.
       const kept = idle && !open ? members.filter(({ agent: a }) => [this.byAddr.get(a.address), ...helpers.get(a.address).map(kid => kid.terminal)].some(k => this.underWay(k))) : [];
-      return [(everyone.length ? this.cards.card(`agent-section-${id}`, t, header, () => this.groupCard(t, label, everyone), { beside: true }) : header).mt(GROUP_TOP), ...(open ? members : kept).flatMap(rowsOf)];
+      return [(everyone.length ? this.cards.card(`agent-section-${id}`, t, header, idle && this.finished.over ? null : () => this.groupCard(t, label, everyone), { beside: true }) : header).mt(GROUP_TOP), ...(open ? members : kept).flatMap(rowsOf)];
     });
   }
 }

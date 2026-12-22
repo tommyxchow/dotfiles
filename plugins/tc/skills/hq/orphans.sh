@@ -90,7 +90,13 @@ tmp=$(mktemp) || { echo "orphans: no temp file could be made, so leftover proces
 trap 'rm -f "$tmp" "$tmp.table"' EXIT
 
 # The process table takes most of the time, so it runs while the rest is read.
-bash "$here/process-table.sh" --full >"$tmp.table" 2>/dev/null &
+# A caller with several sessions to look at can make it once, in $ORPHANS_TABLE,
+# and with $ORPHANS_ANYWHERE set --started counts what the agent runs outside the folder too.
+if [ -n "$ORPHANS_TABLE" ]; then
+  cp "$ORPHANS_TABLE" "$tmp.table" &
+else
+  bash "$here/process-table.sh" --full >"$tmp.table" 2>/dev/null &
+fi
 reader=$!
 terminals=$(hc ls --json 2>/dev/null) || {
   echo "orphans: hc ls failed, so leftover processes weren't checked"
@@ -125,7 +131,7 @@ fi
 {
   printf '%s\n' "$live" "$places"
   cat "$tmp.table"
-} | awk -v mode="$mode" -v area="$area" -v agent="$agent" -v min_age="$min_age" -v since="$since" -v fold="$fold" '
+} | awk -v mode="$mode" -v area="$area" -v agent="$agent" -v min_age="$min_age" -v since="$since" -v anywhere="${ORPHANS_ANYWHERE:-}" -v fold="$fold" '
   BEGIN { FS = OFS = "\t" }
   function norm(path) {
     gsub(/\\/, "/", path)
@@ -231,7 +237,7 @@ fi
       if (!shell(at) && helps(at)) helper = 1
       if (parent[at] == agent) {
         at = norm(cwd[p])
-        return helper || shell(p) || name[p] == "conhost" || (at != "" && !inside(at, area)) ? 2 : 1
+        return helper || shell(p) || name[p] == "conhost" || (!anywhere && at != "" && !inside(at, area)) ? 2 : 1
       }
       if (ended(parent[at])) return 0
       at = parent[at]

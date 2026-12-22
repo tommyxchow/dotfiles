@@ -31,6 +31,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   session's `limits` label. On a plan with no such windows,
   `herdr-app do "tc-docs.budget=250"` sets the week's dollars, `tc-docs.budget=0` clears it,
   and the spending comes from `token-spend --json`.
+- **"Close finished" on the sidebar's Idle heading is `finished.js` and `finish.mjs` in `tc-side`.** The script judges and closes, and
+  the other draws. The reasons a session stays open are `WHY` in `finished.js`, and what counts as finished is in the header of `finish.mjs`,
+  which asks as `finished-workers.sh` in the `hq` skill does, so a change to one is worth making in both. Try it on sessions you start in a private window.
 - **`tc-tabs` is the row of tabs over the sheet**, our copy of Herdr's `sheet-tabs`. `shared/tab.js` says what a tab is called
   and which mark it has, there and in the search, `strip.js` works out where a dragged one lands, and `hidden.js` lists the ones scrolled out of
   view. An agent's name and mark come from the same shared files as its row in `tc-side`, which also shares the marks only it
