@@ -525,6 +525,7 @@ export default class Files extends View {
         while (this.context === context && context.watch === watch) {
           watch.pending = watchFolder(root);
           const paths = await watch.pending;
+          this.noteTouched(context, root, paths);
           if (paths.length && context.watch === watch && this.current(context)) {
             context.dirtyAt = Date.now() + 1;
             this.refreshIfDue(cx);
@@ -534,6 +535,19 @@ export default class Files extends View {
         if (context.watch === watch) context.watch = null;
       }
     });
+  }
+
+  // The folders whose files the watch saw change, in small letters, so the next refresh lists only those. A path is listed by
+  // the folder it's in, and may be a folder itself. One that isn't under the root, or is the root, says nothing of where, so all are.
+  // Windows tells them as \\?\C:\….
+  noteTouched(context, root, paths) {
+    const plain = (path) => path.replace(/\\/g, "/").replace(/^\/\/\?\/(UNC(?=\/))?/i, (_, share) => (share ? "/" : "")).replace(/\/$/, "").toLowerCase(), base = plain(root) + "/";
+    context.touched ??= new Set();
+    for (const path of paths.map(plain)) {
+      if (!path.startsWith(base)) { context.listedAt = 0; continue; }
+      const inside = path.slice(base.length);
+      context.touched.add(inside).add(inside.slice(0, Math.max(0, inside.lastIndexOf("/"))));
+    }
   }
 
   current(context) {
@@ -561,7 +575,7 @@ export default class Files extends View {
     try { await this.loadFolder(path, context); }
     catch (e) {
       if (!this.current(context)) return;
-      if (!path) throw e;
+      if (!path) { context.listedAt = 0; throw e; }
       const name = basename(path), around = this.entries.get(path.slice(0, -name.length - 1));
       if (!around?.some((entry) => entry.dir && entry.name === name)) this.closeFolder(path);
       else context.listedAt = 0;
@@ -618,13 +632,16 @@ export default class Files extends View {
     };
     // When only the timer is due and the folder watch is live, nothing on disk has been
     // reported to change, so only git status runs again (marks can change without an event
-    // when the shown folder is below the checkout's root). Listing every open folder starts
-    // a PowerShell per folder on Windows, about 330 ms each. Still list at least once a
-    // minute, in case the watch missed something, and always when an open folder is
-    // ignored, since the watch skips ignored folders on Linux.
-    const relist = visiting || context.catchUp || Boolean(context.dirtyAt) || !context.watch || !context.top
-      || now - (context.listedAt ?? 0) >= RELIST_TTL || [...this.folders].some(f => isIgnored(f, true, this.ignored));
-    if (relist) context.listedAt = now;
+    // when the shown folder is below the checkout's root). Listing a folder starts a PowerShell
+    // on Windows, about 330 ms each, so after a save only the folders whose files changed are
+    // listed. Still list them all at least once a minute, in case the watch missed something, and
+    // an open one that's ignored always, since the watch skips ignored folders on Linux.
+    const all = visiting || context.catchUp || !context.watch || !context.top || (context.dirtyAt && !context.touched)
+      || now - (context.listedAt ?? 0) >= RELIST_TTL, touched = context.touched ?? new Set();
+    const lists = (path) => all || touched.has(path.toLowerCase()) || (Boolean(path) && isIgnored(path, true, this.ignored));
+    const relist = Boolean(context.dirtyAt) || ["", ...this.folders].some(lists);
+    if (all) context.listedAt = now;
+    context.touched = new Set();
     context.catchUp = false;
     context.pollAt = context.watchAt = now + 10000;
     this.loading = true;
@@ -636,11 +653,11 @@ export default class Files extends View {
         // On each refresh, since a page can be of a file this folder's watch doesn't see.
         if (!visiting) await this.followPage(cx);
         if (relist) {
-          this.limited = false;
+          if (all) this.limited = false;
           for (const path of ["", ...this.folders]) {
             if (!this.current(context)) return;
             // Closing a folder closes those in it, still ahead in this copy of the list.
-            if (path && !this.folders.has(path)) continue;
+            if (!lists(path) || (path && !this.folders.has(path))) continue;
             await this.relistFolder(path, context);
           }
           // The checkout's root and where this folder sits in it, since status paths start at the root.

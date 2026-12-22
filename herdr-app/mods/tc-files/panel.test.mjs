@@ -830,7 +830,7 @@ test("a folder that's gone closes with those in it, and git's letters still upda
   // Git's answer, already in from another panel.
   const scans = globalThis[Symbol.for("herdr.repoStatus.v2")], later = Date.now() + 60000;
   scans.set(JSON.stringify([null, "C:/repos/api"]), { status: { code: 0, stdout: " M src/z.js\0" }, started: later, pollAt: later, watchAt: later });
-  const refresh = () => run((cx) => { panel.loading = false; Object.assign(panel.context, { dirtyAt: Date.now(), watch: { root: panel.root } }); panel.refresh(cx); });
+  const refresh = () => run((cx) => { panel.loading = false; Object.assign(panel.context, { dirtyAt: Date.now(), touched: undefined, watch: { root: panel.root } }); panel.refresh(cx); });
   ["src/deep", "src/deep/er"].forEach((path) => gone.add(path));
 
   await refresh();
@@ -845,6 +845,36 @@ test("a folder that's gone closes with those in it, and git's letters still upda
   gone.clear(); read.length = 0;
   await run((cx) => { panel.loading = false; Object.assign(panel.context, { dirtyAt: 0, watch: { root: panel.root } }); panel.refresh(cx); });
   assert.deepEqual(read, ["", "src"], "and the next poll lists it again, with nothing else changed");
+  scans.clear();
+});
+
+test("a save lists only the open folders whose files changed, and all of them when it can't tell which", async () => {
+  const { panel, run, read } = await treePanel(830);
+  host.state.exec = async (_cmd, args) => ({ code: 0, stdout: args.includes("rev-parse") ? "C:/repos/api\n\n" : "", stderr: "" });
+  host.state.spaces = [{ id: "s1", folder: "C:/repos/api", active: true, tabs: [] }];
+  panel.context.key = panel.key();
+  await run((cx) => panel.show({ path: "src/deep/a.js" }, cx));
+  const scans = globalThis[Symbol.for("herdr.repoStatus.v2")], later = Date.now() + 60000;
+  scans.set(JSON.stringify([null, "C:/repos/api"]), { status: { code: 0, stdout: "" }, started: later, pollAt: later, watchAt: later });
+  const saved = async (...paths) => {
+    read.length = 0; panel.loading = false; panel.context.watch = { root: panel.root }; panel.noteTouched(panel.context, "C:\\repos\\api", paths); panel.context.dirtyAt = Date.now();
+    await run((cx) => panel.refresh(cx));
+    return [...read];
+  };
+  assert.deepEqual(await saved("\\\\?\\C:\\repos\\api\\src\\z.js"), ["", "src", "src/deep"], "the first time, all of them");
+  assert.deepEqual(await saved("\\\\?\\C:\\repos\\api\\src\\z.js"), ["src"]);
+  assert.deepEqual(await saved("C:\\repos\\api\\src\\Deep\\new.js", "C:\\repos\\api\\README.md"), ["", "src/deep"]);
+  assert.deepEqual(await saved("C:\\repos\\api\\lib\\shut.js"), [], "nothing in a shut folder shows");
+  assert.deepEqual(await saved("C:\\repos\\api"), ["", "src", "src/deep"]);
+  assert.deepEqual(await saved("C:\\elsewhere\\z.js"), ["", "src", "src/deep"]);
+
+  const { context } = panel;
+  context.touched = new Set(); context.listedAt = 1; panel.noteTouched(context, "\\\\server\\share", ["\\\\?\\UNC\\server\\share\\src\\z.js"]);
+  assert.deepEqual([[...context.touched], context.listedAt], [["src/z.js", "src"], 1]);
+  context.listedAt = Date.now();
+
+  panel.ignored = new Set(["src/deep/"]);
+  assert.deepEqual(await saved("\\\\?\\C:\\repos\\api\\src\\z.js"), ["src", "src/deep"], "an ignored one always, as its changes aren't told everywhere");
   scans.clear();
 });
 
