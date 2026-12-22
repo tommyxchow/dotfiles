@@ -353,11 +353,6 @@ if [ ! -e "$halt" ] && [ ! -s "$moved" ] && [ -e "$before.ok" ] && ! busy "$move
       break
     fi
   done
-  # One written since the last look.
-  if [ -e "$idle" ] && answered; then
-    rm -f "$idle"
-    touch "$halt"
-  fi
   # Herdr can still hold news of a child that crashed before this run, which
   # hc ls no longer lists. A short wait hands it over, as above.
   if [ -e "$idle" ]; then
@@ -366,17 +361,10 @@ if [ ! -e "$halt" ] && [ ! -s "$moved" ] && [ -e "$before.ok" ] && ! busy "$move
     if [ "$code" = 0 ] && [ "$(kind)" = news ]; then
       rm -f "$idle"
       news=1
-      touch "$halt"
     else
       code=0
     fi
-  fi
-  if [ -e "$idle" ]; then
-    hand_off
-    keep_since
-    echo "reason: idle"
-    cleanup
-    exit 0
+    touch "$halt"
   fi
 fi
 
@@ -506,16 +494,15 @@ touch "$stop"
 kill "$(cat "$nap")" 2>/dev/null
 wait "$watch_pid"
 
-# Docs drops the question a moment before it writes my answer, and the checker's
-# last look at the log can fall in between. The second look at the children, a few
-# seconds on, leaves it time to be written.
-[ -e "$idle" ] && answered
-
 # What HQ is told about, so the next run doesn't tell it again. An answer says
 # nothing of its worker's turn, and has its own time in keep_since.
 : >"$moved.told"
 [ -n "$news" ] && tr -d '\r' <"$out" | jq -r 'select(.reason != "timeout") | .children[]? | select(.ended != false) | .terminal' 2>/dev/null | tr -d '\r' >"$moved.told"
 hand_off "$moved.told" "$moved"
+# The last look for an answer, after everything slow, since HQ starts no new wait
+# when nothing is left to hear. Docs drops the question a moment before it writes
+# my answer, and the second look at the children, a few seconds on, leaves it time.
+answered
 keep_since
 
 [ -n "$news" ] && cat "$out"

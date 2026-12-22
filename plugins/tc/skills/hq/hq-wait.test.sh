@@ -169,10 +169,13 @@ check "the answer ends the wait" 0 "^reason: answered$" "$code" "$out"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "and the turn that ended beside it is told next" 0 "^t7g stuck-watch: turn 7 to 8, done$" "$code" "$out"
 
-# Docs drops its question as it writes my answer, here between a look at the
-# log and one at the children: the count-th time they are listed from now.
+# Docs drops its question as it writes my answer, here just after a look at the
+# log: the count-th time the children are listed once an hc wait has started. A
+# worker with a $STUB/next goes on to it the first of those times.
 answer_at_ls() {
   cat >"$stub/on-ls" <<'EOF'
+[ -f "$STUB/hc.pid" ] || return 0
+[ -f "$STUB/next" ] && mv "$STUB/next" "$STUB/ls"
 if [ -f "$STUB/count" ]; then
   count=$(cat "$STUB/count")
   if [ "$count" -gt 1 ]; then echo $((count - 1)) >"$STUB/count"; else
@@ -186,14 +189,28 @@ EOF
 reset
 children t7g stuck-watch 1 done >"$stub/ls"
 asks t7g
-(within 30 started; answer_at_ls 1) &
+answer_at_ls 1
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "an answer that comes in as the last question closes is told, not idle" 0 "^reason: answered$" "$code" "$out"
 reset
 children t7g stuck-watch 1 done >"$stub/ls"
-answer_at_ls 2
+answer_at_ls 1
 out=$(bash "$hq/hq-wait.sh"); code=$?
-check "and so is one at the end of a start with nothing working" 0 "^reason: answered$" "$code" "$out"
+check "and so is one at the very end of a start with nothing working" 0 "^reason: answered$" "$code" "$out"
+# The check that finds it quiet lists the children twice, and the end once more.
+reset
+children t7g stuck-watch 1 working >"$stub/ls"
+children t7g stuck-watch 1 done >"$stub/next"
+answer_at_ls 3
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "and one at the very end of a wait whose last worker went quiet" 0 "^reason: answered$" "$code" "$out"
+reset
+children t7g stuck-watch 1 working >"$stub/ls"
+answer_at_ls 1
+(within 30 started; echo '{"children":[{"terminal":"t7g","turn":1}],"reason":"children"}' >"$stub/news") &
+out=$(HQ_WATCH_EVERY=60 bash "$hq/hq-wait.sh"); code=$?
+check "and one that lands as a worker's news ends the wait" 0 "^reason: answered$" "$code" "$out"
+check "beside that news" 0 '"terminal":"t7g"' "$code" "$out"
 fi
 if [ "${1:-away}" = away ]; then
 # typed <seconds ago>: HQ's transcript, with something I typed to it then and a
