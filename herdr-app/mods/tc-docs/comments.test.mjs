@@ -521,6 +521,7 @@ test("a comment written on an enlarged picture is the page's own, and leaves the
   const before = page.onPage(); await page.click("comment-add");
   assert.deepEqual([page.at("comment-box"), page.icon(), page.onPage() - before], [null, "message-square-fill.svg", 1], "the page has the keyboard again");
   assert.deepEqual(kept().list.map((c) => [c.text, c.on.kind]), [["Too dark", "image"]]);
+  assert.equal(page.at("zoomed-comment").tip, "Edit this comment, not sent yet");
   await page.click("zoomed-comment"); assert.equal(docs.comments.input.value(), "Too dark"); assert.match(text(page.at("comment-add")), /Save/);
   page.type("Too dark here"); await page.click("comment-add");
   page.keys("escape"); docs.leaving = null;

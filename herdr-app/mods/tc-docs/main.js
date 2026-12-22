@@ -2237,7 +2237,7 @@ export default class Docs extends View {
   commentButton(t, view) {
     const at = this.commentedAt(view), last = at && this.comments.lastOn(at.doc, at.index), open = this.writesOn(view);
     if (!at) return null;
-    return toggleButton("zoomed-comment", last ? svg(FILLED).size(ICON_PX).text_color(last.sent ? t.muted : t.foreground) : BUBBLE, open, open ? "Close the comment" : last ? "Edit this comment" : "Comment on this", t, (cx) => { cx.stop_propagation(); this.commentOver(); cx.notify(); }, false, 7);
+    return toggleButton("zoomed-comment", last ? svg(FILLED).size(ICON_PX).text_color(last.sent ? t.muted : t.foreground) : BUBBLE, open, open ? "Close the comment" : last ? (last.sent ? "Edit this comment" : "Edit this comment, not sent yet") : "Comment on this", t, (cx) => { cx.stop_propagation(); this.commentOver(); cx.notify(); }, false, 7);
   }
   // Opens the comment on the enlarged picture, or a new one, and closes it when it's open.
   commentOver() {
