@@ -31,7 +31,7 @@ import { appsIn } from "./shared/harness.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
-import { Motion, NEXT, NO_FILL, PICK, checkOver, lights, pop } from "./shared/motion.js";
+import { Motion, NEXT, NO_FILL, PICK, checkOver, lights, pop, swap } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { needsHue, wash } from "./shared/wash.js";
 import { stateMark } from "./shared/work-states.js";
@@ -559,17 +559,18 @@ export class Inbox {
   }
 
   // One you answered: its question, then its choices, what you picked behind a check. A click opens its doc at that
-  // question, or its entry in Activity when it was asked in no doc, and the icon at its end says which. Resting on it shows all of it,
+  // question, or its entry in Activity when it was asked in no doc, and what's at its end says which. Resting on it shows all of it,
   // which in the folded sidebar's card is a tooltip on the words that are cut.
   // `along` is one sent together with the one above, which has said when and from where for both.
   decision(t, one, now, room, along) {
-    const { row: key, id, title, doc } = one, timed = room >= TIME_FROM && !along, time = day(one.at, { now }), icon = doc ? "file-text" : "history", faint = lookOf(t).faint, at = { wide: this.lead, high: LINE_PX, gap: 6 };
-    const { first, rest } = titleLines(title, room, (along ? 0 : ICON + GAP) + (timed ? textPx(time, TEXT) + GAP : 0));
+    const { row: key, id, title, doc } = one, timed = room >= TIME_FROM && !along, time = day(one.at, { now }), faint = lookOf(t).faint, at = { wide: this.lead, high: LINE_PX, gap: 6 };
+    const { first, rest } = titleLines(title, room, (doc || !along ? ICON + GAP : 0) + (timed ? textPx(time, TEXT) + GAP : 0));
     const cut = (words) => this.card.open && textPx(words, TEXT) > (room - letterPx() - at.gap) * MEDIUM, told = (words) => line(words).when(cut(words), (el) => el.id(`decided-${key}-${words}`).map(tipOn(t, `decided-${key}-${words}`, words)));
     const row = v_flex().id(`decided-${key}`).px(8).py(6).rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `decided-${key}`)).on_click((_e, cx) => this.revisit(one, cx))
-      .child(h_flex().mb(2).gap(6).items_start().child(number(t, id ?? "", faint).w(this.lead))
-        // The time and the icon end the first line, and the second has their room too.
-        .child(v_flex().flex_1().min_w(0).text_color(t.muted).child(h_flex().gap(8).child(line(first).flex_1().min_w(0)).when(!along, (el) => el.child(h_flex().h(LINE_PX).gap(GAP).flex_none().items_center().text_color(faint).children(timed ? [line(time)] : []).child(svg(`mods/tc-docs/${icon}.svg`).size(ICON)))))
+      .child(h_flex().mb(2).gap(6).items_start().child(number(t, id ?? "?", faint).w(this.lead))
+        // The time and the button end the first line, and the second has their room too.
+        .child(v_flex().flex_1().min_w(0).text_color(t.muted).child(h_flex().gap(8).child(line(first).flex_1().min_w(0)).child(h_flex().h(LINE_PX).gap(GAP).flex_none().items_center().text_color(faint).children(timed ? [line(time)] : [])
+            .children(doc ? [this.docButton(t, `decided-open-${key}`, "Open its doc at this question", (cx) => this.revisit(one, cx))] : along ? [] : [svg("mods/tc-docs/history.svg").size(ICON)])))
           .when(Boolean(rest), (el) => el.child(line(rest)))))
       .children(choiceRows(t, one, at, told));
     const owner = this.owner(doc && slash(doc), one.by, null), card = () => answeredCard(t, one, { owner, doc: this.docTitle(doc && slash(doc)), when: `Answered ${day(one.at, { now, within: true })}` });
@@ -600,7 +601,7 @@ export class Inbox {
   stoppedRow(t, { address, name, says, app }, done = false) {
     const row = h_flex().id(`stopped-${address}`).px(8).py(6).gap(6).flex_none().items_start().rounded(lookOf(t).corner).cursor_pointer()
       .map(lights(t, `stopped-${address}`)).when(this.card.open, (el) => el.map(tipOn(t, `stopped-${address}`, `${says ? `${says} ` : ""}Go to ${name}`))).on_click((_e, cx) => this.leave(cx, () => goTo(address)))
-      .child(this.start(t, `stopped-${address}`, h_flex().w(ICON).justify_center().child(stateMark(t, "blocked")), done))
+      .child(this.start(t, `stopped-${address}`, needsMark(t), done))
       .child(v_flex().flex_1().min_w(0).child(h_flex().gap(NAME_GAP).items_center().children(harnessIcon(t, `stopped-${address}`, app, true)).child(line(name).min_w(0))).child(line(says ?? "Needs you").mt(2).text_color(done ? t.muted : t.ansi9)));
     // The agents list knows its work (home.js), and until it has said so its card has what Herdr says of it.
     const facts = () => ({ address, name, app, state: "blocked", ...shared(STOPPED)?.find((one) => one.address === address), says });
@@ -636,7 +637,7 @@ export class Inbox {
     const room = wide - (this.lead - ICON - 2); // What a third digit leaves its words.
     const { answering } = this, id = idOf(group, ask), name = nameOfAsk(group, ask), answer = went || answering.answer(ask), can = ask.options.length > 0, open = can && answering.opened === id;
     if (open) this.drawnOpen = id; else if (this.drawnOpen === id) this.drawnOpen = null;
-    const { first, rest, cut } = titleLines(ask.title, room, ask.path ? ICON + GAP : 0), chosen = answer.pick ?? ask.options.find((o) => o.recommended)?.letter, option = ask.options.find((o) => o.letter === chosen);
+    const { first, rest, cut } = titleLines(ask.title, room, (can ? ICON + GAP : 0) + (ask.path ? ICON + GAP : 0)), chosen = answer.pick ?? ask.options.find((o) => o.recommended)?.letter, option = ask.options.find((o) => o.letter === chosen);
     const owner = this.owner(ask.path, ask.who, ask.boardKey ? null : group.to.address);
     const tag = `${ask.id ?? ""}${chosen}`, named = option?.label ? `${tag}: ${option.label}` : tag, note = answer.note?.trim();
     const why = !option?.why ? "" : option.label ? `${/[.!?]$/.test(option.label) ? "" : "."} ${option.why}` : `: ${option.why}`;
@@ -653,10 +654,12 @@ export class Inbox {
     const row = h_flex().id(`question-row-${name}`).px(8).pt(6).pb(open ? 4 : 6).gap(6).items_start().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `question-row-${name}`))
         .when(open || (!can && this.card.open), (el) => el.map(tipOn(t, `question-row-${name}`, open ? `${cut ? `${ask.title}. ` : ""}Hide the choices` : `${cut ? `${ask.title}. ` : ""}${under.cut ? `${says} ` : ""}${ask.path ? "Open its doc" : "Go to HQ"}`)))
         .on_click((_e, cx) => click(cx))
-        .child(this.start(t, name, ask.id ? number(t, ask.id, done ? lookOf(t).faint : t.ansi9) : svg("mods/tc-docs/file-text.svg").size(ICON).text_color(done ? lookOf(t).faint : t.ansi9), Boolean(answer.sent)))
+        .child(this.start(t, name, number(t, ask.id ?? "?", done ? lookOf(t).faint : t.ansi9), Boolean(answer.sent)))
         // Once answered its question is quiet, so what's left to answer stands out.
         .child(v_flex().flex_1().min_w(0).when(Boolean(answer.sent) || (done && !open), (el) => el.text_color(t.muted))
-          .child(h_flex().items_start().gap(GAP).child(line(first).flex_1().min_w(0)).when(Boolean(ask.path), (el) => el.child(this.docButton(t, name, ask)))).when(Boolean(rest), (el) => el.child(line(rest)))
+          .child(h_flex().items_start().gap(GAP).child(line(first).flex_1().min_w(0))
+            .when(can, (el) => el.child(h_flex().h(LINE_PX).flex_none().items_center().text_color(lookOf(t).faint).child(swap(`question-arrow-${name}`, open, `${CHROME}/chevron-right.svg`, `${CHROME}/chevron-down.svg`))))
+            .when(Boolean(ask.path), (el) => el.child(this.docButton(t, `question-open-${name}`, "Open its doc at this question", () => openDoc(ask.path, ask))))).when(Boolean(rest), (el) => el.child(line(rest)))
           .child(this.says(t, name, owner, says, room, { color: done || answer.sent ? t.foreground : t.muted })));
     const body = () => [this.choices(t, group, ask, name, answer, room, wide)];
     return v_flex().id(`question-${name}`).flex_none().child(open || this.card.open ? row : this.cards.card(`question-${name}`, t, row, () => questionCard(t, { ask, answer, owner, doc: this.docTitle(ask.path), last: this.lastNote(ask, answer) ?? "" }), { beside: true }))
@@ -680,10 +683,10 @@ export class Inbox {
       .child(div().w(LETTER_PX + GAP).flex_none()).child(line(words).flex_1().min_w(0));
   }
 
-  // In sight whether or not its choices are, since a click on the row only shows those.
-  docButton(t, name, ask) {
-    return h_flex().id(`question-open-${name}`).h(LINE_PX + 4).my(-2).px(4).mx(-4).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.muted).map(tipOn(t, `question-open-${name}`, "Open its doc at this question"))
-      .map(lights(t, `question-open-${name}`, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.leave(cx, () => openDoc(ask.path, ask)); })
+  // The way to its doc, at the end of every row that has one, whatever a click on the row itself does.
+  docButton(t, id, tip, go) {
+    return h_flex().id(id).h(LINE_PX + 4).my(-2).px(4).mx(-4).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.muted).map(tipOn(t, id, tip))
+      .map(lights(t, id, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.leave(cx, () => go(cx)); })
       .child(svg("mods/tc-docs/file-text.svg").size(ICON));
   }
 
@@ -750,9 +753,9 @@ export class Inbox {
     const ask = back.length ? `Stopped with the same choices for ${back.join(" and ")}` : doc.ask.replaceAll("`", "");
     const row = h_flex().id(`needs-${doc.path}`).px(8).py(6).gap(6).flex_none().items_start().rounded(lookOf(t).corner).cursor_pointer()
       .map(lights(t, `needs-${doc.path}`)).when(this.card.open, (el) => el.map(tipOn(t, `needs-${doc.path}`, `${owner.name ? `${owner.name}: ` : ""}${doc.title}. ${ask}`))).on_click((_e, cx) => this.leave(cx, () => openDoc(doc.path)))
-      .child(this.start(t, doc.path, svg("mods/tc-docs/file-text.svg").size(ICON).text_color(t.ansi9), done)) // Red as it is in Docs, since blue is for what's new.
+      .child(this.start(t, doc.path, needsMark(t), done)) // As Docs marks it, since its button says it's a doc.
       .child(v_flex().flex_1().min_w(0).when(done, (el) => el.text_color(t.muted))
-        .child(h_flex().gap(GAP).child(line(doc.title).flex_1().min_w(0)).child(line(day(doc.at, { now })).id(`saved-${doc.path}`).when(this.card.open, (el) => el.map(tipOn(t, `saved-${doc.path}`, `Saved ${moment(doc.at)}`))).flex_none().text_color(lookOf(t).faint)))
+        .child(h_flex().gap(GAP).child(line(doc.title).flex_1().min_w(0)).child(line(day(doc.at, { now })).id(`saved-${doc.path}`).when(this.card.open, (el) => el.map(tipOn(t, `saved-${doc.path}`, `Saved ${moment(doc.at)}`))).flex_none().text_color(lookOf(t).faint)).child(this.docButton(t, `needs-open-${doc.path}`, "Open it", () => openDoc(doc.path))))
         .child(this.says(t, doc.path, owner, ask, room, { most: 1 })));
     const el = this.card.open ? row : this.cards.card(`needs-${doc.path}`, t, row, () => docCard(t, { title: doc.title, owner, when: `Saved ${day(doc.at, { now, within: true, time: true })}`, why: doc.why, ask, questions: stillAsked(asked), points: doc.points }), { beside: true });
     return el.when(apart, (el) => el.mt(APART));
@@ -778,6 +781,8 @@ export const heldFor = (file) => file?.split("\n")[0].trim().slice(0, 80) || nul
 const unfold = () => { localStorage.setItem(FOLDED, "false"); toggleSidebar(); };
 // Whether it has rows to fold.
 const listed = ({ stopped, shown, docs, older }) => stopped.length + shown.length + docs.length + older > 0;
+// The mark on what needs you somewhere else: a doc to read, or an agent stopped on a prompt.
+const needsMark = (t) => h_flex().w(ICON).justify_center().child(stateMark(t, "blocked"));
 // Whether an answer in the log is the one to a question here.
 const isAsk = (one, ask) => (one.id ? ask.id === one.id : ask.key === one.key) && (!one.doc || ask.path === slash(one.doc));
 // What its rows move with, which a test's bare theme has none of.

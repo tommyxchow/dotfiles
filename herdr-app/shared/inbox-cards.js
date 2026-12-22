@@ -81,7 +81,7 @@ export function questionCard(t, { ask, answer = {}, owner = {}, doc = "", when =
       .child(div().w(column).flex_none().text_color(on ? t.foreground : faint).when(on, (el) => el.font_medium()).child(letter))
       .child(choiceWords(t, { ...option, why: option.more ?? option.why }, { on, picked: answer.pick === letter, sent, note, room: ROOM - column }));
   };
-  return v_flex().gap(8).child(cardTop(t, div().whitespace_nowrap().font_semibold().text_color(sent ? faint : t.ansi9).child(ask.id ? String(ask.id) : svg(DOC).size(ICON).mt(2)), ask.title, under ?? from(t, owner, { doc, when }, ROOM - column), column))
+  return v_flex().gap(8).child(cardTop(t, div().whitespace_nowrap().font_semibold().text_color(sent ? faint : t.ansi9).child(ask.id ? String(ask.id) : "?"), ask.title, under ?? from(t, owner, { doc, when }, ROOM - column), column))
     .children(ask.options.map(row))
     .when(Boolean(own), (el) => el.child(surface(h_flex(), true).id("card-own").items_start().child(div().w(column).flex_none()).child(h_flex().flex_1().min_w(0).gap(GAP).items_start().children(sent ? checked(t, div().font_medium().child(own)) : [div().flex_1().min_w(0).font_medium().child(own)]))))
     .when(Boolean(note) && !answer.own && !answer.pick, (el) => el.child(div().pl(column).text_color(t.muted).child(`Your note: ${note}`)))
@@ -91,7 +91,7 @@ export function questionCard(t, { ask, answer = {}, owner = {}, doc = "", when =
 // One you answered, as the log has it (shared/decision.js), drawn as the list and Activity draw it. Nothing on it is
 // left to pick, so no choice has the filled surface of one that can be. `titled` draws its title.
 export function answeredCard(t, one, { owner = {}, doc = "", when = "", under = null, titled = (words) => words } = {}) {
-  const column = columnOf(one.id), number = div().whitespace_nowrap().font_semibold().text_color(lookOf(t).faint).child(one.id ? String(one.id) : svg(DOC).size(ICON).mt(2));
+  const column = columnOf(one.id), number = div().whitespace_nowrap().font_semibold().text_color(lookOf(t).faint).child(one.id ? String(one.id) : "?");
   return v_flex().gap(8).child(cardTop(t, number, titled(one.title), under ?? from(t, owner, { doc, when }, ROOM - column), column))
     .child(v_flex().gap(2).children(choiceRows(t, one, { wide: idPx(one.id), high: LINE, gap: column - idPx(one.id) })));
 }

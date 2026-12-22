@@ -773,13 +773,13 @@ test("a long question takes two lines and no more, with the whole of it on hover
   assert.ok(row("question-row-3").tip.toLowerCase().startsWith(long), "open too, where it has no card");
 });
 
-test("a question's doc button takes room from the first line of its title only", async () => {
+test("a question's arrow and doc button take room from the first line of its title only", async () => {
   const title = "What should the export do with an invoice it can't read when the customer has closed it or asked us for a copy of everything";
   const doc = asking({ questions: asking().questions.map((one) => ({ ...one, title })) });
   const { sections } = await open({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } });
   const row = find({ children: sections.rows(theme(), 362) }, `question-row-${PICKS}-k1`), beside = findAll(row, (n) => text(n).startsWith("What should") && find(n, `question-open-${PICKS}-k1`)).at(-1);
-  assert.equal(text(beside), "What should the export do with an invoice it");
-  assert.match(text(row), /can't read when the customer/);
+  assert.equal(text(beside), "What should the export do with an invoice");
+  assert.match(text(row), /it can't read when the customer/);
 });
 
 test("a title that starts with a long path has words on both of its lines", async () => {
@@ -2413,6 +2413,19 @@ test("Decided closes by itself once you've gone elsewhere and the pointer has le
   assert.deepEqual(rows(), []);
 });
 
+test("every row with a doc has the same button to it at its end, and only a row that opens in place has an arrow", async () => {
+  const { row, cx } = await open(), at = row, doc = needs[1].path, DOC = "mods/tc-docs/file-text.svg", marks = (el) => findAll(el, (el) => el.kind === "svg").map((el) => el.arg);
+  assert.deepEqual([at("question-open-10"), at(`needs-open-${doc}`)].map(marks), [[DOC], [DOC]]);
+  assert.equal(marks(row(`needs-${doc}`)).filter((icon) => icon === DOC).length, 1, "its mark at the left isn't a second one");
+  assert.deepEqual([Boolean(at("question-arrow-10-0")), marks(row(`needs-${doc}`)).some((icon) => /chevron/.test(icon))], [true, false]);
+  const arrow = () => [0, 1].map((i) => style(at(`question-arrow-10-${i}`), "opacity"));
+  assert.deepEqual(arrow(), [1, 0]);
+  click(row("question-row-10"), cx);
+  assert.deepEqual(arrow(), [0, 1], "down while its choices show");
+  click(at(`needs-open-${doc}`), cx);
+  assert.deepEqual(host.ran.at(-1), [`tc-docs.read=${doc}`, undefined]);
+});
+
 test("a decided question opens its doc there, one asked in no doc or in one that's gone opens its Activity entry, and See all opens every one", async () => {
   const { doc, row, cx } = await inbox(OPENED);
   for (const id of [`decided-${doc}#11`, "decided-#7", "decided-all"]) { const before = host.ran.length; click(row(id), cx); await until(() => host.ran.length > before); }
@@ -2474,7 +2487,7 @@ test("in the folded sidebar's card, words cut for room are in full on hover", as
   const page = await inbox({ entries: (doc) => [{ id: "e", kind: "decided", minutes: 5, ...answered("7", "a", long, "b, drop it", doc) }] });
   host.state.sidebarWidth = 44;
   page.row("answer-card").handlers.on_open_change(true, page.cx);
-  const tips = findAll(page.row(`decided-${page.doc}#7`), (el) => el.tip).map((el) => el.tip);
+  const tips = findAll(page.row(`decided-${page.doc}#7`), (el) => el.tip && !/^decided-open/.test(el.elementId)).map((el) => el.tip);
   assert.deepEqual(tips, [`${long[0].toUpperCase()}${long.slice(1)}`]);
 });
 
@@ -2543,7 +2556,7 @@ test("an answer you gave yesterday says so in Decided and on its card", async ()
 test("a question with no number, or choices with no words, opens and shows whole like any other", async () => {
   const one = (doc) => ({ id: "e", kind: "decided", more: "Which? Picked a. Over b; c.", answers: [{ key: "k1", title: "Which?", pick: "a", note: "", back: false, doc, to: "t1" }] });
   const { doc, row, rest, cx } = await inbox({ ...OPENED, entries: (doc) => [one(doc)] }), id = `decided-${doc}#k1`;
-  assert.match(text(rest(id)), /^Which\?.*Picked aOver b and c$/);
+  assert.match(text(rest(id)), /^\?Which\?.*Picked aOver b and c$/);
   click(row(id), cx);
   await until(() => host.ran.length);
   assert.deepEqual(host.ran, [[`tc-docs.read=${doc}#k1`, undefined]]);
