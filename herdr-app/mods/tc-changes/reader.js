@@ -499,22 +499,27 @@ const ESCAPED = { '"': '\\"', "\\": "\\\\", "\t": "\\t", "\n": "\\n", "\r": "\\r
 const quoted = (name) => (/["\\\x00-\x1f\x7f]/.test(name) ? `"${name.replace(/["\\\x00-\x1f\x7f]/g, (c) => ESCAPED[c] ?? `\\${c.charCodeAt(0).toString(8).padStart(3, "0")}`)}"` : name);
 const header = (file) => `diff --git ${quoted(`a/${file.status === "A" ? file.path : file.oldPath ?? file.path}`)} ${quoted(`b/${file.path}`)}`;
 // Each file's hunks, as lines by path, from a `git diff` of many. One with no text to show has none. Inside a hunk every line starts with a sign, so a header line can't be code.
-// `versions` gets git's names for a file's text before and after, since the same hunks can sit in other text.
+// A file a link took the place of has two diffs under its one name, all of it removed and then the link added, so those join.
+// `versions` gets what git calls a file's text before and after, since the same hunks can sit in other text, and whether it's a link.
 export function splitDiff(output, files, versions = new Map()) {
   const named = new Map(files.map((file) => [header(file), file.path])), out = new Map();
-  let path = null, lines = null;
-  const close = () => { if (path !== null) out.set(path, lines); };
+  let path = null, lines = null, inHeader = true;
   for (const line of output.split("\n")) {
-    if (line.startsWith("diff --git ")) { close(); path = named.get(line) ?? null; lines = []; continue; }
-    if (path !== null && !lines.length && line.startsWith("index ")) versions.set(path, line);
-    if (path === null || (!lines.length && !line.startsWith("@@"))) continue;
-    lines.push(line);
+    if (line.startsWith("diff --git ")) {
+      path = named.get(line) ?? null; lines = out.get(path) ?? []; inHeader = true;
+      if (path !== null) out.set(path, lines);
+      continue;
+    }
+    if (path !== null && inHeader && /^(index|new file mode|deleted file mode) /.test(line)) versions.set(path, `${versions.get(path) ?? ""}${line}\n`);
+    if (line.startsWith("@@")) inHeader = false;
+    if (path !== null && !inHeader) lines.push(line);
   }
   // The answer's last newline isn't a line of the last file.
-  if (lines?.at(-1) === "") lines.pop();
-  close();
+  if (!inHeader && lines?.at(-1) === "") lines.pop();
   return out;
 }
+// Whether a file is a link, or was one, from what splitDiff gave for it. A link reads as the file it leads to, whose words aren't its own.
+export const isLink = (version) => / 1[26]0000$/m.test(version ?? "");
 export const DIFF_FORMAT = ["--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/"];
 
 // Why a file shows as one line, in words, or null when its changes show.
@@ -655,7 +660,9 @@ const LINE_MOST = 400;
 const PAGE_MOST = 200000; // A longer Markdown file is a data dump, shown as its changed lines.
 // What there is to say about a file: a `page` compared with its old self, or a code file's `items`.
 export const readSection = (file, hunks, text) => toEnd(readSteps(file, hunks, text));
-export function* readSteps(file, hunks, text) {
+// `version` is what splitDiff gave for it, which says whether it's a link.
+export function* readSteps(file, hunks, read, version) {
+  const text = isLink(version) ? null : read;
   const now = text === null || text.includes("\0") ? null : splitLines(text), isNew = hunks === null || file.status === "A";
   if (hunks === null && now === null) return { note: fileNote(file, { noText: text === null ? UNREAD : "Binary file" }) };
   if (isNew && text === "") return { note: fileNote(file, { noText: "Empty" }) };

@@ -2662,7 +2662,7 @@ test("Send while an edit is open sends the edited text, and an emptied edit hold
 
 // Two agents in two checkouts, with the panel following focus between them. `goTo` waits for the panel to load the one focused.
 async function followingPanel() {
-  const at = (args, cwd) => (args.includes("--show-toplevel") ? `${cwd.replace(/\/src$/, "")}\n` : args.includes("--abbrev-ref") ? "abc123\nmain\n" : args.includes("--name-status") ? "M\0src/a.js\0" : args.includes("--numstat") ? "2\t1\tsrc/a.js\0" : args.includes("--no-color") ? `${HUNK.join("\n")}\n` : "");
+  const at = (args, cwd) => (args.includes("--show-toplevel") ? `${cwd.replace(/\/src$/, "")}\n` : args.includes("--abbrev-ref") ? "abc123\nmain\n" : args.includes("--name-status") ? "M\0src/a.js\0" : args.includes("--numstat") ? "2\t1\tsrc/a.js\0" : args.includes("--no-color") ? `diff --git a/src/a.js b/src/a.js\n${HUNK.join("\n")}\n` : "");
   const terminals = ["api", "web"].map((name) => ({ address: name, agent: "claude-code", cwd: `C:/repos/${name}`, name, labels: {} }));
   const panel = await panelOnRepo([], { terminals, exec: async (_cmd, args, { cwd } = {}) => ({ code: 0, stdout: at(args, cwd), stderr: "" }) });
   const live = { ...cx, sleep: async () => {}, spawn: (task) => { const run = { is_done: () => Boolean(run.over) }; Promise.resolve(task(live)).finally(() => { run.over = true; }); return run; } };

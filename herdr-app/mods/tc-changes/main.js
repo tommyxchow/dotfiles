@@ -204,7 +204,7 @@ import { v_flex, h_flex, InputState, TextareaState, Textarea, Scrollbar, v_virtu
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout, checking } from "herdr";
 import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, readWrap, WRAP_KEY, wrapText, cutLines, lineLabel, quoteRows, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, lineView, followMarks, readsAs } from "./diff.js";
 import { Reader } from "./reader-view.js";
-import { shortNames } from "./reader.js";
+import { DIFF_FORMAT, isLink, shortNames, splitDiff } from "./reader.js";
 import { rowText, rowTint } from "./row-text.js";
 import { GUESS_FILES, namesCheckout, planProgress, planCount } from "./plan.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
@@ -1887,16 +1887,17 @@ export default class Changes extends View {
         lines = [`@@ -0,0 +1,${file.add} @@`, ...textLines.slice(0, LIMITS.maxRows).map(l => `+${l}`)];
       }
     } else {
-      const r = await exec("git", [...READ, "--literal-pathspecs", "diff", ...(this.base ? [this.base.sha] : []), ...diffFlags(options, { file: true }), "--no-ext-diff", "--no-textconv", "--no-color", "--", ...(file.oldPath ? [file.oldPath, path] : [path])], { cwd: root, on, timeout: 120000 });
+      const r = await exec("git", [...READ, "-c", "core.quotePath=false", "--literal-pathspecs", "diff", ...(this.base ? [this.base.sha] : []), ...diffFlags(options, { file: true }), ...DIFF_FORMAT, "--", ...(file.oldPath ? [file.oldPath, path] : [path])], { cwd: root, on, timeout: 120000 });
       if (r.code !== 0) throw new Error(r.stderr);
       answer = { path, oldPath: file.oldPath, base: this.base?.sha, options, output: r.stdout };
       if (this.showsAnswer(answer)) return;
-      const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
-      lines = first < 0 ? [file.binary ? "Binary file changed" : file.oldPath ? `Moved from ${file.oldPath} with no changes` : "No text changed"] : all.slice(first);
+      // Only this file's part: where a folder took a file's name, git answers with what's in the folder too.
+      const versions = new Map(), own = splitDiff(r.stdout, [file], versions).get(path) ?? [];
+      lines = own.length ? own : [file.binary ? "Binary file changed" : file.oldPath ? `Moved from ${file.oldPath} with no changes` : "No text changed"];
       // The lines between hunks are unchanged, so the working tree file, which every compare
       // option diffs against, has them. A deleted file has no new side, a conflict's diff
-      // isn't two-sided, a cut-off diff's end isn't the file's, and the whole file has no gaps.
-      if (first >= 0 && file.status !== "D" && file.status !== "U" && !options.wholeFile && lines.length <= LIMITS.maxRows) {
+      // isn't two-sided, a cut-off diff's end isn't the file's, the whole file has no gaps, and a link reads as another file.
+      if (own.length && !isLink(versions.get(path)) && file.status !== "D" && file.status !== "U" && !options.wholeFile && lines.length <= LIMITS.maxRows) {
         const text = await readTextFile(under(root, path), { on }).catch(() => null);
         if (text !== null && !text.includes("\0")) fileLines = splitLines(text);
       }
@@ -1920,7 +1921,7 @@ export default class Changes extends View {
     }
   }
 
-  // The marks of the open file's comments that draw a bar: only where the row still reads as the
+  // The marks of the open file's comments whose number turns blue: only where the row still reads as the
   // line quoted, so a comment whose line was rewritten never marks another line in its place.
   commentedMarks(comments) {
     const marked = new Set(), mine = comments.filter(c => this.commentFile(c) === this.open);

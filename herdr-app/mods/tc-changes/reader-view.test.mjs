@@ -71,6 +71,45 @@ test("Changes opens in Reader, saying what the branch does and giving each file 
   assert.deepEqual(lines(page), ["Mguide.mdSetup+1−1", "Anotes.mdNew+3", "Dold.jsDeleted−1", "Msave.jssave+1−1"]);
 });
 
+test("a file a link took the place of shows what went away and the link, in Reader and in List", async () => {
+  // Without core.symlinks, a plain file under a link's mode in the index is one on every system.
+  const link = (path) => { write(path, "guide.md"); git("update-index", "--cacheinfo", `120000,${git("hash-object", "-w", path).trim()},${path}`); };
+  git("config", "core.symlinks", "false"); link("save.js");
+  try {
+    // A link reads as the file it leads to.
+    const { panel, cx, settle, items } = await open({ readTextFile: async (path) => readFileSync(path.replace("save.js", "guide.md"), "utf8") });
+    const own = items().filter((item) => item.path === "save.js" && item.rows).flatMap((item) => item.rows);
+    assert.ok(own.some((row) => row.kind === "-" && row.text === "const a0 = 0;"));
+    assert.deepEqual(own.filter((row) => row.kind === "+").map((row) => row.text), ["guide.md"]);
+
+    panel.toList("save.js", null, cx); await settle();
+    const rows = panel.rows.filter((row) => row.kind !== "@" && row.number !== undefined);
+    assert.equal(rows.filter((row) => row.kind === "-").length, 80);
+    assert.deepEqual(rows.filter((row) => row.kind !== "-").map((row) => row.kind + row.text), ["+guide.md"], "without git's header, or the other file's lines");
+  } finally { git("reset", "-q", "--hard"); git("config", "--unset", "core.symlinks"); write("notes.md", "# Notes\n\nNot committed.\n"); }
+});
+
+test("a new link shows where it leads, not the words of the file there", async () => {
+  write("rules.md", "guide.md"); git("config", "core.symlinks", "false");
+  git("update-index", "--add", "--cacheinfo", `120000,${git("hash-object", "-w", "rules.md").trim()},rules.md`);
+  try {
+    const { items } = await open({ readTextFile: async (path) => readFileSync(path.replace("rules.md", "guide.md"), "utf8") });
+    const own = items().filter((item) => item.path === "rules.md" && item.kind !== "file");
+    assert.deepEqual(own.flatMap((item) => item.rows ?? [{ text: "a page" }]).filter((row) => row.number !== undefined || row.text === "a page").map((row) => row.text), ["guide.md"]);
+  } finally { git("reset", "-q", "--hard"); git("config", "--unset", "core.symlinks"); write("notes.md", "# Notes\n\nNot committed.\n"); }
+});
+
+test("List shows only the file asked for where a folder took its name", async () => {
+  unlinkSync(join(root, "save.js")); write("save.js/deep.txt", "deep one\n"); git("add", "save.js");
+  try {
+    const { panel, cx, settle } = await open();
+    panel.toList("save.js", null, cx); await settle();
+    panel.reveal(cx); await settle();
+    const rows = panel.rows.filter((row) => row.number !== undefined);
+    assert.equal(rows.length, 80); assert.ok(rows.every((row) => row.kind === "-"), "without the folder's own files");
+  } finally { git("reset", "-q", "--hard"); write("notes.md", "# Notes\n\nNot committed.\n"); }
+});
+
 test("the files' totals end the heading, in the columns of the numbers they add up", async () => {
   const { draw } = await open(), page = draw();
   const widths = (node) => findAll(node, (n) => /^[+−]\d+$/.test(text(n)) && style(n, "w")).map((n) => style(n, "w"));
@@ -668,7 +707,7 @@ test("an edit to the change jumped to keeps its file the one to tick", async () 
 
 test("a reread that fails says so until one works, and one under way goes to the line asked for last", async () => {
   let broken = false;
-  const exec = (cmd, args, options) => (cmd !== "git" ? Promise.resolve({ code: 1, stdout: "", stderr: "" }) : broken && args.includes("diff") && !args.includes("--src-prefix=a/") && args.includes("save.js") ? Promise.resolve({ code: 1, stdout: "", stderr: "busy" }) : real(cmd, args, options));
+  const exec = (cmd, args, options) => (cmd !== "git" ? Promise.resolve({ code: 1, stdout: "", stderr: "" }) : broken && args.includes("diff") && args.at(-2) === "--" && args.at(-1) === "save.js" ? Promise.resolve({ code: 1, stdout: "", stderr: "busy" }) : real(cmd, args, options));
   const { panel, cx, settle } = await open({ exec }), went = [];
   const look = async () => { panel.showView("reader", cx); await settle(); panel.refresh(cx); await settle(); };
   panel.toList("save.js", null, cx); await settle();

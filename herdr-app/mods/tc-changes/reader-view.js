@@ -148,7 +148,7 @@ export class Reader {
         if (known && sig !== null && known.sig === sig) { out.set(file.path, known); continue; }
         // An untracked file's size is only known once it's read.
         if (oneLine(file)) { out.set(file.path, { sig }); continue; }
-        const steps = readSteps(file, lines, text);
+        const steps = readSteps(file, lines, text, versions.get(file.path));
         let step = steps.next();
         for (; !step.done; step = steps.next()) if (!await pause()) return null;
         out.set(file.path, { sig, ...step.value });
