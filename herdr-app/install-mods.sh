@@ -26,14 +26,25 @@ link_herdr_badge() {
     link "herdr-app/badge.mjs" "$HERDR_APP_DIR/mods/$1/badge.mjs"
   fi
 }
-# Copies one mod file to where the app reads it; $3 names its source in the COPY line. With $4 it's put there for
-# now, for move_herdr_files.
+# Prints which files of mod $1 are already in folder $2 as they should be, as |one|another|, going by the caller's
+# $shared and $files. One perl for the whole mod, since a cmp for each file was half of an install on Windows. With no
+# perl none is listed, so every file is copied again.
+same_herdr_files() {
+  local from="$MODS_FROM/herdr-app" file
+  printf '|'
+  {
+    for file in $shared; do printf '%s|%s\n' "$from/shared/$file" "$2/shared/$file"; done
+    for file in $files; do printf '%s|%s\n' "$from/mods/$1/$file" "$2/$file"; done
+  } | perl -MFile::Compare -ne 'chomp; ($from, $to) = split /\|/; print "$to|" if -f $to && compare($from, $to) == 0' || true
+}
+# Copies one mod file to where the app reads it, unless the caller's $same lists it; $3 names its source in the COPY
+# line. With $4 it's put there for now, for move_herdr_files.
 copy_herdr_file() {
   # A link from an earlier run would make cp write through it into the repo. A move takes its place.
-  [ -L "$2" ] && [ -z "${4:-}" ] && rm -f "$2"
-  if [ ! -L "$2" ] && cmp -s "$1" "$2"; then
+  if [ ! -L "$2" ] && case "$same" in *"|$2|"*) ;; *) false ;; esac; then
     printf "  OK    %s\n" "$2"
   else
+    [ -L "$2" ] && [ -z "${4:-}" ] && rm -f "$2"
     cp "$1" "${4:-$2}"
     printf "  COPY  %s -> %s\n" "$2" "$3"
   fi
@@ -133,14 +144,14 @@ version_older() {
     [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]
 }
 copy_herdr_app_mods() {
-  local dir name file src target shared app_version mod_version dropped held=""
+  local dir name file files from to src target shared same app_version mod_version dropped held=""
   if ! command -v herdr-app >/dev/null 2>&1; then
     printf "  SKIP  herdr-app mods (herdr-app not on PATH)\n"
     # Still repoint the badge link in tc-side's folder if an earlier run made it, so
     # an old link into a deleted path gets fixed and install.sh's sweep keeps it.
     for dir in "$MODS_FROM"/herdr-app/mods/*/; do
       [ -f "${dir}mod.json" ] || continue
-      name="$(basename "$dir")"
+      name="${dir%/}" name="${name##*/}"
       [ -d "$HERDR_APP_DIR/mods/$name" ] || continue
       link_herdr_badge "$name"
     done
@@ -155,7 +166,7 @@ copy_herdr_app_mods() {
   for dir in "$MODS_FROM"/herdr-app/mods/*/; do
     # A mod deleted from the repo can leave its gitignored typings behind.
     [ -f "${dir}mod.json" ] || continue
-    name="$(basename "$dir")"
+    name="${dir%/}" name="${name##*/}"
     mod_version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${dir}mod.json")"
     # A copy uses what Herdr added up to the version it was ported from, so an
     # older app can't load it. What is installed stays until Herdr updates,
@@ -171,27 +182,32 @@ copy_herdr_app_mods() {
       held="$held $name"
       continue
     fi
-    mkdir -p "$aside/$name/shared"
-    copy_herdr_file "${dir}mod.json" "$HERDR_APP_DIR/mods/$name/mod.json" "herdr-app/mods/$name/mod.json" "$aside/$name/mod.json"
-    if version_older "$mod_version" "$app_version"; then
-      printf "  NOTE  %s is ported from Herdr %s and this app is %s; docs/resync.md says how to port\n" "$name" "$mod_version" "$app_version"
-    fi
+    from="$MODS_FROM/herdr-app"
+    to="$HERDR_APP_DIR/mods/$name"
     # The helpers the mods share go into each one's shared/ folder, since the app
     # refuses a mod's import from outside its own folder. Only the ones it imports,
     # since the app reloads a mod when any file in its folder changes, and before
     # the mod's own files, so a new import never loads ahead of its file.
-    shared="$(herdr_shared_imports "$MODS_FROM/herdr-app/mods/$name")"
+    shared="$(herdr_shared_imports "$from/mods/$name")"
+    files="$(herdr_mod_files "$dir")"
+    same="$(same_herdr_files "$name" "$to")"
+    mkdir -p "$aside/$name/shared"
+    copy_herdr_file "$from/mods/$name/mod.json" "$to/mod.json" "herdr-app/mods/$name/mod.json" "$aside/$name/mod.json"
+    if version_older "$mod_version" "$app_version"; then
+      printf "  NOTE  %s is ported from Herdr %s and this app is %s; docs/resync.md says how to port\n" "$name" "$mod_version" "$app_version"
+    fi
     for file in $shared; do
-      copy_herdr_file "$MODS_FROM/herdr-app/shared/$file" "$HERDR_APP_DIR/mods/$name/shared/$file" "herdr-app/shared/$file" "$aside/$name/shared/$file"
+      copy_herdr_file "$from/shared/$file" "$to/shared/$file" "herdr-app/shared/$file" "$aside/$name/shared/$file"
     done
-    for file in $(herdr_mod_files "$dir" | grep -vx mod.json); do
-      copy_herdr_file "$MODS_FROM/herdr-app/mods/$name/$file" "$HERDR_APP_DIR/mods/$name/$file" "herdr-app/mods/$name/$file" "$aside/$name/$file"
+    for file in $files; do
+      [ "$file" = mod.json ] || copy_herdr_file "$from/mods/$name/$file" "$to/$file" "herdr-app/mods/$name/$file" "$aside/$name/$file"
     done
-    move_herdr_files "$aside/$name" "$HERDR_APP_DIR/mods/$name"
+    move_herdr_files "$aside/$name" "$to"
     # Last, once main.js no longer asks for them.
-    for target in "$HERDR_APP_DIR/mods/$name/shared"/*.js; do
+    shared=" $(echo $shared) "
+    for target in "$to/shared"/*.js; do
       [ -f "$target" ] || continue
-      case " $(echo $shared) " in *" $(basename "$target") "*) continue ;; esac
+      case "$shared" in *" ${target##*/} "*) continue ;; esac
       rm -f "$target"
       printf "  PRUNE %s (no longer imported)\n" "$target"
     done
@@ -203,7 +219,7 @@ copy_herdr_app_mods() {
   # Themes are copied like the mods; a linked theme reloading is untested.
   mkdir -p "$HERDR_APP_DIR/themes"
   for src in "$MODS_FROM"/herdr-app/themes/*.json; do
-    name="$(basename "$src")"
+    name="${src##*/}"
     target="$HERDR_APP_DIR/themes/$name"
     if cmp -s "$src" "$target"; then
       printf "  OK    %s\n" "$target"
@@ -220,7 +236,7 @@ copy_herdr_app_mods() {
   for folder in allo-tt $(sed -n 's/^ .*folder: "\([^"]*\)".*/\1/p' "$MODS_FROM/herdr-app/shared/serifs.js"); do
     for src in "$MODS_FROM/fonts/$folder"/*.ttf; do
       [ -f "$src" ] || continue
-      name="$(basename "$src")"
+      name="${src##*/}"
       target="$HERDR_APP_DIR/fonts/$name"
       if cmp -s "$src" "$target"; then
         printf "  OK    %s\n" "$target"

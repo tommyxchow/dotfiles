@@ -13,7 +13,7 @@ FONT_REG_KEY="${FONT_REG_KEY:-HKCU\\Software\\Microsoft\\Windows NT\\CurrentVers
 # install_fonts <macos|windows|other>: copy each font into the user's font
 # folder when it differs, then do what that platform needs to load it.
 install_fonts() {
-  local platform=$1 dest src name stem ext kind target copied=0
+  local platform=$1 dest src name stem ext sum kind target copied=0
   case "$platform" in
     macos) dest="$HOME/Library/Fonts" ;;
     windows) dest="$(cygpath -u "$LOCALAPPDATA")/Microsoft/Windows/Fonts" ;;
@@ -22,7 +22,7 @@ install_fonts() {
   mkdir -p "$dest"
   for src in "$DOTFILES"/fonts/*/*.otf "$DOTFILES"/fonts/*/*.ttf; do
     [ -f "$src" ] || continue
-    name="$(basename "$src")"
+    name="${src##*/}"
     stem="${name%.*}"
     ext="${name##*.}"
     target="$dest/$name"
@@ -30,7 +30,8 @@ install_fonts() {
     # a new version can't overwrite the old file. Each version gets its own
     # name from its checksum instead, and the registry points at the newest.
     if [ "$platform" = windows ]; then
-      target="$dest/$stem-$(cksum < "$src" | cut -d' ' -f1).$ext"
+      sum="$(cksum < "$src")"
+      target="$dest/$stem-${sum%% *}.$ext"
     fi
     if cmp -s "$src" "$target"; then
       printf "  OK    %s\n" "$target"

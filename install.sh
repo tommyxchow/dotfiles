@@ -120,7 +120,7 @@ link() {
   fi
 
   LINKED="$LINKED$target|"
-  mkdir -p "$(dirname "$target")"
+  [ -d "${target%/*}" ] || mkdir -p "${target%/*}"
 
   if [ -L "$target" ] && [ "$(readlink "$target")" = "$src" ]; then
     printf "  OK    %s\n" "$target"
@@ -191,7 +191,7 @@ esac
 
 for skill_dir in "$DOTFILES"/plugins/tc/skills/*/; do
   [ -d "$skill_dir" ] || continue
-  name="$(basename "$skill_dir")"
+  name="${skill_dir%/}" name="${name##*/}"
   link "plugins/tc/skills/$name" "$HOME/.claude/skills/$name"
 done
 
@@ -199,7 +199,7 @@ done
 # this machine can sit in the same folder.
 for agent in "$DOTFILES"/.claude/agents/*.md; do
   [ -f "$agent" ] || continue
-  name="$(basename "$agent")"
+  name="${agent##*/}"
   link ".claude/agents/$name" "$HOME/.claude/agents/$name"
 done
 
@@ -208,7 +208,7 @@ done
 # machine can sit in the same folder, and tests stay in the repo.
 for hook in "$DOTFILES"/.claude/hooks/*.sh "$DOTFILES"/.claude/hooks/*.jq; do
   [ -f "$hook" ] || continue
-  name="$(basename "$hook")"
+  name="${hook##*/}"
   case "$name" in *.test.sh) continue ;; esac
   link ".claude/hooks/$name" "$HOME/.claude/hooks/$name"
 done
@@ -283,7 +283,7 @@ check_skill_descriptions() {
   local skill name desc len
   for skill in "$DOTFILES"/plugins/tc/skills/*/SKILL.md; do
     [ -f "$skill" ] || continue
-    name="$(basename "$(dirname "$skill")")"
+    name="${skill%/*}" name="${name##*/}"
     desc="$(awk '/^description:/ { sub(/^description:[[:space:]]*/, ""); printf "%s", $0; exit }' "$skill")"
     # A folded or literal block would measure as its marker, so the cap would
     # never fire. Say so instead of reporting a passing two-byte description.
@@ -294,7 +294,8 @@ check_skill_descriptions() {
         continue
         ;;
     esac
-    len="$(printf '%s' "$desc" | wc -c | tr -d ' ')"
+    # In the C locale a length counts bytes.
+    len="$(LC_ALL=C; echo ${#desc})"
     if [ "$len" -gt 1024 ]; then
       printf "  WARN  %s description is %s bytes, over the 1024 spec cap\n" "$name" "$len"
       over=1

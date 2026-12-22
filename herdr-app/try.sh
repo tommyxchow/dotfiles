@@ -267,7 +267,7 @@ set_size() {
 # changed. Then Herdr's own check loads it once, so a broken edit fails here
 # rather than waiting on the window's reload to show up in status.
 copy_mod() {
-  local src="${1%/}" home="$2" name dest file out
+  local src="${1%/}" home="$2" name dest file files shared same out
   if [ ! -f "$src/mod.json" ]; then
     printf 'try.sh: %s is not a mod folder (no mod.json)\n' "$src" >&2
     return 1
@@ -285,15 +285,18 @@ copy_mod() {
   HERDR_APP_DIR="$home"
   link() { [ -f "$DOTFILES/$1" ] && rm -f "$2" && cp "$DOTFILES/$1" "$2"; }
   . "$here/install-mods.sh"
+  shared="$(herdr_shared_imports "$src")"
+  files="$(herdr_mod_files "$src")"
+  same="$(same_herdr_files "$name" "$dest")"
   mkdir -p "$dest"
   {
     copy_herdr_file "$src/mod.json" "$dest/mod.json" "$src/mod.json"
-    for file in $(herdr_shared_imports "$src"); do
+    for file in $shared; do
       mkdir -p "$dest/shared"
       copy_herdr_file "$DOTFILES/herdr-app/shared/$file" "$dest/shared/$file" "herdr-app/shared/$file"
     done
-    for file in $(herdr_mod_files "$src" | grep -vx mod.json); do
-      copy_herdr_file "$src/$file" "$dest/$file" "$src/$file"
+    for file in $files; do
+      [ "$file" = mod.json ] || copy_herdr_file "$src/$file" "$dest/$file" "$src/$file"
     done
   } | grep -v '^  OK '
   link_herdr_badge "$name"

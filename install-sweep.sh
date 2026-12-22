@@ -40,7 +40,7 @@ check_skill_frontmatter() {
   local skill name
   for skill in "$@"; do
     [ -f "$skill" ] || continue
-    name="$(basename "$(dirname "$skill")")"
+    name="${skill%/*}" name="${name##*/}"
     awk -v q="'" -v name="$name" '
       function warn(why) { printf "  WARN  %s skill frontmatter %s\n", name, why; bad = 1; exit }
       NR == 1 { if ($0 != "---") warn("is missing; SKILL.md has to open with a --- line"); next }
