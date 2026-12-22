@@ -2,7 +2,7 @@
 // the shown tab so it can be read while the session works, as Settings > Look says. What to show travels through
 // shared state, since a command only reaches a page on screen.
 
-import { panes, spaces, machines, focused, run, shared, setShared, layoutOptions, home, notify } from "herdr";
+import { appHome, exec, panes, spaces, machines, focused, run, shared, setShared, layoutOptions, home, notify } from "herdr";
 import { DOC_FOLDERS, taskOf } from "./docs-page.js";
 import { pageSending } from "./doc-answers.js";
 import { HANDOFF, MOD, PAGES, askedFor, pageIn, pageOf, sayPage, shownPage, stillOpen } from "./pages.js";
@@ -179,6 +179,21 @@ export function namePanes() {
     const says = pageOf(pageIn(tab))?.name ?? LIST;
     if (name !== says) try { run("pane.rename", { pane, name: says }); } catch { /* As for a tab's, below: asked again until it's named. */ }
   }
+}
+
+// A page beside a terminal has no handle of Herdr's (no-handle.mjs says why). Each is asked for once, since where it fails the
+// handle only stays. A space on another computer keeps its tabs there, so its pages keep theirs.
+const asked = new Set();
+export async function dropHandles() {
+  const has = panes().filter((p) => p.mod === MOD && p.movable && !asked.has(p.pane));
+  if (!has.length) return;
+  const away = new Set(spaces().filter((space) => space.machine).flatMap((space) => space.tabs.map((tab) => tab.id))), ours = has.filter((p) => !away.has(p.tab)).map((p) => p.pane);
+  if (!ours.length) return;
+  for (const one of ours) asked.add(one);
+  try {
+    const { code, stderr } = await exec("node", [`${appHome()}/mods/tc-docs/no-handle.mjs`, ...ours], { timeout: 12000 });
+    if (code !== 0) throw new Error(String(stderr).trim());
+  } catch (err) { console.log(`tc-docs: the drag handle stays: ${err?.message ?? err}`); }
 }
 
 const LIST = "Docs";

@@ -12,6 +12,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   or, folded or very narrow, under it, and `docs-open.js` opens a page or a doc from
   anywhere, moves it, and closes it. The one row over a page is `shared/page-bar.js`: the page says what's in it (`bar()`),
   `tc-pane` draws it in the header Herdr puts over every pane, and its buttons send the page `tc-docs.press=<command>`.
+  `no-handle.mjs` takes Herdr's drag handle off a page beside a terminal, by writing to the document where Herdr keeps its tabs.
 - **Its Docs part**: `docs.js` reads a doc, and `store.js` finds the files and remembers
   what was read. What other mods use too is in `shared`: `markdown.js` splits a Markdown file
   into pieces, `page.js` draws them, and `docs-page.js` has the folders it lists, each read one folder deep, since a

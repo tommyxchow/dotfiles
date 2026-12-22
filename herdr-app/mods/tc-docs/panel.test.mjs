@@ -1179,6 +1179,15 @@ test("a doc a new tab was opened for shows, though the list with it in comes aft
   assert.equal(page.active, key("late.md"));
 });
 
+test("a page beside a terminal asks once to lose Herdr's drag handle, and no terminal, page alone or page on another computer does", async () => {
+  const { cx } = await open(), was = host.state.exec, asked = [];
+  host.state.exec = async (command, args) => { if (!/no-handle/.test(args?.[0])) return was(command, args); asked.push([command, ...args]); return { code: 1, stdout: "", stderr: "hc ended" }; };
+  host.state.spaces = [{ id: "s1", active: true, tabs: [{ id: "tab1" }, { id: "tab2" }] }, { id: "mini/s2", machine: "mini", tabs: [{ id: "mini/tab3" }] }];
+  host.state.panes = [{ pane: "h1", tab: "tab1", terminal: "t1", movable: true }, { pane: "h2", tab: "tab1", mod: "tc-docs", movable: true }, { pane: "h3", tab: "tab2", mod: "tc-docs", movable: false }, { pane: "mini/h4", tab: "mini/tab3", mod: "tc-docs", movable: true }];
+  try { for (let i = 0; i < 2; i += 1) { for (const tick of cx.ticks) tick(cx); await settle(); } } finally { host.state.exec = was; }
+  assert.deepEqual(asked.map(([command, script, ...panes]) => [command, script.split("/").at(-1), ...panes]), [["node", "no-handle.mjs", "h2"]], "a failure isn't tried again and again");
+});
+
 test("a name Herdr refuses holds nothing else up, and a computer still loading keeps what its tabs showed", async () => {
   const w = await two(), { namePanes } = await loadMod("../shared/docs-open.js"), { sayPage } = await loadMod("../shared/pages.js");
   host.state.shared["tc.docs.shows"] = { tab1: "home", "mini/tab7": "agents", gone: "activity" };

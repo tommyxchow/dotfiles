@@ -422,6 +422,19 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   at the end. It never moves on by itself after I send. It beat a button that
   only says where it goes, and a list that stays open beside the doc.
 
+- **A page beside a terminal has no drag handle, and the terminal keeps its own
+  (2026-12-22).** Herdr shows the handle over the middle of a pane's top edge
+  and takes every press there, which at half a window was the search or the
+  sections button. I use the handle at times, so it isn't off everywhere, and
+  moving the row's buttons to the left of the title looked messy with the dots
+  on the title. The terminal dropped on the page still swaps with it or goes to
+  any side. Two pages with no terminal trade places with Alt+Shift+H, J, K or
+  L, or "Swap pane" in Search. Herdr has no command for this, so
+  `no-handle.mjs` in `tc-docs` writes `movable` for that pane into the document
+  where Herdr keeps its tabs. If an update changes that document, the handle
+  comes back and nothing else happens. To undo it, take out `dropHandles`, and
+  the pages opened after that have the handle again.
+
 - **A doc has no Mark as done at its top (2026-12-21, my pick 3a).** It stood
   out more than the answers did, and I never knew when to press it. Answers, a
   step or the agent clear a doc by themselves. Only one whose agent has closed
