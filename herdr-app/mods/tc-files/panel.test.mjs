@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { host, loadMod, style, kids, find, findAll, fontOf, icons, text, theme } from "../../test/fake-host.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 import { InputState } from "../../test/fake-modules/gpui-base.mjs";
 import { ROW, BAR, BESIDE_AT, dress, mix } from "../../shared/look.js";
 
@@ -676,6 +678,37 @@ test("a folder's files fold in and out where they are, by the rows in view, and 
   panel.treeScroll.y = 30 * 28;
   panel.toggle("src", own);
   assert.equal(box(), null, "with too little left to stay scrolled there, it goes at once");
+});
+
+test("a real folder is listed by the program it's listed with here, on Windows with what's in its folders too", async () => {
+  const windows = process.platform === "win32", dir = tempFolder("tc-files-it's-"), names = (entries) => entries.map((entry) => entry.name);
+  for (const folder of ["empty", "one", "it's [x]", ".git"]) mkdirSync(join(dir, folder));
+  for (const file of ["a.js", "one/only.js", "it's [x]/b.js", "it's [x]/c.js"]) writeFileSync(join(dir, file), "");
+  const exec = (cmd, args) => new Promise((resolve) => execFile(cmd, args, (error, stdout, stderr) => resolve({ code: error ? 1 : 0, stdout, stderr })));
+  const panel = await panelOnRepo({ exec, window: { platform: windows ? "windows" : "macos", visible: true, active: true } }), context = { ...panel.context, cwd: dir.replaceAll("\\", "/"), on: null };
+  panel.context = context;
+  await panel.loadFolder("", context);
+  const [first, ...rest] = panel.entries.get("");
+  assert.deepEqual(names([first, ...rest]), ["empty", "it's [x]", "one", "a.js"]);
+  assert.deepEqual([first, ...rest].map((entry) => entry.dir), [true, true, true, false]);
+  assert.deepEqual([first, ...rest].map((entry) => entry.inside && names(entry.inside)), windows ? [[], ["b.js", "c.js"], ["only.js"], undefined] : [undefined, undefined, undefined, undefined]);
+});
+
+test("a folder whose files came with the listing it's in opens at the press, once, and then has its own", async () => {
+  const { panel } = await docPanel({}), after = [], own = { ...cx, timer: { every() {}, after: (_ms, fn) => after.push(fn) }, spawn: (fn) => fn(own) }, late = Promise.withResolvers();
+  const file = (name) => ({ name, dir: false }), under = () => panel.treeRows().map((row) => row.path);
+  panel.entries.set("", [{ name: "src", dir: true, inside: [file("b.js"), file("a.js")] }, file("z.js")]);
+  panel.loadFolder = async (path) => { await late.promise; panel.entries.set(path, [file("a.js"), file("b.js"), file("c.js")]); };
+  Object.assign(panel.treeScroll, { y: 0, viewport: 280 });
+  const t = panel.motion.on(theme(), null), opening = () => find(panel.filesView(t), "folder-src-fold");
+
+  panel.toggle("src", own);
+  assert.ok(opening(), "along with its arrow");
+  assert.deepEqual(under(), ["src", "src/a.js", "src/b.js", "z.js"]);
+  after.splice(0).forEach((fn) => fn(own));
+  late.resolve(); await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(opening(), null, "it's open, so it doesn't open again");
+  assert.deepEqual(under(), ["src", "src/a.js", "src/b.js", "src/c.js", "z.js"]);
 });
 
 test("a folder turned around as it closes has the folders in it open again, and a press on one that's gone does nothing", async () => {

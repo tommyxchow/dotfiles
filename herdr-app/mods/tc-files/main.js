@@ -72,7 +72,8 @@
 //   while the panel shows: a hidden one drops it).
 //   The external-link and refresh icons and the file kinds' are Lucide's (ISC), like Herdr's own.
 // - A file's icon says what kind it is, in the tree, Go to file and Search (KINDS in files.js), and an
-//   open folder's is drawn open, tipping there as its files slide in.
+//   open folder's is drawn open, tipping there as its files slide in. On Windows a listing has what's in
+//   its folders too (AHEAD), so a press on one has them at once.
 // - The file header reads name first, then its folder, dim, as tc-changes' does. A long name cuts in
 //   the middle and a folder at its start, so siblings with a long
 //   shared start keep the ends that tell them apart. Go to file cuts a name too long for its
@@ -215,13 +216,16 @@ const BACK_HANDOFF = "tc-changes.back";
 // Reads write nothing under .git, so the folder watch doesn't see the panel's own git calls.
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
 
+// Starting PowerShell takes about 350ms here, so one listing also has what is `inside` each of its first folders. A press
+// on one of those then has its files at once, and they open along with its arrow.
+const AHEAD = 40;
 async function directory(path, on) {
   const windowsDirectory = async () => {
     // Windows PowerShell otherwise uses the console code page; exec decodes UTF-8.
     // Links keep directory attributes even when dangling; check their target.
     // Other reparse points (OneDrive's folders) have no LinkType and are folders.
     // PowerShell reads curly single quotes as quotes too, so they're doubled like '.
-    const r = await exec("powershell", ["-NoProfile", "-Command", "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); & { param($p) @(Get-ChildItem -LiteralPath $p -Force -ErrorAction Stop | Where-Object Name -ne '.git' | Select-Object -First 501 | ForEach-Object { @{ name=$_.Name; dir=($_.PSIsContainer -and (-not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not $_.LinkType -or ($_.Target -and [IO.Directory]::Exists(([IO.Path]::Combine([IO.Path]::GetDirectoryName($_.FullName), $_.Target[0])))))) } }) | ConvertTo-Json -Compress } '" + path.replace(/['‘’‚‛]/g, "$&$&") + "'"], { on });
+    const r = await exec("powershell", ["-NoProfile", "-Command", "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); & { param($p) function list($p) { @(Get-ChildItem -LiteralPath $p -Force -ErrorAction Stop | Where-Object Name -ne '.git' | Select-Object -First 501 | ForEach-Object { @{ name=$_.Name; dir=($_.PSIsContainer -and (-not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not $_.LinkType -or ($_.Target -and [IO.Directory]::Exists(([IO.Path]::Combine([IO.Path]::GetDirectoryName($_.FullName), $_.Target[0])))))) } }) }; $all = @(list $p); foreach ($e in @($all | Where-Object { $_.dir } | Select-Object -First " + AHEAD + ")) { try { $e.inside = @(list (Join-Path $p $e.name)) } catch {} }; $all | ConvertTo-Json -Compress -Depth 4 } '" + path.replace(/['‘’‚‛]/g, "$&$&") + "'"], { on });
     if (r.code !== 0) throw new Error(r.stderr || `Listing it ended with code ${r.code}.`);
     const result = JSON.parse(r.stdout || "[]");
     return Array.isArray(result) ? result : [result];
@@ -537,6 +541,10 @@ export default class Files extends View {
     const { on, cwd: root } = context;
     const entries = await directory(path ? under(root, path) : root, on);
     if (!this.current(context) || (path && !this.folders.has(path))) return;
+    this.fill(path, entries);
+  }
+  // Puts a folder's files in the tree, up to the caps.
+  fill(path, entries) {
     const used = [...this.entries.entries()].filter(([p]) => p !== path).reduce((n, [, e]) => n + e.length, 0);
     this.entries.set(path, entries.slice(0, Math.max(0, Math.min(PER_FOLDER, TOTAL - used))).sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name)));
     if (entries.length > PER_FOLDER || used + entries.length > TOTAL) this.limited = true;
@@ -688,12 +696,15 @@ export default class Files extends View {
     } else {
       this.folders.add(path);
       for (const [folder, entries] of moving?.had ?? []) { this.folders.add(folder); this.entries.set(folder, entries); }
+      // What the listing it's in said is inside, until its own one is back.
+      const listed = this.entries.has(path), name = basename(path), inside = !listed && this.entries.get(path.slice(0, -name.length - 1))?.find((entry) => entry.name === name)?.inside;
+      if (inside) this.fill(path, inside);
       this.moves(path, true, this.treeRows(), cx);
-      if (!this.entries.has(path) && !this.pending.has(path)) {
+      if (!listed && !this.pending.has(path)) {
         const context = this.context;
         this.pending.add(path);
         cx.spawn(async cx => {
-          try { await this.loadFolder(path, context); if (this.context === context && this.folders.has(path)) this.moves(path, true, this.treeRows(), cx); }
+          try { await this.loadFolder(path, context); if (!inside && this.context === context && this.folders.has(path)) this.moves(path, true, this.treeRows(), cx); }
           catch (e) { if (this.current(context)) this.error = String(e); }
           finally { if (this.context === context) this.pending.delete(path); cx.notify(); }
         });
