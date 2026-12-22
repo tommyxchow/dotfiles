@@ -38,6 +38,10 @@ test("a close key that was moved takes its second line along, and one of your ow
   assert.deepEqual(withClosing({ global: {}, "layout:tc": asks }), { global: {} });
 });
 
+test("one of our lines this script no longer knows goes, so a key never runs a command that's gone", () => {
+  assert.deepEqual(withClosing({ global: {}, "layout:tc": { f2: "tc-tabs.rename-tab", f9: "tab.new" } }), { global: {}, "layout:tc": { f9: "tab.new" } });
+});
+
 test("a close key written the long way asks first too", () => {
   assert.deepEqual(withClosing({ global: { "ctrl-q": { command: "pane.close" } } })["layout:tc"], { "ctrl-q": "tc-tabs.close-pane" });
 });

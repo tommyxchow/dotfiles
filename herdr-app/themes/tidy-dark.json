@@ -71,6 +71,7 @@
     "nearly_full": "#d0a215",
     "nearly_full_words": "#d0a215",
     "error": "#c75f54",
-    "error_words": "#df8074"
+    "error_words": "#df8074",
+    "ends": "#c75f54"
   }
 }

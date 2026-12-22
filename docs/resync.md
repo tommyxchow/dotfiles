@@ -358,7 +358,7 @@ Go to file box, search in files through `git grep`, and an "Open in VS Code"
 button. `tc-tabs` is our copy of `sheet-tabs`, the row of tabs: a dragged tab shows where it lands, the middle
 button closes one, and each says what is open with the mark its agent's row has. `tc-menu` is our copy of `menu`
 and `new-menu`, the small menus for a right-click and the + beside the tabs. `tc-search` is our copy of the
-command list, and `tc-pane` of `sheet-pane`, the strip over each terminal. `tc-search` also finds pages, agents, docs, spaces and tabs. Last, it copies `tc-docs`, our own page, which is Home, Agents, Docs or Activity. Docs has the plans and reports in
+command list, and `tc-pane` of `sheet-pane`, the strip over each terminal. `tc-ask` is our own box for a question or a name. `tc-search` also finds pages, agents, docs, spaces and tabs. Last, it copies `tc-docs`, our own page, which is Home, Agents, Docs or Activity. Docs has the plans and reports in
 `~/docs`, where each task has a folder, `~/.claude/plans` and this repo's
 `docs/`, with the ones that need me first. Four buttons at the sidebar's top open them in one tab, or below or beside the
 session as Pages open says under Settings > Look, and the button at a page's top right moves it. The installer copies

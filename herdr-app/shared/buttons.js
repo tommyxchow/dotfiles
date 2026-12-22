@@ -35,10 +35,10 @@ export function toggleButton(id, icon, on, tip, t, onClick, faded = false, radiu
 const faced = (t, id, el, { face, over, press }, radius = lookOf(t).corner) => el.rounded(radius).bg(face).cursor_pointer().map(lights(t, id, { radius, color: over, press }));
 
 // The filled button, for the one thing a group is there to do. Off, it's dim, in a fill laid over what it's on,
-// so it's still a button inside a text box, which is a card's color in light.
-export function solidButton(id, label, t, onClick, off = false) {
+// so it's still a button inside a text box, which is a card's color in light. `ends` is for one that ends work for good, and is red.
+export function solidButton(id, label, t, onClick, off = false, ends = false) {
   const { corner, over, solidOver, solidPress } = lookOf(t), el = h_flex().id(id).h(ROW).px(13).min_w(72).flex_none().items_center().justify_center().text_size(TEXT).font_semibold();
-  return (off ? el.rounded(corner).bg(over).text_color(t.dim) : faced(t, id, el, { face: t.solid, over: solidOver, press: solidPress }).text_color(t.solid_foreground))
+  return (off ? el.rounded(corner).bg(over).text_color(t.dim) : faced(t, id, el, { face: ends ? t.ends : t.solid, over: solidOver, press: solidPress }).text_color(ends ? t.background : t.solid_foreground))
     .on_click((_e, cx) => { cx.stop_propagation(); if (!off) onClick(cx); })
     .child(div().min_w(0).truncate().child(label));
 }

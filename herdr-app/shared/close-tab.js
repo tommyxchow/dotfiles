@@ -1,49 +1,52 @@
-// Closes a tab, a pane or a space, asking first while an agent in it is still working, since closing ends its session for
-// good. The shortcuts come here too, through tc-tabs (close-keys.js). A command from a shell or an agent never asks.
+// Closes a tab, a pane or a space. One with an agent still working asks first, since closing ends its session for good, and
+// so does one that takes its space along. The shortcuts come here too, through tc-tabs (close-keys.js). A command from a shell
+// or an agent never asks. The question is ours (tc-ask), and stays true while it's open, so it's worked out here on each draw.
 
-import { closeOverlay, openOverlay, panes, run, spaces } from "herdr";
+import { panes, run, spaces } from "herdr";
+import { openDialog } from "./dialog.js";
 import { count } from "./format.js";
 import { liveTerminals, paneName, tabFace } from "./tab.js";
 
-// The most of a name the title takes, so it stays one line: a session's own title can be a whole sentence.
-const NAME = 28;
-const short = (name) => { const letters = [...name]; return letters.length > NAME ? `${letters.slice(0, NAME - 1).join("").trimEnd()}…` : name; };
+// The most of a name the title takes, about two lines: a session's own title can be a whole sentence.
+const NAME = 60;
+const short = (name) => { const letters = [...name]; return letters.length > NAME ? `${letters.slice(0, NAME - 1).join("").replace(/\s+\S*$/, "")}…` : name; };
 
-// How many of these panes have an agent at work.
-const busyIn = (own, live) => own.filter((pane) => (live.get(pane.terminal)?.told ?? pane.status) === "working").length;
-// The last question, from whichever mod asked it: the key pressed again puts a new one in its place, not on top of it.
-const last = globalThis[Symbol.for("tc.closeQuestion")] ??= { id: null };
-function ask(what, name, busy, command) {
-  if (last.id) closeOverlay(last.id);
-  last.id = openOverlay({ mod: "confirm", kind: "dialog", width: 380, height: 160, props: {
-    title: `Close ${short(name)}?`,
-    detail: busy > 1 ? `Closing it ends ${count(busy, "agent")} still working in it.` : `Its agent is still working, and closing the ${what} ends it.`,
-    command,
-  } });
+const STATE = { working: "working", blocked: "blocked", error: "blocked" };
+const agentIn = (pane, k, state) => { const says = k?.report?.msg ?? k?.report; return { pane: pane.pane, name: paneName(pane, k), app: pane.program, state, says: typeof says === "string" && says ? says : null }; };
+
+// What closing it would come to, as { title, says, name, action, asks, panes, agents, command }, or null once it's gone. `agents` is
+// each one it would end in the middle of something, at work or waiting on you. Only one at work makes a tab or a pane ask.
+export function closing(what, id) {
+  const all = panes(), live = liveTerminals(), pane = what === "pane" ? all.find((one) => one.pane === id) : null;
+  const space = spaces().find((one) => (what === "space" ? one.id === id : one.tabs?.some((tab) => tab.id === (pane?.tab ?? id)))), tabs = space?.tabs ?? [];
+  if (!(what === "pane" ? pane : space)) return null;
+  const own = pane ? [pane] : all.filter((one) => (what === "space" ? tabs.some((tab) => tab.id === one.tab) : one.tab === id));
+  const ends = own.filter((one) => one.terminal).length, agents = own.flatMap((one) => { const k = live.get(one.terminal), state = STATE[k?.told ?? one.status]; return state ? [agentIn(one, k, state)] : []; });
+  const n = agents.filter(({ state }) => state === "working").length, waits = agents.length - n;
+  // The last tab takes the space with it, and so does the last pane in that one.
+  const tab = tabs.find((one) => one.id === (pane?.tab ?? id)), last = what !== "space" && tabs.length === 1 && (!pane || all.filter((one) => one.tab === pane.tab).length < 2);
+  const name = what === "space" ? space.name : pane ? paneName(pane, live.get(pane.terminal)) : tabFace(tab, all, live).name;
+  const work = n && `${n > 1 ? `${n} agents are` : "one agent is"} still working`, need = waits && `${waits > 1 ? `${waits}${n ? "" : " agents"} need` : `one${n ? "" : " agent"} needs`} you`;
+  const loses = ends < 2 ? (n || waits ? `Its agent ${n ? "is still working" : "needs you"}, and this ends it.` : ends ? "This ends its one terminal." : "Nothing is running in it.")
+    : `This ends ${count(ends, "terminal")}${work && need ? `. ${work[0].toUpperCase()}${work.slice(1)}, and ${need}` : work || need ? `, and ${work || need}` : ""}.`;
+  return {
+    title: what === "space" ? `Close ${short(name)}?` : `Close ${what} “${short(name)}”?`, name, says: last ? `${loses} It's the last tab in ${short(space.name)}, so the space closes too.` : loses, action: last ? `Close ${what} and space` : `Close ${what}`, asks: n > 0 || last || what === "space",
+    panes: own.map((one) => one.pane), agents,
+    command: pane && !last ? { name: "pane.close", args: { pane: id } } : { name: what === "space" ? "space.close" : "tab.close", args: { id: what === "pane" ? pane.tab : id, confirmed: true } },
+  };
 }
 
-export function closeTab(id) {
-  const all = panes(), live = liveTerminals(), tabs = spaces().find((space) => space.tabs?.some((tab) => tab.id === id))?.tabs ?? [], tab = tabs.find((one) => one.id === id);
-  const busy = busyIn(all.filter((pane) => pane.tab === id), live);
-  // A space's last tab takes the space with it, and Herdr asks about that itself.
-  if (!busy || tabs.length < 2) return run("tab.close", { id });
-  ask("tab", tabFace(tab, all, live).name, busy, { name: "tab.close", args: { id, confirmed: true } });
-}
-
+const close = (what, id) => {
+  const it = closing(what, id);
+  if (it?.asks) openDialog({ close: what, id });
+  else run(`${what}.close`, what === "pane" ? { pane: id } : { id });
+};
+export const closeTab = (id) => close("tab", id);
+export const closeSpace = (id) => close("space", id);
+// Alone in its tab, a pane takes the tab with it, so that's what is asked about.
 export function closePane(id) {
-  const all = panes(), live = liveTerminals(), pane = all.find((one) => one.pane === id);
-  if (!pane || !busyIn([pane], live)) return run("pane.close", { pane: id });
-  // Alone in its tab, it takes the tab with it.
-  if (all.filter((one) => one.tab === pane.tab).length < 2) return closeTab(pane.tab);
-  ask("pane", paneName(pane, live.get(pane.terminal)), 1, { name: "pane.close", args: { pane: id } });
-}
-
-// Herdr asks before it closes any space, without saying what is at work in it, so its question stays for the rest.
-export function closeSpace(id) {
-  const space = spaces().find((one) => one.id === id), tabs = new Set(space?.tabs?.map((tab) => tab.id));
-  const busy = busyIn(panes().filter((pane) => tabs.has(pane.tab)), liveTerminals());
-  if (!busy) return run("space.close", { id });
-  ask("space", space.name, busy, { name: "space.close", args: { id, confirmed: true } });
+  const all = panes(), pane = all.find((one) => one.pane === id), alone = pane && all.filter((one) => one.tab === pane.tab).length < 2;
+  if (alone && closing("tab", pane.tab)?.asks) closeTab(pane.tab); else close("pane", id);
 }
 
 // The same for what's in front of you, by Herdr's command.

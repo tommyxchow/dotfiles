@@ -86,7 +86,7 @@ test("the arrow keys go past what can't be picked and round the ends, and nothin
   menu.keys("enter"); assert.deepEqual(menu.ran(), []);
   menu.keys("down", "down", "down", "enter");
   assert.deepEqual(menu.ran().at(-1), ["tab.new", { mod: "tc-docs", name: "Home" }], "Terminal, claude, then past codex");
-  const up = await open({ tab: "tab", target: { id: "t1", space: "s1" } });
+  const up = await open({ tab: "tab", target: { id: "t1", space: "s1" } }, { spaces: [{ ...SPACE, tabs: [{ id: "t1" }, { id: "t2" }] }] });
   up.keys("up", "enter");
   assert.deepEqual(up.ran(), [["tab.close", { id: "t1" }]]);
 });
@@ -96,7 +96,7 @@ test("Close pane, tab and space ask before they end an agent at work", async () 
   for (const [tab, target] of [["pane", { pane: "p1", terminal: "k1" }], ["tab", { id: "t1", space: "s1" }], ["space", { id: "s1", git: null }]]) {
     const menu = await open({ tab, target }, state);
     menu.keys("up", "enter");
-    assert.deepEqual(menu.ran().map(([name, { mod }]) => [name, mod]), [["openOverlay", "confirm"]], tab);
+    assert.deepEqual(menu.ran().map(([name, { props }]) => [name, props.close]), [["openOverlay", tab === "pane" ? "tab" : tab]]); // Alone in its tab, it takes the tab with it.
   }
 });
 

@@ -205,6 +205,7 @@ import { DIFF_FORMAT, isLink, shortNames, splitDiff } from "./reader.js";
 import { rowText, rowTint } from "./row-text.js";
 import { GUESS_FILES, namesCheckout, planProgress, planCount } from "./plan.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { closeTab } from "./shared/close-tab.js";
 import { compact, count, thousands } from "./shared/format.js";
 import { codeFont } from "./shared/code-font.js";
 import { folderIn, textEm, textPx } from "./shared/lines.js";
@@ -1468,7 +1469,7 @@ export default class Changes extends View {
   toggleTab() {
     if (!firstCopy(tabToggle)) return;
     const tab = this.reviewTab();
-    if (tab) { run("tab.close", { id: tab.id }); return; }
+    if (tab) { closeTab(tab.id); return; }
     // Following focus, the new tab's own pane takes focus, so it starts from what's on screen now.
     const view = this.view(), place = view === "reader" ? this.reader.place() : null, open = view === "reader" ? place?.path ?? null : this.open;
     setShared(HANDOFF, { pinned: this.pinned, location: this.location(), view, open, line: place?.line ?? null, revealed: Boolean(open && this.revealed.has(open)), at: Date.now() });

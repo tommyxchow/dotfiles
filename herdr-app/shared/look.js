@@ -161,6 +161,8 @@ export const ROLES = {
   nearly_full: (t) => t.ansi3, nearly_full_words: (t) => t.ansi11,
   // Something didn't work.
   error: (t) => t.ansi1, error_words: (t) => t.ansi9,
+  // A button that ends work for good.
+  ends: (t) => t.ansi1,
 };
 // The theme with every role in it, for a view that isn't dressed.
 export const named = (t) => Object.assign(Object.create(t), Object.fromEntries(Object.entries(ROLES).map(([role, from]) => [role, t[role] ?? from(t)])));

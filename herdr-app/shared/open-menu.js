@@ -5,7 +5,7 @@ import { div } from "gpui-kit";
 import { openOverlay, props, settings } from "herdr";
 import { FLOAT_PAD, ROW } from "./look.js";
 
-const SHADE = 12;
+export const SHADE = 12;
 const EDGE = 8; // How far inside the window Herdr keeps what it opens.
 // The height of `rows` rows with one divider among them.
 export const menuTall = (rows) => 2 * (FLOAT_PAD + 1) + 11 + rows * ROW;

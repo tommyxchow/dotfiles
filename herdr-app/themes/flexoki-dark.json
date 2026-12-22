@@ -57,6 +57,7 @@
     "nearly_full": "#d0a215",
     "nearly_full_words": "#dfb431",
     "error": "#d14d41",
-    "error_words": "#e8705f"
+    "error_words": "#e8705f",
+    "ends": "#d14d41"
   }
 }

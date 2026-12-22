@@ -247,8 +247,8 @@ test("Close tab closes the one on screen, and asks before it ends an agent at wo
     return search.ran()[0];
   };
   assert.deepEqual(await close("idle"), ["tab.close", { id: "t1" }]);
-  const [name, { mod, props }] = await close("working");
-  assert.deepEqual([name, mod, props.command.args.id], ["openOverlay", "confirm", "t1"]);
+  const [name, { props }] = await close("working");
+  assert.deepEqual([name, props.close, props.id], ["openOverlay", "tab", "t1"]);
 });
 
 test("in a tall window the list is half of it, from the first draw of the next time", async () => {
