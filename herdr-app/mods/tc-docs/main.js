@@ -163,6 +163,9 @@ const LINES = { h2: 27.5, h3: 23.4, text: 25.6, image: 48 }; // How tall a part'
 // Where a list item's words start, for a comment on it to start there too: Herdr sets them in this much for each level, in ems.
 const ITEM = 1.375, itemAt = ({ kind, text }, size) => (kind === "text" && listOf(text) ? Math.round(ITEM * size) : 0);
 const CARD_SIDE = 18; // The top card's, left and right.
+// Above and below the verdict's words, and then above the first line of the TL;DR. A verdict that asks for something is a
+// block of its own, so it has more room. Any other's color is so faint that the same room under it would look like a gap.
+const ASKS = { pad: 14, under: 10 }, QUIET = { pad: 9, under: 4 };
 const CARD_FOOT = 12, HEAD_FOOT = 14; // Under the last line of the TL;DR, in its card and then under that.
 const AFTER = 96; // The space after a doc's last piece.
 const SINCE = 300, LISTED = 4; // The card on what changed: its width and the most sections it names, which leaves it room over the words that open it.
@@ -1819,10 +1822,10 @@ export default class Docs extends View {
     const text = () => div().min_w(0).text_size(16).line_height(1.5).font_medium().text_color(t.foreground).when(Boolean(read.text), (e) => e.child(says()));
     // Only words until it's pointed at, since answering is what the card is for, and pulled out by its padding so they end where the card's words do.
     const act = () => (done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false), null, true) : this.button(t, "mark-done", "Mark as done", () => setDone(doc, true), null, true)).mr(-10);
-    const { box, card } = lookOf(t);
+    const { box, card } = lookOf(t), room = doc.tldr && v && v.kind !== "needs" ? QUIET : ASKS;
     // Only the verdict has its color, so a long TL;DR under it stays as easy to read as the page.
     const verdict = () => {
-      const own = div().px(CARD_SIDE).py(14).rounded_t(box).when(!doc.tldr, (e) => e.rounded_b(box)).bg(mix(t.background, color, TINT)), next = asks && this.nextOf(doc);
+      const own = div().px(CARD_SIDE).py(room.pad).rounded_t(box).when(!doc.tldr, (e) => e.rounded_b(box)).bg(mix(t.background, color, TINT)), next = asks && this.nextOf(doc);
       // The step sits under what it asks, with the rest quieter beside it. Answers have the bar below the page.
       if (next?.words) return own.child(v_flex().gap(narrow ? 6 : 8).child(narrow ? v_flex().gap(2).child(label()).child(text()) : h_flex().gap(10).items_start().child(label()).child(text().flex_1())).child(h_flex().flex_wrap().pt(4).gap_x(6).gap_y(6).items_center().child(this.mainButton(t, doc, this.actionOf(doc)))
         .when(next.kind === "type" && doc.step.at === undefined, (e) => { const copy = this.copies.at(`words-${doc.key}`, next.words); return e.child(this.button(t, "copy-words", copy.done ? "Copied" : "Copy", (cx) => copy.click(cx), null, true)); })
@@ -1842,11 +1845,11 @@ export default class Docs extends View {
       .child(div().child(div().text_size(size).line_height(1.15).font_semibold().text_color(t.foreground).child(withButton(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"), { width, size, onSelect: this.selects(doc, HEAD.title), box: besideTitle(size).box }, this.copyDoc(t, doc, "title", besideTitle(size))))))
       .child(about)
       .when(bare, (e) => e.child(this.comments.part(t, doc, 0, div(), { right: width, top: 0, width, button: false, tint: false })))
-      .when(Boolean(v || doc.tldr), (e) => e.child(v_flex().id("top-card").rounded(box).bg(card).when(Boolean(v), (e) => e.child(this.comments.part(t, doc, VERDICT, verdict(), { right: width, top: 14, line: 24, edge: MARGIN, beside: this.besideParts(this.across(doc), width), inset: CARD_SIDE, width, tint: false }))).when(Boolean(doc.tldr), (e) => e.child(this.tldr(t, doc, !v, width)))));
+      .when(Boolean(v || doc.tldr), (e) => e.child(v_flex().id("top-card").rounded(box).bg(card).when(Boolean(v), (e) => e.child(this.comments.part(t, doc, VERDICT, verdict(), { right: width, top: room.pad, line: 24, edge: MARGIN, beside: this.besideParts(this.across(doc), width), inset: CARD_SIDE, width, tint: false }))).when(Boolean(doc.tldr), (e) => e.child(this.tldr(t, doc, !v, width, room.under)))));
   }
   // The doc's TL;DR, as the second part of its top card: smaller than the page, each point its own piece, with
   // the bar and the tint of what changed. With no verdict over it, it says what it is.
-  tldr(t, doc, named, width) {
+  tldr(t, doc, named, width, above) {
     const { at, to, skip, lead: open } = doc.tldr;
     const beside = CARD_SIDE + this.besideParts(this.across(doc), width);
     const row = (i) => {
@@ -1861,7 +1864,7 @@ export default class Docs extends View {
       return [div().on_size_change((size) => { this.heights.set(`${doc.key}|tldr|${i}`, size.height / (settings().zoom ?? 1)); })
         .child(this.comments.part(t, doc, i, row, { right: width - 2 * CARD_SIDE, top: 3, line: 21, edge: CARD_SIDE + MARGIN, beside, width: width - 2 * CARD_SIDE, indent: itemAt(doc.blocks[i], 14) }))];
     };
-    return v_flex().id("tldr").px(CARD_SIDE).pt(10).pb(CARD_FOOT).text_size(14).line_height(1.5).text_color(t.foreground)
+    return v_flex().id("tldr").px(CARD_SIDE).pt(above).pb(CARD_FOOT).text_size(14).line_height(1.5).text_color(t.foreground)
       .when(named, (e) => e.child(div().pb(3).text_size(13).font_semibold().text_color(t.muted).child("TL;DR")))
       .children(Array.from({ length: to - at }, (_, n) => row(at + n)).flat());
   }

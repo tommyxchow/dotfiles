@@ -4579,6 +4579,16 @@ test("a doc's TL;DR shares the top card with its verdict, and isn't drawn again 
   assert.equal(cardOf(draw), null, "with neither there's no card");
 });
 
+test("the top card is as tight under a verdict that asks nothing as its points are, with its words in the middle of their color", async () => {
+  const points = "\n\n**TL;DR**\n\n- One.\n- Two.\n\nText.\n", { docs, draw, cx } = await open({ "good.md": `# A\n\nVerdict: good, nothing for you${points}`, "asks.md": `# B\n\nVerdict: needs you: pick one${points}`, "none.md": `# C${points}`, "bare.md": "# D\n\nVerdict: good, nothing for you\n\nText.\n" });
+  // Above and below the verdict's words, and then above the first line under it.
+  const room = (name) => { docs.show(key(name), cx); const card = cardOf(draw), own = findAll(card, (n) => style(n, "px") === 18 && style(n, "py"))[0]; return [own && style(own, "py"), style(find(card, "tldr"), "pt")]; };
+  for (const width of [1100, 420]) {
+    docs.width = width;
+    assert.deepEqual(["good.md", "asks.md", "none.md", "bare.md"].map(room), [[9, 4], [14, 10], [undefined, 10], [14, undefined]], `at ${width}`);
+  }
+});
+
 test("a TL;DR on its label's line reads as a sentence, and one all in bold stays bold", async () => {
   const { docs, draw, cx } = await open({ "a.md": "# A\n\n**TL;DR:** it closes on Esc.\n\nText.\n", "b.md": "# B\n\n**TL;DR: it closes on Esc.**\n\nText.\n", "c.md": "# C\n\n**TL;DR:** iOS closes it.\n\nText.\n" });
   const shown = (name) => { docs.show(key(name), cx); return pointsOf(draw); };
