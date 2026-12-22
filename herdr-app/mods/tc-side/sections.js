@@ -111,12 +111,13 @@ export class Sections {
       return [...shown.map((row) => this.lay(id, `work-row-${row.id}`, this.loosely(t, row, fits))), ...(more ? [this.lay(id, `more ${id}`, this.moreRow(t, more))] : [])];
     }));
   }
-  // The same in the folded sidebar's card, where no heading folds, and under the same line.
-  loose(t, width) {
-    return this.groups().flatMap(({ id, name, rows }) => {
-      const { shown, more } = this.cut(id, rows), fits = roomFor(rows, width);
-      return [div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border),
-        heading(t, id, name, { label: t.muted, count: rows.length }).mt(HEADING_TOP).mb(HEADING_BOTTOM),
+  // The same in the folded sidebar's card, where no heading folds. Each is under the same line, except the first one in a
+  // card with nothing over it (`alone`).
+  loose(t, width, alone = false) {
+    return this.groups().flatMap(({ id, name, rows }, i) => {
+      const { shown, more } = this.cut(id, rows), first = alone && !i, fits = roomFor(rows, width);
+      return [...(first ? [] : [div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border)]),
+        heading(t, id, name, { label: t.muted, count: rows.length }).mt(first ? 0 : HEADING_TOP).mb(HEADING_BOTTOM),
         ...shown.map((row) => this.loosely(t, row, fits)), ...(more ? [this.moreRow(t, more)] : [])];
     });
   }

@@ -180,6 +180,20 @@ test("past six the rest are a press away, and that press is kept", async () => {
   assert.deepEqual([names().length, text(row("reviews-more"))], [50, "Show fewer"]);
 });
 
+test("folded, the sidebar counts them under the agents, and with no agents too", async () => {
+  for (const agents of [true, false]) {
+    const { row } = await sidebar({ width: 48, agents, kept: answer([review(7, 3), review(8, 3)]) });
+    assert.equal(text(row("count-reviews")), "2");
+  }
+  const { side, row } = await sidebar({ width: 48, kept: answer(Array.from({ length: 50 }, (_, i) => review(i, 99 - i))) }), t = theme();
+  assert.equal(text(row("count-reviews")), "50");
+  const listed = side.sections.loose(t, 340);
+  assert.equal(listed.filter((n) => /^work-row-/.test(n.elementId ?? "")).length, 5, "its card holds back what the open sidebar does");
+  assert.equal(text(listed.at(-1)), "Show 45 more");
+  assert.equal(listed[0].elementId, "rule-reviews");
+  assert.match(text(side.sections.loose(t, 340, true)[0]), /^Waiting for your review/, "no line over it with no agents there");
+});
+
 test("GitHub is asked every two minutes while the window shows, not again by a new copy of the sidebar, and only a change draws", async () => {
   let said = { "github.com": answer([]) };
   const { side, its, asks, tick, names } = await sidebar({ kept: answer([]), says: () => said }), now = Date.now();
