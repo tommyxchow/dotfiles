@@ -42,7 +42,11 @@
 #                                     and stop the app process and the private
 #                                     core up started, with its terminals
 #
-# A link pressed in the window is a line in <dir>/home/try-safe/opened.log and never opens.
+# A link pressed in the window is a line in <dir>/home/try-safe/opened.log and never opens, and
+# what a mod copies is in copied.txt beside it, never on the clipboard. A drag or a program in a
+# terminal copies nothing. Herdr's own Copy still reaches the real clipboard: Ctrl+C on selected
+# text in a panel, and `terminal.copy`, like Copy in a terminal's menu. A paste reads the real one
+# too, and Docs' "Type into" button pastes, so it types what the person last copied. Press none of these.
 # `wait` closes a window where the swap wasn't made.
 #
 # Every other window command goes to the private window through
@@ -64,7 +68,7 @@ poll="${TRY_POLL:-0.2}"
 here="$(cd "$(dirname "$0")" && pwd)"
 
 usage() {
-  sed -n '6,56p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '6,60p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -310,7 +314,9 @@ copy_mod() {
   printf 'copied %s, check passed\n' "$name"
 }
 
-# Keeps the window's links from the person's browser: try-safe holds what mods and terminals open. Run each time the window opens, since a check can put its own layout in.
+# Keeps the window's links and copies from the person's browser and clipboard. try-safe holds what
+# mods open and copy, and Herdr's settings and keys turn
+# off what a terminal copies by itself. Run each time the window opens, since a check can put its own layout in.
 make_safe() {
   local home="$1" layout
   mkdir -p "$home/mods/try-safe" "$home/try-safe" && cp "$here"/try-safe/*.js* "$home/mods/try-safe/" || return 1
@@ -320,6 +326,8 @@ make_safe() {
       if any(.children[]?; .id == "try-safe") then . else .children += [{ id: "try-safe", type: "block", size: { px: 0 }, content: { mod: "try-safe" } }] end
       | .link_handlers = (.link_handlers // []) - ["try-safe"] + ["try-safe"]' || return 1
   done
+  edit_json "$home/settings.json" '.copy_on_select = false | .clipboard_write = false' &&
+    edit_json "$home/keys.json" 'map_values(if type == "object" then with_entries(select((.value | if type == "object" then .command else . end) != "terminal.copy")) else . end)'
 }
 
 # edit_json <file> <jq filter>: a file that isn't there counts as {}, and one the filter leaves as
@@ -355,9 +363,9 @@ cmd_up() {
     stop_app "$dir" && end_core "$dir" || return 1
     rm -f "$home/herdr-app.sock"
     set_size "$home" || return 1
-    # What the last window opened goes too, or a check could read it as this one's.
-    rm -f "$home/try-safe/ready" "$home/try-safe/opened.log"
-    make_safe "$home" || { printf 'try.sh: the private window could not be kept from your browser, so it was not opened\n' >&2; return 1; }
+    # What the last window opened and copied goes too, or a check could read it as this one's.
+    rm -f "$home/try-safe/ready" "$home/try-safe/opened.log" "$home/try-safe/copied.txt"
+    make_safe "$home" || { printf 'try.sh: the private window could not be kept from your browser and clipboard, so it was not opened\n' >&2; return 1; }
     if [ -z "${TRY_REAL_SPACES:-}" ]; then
       start_core "$dir" || return 1
       # The app finds its core the way hc does.
@@ -400,7 +408,7 @@ cmd_wait() {
   done
   until [ -f "$home/try-safe/ready" ]; do
     if [ $((SECONDS - start)) -ge "$seconds" ]; then
-      printf 'try.sh: links in this window would reach your browser, so it was closed. Did a Herdr update move what try-safe/guard.js swaps?\n' >&2
+      printf 'try.sh: links and copies in this window would reach your browser and clipboard, so it was closed. Did a Herdr update move what try-safe/guard.js swaps?\n' >&2
       HERDR_APP_HOME="$home" "$app" status | jq '.errors' >&2
       cmd_down "$1" >&2
       return 1

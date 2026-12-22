@@ -7,20 +7,37 @@ const { handleLink } = await import("./link.js");
 
 // A stand-in for Herdr's world, whose own functions must never be reached, and what the guard wrote.
 function start() {
-  const files = {}, real = () => assert.fail("reached the real one");
+  const files = {}, ran = [], real = () => assert.fail("reached the real one");
   host.reset({ writeTextFile: async (path, text) => { files[path.split("/").at(-1)] = text; } });
-  const world = { __open_url: real };
-  return { world, files, settle: () => new Promise((done) => setTimeout(done, 5)) };
+  const world = { __open_url: real, __clipboard_write_text: real, __clipboard_read_text: real, __host_async_call: async (...args) => { ran.push(args); return { code: 0 }; } };
+  return { world, files, ran, settle: () => new Promise((done) => setTimeout(done, 5)) };
 }
 
-test("links are written down", async () => {
+test("links and copies are written down, and the last copy reads back", async () => {
   const { world, files, settle } = start();
   guard(world);
+  assert.equal(world.__clipboard_read_text(), undefined, "it starts with nothing copied, not with what the person has");
   world.__open_url("https://example.com/a"); world.__open_url("http://example.com/b");
+  world.__clipboard_write_text("one"); world.__clipboard_write_text("two\nlines");
+  assert.equal(world.__clipboard_read_text(), "two\nlines");
   assert.throws(() => world.__open_url("https://"), /absolute HTTP/);
   assert.throws(() => world.__open_url("file:///C:/a"), /absolute HTTP/);
   await settle();
-  assert.deepEqual(files, { ready: "", "opened.log": "https://example.com/a\nhttp://example.com/b\n" });
+  assert.deepEqual(files, { ready: "", "opened.log": "https://example.com/a\nhttp://example.com/b\n", "copied.txt": "two\nlines" });
+});
+
+test("a tool that would copy isn't run, and every other program is", async () => {
+  const { world, files, ran, settle } = start();
+  guard(world);
+  const run = (...args) => world.__host_async_call("herdr", "exec", ...args);
+  await run("powershell", ["-Command", "[Windows.Clipboard]::SetDataObject($data, $true)"], {});
+  await run("osascript", ["-e", "$.NSPasteboard.generalPasteboard"]);
+  await run("pbcopy");
+  assert.deepEqual(ran, []);
+  await run("rg", ["Set-Clipboard"]); await run("powershell", ["-Command", "Get-ChildItem"]); await world.__host_async_call("herdr", "hc", ["ls"]);
+  assert.equal(ran.length, 3);
+  await settle();
+  assert.match(files["copied.txt"], /copied by pbcopy/);
 });
 
 test("with a function gone it says so and never says it's ready", async () => {

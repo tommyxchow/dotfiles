@@ -20,6 +20,7 @@ printf 'old\n' > "$src/mods/tc-changes/main.js"
 printf '{}\n' > "$src/mods/agents/mod.json"
 printf '{ "id": "root", "children": [{ "id": "sidebar" }], "link_handlers": ["tc-docs"] }\n' > "$src/layouts/tc.json"
 printf '{ "font_size": 14 }\n' > "$src/settings.json"
+printf '{ "global": { "f2": "tab.rename" }, "terminal": { "ctrl-shift-c": "terminal.copy", "ctrl-insert": { "command": "terminal.copy" }, "ctrl-shift-v": "terminal.paste" } }\n' > "$src/keys.json"
 printf '{\r\n  "layout": "tc",\r\n  "frame.welcomed": "finished",\r\n  "tc.home.work": { "reviews": [{ "title": "a real pull request" }] },\r\n  "comments::C:/work/api": [{ "text": "a draft" }],\r\n' > "$src/shared.json"
 printf '  "tc.docs.comments": { "A": { "list": [], "drafts": [{ "text": "a docs draft" }] } },\r\n  "tc.docs.answers": { "A": { "from": null, "said": { "20": { "pick": "a", "sent": 5 }, "21": { "note": "an unsent note" }, "22": { "pick": "b", "note": "an unsent change", "sent": null, "was": { "pick": "a", "sent": 4 } }, "23": "odd" } }, "B": { "held": true }, "C": "odd", "D": { "said": [1] } },\r\n  "tc.side.answers": { "open": ["7"], "said": { "7": { "pick": "b", "note": "an unsent board note" } } }\r\n}\r\n' >> "$src/shared.json"
 printf '{ "spaces": ["the person'"'"'s"] }\n' > "$src/view.json"
@@ -633,23 +634,25 @@ if command -v cygpath >/dev/null 2>&1; then
   fi
 fi
 
-# What keeps the window's links in it, put in again by a later up but only once.
+# What keeps the window's links and copies in it, put in again by a later up but only once.
 dir4="$tmp/try4"
 printf '{ "children": [] }\n' > "$src/layouts/other.json"
-try up "$dir4" >/dev/null 2>&1 && try wait "$dir4" 30 >/dev/null 2>&1 && touch "$dir4/home/try-safe/opened.log" && try down "$dir4" >/dev/null 2>&1 && try up "$dir4" >/dev/null 2>&1
+try up "$dir4" >/dev/null 2>&1 && try wait "$dir4" 30 >/dev/null 2>&1 && touch "$dir4/home/try-safe/copied.txt" && try down "$dir4" >/dev/null 2>&1 && try up "$dir4" >/dev/null 2>&1
 if [ "$(jq -c '[[.children[].id], .link_handlers]' "$dir4/home/layouts/tc.json" | tr -d '\r')" = '[["sidebar","try-safe"],["tc-docs","try-safe"]]' ] &&
-  [ "$(jq -r '.link_handlers[0]' "$dir4/home/layouts/other.json" | tr -d '\r')" = try-safe ] && [ ! -e "$dir4/home/try-safe/opened.log" ] &&
-  [ -f "$dir4/home/mods/try-safe/guard.js" ] && ! grep -q try-safe "$src/layouts/tc.json"; then
-  pass "up keeps links in the window, and leaves the person's own files alone"
+  [ "$(jq -c . "$dir4/home/settings.json" | tr -d '\r')" = '{"font_size":14,"copy_on_select":false,"clipboard_write":false}' ] &&
+  [ "$(jq -c .terminal "$dir4/home/keys.json" | tr -d '\r')" = '{"ctrl-shift-v":"terminal.paste"}' ] &&
+  [ "$(jq -r '.link_handlers[0]' "$dir4/home/layouts/other.json" | tr -d '\r')" = try-safe ] && [ ! -e "$dir4/home/try-safe/copied.txt" ] &&
+  [ -f "$dir4/home/mods/try-safe/guard.js" ] && [ "$(cat "$src/settings.json")" = '{ "font_size": 14 }' ]; then
+  pass "up keeps links and copies in the window, and leaves the person's own files alone"
 else
-  fail "up without the swap: $(cat "$dir4/home/layouts/tc.json" 2>&1)"
+  fail "up without the swap: $(cat "$dir4/home/layouts/tc.json" "$dir4/home/settings.json" "$dir4/home/keys.json" 2>&1)"
 fi
 try down "$dir4" >/dev/null 2>&1
 
 touch "$tmp/no-swap"
 try up "$dir4" >/dev/null 2>&1
 out="$(try wait "$dir4" 5 2>&1)"
-if [ $? -ne 0 ] && printf '%s' "$out" | grep -q 'would reach your browser' && [ ! -e "$tmp/open" ]; then
+if [ $? -ne 0 ] && printf '%s' "$out" | grep -q 'would reach your browser and clipboard' && [ ! -e "$tmp/open" ]; then
   pass "wait closes a window where the swap wasn't made"
 else
   fail "wait without the swap: $out"
