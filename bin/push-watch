@@ -64,7 +64,9 @@ note() {
   command -v activity >/dev/null || return 0
   args=("$1" --branch "$branch" --commit "$sha" --since "$began")
   for link in $urls; do args+=(--link "$link"); done
-  limited 20 activity pushed "${args[@]}" </dev/null >/dev/null 2>&1
+  # Sent to /dev/null inside a subshell: said after `limited`, bash would keep this script's own output
+  # open beside it, and an activity that hangs would hold that.
+  (exec >/dev/null 2>&1; limited 20 activity pushed "${args[@]}")
 }
 
 # landed: 0 when origin's branch has the commit, at its tip or under a later
@@ -87,18 +89,25 @@ landed() {
   case $? in 0) ;; 1) return 1 ;; *) return 2 ;; esac
 }
 
-# limited <seconds> <command...>: stop a command that hangs. Stock macOS has no
-# `timeout`. The watcher leaves this folder so its sleep can't hold it open.
+# limited <seconds> <command...>: give up on a command that hangs, and leave it to finish by itself, since
+# any gh command can first renew the sign-in, and one stopped halfway signs you out. Stock macOS has no
+# `timeout`. Its output, its errors and its exit code come back through one pipe, in that order, so one
+# left behind can't hold this script's own output open, or print below the verdict. gh is told its repo,
+# so it leaves this folder, which it would hold open.
 limited() {
-  local limit=$1 pid watcher status
+  local limit=$1 all= status errors
   shift
-  "$@" &
-  pid=$!
-  (cd /; sleep "$limit"; kill "$pid") >/dev/null 2>&1 &
-  watcher=$!
-  wait "$pid"
-  status=$?
-  kill "$watcher" 2>/dev/null
+  IFS= read -r -d '' -t "$limit" all < <(
+    exec 4>&1 </dev/null 2>/dev/null
+    [ "$1" != gh ] || cd /
+    errors=$("$@" 2>&1 >&4 4>&-)
+    printf '\036%s\036%s' "$errors" "$?"
+  )
+  case "$all" in *$'\036'*) ;; *) return 124 ;; esac
+  status=${all##*$'\036'} all=${all%$'\036'*}
+  errors=${all##*$'\036'} all=${all%$'\036'*}
+  [ -z "$errors" ] || printf '%s\n' "$errors" >&2
+  printf '%s' "$all"
   return "$status"
 }
 
@@ -190,9 +199,10 @@ if [ "$branch" = "$current" ] && ! git rev-parse -q --verify '@{upstream}' >/dev
 fi
 
 # With no workflow, the checks other apps post are all there is to wait for.
-# A look that never worked tells the activity log nothing, or it would read as
-# fixing an earlier failure.
+# A look that never worked, or that couldn't be made with no gh here, tells the
+# activity log nothing, or it would read as fixing an earlier failure.
 past=
+[ -z "$repo" ] || past=true
 no_ci() {
   urls=; [ "$past" = true ] || note passed
   finish 0 "NO CI: $short is on origin/$branch, and it has no GitHub Actions workflow, so nothing tested it. $1"
@@ -202,7 +212,6 @@ no_ci() {
   finish 3 "NO RESULT: $short is on origin/$branch, but origin isn't a GitHub URL, so its CI can't be read."
 
 # For a commit only watched, both come from GitHub's own record of the branch's pushes.
-[ -z "$repo" ] || past=true
 if [ "$there" = 0 ]; then
   read -r since prior <<<"$(PW_SHA=$sha twice gh api "repos/${repo#*/}/activity?ref=refs/heads/$branch&per_page=100" --hostname "${repo%%/*}" \
     --jq '[.[] | select(.after == env.PW_SHA)][0] // empty | "\((.timestamp | fromdateiso8601) - 5) \(if .before | test("^0+$") then "none" else .before end)"')"

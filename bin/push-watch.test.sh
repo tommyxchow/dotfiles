@@ -30,7 +30,7 @@ STUB
 cat >"$tmp/bin/gh" <<'STUB'
 #!/bin/bash
 # `run list` answers looks/1.json, then 2, and repeats the last. A look that
-# holds `fail` is an error, and one that holds `hang` never answers. Runs are narrowed by commit and branch, as GitHub does.
+# holds `fail` is an error, and one that holds `hang` never answers, with its process in $FAKE/hung. Runs are narrowed by commit and branch, as GitHub does.
 # `api graphql` answers others/1.json the same way: a list of commits, newest
 # first, each shaped as GitHub's history gives it. With none, nothing else posted.
 # Asked for the history of an earlier commit, it starts $FAKE/ahead of them down (1), or has none for `gone`.
@@ -64,7 +64,7 @@ esac
 read -r n <"$FAKE/$count"; n=$((n + 1)); echo "$n" >"$FAKE/$count"
 while [ ! -e "$FAKE/$looks/$n.json" ]; do n=$((n - 1)); done
 read -r said <"$FAKE/$looks/$n.json"
-[ "$said" != hang ] || exec sleep 300
+[ "$said" != hang ] || { echo $$ >>"$FAKE/hung"; exec sleep 300; }
 [ "$said" != fail ] || { echo "gh: HTTP 502" >&2; exit 1; }
 if [ "$verb" = graphql ]; then
   # The earlier commits come only when asked for, as they cost more to read.
@@ -79,7 +79,7 @@ jq -r --arg stub_commit "$commit" --arg stub_branch "$branch" \
 STUB
 printf '#!/bin/bash\n[ "$1" = 10 ] || PATH=${PATH#*:} exec sleep "$1"\n' >"$tmp/bin/sleep"
 # The activity log, which keeps what it's told.
-printf '#!/bin/bash\necho "$*" >>"$FAKE/noted"\necho noise; echo noise >&2\nexit "$(cat "$FAKE/note-exit" 2>/dev/null || echo 0)"\n' >"$tmp/bin/activity"
+printf '#!/bin/bash\necho "$*" >>"$FAKE/noted"\n[ ! -e "$FAKE/note-hang" ] || { echo $$ >>"$FAKE/hung"; exec sleep 300; }\necho noise; echo noise >&2\nexit "$(cat "$FAKE/note-exit" 2>/dev/null || echo 0)"\n' >"$tmp/bin/activity"
 chmod +x "$tmp/bin/"*
 export FAKE="$tmp" PATH="$tmp/bin:$PATH" GIT_SSH="$tmp/bin/ssh" GIT_SSH_VARIANT=ssh
 [ "$(command -v gh)" = "$tmp/bin/gh" ] || { echo "FAIL  the fake gh isn't the one found, so nothing ran" >&2; exit 1; }
@@ -89,13 +89,23 @@ git config --global user.name test
 git config --global init.defaultBranch main
 git config --global core.autocrlf input
 
+# Ends the ghs that never answer, and fails when one had been stopped already.
+end_hung() {
+  local pid all=0
+  [ -e "$FAKE/hung" ] || return 0
+  while read -r pid; do kill "$pid" 2>/dev/null || all=1; done <"$FAKE/hung"
+  rm "$FAKE/hung"
+  return "$all"
+}
+
 # fresh [no-ci]: an empty GitHub with one commit on main, and a clone one
 # commit ahead of it. Each is made once and copied from then on, since making
 # one takes a dozen gits and nearly every case starts with it.
 fresh() {
   local kind=${1:-ci}
   cd "$tmp" || exit 1
-  rm -rf remote.git clone looks others jobs-*.json notes-*.json offline drop-* gh.log noted note-exit home/.claude
+  end_hung
+  rm -rf remote.git clone looks others jobs-*.json notes-*.json offline drop-* gh.log noted note-exit note-hang home/.claude
   if [ ! -d "made-$kind" ]; then
     mkdir looks others; echo 0 >n; echo 1 >ahead; echo '[]' >activity.json; echo 0 >others-n; : >gh.log
     others 1 "$(on)"
@@ -173,6 +183,9 @@ noted "pushed failed --branch main --commit $sha --since [0-9]* --link https://g
 fresh; echo 1 >"$FAKE/note-exit"
 look 1 "[$passed]"; jobs 1 "$mac"
 expect 0 'GREEN: *' "an activity log that fails changes nothing"
+fresh; : >"$FAKE/note-hang"; look 1 "[$passed]"; jobs 1 "$mac"; start=$SECONDS
+expect 0 'GREEN: *' "nor does one that hangs"
+((SECONDS - start < 90)) || fail "it held the output open for $((SECONDS - start))s"
 
 fresh
 look 1 "[$passed]"; look 2 "[$passed, {\"databaseId\": 2, \"status\": \"completed\", \"conclusion\": \"failure\", \"workflowName\": \"deploy\"}]"
@@ -263,6 +276,7 @@ remote_at main "$sha"
 fresh; look 1 hang; start=$SECONDS
 expect 3 "NO RESULT: *couldn't read*" "a gh that hangs is stopped near the deadline" main 2
 ((SECONDS - start < 40)) || fail "took $((SECONDS - start))s for a 2-second deadline"
+end_hung || fail "a gh that hangs was stopped, which signs you out when it was renewing the sign-in"
 
 fresh; look 1 "[$passed]"; jobs 1 "$mac"
 expect 0 'GREEN: *' "a run already finished at the deadline still gives its result" main 0
@@ -354,6 +368,13 @@ expect 0 'GREEN: *Cloudflare / site passed*' "a deploy that passed is green with
 ci_passes no-ci; others 1 fail
 expect 0 "NO CI: *couldn't be read*" "with no workflow, unreadable checks still say NO CI"
 noted ''  # An earlier failure in the log would read as fixed.
+mkdir "$tmp/no-gh"; cp "$tmp/bin/"{ssh,sleep,activity} "$tmp/no-gh/"
+fresh no-ci
+PATH="$tmp/no-gh:/mingw64/bin:/usr/bin:/bin" expect 0 "NO CI: *couldn't be read*" "nor does it take a missing gh for a pass"
+remote_at main "$sha"; noted ''
+fresh no-ci; git remote set-url origin "$FAKE/remote.git"
+expect 0 "NO CI: *couldn't be read*" "a remote that isn't on GitHub has no checks to read"
+noted "pushed passed *"
 ci_passes no-ci; others 1 "$(on "$(posted NEUTRAL)")"
 expect 0 "NO CI: *(Cloudflare / site neutral)*" "a neutral check with no workflow tested nothing"
 
@@ -368,13 +389,6 @@ pushed_at() { printf '[{"before": "%s", "after": "%s", "timestamp": "%s"}, {"bef
 none=$(printf '0%.0s' {1..40})
 ci_passes no-ci; git push -q origin main 2>/dev/null; others 1 "$(at=topic on "$old")"
 expect 3 "NO RESULT: *Cloudflare / site*another branch*" "another branch's old deploy isn't this one's when the push can't be dated"
-mkdir "$tmp/no-gh"; cp "$tmp/bin/"{ssh,sleep,activity} "$tmp/no-gh/"
-fresh no-ci
-PATH="$tmp/no-gh:/mingw64/bin:/usr/bin:/bin" expect 0 "NO CI: *couldn't be read*" "nor does it take a missing gh for a pass"
-remote_at main "$sha"; noted ''
-fresh no-ci; git remote set-url origin "$FAKE/remote.git"
-expect 0 "NO CI: *couldn't be read*" "a remote that isn't on GitHub has no checks to read"
-noted "pushed passed *"
 noted ''
 pushed_at 2026-01-01T00:00:00Z "$(git rev-parse HEAD~)"; others 2 "$(at=topic on "$(ended=2026-01-01T00:01:00Z posted SUCCESS)")"
 echo 0 >"$FAKE/others-n"
