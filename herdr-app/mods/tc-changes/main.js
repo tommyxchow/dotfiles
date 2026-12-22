@@ -215,6 +215,7 @@ import { statusColor, greenText, amberText } from "./shared/status.js";
 import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, dress, lookOf } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
+import { KeepTyping, OVERDUE_MS } from "./shared/keep-typing.js";
 import { isWide, setWide, widens, widthButton, widthRow } from "./shared/width-switch.js";
 import { Motion, foldArrow, lights } from "./shared/motion.js";
 import { reviewMessage } from "./review-message.js";
@@ -494,6 +495,8 @@ const READER_STEPS = {
 // The side a selection's lines are on, kept through a look at one column too, where they still have that side's numbers.
 const sideOf = (sel) => sel.side ?? sel.whole?.side;
 
+const keeps = new KeepTyping("tc-changes"); // What's typed stays through a reload.
+
 export default class Changes extends View {
   init(_props, cx) {
     this.motion = new Motion(); this.codeFont = codeFont();
@@ -541,18 +544,26 @@ export default class Changes extends View {
     // The field sends submit on every Enter, after putting in the new line; only Ctrl/Cmd+Enter
     // (secondary) adds or saves.
     this.comment.on("submit", (e, cx) => { if (e?.secondary) this.submitBox(cx); });
-    this.comment.on("focus", (_e, cx) => { this.commenting = true; cx.notify(); });
-    this.comment.on("blur", (_e, cx) => { this.commenting = false; cx.notify(); });
+    const typing = (input, box) => keeps.on(input, () => ({
+      box, pinned: this.pinned, lastFocus: this.lastFocus, path: this.open, revealed: this.revealed.has(this.open), gaps: this.gaps,
+      lines: this.linesOf(this.sel), editing: this.editing, stash: this.stash && { lines: this.linesOf(this.stash.sel), draft: this.stash.draft },
+      draft: this.draft, query: this.query, findAt: this.findAt, root: this.root, on: this.on,
+    }));
+    this.comment.on("focus", (_e, cx) => { this.commenting = true; typing(this.comment, "comment"); cx.notify(); });
+    this.comment.on("blur", (_e, cx) => { this.commenting = false; keeps.off(this.comment); cx.notify(); });
     this.query = ""; this.matches = []; this.matchesByRow = new Map(); this.findAt = -1;
     this.findInput = InputState.new({ placeholder: "Find in changes" });
     this.findInput.on("change", (_e, cx) => { this.setQuery(this.findInput.value()); cx.notify(); });
     this.findInput.on("submit", (e, cx) => { this.stepFind(e?.shift ? -1 : 1); cx.notify(); });
-    this.findInput.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
-    this.findInput.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
+    this.findInput.on("focus", (_e, cx) => { this.finding = true; typing(this.findInput, "find"); cx.notify(); });
+    this.findInput.on("blur", (_e, cx) => { this.finding = false; keeps.off(this.findInput); cx.notify(); });
     this.filterInput = InputState.new({ placeholder: "Filter files" });
     this.filterInput.on("change", (_e, cx) => { this.filter = this.filterInput.value(); cx.notify(); });
-    this.filterInput.on("focus", (_e, cx) => { this.filtering = true; cx.notify(); });
-    this.filterInput.on("blur", (_e, cx) => { this.filtering = false; cx.notify(); });
+    this.filterInput.on("focus", (_e, cx) => { this.filtering = true; typing(this.filterInput, "filter"); cx.notify(); });
+    this.filterInput.on("blur", (_e, cx) => { this.filtering = false; keeps.off(this.filterInput); cx.notify(); });
+    this.wasTyping = checking() ? null : keeps.back();
+    if (this.wasTyping && keeps.mine(this.wasTyping)) this.comeBack(this.wasTyping.was);
+    if (this.wasTyping) cx.timer.after(OVERDUE_MS + 100, (cx) => this.typeOn(cx)); // Nothing draws it while a load hangs.
     this.refresh(cx);
     // herdr-app check tears the view down after its first render and reports a timer or
     // command loop still waiting as stranded, so a check renders the first load only.
@@ -761,19 +772,23 @@ export default class Changes extends View {
   // Whether a line between a selection's ends is in it: one made on one side leaves out the other's, in one column too.
   holds(sel, row) { return row?.number !== undefined && (!sel.whole?.side || sel.whole.marks.has(mark(row))); }
 
+  // The lines a selection in the open file is on, whichever way they're shown, and the selection on such lines, or null.
+  linesOf(sel) { return sel?.path === this.open ? sel.whole ?? { marks: new Set(this.rowsIn(sel).map(mark)), side: sel.side } : null; }
+  selectionOn(whole) {
+    const at = whole ? [...this.rows.keys()].filter((i) => whole.marks.has(mark(this.rows[i]))) : [];
+    if (!at.length) return null;
+    const side = whole.side ?? (this.rows[at.at(-1)].kind === "-" ? "before" : "after"), other = side === "before" ? "+" : "-";
+    const kept = at.filter((i) => !this.split || this.rows[i].kind !== other), [a, b] = [kept[0], kept.at(-1)];
+    return this.split ? { path: this.open, a: this.cellAt[a], b: this.cellAt[b], side, whole } : { path: this.open, a, b, side: undefined, whole };
+  }
+
   // Switches between one column and side by side, with the selection, and one set aside for an edit, still on
   // their lines. Side by side has room for one side of them, the new one unless the last line is one taken out. All of
   // them are kept as `whole`, so a switch there and back loses none.
   setSplit(split) {
-    const held = [this.sel, this.stash?.sel].map((sel) => (sel?.path === this.open ? sel.whole ?? { marks: new Set(this.rowsIn(sel).map(mark)), side: sel.side } : null));
+    const held = [this.sel, this.stash?.sel].map((sel) => this.linesOf(sel));
     this.split = split;
-    const [sel, stashed] = held.map((whole) => {
-      const at = whole ? [...this.rows.keys()].filter((i) => whole.marks.has(mark(this.rows[i]))) : [];
-      if (!at.length) return null;
-      const side = whole.side ?? (this.rows[at.at(-1)].kind === "-" ? "before" : "after"), other = side === "before" ? "+" : "-";
-      const kept = at.filter((i) => !split || this.rows[i].kind !== other), [a, b] = [kept[0], kept.at(-1)];
-      return split ? { path: this.open, a: this.cellAt[a], b: this.cellAt[b], side, whole } : { path: this.open, a, b, side: undefined, whole };
-    });
+    const [sel, stashed] = held.map((whole) => this.selectionOn(whole));
     this.sel = sel;
     if (this.stash) this.stash.sel = stashed;
   }
@@ -1024,6 +1039,57 @@ export default class Changes extends View {
   saveEdit(cx) {
     if (!this.keepEdit()) return;
     this.endEdit();
+    cx.notify();
+  }
+
+  // The panel was reloaded while one of its boxes was typed in, so it goes back to that session and file.
+  comeBack({ pinned, lastFocus, path, revealed, gaps }) {
+    Object.assign(this, { pinned, lastFocus }); this.setView("list"); // The only view with a box.
+    if (path) this.wantOpen = { path, revealed, gaps };
+  }
+  // And once its lines are there the typing goes on, on the same ones. With those gone, the next box opens with the words.
+  typeOn(cx) {
+    const typed = this.wasTyping;
+    if (!typed) return;
+    if (!keeps.mine(typed)) {
+      if (keeps.claim(typed)) { this.comeBack(typed.was); this.refresh(cx, true); }
+      else this.wasTyping = null; // It was in another tab.
+      return;
+    }
+    if (typed.to || (this.loading && !keeps.overdue(typed))) return;
+    const { box, path, lines, editing, stash, query, findAt, root, on } = typed.was;
+    // Another checkout was gone to while it loaded, so the words wait in theirs, as `keepTyped` leaves them.
+    if (root !== this.root || on !== this.on) {
+      const words = box === "comment" ? typed.input.value() : typed.was.draft, list = this.pending(root, on), edits = words.trim() && list.some((c) => c.id === editing);
+      if (edits) this.setPending(list.map((c) => (c.id === editing ? { ...c, text: words.trim() } : c)), root, on);
+      const rest = [stash?.draft, edits ? "" : words].filter((part) => part?.trim()).join("\n\n");
+      if (rest) this.typed.set(this.commentsKey(root, on), rest);
+      keeps.give(typed); cx.notify(); return;
+    }
+    const here = this.open === path, edits = editing && this.pending().some((c) => c.id === editing);
+    let words = box === "comment" ? typed.input.value() : typed.was.draft;
+    if (edits) this.editing = editing;
+    if (edits && here) this.stash = { sel: this.selectionOn(stash?.lines), draft: stash?.draft ?? "" };
+    else {
+      // With its file gone, an edit goes on its comment. With the comment gone too, its words wait with those set aside.
+      if (edits) { this.draft = words; this.keepEdit(); this.editing = null; words = stash?.draft ?? ""; }
+      else if (editing) {
+        words = [stash?.draft, words].filter(Boolean).join("\n\n");
+        if (box === "comment") { typed.input.set_value(words); typed.input.set_selected_range({ start: words.length, end: words.length }); }
+      }
+      this.sel = here ? this.selectionOn(editing ? stash?.lines : lines) : null;
+    }
+    this.setDraft(words);
+    if (box === "filter") keeps.give(typed, this.filterInput, (words) => { this.filter = words; });
+    else if (box === "find") {
+      this.findOpen = true; keeps.give(typed, this.findInput, (words) => { if (words !== this.query) this.setQuery(words); });
+      const match = this.query === query ? this.matches[findAt] : null;
+      if (match) { this.findAt = findAt; this.scrollToRow(match.row, "center"); }
+    } else {
+      keeps.give(typed, this.editing || this.sel ? this.comment : null, (words) => { this.draft = words; });
+      const { box } = this.layoutInline();
+      if (box !== null) this.scrollFloating(box);
+    }
     cx.notify();
   }
 
@@ -1795,6 +1861,7 @@ export default class Changes extends View {
           if (files.some(f => f.path === this.wantOpen.path)) {
             this.open = this.wantOpen.path;
             if (this.wantOpen.revealed) this.revealed.add(this.open);
+            if (this.wantOpen.gaps) this.gaps = this.wantOpen.gaps;
           }
           if (this.view() === "reader") this.reader.goTo(this.wantOpen.path, this.wantOpen.line ?? null);
           this.wantOpen = null;
@@ -2649,6 +2716,7 @@ export default class Changes extends View {
   render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
   draw(cx) {
     if (shared(BACK_HANDOFF)) this.takeBack(cx);
+    if (this.wasTyping) cx.timer.after(0, (cx) => this.typeOn(cx));
     if (this.key() !== this.context?.key) this.refresh(cx);
     else if (this.shownView && !this.loading && this.files.length && (this.view() !== this.shownView || (this.shownView === "reader" && this.reader.outdated()))) this.followView(cx);
     else this.refreshIfDue(cx);
@@ -2726,6 +2794,7 @@ export default class Changes extends View {
     const merged = layout.options && !parts.compare, plan = parts.plan && this.planButton(t, parts.planCount);
     const quiet = counting || empty;
     const panel = v_flex().id("changes").size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(TEXT).track_focus(this.handle)
+      .children(this.wasTyping ? [keeps.stand(this.wasTyping, cx, () => { this.wasTyping = null; })] : [])
       .on_size_change((size, cx) => {
         const width = size.width / (settings().zoom ?? 1);
         if (width === this.width) return;

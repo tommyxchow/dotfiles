@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod as load, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
+import { InputState } from "../../test/fake-modules/gpui-base.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { TEXT, ROW, BAR, BESIDE_AT, dress, lookOf } from "../../shared/look.js";
 import { textPx } from "../../shared/lines.js";
@@ -3320,4 +3321,101 @@ test("a long comment shows its first lines and a button for the rest, which is w
   assert.deepEqual(went, [[1, "top"]], "folded from far down, it's back at the line it's on");
   const short = await withComments([1, Array.from({ length: 14 }, () => "point").join("\n")]);
   short.render(cx); assert.deepEqual([short.inline.cards.get(1)[0].lines.length, short.inline.cards.get(1)[0].long], [14, false], "a line or two more just shows");
+});
+
+// Draws a panel that was just reloaded until what was being typed is back in its box.
+function settled(panel) {
+  const waits = [], live = { ...cx, timer: { every() {}, after: (_ms, fn) => waits.push(fn) } };
+  for (let i = 0; i < 4; i++) { panel.render(live); for (const fn of waits.splice(0)) fn(live); }
+  return panel;
+}
+// `change` types it as someone would: the box has the keyboard, and says so.
+const typeIn = (input, words) => { input.listeners.focus({}, cx); input.set_value(words); input.set_selected_range({ start: 4, end: 4 }); input.listeners.change({}, cx); };
+
+test("a comment being typed goes on after a reload, under the same lines wherever they are by then", async () => {
+  const was = await commentPanel(HUNK);
+  was.sel = { path: "src/a.js", a: 3, b: 4 }; typeIn(was.comment, "double it here");
+
+  const now = settled(await commentPanel(HUNK.toSpliced(1, 0, " // One more line above.")));
+  assert.deepEqual([now.comment.value(), now.draft, now.comment.selected_range()], ["double it here", "double it here", { start: 4, end: 4 }]);
+  assert.equal(InputState.focused, now.comment);
+  assert.equal(now.wantOpen.path, "src/a.js", "the file it's on is the one to open");
+  assert.ok(now.sel && find(now.render(cx), "comment-box"));
+});
+
+test("an edit of a comment goes on after a reload, with the one set aside for it", async () => {
+  const kept = { id: "c1", path: "src/a.js", side: "new", lines: "2–3", quote: ["const b = 3;"], marks: ["n2"], text: "Old words" };
+  const was = await commentPanel(HUNK);
+  was.setPending([kept]); was.sel = { path: "src/a.js", a: 5, b: 5 }; was.setDraft("half a"); was.editComment("c1", cx); typeIn(was.comment, "New words");
+
+  const next = await commentPanel(HUNK); next.setPending([kept]); settled(next);
+  assert.deepEqual([next.editing, next.draft, next.stash.draft], ["c1", "New words", "half a"]);
+  next.cancelBox(cx);
+  assert.equal(next.pending()[0].text, "Old words", "nobody saved it");
+  assert.deepEqual([next.draft, next.selectedRows().map((row) => row.text)], ["half a", was.rows.slice(5, 6).map((row) => row.text)]);
+});
+
+test("with the lines gone after a reload, the words wait in the next box", async () => {
+  const was = await commentPanel(HUNK);
+  was.sel = { path: "src/a.js", a: 3, b: 4 }; typeIn(was.comment, "double it here");
+  InputState.focused = null;
+
+  const now = settled(await commentPanel(["@@ -90,1 +90,2 @@", " const y = 1;", "+const z = 2;"]));
+  assert.deepEqual([now.sel, now.draft, now.comment.value(), now.wasTyping], [null, "double it here", "double it here", null]);
+  assert.notEqual(InputState.focused, now.comment, "a box that isn't drawn has no use for the keyboard");
+});
+
+test("a search of the changes and a filter go on after a reload", async () => {
+  const was = await commentPanel(HUNK); was.openFind(undefined, cx); typeIn(was.findInput, "const");
+  const now = settled(await commentPanel(HUNK));
+  assert.deepEqual([now.findOpen, now.query, now.matches.length, InputState.focused === now.findInput], [true, "const", was.matches.length, true]);
+
+  typeIn(now.filterInput, "a.js");
+  const last = settled(await commentPanel(HUNK));
+  assert.deepEqual([last.filter, InputState.focused === last.filterInput], ["a.js", true]);
+});
+
+test("a search goes on after a reload at the match it was on, with a comment half written beside it", async () => {
+  const was = await commentPanel(HUNK);
+  was.sel = { path: "src/a.js", a: 3, b: 4 }; was.setDraft("half a comment"); was.openFind(undefined, cx); typeIn(was.findInput, "const"); was.stepFind(1); was.stepFind(1);
+  const at = was.findAt; assert.ok(at > 0);
+
+  const now = settled(await commentPanel(HUNK));
+  assert.deepEqual([now.query, now.findAt, now.draft, now.comment.value()], ["const", at, "half a comment", "half a comment"]);
+  assert.deepEqual(now.selectedRows().map((row) => row.text), was.selectedRows().map((row) => row.text));
+  assert.equal(InputState.focused, now.findInput);
+});
+
+test("an edit whose file has left the list by a reload goes on its comment, and what it set aside waits in the box", async () => {
+  const kept = { id: "c1", path: "src/a.js", side: "new", lines: "2–3", quote: ["const b = 3;"], marks: ["n2"], text: "Old words" };
+  const editing = async () => { const was = await commentPanel(HUNK); was.setPending([kept]); was.sel = { path: "src/a.js", a: 5, b: 5 }; was.setDraft("half a"); was.editComment("c1", cx); typeIn(was.comment, "New words"); };
+  await editing();
+  const now = await commentPanel(HUNK); now.setPending([kept]); now.open = "src/b.js"; settled(now);
+  assert.deepEqual([now.editing, now.pending()[0].text, now.draft, now.sel], [null, "New words", "half a", null]);
+
+  await editing(); // And with the comment gone too, neither is lost.
+  const later = settled(await commentPanel(HUNK));
+  assert.deepEqual([later.editing, later.draft, later.comment.value()], [null, "half a\n\nNew words", "half a\n\nNew words"]);
+});
+
+test("the box that stands in after a reload goes when the changes never load, and a comment waits in its box", async () => {
+  const was = await commentPanel(HUNK); was.sel = { path: "src/a.js", a: 3, b: 4 }; typeIn(was.comment, "double it here");
+  const now = await commentPanel(HUNK); now.loading = true; settled(now);
+  assert.ok(now.wasTyping, "it's still waited for");
+  now.wasTyping.left.at -= 60_000; settled(now);
+  assert.deepEqual([now.wasTyping, now.draft], [null, "double it here"]);
+});
+
+test("with another checkout gone to while Changes loads, what was typed waits in the one it's for", async () => {
+  const kept = { id: "c1", path: "src/a.js", side: "new", lines: "2–3", quote: ["const b = 3;"], marks: ["n2"], text: "Old words" };
+  for (const editing of [false, true]) {
+    const was = await commentPanel(HUNK); was.setPending([kept]); was.sel = { path: "src/a.js", a: 3, b: 4 };
+    if (editing) { was.setDraft("half a"); was.editComment("c1", cx); }
+    typeIn(was.comment, "double it here");
+
+    const now = await commentPanel(HUNK); now.setPending([kept]); now.root = "C:/repos/web"; settled(now);
+    assert.deepEqual([now.draft, now.sel, now.editing, now.pending(), now.wasTyping], ["", null, null, [], null]);
+    now.root = "C:/repos/api"; now.restoreTyped();
+    assert.deepEqual([now.pending()[0].text, now.draft], editing ? ["double it here", "half a"] : ["Old words", "double it here"]);
+  }
 });
