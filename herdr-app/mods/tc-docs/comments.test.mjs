@@ -594,6 +594,13 @@ test("a picture from a link has no comment button, and one that takes comments d
   assert.ok(page.at("zoomed")); assert.equal(page.at("zoomed-comment"), null);
 });
 
+test("the page still draws when the doc goes away under a comment on its enlarged picture, whose words are kept", async () => {
+  const page = await enlarged(), { docs, cx } = page, all = docs.docs;
+  await page.say("Mine"); docs.docs = [];
+  assert.doesNotThrow(() => docs.render(cx)); assert.equal(page.at("comment-box"), null);
+  docs.docs = all; docs.comments.keep(); assert.deepEqual(kept().drafts.map((d) => d.text), ["Mine"]);
+});
+
 test("a save while a comment is written on an enlarged picture keeps the box, and one that drops the picture its words", async () => {
   const page = await enlarged(), { docs } = page;
   await page.say("Still here"); await page.save(PICTURES.replace("## One", "New.\n\n## One"));

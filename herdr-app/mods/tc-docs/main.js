@@ -2231,7 +2231,8 @@ export default class Docs extends View {
     return doc && set?.doc.key === doc.key && set.doc.hash === doc.hash && doc.blocks[index]?.kind === "image" && !this.answers.at(doc, index) ? { doc, index } : null;
   }
   // Whether the open box is over the picture, as `view.writes` says. One opened in the page stays there, under it.
-  writesOn(view) { return Boolean(view?.writes) && view.writes === this.comments.box?.id; }
+  // With the doc's file gone there's nothing to write on, and the words wait.
+  writesOn(view) { const { box } = this.comments; return Boolean(view?.writes) && view.writes === box?.id && this.doc()?.key === box.key; }
   // The one beside a picture in the page, in the bar. It's filled once the picture has a comment, and bright until that was sent.
   commentButton(t, view) {
     const at = this.commentedAt(view), last = at && this.comments.lastOn(at.doc, at.index), open = this.writesOn(view);
