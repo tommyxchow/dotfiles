@@ -72,7 +72,7 @@
 //   while the panel shows: a hidden one drops it).
 //   The external-link and refresh icons and the file kinds' are Lucide's (ISC), like Herdr's own.
 // - A file's icon says what kind it is, in the tree, Go to file and Search (KINDS in files.js), and an
-//   open folder's is drawn open.
+//   open folder's is drawn open, tipping there as its files slide in.
 // - The file header reads name first, then its folder, dim, as tc-changes' does. A long name cuts in
 //   the middle and a folder at its start, so siblings with a long
 //   shared start keep the ends that tell them apart. Go to file cuts a name too long for its
@@ -102,7 +102,7 @@ import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, UI_F
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { KeepTyping } from "./shared/keep-typing.js";
-import { Motion, NEXT, foldArrow, lights, pop } from "./shared/motion.js";
+import { Motion, NEXT, foldArrow, folderIcon, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { nameTabPane, openedOn } from "./shared/panel-tab.js";
@@ -1025,7 +1025,7 @@ export default class Files extends View {
     return out;
   }
 
-  // `place` is where it's drawn when that isn't the tree itself, so a folder's arrow goes on turning from one to the other.
+  // `place` is where it's drawn when that isn't the tree itself, so a folder's icons go on moving from one to the other.
   treeRow(row, t, open = row.open, place = null) {
     const mark = this.marks[row.path], here = this.fileShown()?.path === row.path;
     return listRow(t, here).pl(8 + row.depth * 18)
@@ -1036,7 +1036,7 @@ export default class Files extends View {
       .child(row.dir ? div().flex_none().text_color(t.dim).child(foldArrow(t, `folder-arrow-${row.path}`, open, { place }))
         : div().w(ICON).flex_none().text_size(TEXT).when(Boolean(mark), el => el.text_color(here && mark === "M" ? t.changed_words : statusColor(mark, t)).child(mark)))
       // Blue marks what opens further in place, as Changes' "Show 16 lines" does.
-      .child(row.dir ? svg(`mods/tc-files/${open ? "folder-open" : "folder"}.svg`).size(ICON).flex_none().text_color(t.folder) : fileIcon(row.name, t, here))
+      .child(row.dir ? div().flex_none().text_color(t.folder).child(folderIcon(t, `folder-icon-${row.path}`, open, { place })) : fileIcon(row.name, t, here))
       .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(row.name));
   }
 
