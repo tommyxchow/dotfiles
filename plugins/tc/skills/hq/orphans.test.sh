@@ -188,12 +188,6 @@ printf '%s\n' "$out" | grep -q "^stopped test run 713 " || fail "--end reaches a
 # Tommy's terminal, 505 another worktree, 240 and 241 a main checkout, 260
 # another worker's.
 
-# Asking first stops nothing and names the same processes.
-: >"$stub/killed"
-out=$(bash "$script" --would-end "$wt/ending" 200 t2 t4)
-[ -s "$stub/killed" ] && fail "--would-end stops nothing"
-[ "$(printf '%s\n' "$out" | grep -c '^would stop ')" = 12 ] || fail "--would-end names what --end would stop, got: $out"
-
 # hc prints a Windows folder with backslashes, which a manual --end may pass on.
 : >"$stub/killed"
 bash "$script" --end "$(printf '%s' "$wt/ending" | tr / '\\')" 200 t2 t4 >/dev/null
@@ -308,9 +302,6 @@ mv "$stub/table.before" "$stub/table"
 bash "$script" --started "$wt/busy" 0 1 >/dev/null 2>&1 && fail "--started with no agent pid fails rather than finding nothing"
 [ -s "$stub/killed" ] && fail "--started stops nothing"
 
-out=$(bash "$script" --would-end-shared "$tmp/main" 800 t8)
-[ -s "$stub/killed" ] && fail "--would-end-shared stops nothing"
-[ "$(printf '%s\n' "$out" | grep -c '^would stop ')" = 2 ] || fail "--would-end-shared names what --end-shared would stop, got: $out"
 # With no agent to trace to, nothing in a shared checkout is the worker's.
 for agent in 0 1 01 00 x; do
   : >"$stub/killed"

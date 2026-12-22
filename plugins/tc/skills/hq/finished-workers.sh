@@ -668,17 +668,20 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
         | select(.parent == $w or ($own == "1" and .parent == $me and inside($cwd)))
       | .address' | tr -d '\r')
     servers=$(printf '%s\n' "$server_list" | grep -c .)
-    # And what it started outside hc there, which matters only when its close
-    # leaves a server up for me to try.
+    # And what it started outside hc, which matters only when its close leaves
+    # something running. That is all its agent runs, whatever program and
+    # wherever, like an upload, since on Windows the end takes it along, and in
+    # its own worktree a dev tool whose parent has ended. A failed look counts.
     if [ -z "$unread" ] && close_leaves_running "$close"; then
       [ -n "$pid" ] || pid=$(hc get "$address" --json | jq -r '.pid // empty' | tr -d '\r')
-      sweep=--would-end
-      [ -n "$own" ] || sweep=--would-end-shared
-      # Its own MCP servers run under its agent too, but none is a server
-      # left up to try. --apply still stops them.
+      up_for=0
+      [ -n "$own" ] || up_for=9999999999
       read_table
-      outside=$(ORPHANS_TABLE=$table bash "$here/orphans.sh" "$sweep" "$cwd" "${pid:-0}" "$address" $server_list |
-        grep '^would stop ' | grep -vc '^would stop mcp server ')
+      if outside=$(ORPHANS_TABLE=$table ORPHANS_ANYWHERE=1 bash "$here/orphans.sh" --started "$cwd" "${pid:-0}" "$up_for" 2>/dev/null); then
+        outside=$(printf '%s\n' "$outside" | grep -c '^would stop ')
+      else
+        outside=1
+      fi
       servers=$((servers + outside))
     fi
     while IFS= read -r path; do

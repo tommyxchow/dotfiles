@@ -294,6 +294,10 @@ close told "CI passed."
 server t914 t913 "$tmp/wt/told"
 mkdir -p "$state/closes/reports"
 printf 'The new page is up in t914.\n\nChecks: all ran.\n' >"$state/closes/reports/told-t913.md"
+# Another upload, straight from its agent (pid 1929) and in another folder.
+worktree upload-own; worker t929 upload-own "$tmp/wt/upload-own" claude-code done
+close upload-own "The upload is still running, and takes about an hour."
+kept="$kept t929"
 # And one that says only that CI does, with a server nobody mentions.
 worktree ci-words;  worker t915 ci-words "$tmp/wt/ci-words"  claude-code done
 close ci-words "Pushed, and CI is still running. Nothing else is left running."
@@ -573,6 +577,8 @@ cat >"$stub/table" <<EOF
 2003|1|1-00:00:00|/usr/local/bin/node|$tmp/wt/junk|node server.js --port 3004
 1062|1|03:00:00|/usr/local/bin/claude|$tmp/wt/outside|claude --name outside
 2010|1062|02:00:00|/usr/local/bin/node|$tmp/wt/outside|node server.js --port 3005
+1929|1|03:00:00|/usr/local/bin/claude|$tmp/wt/upload-own|claude --name upload-own
+2929|1929|00:30:00|/usr/bin/curl|$tmp/videos|curl -T talk.mp4 https://example.com/up
 1038|1|03:00:00|/usr/local/bin/claude|$tmp/wt/drove|claude --name drove
 2020|1038|03:00:00|/usr/local/bin/node|$tmp/wt/drove|node /usr/local/lib/node_modules/@playwright/mcp/cli.js
 1033|1|03:00:00|/usr/local/bin/claude|$tmp/wt/handed|claude --name handed
@@ -696,6 +702,7 @@ expect check ownerless  "uncommitted work no live session owns is checked"
 expect end   drove      "a local URL with no server left running asks nothing, its MCP server included"
 expect keep  outside    "a close that leaves up a server started outside hc keeps it"
 expect keep  upload     "a close that says something is still running keeps it"
+expect keep  upload-own "whatever program it is, and wherever"
 expect keep  lan        "so does one that gives an address on the network"
 expect keep  told       "so does the full close before a note, naming the terminal"
 expect end   ci-words   "one that says only CI still runs doesn't"

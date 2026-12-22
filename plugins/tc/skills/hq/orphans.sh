@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Usage: orphans.sh
 #        orphans.sh --end <worktree> <agent pid> [<address>...]
-#        orphans.sh --would-end <worktree> <agent pid> [<address>...]
 #        orphans.sh --end-shared <checkout> <agent pid> [<address>...]
-#        orphans.sh --would-end-shared <checkout> <agent pid> [<address>...]
 #        orphans.sh --started <worktree> <agent pid> <seconds>
 #
 # Finds what a worker started outside hc and left behind: dev servers, test
@@ -13,10 +11,10 @@
 # finished-workers.sh --apply runs just before it ends a worker, it stops the
 # ones in that worker's own worktree and prints a line for each. --end-shared
 # does the same for a worker in a checkout other sessions share, like a main
-# checkout, and stops only what that worker's own agent started. The
-# --would-end forms print those lines without stopping anything. --started is
-# for a worktree another live session still works in: it prints, and never
-# stops, what the worker may have started there, since ending the worker would
+# checkout, and stops only what that worker's own agent started. --started is
+# for a worker that may have to stay up, like one whose worktree another live
+# session still works in, or whose close leaves something running: it prints,
+# and never stops, what the worker may have started there, since its end would
 # take it along. That is anything that traces to its agent, whatever program
 # it is, but for a bare shell and the helpers that serve only it, like its MCP
 # and language servers, and a dev tool up at least <seconds>, the age of its close, whose parent
@@ -44,11 +42,10 @@
 here="$(cd "$(dirname "$0")" && pwd)"
 set -o pipefail
 
-mode=list area="" agent="" min_age=600 dry="" since=0
+mode=list area="" agent="" min_age=600 since=0
 case "$1" in
-  --end | --would-end | --end-shared | --would-end-shared)
+  --end | --end-shared)
     [ -n "$2" ] && [ -n "$3" ] || { echo "usage: orphans.sh $1 <folder> <agent pid> [<address>...]" >&2; exit 2; }
-    case "$1" in --would-end*) dry=1 ;; esac
     mode=end
     case "$1" in
       *-shared)
@@ -68,13 +65,13 @@ case "$1" in
     # An agent pid of 0 or 1 would match every process whose parent ended.
     case "$3" in '' | *[!0-9]* | 0* | 1) echo "orphans: no agent pid to trace from" >&2; exit 2 ;; esac
     case "$4" in '' | *[!0-9]*) echo "usage: orphans.sh --started <worktree> <agent pid> <seconds>" >&2; exit 2 ;; esac
-    mode=started dry=1 min_age=0
+    mode=started min_age=0
     area=$(printf '%s' "$2" | tr '\\' '/') agent=$3 since=$4
     shift 4
     ;;
   "") ;;
   *)
-    echo "usage: orphans.sh [--end | --would-end | --end-shared | --would-end-shared <folder> <agent pid> [<address>...] | --started <folder> <agent pid> <seconds>]" >&2
+    echo "usage: orphans.sh [--end | --end-shared <folder> <agent pid> [<address>...] | --started <folder> <agent pid> <seconds>]" >&2
     exit 2
     ;;
 esac
@@ -334,7 +331,7 @@ fi
 # it along and free its pid for another process.
 sort -t "$(printf '\t')" -k1,1nr -s "$tmp" >"$tmp.sorted" && mv -f "$tmp.sorted" "$tmp"
 
-if [ -n "$dry" ]; then
+if [ "$mode" = started ]; then
   while IFS=$'\t' read -r _ pid what at command; do
     echo "would stop $what $pid in $at: $command"
   done <"$tmp"
