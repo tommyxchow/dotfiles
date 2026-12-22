@@ -328,6 +328,17 @@ test("the table's steps are the marks a row has: filled when done, a gray slash 
   assert.equal(fill("b", "shipped"), t.finished);
 });
 
+test("a row of the table has a tooltip only for what's cut", async () => {
+  const long = "a-session-whose-name-says-all-of-what-it-is-for-and-then-a-good-deal-more", says = "Reading every file under the panels, one after another, before it changes any";
+  for (const width of [1400, 500]) {
+    const page = await mod({ page: "agents", width, ...shared(CLEAR, work([agent("nav", "working", { says: "On it", task: "A menu" }), agent(long, "working", { says, task: `${long} task` })])) });
+    localStorage.setItem("agents.view", "steps");
+    const drawn = page.draw(), tips = (id) => ["name", "under", "now"].map((part) => find(drawn, `${part}-${id}`)).filter(Boolean).map((el) => el.tip);
+    assert.ok(tips("nav").length > 1 && tips("nav").every((tip) => tip === undefined), `${width}`);
+    assert.deepEqual(tips(long), width === 1400 ? [long, `${long} task`, says] : [long, says], `${width}`);
+  }
+});
+
 test("a step nothing proves says why under the pointer, and one that's proven says nothing", async () => {
   const page = await mod({ page: "agents", ...shared(CLEAR, work([agent("a", "working", { steps: stepsOf({ now: "uat", done: ["build", "ci", "review"], claimed: ["ci"] }) })])) });
   localStorage.setItem("agents.view", "steps");
