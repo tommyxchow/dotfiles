@@ -67,12 +67,12 @@ handoff="$HOME/.local/state/hq/wait-children"
 # Terminals HQ or finished-workers.sh ended on purpose, one "<address>
 # <seconds>" each, written just before hc kill. Their exit is no news, so
 # neither a moved line nor a wait entry for one wakes HQ, while a child that
-# exits with no entry, like a crash, still does. Entries count for three
-# hours, well past any wait, and hc doesn't reuse an address that soon.
+# exits with no entry, like a crash, still does. Entries count for a day,
+# well past any wait, and hc doesn't reuse an address that soon.
 ended="$HOME/.local/state/hq/ended"
 ended_recently() {
   [ -f "$ended" ] || return 0
-  tr -d '\r' <"$ended" | awk -v now="$(date +%s)" '$2 ~ /^[0-9]+$/ && now - $2 < 10800 { print $1 }'
+  tr -d '\r' <"$ended" | awk -v now="$(date +%s)" '$2 ~ /^[0-9]+$/ && now - $2 < 86400 { print $1 }'
 }
 
 # HQ's children as "<address> <name> <turn> <status>". hc ls marks no news
@@ -210,15 +210,19 @@ code=0
 # that run was this HQ's (same terminal and process) and ended within the two
 # hours, so a child that moved between runs, while no wait ran or a ghost took
 # its news, shows as moved at once. A child the last run didn't list starts
-# from now, and one gone since is left out, since HQ may have ended it. A list
+# from now. An agent gone since stays in, so a crash between two runs shows as
+# exited, unless HQ ended it; a server that is gone is no news. A list
 # hc couldn't give is taken again at the next check rather than compared, so
 # a failed hc ls never reads as every child gone.
 if children >"$moved.now"; then
   if read -r last_at last_owner last_time 2>/dev/null <"$handoff" &&
     [ "$last_at" = "$HC_TERMINAL_ID" ] && [ "$last_owner" = "${owner:--}" ] &&
     [ $(($(date +%s) - last_time)) -lt "$total" ] 2>/dev/null; then
-    awk 'NR == FNR { if (FNR > 1) last[$1] = $0; next } { print (($1 in last) ? last[$1] : $0) }' \
-      "$handoff" "$moved.now" >"$before"
+    ended_recently >"$gone"
+    awk 'FILENAME == ARGV[1] { gone[$1] = 1; next }
+      FILENAME == ARGV[2] { if (FNR > 1) last[$1] = $0; next }
+      { print (($1 in last) ? last[$1] : $0); delete last[$1] }
+      END { for (a in last) if (!(a in gone) && last[a] !~ / (-|ended)$/) print last[a] }' "$gone" "$handoff" "$moved.now" >"$before"
     changed "$before" "$moved.now" >"$moved"
     # News hc still holds for a child that moved comes back from a short
     # wait, which ends on its own and so leaves no ghost, and that child
@@ -297,6 +301,19 @@ if [ ! -e "$halt" ] && [ ! -s "$moved" ] && [ -e "$before.ok" ] && ! busy "$move
   if [ -e "$idle" ] && answered; then
     rm -f "$idle"
     touch "$halt"
+  fi
+  # Herdr can still hold news of a child that crashed before this run, which
+  # hc ls no longer lists. A short wait hands it over, as above.
+  if [ -e "$idle" ]; then
+    hc wait --children any --timeout 2 >"$out" 2>&1
+    code=$?
+    if [ "$code" = 0 ] && [ "$(kind)" = news ]; then
+      rm -f "$idle"
+      news=1
+      touch "$halt"
+    else
+      code=0
+    fi
   fi
   if [ -e "$idle" ]; then
     hand_off

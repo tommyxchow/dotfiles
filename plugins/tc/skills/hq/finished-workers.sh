@@ -319,13 +319,13 @@ unpushed_in() {
 }
 
 # forget <address...>: notes terminals as ended on purpose just before hc kill,
-# so hq-wait.sh doesn't wake HQ for their exit. Entries past the three hours
-# the wait reads are dropped here, so the file stays short.
+# so hq-wait.sh doesn't wake HQ for their exit. Entries past the day the wait
+# reads are dropped here, so the file stays short.
 forget() {
   local t now
   now=$(date +%s)
   if [ -f "$state/ended" ]; then
-    awk -v now="$now" '$2 ~ /^[0-9]+$/ && now - $2 < 10800' "$state/ended" >"$state/ended.$$" &&
+    awk -v now="$now" '$2 ~ /^[0-9]+$/ && now - $2 < 86400' "$state/ended" >"$state/ended.$$" &&
       mv -f "$state/ended.$$" "$state/ended"
   fi
   for t in "$@"; do printf '%s %s\n' "$t" "$(date +%s)" >>"$state/ended"; done

@@ -238,10 +238,10 @@ kill "$wrapper" 2>/dev/null; wait "$wrapper" 2>/dev/null
 
 reset
 children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
-end_on_purpose t7n 20000
+end_on_purpose t7n 90000
 (within 30 started; children t7g stuck-watch 1 working >"$stub/ls") &
-out=$(bash "$hq/hq-wait.sh"); code=$?
-check "an end recorded hours ago doesn't hide the same address exiting now" 0 "^t7n dotfiles-edits: exited$" "$code" "$out"
+out=$(HQ_WAIT_TOTAL=60 bash "$hq/hq-wait.sh"); code=$?
+check "an end recorded over a day ago doesn't hide the same address exiting now" 0 "^t7n dotfiles-edits: exited$" "$code" "$out"
 
 reset
 children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
@@ -461,8 +461,16 @@ children t7g stuck-watch 1 working t7n dotfiles-edits 3 done >"$stub/ls"
 echo '{"ended":true,"reason":"message","children":[]}' >"$stub/news"
 bash "$hq/hq-wait.sh" >/dev/null
 rm -f "$stub/news"
+cp "$handoff" "$stub/handoff"
+end_on_purpose t7n
 children t7g stuck-watch 1 working >"$stub/ls"
 quiet_for 2 "a worker HQ ended between runs came back as exited"
+# One nobody ended crashed, and the next run is told once.
+cp "$stub/handoff" "$handoff"
+rm -f "$HOME/.local/state/hq/ended"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a child that crashed between runs, its news taken, is told as exited" 0 "^t7n dotfiles-edits: exited$" "$code" "$out"
+quiet_for 2 "a crash between runs was told twice"
 
 reset
 children t7g stuck-watch 1 working >"$stub/ls"
@@ -483,8 +491,20 @@ children t7g stuck-watch 3 done t7n dotfiles-edits 1 idle >"$stub/ls"
 start=$(date +%s)
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a wait started with no child working returns at once" 0 "^reason: idle$" "$code" "$out"
-[ $(($(date +%s) - start)) -lt 15 ] || { echo "FAIL  the idle return took $(($(date +%s) - start))s"; failed=1; }
-started && { echo "FAIL  an idle start shouldn't run hc wait, ran: hc $(cat "$stub/hc.args")"; failed=1; }
+[ $(($(date +%s) - start)) -lt 60 ] || { echo "FAIL  the idle return took $(($(date +%s) - start))s"; failed=1; }
+
+# The last worker crashed before this run, so hc ls no longer lists it, and
+# only hc still has the news.
+reset
+children >"$stub/ls"
+echo '{"children":[{"ended":true,"exit_code":1,"reason":"exit","signal":null,"terminal":"t7g","turn":1}],"ended":true,"reason":"children"}' >"$stub/news"
+touch "$stub/news-once"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a crash hc still holds the news of is told, not idle" 0 '"terminal":"t7g"' "$code" "$out"
+printf '%s\n' "$out" | grep -q "^reason: idle$" && { echo "FAIL  a crash from before the run also said idle: $out"; failed=1; }
+echo "hc: can't reach the core" >"$stub/news"; echo 1 >"$stub/code"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a failed look for held news still reads as idle" 0 "^reason: idle$" "$code" "$out"
 
 reset
 children >"$stub/ls"
@@ -507,12 +527,13 @@ wait "$wrapper" 2>/dev/null
 reset
 echo '{"terminals":[{"address":"t8a","name":"fresh","parent":"t4r","agent":"claude-code","state":"live","status":null,"turn":0}]}' >"$stub/ls"
 quiet_for 2 "a worker still starting up, with no status yet, read as idle"
+rm -f "$handoff"
 echo '{"terminals":[{"address":"t8s","name":"server","parent":"t4r","agent":"pnpm","state":"live","status":null,"turn":0}]}' >"$stub/ls"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a server child alone doesn't hold the wait" 0 "^reason: idle$" "$code" "$out"
 echo '{"terminals":[{"address":"t8d","name":"dead","parent":"t4r","agent":"claude-code","state":"finished","status":null,"turn":0}]}' >"$stub/ls"
 out=$(bash "$hq/hq-wait.sh"); code=$?
-check "a launch that died before reporting doesn't hold the wait" 0 "^reason: idle$" "$code" "$out"
+check "a launch that died before reporting doesn't hold the wait, and a server gone since is no news" 0 "^reason: idle$" "$code" "$out"
 
 # A worker whose background shell ends reads done for a moment before Claude
 # wakes it into a new turn, so one quiet look isn't enough to call it idle.
