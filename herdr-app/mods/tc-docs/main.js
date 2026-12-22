@@ -84,7 +84,7 @@ import { HERE, PLACES, folders, slash, shownDocs, shownPlace, canOpen, cameFrom,
 import { HANDOFF, PAGES, keptPage, madeFor, pageOf, sayDoc, sayPage } from "./shared/pages.js";
 import { Menu } from "./shared/menu.js";
 import { listOf, codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
-import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, blockBox, changeBar, BAR_OFF, CHANGED, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, pieceAt, blankHeadPx, Counted, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
+import { TEXT_WIDTH, pageFont, reading, serif, titleSize, imageBox, blockBox, changeBar, BAR_OFF, CHANGED, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, pieceAt, blankHeadPx, Counted, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { iconButton, toggleButton, textButton, switcher } from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
@@ -106,7 +106,7 @@ import { glow, edgeRed } from "./glow.js";
 import { outlineOf, readingAt } from "./outline.js";
 import { headingOver, STRIP, ChangesBar, counted, landing } from "./changes.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
-import { TEXT as TEXT_PX, ROW, FLOAT_PAD, ICON as ICON_PX, dress, lookOf } from "./shared/look.js";
+import { TEXT as TEXT_PX, ROW, FLOAT_PAD, ICON as ICON_PX, UI_FONT, dress, lookOf } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
@@ -173,8 +173,7 @@ const CARD_FOOT = 12, HEAD_FOOT = 14; // Under the last line of the TL;DR, in it
 const AFTER = 96; // The space after a doc's last piece.
 const SINCE = 300, LISTED = 4; // The card on what changed: its width and the most sections it names, which leaves it room over the words that open it.
 const APART = 16, PILL = 33, OWNER = 120, NAMED = 60; // Between two facts under a title, what a button there has around its words, and what a session's name with its icon keeps before the length goes, and before the time does.
-// How wide a fact there draws in the page's font. The serifs run up to 8% wider than textPx says.
-const factPx = (words) => Math.ceil(textPx(words, 13) * (serif() ? 1.08 : 1));
+const factPx = (words) => textPx(words, 13); // How wide a fact there draws.
 const showTip = (shows) => (shows ? "Hide what changed" : "Show what changed");
 const HOLD = 1000; // How long a resize's new heights have to come in.
 // A handoff still waiting after this is from before a restart.
@@ -1901,7 +1900,7 @@ export default class Docs extends View {
     const copy = this.copies.at(`title-${doc.key}`);
     return v_flex().gap(short ? 10 : 14).pb(HEAD_FOOT)
       .child(div().id(`title-row-${doc.key}`).on_hover(copy.over).on_mouse_down("right", (e, cx) => this.rowMenu.ask([this.linkRow(doc)], e, cx))
-        .child(div().text_size(size).line_height(1.15).font_semibold().text_color(t.foreground).child(withButton(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"), { width, size, onSelect: this.selects(doc, HEAD.title), box: besideTitle(size).box }, this.copyDoc(t, doc, "title", { on: copy.on, ...besideTitle(size) })))))
+        .child(div().text_size(size).line_height(1.15).font_semibold().text_color(t.foreground).map(reading).child(withButton(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"), { width, size, onSelect: this.selects(doc, HEAD.title), box: besideTitle(size).box }, this.copyDoc(t, doc, "title", { on: copy.on, ...besideTitle(size) })))))
       .child(about)
       .when(bare, (e) => e.child(this.comments.part(t, doc, 0, div(), { right: width, top: 0, width, button: false, tint: false })))
       .when(Boolean(v || doc.tldr), (e) => e.child(v_flex().id("top-card").rounded(box).bg(card).when(Boolean(v), (e) => e.child(this.comments.part(t, doc, VERDICT, verdict(), { right: width, top: room.pad, line: 24, edge: MARGIN, beside: this.besideParts(this.across(doc), width), inset: CARD_SIDE, width, tint: false }))).when(Boolean(doc.tldr), (e) => e.child(this.tldr(t, doc, !v, width, room.under)))));
@@ -1918,7 +1917,7 @@ export default class Docs extends View {
       const lead = i === at ? open : "", text = lead + (i === at ? words.replace(/^[a-z](?=[a-z']*(?:\s|$))/, (c) => c.toUpperCase()) : words), moved = i === at ? skip - lead.length : 0;
       const parts = this.tinted[i], fresh = parts ? { above: i > at && Boolean(this.tinted[i - 1]), below: i + 1 < to && Boolean(this.tinted[i + 1]) } : null;
       const marks = [...(parts ?? []).map(([from, to]) => [from, to, `${t.accent}${CHANGED}`]), ...this.found(t, doc, i + 1)].map(([from, to, color]) => [Math.max(lead.length, from - moved), to - moved, color]).filter(([from, to]) => from < to);
-      const row = div().id(`tldr-${id}`).py(3).when(Boolean(fresh), (e) => changeBar(t, fresh, 3, 3)(e))
+      const row = div().id(`tldr-${id}`).map(reading).py(3).when(Boolean(fresh), (e) => changeBar(t, fresh, 3, 3)(e))
         .child(marks.reduce((el, mark) => el.highlight_range(...mark), TextView.markdown(id, text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, HEAD.tldr(i)))));
       return [div().on_size_change((size) => { this.heights.set(`${doc.key}|tldr|${i}`, size.height / (settings().zoom ?? 1)); })
         .child(this.comments.part(t, doc, i, row, { right: width - 2 * CARD_SIDE, top: 3, line: 21, edge: CARD_SIDE + MARGIN, beside, width: width - 2 * CARD_SIDE, indent: itemAt(doc.blocks[i], 14) }))];
@@ -2228,7 +2227,7 @@ export default class Docs extends View {
     return this.comes(v_flex(), (el, id, ...how) => fadedIn(el, `${id}|${LOADED}`, ...how)).flex_1().min_h(0).w_full()
       .when(Boolean(put), (e) => e.child(put(this.outline(t, doc, this.listAt ?? across.list, shows))))
       .child(v_flex().id(`scroll-${doc.key}`).w_full().flex_1().min_h(0).overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get(doc.key))
-        .font_family(pageFont()).on_scroll_wheel((_e, cx) => { this.letGo(); this.glide.stop(); this.pieces.movedAt = Date.now(); this.followScroll(cx); })
+        .font_family(UI_FONT).on_scroll_wheel((_e, cx) => { this.letGo(); this.glide.stop(); this.pieces.movedAt = Date.now(); this.followScroll(cx); })
         .child(anchor ? scrollAnchor(anchor) : div().absolute().size(0))
         .children(pieces)
         .child(div().h(this.after(doc)).flex_none()))

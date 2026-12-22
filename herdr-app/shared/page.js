@@ -21,12 +21,14 @@ import { tipOn } from "./tip.js";
 export const TEXT_WIDTH = 640;
 export const titleSize = (width) => (width < 560 ? 24 : 30);
 
-// The font a page is set in, title to tables. Settings > Look offers two (make-layout.mjs): Serif,
+// The font a page's running text is set in: its title, headings, paragraphs and lists. The rest of it, like tables,
+// captions and buttons, is in UI_FONT, which reads better small. Settings > Look offers two (make-layout.mjs): Serif,
 // saved as "libron" whichever serif it means, and Sans, which is also what a layout without the
 // setting gets, and "figtree", a third choice until December 2026. The setting under it says which serif.
 export const serif = () => layoutOptions().docs_font === "libron";
 const serifFont = () => (SERIFS.find((s) => s.value === layoutOptions().docs_serif) ?? SERIFS[0]).family;
 export const pageFont = () => (serif() ? serifFont() : UI_FONT);
+export const reading = (el) => el.font_family(pageFont());
 // A table column on average narrower than LEAST breaks ten-letter words, so the table takes FAIR
 // for each, what six get beside a session on half of the 4K screen, and scrolls sideways.
 const COLUMN_LEAST = 90, COLUMN_FAIR = 120;
@@ -193,7 +195,7 @@ function codeBox(t, id, block, width, { copy = null, wrap = { on: true }, act = 
   };
   const code = !sideways ? body : div().relative().px(1).child(under().left(0)).child(under().right(0)).child(div().id(`code-${id}`).relative().w_full().overflow_scroll().child(div().ml(-1).w(longest).child(body).child(div().h(SCROLLS).bg(fill))).when(Boolean(side), spot)).child(Scrollbar.horizontal(`code-${id}`).mode("always").absolute().inset_0());
   const name = file || language || "Text", acts = act ? textPx(act.label, TEXT) + 22 + 4 : 0, room = width - 2 - CODE_PAD - 4 - (copy ? ROW + 4 : 0) - (copy && long ? ROW + 4 : 0) - acts, fits = Math.max(NAME_LEAST, room);
-  const strip = h_flex().h(STRIP).pl(CODE_PAD).pr(4).gap(4).items_center().bg(fill).text_size(TEXT).font_family(UI_FONT)
+  const strip = h_flex().h(STRIP).pl(CODE_PAD).pr(4).gap(4).items_center().bg(fill).text_size(TEXT)
     // A long path loses its first folders, and then its file's name its middle, since that's what tells two apart.
     .child(div().id(`name-${id}`).flex_1().min_w(Math.min(NAME_LEAST, textPx(name, TEXT))).truncate().text_ellipsis_middle().font_medium().text_color(t.dim).map(tipOn(t, `name-${id}`, overflows(name, fits, TEXT) ? name : null)).child(folderIn(name, fits, TEXT)))
     .when(Boolean(act), (e) => e.child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true).flex_shrink(1).min_w(0).map(tipOn(t, `type-${id}`, act.tip))))
@@ -214,7 +216,7 @@ function stepRow(t, id, block, width, { copy, act, command: isCommand }, marks, 
   const found = marks.map(([a, b, color]) => [Math.max(0, a - from), Math.min(words.length, b - from), color]).filter(([a, b]) => a < b);
   const text = div().flex_1().min_w(0).py(under ? 0 : 3).text_size(size).line_height(1.5).when(command, (e) => e.map(codeFont())).child(markedWords(id, words, found, onSelect));
   // A long name is cut short beneath, where it can be wider than the row.
-  const acts = h_flex().when(!under, (e) => e.flex_none()).min_w(0).gap(4).items_center().font_family(UI_FONT)
+  const acts = h_flex().when(!under, (e) => e.flex_none()).min_w(0).gap(4).items_center()
     .when(Boolean(act), (e) => e.child(copyButton(t, `copy-${id}`, { ...copy, on: true }, "Copy")).child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true).flex_shrink(1).min_w(0).map(tipOn(t, `type-${id}`, act.tip))))
     .when(!act, (e) => e.child(textButton(`copy-${id}`, "Copy", t, copy.click, checkOver(t, `copy-${id}`, "mods/tc-docs/copy.svg", copy.done), false, true).when(copy.done, tipOn(t, `copy-${id}`, "Copied"))));
   const box = (under ? v_flex().pt(8).gap(6) : h_flex().gap(12).items_center().py(FLOAT_PAD)).pr(FLOAT_PAD).pl(CODE_PAD).rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.hover);
@@ -264,7 +266,7 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
   if (headless(block) && block.text.split("\n").length < 3) return div(); // A table with nothing in it at all.
   if (block.kind === "h2" || block.kind === "h3") {
     const big = block.kind === "h2", [top, bottom] = spaceAround(blocks, index);
-    const el = div().w(width).pt(top).pb(bottom).text_size(big ? 22 : 18).line_height(big ? 1.25 : 1.3).font_semibold().text_color(t.foreground)
+    const el = div().w(width).pt(top).pb(bottom).text_size(big ? 22 : 18).line_height(big ? 1.25 : 1.3).font_semibold().text_color(t.foreground).map(reading)
       .when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e));
     if (!copy) return el.child(markedWords(id, block.text, found, onSelect));
     return el.child(div().id(`heading-${id}`).on_hover(copy.over).child(withButton(id, block.text, found, { width, size: big ? 22 : 18, onSelect, on: copy.on || copy.done }, copyButton(t, `link-${id}`, copy, "Copy a link to this section"))));
@@ -291,7 +293,7 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
     .child(div().pt(12).pb(14).w(box.full + 2 * edge).px(edge).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 14, edge)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(table(t, id, block, text))))
     .child(Scrollbar.horizontal(`table-${id}`).mode("always").absolute().inset_0());
   const [top, bottom] = spaceAround(blocks, index);
-  return div().ml(-box.out).w(box.wide).pt(top).pb(bottom).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e)).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(block.kind === "table" ? table(t, id, block, text) : wide ? rounded(t, text) : text);
+  return div().ml(-box.out).w(box.wide).pt(top).pb(bottom).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e)).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).when(!wide, reading).child(block.kind === "table" ? table(t, id, block, text) : wide ? rounded(t, text) : text);
 }
 
 // Copies where something is, for pasting to a session: a doc, a section of one. It keeps its place while

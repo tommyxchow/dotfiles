@@ -72,14 +72,14 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Why:** "i really like allo tbh it's a shame it doesn't work". The font was right and only its file format was wrong, so the fix was the file.
 - **Source:** 12/19, `sans-ranking` and `allo-everywhere`. Live, from `fonts/allo-tt` in this repo.
 
-### Two reading fonts, and a serif covers the whole doc
+### Two reading fonts, and a serif sets only what's read
 
 ![A doc set fully in the serif, beside one where only the text is](design-picks/serif.webp)
 
-- **Won:** 55a, one switch between Sans (Allo) and Serif (Libron), and either one sets the title, headings and text.
-- **Lost:** a menu of three named fonts, and a serif that changed only the paragraphs. Libron beat Literata and Platypi.
+- **Won:** 55a, one switch between Sans (Allo) and Serif. The serif sets the title, headings, paragraphs, lists and the TL;DR. Tables, captions, choices, the verdict and everything small or pressed stay in Allo.
+- **Lost:** a menu of three named fonts, a serif that changed only the paragraphs, and one that set the whole page, which is how it first shipped. Libron beat Literata and Platypi.
 - **Why:** "just pick between serif and sans serif not have that many options if it causes bloat". For the serif I asked for "polished, readable, nice sharp crisp fancy, consistent, and not too weird/quirky".
-- **Since:** 12/21, 294a and 295b, "Not sure how I feel about libron anymore feels a bit too thick or off". Settings > Look then listed Literata, IBM Plex Serif and Platypi to try. IBM Plex Serif and Platypi came out later that day, and all four were back that evening, because the trial wasn't over: "I didn't really get to test things". Literata is picked for now, and the ones that lose come out.
+- **Since:** 12/21, 294a and 295b, "Not sure how I feel about libron anymore feels a bit too thick or off". Settings > Look then listed Literata, IBM Plex Serif and Platypi to try. IBM Plex Serif and Platypi came out later that day, and all four were back that evening, because the trial wasn't over: "I didn't really get to test things". Literata is picked for now, and the ones that lose come out. The serif also left the rest of the page: "i dont think i want everything to be serif font tho - its mainly like the title and body".
 - **Source:** 12/19, `serif-ranking` and `allo-everywhere`. Live.
 
 ## Lists and rows

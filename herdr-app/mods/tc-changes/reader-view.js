@@ -10,7 +10,7 @@ import { exec, hc, home, readTextFile, settings, terminals } from "herdr";
 import { biggestFirst, CAPS, COMMIT_FORMAT, DIFF_FORMAT, lastSaid, oneLine, pageItems, parseCommits, piecesOf, readSteps, shortNames, shownHere, splitDiff, summaryOf, UNREAD } from "./reader.js";
 import { charWidth, diffFlags, displayColumns, nextUnviewed, rowPitch, syntaxFor, tokenize, wrapBreaks } from "./diff.js";
 import { rowText, rowTint } from "./row-text.js";
-import { changeBar, CHANGED, Counted, drawPiece, pageFont, titleSize, topsOf } from "./shared/page.js";
+import { changeBar, CHANGED, Counted, drawPiece, pageFont, reading, titleSize, topsOf } from "./shared/page.js";
 import { hash, resolvePath, sectionAt } from "./shared/markdown.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -50,7 +50,7 @@ const NARROW = 460; // Narrower than this, a row keeps only its name, its counts
 
 const gapOver = ({ close }) => (close ? CLOSE_GAP : FILE_GAP);
 // A way to more, quieter than what it's under, with its words level with the column's.
-const quiet = (id, label, t, onClick) => textButton(id, label, t, onClick, null, true).font_family(UI_FONT).ml(-10);
+const quiet = (id, label, t, onClick) => textButton(id, label, t, onClick, null, true).ml(-10);
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
 let pagesMade = 0;
 
@@ -514,7 +514,7 @@ export class Reader {
     return div().id("reader").flex_1().min_h(0).w_full().relative()
       .on_size_change((size, cx) => { if (size.height / zoom !== this.height) { this.height = size.height / zoom; cx.notify(); } })
       .on_window_mouse_move((_e, cx) => this.follow(cx)) // A drag of the scrollbar.
-      .child(v_flex().id(`reader-${page.id}`).size_full().font_family(pageFont()).overflow_y_scroll().track_scroll(page.scroll).on_scroll_wheel((_e, cx) => this.scrolled(cx))
+      .child(v_flex().id(`reader-${page.id}`).size_full().font_family(UI_FONT).overflow_y_scroll().track_scroll(page.scroll).on_scroll_wheel((_e, cx) => this.scrolled(cx))
         .when(Boolean(anchor), (e) => e.child(div().id("scroll-anchor").absolute().left(0).w(1).top(anchor.top).h(anchor.tall)))
         .children(children)
         .child(div().h(AFTER).flex_none()))
@@ -537,7 +537,7 @@ export class Reader {
         fresh: item.fresh, marks: head || block.kind === "front" ? [] : marks, found: head ? marks : [], freshNames: item.names,
       });
     }
-    if (kind === "old") return box().when(Boolean(item.fresh), (e) => changeBar(t, item.fresh, 9, 0)(e)).pt(9).text_size(["code", "table", "front"].includes(item.like) ? 14 : 16).line_height(1.6).text_color(t.dim).child(div().pl(item.inset ? LIST_INSET : 0).line_through().child(item.text));
+    if (kind === "old") return box().when(Boolean(item.fresh), (e) => changeBar(t, item.fresh, 9, 0)(e)).pt(9).map((e) => (["code", "table", "front"].includes(item.like) ? e.text_size(14) : e.text_size(16).map(reading))).line_height(1.6).text_color(t.dim).child(div().pl(item.inset ? LIST_INSET : 0).line_through().child(item.text));
     if (kind === "fold") return box().py(10).child(this.band(`fold-${item.key}`, `${item.open ? "Hide" : "Show"} ${count(item.count, "line", "lines")}`, item, t));
     if (kind === "rest") return box().pt(8).child(this.band("rest", item.open ? "Show less" : "Show the rest", item, t));
     const button = (id, label, onClick, top) => box().pt(top).child(h_flex().child(quiet(id, label, t, onClick)));
@@ -550,7 +550,7 @@ export class Reader {
     const { title, from, number, url, commits, at, session, note } = this.page.summary;
     const source = { pull: `From pull request #${number}`, commit: "From the commit message", commits: `From ${thousands(commits.length)} commit messages`, session: `From what ${session} last said` }[from] ?? "No commit or pull request describes this yet";
     return div().w(column).pt(32).pb(12)
-      .child(div().text_size(titleSize(column)).line_height(1.15).font_semibold().child(title))
+      .child(div().text_size(titleSize(column)).line_height(1.15).font_semibold().map(reading).child(title))
       .child(h_flex().pt(8).text_size(TEXT).line_height(1.5).text_color(t.dim)
         .child(div().id("summary-source").min_w(0).when(Boolean(url || at), (e) => e.map(tipOn(t, "summary-source", url ? "Open on GitHub" : moment(at)))).when(Boolean(url), (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => cx.open_url(url))).child(`${source}${at ? `, ${day(at, { spelled: true })}` : ""}${note}`)));
   }
@@ -567,7 +567,7 @@ export class Reader {
 
   counts(file, t, slots = null) {
     const one = (text, color, width) => h_flex().flex_none().when(Boolean(width), (e) => e.w(width)).justify_end().text_color(color).when(Boolean(text), (e) => e.child(figures(text, TEXT)));
-    return h_flex().flex_none().font_family(UI_FONT).gap(8).text_size(TEXT)
+    return h_flex().flex_none().gap(8).text_size(TEXT)
       .when(Boolean(file.add || slots?.add), (e) => e.child(one(file.add ? `+${thousands(file.add)}` : "", greenText(t), slots?.add)))
       .when(Boolean(file.del || slots?.del), (e) => e.child(one(file.del ? `−${thousands(file.del)}` : "", t.ansi1, slots?.del)));
   }
@@ -590,12 +590,12 @@ export class Reader {
     return div().w(column).pt(28)
       .child(h_flex().h(ROW).mb(4).gap(10).items_center()
         .child(div().text_size(18).font_semibold().child(label))
-        .children(notes.map((note) => div().flex_none().font_family(UI_FONT).text_size(TEXT).text_color(t.dim).child(note)))
+        .children(notes.map((note) => div().flex_none().text_size(TEXT).text_color(t.dim).child(note)))
         .child(div().flex_1()).child(this.counts(total, t, slots)))
       .children(listed.map((file) => {
         // A name keeps its whole self while its note does too, and past that at least 45% of the line.
         const note = sections.get(file.path)?.note ?? oneLine(file) ?? "", path = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
-        return h_flex().id(`line-${file.path}`).font_family(UI_FONT).ml(-8).mr(-8).h(32).px(8).gap(10).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `line-${file.path}`))
+        return h_flex().id(`line-${file.path}`).ml(-8).mr(-8).h(32).px(8).gap(10).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `line-${file.path}`))
           .map(tipOn(t, `line-${file.path}`, note ? `${path}\n${note}` : path)).when(Boolean(file.viewed), (e) => e.opacity(0.7))
           .on_click((_e, cx) => { if (onPage.has(file.path)) this.goTo(file.path); else this.panel.toList(file.path, null, cx); cx.notify(); })
           .child(this.letter(file, t))
@@ -619,7 +619,7 @@ export class Reader {
     // A narrow bar keeps the counts, then the word Viewed, while the name still has its room, and its note cuts before its name.
     const sizes = [file.add && `+${thousands(file.add)}`, file.del && `−${thousands(file.del)}`].filter(Boolean), counts = sizes.reduce((sum, text) => sum + 8 + figuresPx(text, TEXT), 0);
     const spare = column - 110 - textPx(name, TEXT), sized = !small || spare >= counts, labeled = !small || spare >= counts + 56 + (note ? 8 + textPx(note, TEXT) : 0);
-    return div().w(column).pt(gapOver({ close })).pb(alone ? 0 : 4).child(h_flex().font_family(UI_FONT).h(BAND).pl(12).pr(BAND_PAD).gap(8).items_center().rounded(lookOf(t).box).bg(lookOf(t).card).text_size(TEXT)
+    return div().w(column).pt(gapOver({ close })).pb(alone ? 0 : 4).child(h_flex().h(BAND).pl(12).pr(BAND_PAD).gap(8).items_center().rounded(lookOf(t).box).bg(lookOf(t).card).text_size(TEXT)
       .child(this.letter(file, t))
       .child(h_flex().id(`band-${path}`).flex_1().min_w(0).gap(8).items_center().overflow_hidden().map(tipOn(t, `band-${path}`, file.oldPath ? `${file.oldPath} → ${path}` : path))
         .child(div().min_w(0).truncate().text_ellipsis_middle().font_semibold().child(name))
@@ -633,17 +633,17 @@ export class Reader {
 
   // What's folded: quieter than List's own bands, since what didn't change shouldn't read first.
   band(id, label, { open, foldKey }, t) {
-    return h_flex().id(id).font_family(UI_FONT).h(ROW).ml(-8).mr(-8).px(8).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().text_size(TEXT).text_color(t.dim)
+    return h_flex().id(id).h(ROW).ml(-8).mr(-8).px(8).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().text_size(TEXT).text_color(t.dim)
       .map(lights(t, id)).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.toggle(foldKey, cx))
       .child(svg(open ? "mods/tc-changes/chevrons-down-up.svg" : "mods/tc-changes/chevrons-up-down.svg").size(ICON).flex_none()).child(label);
   }
 
   // Text taken out with nothing in its place: a line or two as it was, more as one line to open.
   gone(item, t, column) {
-    const words = div().pt(6).text_size(16).line_height(1.6).text_color(t.dim).line_through().child(item.text);
+    const words = div().map(reading).pt(6).text_size(16).line_height(1.6).text_color(t.dim).line_through().child(item.text);
     if (isShort(item)) return div().w(column).pt(3).pb(9).child(words);
     return div().w(column).py(10)
-      .child(h_flex().id(`gone-${item.key}`).font_family(UI_FONT).h(ROW).px(10).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().bg(`${t.ansi1}14`).text_size(TEXT).text_color(t.muted)
+      .child(h_flex().id(`gone-${item.key}`).h(ROW).px(10).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().bg(`${t.ansi1}14`).text_size(TEXT).text_color(t.muted)
         .map(lights(t, `gone-${item.key}`, { color: `${t.ansi1}18`, press: `${t.ansi1}2c` })).on_click((_e, cx) => this.toggle(item.foldKey, cx))
         .child(svg(item.open ? "mods/workspace-chrome/chevron-down.svg" : "mods/workspace-chrome/chevron-right.svg").size(ICON).flex_none())
         .child(div().flex_1().min_w(0).truncate().child(item.title ? `Removed “${item.title}”` : "Removed text"))
@@ -664,7 +664,7 @@ export class Reader {
       if (family) for (const row of item.rows) { const done = tokenize(row.text, family, inBlock); row.tokens = done.tokens; inBlock = done.inBlock; }
     }
     return div().w(column).pt(14)
-      .child(h_flex().child(h_flex().id(`part-${item.key}`).font_family(UI_FONT).ml(-6).px(6).h(24).gap(8).min_w(0).items_center().rounded(lookOf(t).corner).cursor_pointer().text_size(TEXT).text_color(t.dim).map(tipOn(t, `part-${item.key}`, "Open in List"))
+      .child(h_flex().child(h_flex().id(`part-${item.key}`).ml(-6).px(6).h(24).gap(8).min_w(0).items_center().rounded(lookOf(t).corner).cursor_pointer().text_size(TEXT).text_color(t.dim).map(tipOn(t, `part-${item.key}`, "Open in List"))
         .map(lights(t, `part-${item.key}`)).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => open(cx))
         .child(div().flex_none().child(`Line ${item.line}`))
         .when(Boolean(item.name), (e) => e.child(div().min_w(0).truncate().text_color(t.muted).child(item.name)))))

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { host, loadMod, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, style, kids, find, findAll, fontOf, text, theme } from "../../test/fake-host.mjs";
 import { ROW, BAR, BESIDE_AT, dress, mix } from "../../shared/look.js";
 
 const cx = { timer: { every() {}, after() {} }, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
@@ -1180,10 +1180,11 @@ test("a picture that arrives makes its piece be measured again, since it's talle
 test("a Markdown page is set in the font picked for docs", async () => {
   const { panel, run, draw } = await docPanel({ "C:/plans/p.md": "# Plan\n\nOne." });
   await run((cx) => panel.show({ abs: "C:/plans/p.md", path: "p.md" }, cx));
-  const font = () => style(find(draw(), "page-C:/plans/p.md"), "font_family");
+  const font = () => fontOf(draw(), "One.");
   assert.equal(font(), "Allo TT", "a layout without the setting");
   host.state.layoutOptions = { docs_font: "libron" };
   assert.equal(font(), "Libron H");
+  assert.equal(fontOf(draw(), "Plan"), "Libron H");
   host.state.layoutOptions = {};
 });
 

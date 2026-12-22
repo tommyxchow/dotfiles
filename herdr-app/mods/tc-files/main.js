@@ -94,10 +94,10 @@ import { iconButton, textButton, switcher, switchPx } from "./shared/buttons.js"
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { amberText, statusColor } from "./shared/status.js";
 import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink, withoutAddresses } from "./shared/markdown.js";
-import { TEXT_WIDTH, pageFont, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
+import { TEXT_WIDTH, reading, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
 import { codeFont } from "./shared/code-font.js";
 import { imageCopier } from "./shared/doc-images.js";
-import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, dress, lookOf, mix } from "./shared/look.js";
+import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, UI_FONT, dress, lookOf, mix } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { Motion, NEXT, lights, pop } from "./shared/motion.js";
@@ -908,8 +908,8 @@ export default class Files extends View {
     if (!page.title && !page.blocks.length) return notice("This file is empty", t.dim);
     const child = (i, el) => div().id(`piece-${page.id}|${i}`).pl(left).w_full().flex_none().on_size_change((size) => { page.heights.set(i, size.height / zoom); }).child(el);
     return div().flex_1().min_h(0).w_full().relative()
-      .child(v_flex().id(`page-${file.abs}`).size_full().font_family(pageFont()).overflow_y_scroll().track_scroll(file.scroll)
-        .child(child(0, div().w(column).pt(page.title ? 32 : 16).pb(page.title ? 10 : 0).text_size(titleSize(column)).line_height(1.15).font_semibold().text_color(t.foreground).child(markedWords(`${file.abs}|title`, page.title ?? "", marked === -1 && page.title ? [[0, page.title.length, t.ansi3 + "55"]] : []))))
+      .child(v_flex().id(`page-${file.abs}`).size_full().font_family(UI_FONT).overflow_y_scroll().track_scroll(file.scroll)
+        .child(child(0, div().w(column).pt(page.title ? 32 : 16).pb(page.title ? 10 : 0).text_size(titleSize(column)).line_height(1.15).font_semibold().text_color(t.foreground).map(reading).child(markedWords(`${file.abs}|title`, page.title ?? "", marked === -1 && page.title ? [[0, page.title.length, t.ansi3 + "55"]] : []))))
         .children(page.blocks.map((block, i) => child(i + 1, drawPiece(t, `${file.abs}|${i}`, page.blocks, i, across, {
           onLink: (url, cx) => this.followLink(url, cx), picture: (b) => this.picture(b, cx), found: marked === i ? this.markIn(block, i, t) : [], copy: this.links.at(`${file.abs}|${i}`, block), code: block.kind === "code" ? this.codeButtons.at(file.abs, block) : null }))))
         .child(div().h(64).flex_none()))

@@ -74,6 +74,13 @@ export function text(node) {
   return (raw(node).children ?? []).map(text).join("");
 }
 
+// The font these words come out in, set on the element that draws them or on one around it. Null when nothing draws them.
+export function fontOf(node, words, font) {
+  if (node == null || typeof node === "string" || typeof node === "number" || raw(node).kind === "text_view") return (words instanceof RegExp ? words.test(text(node)) : text(node).includes(words)) ? font : null;
+  for (const child of raw(node).children ?? []) { const found = fontOf(child, words, style(node, "font_family") ?? font); if (found) return found; }
+  return null;
+}
+
 // An element's children as recorded.
 export const kids = (node) => raw(node)?.children ?? [];
 

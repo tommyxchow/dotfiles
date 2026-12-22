@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { writeFileSync, existsSync, rmSync, mkdirSync, realpathSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, text, style, storage, theme, kids } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, fontOf, text, style, storage, theme, kids } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
@@ -1800,24 +1800,26 @@ test("a question's cards end at the text's edge too", async () => {
   for (const i of cards) assert.equal(style(partIn(draw(), "q.md", i + 1), "w"), docs.across(docs.doc()).column);
 });
 
-test("the font picked for docs sets the whole page, and no piece of it takes another", async () => {
-  const files = { "a.md": "# A\n\nVerdict: good, done.\n\nText.\n\n- Item.\n\n## One\n\n| a | b |\n|---|---|\n| c | d |\n" };
+test("the font picked for docs sets its running text, and what's small or pressed keeps the panels' own", async () => {
+  const words = ["The title", "Pick one of them.", "In short.", "A paragraph.", "An item.", "A heading", "A cell", "What it shows", "Which one?", "The first choice"];
+  const files = { "a.md": "# The title\n\nVerdict: needs you: Pick one of them.\n\n**TL;DR**\n\n- In short.\n\nA paragraph.\n\n- An item.\n\n## A heading\n\n| a | b |\n|---|---|\n| A cell | d |\n\n![What it shows](x.png)\n\n## 1. Which one?\n\n- **a. The first choice.** Recommended: yes.\n- **b. The second.** No.\n" };
   const { docs, draw, cx } = await open(files, here);
-  docs.show(key("a.md"), cx);
-  const fonts = () => [find(draw(), `scroll-${key("a.md")}`), ...[0, 1, 2, 3, 4].map((i) => find(draw(), `piece-${key("a.md")}|${i}`))].map((n, at) => (at ? findAll(n, (m) => style(m, "font_family")).map((m) => style(m, "font_family")).join() : style(n, "font_family")));
-  assert.deepEqual(fonts(), ["Allo TT", "", "", "", "", ""], "a layout without the setting");
+  docs.show(key("a.md"), cx); docs.images.set(`${key("a.md")}|x.png`, { path: "x.png", size: { width: 900, height: 400 } });
+  const fonts = () => { const page = draw(); return words.map((said) => fontOf(page, said)); };
+  const ui = "Allo TT", split = (serif) => [serif, ui, serif, serif, serif, serif, ui, ui, serif, ui];
+  assert.deepEqual(fonts(), split("Allo TT"), "a layout without the setting");
   host.state.layoutOptions = { docs_font: "figtree" };
-  assert.deepEqual(fonts(), ["Allo TT", "", "", "", "", ""], "a choice saved before there were two");
+  assert.deepEqual(fonts(), split("Allo TT"), "a choice saved before there were two");
   host.state.layoutOptions = { docs_font: "libron" };
-  assert.deepEqual(fonts(), ["Libron H", "", "", "", "", ""], "a layout without a choice of serif");
+  assert.deepEqual(fonts(), split("Libron H"), "a layout without a choice of serif");
   const laid = docs.lies(docs.doc());
   host.state.layoutOptions = { docs_font: "libron", docs_serif: "literata" };
-  assert.deepEqual(fonts(), ["Literata", "", "", "", "", ""]);
+  assert.deepEqual(fonts(), split("Literata"));
   assert.notEqual(docs.lies(docs.doc()), laid, "its pieces are measured again");
   host.state.layoutOptions = { docs_font: "libron", docs_serif: "gone" };
-  assert.deepEqual(fonts(), ["Libron H", "", "", "", "", ""], "a serif no longer listed");
+  assert.deepEqual(fonts(), split("Libron H"), "a serif no longer listed");
   host.state.layoutOptions = { docs_font: "allo", docs_serif: "literata" };
-  assert.deepEqual(fonts(), ["Allo TT", "", "", "", "", ""], "Sans, whatever Serif means");
+  assert.deepEqual(fonts(), split("Allo TT"), "Sans, whatever Serif means");
   host.state.layoutOptions = {};
 });
 
@@ -2800,20 +2802,19 @@ test("as the line under a title narrows, its length goes and then the end of the
   assert.ok(line(340).most < line(480).most);
 });
 
-test("the line under a title fits on one row down to a narrow pane, whatever font the page is in", async () => {
+test("the line under a title fits on one row down to a narrow pane", async () => {
   const name = "tidy-up-the-sign-in-page-and-nav/plan.md", { textEm } = await loadMod("../shared/lines.js"), page = await open({ [name]: LONG, "loose.md": LONG }, here), { docs, cx } = page, t = theme();
   const late = new Date(); late.setDate(late.getDate() - 1); late.setHours(22, 52, 0, 0);
-  for (const [file, serif, at] of [[name, 1], [name, 1.08], ["loose.md", 1], ["loose.md", 1.08], [name, 1, +late], [name, 1.08, +late]]) {
-    host.state.layoutOptions = { docs_font: serif > 1 ? "libron" : "allo" }; docs.show(key(file), cx); page.draw(); docs.harnesses.of = () => "claude"; const doc = { ...docs.doc(), at: at ?? docs.doc().at };
-    const px = (n) => textEm(text(n)) * 13 * serif;
+  for (const [file, at] of [[name], ["loose.md"], [name, +late]]) {
+    docs.show(key(file), cx); page.draw(); docs.harnesses.of = () => "claude"; const doc = { ...docs.doc(), at: at ?? docs.doc().at };
+    const px = (n) => textEm(text(n)) * 13;
     for (const news of ["Mostly new to you", "3 changes since you read it"]) for (let width = 400; width <= 640; width += 7) {
       const [facts, , since] = kids(docs.about(t, doc, width, news, 3)), own = find(facts, "session");
       const cut = own ? Math.min(px(own), style(kids(own).at(-1), "max_w")) + (kids(own).length > 1 ? 20 : 0) : 0, said = kids(facts).slice(own ? 1 : 0);
-      const all = cut + said.reduce((sum, n) => sum + px(n), 0) + 16 * (kids(facts).length - 1) + 16 + textEm("Mark as unread") * 13 * serif + 31 + 8 + px(since) + 33;
-      assert.ok(all <= width + 1, `${file} ${news} ${serif}: ${Math.round(all)} in ${width}`);
+      const all = cut + said.reduce((sum, n) => sum + px(n), 0) + 16 * (kids(facts).length - 1) + 16 + textEm("Mark as unread") * 13 + 31 + 8 + px(since) + 33;
+      assert.ok(all <= width + 1, `${file} ${news}: ${Math.round(all)} in ${width}`);
     }
   }
-  host.state.layoutOptions = {};
 });
 
 test("a doc with no folder of its own and no session has no name under its title", async () => {

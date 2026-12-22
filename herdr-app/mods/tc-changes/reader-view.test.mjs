@@ -5,7 +5,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, unlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, kids, style, text, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, fontOf, kids, style, text, theme } from "../../test/fake-host.mjs";
 const { textPx } = await loadMod("../shared/lines.js");
 
 let root, home;
@@ -193,14 +193,12 @@ test("a narrow bar drops its counts before they'd cut the file's name, however l
   assert.match(text(band(30000)), /guide\.md$/);
 });
 
-test("in Serif the page is set in it, and its file rows, bars and counts stay in Herdr's own font", async () => {
-  const { panel, draw } = await open({ layoutOptions: { docs_font: "libron" } }), page = draw(), font = (id) => style(find(page, id), "font_family");
+test("in Serif the page's running text is set in it, and its file rows and captions aren't", async () => {
+  const { panel, draw } = await open({ layoutOptions: { docs_font: "libron" } }), page = draw();
 
-  assert.equal(font(`reader-${panel.reader.page.id}`), "Libron H");
-  assert.equal(font("line-save.js"), "Allo TT");
-  assert.equal(findAll(page, (n) => style(n, "font_family") === "Allo TT" && find(n, "band-save.js")).length > 0, true);
-  const own = findAll(page, (n) => /^(part|gone)-.*(?<!-lit)$/.test(String(n.elementId ?? "")));
-  assert.ok(own.length > 0 && own.every((n) => style(n, "font_family") === "Allo TT"), "the caption over a piece of code too");
+  assert.equal(fontOf(page, panel.reader.page.summary.title), "Libron H");
+  assert.equal(fontOf(page, "save.js"), "Allo TT");
+  assert.equal(fontOf(page, /^Line \d+$/), "Allo TT", "the caption over a piece of code too");
 });
 
 test("a doc's change shows as its page, old words above new, and code under the function it's in", async () => {

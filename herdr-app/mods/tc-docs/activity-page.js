@@ -13,7 +13,7 @@ import { harnessIcon } from "./shared/app-icon.js";
 import { codeFont } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { pageOf } from "./shared/markdown.js";
-import { BESIDE_WORDS, Counted, Pieces, drawPiece, pageFont, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
+import { BESIDE_WORDS, Counted, Pieces, drawPiece, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
 import { textButton } from "./shared/buttons.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { quoted } from "./shared/notice.js";
@@ -271,7 +271,7 @@ export class ActivityPage {
   report(t, entry, width, { height }, docs, cx) {
     const blocks = this.reports.get(entry.report), says = (words) => div().text_color(t.muted).child(words);
     const doc = { key: `report-${entry.id}`, path: reportPath(entry), hash: entry.report };
-    return v_flex().w(width).mt(4).pt(6).border_t(1).border_color(t.border).font_family(pageFont())
+    return v_flex().w(width).mt(4).pt(6).border_t(1).border_color(t.border)
       .when(blocks === null, (el) => el.child(says("The report isn't there any more.")))
       .children((blocks ?? []).map((block, i) => drawPiece(t, `${doc.key}|${i}`, blocks, i, { column: width, left: 0, height }, { onLink: (url, cx) => this.follow(url, docs, cx), picture: (b) => docs.picture(b, doc, cx), openPicture: (image, cx) => docs.openPicture(image, cx, { doc, blocks, index: i }), pressPicture: docs.pressPicture, away: docs.away === `${doc.key}|${i}`, framed: (el, picture) => docs.framed(t, el, picture, doc) })));
   }
