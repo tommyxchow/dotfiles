@@ -3,10 +3,11 @@
 # Fake hc and gh commands answer from files in a temp folder, and each worker
 # gets a real git checkout there, so the hints come from real git state.
 script="$(cd "$(dirname "$0")" && pwd)/finished-workers.sh"
-# The stubs sit on PATH in the shell's own form. Folders use a C:/ path on
+# The stubs sit on PATH in the shell's own form, since the colon of a
+# C:/ path would split it. Folders use a C:/ path on
 # Windows, so none sits under /tmp, which the orphan sweep's stubbed Mac
 # counts as a temp folder.
-base="$(mktemp -d)" || exit 1
+base="$(mktemp -d)" && base="$(cd "$base" && pwd)" || exit 1
 trap 'rm -rf "$base"' EXIT
 tmp=$base
 command -v cygpath >/dev/null && tmp=$(cygpath -m "$base")
@@ -103,6 +104,7 @@ esac
 EOF
 chmod +x "$stub/bin/hc" "$stub/bin/gh"
 export STUB="$stub" PATH="$stub/bin:$PATH"
+[ "$(command -v hc)" = "$stub/bin/hc" ] || { echo "FAIL  the fake hc isn't the one found, so nothing ran" >&2; exit 1; }
 : >"$stub/prs"
 
 # One remote and its main checkout, which counts as shared.

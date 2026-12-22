@@ -6,10 +6,11 @@
 # real machine is Windows, a last case reads its real process table.
 here="$(cd "$(dirname "$0")" && pwd)"
 script="$here/orphans.sh"
-# The stubs sit on PATH in the shell's own form. The fixture's folders use a
+# The stubs sit on PATH in the shell's own form, since the colon of a
+# C:/ path would split it. The fixture's folders use a
 # C:/ path on Windows, so none sits under /tmp, which the stubbed Mac counts as
 # a temp folder.
-base="$(mktemp -d)" || exit 1
+base="$(mktemp -d)" && base="$(cd "$base" && pwd)" || exit 1
 trap 'rm -rf "$base"' EXIT
 tmp=$base
 command -v cygpath >/dev/null && tmp=$(cygpath -m "$base")
@@ -125,6 +126,7 @@ cat >"$stub/bin/hc" <<'EOF'
 EOF
 chmod +x "$stub/bin/"*
 export STUB="$stub" PATH="$stub/bin:$PATH"
+[ "$(command -v hc)" = "$stub/bin/hc" ] || { echo "FAIL  the fake hc isn't the one found, so nothing ran" >&2; exit 1; }
 
 # The live terminals: hq, the worker being ended and its hc dev server, a
 # worker still at work, one hc no longer runs, a terminal in a temp folder,

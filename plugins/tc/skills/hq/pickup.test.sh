@@ -5,7 +5,8 @@
 # pickup.sh runs from a temp copy with a fake hc and gh. The activity command is
 # the real one, on a log in a throwaway home folder, so the two can't drift.
 here="$(cd "$(dirname "$0")" && pwd)"
-tmp="$(mktemp -d)" || exit 1
+# In the shell's own form, since the colon of a C:/ path would split PATH.
+tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 
@@ -29,6 +30,7 @@ printf '#!/bin/bash\nexit 0\n' >"$stub/bin/gh"
 native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 printf '#!/bin/bash\nexec node "%s" "$@"\n' "$(native "$here/../../../../bin/activity.mjs")" >"$stub/bin/activity"
 chmod +x "$stub/bin/hc" "$stub/bin/gh" "$stub/bin/activity"
+[ "$(PATH="$stub/bin:$PATH"; command -v hc)" = "$stub/bin/hc" ] || { echo "FAIL  the fake hc isn't the one found, so nothing ran" >&2; exit 1; }
 echo '{"terminals":[]}' >"$stub/ls.json"
 
 home=$(native "$tmp/home")

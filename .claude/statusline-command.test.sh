@@ -2,7 +2,8 @@
 # Tests for statusline-command.sh: the labels it writes in the Herdr desktop app, and its place and numbers. Run: bash .claude/statusline-command.test.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-S=$(mktemp -d)
+# In the shell's own form, since the colon of a C:/ path would split PATH.
+S="$(mktemp -d)" && S="$(cd "$S" && pwd)" || exit 1
 trap 'rm -rf "${S:?}"' EXIT
 fails=0
 
@@ -10,6 +11,7 @@ fails=0
 mkdir "$S/bin"
 printf '#!/bin/bash\nprintf "%%s\\n" "$@" > "%s/part" && mv "%s/part" "%s/said"\n' "$S" "$S" "$S" > "$S/bin/hc"
 chmod +x "$S/bin/hc"
+[ "$(PATH="$S/bin:$PATH"; command -v hc)" = "$S/bin/hc" ] || { echo "FAIL  the fake hc isn't the one found, so nothing ran" >&2; exit 1; }
 
 # The value of label $2 after a statusline drawn with rate limits $1.
 label() {

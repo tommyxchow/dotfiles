@@ -6,7 +6,8 @@
 # something to happen has a deadline of its own, well past what an idle
 # machine needs, so the suite holds up while other suites run.
 here="$(cd "$(dirname "$0")" && pwd)"
-tmp="$(mktemp -d)" || exit 1
+# In the shell's own form, since the colon of a C:/ path would split PATH.
+tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 
@@ -65,6 +66,7 @@ EOF
 chmod +x "$stub/bin/hc" "$stub/bin/powershell.exe" "$stub/bin/ioreg"
 real_path="$PATH"
 export STUB="$stub" PATH="$stub/bin:$PATH" HQ_WATCH_EVERY=1 HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1 HC_TERMINAL_ID=t4r HOME="$tmp/home"
+[ "$(command -v hc)" = "$stub/bin/hc" ] || { echo "FAIL  the fake hc isn't the one found, so nothing ran" >&2; exit 1; }
 handoff="$HOME/.local/state/hq/wait-children"
 log="$HOME/.local/state/activity"
 autopilot="$HOME/.local/state/hq/autopilot"

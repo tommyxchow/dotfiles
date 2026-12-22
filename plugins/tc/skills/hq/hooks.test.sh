@@ -5,7 +5,8 @@
 # finished-workers.sh are stand-ins that print fixtures, and fake hc and
 # claude commands answer from files.
 here="$(cd "$(dirname "$0")" && pwd)"
-tmp="$(mktemp -d)" || exit 1
+# In the shell's own form, since the colon of a C:/ path would split PATH.
+tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 
@@ -28,6 +29,7 @@ cat >"$stub/bin/claude" <<'EOF'
 EOF
 chmod +x "$stub/bin/hc" "$stub/bin/claude"
 export STUB="$stub" PATH="$stub/bin:$PATH" HOME="$tmp/home" HC_TERMINAL_ID=t1
+[ "$(command -v hc)" = "$stub/bin/hc" ] || { echo "FAIL  the fake hc isn't the one found, so nothing ran" >&2; exit 1; }
 board="$HOME/.local/state/hq/board.md"
 
 # me <tc.agent label>: HQ's terminal, whose foreground process is pid 100.

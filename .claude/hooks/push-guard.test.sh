@@ -4,7 +4,8 @@
 # a terminal a stub hc describes, against real repos, and checks whether it
 # blocks.
 guard="$(cd "$(dirname "$0")" && pwd)/push-guard.sh"
-tmp="$(mktemp -d)" || exit 1
+# In the shell's own form, since the colon of a C:/ path would split PATH.
+tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 
@@ -26,6 +27,7 @@ exec cat "${FAKE_HC%/*}/$role.json"
 EOF
 chmod +x "$tmp/bin/hc"
 export FAKE_HC="$tmp/terminals.json" PATH="$tmp/bin:$PATH"
+[ "$(command -v hc)" = "$tmp/bin/hc" ] || { echo "FAIL  the fake hc isn't the one found, so nothing ran" >&2; exit 1; }
 cat >"$tmp/terminals.json" <<'EOF'
 {"terminals": [
   {"address": "t-worker", "agent": "claude", "parent": "t-hq", "labels": {"model": "Opus"}},

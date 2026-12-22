@@ -4,7 +4,8 @@
 # A fake hc answers `hc get` from a file, so each case sets whether the
 # terminal has an hc name (a worker hq started) or only a tc.agent label.
 here="$(cd "$(dirname "$0")" && pwd)"
-tmp="$(mktemp -d)" || exit 1
+# In the shell's own form, since the colon of a C:/ path would split PATH.
+tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 
@@ -16,6 +17,7 @@ cat >"$stub/bin/hc" <<'EOF'
 EOF
 chmod +x "$stub/bin/hc"
 export STUB="$stub" PATH="$stub/bin:$PATH" HOME="$tmp/home" HC_TERMINAL_ID=t2
+[ "$(command -v hc)" = "$stub/bin/hc" ] || { echo "FAIL  the fake hc isn't the one found, so nothing ran" >&2; exit 1; }
 closes="$HOME/.local/state/hq/closes"
 
 # started <name>: a worker hq started, which carries an hc name.
