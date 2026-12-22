@@ -429,7 +429,8 @@ export async function launchChrome({ width, height }, chrome = findChrome()) {
   let failed = false;
   try {
     portFile = await Promise.race([
-      waitForFile(path.join(profile, 'DevToolsActivePort'), 15000, () => failed),
+      // A first start on a busy machine, like CI's Windows runner with other tests going, can take over 15 seconds.
+      waitForFile(path.join(profile, 'DevToolsActivePort'), 60000, () => failed),
       new Promise((_, reject) => proc.once('error', (error) => reject(new Error(`couldn't start ${chrome}: ${error.message}`)))),
     ]);
   } catch (error) {
