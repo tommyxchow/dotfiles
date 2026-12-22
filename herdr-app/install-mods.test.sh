@@ -49,8 +49,6 @@ chmod +x "$tmp/bin/herdr-app"
 
 run() { (PATH="$tmp/bin:$PATH" copy_herdr_app_mods 2>&1); }
 
-mkdir -p "$HERDR_APP_DIR/fonts"
-printf 'font\n' | tee "$HERDR_APP_DIR/fonts/Platypi-Bold.ttf" "$HERDR_APP_DIR/fonts/Mine-Bold.ttf" >/dev/null
 first="$(run)"
 second="$(run)"
 
@@ -186,10 +184,6 @@ for folder in $serifs; do
   echo "FAIL  the first run copies the serif $folder into the app's fonts/ folder"
   failed=1
 done
-if [ -e "$HERDR_APP_DIR/fonts/Platypi-Bold.ttf" ] || [ ! -e "$HERDR_APP_DIR/fonts/Mine-Bold.ttf" ]; then
-  echo "FAIL  a dropped serif's files leave the app's fonts/ folder, and a font someone else put there stays"
-  failed=1
-fi
 if [ -e "$HERDR_APP_DIR/fonts/OFL.txt" ]; then
   echo "FAIL  only font files go into the app's fonts/ folder"
   failed=1

@@ -1,5 +1,5 @@
 # The fonts this repo sets as defaults, installed for the current user, so no
-# admin rights are needed: Figtree, the sans serif, Allo and two serifs, for
+# admin rights are needed: Figtree, the sans serif, Allo and four serifs, for
 # Herdr and the docs read in it, Nordwand Mono, the mono, and Symbols Nerd Font, the icons VS Code
 # falls back to. Each family is a folder under fonts/ holding OTF or TTF files
 # from its release beside its license, which stays in the repo. They're unmodified
@@ -58,16 +58,6 @@ install_fonts() {
       [ "$old" = "$target" ] || rm -f "$old" 2>/dev/null || true
     done
   done
-  # The two serifs dropped in December 2026, by the names only this script gives
-  # them. macOS and Linux keep theirs, since a copy there can be your own.
-  if [ "$platform" = windows ]; then
-    for old in "$dest"/IBMPlexSerif-*-[0-9]*.ttf "$dest"/Platypi-*-[0-9]*.ttf; do
-      [ -f "$old" ] || continue
-      stem="$(basename "$old" .ttf)"
-      MSYS_NO_PATHCONV=1 reg delete "$FONT_REG_KEY" /v "${stem%-*} (TrueType)" /f >/dev/null 2>&1 || true
-      rm -f "$old" 2>/dev/null || true
-    done
-  fi
   if [ "$copied" = 1 ]; then
     case "$platform" in
       windows) printf "  NOTE  apps may not list a new font until the next sign-in\n" ;;

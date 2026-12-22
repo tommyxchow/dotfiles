@@ -117,9 +117,6 @@ if [ "$platform" = windows ]; then
 
   printf 'sans v4\n' > "$DOTFILES/fonts/sans/Demo-Regular.otf"
   printf 'icons v2\n' > "$DOTFILES/fonts/icons/DemoIcons-Regular.ttf"
-  # A dropped serif as an earlier install left it, and one of the same family installed by hand.
-  printf 'font\n' | tee "$win_dir/Platypi-BoldItalic-123.ttf" "$win_dir/Platypi-Bold.ttf" >/dev/null
-  MSYS_NO_PATHCONV=1 reg add "$FONT_REG_KEY" /v "Platypi-BoldItalic (TrueType)" /t REG_SZ /d x /f >/dev/null
   win2="$(run windows)"
   v2="$(versioned Demo-Regular sans)"
   [ "$v1" != "$v2" ] && [ -f "$v2" ]
@@ -129,8 +126,6 @@ if [ "$platform" = windows ]; then
   check $? "the registry points at the newest version" "$value"
   [ ! -e "$v1" ]
   check $? "the old version is removed once nothing holds it open" "$win2"
-  [ ! -e "$win_dir/Platypi-BoldItalic-123.ttf" ] && [ -f "$win_dir/Platypi-Bold.ttf" ] && ! registered Platypi-BoldItalic TrueType >/dev/null
-  check $? "a dropped serif goes with its registration, and your own copy of it stays" "$(ls "$win_dir")"
   t2="$(versioned DemoIcons-Regular icons ttf)"
   value="$(registered DemoIcons-Regular TrueType)"
   [ ! -e "$t1" ] && [ -f "$t2" ] && printf '%s\n' "$value" | grep -qF "$(cygpath -w "$t2")"
