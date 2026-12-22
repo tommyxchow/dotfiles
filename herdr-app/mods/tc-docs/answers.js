@@ -528,18 +528,20 @@ export class Answers {
     // Open, the picked choice below has all of it.
     const below = Boolean(option) && (open || Boolean(bar)), named = Boolean(option?.label.text), [says, ...more] = below ? ["Hide the other choices"] : saysOf(option, answer);
     const inside = (el) => (below ? bar?.inside(el) ?? el : t.motion instanceof Motion ? t.motion.measures(lineId(q, option, answer, width))(el) : el);
+    const change = needsYou(doc, state()) && lit(t, `change-${q.key}`, h_flex(), { color: t.selected }).flex_none().h(28).px(8).my(-4.25).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted).map(tipOn(t, `change-${q.key}`, "Change this answer and send it again"))
+      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change");
+    // Change ends the first line, so what you said has the whole width under it, and takes no more height than that line.
+    const top = (el) => h_flex().gap(12).items_center().child(el.flex_1().min_w(0)).when(Boolean(change), (e) => e.child(change));
     return (below && bar ? bar.box : (el) => el)(lit(t, `answered-${q.key}`, h_flex(), { radius: lookOf(t).box }).w_full().items_start().line_height(1.5).rounded(lookOf(t).box).child(edge(lookOf(t).box, below ? t.border : `${t.foreground}90`)).when(!below, (e) => e.bg(pickedFill(t, true))).cursor_pointer().when(!below, (e) => e.map(tipOn(t, `answered-${q.key}`, open ? "Hide the choices" : "Show the choices")))
       .on_click((_e, cx) => { if (open) this.unfolded.delete(key); else this.unfolded.add(key); cx.notify(); })
       // Their own words show whole, under the pick they came with.
-      .child(inside(h_flex()).flex_1().min_w(0).px(14).py(11).gap(12).items_start().child(v_flex().flex_1().min_w(0).gap(2)
-        .when(!below, (e) => e.child(this.went(t, answer, option ? `Picked ${option.letter}` : "Answered")))
-        .child(div().text_color(below ? t.muted : t.foreground).map((e) => (below ? e.text_size(13).font_medium() : named ? e.font_semibold() : e)).child(says)).children(more.map((words) => div().text_color(t.foreground).child(words))))
-      .when(needsYou(doc, state()), (e) => e.child(lit(t, `change-${q.key}`, h_flex(), { color: t.selected }).flex_none().h(28).px(8).my(-4).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted).map(tipOn(t, `change-${q.key}`, "Change this answer and send it again"))
-        .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change")))));
+      .child(inside(v_flex()).flex_1().min_w(0).px(14).py(11).gap(2)
+        .child(top(below ? div().text_size(13).font_medium().text_color(t.muted).child(says) : this.went(t, answer, option ? `Picked ${option.letter}` : "Answered")))
+        .children(below ? [] : [div().text_color(t.foreground).when(named, (e) => e.font_semibold()).child(says), ...more.map((words) => div().text_color(t.foreground).child(words))])));
   }
   // How tall that line is, for the picked choice to end at. One not drawn yet is counted from its words.
   lineTall(t, doc, q, width) {
-    const answer = answersTo(doc).said[q.key] ?? {}, option = q.options.find((o) => o.letter === answer.pick), room = width - 28 - (needsYou(doc, state()) ? textPx("Change", 13) + 22 : 0);
+    const answer = answersTo(doc).said[q.key] ?? {}, option = q.options.find((o) => o.letter === answer.pick), room = width - 28;
     return t.motion?.sizes.get(lineId(q, option, answer, width)) ?? saysOf(option, answer).reduce((sum, words) => sum + 2 + 24 * words.split("\n").reduce((lines, line) => lines + Math.max(1, Math.ceil(textPx(line, 16) / room)), 0), 41.5);
   }
   // Green, as a sent answer is in the Inbox: it's done, which a pick still to send isn't.
