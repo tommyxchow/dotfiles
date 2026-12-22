@@ -31,7 +31,7 @@ const bash = gitBash();
 // migration; hc puts t-worker under a terminal labeled tc.agent=hq; zsh calls
 // a script with BROKEN in it a parse error.
 const bin = fs.mkdtempSync(path.join(os.tmpdir(), "stdin-test-bin-"));
-fs.writeFileSync(path.join(bin, "gh"), "#!/usr/bin/env bash\nprintf '## Migration\\nRun it after deploy.\\n'\n", { mode: 0o755 });
+fs.writeFileSync(path.join(bin, "gh"), "#!/bin/bash\n[ -z \"$GH_ASKED\" ] || : >\"$GH_ASKED\"\nprintf '## Migration\\nRun it after deploy.\\n'\n", { mode: 0o755 });
 fs.writeFileSync(
   path.join(bin, "hc"),
   `#!/usr/bin/env bash
@@ -47,6 +47,13 @@ fi
 fs.writeFileSync(path.join(bin, "zsh"), "#!/usr/bin/env bash\ngrep -q BROKEN && echo 'zsh: parse error near BROKEN' >&2\nexit 0\n", { mode: 0o755 });
 process.on("exit", () => fs.rmSync(bin, { recursive: true, force: true }));
 
+// The shell line settings.json runs before a command, with its hooks folder under
+// a home of its own. Claude Code hands it to `sh -c` on macOS and Linux.
+const settings = JSON.parse(fs.readFileSync(path.join(here, "..", "settings.json"), "utf8"));
+const home = path.join(bin, "home");
+fs.cpSync(here, path.join(home, ".claude", "hooks"), { recursive: true });
+const shell = process.platform === "win32" ? bash : "sh";
+
 function feed(guard, command, env = {}, files = [], tool = "Bash") {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "stdin-test-"));
   for (const file of files) fs.writeFileSync(path.join(cwd, file), "");
@@ -54,10 +61,14 @@ function feed(guard, command, env = {}, files = [], tool = "Bash") {
   // HC_TERMINAL_ID off unless a case sets it, so the push guard stops before
   // asking hc. The path takes forward slashes, as the live hook command gives
   // it, since a guard finds its .jq file by the folder in that path.
-  const result = spawnSync(bash, [path.join(here, guard).replaceAll("\\", "/")], {
+  const [program, args] =
+    guard === "settings"
+      ? [shell, ["-c", settings.hooks.PreToolUse[0].hooks[0].command]]
+      : [bash, [path.join(here, guard).replaceAll("\\", "/")]];
+  const result = spawnSync(program, args, {
     input,
     encoding: "utf8",
-    env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, HC_TERMINAL_ID: "", SHELL: "/bin/zsh", CLAUDE_CODE_SHELL: "", ...env },
+    env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, HOME: home.replaceAll("\\", "/"), HC_TERMINAL_ID: "", SHELL: "/bin/zsh", CLAUDE_CODE_SHELL: "", ...env },
     timeout: 20000,
   });
   fs.rmSync(cwd, { recursive: true, force: true });
@@ -102,15 +113,83 @@ test("the shell-parse guard blocks a command that doesn't parse, piped from node
   assert.match(result.stderr, /doesn't parse/);
 });
 
-// These guards read only the command text, which PowerShell spells the same
-// way, so each must sit under a matcher that names PowerShell too. A hook
-// that matches only Bash never fires on the PowerShell tool, and merges went
-// unguarded there until merge-guard moved.
-test("guards for commands PowerShell can run are wired to both shells", () => {
-  const settings = JSON.parse(fs.readFileSync(path.join(here, "..", "settings.json"), "utf8"));
-  const matcherOf = (guard) =>
-    settings.hooks.PreToolUse.find((entry) => entry.hooks.some((hook) => hook.command.includes(`/${guard}`)))?.matcher;
-  for (const guard of ["merge-guard.sh", "push-guard.sh", "pnpm-guard.sh"]) {
-    assert.match(matcherOf(guard) ?? "", /\bPowerShell\b/, `${guard} is wired to ${matcherOf(guard)}`);
+// From here on, through the line settings.json runs, which starts a guard only
+// when the command holds its words.
+test("one hook stands before both shells", () => {
+  assert.equal(settings.hooks.PreToolUse.length, 1);
+  assert.match("PowerShell", new RegExp(`^(${settings.hooks.PreToolUse[0].matcher})$`));
+  assert.match("Bash", new RegExp(`^(${settings.hooks.PreToolUse[0].matcher})$`));
+});
+
+for (const tool of ["Bash", "PowerShell"]) {
+  test(`settings: a merge asks through ${tool}`, () => {
+    const result = feed("settings", "gh pr merge 7 --squash", {}, [], tool);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision, "ask");
+  });
+
+  test(`settings: a worker's push of main is blocked through ${tool}`, () => {
+    const result = feed("settings", "git push origin main", { HC_TERMINAL_ID: "t-worker" }, [], tool);
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /git push origin <sha>:main/);
+  });
+
+  for (const command of ["npm install", "npx cowsay hi", "yarn add x"]) {
+    test(`settings: ${command} is blocked in a pnpm project through ${tool}`, () => {
+      const result = feed("settings", command, {}, ["pnpm-lock.yaml"], tool);
+      assert.equal(result.status, 2, result.stderr);
+      assert.match(result.stderr, /pnpm project/);
+    });
   }
+}
+
+test("settings: a Bash command that doesn't parse is blocked", () => {
+  const result = feed("settings", "echo BROKEN");
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /doesn't parse/);
+});
+
+test("settings: a command past the first read is still checked", () => {
+  const result = feed("settings", `echo "${"é ".repeat(6000)}"; npm install`, {}, ["pnpm-lock.yaml"]);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /pnpm project/);
+});
+
+test("settings: every guard a command trips is heard", () => {
+  const result = feed("settings", "npm install && git push origin main", { HC_TERMINAL_ID: "t-worker" }, ["pnpm-lock.yaml"]);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /pnpm project/);
+  assert.match(result.stderr, /git push origin <sha>:main/);
+});
+
+// Claude Code drops all a hook said once its time is up, and gh waits on the network.
+test("settings: a blocked push is said without asking GitHub", () => {
+  const asked = path.join(bin, "asked").replaceAll("\\", "/");
+  const result = feed("settings", "gh pr merge 7; git push origin main", { HC_TERMINAL_ID: "t-worker", GH_ASKED: asked });
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /git push origin <sha>:main/);
+  assert.ok(!fs.existsSync(asked), "it asked gh");
+  // The same fake gh does leave its mark when it's asked.
+  feed("settings", "gh pr merge 7", { GH_ASKED: asked });
+  assert.ok(fs.existsSync(asked));
+});
+
+// A pull changes the settings, a link into the repo, at once, but only install.sh links a new hook.
+test("settings: the repo's own guards stand in until the installer links guards.sh", () => {
+  const fresh = path.join(bin, "fresh");
+  fs.mkdirSync(path.join(fresh, ".claude"), { recursive: true });
+  fs.symlinkSync(path.join(here, "..", "settings.json"), path.join(fresh, ".claude", "settings.json"), "file");
+  const result = feed("settings", "npm install", { HOME: fresh.replaceAll("\\", "/") }, ["pnpm-lock.yaml"]);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /pnpm project/);
+});
+
+test("settings: with no guards anywhere the command runs, whatever the folder holds", () => {
+  const result = feed("settings", "npm install", { HOME: path.join(bin, "nobody").replaceAll("\\", "/") }, ["pnpm-lock.yaml"]);
+  assert.deepEqual([result.status, result.stdout, result.stderr], [0, "", ""]);
+});
+
+test("settings: an ordinary command runs with nothing said", () => {
+  const result = feed("settings", "git status --short && ls");
+  assert.deepEqual([result.status, result.stdout, result.stderr], [0, "", ""]);
 });

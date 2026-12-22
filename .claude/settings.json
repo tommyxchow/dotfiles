@@ -79,32 +79,12 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "s=\"$HOME/.claude/hooks/shell-parse-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
-            "timeout": 5
-          }
-        ]
-      },
-      {
         "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
-            "command": "s=\"$HOME/.claude/hooks/pnpm-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "s=\"$HOME/.claude/hooks/push-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "s=\"$HOME/.claude/hooks/merge-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
-            "timeout": 30
+            "command": "s=\"$HOME/.claude/hooks/guards.sh\"; [ -f \"$s\" ] || { s=\"$(readlink \"$HOME/.claude/settings.json\")\"; s=\"${s%/*}/hooks/guards.sh\"; }; if [ -f \"$s\" ]; then [ -z \"$BASH_VERSION\" ] || . \"$s\"; exec bash \"$s\"; fi",
+            "timeout": 45
           }
         ]
       }

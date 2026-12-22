@@ -112,8 +112,13 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   wait chunked into timeouts under 60 seconds, and a wait in a subagent.
   Reverting the removal commit brings the hook back.
   Every guard reads its input with `cat`, since Git Bash has no `/dev/stdin`
-  when Claude Code pipes it. A guard keeps a long `jq` program in a `.jq` file
-  beside it, because passing one as an argument costs about 300ms in Git Bash.
+  when Claude Code pipes it. A guard with a long `jq` program
+  keeps it in a `.jq` file beside it. Before a command, one hook runs,
+  `guards.sh`, which starts a guard only when the command holds its words
+  (2026-12-21). It replaced a hook per guard, which on Windows started 24
+  programs before every command. Claude Code's own `if` filter lost: it runs a
+  hook anyway on many heredocs and loops, and once for each pattern, so a
+  command it can't read would have started as many as before.
   Neither hq hook ever exits 2, which would keep the session going:
   `wait-guard.sh` always exits 0, and `save-close.sh` exits 1 only when it
   can't save a close. `activity-close.sh` is `async`, so it can take its time:

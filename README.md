@@ -55,7 +55,7 @@ first, then stops without changing anything (`install-turn.pl`; test:
 | `.claude/references/` | `~/.claude/references` (situational rules the global file tells agents to read) |
 | `CLAUDE.md` | `AGENTS.md` in this repo (OpenCode 2 project instructions; installer-only) |
 | `plugins/tc/skills/*` | `~/.claude/skills/<name>` (OpenCode 2 reads this path too) |
-| `.claude/hooks/*.sh`, `*.jq` | `~/.claude/hooks/<name>` (Claude Code hook scripts and the jq programs they read; `pnpm-guard.sh` blocks npm, npx, and yarn in a pnpm project, `shell-parse-guard.sh` blocks a Bash command zsh can't parse, `merge-guard.sh` asks before merging a PR whose body names a migration or release step, `push-guard.sh` blocks an hq worker pushing `main` by name instead of by sha) |
+| `.claude/hooks/*.sh`, `*.jq` | `~/.claude/hooks/<name>` (Claude Code hook scripts and the jq programs they read; the hooks table below says what each one does) |
 | `git/hooks/pre-commit` | this repo's git hooks folder (stops a commit that grows `.claude/CLAUDE.md` past the installer's `GLOBAL_FILE_BUDGET`; `git/hooks/hook-target.sh` picks the folder, and skips one outside this repo; test: `bash git/hooks/pre-commit.test.sh`) |
 | `git/hooks/pre-push` | the same hooks folder (on a push to this public repo, runs `leak-check` over the pushed commits' authors, messages, file paths, and added lines and stops the push on a hit; other remotes pass; test: `bash git/hooks/pre-push.test.sh`) |
 | `.claude/agents/*.md` | `~/.claude/agents/<name>.md` (Claude Code agent definitions; `reviewer` is the fresh-context final review, `lookup` the cheap read-only helper, `critic` the fresh look at a finished screen) |
@@ -196,10 +196,11 @@ what a session must not change about them.
 
 | Event | Script | What it does | Test |
 |---|---|---|---|
-| `PreToolUse`, Bash | `.claude/hooks/shell-parse-guard.sh` | Parses the command with `zsh -n` under Claude Code's shell options and blocks one that doesn't parse. With no zsh, as on Windows, or a Claude Code shell other than zsh, it lets everything run, so it only works on a Mac; a `bash -n` branch for Git Bash is a follow-up with no replay behind it yet. | `shell-parse-guard.test.sh` |
-| `PreToolUse`, Bash and PowerShell | `.claude/hooks/pnpm-guard.sh` | Blocks a bare `npm`, `npx`, or `yarn` where the nearest lockfile is `pnpm-lock.yaml`, and allows `npm view`. The global pnpm line keeps the rule in words for OpenCode, which runs no such hook. | `pnpm-guard.test.sh` |
-| `PreToolUse`, Bash and PowerShell | `.claude/hooks/push-guard.sh` | Blocks a `git push` that publishes the default branch by name from any terminal with an ancestor labeled `tc.agent=hq` or `hq-retired` (read with `hc ls`, since `hc get` marks a worker's news seen), and says to push `<sha>:<dest>`. | `push-guard.test.sh` |
-| `PreToolUse`, Bash and PowerShell | `.claude/hooks/merge-guard.sh` | Reads the PR body before each `gh pr merge` and asks, never denies, when it names a migration, release step, data load, or Risk and rollback section, or when `gh` can't answer within 10 seconds. | `merge-guard.test.sh` |
+| `PreToolUse`, Bash and PowerShell | `.claude/hooks/guards.sh` | Reads the command once and starts only the guards below whose words are in it, so an ordinary command starts none. | `stdin.test.mjs` |
+| through `guards.sh`, Bash | `.claude/hooks/shell-parse-guard.sh` | Parses the command with `zsh -n` under Claude Code's shell options and blocks one that doesn't parse. With no zsh, as on Windows, or a Claude Code shell other than zsh, it lets everything run, so it only works on a Mac; a `bash -n` branch for Git Bash is a follow-up with no replay behind it yet. | `shell-parse-guard.test.sh` |
+| through `guards.sh` | `.claude/hooks/pnpm-guard.sh` | Blocks a bare `npm`, `npx`, or `yarn` where the nearest lockfile is `pnpm-lock.yaml`, and allows `npm view`. The global pnpm line keeps the rule in words for OpenCode, which runs no such hook. | `pnpm-guard.test.sh` |
+| through `guards.sh` | `.claude/hooks/push-guard.sh` | Blocks a `git push` that publishes the default branch by name from any terminal with an ancestor labeled `tc.agent=hq` or `hq-retired` (read with `hc ls`, since `hc get` marks a worker's news seen), and says to push `<sha>:<dest>`. | `push-guard.test.sh` |
+| through `guards.sh` | `.claude/hooks/merge-guard.sh` | Reads the PR body before each `gh pr merge` and asks, never denies, when it names a migration, release step, data load, or Risk and rollback section, or when `gh` can't answer within 10 seconds. | `merge-guard.test.sh` |
 | `SessionStart` | inline | Prints one line saying the session is in the Herdr desktop app when `HC_TERMINAL_ID` is set, which is how the global first-turn rule fires. | |
 | `SessionStart` | `plugins/tc/skills/hq/session-start.sh notice` | Acts only in the terminal labeled `hq`: tells HQ to Read its core after a compaction or resume. It is the fast entry, so a slow `--apply` can't time it out. | `hooks.test.sh` |
 | `SessionStart` | `plugins/tc/skills/hq/session-start.sh` | Also only in `hq`: runs `finished-workers.sh --apply` to end finished workers, unless the session isn't the one HQ recorded in its state folder, and warns about HQ's waits, unread closes, and board. | `finished-workers.test.sh` |
@@ -213,9 +214,8 @@ what a session must not change about them.
 
 The guards' tests sit beside them in `.claude/hooks/`, and the hq hooks' tests
 in `plugins/tc/skills/hq/`. `stdin.test.mjs` feeds each guard from node to
-check it blocks or asks. `merge-guard.sh` and `push-guard.sh` read their `jq`
-programs from `.jq` files beside them, with
-the shell parsing they share in `shell-words.jq`. The desktop app needs no hook of its own, since it reads
+check it blocks or asks. A guard with a long `jq` program keeps it in a
+`.jq` file beside it, with the shell parsing they share in `shell-words.jq`. The desktop app needs no hook of its own, since it reads
 Claude Code's status by itself. OpenCode 2 runs none of these; there,
 `opencode/tc-context` sets the desktop app's context labels, saves an
 OpenCode worker's last reply for `hq`, and, in or out of the desktop app, runs

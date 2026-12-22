@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# The one Claude Code PreToolUse hook for Bash and PowerShell. It reads the
+# command once and starts only the guard whose words are in it, so an ordinary
+# command costs no guard at all. Each guard used to be a hook of its own, which on
+# Windows started 24 programs before every command, 23,000 commands on a busy day
+# (2026-12-21). A guard keeps its own copy of its words, so it can run alone.
+#
+# settings.json sources it, so it starts no Bash of its own. A pull brings a new
+# hook line before install.sh links the file it names, so that line falls back to
+# the repo's own copy. On macOS the shell
+# there is `sh`, which is bash 3.2 in POSIX mode. To add a check, write its guard
+# beside this and give it a line below. Exit 2 blocks the command and
+# shows each guard's stderr to the agent, and merge-guard asks on stdout. A guard
+# that fails any other way lets the command run, as every guard does when in doubt.
+# A syntax error is the exception: bash exits 2 on it, so one saved here or in a
+# guard blocks every command that reaches it.
+here="${BASH_SOURCE[0]%/*}"
+code=0
+
+# A short read takes no program, where $(cat) starts three, but it goes a byte at
+# a time, so the rest of a long command is left to cat. Not $(</dev/stdin), which
+# Git Bash can't open when a Windows program like Claude Code pipes the input.
+IFS= read -r -d '' -n 4096 input && input="$input$(cat)"
+
+guard() {
+  [ -f "$here/$1.sh" ] || return 0
+  bash "$here/$1.sh" <<<"$input"
+  [ $? != 2 ] || code=2
+}
+
+# The ones that wait on nothing go first, since Claude Code drops all this said
+# if its time runs out. merge-guard asks GitHub, and only asks, so it's left out
+# once a command is blocked.
+#
+# shell-parse-guard reads every Bash command, but only where Claude Code runs zsh.
+case "${CLAUDE_CODE_SHELL:-$SHELL}" in *zsh*) guard shell-parse-guard ;; esac
+case "$input" in *npm* | *npx* | *yarn*) guard pnpm-guard ;; esac
+case "$input" in *git*push*) guard push-guard ;; esac
+[ "$code" = 2 ] || case "$input" in *gh*merge*) guard merge-guard ;; esac
+exit "$code"
