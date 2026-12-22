@@ -378,6 +378,15 @@ test("ready to push shows the same wherever a session does: under its parent, by
   assert.deepEqual([bySpace.row(WAITING), text(bySpace.row("status-own"))], [null, READY]);
 });
 
+test("what was in the folder before a session's first turn doesn't put it at Build", async () => {
+  const step = async (at, k) => { const mark = (await sidebar({ workers: [rested("nav", k)], folders: { nav: at } })).row("mark-nav"); return mark && text(mark); };
+  for (const at of [{ added: "+3" }, { ahead: 2 }]) {
+    for (const status of ["idle", null]) assert.doesNotMatch(await step(at, { turn: 0, status }) ?? "", /Build/, `${status}`);
+    assert.equal(await step(at, { turn: 0, status: "working" }), "Build2 of 6", "its first turn can have made them");
+  }
+  assert.equal(await step({ added: "+3" }, {}), "Build2 of 6");
+});
+
 test("a changed picture, which has no lines, is work left like any other change", async () => {
   for (const at of [{ loose: true }, { loose: true, ahead: 3 }]) {
     const { row, rest } = await sidebar({ workers: [rested("nav")], folders: { nav: at } });

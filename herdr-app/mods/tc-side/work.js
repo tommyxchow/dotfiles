@@ -110,7 +110,9 @@ export class Work {
     const anew = ["plan", "build"].includes(labelled(label)?.now) && this.labels.get(k.address)?.at > last?.at;
     // Its turn is over and its commits only wait to be pushed. One that never had a turn made none of them.
     const ready = ["idle", "done"].includes(k.status) && k.turn > 0 && readyToPush(row);
-    return { row, plan, did, ready, goal: goalOf(k), wrong: Boolean(row && stateOf(row.state).loud), steps: stepsFor(row, { plan: Boolean(plan), label, ready, shipped: last?.kind === "shipped" && !anew ? last : null }) };
+    // Nor did it make the edits there, so they don't put it at Build.
+    const found = ["idle", "done"].includes(k.status ?? "idle") && k.turn === 0 && ["lines", "push"].includes(row?.state);
+    return { row, plan, did, ready, goal: goalOf(k), wrong: Boolean(row && stateOf(row.state).loud), steps: stepsFor(found ? null : row, { plan: Boolean(plan), label, ready, shipped: last?.kind === "shipped" && !anew ? last : null }) };
   }
 
   // What it's for, by its label, else its plan's title, else its change's.
