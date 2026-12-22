@@ -9,6 +9,9 @@
 // - A tab's name, picture and mark come from shared/tab.js: an agent is called and marked as its row in the sidebar is, a shell
 //   by its folder, and Home and Docs have their icons. Every icon keeps its color (Herdr fades those of closed tabs).
 // - A closed tab under the pointer lights up as a row does, and only the open one is joined to the sheet.
+// - A tab is as wide closed as it is open, so opening another moves none of them (Herdr's open one is about 38px wider). Every
+//   tab ends in one slot: its mark, or else a × (Herdr has a × on the open tab only). The feet of the open one lie over the
+//   tabs beside it.
 // - Every tooltip is ours (shared/tip.js), and a tab's says its full name and its state in words, on each tab
 //   whose name is cut or that has a mark (Herdr's is the open tab's name).
 // - The new tab menu and the list of hidden tabs hang under their button (Herdr's open over it, at the pointer), and
@@ -31,7 +34,7 @@ import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { TEXT, ROW, ICON, dress, lookOf, mix } from "./shared/look.js";
-import { Motion, NEXT, NO_FILL, isStill, lights, lit } from "./shared/motion.js";
+import { Motion, NEXT, NO_FILL, PICK, isStill, lights, lit } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, lightsRoom, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./shared/sidebar.js";
 import { stateMark } from "./shared/work-states.js";
@@ -57,8 +60,13 @@ const GRAB = 120, GRAB_LEAST = 10, TAB_LEAST = 110;
 // Tabs making room and closing a gap, at the pace of everything else of ours. What was just drawn somewhere else is
 // put there `AT_ONCE`, since Herdr moves only what had a policy before it changed.
 const SLIDE = { duration: 160, easing: "ease-out" }, AT_ONCE = { duration: 1 };
-// The room at a tab's sides: its two feet, or for a closed one what keeps it off its neighbors when it's lit.
-const edge = ({ open, compact }) => (open ? (compact ? 0 : FOOT) : 2);
+// What keeps a lit tab off its neighbors, and how far the open one's feet reach over them past that. Every tab has room for
+// feet and laps its neighbors by as much, so which one is open changes no width.
+const SIDE = 2, LAP = FOOT - SIDE;
+// What a tab has before its picture and after its slot, and the gap on either side of its name. After the slot it's less, so
+// the ×'s box is as far from the tab's end as from its top.
+const START = 11, END = 8, GAP = 7;
+const AROUND = START + ICON + GAP + GAP + ICON + END;
 const moreTabs = n => count(n, "more tab");
 
 // Black or white text, whichever reads better on a program's background.
@@ -89,11 +97,11 @@ export default class Tabs extends View {
     this.press = null; // The tab held down: { id, x, scroll }, and once it's dragged { by, left, place, off, pull } too.
     this.rest = null; // One just let go, on its way into its slot: { id, left }, and `home` once it's told to go there.
     this.last = null; // The tab the last press was on.
-    this.overClose = false; // Whether the pointer is on the open tab's ×.
+    this.twice = false; // Whether the last press on a × is the second of two on its tab.
     this.middle = null; // The tab the middle button went down on.
     this.scroll = ScrollHandle.new();
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
-    this.shown = [];
+    this.shown = []; this.lap = 0;
     this.widths = new Map();
     this.edges = { left: [], right: [] };
     // The tabs' ids as last drawn, where each one was, and how far each still has to come to its new place.
@@ -130,7 +138,7 @@ export default class Tabs extends View {
       const w = this.widths.get(id);
       if (w === undefined) return this.edges;
       if (x < off - 1) left.unshift(id);
-      else if (x + w > off + view + 1) right.push(id);
+      else if (x + w + this.lap > off + view + 1) right.push(id);
       x += w;
     }
     return { left, right };
@@ -156,9 +164,9 @@ export default class Tabs extends View {
 
   // Puts the dragged tab `by` from where it was pressed, inside what shows of the strip, and works out where it lands.
   follow(by, off, cx) {
-    const press = this.press, ids = this.shown.map(tab => tab.id), wide = this.widths.get(press.id) ?? 0;
+    const press = this.press, ids = this.shown.map(tab => tab.id), wide = (this.widths.get(press.id) ?? 0) + this.lap;
     if (!ids.includes(press.id)) return;
-    const from = starts(ids, this.widths).get(press.id), all = total(ids, this.widths), start = this.scroll.offset().x, end = start + this.scroll.viewport_size().width;
+    const from = starts(ids, this.widths).get(press.id), all = total(ids, this.widths) + this.lap, start = this.scroll.offset().x, end = start + this.scroll.viewport_size().width;
     const more = { left: start > 1, right: end < all - 1 }, fade = end - start >= wide + 2 * FADE ? FADE : 0, want = from + by + start - press.scroll;
     // Short of the fades, which would cover it, but never moved off where it was picked up.
     let least = more.left ? start + fade : 0, most = Math.max(least, (more.right ? end - fade : all) - wide);
@@ -177,7 +185,7 @@ export default class Tabs extends View {
     if (this.pulling) return;
     this.pulling = cx.timer.after(PULL_MS, cx => {
       const press = this.press, start = this.scroll.offset().x, end = start + this.scroll.viewport_size().width;
-      const next = press?.pull > 0 ? this.shown.findIndex(({ id }) => id !== press.id && this.drawnAt.get(id) + this.widths.get(id) > end + 1)
+      const next = press?.pull > 0 ? this.shown.findIndex(({ id }) => id !== press.id && this.drawnAt.get(id) + this.widths.get(id) + this.lap > end + 1)
         : press?.pull < 0 ? this.shown.findLastIndex(({ id }) => id !== press.id && this.drawnAt.get(id) < start - 1) : -1;
       if (next < 0) { this.pulling = null; return; }
       this.scroll.scroll_to_item(next);
@@ -234,7 +242,6 @@ export default class Tabs extends View {
     this.turn++;
     // Nor would it say that the pointer left one. It says so again for the one it's on now.
     for (const id of ids) for (const part of ["tab", "close"]) this.motion.over.delete(`${part}-${id}`);
-    this.overClose = false;
     this.motion.tips?.forget("tab-");
     const at = starts(ids, this.widths), by = new Map(ids.map(id => [id, (this.drawnAt.get(id) ?? at.get(id)) - at.get(id)]).filter(([, px]) => Math.abs(px) > 1));
     const slides = this.slides = by.size && !isStill() ? { by, home: false } : null;
@@ -351,34 +358,45 @@ export default class Tabs extends View {
     return el.map(tipOn(t, id, label));
   }
 
-  // A tab with its feet or its margin, as the row has it and, `lifted`, as it is under the pointer.
+  // The end of a tab, one size whatever is in it: its mark, or a × where it has none. The open one's mark gives way to the ×
+  // under the pointer. A closed one's doesn't, so a press meant to open what needs you never closes it.
+  ending(t, tab, { state }, { open, sheet, squeeze }, ink) {
+    const { corner, faint } = lookOf(t), mark = stateMark(t, state), close = !squeeze && (!mark || open), shown = !mark || this.motion.has(`tab-${tab.id}`);
+    const layer = (id, on, el) => div().id(`${id}-${tab.id}`).absolute().inset_0().flex().items_center().justify_center().opacity(on ? 1 : 0).transition("opacity", PICK).child(el);
+    return div().relative().size(ICON).ml(squeeze ? 4 : GAP).flex_none()
+      .when(Boolean(mark), el => el.child(layer("mark", !close || !shown, mark)))
+      // Its box reaches past the slot on every side.
+      .when(close, el => el.child(layer("ending", shown, lit(t, `close-${tab.id}`, div(), { radius: corner - 3 }).size(22).flex_none().flex().items_center().justify_center().cursor_pointer()
+        .accessibility_label("Close tab")
+        // The second press of two on a mark, which opened the tab and brought the × up under the pointer, closes nothing. The
+        // first can have taken the mark away, so it goes by what that one was on.
+        .on_mouse_down("left", (e, cx) => { const twice = this.twice = e.click_count > 1 && this.last === tab.id; this.down(cx); if (twice) this.last = tab.id; })
+        .on_click((_e, cx) => { cx.stop_propagation(); if (!this.twice) closeTab(tab.id); })
+        .child(svg("mods/pane/close.svg").size(12).text_color(this.motion.has(`close-${tab.id}`) ? (open ? ink : t.foreground) : open && sheet ? mix(sheet.color, sheet.ink, 0.78) : open ? faint : t.dim)))));
+  }
+
+  // A tab as the row has it and, `lifted`, as it is under the pointer.
   tab(t, tab, face, { open, sheet, squeeze, compact, most }, lifted = false) {
-    const { corner, faint, line, tab: { tall, icon } } = lookOf(t), ink = open ? sheet?.ink ?? t.foreground : lifted ? t.foreground : t.muted;
-    const mark = squeeze ? null : stateMark(t, face.state), pic = picture(face, ink), full = open || tall === TAB_HEIGHT;
-    return h_flex().id(`tab-${tab.id}`).relative().items_center().flex_none().text_size(TEXT).text_color(ink).h(open ? TAB_HEIGHT : tall).px(open ? (squeeze ? 4 : 13) : 11)
+    const { corner, line, tab: { tall, icon } } = lookOf(t), ink = open ? sheet?.ink ?? t.foreground : lifted ? t.foreground : t.muted;
+    const pic = picture(face, ink), full = open || tall === TAB_HEIGHT;
+    return h_flex().id(`tab-${tab.id}`).relative().items_center().flex_none().text_size(TEXT).text_color(ink).font_medium().h(open ? TAB_HEIGHT : tall).pl(squeeze ? 4 : START).pr(squeeze ? 4 : END).when(Number.isFinite(most), el => el.max_w(most))
       .when(full, el => el.rounded_t(FOOT)).when(!full, el => el.rounded(corner))
-      .when(open, el => el.bg(sheet?.color ?? t.background).font_medium().when(Number.isFinite(most), el => el.max_w(most)))
-      .when(!open && !lifted && !this.dragging(), el => el.map(lights(t, `tab-${tab.id}`, { radius: corner })).hover(s => s.text_color(t.foreground)))
+      .when(open, el => el.bg(sheet?.color ?? t.background))
+      // The open one stays as it is under the pointer, which only brings its × up.
+      .when(!lifted && !this.dragging(), el => el.map(lights(t, `tab-${tab.id}`, { radius: corner, color: open ? NO_FILL : t.hover })).when(!open, el => el.hover(s => s.text_color(t.foreground))))
       // Off the row, it has the surface and the edge of everything that floats.
       .when(!open && lifted, el => el.bg(t.popover).shadow_md().child(div().absolute().inset_0().rounded(corner).border_1().border_color(line)))
-      .when(Boolean(pic), el => el.child(div().flex_none().mr(squeeze ? 4 : 7).opacity(open || lifted ? 1 : icon).child(pic)))
+      .when(Boolean(pic), el => el.child(div().flex_none().mr(squeeze ? 4 : GAP).opacity(open || lifted ? 1 : icon).child(pic)))
       .child(cutName(div().min_w(0).max_w(NAME_MOST), face.name).child(face.name))
-      .when(!squeeze && Boolean(tab.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).ml(7).flex_none().text_color(t.accent)))
-      // The mark's room opens and closes, so an agent that starts or stops doesn't make the tabs after it jump.
-      .child(h_flex().id(`mark-${tab.id}`).w(mark ? 7 + ICON : 0).h(ICON).flex_none().justify_end().overflow_hidden().when(!isStill(), el => el.transition("width", SLIDE))
-        .when(Boolean(mark), el => el.child(h_flex().w(ICON).flex_none().justify_center().child(mark))))
-      // Its box reaches past its glyph on every side, and the glyph keeps the place it would have alone.
-      .when(open && !squeeze, el => el.child(div().flex_none().ml(2).mr(-5).child(lit(t, `close-${tab.id}`, div(), { radius: corner - 3 }).size(22).flex().items_center().justify_center().cursor_pointer()
-        .text_color(sheet ? mix(sheet.color, sheet.ink, 0.78) : faint).hover(s => s.text_color(ink)).accessibility_label("Close tab")
-        .on_mouse_down("left", (_e, cx) => this.down(cx)).on_click((_e, cx) => { cx.stop_propagation(); closeTab(tab.id); })
-        // One tooltip can't open inside another's, so the tab's own says this while the pointer is here.
-        .on_hover((on, cx) => { this.overClose = on; cx.notify(); }).child(svg("mods/pane/close.svg").size(12)))));
+      .when(!squeeze && Boolean(tab.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).ml(GAP).flex_none().text_color(t.accent)))
+      // With no room to spare only a mark stays.
+      .when(!squeeze || Boolean(stateMark(t, face.state)), el => el.child(this.ending(t, tab, face, { open, sheet, squeeze }, ink)));
   }
 
   // A tab in its room, the open one with its feet.
   slot(t, el, { open, sheet, compact }) {
     const foot = side => svg(`mods/tc-tabs/foot-${side}.svg`).size(FOOT).absolute().bottom(0).text_color(sheet?.color ?? t.background);
-    return h_flex().relative().h(TAB_HEIGHT).items_center().flex_none().px(edge({ open, compact })).child(el)
+    return h_flex().relative().h(TAB_HEIGHT).items_center().flex_none().px(compact ? SIDE : FOOT).child(el)
       .when(open && !compact, el => el.child(foot("left").left(0)).child(foot("right").right(0)));
   }
 
@@ -430,15 +448,15 @@ export default class Tabs extends View {
     const sheetColor = (onSheet.find(p => p.zoomed) ?? (onSheet.length === 1 ? onSheet[0] : null))?.program_background ?? null;
     const sheet = sheetColor && { color: sheetColor, ink: inkOn(sheetColor) };
     const faces = new Map(shown.map(tab => [tab.id, tabFace(tab, allPanes, live)]));
-    const lookFor = ({ active: open }) => ({ open, sheet: open && sheet, squeeze: open && narrowTab, compact, most: Math.max(0, tabWidth - (compact ? 0 : 2 * FOOT)) });
+    const lookFor = ({ active: open }) => ({ open, sheet: open && sheet, squeeze: narrowTab, compact, most: Math.max(0, tabWidth - 2 * (compact ? SIDE : FOOT)) });
 
     this.shown = shown;
+    this.lap = compact ? 0 : 2 * LAP; // How much of a tab's box lies over its neighbors.
     const ids = shown.map(tab => tab.id), here = new Set(ids);
     // It closed, or another space came up, mid-drag.
     if (this.press && !here.has(this.press.id)) this.press = null;
     if (this.rest && !here.has(this.rest.id)) this.rest = null;
     for (const id of this.widths.keys()) if (!here.has(id)) this.widths.delete(id);
-    if (this.selected !== this.closeOf) { this.closeOf = this.selected; this.overClose = false; } // Herdr never says the pointer left one that's gone.
     this.settle(ids, cx);
     const drag = this.dragging() ? this.press : null, at = starts(ids, this.widths), step = drag && aside(ids, this.widths, drag.id, drag.place);
     this.drawnAt = new Map(ids.map(id => [id, at.get(id) + (step?.get(id) ?? 0)]));
@@ -447,7 +465,7 @@ export default class Tabs extends View {
     const item = (tab, i) => {
       const look = lookFor(tab), face = faces.get(tab.id), id = tab.id, coming = this.slides && !this.slides.home;
       // A name that fits and has nothing to add needs no tooltip.
-      const says = drag ? null : look.open && this.overClose ? "Close tab" : look.squeeze || isCut(face.name, look.open ? look.most - 2 * 13 - 7 - ICON - (face.state ? 7 + ICON : 0) - 19 : Infinity) || face.state || face.others.length ? face.says : null;
+      const says = drag ? null : this.motion.has(`close-${id}`) ? "Close tab" : look.squeeze || isCut(face.name, look.most - AROUND) || face.state || face.others.length ? face.says : null;
       const el = this.tab(t, tab, face, look)
         .on_mouse_down("left", (e, cx) => {
           // Both on this one, not the first on the × of one that has closed.
@@ -461,17 +479,17 @@ export default class Tabs extends View {
         .on_mouse_up("middle", (_e, cx) => { cx.stop_propagation(); if (this.middle === id) closeTab(id); this.middle = null; })
         .on_mouse_down("right", (e, cx) => { this.down(cx); openMenu(e?.position, { width: 200, height: menuTall(3) }, { tab: "tab", target: { id, space: space.id } }); });
       const inside = this.slot(t, el.map(tipOn(t, `tab-${id}`, says)), look);
-      return div().id(`tab-slot-${this.turn}-${id}`).relative().flex_none().left(step?.get(id) ?? (coming ? this.slides.by.get(id) : null) ?? 0).when(!isStill(), el => el.transition("left", coming ? AT_ONCE : SLIDE))
+      return div().id(`tab-slot-${this.turn}-${id}`).relative().flex_none().when(i > 0, el => el.ml(-this.lap / 2)).when(i < shown.length - 1, el => el.mr(-this.lap / 2)).left(step?.get(id) ?? (coming ? this.slides.by.get(id) : null) ?? 0).when(!isStill(), el => el.transition("left", coming ? AT_ONCE : SLIDE))
         // A rename or status mark on this or an earlier tab can push the active one out.
         .on_size_change((size, cx) => {
-          const wide = size.width / zoom;
+          const wide = size.width / zoom - this.lap;
           if (this.widths.get(id) === wide) return; // Only drawn under a new name (settle).
           this.widths.set(id, wide);
           if (i <= active) { this.showOpen(active); cx.notify(); }
           this.measure(cx);
         })
         // The dragged one leaves its room behind, which is the gap it would fill, with a soft slot to say so.
-        .child(up?.id === id ? div().relative().child(inside.opacity(0)).child(div().absolute().top((TAB_HEIGHT - ROW) / 2).left(edge(look)).right(edge(look)).h(ROW).rounded(lookOf(t).corner).bg(t.selected)) : inside);
+        .child(up?.id === id ? div().relative().child(inside.opacity(0)).child(div().absolute().top((TAB_HEIGHT - ROW) / 2).left(compact ? SIDE : FOOT).right(compact ? SIDE : FOOT).h(ROW).rounded(lookOf(t).corner).bg(t.selected)) : inside);
     };
     // Last in the strip, so it's over the ones it passes.
     const lifted = tab => div().id("tab-lifted").absolute().bottom(0).left(up.left).when(!isStill(), el => el.transition("left", up.policy)).child(this.slot(t, this.tab(t, tab, faces.get(tab.id), lookFor(tab), true), lookFor(tab)));

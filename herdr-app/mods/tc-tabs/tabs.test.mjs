@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, style, text } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, style, text } from "../../test/fake-host.mjs";
 
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" };
 const NAMES = ["one", "two", "three"];
@@ -14,7 +14,7 @@ async function open({ names = NAMES, active = "one", ...state } = {}) {
   row.init(null, cx);
   row.scroll.width = 1000; // Room for every tab.
   const draw = () => row.render(cx);
-  const size = () => { for (const el of findAll(draw(), (n) => /^tab-slot-/.test(n.elementId ?? ""))) el.handlers.on_size_change({ width: 100 }, cx); };
+  const size = () => { for (const el of findAll(draw(), (n) => /^tab-slot-/.test(n.elementId ?? ""))) el.handlers.on_size_change({ width: 114 }, cx); }; // 7px of it on each side lie over its neighbors.
   size();
   const at = (x, y = 28, more = {}) => ({ position: { x, y }, local_position: { x, y }, pressed_button: "left", click_count: 1, bounds: { x, y, width: 28, height: 28 }, ...more });
   const tab = (id) => find(draw(), `tab-${id}`), ran = (name) => host.ran.filter(([command]) => command === name).map(([, args]) => args);
@@ -61,7 +61,7 @@ test("a drag stops at the row's ends", async () => {
 
 test("held against the end of a strip that goes on there, a dragged tab brings the hidden ones in, and can land past them", async () => {
   const r = await open(), { scroll } = r.row;
-  scroll.width = 180;
+  scroll.width = 194;
   r.press("one", 50); r.move(140);
   assert.equal(style(r.lifted(), "left"), 44, "it stays in view, short of the fade");
   // Herdr scrolls to the tab asked for.
@@ -80,7 +80,7 @@ test("a tab picked up at the end of a scrolled strip stays under the pointer, an
   // Flush with its right end, in one with room for both fades and in two without.
   for (const width of [180, 150, 120]) {
     const r = await open({ active: "two" }), { scroll } = r.row;
-    scroll.width = width; scroll.x = 200 - width; scroll.scrolledTo = [];
+    scroll.width = width + 14; scroll.x = 200 - width; scroll.scrolledTo = [];
     r.press("two", 150); r.move(145);
     assert.equal(style(r.lifted(), "left"), 95, `${width}`);
     r.settle(); r.draw();
@@ -114,11 +114,11 @@ test("the open tab is kept in view, except while another is dragged and until it
 test("a tab that moves out from under the pointer isn't left lit, or with its tooltip up", async () => {
   const r = await open({ names: ["one", "two", "three", "four"], active: "three" });
   r.draw();
-  r.row.motion.over.add("tab-two"); r.row.motion.over.add("close-three"); r.row.motion.tips.over.set("tab-two", {}); r.row.motion.tips.on = "tab-two"; r.row.overClose = true;
+  r.row.motion.over.add("tab-two"); r.row.motion.over.add("close-three"); r.row.motion.tips.over.set("tab-two", {}); r.row.motion.tips.on = "tab-two";
   host.state.spaces = spacesOf(["two", "three", "four"], "three");
   r.draw(); r.draw();
   assert.equal(r.row.motion.has("tab-two"), false); assert.equal(r.row.motion.has("close-three"), false);
-  assert.equal(r.row.motion.tips.on, null); assert.equal(r.row.overClose, false);
+  assert.equal(r.row.motion.tips.on, null);
 });
 
 test("a drag follows the pointer when the window is zoomed", async () => {
@@ -205,6 +205,56 @@ test("the ×, the middle button and the list of hidden tabs ask before they end 
   assert.deepEqual([asked(), r.ran("tab.close")], [[["confirm", "two"], ["confirm", "one"]], []]);
 });
 
+test("a tab takes the same room whether it's open, closed or pointed at, at work or not", async () => {
+  const r = await open(), sizes = (el) => ["w", "size", "px", "pl", "pr", "ml", "mr", "mx", "max_w", "font_medium"].map((name) => style(el, name) ?? null);
+  // What's laid over it takes no room.
+  const room = (id) => JSON.stringify([find(r.draw(), `tab-slot-${r.row.turn}-${id}`), r.tab(id), ...kids(r.tab(id)).filter((el) => !style(el, "absolute"))].map(sizes)), seen = new Set();
+  for (const status of [null, "working", "blocked"]) for (const active of ["one", "two"]) for (const over of [false, true]) {
+    host.state.panes[1].status = status; host.state.spaces = spacesOf(NAMES, active); r.draw();
+    if (over) r.row.motion.over.add("tab-two");
+    seen.add(room("two")); r.row.motion.over.clear();
+  }
+  assert.equal(seen.size, 1, [...seen].join("\n"));
+});
+
+test("a tab ends in its mark or else a ×, and only the open one trades its mark for the × under the pointer", async () => {
+  const r = await open(), shows = (id, what) => { const el = find(r.tab(id), `${what}-${id}`); return Boolean(el) && style(el, "opacity") === 1; }, ends = (id) => [shows(id, "mark"), shows(id, "ending")];
+  host.state.panes[0].status = "working"; host.state.panes[1].status = "blocked";
+  assert.deepEqual(NAMES.map(ends), [[true, false], [true, false], [false, true]]);
+  for (const id of NAMES) r.row.motion.over.add(`tab-${id}`);
+  assert.deepEqual(NAMES.map(ends), [[false, true], [true, false], [false, true]], "a press meant to open what needs you can't close it");
+  assert.equal(find(r.tab("two"), "close-two"), null);
+});
+
+test("two quick presses on a mark open its tab and don't close it, even when the first took the mark away", async () => {
+  for (const after of ["blocked", null]) {
+    const r = await open(), shut = (id, click_count) => { const el = find(r.tab(id), `close-${id}`).handlers; el["on_mouse_down left"](r.at(150, 28, { click_count }), r.cx); el.on_click({}, r.cx); };
+    host.state.panes[1].status = after ?? "done";
+    r.press("two", 150); host.state.spaces = spacesOf(NAMES, "two"); host.state.panes[1].status = after;
+    shut("two", 2); shut("two", 3);
+    assert.deepEqual(r.ran("tab.close"), [], String(after));
+    shut("two", 1); assert.deepEqual(r.ran("tab.close"), [{ id: "two" }], "and a press of its own does");
+  }
+});
+
+test("quick presses on the × close one tab after another, one with a mark too", async () => {
+  const r = await open();
+  for (const pane of host.state.panes) pane.status = "blocked";
+  NAMES.forEach((id, i) => { host.state.spaces = spacesOf(NAMES, id); const el = find(r.tab(id), `close-${id}`).handlers; el["on_mouse_down left"](r.at(150, 28, { click_count: i + 1 }), r.cx); el.on_click({}, r.cx); });
+  assert.deepEqual(r.ran("tab.close"), NAMES.map((id) => ({ id })));
+});
+
+test("with no room to spare a tab keeps its mark and has no ×, the open one too", async () => {
+  const r = await open(); host.state.panes[0].status = "working"; host.state.panes[1].status = "blocked"; r.row.rowWidth = 330;
+  assert.deepEqual(NAMES.map((id) => ["mark", "close"].map((part) => Boolean(find(r.tab(id), `${part}-${id}`)))), [[true, false], [true, false], [false, false]]);
+});
+
+test("tabs lap each other and not the ends of their row, which would leave it room to scroll with every tab in view", async () => {
+  const r = await open(), tree = r.draw(), [strip] = findAll(tree, (n) => /^tab-(scroll|strip)$/.test(n.elementId ?? ""));
+  assert.equal(style(strip, "px") ?? 0, 0);
+  assert.deepEqual(NAMES.map((id) => ["ml", "mr", "mx"].map((side) => style(find(tree, `tab-slot-${r.row.turn}-${id}`), side) ?? 0)), [[0, -7, 0], [-7, -7, 0], [-7, 0, 0]]);
+});
+
 test("tabs slide into the room of one that closed, from where they were", async () => {
   const r = await open();
   r.draw();
@@ -226,8 +276,8 @@ test("only a tab with more to say than its name has a tooltip", async () => {
   assert.equal(says("two"), "");
   host.state.panes[1].status = "blocked";
   assert.equal(says("two"), "two · Needs you");
-  r.row.overClose = true;
-  assert.equal(says("one"), "Close tab"); assert.equal(says("two"), "two · Needs you", "the × is the open tab's");
+  r.row.motion.over.add("close-three");
+  assert.equal(says("three"), "Close tab"); assert.equal(says("two"), "two · Needs you", "only the one whose × it's on");
 });
 
 test("a title loses its end when it's too long, and a session's name its middle, in the row and in the list of hidden ones", async () => {

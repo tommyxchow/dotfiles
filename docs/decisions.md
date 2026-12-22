@@ -388,6 +388,11 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   title line over the tabs would do it too and takes a row from every screen.
   In a narrow row Files and Changes lose their words first, then this gives way.
 
+- **A tab is as wide closed as it is open (2026-12-21).** The open one was 38px
+  wider, so every click moved the tabs after it. Each tab now ends in one slot
+  that holds its mark or a ×. A closed tab with a mark has no ×, so a press meant
+  to open what needs me never closes it. It takes about 5px more a tab.
+
 - **Keep editor helpers in `vscode/`.** I still make rare manual edits and run
   the Flutter debugger, so formatters, linters, debug settings, and themes
   stay. Suggest a drop only for deprecated extensions, secondary AI tools, and
