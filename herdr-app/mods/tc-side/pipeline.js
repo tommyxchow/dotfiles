@@ -77,12 +77,14 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
   }
 
   const rows = [], live = new Set(checkouts.map(({ at }) => at.repo));
-  for (const [repo, { pushes = [], prs = [] }] of Object.entries(repos)) {
+  for (const [repo, { pushes = [], prs = [], merged = [] }] of Object.entries(repos)) {
     if (!live.has(repo)) continue;
     for (const pr of prs) {
       const checkout = checkouts.find(({ at }) => at.repo === repo && at.branch === pr.branch);
       rows.push({ id: `pr-${repo}-${pr.number}`, state: prStateOf(pr), checkout, whose: checkout?.sessions.map((s) => s.address), title: pr.title, number: pr.number, ci: pr.ci, url: pr.url, at: pr.at });
     }
+    // On main already: pushed there, merged since, or a tag on a commit that passed there.
+    const onMain = (push) => Boolean(push.main) || merged.some((pr) => pr.branch === push.branch && pr.at >= (push.pushed ?? push.at)) || pushes.some((one) => one.main && one.state === "passed" && one.sha === push.sha);
     // A pull request says what its branch's pushes would.
     const inReview = new Set(prs.map((pr) => pr.branch)), passed = new Set(), later = new Set(), told = new Set();
     for (const push of pushes) {
@@ -96,7 +98,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
       // A checkout's newest push is the one that tells where its work stands.
       if (over || told.has(mine)) { if (mine) told.add(mine); continue; }
       if (mine) told.add(mine);
-      rows.push({ id: `push-${repo}-${push.branch}-${push.sha}`, state: push.state, checkout: own?.checkout, whose: own?.whose, title: push.title, url: push.url, at: push.at, main: Boolean(push.main) });
+      rows.push({ id: `push-${repo}-${push.branch}-${push.sha}`, state: push.state, checkout: own?.checkout, whose: own?.whose, title: push.title, url: push.url, at: push.at, main: onMain(push) });
     }
   }
   for (const checkout of checkouts) {

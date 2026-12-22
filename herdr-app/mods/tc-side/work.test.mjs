@@ -13,9 +13,9 @@ const hq = { address: "hq", name: "hq", state: "live", status: "idle", program: 
 const worker = (name, more = {}) => ({ address: name, name, parent: "hq", state: "live", status: "idle", program: claude, cwd: `/code/${name}`, created_ms: 1, ...more });
 
 // The Agents part with that work found. `log` goes in as the activity log's entries, newest first.
-async function sidebar({ workers = [], pushes = [], prs = [], folders = {}, log = [], width = 362, reads = {}, localStorageMore = {}, ...state } = {}) {
+async function sidebar({ workers = [], pushes = [], prs = [], merged = [], folders = {}, log = [], width = 362, reads = {}, localStorageMore = {}, ...state } = {}) {
   const asked = [], tasks = [], timers = [], all = [hq, ...workers], found = {
-    folders: Object.fromEntries(all.map((k) => [k.cwd, { checkout: k.cwd, repo: REPO, branch: k.name, added: null, removed: null, ahead: 0, made: [[k.name, Date.now() / 1000]], ...folders[k.cwd.split("/").at(-1)] }])), repos: { [REPO]: { pushes, prs } },
+    folders: Object.fromEntries(all.map((k) => [k.cwd, { checkout: k.cwd, repo: REPO, branch: k.name, added: null, removed: null, ahead: 0, made: [[k.name, Date.now() / 1000]], ...folders[k.cwd.split("/").at(-1)] }])), repos: { [REPO]: { pushes, prs, merged } },
   };
   host.reset({
     props: { part: "agents" }, sidebarWidth: width, terminals: all, localStorage: { pipeline: JSON.stringify(found), "idle.open": "true", ...localStorageMore },
@@ -234,13 +234,73 @@ test("HQ's row is drawn like the rows under it, with what shipped today where th
   assert.deepEqual([plain.row("hq-shipped"), plain.row("hq-holding")], [null, null], "a session that isn't HQ has neither");
 });
 
-test("an agent at rest with work under way is never hidden with the idle ones", async () => {
-  const workers = ["asked", "lines", "ahead", "side", "plain", "live"].map((name) => worker(name));
-  const pr = (branch, review) => ({ number: 41, title: "feat: x", url: "https://pr/41", branch, review, ci: "passed", at: Date.now() });
-  const { row } = await sidebar({ workers, prs: [pr("asked", "approved")], pushes: [push("live", "passed"), push("side", "passed", { main: false, branch: "side" })], folders: { lines: { added: "+9" }, ahead: { ahead: 3 } }, localStorageMore: { "idle.open": "false" } });
-  for (const name of ["asked", "lines", "ahead", "side"]) assert.ok(row(`agent-${name}`) ?? row(`helper-hq-${name}`), name);
-  for (const name of ["plain", "live"]) assert.equal(row(`agent-${name}`) ?? row(`helper-hq-${name}`), null, name);
-  assert.match(text(row("status-asked")), /approved/);
+const PR = (branch, review) => ({ number: 41, title: "feat: x", url: "https://pr/41", branch, review, ci: "passed", at: Date.now() });
+// Which of `names` have a row, or the heading over the idle ones.
+const listed = (row, names) => names.filter((name) => row(`agent-${name}`) ?? row(`helper-hq-${name}`)), IDLE = "agent-section-status-idle";
+
+test("Idle folds every row it has, and its heading says how many of them are unfinished", async () => {
+  const names = ["lines", "both", "side", "draft", "plain", "live"], folded = { "idle.open": "false" };
+  const some = await sidebar({ workers: names.map((name) => worker(name)), prs: [PR("draft", "draft")], pushes: [push("live", "passed"), push("side", "passed", { main: false, branch: "side" })], folders: { lines: { added: "+9" }, both: { added: "+9", ahead: 3 } }, localStorageMore: folded });
+  assert.deepEqual(listed(some.row, names), []);
+  assert.equal(text(some.row(IDLE)), "Idle6·4unfinished");
+  assert.doesNotMatch(text(some.row(IDLE)), /Close/);
+
+  const press = () => { some.row(IDLE).handlers.on_click(null, some.cx); for (let i = 0; i < 3; i++) some.fire(); };
+  press();
+  assert.deepEqual([listed(some.row, names), text(some.row(IDLE))], [names, "Idle6"], "open, each row says it itself");
+  press();
+  assert.deepEqual(listed(some.row, names), []);
+
+  const every = await sidebar({ workers: ["lines", "both"].map((name) => worker(name)), folders: { lines: { added: "+9" }, both: { added: "+9", ahead: 3 } }, localStorageMore: folded });
+  assert.deepEqual([listed(every.row, names), text(every.row(IDLE))], [[], "Idle2·2unfinished"]);
+  const none = await sidebar({ workers: ["plain", "live"].map((name) => worker(name)), pushes: [push("live", "passed")], localStorageMore: folded });
+  assert.deepEqual([listed(none.row, names), text(none.row(IDLE))], [[], "Idle2"]);
+});
+
+test("a helper with work left counts on Idle's heading too", async () => {
+  const lead = { address: "lead", status: "idle", pane: "p2", tab: "t2", space: "s1", space_name: "app", tab_name: "2", title: "", program: claude, seq: 2, pinned: false, focused: false };
+  const { row } = await sidebar({ agents: [lead, { ...lead, address: "own", tab: "t3", seq: 3, status: "working" }], terminals: [worker("lead", { parent: null }), worker("own", { parent: null, status: "working" }), worker("kid", { parent: "lead" })], workers: [worker("lead", { parent: null }), worker("kid", { parent: "lead" })], folders: { kid: { added: "+2" } }, localStorageMore: { "idle.open": "false" } });
+  assert.deepEqual([row("agent-lead"), row("helper-lead-kid")], [null, null]);
+  assert.equal(text(row(IDLE)), "Idle2·1unfinished");
+});
+
+test("a helper that hasn't said how it is yet counts as idle, and so does its work", async () => {
+  const lead = { address: "lead", status: "idle", pane: "p2", tab: "t2", space: "s1", space_name: "app", tab_name: "2", title: "", program: claude, seq: 2, pinned: false, focused: false };
+  const { row } = await sidebar({ agents: [lead, { ...lead, address: "own", tab: "t3", seq: 3, status: "working" }], workers: [worker("lead", { parent: null }), worker("own", { parent: null, status: "working" }), worker("kid", { parent: "lead", status: null })], folders: { kid: { added: "+2" } }, localStorageMore: { "idle.open": "false" } });
+  assert.equal(text(row(IDLE)), "Idle2·1unfinished");
+});
+
+test("a branch merged since its push, and a tag on a commit main has, are finished", async () => {
+  const at = Date.now(), side = push("side", "passed", { main: false, branch: "side", pushed: at - 9e5, at: at - 6e5 }), tag = push("live", "passed", { main: false, branch: "v2" });
+  const heading = async (more) => text((await sidebar({ workers: ["side", "live"].map((name) => worker(name)), localStorageMore: { "idle.open": "false" }, ...more })).row(IDLE));
+  assert.equal(await heading({ pushes: [tag, side, push("live", "passed")], merged: [{ branch: "side", at: at - 3e5, title: "side", url: "https://pr/1" }] }), "Idle2");
+  assert.equal(await heading({ pushes: [side, push("live", "passed")], merged: [{ branch: "side", at: at - 2e6, title: "side", url: "https://pr/1" }] }), "Idle2·1unfinished", "pushed again after that merge");
+});
+
+test("the card on Idle's folded heading leads with the unfinished ones and says what each has left", async () => {
+  const at = { side: { }, lines: { added: "+9", ahead: 3 }, ahead: { ahead: 3 } };
+  const { restOn } = await sidebar({ workers: ["plain", "lines", "ahead", "side", "draft"].map((name) => worker(name)), prs: [PR("draft", "draft")], pushes: [push("side", "passed", { main: false, branch: "side" })], folders: at, localStorageMore: { "idle.open": "false" } });
+  const says = text(restOn(IDLE));
+  assert.match(says, /^Idle5·4unfinished/);
+  for (const words of ["linesNot committed", "ahead3 commits to push", "sideNot merged", "draft#41 draft"]) assert.ok(says.includes(words), `${words} in ${says}`);
+  assert.ok(says.indexOf("plain") > says.indexOf("draft#41"), says);
+
+  const many = Array.from({ length: 12 }, (_, i) => `w${i}`), long = await sidebar({ workers: many.map((name) => worker(name)), folders: Object.fromEntries(many.slice(2).map((name) => [name, { added: "+1" }])), localStorageMore: { "idle.open": "false" } });
+  assert.match(text(long.restOn(IDLE)), /and 4 more, 2 unfinished$/);
+});
+
+test("a sidebar with no room beside Close finished leaves the unfinished to the card", async () => {
+  const { side, row, restOn } = await sidebar({ width: 268, workers: ["plain", "lines"].map((name) => worker(name)), folders: { lines: { added: "+3" } }, localStorageMore: { "idle.open": "false" } });
+  assert.equal(text(row(IDLE)), "Idle2·1unfinished");
+  side.agents.finished.idle = [{ address: "plain", why: null }];
+  side.agents.finished.look = () => {};
+  assert.equal(text(row(IDLE)), "Idle2Close finished");
+  assert.match(text(restOn(IDLE)), /·1unfinished/);
+
+  // Digits all draw as wide as each other there, and a 1 is narrow in the letters' own font.
+  const names = Array.from({ length: 11 }, (_, i) => `w${i}`), ones = (width) => sidebar({ width, workers: names.map((name) => worker(name)), folders: Object.fromEntries(names.map((name) => [name, { added: "+1" }])), localStorageMore: { "idle.open": "false" } });
+  const least = async () => { for (let width = 260; ; width++) { const { side, row } = await ones(width); side.agents.finished.idle = [{ address: "w0", why: null }]; side.agents.finished.look = () => {}; if (/unfinished/.test(text(row(IDLE)))) return width; } };
+  assert.ok(await least() >= 306, "the words come only once they fit");
 });
 
 test("folding the agents keeps the work no agent has", async () => {

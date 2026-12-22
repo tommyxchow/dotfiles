@@ -17,6 +17,10 @@ import { openMenu, shaded } from "./shared/open-menu.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { tipOn } from "./shared/tip.js";
 
+const CLOSE = "Close finished";
+// How much of the heading its button takes, with the space on both sides.
+export const closePx = () => textPx(CLOSE, TEXT) + 24;
+
 // Why one stays open, by what finish.mjs answers and by what's plain from here. `note` in it is the pull request's number, or the program's name.
 const WHY = {
   asks: "Asks you something", typed: "Words typed, not sent", edits: "Changes not committed", unpushed: "Commits not pushed",
@@ -101,7 +105,7 @@ export class Finished {
         // Its right edge on the button's, so it stays over the sidebar where that's wide enough, and not over a terminal.
         const zoom = settings()?.zoom ?? 1, { under } = this, at = under ? { x: Math.max(EDGE, under.x + under.width - WIDE * zoom), y: under.y + under.height + lookOf(t).drop * zoom } : e?.position;
         openMenu(at, { width: WIDE, height: tall(this.idle) }, { finished: this.idle.map(({ key, helpers, ...one }) => one) }, "tc-side");
-      }).child("Close finished")];
+      }).child(CLOSE)];
   }
 }
 

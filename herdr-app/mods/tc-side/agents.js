@@ -17,7 +17,8 @@
 //   theirs have the six steps, and a line more while it holds new work back. By space they stay under it.
 // - The state headings are quiet, with only the count of what needs you or went wrong in color (Herdr colors the
 //   whole heading). Working folds like Idle, though it starts open, and its choice is kept as working.open. Every
-//   group folds to the same thing, its name, its count and an arrow, and says who's in it on hover.
+//   group folds all its rows, whatever is in them, to its name, its count and an arrow, and says who's in it on hover.
+//   Folded, Idle adds how many in it left work partway, like "Idle 14 · 12 unfinished", and its card has those first.
 // - A helper has the same row, its icon under its parent's name, one step in per level,
 //   with no tree lines. One that is a plain program, like a shell, takes the name line alone.
 // - Pinned agents lead the list with no heading.
@@ -39,8 +40,7 @@
 // - A sub-agent with a row of its own isn't repeated under its parent; the rest are
 //   sorted needs you, went wrong, working, waiting, idle. The Idle heading counts helpers too, folded or not
 //   (Herdr counts top-level agents); a space counts all of its own.
-// - Idle draws no mark, in a slot of Herdr's width (Tommy's choice in 37d5f71), except a check on work that's live. While it's closed it still
-//   shows the ones with work under way, like commits to push.
+// - Idle draws no mark, in a slot of Herdr's width (Tommy's choice in 37d5f71), except a check on work that's live.
 // - A session out of its turn that only waits on a background shell command, like HQ's
 //   wait or a CI watch, or whose work waits on CI, a review or a merge, draws a still, dashed ring between Working and Idle,
 //   and its line says what it waits on (shared/waiting.js).
@@ -53,10 +53,10 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, terminals, focused, spaces, machines, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
 import { beingRedone } from "./answering.js";
-import { Finished } from "./finished.js";
-import { GROUP_H, GROUP_TOP, HOLDING, isHq } from "./parts.js";
+import { Finished, closePx } from "./finished.js";
+import { GROUP_H, GROUP_TOP, HOLDING, SIDES_PX, isHq } from "./parts.js";
 import { ownTitle } from "./shared/titles.js";
-import { figures } from "./shared/figures.js";
+import { figures, figuresPx } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ICON, lookOf } from "./shared/look.js";
@@ -68,7 +68,7 @@ import { HoverCards } from "./shared/hover-card.js";
 import { ROW_PX, STATUS_PX, isShipped, statusBlock, statusWords, stepLine } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { rowMark, stateColor, stateMark, stateName, stepState, urgency } from "./shared/work-states.js";
-import { wordsOf } from "./pipeline.js";
+import { spelled, wordsOf } from "./pipeline.js";
 
 // A status's color as text: the darker amber, which reads at this size, and none for what needs you, which has a dot: on
 // its row, or in the group's heading while that's folded.
@@ -105,7 +105,8 @@ const kidStatus = k => { const s = shownStatus(k); return s === "error" ? "block
 // depth is how many helpers sit above it. A sub-agent with a pane has its own row, so
 // it isn't repeated under its parent.
 export function helperTrees(list, all, shownAs = (_k, status) => status) {
-  const statusOf = k => shownAs(k, kidStatus(k));
+  // One that hasn't said how it is yet is idle, as it is among the listed agents.
+  const statusOf = k => shownAs(k, kidStatus(k) ?? (isPlain(k) ? null : "idle"));
   const listed = new Set(list.map(a => a.address));
   const families = new Map();
   for (const k of all) {
@@ -168,6 +169,8 @@ function labelsFor(list, ownName) {
   return labels;
 }
 
+// How many of a folded Idle have work left, after its count.
+const UNFINISHED = "unfinished", leftOver = (t, n) => h_flex().flex_none().ml(-2).gap(4).text_color(t.dim).child("·").child(figures(n, TEXT)).child(UNFINISHED);
 // How many a folded group's card names, and one line of a card's words.
 const GROUP_MOST = 8, CARD_LINE = 19;
 
@@ -341,8 +344,14 @@ export class AgentList {
   // Its mark: work that's live keeps its check once the session rests.
   marked(k, status) { const steps = status === "idle" && this.work?.of(k).steps; return steps && isShipped(steps) ? "shipped" : status; }
 
-  // Work it stopped partway through, like commits to push: nothing to act on, and nothing to hide.
-  underWay(k) { const row = this.work?.of(k).row; return Boolean(row) && !(row.state === "passed" && row.main); }
+  // Work it stopped partway through, in words, like "3 commits to push", or null: anything short of live.
+  unfinished(k) {
+    const row = this.work?.of(k).row;
+    if (!row || row.main) return null; // On main it passed, since one that failed or still runs there isn't at rest.
+    if ([row, ...row.also].some((one) => one.state === "lines")) return "Not committed"; // Before its commits, since they can't go yet.
+    const says = row.state === "passed" ? "not merged" : spelled(row);
+    return says[0].toUpperCase() + says.slice(1);
+  }
 
   // What it says it's doing, after the question you sent back to it, while it's on that.
   says(k, status) {
@@ -392,15 +401,15 @@ export class AgentList {
 
   // What a folded group holds: who, and what each says, as its row would have it.
   groupCard(t, label, everyone) {
-    const more = everyone.length - GROUP_MOST;
-    return v_flex().gap(10).child(h_flex().gap(6).child(div().font_semibold().child(label)).child(div().text_color(t.dim).child(figures(everyone.length, TEXT))))
-      .children(everyone.slice(0, GROUP_MOST).map(({ k, address, program, status, name, since }) => {
-        const says = this.says(k, status), work = this.work?.of(k) ?? {}, state = this.marked(k, status);
+    const more = everyone.length - GROUP_MOST, partway = (list) => list.filter(({ left }) => left).length, left = partway(everyone), past = partway(everyone.slice(GROUP_MOST));
+    return v_flex().gap(10).child(h_flex().gap(6).child(div().font_semibold().child(label)).child(div().text_color(t.dim).child(figures(everyone.length, TEXT))).when(left > 0, el => el.child(leftOver(t, left))))
+      .children(everyone.slice(0, GROUP_MOST).map(({ k, address, program, status, name, since, left }) => {
+        const says = [left, this.says(k, status)].filter(Boolean).join(" · "), work = this.work?.of(k) ?? {}, state = this.marked(k, status);
         return h_flex().id(`group-${address}`).gap(GAP).items_start().child(h_flex().w(ICON).h(CARD_LINE).flex_none().items_center().children([appIcon(program, ICON, t)].filter(Boolean)))
           .child(v_flex().flex_1().min_w(0).child(div().truncate().child(name)).when(Boolean(says), el => el.child(div().truncate().text_color(t.muted).child(says))))
           .when(Boolean(work.steps) || state !== "idle", el => el.child(statusBlock(t, `group-${address}`, { state, steps: work.steps, since, now: stepState(status, work.wrong) }, { line: CARD_LINE })));
       }))
-      .when(more > 0, el => el.child(div().pl(ICON + GAP).text_color(t.dim).child(`and ${more} more`)));
+      .when(more > 0, el => el.child(div().pl(ICON + GAP).text_color(t.dim).child(`and ${more} more${past ? `, ${past} unfinished` : ""}`)));
   }
 
   // Shows an agent, and closes the card its row is in.
@@ -644,7 +653,7 @@ export class AgentList {
           if (open) this.folded.add(id); else this.folded.delete(id);
           if (this.persist) localStorage.setItem("groups.folded", JSON.stringify([...this.folded].filter((one) => !REOPENS.has(one))));
         }
-        runs.forEach((_run, nth) => t.motion.fold(`group-${id}-${nth}`, !open, cx));
+        t.motion.fold(`rows-${id}`, !open, cx);
         cx.notify();
       };
       const top = members.reduce((top, { state: worst }) => urgency(worst) > urgency(top) ? worst : top, null);
@@ -654,25 +663,25 @@ export class AgentList {
       const count = members.reduce((n, { agent: a }) => n + (state ? inState(a) : 1 + helpers.get(a.address).filter(k => !isPlain(k.terminal)).length), 0);
       // Folded, the ones it counts are named on hover, helpers too.
       const counted = (status, k) => (state ? status === state : !k || !isPlain(k));
-      const everyone = open ? [] : members.flatMap(({ agent: a }) => [counted(a.status) && { k: this.byAddr.get(a.address), address: a.address, program: a.program, status: a.status, name: titles.get(a.address).detail || a.program?.name || a.tab_name, since: this.changed[a.address].at }, ...helpers.get(a.address).map(({ terminal: k, status }) => counted(status, k) && { k, address: k.address, program: k.program, status, name: helperName(k) })]).filter(Boolean);
+      const everyone = open ? [] : members.flatMap(({ agent: a }) => [counted(a.status) && { k: this.byAddr.get(a.address), address: a.address, program: a.program, status: a.status, name: titles.get(a.address).detail || a.program?.name || a.tab_name, since: this.changed[a.address].at }, ...helpers.get(a.address).map(({ terminal: k, status }) => counted(status, k) && { k, address: k.address, program: k.program, status, name: helperName(k) })]).filter(Boolean).map((one) => ({ ...one, left: idle ? this.unfinished(one.k) : null }));
+      const left = everyone.filter((one) => one.left).length;
+      if (left) everyone.sort((a, b) => !a.left - !b.left);
+      const close = idle ? this.finished.button(t, { arrow: !all, tip: !this.within, reset: () => this.cards.reset(), hide: cx => this.within?.hide(cx) }) : [];
+      // Beside that button on a narrow sidebar there's no room for it, and the card has it.
+      const fits = figuresPx(`${label} ${count} · ${left} ${UNFINISHED}`, TEXT) + ICON + 12 <= this.width - SIDES_PX - (close.length ? closePx() : 0);
       const header = h_flex().id(`agent-section-${id}`).h(GROUP_H).px(8).gap(6).flex_none().items_center().rounded(lookOf(t).corner)
         .text_color(t.dim).child(div().font_medium().truncate().child(label))
         // Quiet, since the rows' marks have the color. Only a count of what's yours to act on takes it.
         .when(!open && state === "blocked", el => el.child(rowMark(t, state)))
         .when(byPriority || !open, el => el.child(div().text_color(state === "blocked" || state === "wrong" ? statusText(t, state) : t.dim).child(figures(count, TEXT))))
+        .when(left > 0 && fits, el => el.child(leftOver(t, left)))
         .when(!all, el => el.cursor_pointer().map(lights(t, `agent-section-${id}`, idle && this.finished.over ? { color: NO_FILL } : {})).on_click(toggle))
         .child(div().flex_1())
-        .when(idle, el => el.children(this.finished.button(t, { arrow: !all, tip: !this.within, reset: () => this.cards.reset(), hide: cx => this.within?.hide(cx) })))
+        .children(close)
         // A space's name doesn't say how its agents are, as a state's does.
         .when(!open && !byPriority && top && top !== "idle", el => el.child(mark(t, top)))
         .when(!all, el => el.child(foldArrow(`agent-section-arrow-${id}`, open)));
-      // Closed, Idle still shows the ones with work under way, so none of it is out of sight.
-      // It keeps them where they are, so the ones around them fold in runs, all as one.
-      const stays = ({ agent: a }) => idle && [this.byAddr.get(a.address), ...helpers.get(a.address).map(kid => kid.terminal)].some(k => this.underWay(k));
-      const runs = [];
-      for (const item of members) { if (stays(item)) runs.push({ stays: true, items: [item] }); else if (runs.at(-1)?.stays === false) runs.at(-1).items.push(item); else runs.push({ stays: false, items: [item] }); }
-      const drawn = runs.flatMap(({ stays, items }, nth) => (stays ? items.flatMap(rowsOf) : t.motion.folded(`group-${id}-${nth}`, open, () => items.flatMap(rowsOf))));
-      return [(everyone.length ? this.cards.card(`agent-section-${id}`, t, header, idle && this.finished.over ? null : () => this.groupCard(t, label, everyone), { beside: true }) : header).mt(GROUP_TOP), ...drawn];
+      return [(everyone.length ? this.cards.card(`agent-section-${id}`, t, header, idle && this.finished.over ? null : () => this.groupCard(t, label, everyone), { beside: true }) : header).mt(GROUP_TOP), ...t.motion.folded(`rows-${id}`, open, () => members.flatMap(rowsOf))];
     });
   }
 }
