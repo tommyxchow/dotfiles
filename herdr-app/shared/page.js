@@ -76,17 +76,20 @@ const drawn = (path, size, width) => {
 
 // How wide an image's box is, and how far it starts before the text. A wide one goes up to its real
 // size, and as far as all of it still fits in the pane.
-// It's centered on the text, and moves off that only as far as the pane's edge makes it.
+// It's centered on the text, and moves off that only as far as the pane's edge makes it. One with only a little more
+// room stays as wide as the text, since edges that nearly line up look like a slip.
+const WIDER_LEAST = 48;
 export function imageBox(size, across) {
   const { column, reach = 0, past = 0, height } = across;
   if (!size || size.width <= WIDE_IMAGE) return { wide: column, out: 0 };
   const fits = Math.floor((height - AROUND_IMAGE) * size.width / size.height);
-  return centered(Math.max(column, Math.min(reach + column + past, size.width + 2, fits)), across);
+  const wide = Math.min(reach + column + past, size.width + 2, fits);
+  return centered(wide < column + WIDER_LEAST ? column : wide, across);
 }
 const centered = (wide, { column, reach = 0, past = 0 }) => ({ wide, out: Math.min(reach, Math.max(wide - column - past, Math.round((wide - column) / 2))) });
 
 // The same for a table, which goes past the text's edges only when its own words need it, as far on both
-// sides, and off that only where its columns would get too narrow. Code stays in the text's column, where
+// sides where there's room on both, and off that only where its columns would get too narrow. Code stays in the text's column, where
 // it scrolls or wraps. `full` is how wide a table is that no room is enough for: it scrolls
 // sideways, from edge to edge of the pane.
 const wanted = new WeakMap(); // Only the longest cell of each column is measured, since a letter at a time is slow in Herdr.
@@ -95,7 +98,7 @@ const tableWants = (block) => {
   return wanted.get(block);
 };
 export function blockBox(block, across) {
-  const { column, reach = 0, past = 0 } = across, even = column + 2 * Math.min(reach, past);
+  const { column, reach = 0, past = 0 } = across, even = column + (past ? 2 * Math.min(reach, past) : reach);
   const wants = block.kind === "table" ? tableWants(block) : 0;
   const columns = columnsOf(block).length, squeezed = (room) => columns > 0 && wants > room && room / columns < COLUMN_LEAST;
   const room = squeezed(even) ? reach + column + past : even, full = squeezed(room) ? columns * COLUMN_FAIR : 0;

@@ -757,11 +757,14 @@ test("the outline shows for a doc with three sections in a wide pane, and not in
   assert.ok(find(wide.draw(), "outline"));
 
   wide.docs.width = 1000;
+  assert.equal(style(find(wide.draw(), "outline"), "opacity"), 0, "it fades");
+  wide.docs.motion.asides.get("outline").until = 0;
   assert.equal(find(wide.draw(), "outline"), null);
 });
 
 const later = () => new Promise((done) => setTimeout(done, 3)); // The clock has moved on, for what goes by which came first.
 const ROW = { part: "row" };
+const EDGE = 52; // The least room beside a doc: 14 to a comment's button, its 24, and the scrollbar's 12, with 2 to spare.
 const here = { spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1" }, { id: "tab2" }] }] };
 
 const UNREAD = { "tc.docs": { since: 0, seen: {}, done: {} } };
@@ -1493,12 +1496,13 @@ test("a table its words fit in stays in the text's column, a wider one reaches o
   docs.show(key("a.md"), cx);
   for (const width of [936, 1100, 1500, 2400]) {
     docs.width = width;
-    const { left, column, outlined } = docs.across(docs.doc()), page = draw(), right = left + column;
+    const { left, column, outlined, past } = docs.across(docs.doc()), page = draw(), right = left + column;
     const box = (i) => { const el = i ? partIn(page, "a.md", i) : find(page, `piece-${key("a.md")}|0`)[RAW].children.at(-1), from = left + (style(el, "ml") ?? 0); return { from, to: from + style(el, "w") }; };
     const [header, text, small, prose, short, line, endless] = [0, 1, 2, 4, 6, 8, 10].map(box);
     for (const at of [header, text, small, short, line, endless]) assert.deepEqual(at, { from: left, to: right }, `at ${width}`);
     assert.equal(outlined, width > 1000);
-    assert.ok(prose.from < left && prose.from >= 40 && prose.to <= width - 40, `at ${width}: ${JSON.stringify(prose)}`);
+    assert.equal(prose.from < left, width !== 1100, `at ${width} the list ${outlined ? "leaves" : "isn't there, so there's"} room`);
+    assert.ok(prose.from >= EDGE && prose.to <= (outlined ? right + past : width - EDGE), `at ${width}: ${JSON.stringify(prose)}`);
     assert.ok(Math.abs(left - prose.from - (prose.to - right)) <= 1, "as far on both sides");
     assert.ok(prose.to - prose.from <= 900, "no wider than its columns read well");
   }
@@ -1522,11 +1526,14 @@ test("a picture the column would draw under half its size goes wider by itself, 
 
   for (const [name, width] of [["a.md", 936], ["b.md", 936], ["b.md", 1500]]) {
     const at = placed(name, sheet, width);
-    assert.deepEqual([at.outlined, at.from, at.to], [false, 40, width - 40], `${name} at ${width}`);
+    assert.deepEqual([at.outlined, at.from, at.to], [false, EDGE, width - EDGE], `${name} at ${width}`);
   }
-  const beside = placed("a.md", sheet, 1500), between = placed("a.md", { width: 1250, height: 700 }, 1500);
-  assert.deepEqual([beside.outlined, beside.from, beside.to], [true, 40, 1460], "both edges of the pane");
-  assert.equal(between.left - between.from, between.to - between.right, "centered on the text while it fits");
+  const beside = placed("a.md", sheet, 1500), between = placed("b.md", { width: 1250, height: 700 }, 1500);
+  assert.equal(beside.outlined, true);
+  for (const at of [beside, between]) assert.ok(at.from < at.left && Math.abs(at.left - at.from - (at.to - at.right)) <= 1, "centered on the text, with the list beside it or without");
+
+  const half = placed("b.md", sheet, 762);
+  assert.deepEqual([half.from, half.to], [half.left, half.right], "a few pixels past the text would look like a slip");
 
   const roomy = placed("b.md", shot, 3000, 4000);
   assert.deepEqual([roomy.from, roomy.to], [540 - 1, 2460 + 1], "never past its real size, and over the text");
@@ -1541,28 +1548,23 @@ test("a picture the column would draw under half its size goes wider by itself, 
   }
   docs.setWide(docs.doc(), true);
   const page = placed("b.md", sheet, 1500);
-  assert.deepEqual([page.from, page.to], [40, 1460], "a page already wide has no more to give");
+  assert.deepEqual([page.from, page.to], [EDGE, 1500 - EDGE], "a page already wide has no more to give");
 });
 
-test("the outline steps aside while a wide picture passes it, and a narrow one leaves it", async () => {
-  const sections = "\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n";
-  const { docs, draw, cx } = await open({ "a.md": `# A\n\nText.\n\n![](a.png)${sections}` }, here);
-  docs.show(key("a.md"), cx); docs.width = 1500; docs.height = 2000; docs.outlineTall = 300;
-  const doc = docs.doc(), scroll = docs.scrolls.get(doc.key);
-  [200, 400, 500].forEach((tall, i) => docs.heights.set(`${doc.key}|${i}`, tall)); // The picture runs from 600 to 1100.
-  const shown = (y, width = 3000) => { scroll.y = y; docs.images.set(`${doc.key}|a.png`, { hash: doc.hash, path: "a.png", size: { width, height: width / 3 } }); draw(); return docs.outlineShows(doc); };
-  assert.deepEqual([0, 299, 301, 1098, 1101].map((y) => shown(y)), [true, true, false, false, true]);
-  docs.heights.set(`${doc.key}|2`, 500.4);
-  assert.equal(shown(1100), true, "a jump to the section right under it lands on a whole pixel");
-  docs.heights.set(`${doc.key}|2`, 500);
-  assert.equal(shown(600, 1200), true);
-  docs.outlineTall = 900;
-  assert.deepEqual([199, 201].map((y) => shown(y)), [true, false], "one still below a 400px view leaves a longer list alone");
-  docs.outlineTall = 300;
-
-  shown(0); let drew = 0; scroll.y = 700;
-  docs.followScroll({ notify() { drew++; } });
-  assert.equal(drew, 1, "a scroll that brings it there draws the page again");
+test("at every width a wide picture leaves room for the comment button and the scrollbar, and for the list beside it", async () => {
+  const { docs, draw, cx } = await open({ "a.md": `# A\n\n![](a.png)\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n` }, here);
+  docs.show(key("a.md"), cx); docs.height = 2000;
+  const doc = docs.doc();
+  for (const wide of [false, true]) for (const width of [560, 640, 700, 830, 1000, 1064, 1200, 1490, 2400]) {
+    docs.setWide(doc, wide); docs.width = width; draw();
+    docs.images.set(`${doc.key}|a.png`, { hash: doc.hash, path: "a.png", size: { width: 4000, height: 1600 } });
+    docs.comments.pointed = docs.comments.over = 0;
+    const page = draw(), { left, column, outlined, past } = docs.across(doc), button = findAll(page, (n) => kids(n).some((k) => k?.elementId === "comment-0")).at(-1);
+    const picture = find(page, `image-${doc.key}|1`), from = left + style(picture, "ml"), to = from + style(picture[RAW].children[0][RAW].children[0][RAW].children[0], "w") + 2;
+    const at = from + style(button, "left") - (style(picture, "ml") ?? 0), end = left + style(button, "left") + 24, list = left + column + past + 44;
+    assert.ok(from >= 24 && left + style(button, "left") >= to, `at ${width}: the picture runs from ${from} to ${to}, its button from ${at}`);
+    assert.ok(end <= (outlined ? list : width - 12), `at ${width}${wide ? ", wide" : ""}: the button ends at ${end}`);
+  }
 });
 
 test("a jump lets go of find's match, and a save on the way never leaves the page asking for a piece it hasn't got", async () => {
@@ -1584,43 +1586,15 @@ test("a jump lets go of find's match, and a save on the way never leaves the pag
   assert.deepEqual([scroll.scrolledTo.at(-1), first()], [0, "scroll-anchor"]);
 });
 
-test("a doc opened again is laid out before its list shows", async () => {
-  const { docs, draw, cx } = await open({ "a.md": "# A\n\nText.\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n" }, here);
-  docs.show(key("a.md"), cx); docs.width = 1500; docs.height = 800;
-  [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${key("a.md")}|${i}`, 100));
-  const list = () => style(find(draw(), "outline"), "opacity");
-  assert.equal(list(), 1);
-  docs.close(key("a.md"), cx); docs.show(key("a.md"), cx);
-  const scroll = docs.scrolls.get(key("a.md"));
-  scroll.viewport = 0;
-  assert.equal(list(), 0);
-  scroll.viewport = 400;
-  assert.equal(list(), 1);
-});
-
-test("the list beside the text fades for a wide picture, behind the page and past pressing, and is just there or not on a new page", async () => {
-  const body = (picture) => `# A\n\nText.\n\n${picture}\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n`;
-  const { docs, draw, cx } = await open({ "a.md": body("![](a.png)"), "b.md": body("Words.") }, here);
-  const measure = (name) => [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${key(name)}|${i}`, i === 2 ? 500 : 200));
-  const show = (name) => { docs.show(key(name), cx); docs.width = 1500; docs.height = 2000; };
-  const list = (page) => { const el = find(page, "outline"); return el && [style(el, "opacity"), Boolean(find(page, "to-2")?.handlers.on_click)]; };
-  show("a.md"); docs.outlineTall = 300;
-  assert.deepEqual(list(draw()), [0, false], "nobody knows yet what it's beside");
-  measure("a.md");
+test("the list beside a doc is there from its first draw, and stays there past a wide picture", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# A\n\nText.\n\n![](a.png)\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n" }, here);
+  docs.show(key("a.md"), cx); docs.width = 1500; docs.height = 2000;
+  const list = () => { const el = find(draw(), "outline"); return el && [style(el, "opacity"), Boolean(find(el, "to-2")?.handlers.on_click)]; };
+  assert.deepEqual(list(), [1, true]);
+  [200, 200, 500].forEach((tall, i) => docs.heights.set(`${key("a.md")}|${i}`, tall));
   docs.images.set(`${key("a.md")}|a.png`, { hash: docs.doc().hash, path: "a.png", size: { width: 3000, height: 1000 } });
-  const scroll = docs.scrolls.get(key("a.md"));
-  assert.deepEqual(list(draw()), [1, true]);
-  const page = draw(), order = findAll(page, (n) => ["outline", `scroll-${key("a.md")}`].includes(n.elementId)).map((n) => n.elementId);
-  assert.deepEqual(order, ["outline", `scroll-${key("a.md")}`], "what is wide is drawn over it");
-  scroll.y = 500;
-  assert.deepEqual(list(draw()), [0, false], "on its way out");
-  docs.motion.asides.get("outline").until = 0;
-  assert.equal(list(draw()), null);
-  scroll.y = 0;
-  assert.deepEqual(list(draw()), [0, true], "back from nothing");
-  scroll.y = 500; draw();
-  show("b.md"); measure("b.md");
-  assert.deepEqual(list(draw()), [1, true], "a new page has it from the start");
+  docs.scrolls.get(key("a.md")).y = 500;
+  assert.deepEqual(list(), [1, true]);
 });
 
 test("the toolbar's button for the list stays put, and opens the list only while it isn't beside the text", async () => {
@@ -1927,36 +1901,30 @@ test("a table too narrow for its columns keeps them readable and scrolls sideway
   assert.deepEqual([wide(775), wide(455), wide(300)], [[false, false, false], [false, true, false], [true, true, false]], "six numbers fit as they are");
 });
 
-test("a table that scrolls sideways runs from edge to edge of the pane, and the outline steps aside for it", async () => {
+test("a table that scrolls sideways runs from edge to edge of the pane, or to the text's end beside the list", async () => {
   const { docs, draw, cx } = await open({ "a.md": `# A\n\n${tableOf(...Array(14).fill("ten letters"))}\n\n## B\n\nb\n\n## C\n\nc\n\n## D\n\nd\n` }, here);
-  docs.show(key("a.md"), cx); docs.outlineTall = 300;
+  docs.show(key("a.md"), cx);
   docs.scrolls.get(key("a.md")).viewport = 900;
   docs.doc().blocks.forEach((_b, i) => docs.heights.set(`${key("a.md")}|${i}`, 100));
   for (const width of [700, 1100]) {
     docs.width = width;
     const page = draw(), { left } = docs.across(docs.doc()), box = findAll(page, (n) => kids(n).some((k) => k?.elementId === `table-${key("a.md")}|1`)).at(-1), from = left + style(box, "ml");
-    assert.deepEqual([from, from + style(box, "w")], [0, width]);
-    assert.equal(docs.passing(docs.doc()), width === 1100, "there is no outline in a narrow pane");
+    assert.deepEqual([from, from + style(box, "w")], [0, width === 700 ? width : left + docs.across(docs.doc()).column]);
   }
-  docs.setWide(docs.doc(), true);
-  assert.equal(docs.passing(docs.doc()), false, "in a page already wide it stops before the outline");
 });
 
-test("a table goes off center only for columns too narrow to read, and the outline steps aside for wide tables", async () => {
+test("a table goes wider only for columns too narrow to read, as far on both sides, and leaves the list its place", async () => {
   const code = (n) => `\`\`\`js\n${"x".repeat(n)}\n\`\`\``, sections = "\n\n## B\n\nb\n\n## C\n\nc\n\n## D\n\nd\n";
   const show = async (piece, width = 1100) => {
     const { docs, draw, cx } = await open({ "a.md": `# A\n\n${piece}${sections}` }, { ...here, width });
-    docs.show(key("a.md"), cx); docs.outlineTall = 300;
+    docs.show(key("a.md"), cx);
     [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${key("a.md")}|${i}`, 100));
     const page = draw(), { left, column } = docs.across(docs.doc()), el = partIn(page, "a.md", 1), from = left + style(el, "ml");
-    return { docs, before: left - from, after: from + style(el, "w") - left - column, end: from + style(el, "w"), slides: Boolean(find(page, `table-${key("a.md")}|1`)), passing: docs.passing(docs.doc()) };
+    return { docs, before: left - from, after: from + style(el, "w") - left - column, end: from + style(el, "w"), slides: Boolean(find(page, `table-${key("a.md")}|1`)) };
   };
-  const ten = await show(tableOf(...Array(10).fill("ten letters")));
-  assert.ok(ten.after > ten.before && ten.before > 0 && ten.end <= 1060 && !ten.slides, JSON.stringify([ten.before, ten.after, ten.end]));
-  const table = await show(tableOf("words ".repeat(20), "words ".repeat(20))), long = await show(code(110)), short = await show(code(20));
-  assert.deepEqual([ten.passing, table.passing, long.passing, short.passing], [true, true, false, false]);
-  table.docs.heights.set(`${key("a.md")}|1`, 0);
-  assert.equal(table.docs.passing(table.docs.doc()), false, "one that isn't drawn takes no room");
+  const words = tableOf("words ".repeat(20), "words ".repeat(20)), table = await show(words, 1500), close = await show(words), long = await show(code(110), 1500);
+  assert.deepEqual([table.after, table.before > 0, long.before || 0, long.after || 0], [table.before, true, 0, 0]);
+  assert.deepEqual([close.before || 0, close.after || 0], [0, 0], "with no room before the list, it stays in the column");
   const chinese = "\u4e2d".repeat(30), thin = "l".repeat(31), rule = "|---|---|", row = (cell) => `| ${cell} | ${cell} |`;
   const [alone, beside] = [await show([row(chinese), rule].join("\n"), 1500), await show([row(chinese), rule, row(thin)].join("\n"), 1500)];
   assert.deepEqual([beside.before, beside.after], [alone.before, alone.after], "a wide letter counts as two");
@@ -4547,7 +4515,6 @@ test("a page wider than before measures all of it again, though there's no time"
   // An enlarged picture covers the page, which has nothing to catch up on under it.
   docs.width = 600; draw(); docs.pieces.movedAt = 0;
   let asked = 0; const tick = () => { asked = 0; docs.followScroll({ ...cx, notify: () => { asked++; } }); return asked; };
-  docs.drawnPassing = docs.passing(docs.doc());
   assert.equal(tick(), 1); docs.zoomed = { phase: "open" }; assert.equal(tick(), 0); docs.zoomed = null;
 });
 
@@ -4800,17 +4767,6 @@ test("a sent answer's choices grow out of its line and back into it, all at once
   docs.openFind(); docs.search.open = true;
   click(line(), cx);
   assert.ok(card("a")); assert.deepEqual(folds(), [], "Find keeps every choice open, so nothing moves");
-});
-
-test("the list beside a doc waits for its pictures, so it never comes and goes as a wide one loads", async () => {
-  const { docs, cx, draw } = await open({ "a.md": "# A\n\n![shot](shot.png)\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n" }, here);
-  docs.show(key("a.md"), cx); docs.width = 1500; docs.height = 900;
-  const doc = docs.doc(), id = `${doc.key}|shot.png`, outline = () => style(find(draw(), "outline"), "opacity");
-  docs.images.set(id, { hash: doc.hash, loading: true });
-  [null, ...doc.blocks].forEach((_b, i) => docs.heights.set(`${doc.key}|${i}`, 100));
-  assert.equal(outline(), 0);
-  docs.images.set(id, { hash: doc.hash, path: "a.png", size: { width: 300, height: 100 } });
-  assert.equal(outline(), 1);
 });
 
 test("the room for a new comment opens once, stays while it's emptied, and closes on Cancel but not on a key", async () => {
