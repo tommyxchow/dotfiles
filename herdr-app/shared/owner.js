@@ -1,4 +1,4 @@
-// Whose a doc or a question is, for the Inbox's rows and the card on a doc's tab. No Herdr imports, so Node can test it.
+// Whose a doc or a question is, for the Inbox's rows and cards. No Herdr imports, so Node can test it.
 
 import { taskOf } from "./docs-page.js";
 import { PLAN_LABEL, labelPath } from "./plan-file.js";

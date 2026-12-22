@@ -442,11 +442,3 @@ test("a card goes when the row moves, on a middle press, and with the agent it w
   r = await setup(); r.tab("two").handlers["on_mouse_down middle"](r.at(50), r.cx); gone(r);
   r = await setup(); host.state.panes[1].program = { name: "pwsh", shell: true, icon: "shell.svg" }; gone(r);
 });
-
-test("a doc's card says whose it is when nothing in it is asked, as its row in the Inbox does", async () => {
-  const doc = { path: "/Users/sam/docs/nav-flicker/plan.md", title: "Plan", ask: "Read it", at: 1, points: [] };
-  const r = await open({ home: "/Users/sam", shared: { "tc.docs.shows": { two: "docs" }, "tc.docs.reads": { two: doc.path }, "tc.docs.needs": [doc] } });
-  host.state.panes[1] = { tab: "two", mod: "tc-docs" };
-  find(r.draw(), "row-card-two").handlers.on_hover(true, r.cx); r.settle();
-  assert.match(text(findAll(find(r.draw(), "row-card-two"), (n) => n.kind === "hover_card")[0].card), /nav-flicker/);
-});

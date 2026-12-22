@@ -27,7 +27,6 @@ export function sayBar(tab, bar) {
 }
 export const barIn = (tab) => shared(BAR)?.[tab] ?? { page: pageIn(tab) ?? "docs" };
 
-
 // The way on to the next doc that asks. `next` is { many, title }.
 export function nextButton(t, id, { many, title }, short, onClick, quiet = false) {
   const says = many === 1 ? "more needs you" : "more need you";

@@ -81,7 +81,7 @@ import { RightMenu } from "./right-menu.js";
 import { isZoomed, nextButton, pastContents, sayBar } from "./shared/page-bar.js";
 import { scaledTo } from "./zoom.js";
 import { HERE, folders, slash, shownDocs, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, onHalf, tidyTwins } from "./shared/docs-open.js";
-import { HANDOFF, PAGES, keptPage, madeFor, sayDoc, sayPage } from "./shared/pages.js";
+import { HANDOFF, PAGES, keptPage, madeFor, sayPage } from "./shared/pages.js";
 import { listOf, codeOf, literal, plain, resolvePath, sectionAt, slugsOf, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, reading, serif, titleSize, imageBox, blockBox, freshFill, HANG, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, pieceAt, blankHeadPx, Counted, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
@@ -896,7 +896,7 @@ export default class Docs extends View {
   }
   onScreen() { return Boolean(this.at) && window()?.visible !== false && focused()?.tab === this.at; }
   // One still asked for something has yet to turn to it.
-  sayShown() { if (this.settled && this.onScreen() && !((shared(HANDOFF)?.at ?? 0) > this.taken)) { sayPage(this.at, this.pageId()); sayDoc(this.at, this.doc()?.path ?? null); } }
+  sayShown() { if (this.settled && this.onScreen() && !((shared(HANDOFF)?.at ?? 0) > this.taken)) { sayPage(this.at, this.pageId()); } }
 
   // Kept whenever the scrolling rests, since a window can close without a word, and only when it was this
   // page that scrolled: one out of sight or going to its place says nothing about where someone is.

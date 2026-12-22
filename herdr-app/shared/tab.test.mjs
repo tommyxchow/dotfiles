@@ -63,12 +63,12 @@ test("shipped work has a check on its tab only until you've looked", () => {
   assert.equal(face([pane({ status: "idle" })], { shared }).state, null);
 });
 
-test("a doc's tab needs you while the doc in it does", () => {
-  const page = [pane({ program: null, mod: "tc-docs", name: "Invoices" })], doc = { path: "/d/plan.md", title: "Invoices", ask: "Question 41" };
-  const at = (needs, more) => face(page, { panes: page, shared: { "tc.docs.shows": { t: "docs" }, "tc.docs.reads": { t: "/d/plan.md" }, "tc.docs.needs": needs, ...more } });
-  assert.deepEqual([at([doc]).state, at([doc]).says, at([doc]).about.doc], ["blocked", "Invoices · Needs you: Question 41", doc]);
-  assert.equal(at([{ ...doc, path: "/d/other.md" }]).state, null);
-  assert.equal(at([doc], { "tc.docs.shows": { t: "home" } }).state, null, "Home is up in its place");
+test("the Docs tab counts the docs that need you, whichever is open in it, and no other tab does", () => {
+  const page = [pane({ program: null, mod: "tc-docs", name: "Docs" })], needs = [Date.now(), Date.now() - 1, Date.now() - 9 * 864e5].map((at, i) => ({ path: `/d/${i}.md`, title: `Doc ${i}`, ask: "Question 41", at }));
+  const at = (panes, shows) => face(panes, { panes, shared: { "tc.docs.shows": { t: shows }, "tc.docs.needs": needs } });
+  assert.deepEqual([at(page, "docs")].map(({ asks, state, says }) => [asks, state, says]), [[2, null, "Docs · 2 docs need you"]], "an older one only stands in the list, as in the Inbox");
+  assert.equal(at(page, "home").asks, 0);
+  assert.equal(at([pane(), ...page], "docs").asks, 0, "a session's tab is about the session");
 });
 
 test("an agent at rest takes the mark of its row, and one that's busy again doesn't", () => {
@@ -80,12 +80,4 @@ test("an agent at rest takes the mark of its row, and one that's busy again does
 test("Files and Changes in a tab have the icons their buttons have, and another mod has none", () => {
   const icon = (mod) => tabFace({ id: "t", named: true, name: "It" }, [{ pane: "p", tab: "t", mod }], new Map()).icon;
   assert.deepEqual(["tc-files", "tc-changes", "someone-elses"].map(icon), ["mods/files/file.svg", "mods/tc-tabs/git-branch.svg", null]);
-});
-
-test("a doc's tab opened behind says it needs you before anyone has looked at it", () => {
-  const page = [pane({ program: null, mod: "tc-docs" })], needs = [{ path: "/d/a.md", title: "Name the export", ask: "Pick one" }, { path: "/d/b.md", title: "Another", ask: "Pick one" }];
-  const at = (name, more) => face(page, { panes: page, tab: { named: true, name }, shared: { "tc.docs.needs": needs, ...more } });
-  assert.deepEqual([at("Name the export").state, at("Name the export").about?.doc.path], ["blocked", "/d/a.md"]);
-  assert.equal(at("Docs").state, null);
-  assert.equal(at("Name the export", { "tc.docs.reads": { t: "/d/c.md" } }).state, null, "and once it has said which it shows, that counts");
 });

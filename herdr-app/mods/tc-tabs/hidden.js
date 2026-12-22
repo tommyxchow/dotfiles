@@ -8,8 +8,7 @@ import { TEXT, ROW, ICON, FLOAT_PAD, lookOf } from "./shared/look.js";
 import { shaded } from "./shared/open-menu.js";
 import { NO_FILL, lights } from "./shared/motion.js";
 import { closeTab } from "./shared/close-tab.js";
-import { rowMark } from "./shared/work-states.js";
-import { cutName, liveTerminals, picture, tabFace } from "./shared/tab.js";
+import { cutName, liveTerminals, picture, tabFace, tabMark } from "./shared/tab.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
 // Wide enough for the longest name a task gets, since this is where one the row had to cut is read whole.
@@ -65,7 +64,7 @@ export class HiddenTabs {
           .child(cutName(div().flex_1().min_w(0), face.name).child(face.name))
           // In words, as a check here is finished work.
           .when(tab.active, (el) => el.child(div().flex_none().text_color(lookOf(t).faint).child("Current")))
-          .child(h_flex().w(ICON).flex_none().justify_center().children([rowMark(t, face.state)].filter(Boolean)));
+          .child(h_flex().w(ICON).flex_none().justify_center().children([tabMark(t, face)].filter(Boolean)));
       }))).children(long ? scrollBar(t, "hidden-rows", this.scroll, { right: -FLOAT_PAD }) : [])), close);
   }
 }

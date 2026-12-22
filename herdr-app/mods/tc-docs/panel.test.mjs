@@ -1119,17 +1119,13 @@ test("a new tab leaves someone where they went before it settled", async () => {
   assert.equal(one.page.pageId(), "home", "nor does one that came back after a reload turn them away");
 });
 
-test("a doc's tab says it needs you, in the page's bar and to the window's own row of tabs", async () => {
+test("an open doc's tab says it needs you", async () => {
   const { docs, draw, cx } = await open(DOCS, here);
-  docs.show(key("asks.md"), cx); docs.show(key("report.md"), cx); docs.at = "tab1"; docs.settled = true; host.state.focused = { tab: "tab1" }; host.state.spaces = [{ id: "s1", tabs: [{ id: "tab1" }] }];
+  docs.show(key("asks.md"), cx); docs.show(key("report.md"), cx);
   const look = (name) => { const tab = find(draw(), `tab-${key(name)}`); return [style(tab, "bg") === `${theme().ansi9}29`, findAll(tab, (n) => style(n, "bg") === theme().ansi9).length]; };
   assert.deepEqual([look("asks.md"), look("report.md")], [[true, 1], [false, 0]]);
   docs.show(key("asks.md"), cx);
   assert.deepEqual(look("asks.md"), [false, 1], "the one on screen has only the dot");
-  docs.sayShown();
-  assert.match(host.state.shared["tc.docs.reads"].tab1, /asks\.md$/);
-  docs.show(null, cx); docs.sayShown();
-  assert.deepEqual(host.state.shared["tc.docs.reads"], {});
 });
 
 test("a page our own button made stays, though the space has another", async () => {

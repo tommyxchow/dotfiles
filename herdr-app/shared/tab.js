@@ -1,16 +1,17 @@
 // What a tab says, in the row of tabs and in the search: its name, its picture and its mark, out of what is open in it. It names an agent and marks how it's
 // doing the way the sidebar's agents list does, so a session is called and drawn the same in both places.
 
-import { image, svg } from "gpui-kit";
+import { div, image, svg } from "gpui-kit";
 import { agents, home, shared, terminals } from "herdr";
 import { ICON } from "./look.js";
-import { NEEDS_DOCS } from "./docs-page.js";
-import { tabName } from "./docs-open.js";
-import { MOD, PAGES, docIn, pageIn, pageOf } from "./pages.js";
+import { NEEDS_DOCS, asksNow } from "./docs-page.js";
+import { figures } from "./figures.js";
+import { count } from "./format.js";
+import { MOD, PAGES, pageIn, pageOf } from "./pages.js";
 import { PANELS } from "./panel-tab.js";
 import { ownTitle } from "./titles.js";
 import { waitingOnly } from "./waiting.js";
-import { MARKS, stateName, urgency } from "./work-states.js";
+import { MARKS, rowMark, stateName, urgency } from "./work-states.js";
 
 // Our page, which has no program to take a name or a picture from, by what it shows. It names its own tab too.
 const pageOn = (pane) => (pane?.mod === MOD ? pageOf(pageIn(pane.tab)) : null);
@@ -46,17 +47,9 @@ export function paneState(pane, k) {
   return status === "error" ? "blocked" : status ?? null;
 }
 
-// The doc open in a pane of ours while it needs you, as NEEDS_DOCS has it. A page says which one it has once it's been on
-// screen, and until then its tab has the name Docs gave it for that doc, like one opened behind for you to read.
-function askingDoc(pane, tab) {
-  if (pageOn(pane)?.id !== "docs") return null;
-  const path = docIn(tab.id);
-  return shared(NEEDS_DOCS)?.find((doc) => (path ? doc.path === path : tab.name === tabName(doc.title))) ?? null;
-}
 // A pane's mark on its tab. A check there is news, that it finished and you haven't looked, so work that shipped keeps its
 // own only in the lists, or checks would pile up along the row.
-function markOf(pane, k, tab) {
-  if (askingDoc(pane, tab)) return "blocked";
+function markOf(pane, k) {
   const state = paneState(pane, k);
   return state !== "shipped" ? state : (k?.told ?? pane.status) === "done" ? "done" : null;
 }
@@ -67,21 +60,26 @@ const report = (state, k) => { const says = state === "blocked" || state === "wo
 
 // Everything a tab draws. The pane it's named after is its first agent's, else its first. `panes` and `live`
 // (liveTerminals) are looked up once a draw for all the tabs. `says` is its tooltip, and `about` what a card on it is about:
-// the pane its mark is for, else the one it's named after, as { agent } or { doc }, or null for one with no more to say.
+// the pane its mark is for, else the one it's named after, as { agent }, or null for one with no more to say. `asks` is how many
+// docs need you, on the tab that holds Docs, as the Inbox counts them. A session's with Docs beside it is about the session.
 export function tabFace(tab, panes, live) {
   const own = panes.filter((pane) => pane.tab === tab.id), lead = own.find((pane) => pane.program?.agent) ?? own[0], program = lead?.program;
   const nameOf = (pane) => paneName(pane, live.get(pane?.terminal));
   // One named after its program was named by Herdr, not by anyone.
   const name = tab.named && tab.name !== program?.name ? tab.name : nameOf(lead);
-  const states = own.map((pane) => markOf(pane, live.get(pane.terminal), tab)), state = worst(states), others = own.filter((pane) => pane !== lead).map(nameOf);
-  const marked = state ? own[states.indexOf(state)] : lead, k = live.get(marked?.terminal), doc = askingDoc(marked, tab);
-  const doing = stateName(state) && `${stateName(state)}${doc ? `: ${doc.ask}` : report(state, k)}`;
+  const states = own.map((pane) => markOf(pane, live.get(pane.terminal))), state = worst(states), others = own.filter((pane) => pane !== lead).map(nameOf);
+  const marked = state ? own[states.indexOf(state)] : lead, k = live.get(marked?.terminal);
+  const asks = pageOn(lead)?.id === "docs" ? (shared(NEEDS_DOCS) ?? []).filter((doc) => asksNow(doc.at)).length : 0;
+  const doing = stateName(state) && `${stateName(state)}${report(state, k)}`;
   return {
-    name, state, others, icon: program?.icon ?? (pageOn(lead) ?? PANELS.find(({ mod }) => mod === lead?.mod))?.icon ?? null, tint: program ? Boolean(program.tint) : true,
-    about: doc ? { doc } : marked?.program?.agent && k ? { agent: { address: k.address, name: nameOf(marked), app: marked.program, says: report(state, k).slice(2) || null } } : null,
-    says: [[name, ...others].join(", "), doing].filter(Boolean).join(" · "),
+    name, state, asks, others, icon: program?.icon ?? (pageOn(lead) ?? PANELS.find(({ mod }) => mod === lead?.mod))?.icon ?? null, tint: program ? Boolean(program.tint) : true,
+    about: marked?.program?.agent && k ? { agent: { address: k.address, name: nameOf(marked), app: marked.program, says: report(state, k).slice(2) || null } } : null,
+    says: [[name, ...others].join(", "), doing, asks > 0 && count(asks, "doc needs you", "docs need you")].filter(Boolean).join(" · "),
   };
 }
+
+// What stands at its end: how many docs need you, on the Docs tab, or how its agent is doing.
+export const tabMark = (t, { asks, state }, still = false) => (asks ? div().text_color(t.ansi9).child(figures(asks, 12)) : rowMark(t, state, still));
 
 // Its picture: its program's own icon, or one of ours in the color of the words beside it.
 export const picture = ({ icon, tint }, ink) => (icon ? (tint ? svg(icon).text_color(ink) : image(icon)).size(ICON).flex_none() : null);

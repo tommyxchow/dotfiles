@@ -12,10 +12,10 @@
 // - A tab is as wide closed as it is open, so opening another moves none of them (Herdr's open one is about 38px wider). Every
 //   tab ends in one slot: its mark, or else a × (Herdr has a × on the open tab only). The feet of the open one lie over the
 //   tabs beside it.
-// - Color on a tab says how it's doing and nothing else: a red tint and a dot while it or its doc needs you, a check once
-//   it finished and until you look, amber while it works (Herdr has a mark on each, and no fill).
-// - Resting on an agent's tab opens the card its row in the sidebar has, and on one with a doc that needs you the card its
-//   row in the Inbox has. Every tooltip is ours (shared/tip.js), and any other tab's says its full name where that's cut
+// - Color on a tab says how it's doing and nothing else: a red tint and a dot while it needs you, a check once it
+//   finished and until you look, amber while it works (Herdr has a mark on each, and no fill).
+// - Resting on an agent's tab opens the card its row in the sidebar has. The Docs tab has how many docs need you where
+//   others have their mark, with no tint, since the Inbox is red for them already. Every tooltip is ours (shared/tip.js), and any other tab's says its full name where that's cut
 //   (Herdr's is the open tab's name).
 // - With less room every tab gets narrower, and then the row goes sideways and rests on whole tabs (shared/tab-strip.js): a
 //   thumb wheel, a swipe or Shift with the wheel moves it, and a plain wheel still goes from tab to tab. Herdr's row fades the
@@ -31,21 +31,17 @@
 
 import { View, div, svg } from "gpui-kit";
 import { Button, h_flex } from "gpui-base";
-import { spaces, panes, checking, nextCommand, run, props, theme, window, shared, setShared, layout, settings, home } from "herdr";
+import { spaces, panes, checking, nextCommand, run, props, theme, window, shared, setShared, layout, settings } from "herdr";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { aside, landing, reordered, starts, total } from "./strip.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
-import { stillAsked } from "./shared/doc-answers.js";
-import { DOC_QUESTIONS } from "./shared/docs-page.js";
 import { STOPPED, TAB_AGENT, TAB_ASKS } from "./shared/home-data.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { docCard } from "./shared/inbox-cards.js";
-import { cutName, liveTerminals, picture, tabFace, worst } from "./shared/tab.js";
+import { cutName, liveTerminals, picture, tabFace, tabMark, worst } from "./shared/tab.js";
 import { CLOSE_KEYS, LISTENS } from "./shared/close-keys.js";
 import { closeHere, closeTab } from "./shared/close-tab.js";
-import { count, day } from "./shared/format.js";
+import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
-import { ownerOf } from "./shared/owner.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { TEXT, ROW, ICON, dress, lookOf, mix } from "./shared/look.js";
 import { Motion, NEXT, NO_FILL, PICK, isStill, lights, lit } from "./shared/motion.js";
@@ -349,13 +345,9 @@ export default class Tabs extends View {
     return el.map(tipOn(t, id, label));
   }
 
-  // What resting on a tab opens: its agent's card, or its doc's. The sidebar works out what an agent is for and how far it
+  // What resting on a tab opens: its agent's card. The sidebar works out what an agent is for and how far it
   // got, so it's asked for that one as the card is about to open, and until it says the card has what the tab knows.
-  cardFor(t, id, { state, about: { agent, doc }, others }, live) {
-    if (doc) {
-      const asked = (shared(DOC_QUESTIONS) ?? []).find((one) => one.path === doc.path), agents = [...live.values()].filter((k) => k.state === "live" && k.program?.agent);
-      return docCard(t, { title: doc.title, owner: ownerOf(doc.path, asked?.to?.name, asked?.to?.address, agents, home().replaceAll("\\", "/")), when: `Saved ${day(doc.at, { within: true, time: true })}`, ask: doc.ask.replaceAll("`", ""), questions: stillAsked(asked), points: doc.points });
-    }
+  cardFor(t, id, { state, about: { agent }, others }) {
     if (this.cards.live(id) && this.cards.openingOf(id) !== null) this.wantCard(agent.address);
     const known = [...(shared(TAB_AGENT) ?? []), ...(shared(STOPPED) ?? [])].find((one) => one.address === agent.address);
     return agentCard(t, { ...cardFacts(t, known ?? { ...agent, state: state ?? "idle" }), note: others.length ? `Also here: ${others.join(", ")}` : null });
@@ -364,8 +356,8 @@ export default class Tabs extends View {
 
   // The end of a tab, one size whatever is in it: its mark, or a × where it has none. The open one's mark gives way to the ×
   // under the pointer. A closed one's doesn't, so a press meant to open what needs you never closes it.
-  ending(t, tab, { state }, { open, sheet, squeeze }, ink, lifted) {
-    const { corner, faint } = lookOf(t), mark = rowMark(t, state, !lifted && Boolean(this.dragging() || this.rest)), close = !squeeze && (!mark || open), shown = !mark || this.motion.has(`tab-${tab.id}`);
+  ending(t, tab, face, { open, sheet, squeeze }, ink, lifted) {
+    const { corner, faint } = lookOf(t), mark = tabMark(t, face, !lifted && Boolean(this.dragging() || this.rest)), close = !squeeze && (!mark || open), shown = !mark || this.motion.has(`tab-${tab.id}`);
     const layer = (id, on, el) => div().id(`${id}-${tab.id}`).absolute().inset_0().flex().items_center().justify_center().opacity(on ? 1 : 0).transition("opacity", PICK).child(el);
     return div().relative().size(ICON).ml(squeeze ? 4 : GAP).flex_none()
       .when(Boolean(mark), el => el.child(layer("mark", !close || !shown, mark)))
@@ -395,7 +387,7 @@ export default class Tabs extends View {
       .child(cutName(div().min_w(0).when(wide !== null, el => el.flex_1()).when(wide === null, el => el.max_w(NAME_MOST)), face.name).child(face.name))
       .when(!squeeze && Boolean(tab.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).ml(GAP).flex_none().text_color(t.accent)))
       // With no room to spare only a mark stays.
-      .when(!squeeze || Boolean(rowMark(t, face.state)), el => el.child(this.ending(t, tab, face, { open, sheet, squeeze }, ink, lifted)));
+      .when(!squeeze || Boolean(tabMark(t, face)), el => el.child(this.ending(t, tab, face, { open, sheet, squeeze }, ink, lifted)));
   }
 
   // A tab in its room, the open one with its feet.
@@ -479,7 +471,7 @@ export default class Tabs extends View {
     const item = (tab, i) => {
       const look = lookFor(tab), face = faces.get(tab.id), id = tab.id, coming = this.slides && !this.slides.home;
       // A name that fits and has nothing to add needs no tooltip, and one with a card has that.
-      const onClose = this.motion.has(`close-${id}`), says = drag ? null : onClose ? "Close tab" : face.about ? null : look.squeeze || isCut(face.name, look.most - AROUND) || face.state || face.others.length ? face.says : null;
+      const onClose = this.motion.has(`close-${id}`), says = drag ? null : onClose ? "Close tab" : face.about ? null : look.squeeze || isCut(face.name, look.most - AROUND) || face.state || face.asks || face.others.length ? face.says : null;
       const el = this.tab(t, tab, face, look)
         .on_mouse_down("left", (e, cx) => {
           // Both on this one, not the first on the × of one that has closed.
@@ -493,7 +485,7 @@ export default class Tabs extends View {
         .on_mouse_up("middle", (_e, cx) => { cx.stop_propagation(); if (this.middle === id) closeTab(id); this.middle = null; })
         .on_mouse_down("right", (e, cx) => { this.cards.hide(cx); this.down(cx); openMenu(e?.position, { width: 200, height: menuTall(3) }, { tab: "tab", target: { id, space: space.id } }); });
       const card = `card-${id}`, tipped = el.map(tipOn(t, `tab-${id}`, says));
-      const inside = this.slot(t, face.about ? this.cards.card(card, t, tipped, drag || onClose || this.strip.moving ? null : () => this.cardFor(t, card, face, live), { below: true }) : tipped, look);
+      const inside = this.slot(t, face.about ? this.cards.card(card, t, tipped, drag || onClose || this.strip.moving ? null : () => this.cardFor(t, card, face), { below: true }) : tipped, look);
       return div().id(`tab-slot-${this.turn}-${id}`).relative().flex_none().when(i > 0, el => el.ml(-this.lap / 2)).when(i < shown.length - 1, el => el.mr(-this.lap / 2)).when(!this.strip.moving && !this.strip.shows(i) && up?.id !== id, el => el.invisible()).left(step?.get(id) ?? (coming ? this.slides.by.get(id) : null) ?? 0).when(!isStill(), el => el.transition("left", coming ? AT_ONCE : SLIDE))
         .on_size_change((size, cx) => {
           const wide = size.width / zoom - this.lap, want = wantOf(tab);
