@@ -591,7 +591,7 @@ export class Reader {
     const body = Boolean(commit.body);
     return div().w(column).child(h_flex().id(`row-${key}`).ml(-8).mr(-8).px(8).py(4).gap(8).items_start().rounded(lookOf(t).corner)
       .when(body, (e) => e.cursor_pointer().map(lights(t, `row-${key}`)).on_click((_e, cx) => this.toggle(foldKey, cx)))
-      .child(h_flex().h(24).w(ICON).flex_none().items_center().when(body, (e) => e.text_color(t.dim).child(foldArrow(`arrow-${key}`, open))))
+      .child(h_flex().h(24).w(ICON).flex_none().items_center().when(body, (e) => e.text_color(t.dim).child(foldArrow(t, `arrow-${key}`, open))))
       .child(div().flex_1().min_w(0).text_size(16).line_height("24px").child(commit.title))
       .when(Boolean(commit.area) && column >= NARROW, (e) => e.child(div().flex_none().max_w(140).truncate().text_size(TEXT).line_height("24px").text_color(t.dim).child(commit.area)))
       .child(div().id(`when-${key}`).flex_none().text_size(TEXT).line_height("24px").text_color(t.dim).map(tipOn(t, `when-${key}`, moment(commit.at))).child(day(commit.at))));
@@ -667,7 +667,7 @@ export class Reader {
   band(id, label, { open, foldKey }, t) {
     return h_flex().id(id).h(ROW).ml(-8).mr(-8).px(8).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().text_size(TEXT).text_color(t.dim)
       .map(lights(t, id)).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.toggle(foldKey, cx))
-      .child(swap(`arrow-${id}`, open, "mods/tc-changes/chevrons-up-down.svg", "mods/tc-changes/chevrons-down-up.svg")).child(label);
+      .child(swap(t, `arrow-${id}`, open, "mods/tc-changes/chevrons-up-down.svg", "mods/tc-changes/chevrons-down-up.svg")).child(label);
   }
 
   // Text taken out with nothing in its place: a line or two as it was, more as one line to open.
@@ -677,7 +677,7 @@ export class Reader {
     return div().w(column).py(10)
       .child(h_flex().id(`gone-${item.key}`).h(ROW).px(10).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().bg(`${t.removed}14`).text_size(TEXT).text_color(t.muted)
         .map(lights(t, `gone-${item.key}`, { color: `${t.removed}18`, press: `${t.removed}2c` })).on_click((_e, cx) => this.toggle(item.foldKey, cx))
-        .child(foldArrow(`gone-arrow-${item.key}`, item.open))
+        .child(foldArrow(t, `gone-arrow-${item.key}`, item.open))
         .child(div().flex_1().min_w(0).truncate().child(item.title ? `Removed “${item.title}”` : "Removed text"))
         .child(div().flex_none().text_color(t.dim).child(count(item.count, "line", "lines"))))
       .children(this.panel.motion.folded(`reader-${item.foldKey}`, Boolean(item.open), () => [words]));

@@ -30,7 +30,7 @@ test("what the page takes from a shared part is still there, since it opens blan
 test("the pages of parts draw", async () => {
   const { default: Parts } = await loadMod("../parts/tc-parts/main.js"), cx = { theme, notify() {}, spawn() {}, timer: { after() {} }, focus_handle }, page = new Parts();
   page.init({}, cx);
-  for (const [name, says] of [["controls", /Icon button/], ["rows", /Check, and a swap/], ["boxes", /Its story/]]) { page.page = name; assert.match(text(page.render(cx)), says); }
+  for (const [name, says] of [["controls", /Icon button/], ["rows", /Check, and arrows/], ["boxes", /Its story/]]) { page.page = name; assert.match(text(page.render(cx)), says); }
 });
 
 test("each thing to line up is in a scene there is", () => {

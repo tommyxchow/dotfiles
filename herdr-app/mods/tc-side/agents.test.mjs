@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, kids, style, text, theme, focus_handle, nested } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, icons, kids, style, text, theme, focus_handle, nested } from "../../test/fake-host.mjs";
 
 // Runs each task a list spawns, so a test can wait for the badge script.
 function context() {
@@ -775,8 +775,8 @@ test("every group folds to its name and count and says who's in it on hover, hel
   at(list, "agent-section-status-working").handlers.on_click(null, cx);
   const again = new AgentList(cx, false);
   assert.deepEqual(ids(again), ["agent-section-status-working", "agent-section-status-idle"]);
-  assert.deepEqual(["working", "idle"].map((state) => { const el = at(again, `agent-section-status-${state}`); return [text(el), findAll(el, (n) => n.kind === "svg").length, card(again, `agent-section-status-${state}`)]; }),
-    [["Working2", 2, "Working2navWorkingleftover-bugsWorking"], ["Idle1", 2, "Idle1docs"]], "the arrow, drawn both ways to turn, and no mark");
+  assert.deepEqual(["working", "idle"].map((state) => { const el = at(again, `agent-section-status-${state}`); return [text(el), icons(el), card(again, `agent-section-status-${state}`)]; }),
+    [["Working2", ["chevron-right.svg"], "Working2navWorkingleftover-bugsWorking"], ["Idle1", ["chevron-right.svg"], "Idle1docs"]], "the arrow, and no mark");
 
   at(list, "agent-section-status-working").handlers.on_click(null, cx);
   assert.ok(ids(new AgentList(cx, false)).includes("agent-t1"));

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod, find, kids, style, text } from "../test/fake-host.mjs";
 import { div } from "../test/fake-modules/gpui-kit.mjs";
 
-const { Motion, NO_FILL, SEEN, foldArrow, lit, setStill } = await loadMod("../shared/motion.js");
+const { Motion, NO_FILL, SEEN, TURN, foldArrow, lit, setStill, swap } = await loadMod("../shared/motion.js");
 const theme = { hover: "#111", selected: "#222" };
 
 const pressed = (node) => { let bg; for (const [name, args] of node.calls) if (name === "active") args[0]({ bg: (color) => { bg = color; } }); return bg; };
@@ -11,7 +11,7 @@ const pressed = (node) => { let bg; for (const [name, args] of node.calls) if (n
 // A view's motion, with a clock that runs what is due when told to.
 function moving() {
   const motion = new Motion(), waits = [], cx = { notify() {}, spawn() {}, timer: { after: (_ms, fn) => waits.push(fn) } };
-  return { motion, cx, on: () => motion.on(theme, cx), next: () => waits.shift()(cx) };
+  return { motion, cx, on: () => motion.on(theme, cx), next: () => waits.shift()(cx), waiting: () => waits.length };
 }
 
 test("a row lights up under the pointer, and one that went away there comes back unlit", () => {
@@ -64,9 +64,76 @@ test("the rows of a list that scrolls to one are its own children, and in a fold
   try { m.motion.fold("list", false, m.cx); assert.equal(style(m.motion.spread("list", false, () => [])[0], "h"), 1300); } finally { delete globalThis.window; }
 });
 
-test("an arrow points right while what it opens is closed, and down while it's open", () => {
-  const shows = (open) => ["0", "1"].filter((i) => style(find(foldArrow("arrow", open), `arrow-${i}`), "opacity") === 1).map((i) => kids(find(foldArrow("arrow", open), `arrow-${i}`))[0].arg.split("/").at(-1));
-  assert.deepEqual([shows(false), shows(true)], [["chevron-right.svg"], ["chevron-down.svg"]]);
+// What an icon that turns shows: which of its drawings can be seen now, once every switch that was due has run.
+const drawings = (el) => kids(el).flatMap((layer) => (layer.elementId ? (style(layer, "opacity") && style(kids(layer)[0], "opacity") ? [kids(kids(layer)[0])[0].arg] : []) : [layer.arg])).map((path) => path.split("/").at(-1));
+const delays = (el) => kids(el).map((layer) => [layer, kids(layer)[0]].map((one) => one.calls.findLast(([name]) => name === "transition")[1][1].delay));
+
+test("an arrow turns through every angle in step with its section, and back from where it was", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const m = moving(), draw = (open) => foldArrow(m.on(), "arrow", open);
+  assert.deepEqual([drawings(draw(false)), kids(draw(false)).length], [["chevron-right.svg"], 1], "one drawing while it holds still");
+  assert.deepEqual([drawings(draw(true)), kids(draw(true)).length], [["chevron-right.svg"], 13], "all of them there before it moves");
+  const opening = draw(true);
+  assert.deepEqual(drawings(opening), ["chevron-down.svg"]);
+  // One hides as the next shows, each later than the one before, the last while the section still has a little to go.
+  const at = delays(opening), shows = at.slice(1).map(([from]) => from), hides = at.slice(0, -1).map(([, until]) => until);
+  assert.deepEqual(shows, hides);
+  assert.ok(shows.every((ms, i) => ms > (shows[i - 1] ?? 0) && ms < 200), String(shows));
+  assert.equal(shows[10], 100, "ten and a half of the twelve steps at half the time, as a cubic is 7/8 of the way there");
+
+  t.mock.timers.tick(90);
+  const back = delays(draw(false)).slice(1).map(([from]) => from);
+  assert.deepEqual([back[11], back[10]], [0, 0], "what it hadn't got to stays as it is");
+  assert.ok(back[9] < back[0] && back[0] < 140 * 0.84, String(back));
+  t.mock.timers.tick(400);
+  assert.equal(kids(draw(false)).length, 1);
+});
+
+test("an icon whose draw was cut off right after the press still changes", () => {
+  for (const folds of [false, true]) {
+    const m = moving(), page = (on, cut) => { try { return m.motion.drawing(null, () => { const el = foldArrow(m.on(), "arrow", on); if (cut) throw new Error("interrupted"); return el; }); } catch { return null; } };
+    page(false);
+    if (folds) m.motion.fold("s", true, m.cx);
+    page(true, true);
+    const asked = m.waiting();
+    page(true, true); assert.equal(m.waiting(), asked, "one cut off again asks for nothing, since it's tried again anyway");
+    assert.deepEqual(drawings(page(true)), ["chevron-right.svg"], "ready to turn, a draw later than it would have been");
+    assert.equal(m.waiting(), asked + 1, "and it asks for the draw that turns it");
+    assert.deepEqual(drawings(page(true)), ["chevron-down.svg"]);
+  }
+});
+
+test("an arrow drawn for the first time, or with less motion, is just there", () => {
+  const m = moving(), draw = (open) => foldArrow(m.on(), "arrow", open);
+  assert.deepEqual([drawings(draw(true)), kids(draw(true)).length], [["chevron-down.svg"], 1]);
+  m.on(); m.on(); // A page without it.
+  assert.deepEqual([drawings(draw(false)), kids(draw(false)).length], [["chevron-right.svg"], 1]);
+  setStill(true);
+  try { assert.deepEqual([drawings(draw(true)), kids(draw(true)).length], [["chevron-down.svg"], 1]); } finally { setStill(false); }
+});
+
+test("an arrow that moves to another list as its section opens goes on turning there", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const m = moving(), draw = (open, place) => foldArrow(m.on(), "arrow", open, { place });
+  draw(false, null); draw(true, null); draw(true, null);
+  t.mock.timers.tick(90);
+  assert.deepEqual(drawings(draw(true, "moving")), ["chevron-turn-10.svg"], "from where it was");
+  assert.deepEqual(drawings(draw(true, "moving")), ["chevron-down.svg"]);
+  t.mock.timers.tick(400);
+  assert.equal(kids(draw(true, null)).length, 1);
+});
+
+test("the drawings between are the arrow turned in equal steps", async () => {
+  const { readFileSync } = await import("node:fs");
+  const mods = { "mods/workspace-chrome/": null, "mods/tc-docs/": "../mods/tc-docs/" };
+  const tip = (path) => { const at = Object.keys(mods).find((from) => path.startsWith(from)); return mods[at] && readFileSync(new URL(mods[at] + path.slice(at.length), import.meta.url), "utf8").match(/L([\d.]+) ([\d.]+)L/).slice(1).map(Number); };
+  assert.deepEqual(TURN.slice(1, -1).map(tip).map(([x, y]) => Math.round(Math.atan2(y - 12, x - 12) * 1800 / Math.PI) / 10), Array.from({ length: 11 }, (_, i) => (i + 1) * 7.5));
+});
+
+test("an icon with nothing drawn in between fades into the other one over the time of a fold", () => {
+  const m = moving(), draw = (on) => swap(m.on(), "icon", on, "a.svg", "b.svg"), shown = (el) => kids(el).map((layer) => style(layer, "opacity"));
+  draw(false);
+  assert.deepEqual([shown(draw(true)), shown(draw(true))], [[1, 0], [0, 1]]);
 });
 
 test("parts that open as one all start from shut, one of them as tall as it stays, and go to what each measured", () => {

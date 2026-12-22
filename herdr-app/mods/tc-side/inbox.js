@@ -693,7 +693,7 @@ export class Inbox {
         // Once answered its question is quiet, so what's left to answer stands out.
         .child(v_flex().flex_1().min_w(0).when(Boolean(answer.sent) || (done && !open), (el) => el.text_color(t.muted))
           .child(h_flex().items_start().gap(GAP).child(line(first).flex_1().min_w(0))
-            .when(can, (el) => el.child(h_flex().h(LINE_PX).flex_none().items_center().text_color(lookOf(t).faint).child(foldArrow(`question-arrow-${name}`, open))))
+            .when(can, (el) => el.child(h_flex().h(LINE_PX).flex_none().items_center().text_color(lookOf(t).faint).child(foldArrow(t, `question-arrow-${name}`, open))))
             .child(ask.path ? this.docButton(t, `question-open-${name}`, "Open its doc at this question", () => openDoc(ask.path, ask)) : noDoc(t, `question-${name}`))).when(Boolean(rest), (el) => el.child(line(rest)))
           .child(this.says(t, name, owner, says, room, { color: done || answer.sent ? t.foreground : t.muted })));
     const body = () => [this.choices(t, group, ask, name, answer, room, wide)];

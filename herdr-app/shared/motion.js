@@ -97,18 +97,42 @@ export const checkOver = (t, id, under, on, check = "mods/tc-docs/check.svg", si
   .when(Boolean(under), (e) => e.child(div().id(`${id}-under`).absolute().inset_0().flex().items_center().justify_center().opacity(on ? 0 : 1).transition("opacity", on ? GONE : POP).child(typeof under === "string" ? svg(under).size(size) : under)))
   .child(div().id(`${id}-check`).absolute().top(0).left(0).h(size).overflow_hidden().w(on ? size : 0).when(!still, (e) => e.transition("width", on ? { ...DRAW, delay: under ? GONE_MS : 0 } : { duration: 1 })).when(on, (e) => e.child(svg(check).size(size).flex_none().text_color(t.finished))));
 
-// Two icons in one square, fading from one to the other, like a fold's arrow.
-export const swap = (id, on, first, second, size = ICON) => div().relative().size(size).flex_none()
-  .children([first, second].map((icon, i) => div().id(`${id}-${i}`).absolute().inset_0().opacity(Boolean(on) === Boolean(i) ? 1 : 0).transition("opacity", LIT).child(svg(icon).size(size))));
+// Icons that become another through drawings in between, first to last, since Herdr can fade an icon but not turn one.
+// Each step moves the lines about half a pixel at the 14px we draw them, too little to see as a jump.
+const CHROME = "mods/workspace-chrome", between = (name, n) => Array.from({ length: n }, (_, i) => `mods/tc-docs/${name}-${i + 1}.svg`);
+export const TURN = [`${CHROME}/chevron-right.svg`, ...between("chevron-turn", 11), `${CHROME}/chevron-down.svg`];
+// How far along Herdr's "ease-out" is after a share of its time, as measured on 0.1.21, and the share it takes to get that far.
+const eased = (time) => 1 - (1 - time) ** 3, timeTo = (way) => 1 - Math.cbrt(1 - way);
 
-// The arrow of anything that opens in place: right while it's closed and down while it's open.
-export const foldArrow = (id, open, size = ICON) => swap(id, open, "mods/workspace-chrome/chevron-right.svg", "mods/workspace-chrome/chevron-down.svg", size);
+// One of those icons. While it moves, every drawing is there between two switches: one shows it as the turn gets to it,
+// and one hides it as the turn goes past. So one shows at a time, and a turn back runs the same switches from where it was.
+// With nothing in between, the first fades into the last instead.
+function turning(t, id, on, icons, size, place) {
+  const turn = t.motion instanceof Motion ? t.motion.iconTurn(id, on, place) : null, last = icons.length - 1;
+  const draw = (icon) => (typeof icon === "string" ? svg(icon).size(size).flex_none() : icon);
+  if (!turn) return div().size(size).flex_none().flex().items_center().child(draw(icons[on ? last : 0]));
+  const { from, to, ms, waits } = turn, at = waits === null ? to : from;
+  // Whether the turn is past a point, and when it gets there. A fade of 1ms is a switch.
+  const past = (point) => { const way = (point - from) / (to - from); return { is: at > point, policy: { duration: 1, delay: way > 0 && way < 1 ? Math.round(ms * timeTo(way)) : 0 } }; };
+  const layer = (name, shown, policy) => div().id(name).absolute().inset_0().flex().items_center().opacity(Number(shown)).transition("opacity", policy);
+  return div().relative().size(size).flex_none().children(icons.map((icon, i) => {
+    if (last === 1) return layer(`${id}-${i}`, i ? at : 1 - at, to ? FOLD : SHUT).child(draw(icon));
+    const start = past((i - 0.5) / last), end = past((i + 0.5) / last);
+    return layer(`${id}-${i}`, i === 0 || start.is, start.policy).child(layer(`${id}-${i}-until`, i === last || !end.is, end.policy).child(draw(icon)));
+  }));
+}
+
+// The arrow of anything that opens in place: right while it's closed and down while it's open, turning in step with a
+// `fold` of the same press. `place` tells apart two spots that draw it one after the other, so it goes on from where it was.
+export const foldArrow = (t, id, open, { size = ICON, place = null } = {}) => turning(t, id, Boolean(open), TURN, size, place);
+// Any other icon that a press changes, fading into the one it becomes over the same time. Each is a path, or anything else to draw.
+export const swap = (t, id, on, first, second, size = ICON) => turning(t, id, Boolean(on), [first, second], size, null);
 
 // What one view has moving: what the pointer is on, what is folding, what just arrived. A view makes
 // one in init() and draws with `const t = this.motion.on(theme(), cx)`, which carries it to every
 // shared piece, so a button needs no state of its own.
 export class Motion {
-  constructor() { this.over = new Set(); this.drawn = new Set(); this.folds = new Map(); this.sizes = new Map(); this.coming = new Set(); this.shown = new Set(); this.settled = new Set(); this.cx = null; this.lists = new Map(); this.asides = new Map(); this.turn = 0; this.began = 0; this.whole = true; this.finished = true; this.looking = false; this.missed = 0; }
+  constructor() { this.over = new Set(); this.drawn = new Set(); this.folds = new Map(); this.sizes = new Map(); this.coming = new Set(); this.shown = new Set(); this.settled = new Set(); this.cx = null; this.lists = new Map(); this.asides = new Map(); this.icons = new Map(); this.iconsDrawn = new Set(); this.draws = 0; this.redraws = 0; this.turns = false; this.turn = 0; this.began = 0; this.whole = true; this.finished = true; this.looking = false; this.missed = 0; }
 
   // Every view draws inside this. Herdr stops a draw at about 50ms and shows "This view could not be
   // re-rendered" until one makes it, and a busy computer can do that to any of them. Nothing in the draw
@@ -127,6 +151,7 @@ export class Motion {
     }
     const el = oneRead(draw);
     this.whole = true;
+    if (this.turns) this.turnSoon();
     return el;
   }
   // How long this draw has taken so far.
@@ -139,8 +164,11 @@ export class Motion {
     if (this.finished) {
       for (const id of this.over) if (!this.drawn.has(id)) this.over.delete(id);
       for (const id of this.settled) if (!this.shown.has(id)) this.settled.delete(id);
+      for (const id of this.icons.keys()) if (!this.iconsDrawn.has(id)) this.icons.delete(id);
+      this.draws++;
     }
     this.drawn.clear();
+    this.iconsDrawn.clear();
     this.shown.clear();
     this.tips?.next(cx, this); // Made by the first tooltip (tip.js).
     this.cx = cx; // For this draw only.
@@ -192,6 +220,31 @@ export class Motion {
     return (el) => how(el, on && was.up);
   }
 
+  // Another draw for icons that are ready to turn, asked for once this one is finished: one that's cut off has its own
+  // next try, less and less often. The rows of a virtual list are drawn after that, so theirs ask by themselves.
+  turnSoon() { this.turns = !this.whole; if (this.whole) this.cx?.timer.after(NEXT, (cx) => cx.notify()); }
+
+  // Where an icon that turns is, or null while it holds still, which is one drawing and not all of them. It takes as long
+  // as a fold does: from its first move, and turned around halfway only the share of it that's left to go back.
+  iconTurn(id, on, place) {
+    const to = on ? 1 : 0, now = Date.now(), was = this.icons.get(id), rest = { on, place, from: to, to, at: 0, ms: 0, waits: null };
+    this.iconsDrawn.add(id);
+    const keep = (turn) => { this.icons.set(id, turn); return turn === rest ? null : turn; };
+    if (!was || still) return keep(rest);
+    if (was.on !== on || was.place !== place) {
+      const along = was.ms ? Math.min(1, (now - was.at) / was.ms) : 1, from = was.waits === null ? was.from + (was.to - was.from) * eased(along) : was.from;
+      if (from === to) return keep(rest);
+      // Its drawings have to be there a draw before they can change. A section that began with this press draws again by itself.
+      const there = was.ms > 0 && was.waits === null && was.place === place;
+      if (!there && !(this.redraws > now)) this.turnSoon();
+      return keep({ on, place, from, to, at: now, ms: (on ? FOLD : SHUT).duration * Math.abs(to - from), waits: there ? null : this.draws });
+    }
+    if (was.waits !== null && was.waits !== this.draws) Object.assign(was, { waits: null, at: now });
+    // Still waiting, so the draw that got them ready was cut off, and this one does it again.
+    else if (was.waits !== null) this.turnSoon();
+    return keep(was.waits === null && now >= was.at + was.ms + NEXT ? rest : was);
+  }
+
   // Something that arrives: `arrive` as it opens, then `arrived` is false for its first frames.
   arrive(id, cx) { this.coming.add(id); cx.notify(); cx.timer.after(NEXT, (cx) => { this.coming.delete(id); cx.notify(); }); }
   arrived(id) { return !this.coming.has(id); }
@@ -213,6 +266,7 @@ export class Motion {
       return;
     }
     if (still || !cx) { this.folds.delete(id); return; }
+    if (!held) this.redraws = Date.now() + NEXT;
     if (open) {
       // Turned around on its way shut, it's drawn already, so nothing measures it again.
       this.folds.set(id, { turn, open, tall: held ? tall : 0, up: Boolean(held), until: Date.now() + FOLD.duration + 3 * NEXT });

@@ -24,7 +24,7 @@ import { HoverCards } from "./shared/hover-card.js";
 import { ICON, TEXT, UI_FONT, dress, lookOf } from "./shared/look.js";
 import { pageOf as docOf } from "./shared/markdown.js";
 import { Menu } from "./shared/menu.js";
-import { Motion, checkOver, swap } from "./shared/motion.js";
+import { Motion, checkOver, foldArrow } from "./shared/motion.js";
 import { failed, notice, quoted } from "./shared/notice.js";
 import { CodeButtons, SectionLinks, copyButton, drawPiece } from "./shared/page.js";
 import { PAGES } from "./shared/pages.js";
@@ -174,7 +174,7 @@ export default class Parts extends View {
       this.part(t, "How long", [["Short", words(duration(180_000))], ["Hours", words(duration(6_480_000))], ["Days", words(duration(200_000_000))], ["In a sentence", words(duration(180_000, { words: true }))]]),
       this.part(t, "How many", [["One", words(count(1, "file"))], ["Thousands", words(count(1204, "file"))], ["Alone", words(thousands(1204))], ["Tight", words([950, 1204, 12_000, 1_240_000].map(compact).join("  "))], ["Tabular", figures("1,111  8,888", TEXT)]]),
       this.part(t, "Keys", [["Windows", words(formatShortcut("ctrl-shift-p", false))], ["macOS", words(formatShortcut("cmd-shift-p", true))]]),
-      this.part(t, "Check, and a swap", [["Before", checkOver(t, "k1", FILE, false)], ["Done", checkOver(t, "k2", FILE, true)], ["Copy", copyButton(t, "k3", { on: true, done: false, click: none }, "")], ["Copied", copyButton(t, "k4", { on: true, done: true, click: none }, "")], ["Shut", swap("k5", false, "mods/tc-docs/chevron-right.svg", "mods/tc-docs/chevron-down.svg")], ["Open", swap("k6", true, "mods/tc-docs/chevron-right.svg", "mods/tc-docs/chevron-down.svg")]]),
+      this.part(t, "Check, and arrows", [["Before", checkOver(t, "k1", FILE, false)], ["Done", checkOver(t, "k2", FILE, true)], ["Copy", copyButton(t, "k3", { on: true, done: false, click: none }, "")], ["Copied", copyButton(t, "k4", { on: true, done: true, click: none }, "")], ["Shut", foldArrow(t, "k5", false)], ["Open", foldArrow(t, "k6", true)]]),
       this.part(t, "Link", this.held((end) => linkTo(t, `link${end}`, "7f417ed", "", none))),
     ];
   }

@@ -596,7 +596,7 @@ export class SpaceList {
           .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).map(lights(t, `machine-add-${m ?? "local"}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
             .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
           .child(div().size(6).rounded(3).flex_none().bg(connected ? t.finished : t.dim))
-          .child(foldArrow(`machine-arrow-${m ?? "local"}`, !folded)));
+          .child(foldArrow(t, `machine-arrow-${m ?? "local"}`, !folded)));
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).gap(GAP).items_center().rounded(lookOf(t).corner)
         .text_color(t.dim).map(lights(t, `machine-new-${m ?? "local"}`, { radius: lookOf(t).corner })).hover(s => s.text_color(t.foreground))
         .on_click(() => run("space.new", { machine: m ?? "" }))

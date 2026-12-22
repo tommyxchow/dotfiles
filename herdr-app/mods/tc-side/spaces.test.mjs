@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, kids, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, icons, kids, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 import { div } from "../../test/fake-modules/gpui-kit.mjs";
 const { setStill } = await import("../../shared/motion.js"), { cardRoom } = await loadMod("tc-side/rail.js");
 
@@ -434,5 +434,5 @@ test("a machine's heading folds its spaces, from the height they have, and turns
   press(); over();
   assert.deepEqual([find(draw(), "space-s1"), find(draw(), "machine-under-local-fold")], [null, null]);
   assert.ok(find(draw(), "space-r1"), "the other machine's stay");
-  assert.equal(style(find(draw(), "machine-arrow-local-0"), "opacity"), 1);
+  assert.ok(icons(find(draw(), "machine-local")).includes("chevron-right.svg"));
 });

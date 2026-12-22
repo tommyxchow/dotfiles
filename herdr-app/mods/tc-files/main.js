@@ -693,7 +693,7 @@ export default class Files extends View {
         const context = this.context;
         this.pending.add(path);
         cx.spawn(async cx => {
-          try { await this.loadFolder(path, context); if (this.context === context && this.folders.has(path)) this.moves(path, true, this.treeRows(), cx, true); }
+          try { await this.loadFolder(path, context); if (this.context === context && this.folders.has(path)) this.moves(path, true, this.treeRows(), cx); }
           catch (e) { if (this.current(context)) this.error = String(e); }
           finally { if (this.context === context) this.pending.delete(path); cx.notify(); }
         });
@@ -704,12 +704,11 @@ export default class Files extends View {
 
   // The tree draws only the rows in view, each at a place of its own, so nothing in it can fold. While a folder opens or
   // closes, the rows in view are a plain list in the tree's place (movingRows), and then the tree is back, scrolled as it
-  // was. `rows` are the tree's with the folder open, and `late` is for ones that came a while after the press, which has
-  // turned the arrow by then.
-  moves(path, open, rows, cx, late = false) {
+  // was. `rows` are the tree's with the folder open.
+  moves(path, open, rows, cx) {
     const name = `folder-${path}`, was = this.moving;
     if (was?.name === name && this.motion.folds.has(name)) { // Turned around halfway, with the rows it has.
-      if (was.open !== open) { Object.assign(was, { open, late: false }); this.motion.fold(name, open, cx, was.under.length * ROW); }
+      if (was.open !== open) { was.open = open; this.motion.fold(name, open, cx, was.under.length * ROW); }
       return;
     }
     const at = rows.findIndex((row) => row.path === path), end = rows.findIndex((row, i) => i > at && row.depth <= rows[at]?.depth), next = end < 0 ? rows.length : end, count = next - at - 1;
@@ -717,7 +716,7 @@ export default class Files extends View {
     // Closed near the tree's end, what's left is too short to stay scrolled where it is, so it goes there at once.
     const short = !open && y > Math.max(0, (rows.length - count) * ROW + 2 * TREE_PAD - height);
     if (at < 0 || at < first || !count || !height || short) return;
-    this.moving = { name, path, open, late, top: TREE_PAD + first * ROW - y, above: rows.slice(first, at + 1), under: rows.slice(at + 1, Math.min(next, at + 1 + fit)), after: rows.slice(next, next + fit) };
+    this.moving = { name, path, open, top: TREE_PAD + first * ROW - y, above: rows.slice(first, at + 1), under: rows.slice(at + 1, Math.min(next, at + 1 + fit)), after: rows.slice(next, next + fit) };
     this.motion.fold(name, open, cx, this.moving.under.length * ROW);
   }
 
@@ -1026,15 +1025,15 @@ export default class Files extends View {
     return out;
   }
 
-  // `turned` is which way a folder's arrow points, where that isn't yet how the folder is.
-  treeRow(row, t, open = row.open, turned = open) {
+  // `place` is where it's drawn when that isn't the tree itself, so a folder's arrow goes on turning from one to the other.
+  treeRow(row, t, open = row.open, place = null) {
     const mark = this.marks[row.path], here = this.fileShown()?.path === row.path;
     return listRow(t, here).pl(8 + row.depth * 18)
       .when(row.ignored, el => el.opacity(0.45))
       // The open row's stronger fill leaves the plain amber too faint in light, so its M takes the deeper one.
       // A file's git letter goes in the slot a folder's chevron takes, before its name as in
       // Changes: at the top level that is 14px in, the column Changes' letters sit in.
-      .child(row.dir ? div().flex_none().text_color(t.dim).child(foldArrow(`folder-arrow-${row.path}`, turned))
+      .child(row.dir ? div().flex_none().text_color(t.dim).child(foldArrow(t, `folder-arrow-${row.path}`, open, { place }))
         : div().w(ICON).flex_none().text_size(TEXT).when(Boolean(mark), el => el.text_color(here && mark === "M" ? t.changed_words : statusColor(mark, t)).child(mark)))
       // Blue marks what opens further in place, as Changes' "Show 16 lines" does.
       .child(row.dir ? svg(`mods/tc-files/${open ? "folder-open" : "folder"}.svg`).size(ICON).flex_none().text_color(t.folder) : fileIcon(row.name, t, here))
@@ -1042,8 +1041,8 @@ export default class Files extends View {
   }
 
   // Unlike the tree's own, these take their own presses.
-  movingRows({ name, path, open, late, top, above, under, after }, t) {
-    const up = late || this.motion.folds.get(name).up, draw = (row) => (row.path === path ? this.treeRow(row, t, open, up) : this.treeRow(row, t)).id(`moving-${row.path}`).on_click((_e, cx) => this.press(row, cx));
+  movingRows({ name, path, open, top, above, under, after }, t) {
+    const draw = (row) => this.treeRow(row, t, row.path === path ? open : row.open, "moving").id(`moving-${row.path}`).on_click((_e, cx) => this.press(row, cx));
     return div().flex_1().min_h(0).relative().overflow_hidden()
       .child(v_flex().absolute().left(0).right(0).top(top).px(TREE_PAD).children([...above.map(draw), ...this.motion.folded(name, open, () => under.map(draw)), ...after.map(draw)]));
   }

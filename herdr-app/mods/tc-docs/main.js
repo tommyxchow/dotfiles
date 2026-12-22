@@ -94,7 +94,7 @@ import { field } from "./shared/field.js";
 import { cheer } from "./shared/cheer.js";
 import { tipOn } from "./shared/tip.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { AIMS, GOES_MS, NO_FILL, PICK, Motion, more, DRIFT, entered, isStill, lit, lifted, pop, swap, checkOver, STEP_IN, fadedIn, slid } from "./shared/motion.js";
+import { AIMS, GOES_MS, NO_FILL, PICK, Motion, more, DRIFT, entered, foldArrow, isStill, lit, lifted, pop, checkOver, STEP_IN, fadedIn, slid } from "./shared/motion.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { clock, count, datesOf, day, daysAgo, thousands } from "./shared/format.js";
@@ -1615,7 +1615,7 @@ export default class Docs extends View {
   facts(t) { return div().flex_none().pt(4).text_size(13).text_color(t.dim); }
 
   // The arrow of a row that opens in place, in the column the marks hang in.
-  arrow(t, id, open, tall) { return div().w(8).h(tall).flex_none().flex().items_center().justify_center().text_color(t.dim).child(swap(id, open, `${ICON}/chevron-right.svg`, `${ICON}/chevron-down.svg`, ICON_PX)); }
+  arrow(t, id, open, tall) { return div().w(8).h(tall).flex_none().flex().items_center().justify_center().text_color(t.dim).child(foldArrow(t, id, open, { size: ICON_PX })); }
 
   // Old ones pile up, and clearing them one by one is the chore. They fold away into one line that says so, with Undo
   // right after its words, far from where the button was. `rows` are what the section showed, to draw as it folds.

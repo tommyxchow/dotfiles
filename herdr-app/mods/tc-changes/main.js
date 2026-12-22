@@ -2860,7 +2860,7 @@ export default class Changes extends View {
           .child(h_flex().id("comments-toggle").h(BAR - 1).pl(5).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, "comments-toggle"))
             .map(tipOn(t, "comments-toggle", this.commentsOpen ? "Hide comments" : "Show comments"))
             .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; this.motion.fold("comments", this.commentsOpen, cx); cx.notify(); })
-            .child(div().flex_none().text_color(t.dim).child(foldArrow("comments-arrow", this.commentsOpen)))
+            .child(div().flex_none().text_color(t.dim).child(foldArrow(t, "comments-arrow", this.commentsOpen)))
             .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(comments.length ? count(comments.length, "comment", "comments") : "No comments"))
             .child(solidButton("comments-send", this.sending ? "Sending…" : target && !columned ? `Send to ${target.label}` : "Send", t, (cx) => this.send(cx), !canSend).max_w(200)
               // The button cuts a long session name, and leaves it out in the narrow column; the tooltip has all of it.

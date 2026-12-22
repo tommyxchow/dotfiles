@@ -143,7 +143,7 @@ export default class SheetSide extends View {
     return h_flex().id(`section-${this.part}`).h(ROW).mb(2).flex_none().px(8).gap(6).items_center().rounded(lookOf(t).corner).font_medium().text_color(t.dim)
       .when(Boolean(press), el => el.map(lights(t, `section-${this.part}`)).cursor_pointer().on_click((_e, cx) => press(cx)))
       .child(title).child(div().flex_1()).when(Boolean(button), el => el.child(button))
-      .child(foldArrow(`arrow-${this.part}`, !closed));
+      .child(foldArrow(t, `arrow-${this.part}`, !closed));
   }
 
   footer(t, narrow) {

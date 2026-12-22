@@ -488,7 +488,7 @@ export class AgentList {
           .when(!forced, btn => btn.cursor_pointer()
             .map(lights(t, `helper-fold-${a.address}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
             .on_click(toggle).map(tipOn(t, `helper-fold-${a.address}`, folded ? "Show helpers" : "Hide helpers")))
-          .child(foldArrow(`helper-arrow-${a.address}`, !folded))
+          .child(foldArrow(t, `helper-arrow-${a.address}`, !folded))
           .when(folded, btn => btn.child(figures(members.length, TEXT)))))
         // The fold sits beside the name, so the free width comes after it.
         .when(members.length > 0, el => el.child(div().flex_1()))
@@ -686,7 +686,7 @@ export class AgentList {
         .children(close)
         // A space's name doesn't say how its agents are, as a state's does.
         .when(!open && !byPriority && top && top !== "idle", el => el.child(mark(t, top)))
-        .when(!all, el => el.child(foldArrow(`agent-section-arrow-${id}`, open)));
+        .when(!all, el => el.child(foldArrow(t, `agent-section-arrow-${id}`, open)));
       return [(everyone.length ? this.cards.card(`agent-section-${id}`, t, header, idle && this.finished.over ? null : () => this.groupCard(t, label, everyone), { beside: true }) : header).mt(GROUP_TOP), ...t.motion.folded(`rows-${id}`, open, () => members.flatMap(rowsOf))];
     });
   }

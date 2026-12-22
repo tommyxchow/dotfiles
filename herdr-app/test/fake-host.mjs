@@ -107,6 +107,8 @@ export { theme, storage } from "./fake-modules/herdr.mjs";
 // The same without what's drawn unseen, as a title is again to find where its last word ends (page.js), and what tells
 // it how tall each of those came out, so its button shows: one line, unless `lines` says. A card fading in is still read.
 export const seen = (node) => (node == null || typeof node !== "object" || raw(node).kind === "text_view" ? text(node) : kids(node).filter((el) => style(el, "opacity") !== 0).map(seen).join(""));
+// The icons that can be seen in it, by file name, which leaves out the ones an icon turns through.
+export const icons = (node) => (node == null || typeof node !== "object" || style(node, "opacity") === 0 ? [] : raw(node).kind === "svg" ? [raw(node).arg.split("/").at(-1)] : kids(node).flatMap(icons));
 export const layOut = (node, cx, lines = () => 1) => findAll(node, (el) => style(el, "opacity") === 0 && el.handlers.on_size_change).forEach((el) => el.handlers.on_size_change({ width: 300, height: 20 * lines(text(el)) }, cx));
 
 // A context's keyboard, for a view that has a menu or a card to open.

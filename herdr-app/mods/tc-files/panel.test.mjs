@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { host, loadMod, style, kids, find, findAll, fontOf, text, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, style, kids, find, findAll, fontOf, icons, text, theme } from "../../test/fake-host.mjs";
 import { InputState } from "../../test/fake-modules/gpui-base.mjs";
 import { ROW, BAR, BESIDE_AT, dress, mix } from "../../shared/look.js";
 
@@ -564,7 +564,8 @@ test("a file wears its kind's icon in the tree, Go to file and Search alike, and
   assert.deepEqual(marks(file("nav.js")), [["code.svg", t.ansi6]]);
   assert.deepEqual(marks(panel.matchRow({ path: "src/nav.js", hits: [] }, 0, t)), [["code.svg", t.ansi6]]);
   assert.deepEqual(marks(panel.searchRow({ group: { path: "src/nav.js", hits: [] } }, t, 12)), [["code.svg", t.ansi6]]);
-  assert.deepEqual([marks(folder("shut"))[2], marks(folder("open"))[2]], [["folder.svg", t.folder], ["folder-open.svg", t.folder]]);
+  const blue = (row) => findAll(row, (n) => style(n, "text_color") === t.folder).flatMap(icons);
+  assert.deepEqual([blue(folder("shut")), blue(folder("open"))], [["folder.svg"], ["folder-open.svg"]]);
 
   assert.deepEqual(marks(file("logo.svg")), [["image.svg", mix(t.ansi5, t.dim, 0.5)]], "a picture's color is half gray");
   assert.deepEqual(marks(file("README.md")), [["file-text.svg", t.dim]]);
@@ -632,7 +633,7 @@ async function docPanel(files) {
 // A page's text, without its headings.
 const pieces = (root) => findAll(root, (n) => n.kind === "text_view" && !n.arg.id.endsWith("-words")).map((n) => n.arg.text);
 const pieceAt = (root, i) => find(root, findAll(root, (n) => String(n.elementId).startsWith("piece-"))[i].elementId);
-test("a folder's files fold in and out where they are, by the rows in view, and a second press halfway turns them around", async () => {
+test("a folder's files fold in and out where they are, by the rows in view, and a second press halfway turns them around", async (test) => {
   const { panel } = await docPanel({}), after = [], own = { ...cx, timer: { every() {}, after: (_ms, fn) => after.push(fn) }, spawn: (fn) => fn(own) }, over = () => after.splice(0).forEach((fn) => fn(own));
   const files = Array.from({ length: 40 }, (_, i) => ({ name: `f${i}.js`, dir: false })), listing = { src: files };
   panel.loadFolder = async (path) => { panel.entries.set(path, listing[path]); };
@@ -662,11 +663,12 @@ test("a folder's files fold in and out where they are, by the rows in view, and 
 
   panel.toggle("src", own); over();
   assert.equal(panel.treeRows().length, 32);
-  panel.toggle("src", own); over();
-  late.resolve(); await settle();
-  const turned = () => style(find(row("src"), "folder-arrow-src-1"), "opacity");
+  test.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  panel.toggle("src", own); draw(); over(); draw();
+  test.mock.timers.tick(500);
+  draw(); late.resolve(); await settle();
   assert.equal(style(box(), "h"), 0);
-  assert.equal(turned(), 1, "the arrow turned at the press, and doesn't again");
+  assert.deepEqual(icons(row("src")), ["chevron-down.svg", "folder-open.svg"], "they changed at the press, and don't again");
   over();
   assert.equal(panel.treeRows().length, 72);
 

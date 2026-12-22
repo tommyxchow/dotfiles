@@ -110,7 +110,7 @@ export default class Menu extends View {
             .when(Boolean(row.icon), (el) => el.child(h_flex().size(ICON).flex_none().when(Boolean(row.off), (slot) => slot.opacity(0.5)).child(typeof row.icon === "string" ? chrome(row.icon).text_color(t.muted) : row.icon)))
             .child(div().flex_1().min_w(0).truncate().child(row.label))
             .when(Boolean(row.hint), (el) => el.child(div().flex_none().text_color(faint).child(row.hint)))
-            .when(Boolean(row.colors), (el) => el.child(div().flex_none().text_color(faint).child(foldArrow("colors-arrow", this.colors)))))
+            .when(Boolean(row.colors), (el) => el.child(div().flex_none().text_color(faint).child(foldArrow(t, "colors-arrow", this.colors)))))
           .when(Boolean(row.colors), (el) => el.children(this.motion.folded("colors", this.colors, () => [this.swatches(t, corner)])));
       }))).children(scrollBar(t, "tc-menu-rows", this.scroll, { right: -FLOAT_PAD })));
     return framed ? menu : shaded(menu, () => closeOverlay(props().overlay));

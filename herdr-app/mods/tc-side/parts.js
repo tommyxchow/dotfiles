@@ -61,7 +61,7 @@ export function heading(t, id, title, { count = 0, label = t.dim, color = t.dim,
     .when(Boolean(onClick), (el) => el.map(lights(t, `section-${id}${copy}`)).cursor_pointer().on_click((_e, cx) => onClick(cx)))
     .child(div().min_w(0).truncate().text_color(label).child(title)).when(dot, (el) => el.child(div().size(DOT).flex_none().rounded_full().bg(t.needs))).when(count > 0, (el) => el.child(div().flex_none().text_color(color).child(figures(count, TEXT))))
     .when(Boolean(extra), (el) => el.child(extra)).child(div().flex_1()).children(end.filter(Boolean))
-    .when(closed !== null, (el) => el.child(foldArrow(`arrow-${id}${copy}`, !closed).ml(end.some(Boolean) ? APART - 6 : 0)));
+    .when(closed !== null, (el) => el.child(foldArrow(t, `arrow-${id}${copy}`, !closed).ml(end.some(Boolean) ? APART - 6 : 0)));
 }
 // One whose count is today's, which says so where there's room, with the way to all of them at its end while it's open.
 // Without `all` that's only drawn, for a copy that takes no presses.

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, kids, layOut, seen as visible, style, text as drawn, theme, focus_handle, nested } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, icons, kids, layOut, seen as visible, style, text as drawn, theme, focus_handle, nested } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 // What is drawn, with the space that keeps a name and its words apart as a plain one.
@@ -947,8 +947,8 @@ test("a title that starts with a long path has words on both of its lines", asyn
 });
 
 // A whole part of the sidebar, as the layout draws it, at a width.
-// Which way each arrow in `el` points: the one of the two that shows.
-const arrowsOf = (el) => findAll(el, (n) => style(n, "opacity") === 1 && kids(n)[0]?.arg?.includes?.("chevron")).map((n) => kids(n)[0].arg.split("/").at(-1));
+// Which way each arrow in `el` points.
+const arrowsOf = (el) => icons(el).filter((icon) => icon.startsWith("chevron"));
 
 // `room` is how much height the column of the three lists has.
 async function sidebar(width, { room = 900, ...state } = {}, part = "agents") {
@@ -2705,7 +2705,7 @@ const inbox = ({ entries, none, gone, opened, board: said, ...state } = {}) => a
 const OPENED = { opened: true };
 
 test("Decided opens what you last answered, with every choice on its own line and what you picked checked", async () => {
-  const { doc, row, rows, cx } = await inbox(), arrows = () => arrowsOf(row("section-decided")), over = () => cx.after.splice(0).forEach((fn) => fn(cx));
+  const { doc, row, rows, cx } = await inbox(), arrows = () => (row("section-decided"), arrowsOf(row("section-decided"))), over = () => cx.after.splice(0).forEach((fn) => fn(cx));
   assert.deepEqual([rows(), arrows()], [[], ["chevron-right.svg"]], "closed until you ask");
   click(row("section-decided"), cx);
   assert.deepEqual(arrows(), ["chevron-down.svg"], "and there to close it by");
@@ -2739,11 +2739,11 @@ test("every row with a doc has the same button to it at its end, and only a row 
   const { row, cx } = await open(), at = row, doc = needs[1].path, DOC = "mods/tc-docs/file-text.svg", marks = (el) => findAll(el, (el) => el.kind === "svg").map((el) => el.arg);
   assert.deepEqual([at("question-open-10"), at(`needs-open-${doc}`)].map(marks), [[DOC], [DOC]]);
   assert.equal(marks(row(`needs-${doc}`)).filter((icon) => icon === DOC).length, 1, "its mark at the left isn't a second one");
-  assert.deepEqual([Boolean(at("question-arrow-10-0")), marks(row(`needs-${doc}`)).some((icon) => /chevron/.test(icon))], [true, false]);
-  const arrow = () => [0, 1].map((i) => style(at(`question-arrow-10-${i}`), "opacity"));
-  assert.deepEqual(arrow(), [1, 0]);
+  // Drawn twice, since the first draw after a press only gets the turn ready.
+  const arrow = (id) => (row(id), arrowsOf(row(id)));
+  assert.deepEqual([arrow("question-row-10"), arrow(`needs-${doc}`)], [["chevron-right.svg"], []]);
   click(row("question-row-10"), cx);
-  assert.deepEqual(arrow(), [0, 1], "down while its choices show");
+  assert.deepEqual(arrow("question-row-10"), ["chevron-down.svg"], "down while its choices show");
   click(at(`needs-open-${doc}`), cx);
   assert.deepEqual(host.ran.at(-1), [`tc-docs.read=${doc}`, undefined]);
 });
