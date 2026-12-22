@@ -84,10 +84,14 @@ export class Tips {
     this.want = next;
     const turn = ++this.turn, later = (ms, then) => cx.timer.after(ms, (cx) => { if (turn === this.turn) { then(cx); cx.notify(); } });
     if (next !== null && this.warm) { this.on = next; this.up = true; cx.notify(); }
-    else if (next !== null) later([...this.cards].map((cards) => cards.clears()).find((ms) => ms !== null) ?? OPEN, (cx) => {
-      this.on = next; this.warm = true;
-      cx.timer.after(NEXT, (cx) => { if (this.on !== null && this.want !== null) { this.up = true; cx.notify(); } });
-    });
+    else if (next !== null) {
+      const show = (cx) => {
+        if ([...this.cards].some((cards) => cards.going())) { later(CLOSE, show); return; } // The pointer only crosses it, on its way to a card.
+        this.on = next; this.warm = true;
+        cx.timer.after(NEXT, (cx) => { if (this.on !== null && this.want !== null) { this.up = true; cx.notify(); } });
+      };
+      later([...this.cards].map((cards) => cards.clears()).find((ms) => ms !== null) ?? OPEN, show);
+    }
     else if (this.warm) { later(CLOSE - GONE_MS, () => { this.up = false; }); later(CLOSE, () => { this.warm = false; this.on = null; }); }
   }
 
