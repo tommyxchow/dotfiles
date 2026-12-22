@@ -31,14 +31,14 @@ async function part(name, { files = {}, pushes = [], workers = [], ...state } = 
 }
 
 test("Home gets every agent but HQ with the state its own row shows, worst first, and the work no agent has", async () => {
-  const { side, cx, tick } = await part("agents", { workers: [worker("nav"), worker("menu", { status: "working" }), worker("docs", { status: "blocked" })], pushes: [push("nav", "failed"), push("gone", "running")] });
+  const { side, cx, tick } = await part("agents", { workers: [worker("nav"), worker("menu", { status: "working" }), worker("docs", { status: "blocked" })], pushes: [push("nav", "failed"), push("gone", "failed", { branch: "gone" }), push("going", "running", { branch: "going" })] });
   tick();
   const { agents, loose } = host.state.shared[WORK];
   assert.deepEqual(agents.map(({ address, state }) => [address, state]), [["docs", "blocked"], ["nav", "wrong"], ["menu", "working"]]);
   assert.equal(agents[1].wrong, true);
   assert.equal(agents[1].steps.find(({ at }) => at === "now").id, "ci");
   assert.deepEqual(agents[1].app, { icon: "claude.svg", tint: true });
-  assert.deepEqual(loose.map(({ state, says, url }) => [state, says, url]), [["waiting", "CI running", "https://ci/gone"]]);
+  assert.deepEqual(loose.map(({ state, says, url }) => [state, says, url]), [["wrong", "CI failed", "https://ci/gone"]], "and not one that only runs");
   for (const { address } of agents) assert.ok(find(side.render(cx), `mark-${address}`), `${address} has a row in the sidebar too`);
 });
 

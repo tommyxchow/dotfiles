@@ -199,8 +199,8 @@ test("with no agents, dropping what an earlier run found doesn't ask for a redra
   assert.deepEqual([errors, asked > 0], [[], true]);
 });
 
-test("the folded sidebar counts the work with no agent's row while it's one to act on or wait for", async () => {
-  for (const [state, says] of [["failed", "1"], ["running", "1"], ["passed", null]]) {
+test("the folded sidebar counts a push with no agent's row only when its CI failed", async () => {
+  for (const [state, says] of [["failed", "1"], ["running", null], ["passed", null]]) {
     const { row } = await sidebar(() => answer([fresh("a", state)]), { width: 48 }), at = row({ failed: "count-wrong", running: "count-waiting", passed: "count-wrong" }[state]);
     assert.equal(at && text(at), says, state);
   }

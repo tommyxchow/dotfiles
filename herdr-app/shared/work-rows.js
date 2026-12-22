@@ -7,7 +7,7 @@ import { focused } from "herdr";
 // sessions that had closed.
 const GROUPS = [
   { id: "prs", name: "Your pull requests", tip: "Open ones in the repos your agents are in. Each opens on GitHub.", has: ({ url, number }) => url && number },
-  { id: "pushes", name: "Your pushes", tip: "Without a pull request, in the repos your agents are in. Each opens its CI run on GitHub.", has: ({ url, number }) => url && !number },
+  { id: "pushes", name: "Failed pushes", tip: "CI failed or was cancelled, in the repos your agents are in. Each opens its run on GitHub.", has: ({ url, number }) => url && !number },
   { id: "folder", name: "Not pushed yet", tip: "Commits and edits still on this computer. Each opens the session that was there last.", has: ({ url }) => !url },
 ];
 // The groups that have any of `rows`, each { id, name, tip, rows }.

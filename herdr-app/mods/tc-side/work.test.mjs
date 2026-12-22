@@ -116,8 +116,21 @@ test("each kind of work no agent has is a section that says what it is, and fold
   const heads = async (more) => { const { row } = await sidebar({ workers: [worker("nav"), worker("menu", { cwd: "/code/nav" })], ...more }); return ["prs", "pushes", "folder"].map((id) => { const head = row(`section-${id}`); return head && text(head); }); };
   assert.deepEqual(await heads({}), [null, null, null]);
   assert.deepEqual(await heads({ prs: [pr], folders: { nav: { added: "+3" } } }), ["Your pull requests1", null, "Not pushed yet1"]);
-  assert.deepEqual(await heads({ pushes: [pushed] }), [null, "Your pushes1", null]);
-  assert.deepEqual(await heads({ prs: [pr], pushes: [pushed] }), ["Your pull requests1", "Your pushes1", null]);
+  assert.deepEqual(await heads({ pushes: [pushed] }), [null, "Failed pushes1", null]);
+  assert.deepEqual(await heads({ prs: [pr], pushes: [pushed] }), ["Your pull requests1", "Failed pushes1", null]);
+
+  // One that runs or passed is nothing to act on.
+  for (const [state, says] of [["stopped", "Failed pushes1"], ["running", null], ["passed", null]]) assert.deepEqual(await heads({ pushes: [push("gone", state, { branch: "other" })] }), [null, says, null], state);
+  // What else is in its folder still is, and the push isn't said beside it. Home has the same, whoever isn't on it.
+  const both = await sidebar({ workers: [worker("nav"), worker("menu", { cwd: "/code/nav" })], pushes: [push("menu", "running")], folders: { nav: { added: "+3" } } });
+  assert.equal(text(both.row("section-folder")), "Not pushed yet1");
+  assert.deepEqual([both.side.sections.work.loose.map((row) => [row.state, row.also.length]), both.side.sections.work.besides(new Set()).map(({ row }) => row.state)], [[["lines", 0]], ["lines"]]);
+  // Behind a push that's HQ's, the edits of the one session there stay on its own row.
+  const before = Date.now() - 60000, hqs = await sidebar({ workers: [worker("nav", { cwd: "/code/hq", created_ms: before + 1000 })], pushes: [push("hq", "running", { at: before })], folders: { hq: { added: "+3", made: [["hq", before / 1000]] } } });
+  assert.deepEqual([hqs.row("section-folder"), hqs.side.sections.work.loose, hqs.side.sections.work.owned.get("nav")?.state], [null, [], "lines"]);
+  const owned = await sidebar({ workers: [worker("nav")], pushes: [push("nav", "running")] });
+  assert.match(text(owned.row("agent-nav") ?? owned.row("row-nav") ?? owned.rest("nav")), /CI/, "a push on its way still shows on its own session's row");
+  assert.deepEqual(owned.side.sections.work.besides(new Set()), []);
 
   const { row, cx, fire } = await sidebar({ workers: [worker("nav")], prs: [pr] });
   assert.ok(row(`work-pr-${REPO}-41`));

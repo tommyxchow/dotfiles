@@ -36,6 +36,13 @@ const LABELS = "work.labels", LABELS_MOST = 100;
 const SETTLE_MS = 1000;
 const LIVE = new Set(["working", "waiting", "blocked"]), turnOf = (k) => `${k.status}|${k.turn ?? ""}`;
 
+// What is left to do of a row no session's own row has. A push whose CI runs or passed is nothing to act on, so only its
+// session says that one, and what else is in its folder stands in its place.
+function toDo(row) {
+  const [first, ...also] = [row, ...row.also].filter((one) => !one.url || one.number || stateOf(one.state).loud);
+  return first && { ...first, also };
+}
+
 export class Work {
   constructor(pipeline, log, persist) {
     this.pipeline = pipeline; this.log = log; this.persist = persist; this.words = new Map(); this.due = new Set(); this.live = new Map(); this.loose = [];
@@ -49,17 +56,22 @@ export class Work {
     const running = new Map(terminals().filter((k) => k.state === "live").map((k) => [k.address, k])), live = this.live = new Map([...running].filter(([at]) => drawn.has(at)));
     this.owned = new Map();
     this.loose = [];
-    this.all = []; // Every row with its agent, or null, and the names of each it could be from, in the order they're shown.
+    this.all = []; // Every row with something to do, with its agent, or null, and the names of each it could be from, in the order they're shown.
+    const ownerOf = ({ whose }) => {
+      const could = (whose ?? []).filter((at) => live.has(at) && !isHq(live.get(at))), own = could.filter((at) => !could.includes(live.get(at).parent));
+      return own.length === 1 && !this.owned.has(own[0]) ? own[0] : null;
+    };
     for (const row of this.pipeline.rows(now)) {
-      const could = (row.whose ?? []).filter((at) => live.has(at) && !isHq(live.get(at))), own = could.filter((at) => !could.includes(live.get(at).parent));
-      const owner = own.length === 1 && !this.owned.has(own[0]) ? own[0] : null;
-      if (owner) this.owned.set(owner, row);
+      // Behind a push that's HQ's, the edits in its folder can be one session's.
+      const left = toDo(row), mine = [row, left].find((one) => one && ownerOf(one)), owner = mine ? ownerOf(mine) : null;
+      if (owner) this.owned.set(owner, mine);
       else if (loading()) continue; // Until Herdr knows every agent, whose it is can't be told.
-      const from = (row.whose ?? []).filter((at) => running.has(at) && !isHq(running.get(at))), whose = from.filter((at) => !from.includes(running.get(at).parent)), by = whose.map((at) => nameOf(running.get(at)));
+      if (!left) continue;
+      const from = (left.whose ?? []).filter((at) => running.has(at) && !isHq(running.get(at))), whose = from.filter((at) => !from.includes(running.get(at).parent)), by = whose.map((at) => nameOf(running.get(at)));
       // A click goes to one its card names, and to HQ only when the work is nobody else's.
-      const address = row.url ? null : whose[0] ?? row.address;
-      if (!owner) this.loose.push({ ...row, address, by, opens: running.has(address) ? nameOf(running.get(address)) : null });
-      this.all.push({ row: { ...row, address }, owner, by });
+      const address = left.url ? null : whose[0] ?? left.address;
+      if (!owner) this.loose.push({ ...left, address, by, opens: running.has(address) ? nameOf(running.get(address)) : null });
+      this.all.push({ row: { ...left, address }, owner, by });
     }
     // When each one's step label last changed. One that was there from the start could be from any time.
     let changed = false;
