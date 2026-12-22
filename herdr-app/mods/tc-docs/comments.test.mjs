@@ -45,6 +45,17 @@ const kept = () => host.state.shared["tc.docs.comments"]?.[KEY] ?? { list: [], d
 const ids = () => kept().list.map((c) => c.id);
 const under = (page, index) => text(find(page.draw(), `piece-${KEY}|${index + 1}`));
 
+test("parts passing under the pointer as the page scrolls don't draw it again, and the button comes once it's still", async () => {
+  const page = await open(), { docs, cx } = page, i = page.part("First"), shows = () => page.at(`comment-${i}`) !== null;
+  let drawn = 0; cx.notify = () => { drawn++; };
+  page.draw(); page.draw(); // Twice, so the page knows where its pieces are.
+  docs.pieces.movedAt = Date.now() + 5; docs.pieces.moving = () => true;
+  page.hover(i); assert.deepEqual([drawn, shows()], [0, false]);
+  docs.pieces.moving = () => false;
+  docs.followScroll(cx); assert.deepEqual([drawn > 0, shows()], [true, true]);
+  assert.equal(docs.comments.pointsElsewhere(), false, "and that's all");
+});
+
 test("the button shows only beside the part the pointer is on, and opens a box under it", async () => {
   const page = await open(), i = page.part("First");
   assert.equal(findAll(page.draw(), (n) => /^comment-\d+$/.test(n.elementId)).length, 0);

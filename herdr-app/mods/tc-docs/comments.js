@@ -28,7 +28,10 @@ const CHECK = "mods/tc-docs/check.svg";
 // One for each page. `box` is the comment being written on the doc on screen, { key, id, on, text, kept, typed, fresh }: `kept` once
 // it's a draft in the shared state, `typed` when it was last typed in since, and `fresh` until it was brought into view.
 export class Comments {
-  constructor() {
+  // `scrolling` says whether the page is on its way. Every part passes under the pointer then, and each would have the
+  // page draw again twice, for a button nobody could press.
+  constructor(scrolling = () => false) {
+    this.scrolling = scrolling; this.pointed = null;
     this.input = TextareaState.new({ placeholder: "Add a comment" });
     this.input.set_auto_grow(1, 8);
     this.box = null; this.focused = false; this.writing = false; this.over = null; this.removed = []; this.whole = new Set(); this.seen = null; this.now = new Map();
@@ -167,7 +170,7 @@ export class Comments {
 
   // What goes under each part, by its index, looked up once a draw.
   look(doc, thin = false) {
-    this.thin = thin;
+    this.thin = thin; this.pointed = this.scrolling() ? null : this.over;
     const now = new Map(), put = (on, entry) => { const { index, changed } = placeOf(doc, on); now.set(index, [...(now.get(index) ?? []), { ...entry, changed }]); };
     const list = this.all(doc), box = this.box?.key === doc.key ? this.box : null, gone = new Set(this.removed.map((r) => r.comment.id));
     const all = this.removed.filter((r) => !list.some((c) => c.id === r.comment.id)).reduce((some, r) => putBack(some, r.comment, r.before), list);
@@ -198,7 +201,7 @@ export class Comments {
   // pointer can be, and `beside` how far off the button is. `inset` and `indent` set in what's under it: on both sides
   // in that card, and on the left to where a list item's words start.
   part(t, doc, index, el, { left = 0, right, top, bottom = top, line = BUTTON, edge = 0, beside = BESIDE, inset = 0, indent = 0, width, tint = true, covers = false, button = true }) {
-    const under = this.now.get(index), id = `comment-${index}`, writes = under?.some((entry) => entry.box), on = this.over === index, over = (on, cx) => this.point(on, index, cx);
+    const under = this.now.get(index), id = `comment-${index}`, writes = under?.some((entry) => entry.box), on = this.pointed === index, over = (on, cx) => this.point(on, index, cx);
     // Which part a comment would be on shows once the pointer is on the button, and not at every one it passes. While one
     // is written the fill holds the box too, as far past it as past the text, so the two are one thing.
     const marked = tint && (writes || (on && t.motion?.has(id))), foot = under ? UNDER.foot - ROOM : bottom - Math.min(ROOM - 4, bottom + 2);
@@ -225,8 +228,10 @@ export class Comments {
   point(on, index, cx) {
     if (on ? this.over === index : this.over !== index) return;
     this.over = on ? index : null;
-    cx.notify();
+    if (!this.scrolling()) cx.notify();
   }
+  // Whether the button is on another part than the one the pointer came to rest on.
+  pointsElsewhere() { return this.over !== this.pointed && !this.scrolling(); }
   square(t, id, icon, says, onClick, filled = false, thin = false) {
     const { box, card } = lookOf(t);
     return lit(t, id, div().when(filled && !thin, (e) => e.bg(card)), { radius: box - 5 }).size(BUTTON).when(thin, (e) => e.w(THIN)).flex_none().flex().items_center().justify_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground)).accessibility_label(says)

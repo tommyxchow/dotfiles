@@ -233,7 +233,7 @@ export default class Docs extends View {
       this.harnesses = new Harnesses();
       this.view = localStorage.getItem("view") === "kind" ? "kind" : "day"; // How the list's last part is grouped.
       this.past = []; this.future = []; // What Back and Forward go to: a doc's key, a page, or null for the list.
-      this.comments = new Comments(); this.comments.grew = (cx) => this.showBox(cx);
+      this.comments = new Comments(() => this.pieces.moving()); this.comments.grew = (cx) => this.showBox(cx);
       this.answers = new Answers(async (key, cx) => { const doc = (await this.load(cx)) && this.docs.find((d) => d.key === key); return doc && !doc.stale ? doc : null; }, this.comments);
       this.find = InputState.new({ placeholder: "Search docs" });
       this.find.on("change", (_e, cx) => { this.query = this.find.value(); this.allFound = false; if (!this.query.trim()) this.only = null; this.cards.reset(); cx.notify(); });
@@ -1053,7 +1053,7 @@ export default class Docs extends View {
   followScroll(cx) {
     const doc = this.doc();
     if (!doc) return;
-    const ahead = this.zoomed?.phase !== "open" && this.pieces.near(this.scrolls.get(doc.key).offset().y);
+    const ahead = this.zoomed?.phase !== "open" && (this.comments.pointsElsewhere() || this.pieces.near(this.scrolls.get(doc.key).offset().y));
     const moved = this.moved(this.section(doc)) || this.changed.moved(this.changesAt(doc));
     if (ahead || moved || this.drawnPassing !== this.passing(doc)) cx.notify();
   }
