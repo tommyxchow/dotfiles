@@ -145,9 +145,12 @@ const nav = { address: "t2", name: "nav", state: "live", status: "working", prog
 const answer = (pushes, more = {}) => ({ code: 0, stderr: "", stdout: JSON.stringify({ folders: { "/code/nav": folder("/code/nav", { made: [["a", Date.now() / 1000]], ...more }) }, repos: { [REPO]: pushes ? { pushes, prs: [] } : { error: "gh: offline" } } }) });
 const fresh = (sha, state) => push(sha, state, 0, { at: Date.now() });
 
+// What the sidebar asks GitHub for besides, the pull requests to review, gets no answer here (reviews.test.mjs has it).
+const notReviews = (run) => async (command, args) => (args[0].endsWith("/reviews.mjs") ? new Promise(() => {}) : run(command, args));
+
 async function sidebar(exec, { width = 362, ...state } = {}) {
   const asked = [], timers = [], tasks = [];
-  host.reset({ props: { part: "agents" }, sidebarWidth: width, terminals: [nav], exec: async (command, args) => { asked.push(args.slice(1)); return exec(); }, ...state });
+  host.reset({ props: { part: "agents" }, sidebarWidth: width, terminals: [nav], exec: notReviews(async (command, args) => { asked.push(args.slice(1)); return exec(); }), ...state });
   const cx = { focus_handle, timer: { every: (ms, fn) => timers.push([ms, fn]), after() {} }, notify() {}, stop_propagation() {}, opened: [], open_url: (url) => cx.opened.push(url), sleep: () => new Promise(() => {}), spawn: (fn) => { tasks.push(fn(cx)); } };
   const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide();
   side.init(null, cx);
@@ -279,7 +282,7 @@ test("each piece of news is told once, told again when that failed, and not at a
   assert.equal((await look()).length, 1);
   assert.deepEqual(await look(), []);
   assert.ok(side);
-  const without = [], other = await sidebar(null, { exec: async (_c, args) => { without.push(args[1]); return answer([fresh("a", "passed")]); } });
+  const without = [], other = await sidebar(null, { exec: notReviews(async (_c, args) => { without.push(args[1]); return answer([fresh("a", "passed")]); }) });
   other.minute(); for (let i = 0; i < 8; i++) await other.settle();
   assert.deepEqual(without, ["--pipeline", "--pipeline"]);
 });

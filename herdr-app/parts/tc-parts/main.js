@@ -10,6 +10,7 @@ import { h_flex, v_flex, InputState, Textarea, TextareaState } from "gpui-base";
 import { nextCommand, theme } from "herdr";
 import { answersStory, choiceRow, lostRow } from "./shared/decided-view.js";
 import { agentCard } from "./shared/agent-card.js";
+import { reviewCard } from "./shared/review-card.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { kindIcon, linkTo } from "./shared/activity-view.js";
 import { KINDS } from "./shared/activity.js";
@@ -107,6 +108,8 @@ const AGENT = {
   ],
   did: [{ id: 1, kind: "shipped", title: "The banner asks customers to check their email", at: "3:40pm" }],
 };
+// `asked` counts back from the real clock, as the card does.
+const REVIEW = { id: "review", name: "Show tax on the order page", number: 228, repo: "shop", by: "Ada Lovelace", added: 1204, removed: 41, files: 12, mine: true, team: null, asked: Date.now() - 50 * 3_600_000, ci: { icon: "mods/tc-side/circle-x.svg", hue: "ansi9", says: "CI failed" } };
 
 export default class Parts extends View {
   init(_props, cx) {
@@ -185,6 +188,7 @@ export default class Parts extends View {
     const tint = (hue) => div().relative().w(200).h(60).child(wash(hue, 60)).child(div().p(8).child("Words on it")), color = (fill) => div().w(120).h(40).rounded(lookOf(t).box).bg(fill);
     return [
       this.part(t, "Card about an agent", [["Everything known", surface(agentCard(t, facts))], ["Only a name", surface(agentCard(t, bare))], ["At work", surface(agentCard(t, { id: "work", name: "nav-flicker", state: "working", says: "Working", doing: "Running the tests", context: { percent: 12, says: "Context 12% full" } }))]]),
+      this.part(t, "Card about a review", [["Asked of you", surface(reviewCard(t, REVIEW))], ["Of a team, with no CI", surface(reviewCard(t, { ...REVIEW, id: "team", removed: 0, files: 1, ci: null, mine: false, team: "Payments" }))]]),
       this.part(t, "Hover card", [["Held open, under its row", this.cards.card("hovered", t, h_flex().h(28).child("A row"), div().child("What the row has no room for."), { below: true })]]),
       div().h(60),
       this.part(t, "What a red card asks", [["Short", ask("Push it to main?")], ["Two lines, then cut", ask("Should the export stop at the first invoice it can't read, or skip it, write its number down and go on to the next one until it has been through all 1,204?")]]),

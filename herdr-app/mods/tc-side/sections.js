@@ -1,7 +1,7 @@
-// What comes under the agents: work on its way out that is no agent's here (pipeline.js, work.js), like your open pull
-// requests, and Activity, with today's of what shipped, got decided, went wrong or is ready to read. Neither
-// needs HQ: any session's closing message is in the activity log (shared/activity.js), and the Docs page has all
-// of it. A section isn't drawn with nothing in it.
+// What comes under the agents: teammates' pull requests that wait for your review (reviews.js), work on its way out that
+// is no agent's here (pipeline.js, work.js), like your own open pull requests, and Activity, with today's of what
+// shipped, got decided, went wrong or is ready to read. None needs HQ: any session's closing message is in the activity
+// log (shared/activity.js), and the Docs page has all of it. A section isn't drawn with nothing in it.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -9,6 +9,7 @@ import { run, settings } from "herdr";
 import { GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, goTo, heading, line, nameOf } from "./parts.js";
 import { COLUMN, answeredCard, cardIcon, cardTop, columnOf } from "./shared/inbox-cards.js";
 import { Pipeline, countsOf, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
+import { Reviews } from "./reviews.js";
 import { Work, hueName, hueOf, linesOf } from "./work.js";
 import { dayOf } from "./shared/activity.js";
 import { toldIn } from "./shared/decision.js";
@@ -18,6 +19,7 @@ import { CARD_SIDE, HoverCards } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
 import { stateColor, stepState } from "./shared/work-states.js";
 import { figures, lineCounts } from "./shared/figures.js";
+import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
@@ -38,6 +40,8 @@ const TIMES_FROM = 200;
 const NAME_LEAST = 90;
 // Room for the report, a commit and a doc on one line beside the copy button.
 const CARD = 360;
+// How many reviews show before the rest are a press away: a morning's worth, with your own work still in sight under them.
+const REVIEWS_MOST = 5, ALL_REVIEWS = "reviews.all";
 // A week, so Monday still has Friday's.
 const DAYS = 7;
 
@@ -47,8 +51,9 @@ const standing = ({ state }) => { const { loud, step } = stateOf(state); return 
 // How it stands at its step, for the mark there in its card.
 const nowOf = ({ state }) => stepState(state === "running" ? "working" : null, stateOf(state).loud);
 
-// A pull request's number is in its card.
-const standsOf = (row) => (row.number ? stateOf(row.state).says : wordsOf(row));
+// A pull request's number is in its card. One that waits for you says for how long.
+const isReview = (row) => Boolean(row.asked);
+const standsOf = (row) => (isReview(row) ? waitSays(row) : row.number ? stateOf(row.state).says : wordsOf(row));
 const roomFor = (rows, width) => width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - Math.max(...rows.map((row) => textPx(standsOf(row), TEXT))) >= NAME_LEAST;
 
 export class Sections {
@@ -63,6 +68,7 @@ export class Sections {
     this.kept = ""; // What the last draw kept at the bottom edge, to tell when that changes.
     this.pipeline = new Pipeline(cx, persist, nameOf);
     this.work = new Work(this.pipeline, this.log, persist);
+    this.reviews = new Reviews(cx, persist, () => this.motion?.has("reviews-more") || [this.cards, this.within].some((cards) => cards?.over.size > 0));
     if (!persist) return;
     cx.spawn((cx) => this.log.watch(cx));
   }
@@ -73,6 +79,12 @@ export class Sections {
     return this.work.besides(new Set(agents.map(({ address }) => address))).map(({ row, by }) => {
       return { id: row.id, name: row.name, number: row.number ?? null, icon: stateOf(row.state).icon, hue: hueName(row), state: standing(row), says: spelled(row), counts: row.state === "lines" ? countsOf(row) : null, url: row.url ?? null, address: row.address ?? null, by };
     });
+  }
+
+  // The lists of one line each, in order: the reviews, then the work.
+  groups() {
+    const { rows } = this.reviews;
+    return [...(rows.length ? [{ ...REVIEWS, tip: this.reviews.tip(), rows }] : []), ...grouped(this.work.loose)];
   }
 
   // How much of it there's to act on or wait for, for the folded sidebar's counts, where it's beside the agents'.
@@ -94,25 +106,45 @@ export class Sections {
   // Work with no agent of its own here, like a pull request whose session has closed: a section for each kind, since
   // under the agents it read as more of them. Drawn once they are, since that's what says whose work is whose.
   inWork(t, width) {
-    return grouped(this.work.loose).flatMap(({ id, rows }) => this.section(t, id, true, rows.length, () => { const fits = roomFor(rows, width); return rows.map((row) => this.lay(id, `work-row-${row.id}`, this.loosely(t, row, fits))); }));
+    return this.groups().flatMap(({ id, rows }) => this.section(t, id, true, rows.length, () => {
+      const fits = roomFor(rows, width), { shown, more } = this.cut(id, rows);
+      return [...shown.map((row) => this.lay(id, `work-row-${row.id}`, this.loosely(t, row, fits))), ...(more ? [this.lay(id, `more ${id}`, this.moreRow(t, more))] : [])];
+    }));
   }
-  // The same in the folded sidebar's card, where nothing folds, and under the same line.
+  // The same in the folded sidebar's card, where no heading folds, and under the same line.
   loose(t, width) {
-    return grouped(this.work.loose).flatMap(({ id, name, rows }) => [div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border), heading(t, id, name, { label: t.muted, count: rows.length }).mt(HEADING_TOP).mb(HEADING_BOTTOM), ...rows.map((row) => this.loosely(t, row, roomFor(rows, width)))]);
+    return this.groups().flatMap(({ id, name, rows }) => {
+      const { shown, more } = this.cut(id, rows), fits = roomFor(rows, width);
+      return [div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border),
+        heading(t, id, name, { label: t.muted, count: rows.length }).mt(HEADING_TOP).mb(HEADING_BOTTOM),
+        ...shown.map((row) => this.loosely(t, row, fits)), ...(more ? [this.moreRow(t, more)] : [])];
+    });
+  }
+
+  // A team can be asked for more than there's room for. It never folds just one, since the button takes its room.
+  cut(id, rows) {
+    if (id !== REVIEWS.id || rows.length <= REVIEWS_MOST + 1) return { shown: rows, more: null };
+    const all = localStorage.getItem(ALL_REVIEWS) === "true";
+    return { shown: all ? rows : rows.slice(0, REVIEWS_MOST), more: all ? "Show fewer" : `Show ${rows.length - REVIEWS_MOST} more` };
+  }
+  moreRow(t, says) {
+    this.motion = t.motion; // It knows when the pointer is on this.
+    return h_flex().id("reviews-more").h(ROW).flex_none().px(8).pl(8 + INDENT_PX).items_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.muted).map(lights(t, "reviews-more")).hover((s) => s.text_color(t.foreground))
+      .on_click((_e, cx) => { localStorage.setItem(ALL_REVIEWS, String(localStorage.getItem(ALL_REVIEWS) !== "true")); cx.notify(); }).child(says);
   }
 
   // One line, as Activity's rows are and an agent's isn't: its mark, what it is, how it stands, and an arrow for where a
   // click goes: out to the browser for a run or a pull request, or on to the session while it's only here. The rest is in
   // its card.
   loosely(t, row, fits) {
-    const { icon, loud } = stateOf(row.state), clicked = this.clicks.says(row.id);
+    const { icon, loud } = isReview(row) ? { icon: REVIEW_ICON } : stateOf(row.state), clicked = this.clicks.says(row.id);
     const el = h_flex().id(`work-${row.id}`).h(ROW).px(8).gap(GAP).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `work-${row.id}`))
       .on_click((_e, cx) => { this.clicks.press(row, cx, goTo); if (!row.url && !this.clicks.says(row.id)) this.within?.hide(cx); })
-      .child(svg(icon).size(ICON).flex_none().text_color(hueOf(t, row))).child(line(row.name).flex_1().min_w(0))
+      .child(svg(icon).size(ICON).flex_none().text_color(isReview(row) ? t.muted : hueOf(t, row))).child(line(row.name).flex_1().min_w(0))
       // Where there's no room for it, the mark's color and the card say it, and only what a click did takes the name's.
       .when(fits || clicked, (e) => e.child(row.state === "lines" && !clicked ? lineCounts(t, row, TEXT) : line(clicked ?? standsOf(row)).flex_none().text_color(loud && !clicked ? stateColor(t, "wrong") : lookOf(t).faint)))
       .child(h_flex().w(ICON).flex_none().justify_center().child(svg(`mods/tc-docs/arrow-${row.url ? "up-right" : "right"}.svg`).size(12).text_color(t.dim)));
-    return div().id(`work-row-${row.id}`).flex_none().child(this.within ? el : this.cards.card(`work-${row.id}`, t, el, () => this.workCard(t, row, stepsFor(row)), { beside: true }));
+    return div().id(`work-row-${row.id}`).flex_none().child(this.within ? el : this.cards.card(`work-${row.id}`, t, el, () => (isReview(row) ? reviewCard(t, row) : this.workCard(t, row, stepsFor(row))), { beside: true }));
   }
 
   workCard(t, row, steps) {
@@ -152,7 +184,7 @@ export class Sections {
 
   heading(t, id, count, closed, onClick, kept = false) {
     if (id !== "activity") {
-      const { name, tip } = grouped(this.work.loose).find((group) => group.id === id);
+      const { name, tip } = this.groups().find((group) => group.id === id);
       return heading(t, id, name, { label: t.muted, count, closed, onClick, kept }).map(tipOn(t, `section-${id}${kept ? "-kept" : ""}`, tip)); // It can be in the list too.
     }
     // Its count says what it's of, where there's room.
@@ -190,7 +222,7 @@ export class Sections {
     this.look = { scroll, above, room };
     this.kept = headings.join("|");
     if (!headings.length) return null;
-    const counts = { activity: this.today(), ...Object.fromEntries(grouped(this.work.loose).map(({ id, rows }) => [id, rows.length])) };
+    const counts = { activity: this.today(), ...Object.fromEntries(this.groups().map(({ id, rows }) => [id, rows.length])) };
     return v_flex().id("sections-below").flex_none().px(8).border_t(1).border_color(t.border)
       .children(headings.map((id) => this.heading(t, id, counts[id], true, (cx) => { localStorage.setItem(`${id}.folded`, "false"); this.reveal = id; cx.notify(); }, true)));
   }

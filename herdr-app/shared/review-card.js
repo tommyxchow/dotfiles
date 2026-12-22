@@ -1,0 +1,36 @@
+// A teammate's pull request that waits for your review, the same in the sidebar (tc-side) and on Home (tc-docs): what
+// the list is called, what a row says, and the card with the rest of it.
+//
+// A review is plain data (tc-side/reviews.js): { id, title, name, number, url, repo, by, added, removed, files, mine, team,
+// asked, ci }, where `name` is the title without its "feat(x):" and `ci` is { icon, hue, says }, or null with no CI.
+
+import { svg } from "gpui-kit";
+import { agentCard, hueIn } from "./agent-card.js";
+import { count, duration, thousands } from "./format.js";
+import { ICON } from "./look.js";
+
+export const REVIEWS = { id: "reviews", name: "Waiting for your review" };
+export const REVIEW_ICON = "mods/tc-side/git-pull-request.svg";
+
+// "3 hours", or "your team, 3 hours" for one that anyone in a team of yours can take: all a row says beside the name, since
+// those two are what tell you which to take first, and they're the order the list is in.
+const waited = ({ asked }, now = Date.now()) => duration(now - asked, { words: true });
+export const waitSays = (review, now) => `${review.mine ? "" : "your team, "}${waited(review, now)}`;
+const askedOf = ({ mine, team }) => (mine ? "you" : team ?? "your team");
+
+// "+310 −41 in 12 files". One that only moves files or adds pictures has no lines.
+const size = ({ added, removed, files }) => (added || removed
+  ? { counts: { added: added ? `+${thousands(added)}` : null, removed: removed ? `−${thousands(removed)}` : null }, says: `in ${count(files, "file")}` }
+  : { says: count(files, "file") });
+
+export function reviewCard(t, review) {
+  const { id, name, number, repo, by, ci } = review;
+  return agentCard(t, {
+    id, name, icon: svg(REVIEW_ICON).size(ICON).flex_none().text_color(t.muted), note: [`#${number} in ${repo}`, by && `by ${by}`].filter(Boolean).join(" "),
+    work: [
+      { icon: "mods/tc-docs/diff.svg", color: t.muted, ...size(review) },
+      ci && { icon: ci.icon, color: hueIn(t, ci.hue), says: ci.says },
+      { icon: "mods/tc-docs/history.svg", color: t.muted, says: `Asked ${askedOf(review)} ${waited(review)} ago` },
+    ].filter(Boolean),
+  });
+}
