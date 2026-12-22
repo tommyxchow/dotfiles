@@ -2444,6 +2444,23 @@ test("Escape in an edit leaves the comment as it was", async () => {
   assert.equal(find(panel.render(cx), "comment-box"), null);
 });
 
+test("Escape on a new comment leaves its words with Undo, which puts it among the comments, and on an empty one nothing", async () => {
+  const panel = await withComments([1, "first"]); panel.handle = { focus() {} };
+  const escape = () => find(panel.render(cx), "changes").handlers.on_key_down({ key: "escape", keystroke: "escape" }, cx);
+  panel.sel = { path: "src/a.js", a: 3, b: 4 }; panel.setDraft("half a thought");
+  escape();
+  assert.deepEqual([panel.sel, panel.draft, texts(panel)], [null, "", ["first"]]);
+  panel.render(cx);
+  const [entry] = panel.inline.cards.get(4);
+  assert.deepEqual([entry.removed, entry.c.text], [true, "half a thought"], "where its box was");
+  panel.undoRemove(entry.c.id, cx);
+  assert.deepEqual([texts(panel), panel.pending()[1].lines], [["first", "half a thought"], "2-3"]);
+
+  panel.sel = { path: "src/a.js", a: 3, b: 4 };
+  escape();
+  assert.deepEqual(panel.removed, []);
+});
+
 test("an edit emptied of text can't be saved, and selecting lines leaves the comment unchanged", async () => {
   const panel = await commentPanel(HUNK);
   panel.sel = { path: "src/a.js", a: 1, b: 1 };

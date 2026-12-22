@@ -1044,7 +1044,11 @@ export default class Changes extends View {
 
   // Cancel and Escape: an edit goes back to its card unchanged, a new comment's box closes.
   cancelBox(cx) {
-    if (!this.editing) { this.clearSelection(cx); this.settleDraft(); return; }
+    if (!this.editing) {
+      const c = this.written(); // Its words leave Undo in its place, as a removed comment's do.
+      if (c) this.removed.push({ c, before: this.withRemoved(this.pending()).map((item) => item.c.id), key: this.commentsKey(), from: "card" });
+      this.clearSelection(cx); this.settleDraft(); return;
+    }
     this.endEdit(); this.settleDraft();
     cx.notify();
   }
@@ -1221,13 +1225,19 @@ export default class Changes extends View {
     if (!draft) this.boxHeight = null;
   }
 
-  addComment(cx) {
+  // The comment in the box, on the lines picked, or null with no words or no lines.
+  written() {
     const rows = this.selectedRows(), text = this.draft.trim();
-    if (!rows.length || !text || !this.root) return;
-    const id = commentId();
-    const marks = rows.map(mark);
+    if (!rows.length || !text || !this.root) return null;
+    const id = commentId(), marks = rows.map(mark);
     this.placedMarks.set(id, marks.join(","));
-    this.setPending([...this.pending(), { id, path: this.sel.path, side: sideOf(this.sel), lines: lineLabel(rows, sideOf(this.sel)), quote: quoteRows(rows), marks, text }]);
+    return { id, path: this.sel.path, side: sideOf(this.sel), lines: lineLabel(rows, sideOf(this.sel)), quote: quoteRows(rows), marks, text };
+  }
+
+  addComment(cx) {
+    const c = this.written();
+    if (!c) return;
+    this.setPending([...this.pending(), c]);
     this.clearSelection(cx); this.settleDraft();
   }
 
