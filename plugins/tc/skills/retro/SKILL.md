@@ -1,6 +1,6 @@
 ---
 name: retro
-description: 'End-of-day retro: reads one day of agent sessions on this machine (transcripts, closes and their Checks: lines, HQ''s board, token spend, commits) and writes one picks doc of red flags, repeated friction, spend, and proposed fixes, each marked as safe to dispatch or a question for the user. Use when the user says retro, run the retro, or what went wrong today. Takes an optional date, like retro 2026-12-06. Proposes and never edits instructions, code, or the board. Not the setup audit (docs/audit.md in dotfiles), a code review (review), or a session summary (tldr session).'
+description: 'End-of-day retro: reads one day of agent sessions on this machine (transcripts, closes and their Checks: lines, HQ''s board, token spend, commits) and writes one picks doc of red flags, repeated friction, spend, lasting preferences nobody has written down yet, and proposed fixes, each marked as safe to dispatch or a question for the user. Use when the user says retro, run the retro, or what went wrong today, or when HQ starts it after a busy day. Takes an optional date, like retro 2026-12-06. Proposes and never edits instructions, code, or the board. Not the setup audit (docs/audit.md in dotfiles), a code review (review), or a session summary (tldr session).'
 argument-hint: "[YYYY-MM-DD]"
 ---
 
