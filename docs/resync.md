@@ -193,8 +193,10 @@ restore any `enabledPlugins` key it removed by editing the JSON, not with
 Candidate repos are the sibling project folders of wherever "Find the repo"
 found this repo, for example everything next to `~/dev/dotfiles`. Other repos
 may still **enable** uninstalled plugins in their own `.claude/settings.json`.
-Remove those leftover `enabledPlugins` keys (or the whole object if it is only
-leftovers). Leave hooks, permissions, and MCP config. `settings.local.json`
+In a repo of mine, by the global file's test, remove those leftover
+`enabledPlugins` keys (or the whole object if it is only leftovers). In any other,
+only report them, since that file belongs to its team. Leave hooks, permissions,
+and MCP config. `settings.local.json`
 Skill() allows for gone plugins can go too. Do not commit those repos unless
 asked.
 
