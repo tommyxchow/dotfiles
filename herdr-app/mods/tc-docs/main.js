@@ -489,13 +489,14 @@ export default class Docs extends View {
     return false;
   }
 
-  // Goes to the question it was opened at, once the doc has been drawn and where that is is known.
+  // Goes to the question or the section it was opened at, once the doc has been drawn and where that is is known.
   arrive(cx) {
     if (!this.arriving) return;
-    const doc = this.doc(), { question, until } = this.arriving;
+    const doc = this.doc(), { question, section, until } = this.arriving;
     if (!doc || Date.now() > until) { this.arriving = null; return; }
     if (!this.scrolls.get(doc.key).viewport_size().height || !this.measured(doc)) return;
     this.arriving = null;
+    if (section) { this.toSection(doc, section, cx); return; }
     const asked = questionsIn(doc).find((q) => q.id === question || q.key === question);
     if (asked) this.jump(doc, asked.at, cx, startOf(doc, asked));
   }
@@ -1119,19 +1120,24 @@ export default class Docs extends View {
     cx.spawn((cx) => this.glide.to(this.scrolls.get(doc.key), place, cx));
   }
 
+  // Goes to the section a link names, and stays put when there's none by that name.
+  toSection(doc, link, cx) {
+    // The TL;DR's heading is no section any more, but a link to it still works: its card is at the top.
+    const at = sectionAt(doc.blocks.map((b, i) => (i === doc.tldr?.at ? { ...b, kind: "h2" } : b)), link);
+    if (at >= 0 && at === doc.tldr?.at) this.toTop(doc, cx);
+    else if (at >= 0) this.jump(doc, at, cx);
+  }
+
   openLink(link, doc) {
     if (!link) return () => {}; // One by a name Herdr knows and the page doesn't.
     const url = link.replace(/^~(?=[\\/])/, home());
-    if (url.startsWith("#")) return (cx) => {
-      // The TL;DR's heading is no section any more, but a link to it still works: its card is at the top.
-      const at = sectionAt(doc.blocks.map((b, i) => (i === doc.tldr?.at ? { ...b, kind: "h2" } : b)), url);
-      if (at >= 0 && at === doc.tldr?.at) this.toTop(doc, cx);
-      else if (at >= 0) this.jump(doc, at, cx);
-      cx.notify();
-    };
-    const path = docLink(url, doc.path, (this.docs ?? []).map((d) => d.path));
+    if (url.startsWith("#")) return (cx) => { this.toSection(doc, url, cx); cx.notify(); };
+    const path = docLink(url, doc.path, (this.docs ?? []).map((d) => d.path)), section = /#.+$/.exec(url)?.[0];
     return (cx) => {
-      if (path) this.turn(1, this.docs.find((d) => d.path === path).key, cx);
+      if (path) {
+        this.turn(1, this.docs.find((d) => d.path === path).key, cx);
+        if (section) this.arriving = { section, until: Date.now() + HANDOFF_MS };
+      }
       else if (/^https?:/i.test(url)) { try { cx.open_url(url); } catch { this.said.say("Couldn't open that address", this.pointer(), false, cx); } }
       else this.openFile(url, doc, cx);
       cx.notify();

@@ -716,6 +716,23 @@ test("a link to another doc opens it here, and a website goes to the browser", a
   assert.equal(docs.active, key("report.md"));
 });
 
+test("a link to a section of another doc opens it there once it's drawn, and one it doesn't have opens it at the top", async () => {
+  const files = { "from.md": "# From\n\n[the end](to.md#two) and [gone](to.md#nope)\n", "to.md": "# To\n\n## One\n\na\n\n## Two\n\nb\n" };
+  const follow = async (url) => {
+    const { docs, draw, cx } = await open(files);
+    docs.show(key("from.md"), cx);
+    findAll(draw(), (n) => n.kind === "text_view" && /the end/.test(n.arg.text))[0].handlers.on_link_click(url, cx);
+    assert.equal(docs.active, key("to.md"));
+    for (const tick of cx.ticks) tick(cx);
+    assert.equal(docs.jumpedTo, null, "not before it's known where that is");
+    [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${key("to.md")}|${i}`, 200));
+    Object.assign(docs.scrolls.get(key("to.md")), { viewport: 400, content: 2000 });
+    for (const tick of cx.ticks) tick(cx);
+    return docs.jumpedTo === null ? null : docs.doc().blocks[docs.jumpedTo].text;
+  };
+  assert.deepEqual([await follow("to.md#two"), await follow("to.md#nope"), await follow("to.md")], ["Two", null, null]);
+});
+
 test("open docs and the one showing come back after a restart", async () => {
   const { draw, cx } = await open();
   click(find(draw(), `doc-${key("asks.md")}`), cx);
