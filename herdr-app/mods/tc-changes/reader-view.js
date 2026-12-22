@@ -22,7 +22,7 @@ import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
 import { floatBar, floatCorner, floatSteps } from "./shared/float-bar.js";
 import { TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
-import { foldArrow, lights, swap } from "./shared/motion.js";
+import { foldArrow, gapArrow, lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
@@ -667,7 +667,7 @@ export class Reader {
   band(id, label, { open, foldKey }, t) {
     return h_flex().id(id).h(ROW).ml(-8).mr(-8).px(8).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().text_size(TEXT).text_color(t.dim)
       .map(lights(t, id)).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.toggle(foldKey, cx))
-      .child(swap(t, `arrow-${id}`, open, "mods/tc-changes/chevrons-up-down.svg", "mods/tc-changes/chevrons-down-up.svg")).child(label);
+      .child(gapArrow(t, `arrow-${id}`, open)).child(label);
   }
 
   // Text taken out with nothing in its place: a line or two as it was, more as one line to open.

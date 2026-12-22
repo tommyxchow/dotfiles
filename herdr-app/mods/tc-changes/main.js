@@ -219,7 +219,7 @@ import { field } from "./shared/field.js";
 import { findSteps } from "./shared/float-bar.js";
 import { KeepTyping, OVERDUE_MS } from "./shared/keep-typing.js";
 import { isWide, setWide, widens, widthButton, widthRow } from "./shared/width-switch.js";
-import { Motion, foldArrow, lights } from "./shared/motion.js";
+import { Motion, foldArrow, gapArrow, lights } from "./shared/motion.js";
 import { reviewMessage } from "./review-message.js";
 import { BUBBLE, CLOSE, FILLED, LINE, PAD, PENCIL, SIDE, TUCK, WORDS, WORDS_AT, commentBox, commentId, commentRow, removedWords } from "./shared/comments.js";
 import { sendFailure } from "./shared/send.js";
@@ -2207,7 +2207,7 @@ export default class Changes extends View {
       ? band.cursor_pointer().text_color(t.link).bg(pressed ? t.selected : t.hover).hover((s) => s.bg(t.selected))
         // The icon's right edge sits on the numbers' right edge, 10px before the code.
         // Chevrons, since this opens one gap.
-        .child(svg(open ? "mods/tc-changes/chevrons-down-up.svg" : "mods/tc-changes/chevrons-up-down.svg").size(14).absolute().left(inset - 4 - 10 - 14).top((height - 2 - 14) / 2))
+        .child(div().absolute().left(inset - 4 - 10 - ICON).top((height - 2 - ICON) / 2).child(gapArrow(t, `gap-${row.gap.key}`, open)))
         .text_size(size - 1.5).child(action)
       : band.bg(t.hover);
     return div().w_full().h(height).flex_none().py(1).pl(4)

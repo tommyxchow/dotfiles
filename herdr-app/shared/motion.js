@@ -101,6 +101,7 @@ export const checkOver = (t, id, under, on, check = "mods/tc-docs/check.svg", si
 // Each step moves the lines about half a pixel at the 14px we draw them, too little to see as a jump.
 const CHROME = "mods/workspace-chrome", between = (name, n) => Array.from({ length: n }, (_, i) => `mods/tc-docs/${name}-${i + 1}.svg`);
 export const TURN = [`${CHROME}/chevron-right.svg`, ...between("chevron-turn", 11), `${CHROME}/chevron-down.svg`];
+export const FLIP = ["mods/tc-changes/chevrons-up-down.svg", ...between("chevrons-flip", 5), "mods/tc-changes/chevrons-down-up.svg"];
 // How far along Herdr's "ease-out" is after a share of its time, as measured on 0.1.21, and the share it takes to get that far.
 const eased = (time) => 1 - (1 - time) ** 3, timeTo = (way) => 1 - Math.cbrt(1 - way);
 
@@ -125,6 +126,8 @@ function turning(t, id, on, icons, size, place) {
 // The arrow of anything that opens in place: right while it's closed and down while it's open, turning in step with a
 // `fold` of the same press. `place` tells apart two spots that draw it one after the other, so it goes on from where it was.
 export const foldArrow = (t, id, open, { size = ICON, place = null } = {}) => turning(t, id, Boolean(open), TURN, size, place);
+// The double arrow of lines hidden in the middle of something: apart while they're hidden, together while they show.
+export const gapArrow = (t, id, open, size = ICON) => turning(t, id, Boolean(open), FLIP, size, null);
 // Any other icon that a press changes, fading into the one it becomes over the same time. Each is a path, or anything else to draw.
 export const swap = (t, id, on, first, second, size = ICON) => turning(t, id, Boolean(on), [first, second], size, null);
 
