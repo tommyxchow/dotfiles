@@ -258,7 +258,7 @@ export default class Docs extends View {
     if (this.row) { this.keepUp(cx); return; }
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
-    cx.timer.every(TICK, (cx) => { saveNext(); namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc)) cx.notify(); } });
+    cx.timer.every(TICK, (cx) => { saveNext(); namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc)) cx.notify(); } this.freeKeys(); });
     cx.timer.every(1000, (cx) => { if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active); });
     cx.spawn(async (cx) => {
       for (;;) {
@@ -2255,6 +2255,14 @@ export default class Docs extends View {
   boxOver(t) {
     const doc = this.doc(), { comments } = this, { changed } = placeOf(doc, comments.box.on);
     return { id: `over-${comments.box.id}`, wide: WIDEST, draw: (wide) => comments.writer(t, doc, { changed }, wide, false, true) };
+  }
+  // The box over a picture can go with no press here: sent from another page, or its doc gone. The page takes the keyboard
+  // back then, unless someone has gone on somewhere else with it.
+  freeKeys() {
+    const view = this.zoomed;
+    if (!view?.writes || this.writesOn(view)) return;
+    if (this.comments.focused) this.handle.focus();
+    view.writes = null;
   }
   shutBox() { this.comments.shut(); this.handle.focus(); }
   // Escape, Back and a press beside the picture close what's on top: the box first, whose words wait as a draft, then the picture.

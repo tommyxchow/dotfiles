@@ -576,6 +576,13 @@ test("each picture keeps its own words as they step through, and an empty box le
   assert.deepEqual(kept().drafts.map((d) => d.text), ["On one"]);
 });
 
+test("a comment sent from another page while it's written on an enlarged picture gives the page the keyboard back", async () => {
+  const page = await enlarged(), { docs, cx } = page, { comments } = docs;
+  const send = async () => { await page.say("Mine"); comments.keep(); host.state.shared["tc.docs.comments"] = {}; comments.tick(docs.doc()); assert.equal(page.at("comment-box"), null); const was = page.onPage(); docs.freeKeys(); return page.onPage() - was; };
+  comments.input.listeners.focus({}, cx); assert.equal(await send(), 1);
+  comments.input.listeners.blur({}, cx); assert.equal(await send(), 0, "and leaves it where someone took it");
+});
+
 test("a press beside the picture closes the box before the picture, and closing the picture keeps the words", async () => {
   const page = await enlarged(), { docs, cx } = page, beside = { click_count: 1, local_position: { x: 2, y: 2 } };
   const press = () => { page.at("zoomed").handlers["on_mouse_down left"](beside, cx); page.at("zoomed").handlers.on_mouse_up(beside, cx); };
