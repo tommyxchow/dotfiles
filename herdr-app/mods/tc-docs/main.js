@@ -1385,7 +1385,7 @@ export default class Docs extends View {
         .children(lines)
         .child(h_flex().h(20).gap(10).items_center()
           .child(div().id(`title-${doc.key}`).map((e) => (action.does ? e.flex_none().max_w(Math.round(room * TITLE)) : e.min_w(0))).truncate().text_size(13).text_color(t.muted).when(Boolean(name), (e) => e.map(tipOn(t, `title-${doc.key}`, `From ${name}`))).child(doc.title))
-          .when(!(under && action.does), (e) => e.child(this.timed(t, div(), `when-${doc.key}`, doc.at).flex_none().text_size(13).text_color(t.dim).child([!tight && !action.does && this.lasts(doc), this.dated(doc.at)].filter(Boolean).join(", "))))
+          .when(!(under && action.does), (e) => e.child(this.timed(t, div(), `when-${doc.key}`, doc.at).flex_none().text_size(13).text_color(t.dim).child(tight || action.does ? this.dated(doc.at) : `${this.lasts(doc)}, ${whenIn(doc.at)}`)))
           // What the button acts on, since its own words never say. In a narrow pane it has the time's room.
           .when(Boolean(action.does), (e) => e.child(div().min_w(0).truncate().text_size(13).text_color(t.muted).child(action.does))))
         .when(under, (e) => e.child(acts(h_flex()).pt(8).gap(6).child(go).when(room >= buttons, (e) => e.child(mark)))))

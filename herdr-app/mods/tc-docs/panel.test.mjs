@@ -2710,6 +2710,8 @@ test("every row says one line under its title, and one that waits on you says wh
   for (const doc of docs.docs) doc.at = Date.now();
   assert.match(row("nav/plan.md"), /^MenusPlan\d+:\d\d[ap]mKeep the old menu\.nav$/, "its card says how long it is");
   assert.match(row("bar/ask.md"), /^Pick a menu\.Menus1 min read, [^ ]+mMark as doneOpen$/, "and a card that before its title");
+  docs.docs.forEach((doc) => { doc.at = new Date(new Date().setDate(new Date().getDate() - 1)).setHours(12, 0); }); askedThen(docs);
+  assert.match(row("bar/ask.md"), /1 min read, yesterday 12:00pm/, "small in the middle of a line");
 });
 
 const CLAUDE = { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: false, agent: true }, OPEN = { key: "opencode", name: "OpenCode", icon: "icons/opencode.svg", tint: true, agent: true };
