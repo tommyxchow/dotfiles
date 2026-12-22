@@ -14,18 +14,20 @@ Read this before writing or updating a doc in `~/docs`. The global file keeps th
 - **The one action.** A doc that needs me puts the one thing to do right under those lines, as an action I can take without reading on: a clickable question with the recommended option first where a pick settles it, or else the exact step. Anything I have to type or run goes in a code block of its own, right under a line that ends in a colon and says where, like "Paste this into the `nav` session:" or "Run this:", because Docs puts a button there that opens that session with the words typed in, or copies them. The button has its own short label, like "Go to session", so never write one. A word or two can stay in one sentence, as "Type `yes` in the `nav` session." One action leads; other choices and the detail follow for when I read the whole doc.
 - **TL;DR:** a list under a bold `**TL;DR**` line, never a paragraph, with no commit ids, paths or file names. In a doc that needs me, its first item says what the task is and where it stands, and links the task's plan when it has one, since I come to it from another task and may not remember this one.
 - **One picture,** when the doc is about how something looks or flows.
-- **Other questions.** Each one is a heading like `## 20. Which font?` with a one-line description and its options under it as `- **a. Name.** Recommended: why.`, as `herdr.md` says. An answered one shrinks to one line with the pick and its why, and moves below everything open, under one `Settled` heading, in the order it was decided.
+- **Other questions.** Each one is a heading like `## 20. Which font?` with a one-line description and its options under it as `- **a. Name.** Recommended: why.`, as `herdr.md` says. An answered one shrinks to one line with the pick and its why, as does an earlier ask that's finished, and moves into Details, under one `Settled` heading, in the order it was decided.
 - A picture or table that a question depends on goes inside that question: under its heading and its one-line description, right above the options, never above the heading or below the options, so I look first and pick second.
 
 ## The body, by kind
 
+**The part for me fits on about one screen in every kind of doc**, open questions aside. The evidence, and what the next session needs, go below it under one `## Details` heading in the same file.
+
 These are the parts in their order, not a call for bullets. Leave out a section with nothing to say, and add one the doc needs.
 
-- **Plan:** Where it stands (done, left, not checked, as checkboxes). Decisions. How it works. Done when. Out of scope. Then a rule line, and under it For the next session (files, scripts, commit ids) and History, newest first.
-- **Picks:** a section per choice with its picture, what it adds and what it costs. What I took from elsewhere. Not checked. What gets built first.
-- **Research:** the answer by question. What this rests on. Sources.
-- **Report:** a verdict line, what works now, what is not tried, Built this way, Turned down, Checks.
-- **Retro:** Picks. What went wrong, with counts. Could be simpler. Spend. Already handled. This retro.
+- **A task's doc:** Where it stands (done, left, not checked, as checkboxes), replaced once the work is done by what works now and what's untried. Decisions. How it works. Done when. Out of scope. Details: For the next session (files, scripts, commit ids) and History, newest first.
+- **Picks:** a section per choice with its picture, what it adds and what it costs. What I took from elsewhere. Not checked. What gets built first. Details: what each pick rests on.
+- **Research:** the answer by question. Details: what this rests on, and sources.
+- **Overview:** `~/docs/picks/Overview <date>.md`, one for a day with many things running at once and none for a quiet day. What's live and what needs me, each linked to its task's doc and repeating nothing from it.
+- **Retro:** as the `retro` skill lays it out.
 
 ## Markdown
 

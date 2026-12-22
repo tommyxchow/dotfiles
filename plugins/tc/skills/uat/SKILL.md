@@ -25,14 +25,14 @@ Other sessions may be checking their own screens at the same moment, in sibling 
 
 ## The report
 
-**Write it as a doc, `uat.md` in the task's folder in `~/docs`,** as `~/.claude/references/plan.md` says where that is and `~/.claude/references/docs.md` how a doc opens. Update that one doc on a second round. In the Herdr desktop app it then shows in my Docs; anywhere else it is a file the close names.
+**Write it in the task's one doc in `~/docs`,** as `~/.claude/references/plan.md` says where that is and `~/.claude/references/docs.md` how a doc opens. A second round updates it there, and a task with no doc has this report in its close instead. In the Herdr desktop app it then shows in my Docs; anywhere else it is a file the close names.
 
-- **The top.** A title like `# Report: UAT of signing up with an email`, whose first word files it under Reports in Docs, and the verdict: `needs you:` with the first check only I can do, or `good, nothing for you` when every item is High or only taste is left.
-- **TL;DR.** The overall confidence in one line, then what was fixed and what is left.
-- **What was checked.** Each acceptance item and test step with its rating, and its screenshot or the recording's timestamp under it. **High** means it was driven end to end on the build a user meets, with real data. **Medium** means it is shown only in part, or only by tests or locally. **Low** means it isn't shown or couldn't be driven, with why. List design and taste calls as "your eye", unrated.
-- **Walkthrough,** when one was recorded: copy its video and contact sheet into the folder, embed the sheet, and right under it link the video by file name, like `[Watch the walkthrough, 0:42](walk-signup.mp4)`. Docs draws pictures but can't play a video, so the link opens it in the computer's own player.
-- **Fixed on the way,** each with what a user saw before.
+- **The verdict:** `needs you:` with the first check only I can do, or `good, nothing for you` when every item is High or only taste is left and nothing else in the doc is open.
+- **TL;DR.** Add the overall confidence in one line, then what was fixed and what is left.
 - **Check by hand.** Every Medium, Low, and your-eye item, each with the one action that checks it. That list is my whole manual pass, so I never repeat what the evidence already proved.
+- **Fixed on the way,** each with what a user saw before.
+- **What was checked,** under Details. Each acceptance item and test step with its rating, and its screenshot or the recording's timestamp under it. **High** means it was driven end to end on the build a user meets, with real data. **Medium** means it is shown only in part, or only by tests or locally. **Low** means it isn't shown or couldn't be driven, with why. List design and taste calls as "your eye", unrated.
+- **Walkthrough,** under Details, when one was recorded: copy its video and contact sheet into the folder, embed the sheet, and right under it link the video by file name, like `[Watch the walkthrough, 0:42](walk-signup.mp4)`. Docs draws pictures but can't play a video, so the link opens it in the computer's own player.
 
 Pictures follow the picture standard in `ui.md`: `picture.mjs`, beside this skill, draws a before and after, several sizes side by side, or a contact sheet with the same captions and marks. Keep secrets and other people's personal data out of the doc and its pictures, since they stay on disk.
 

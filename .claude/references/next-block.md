@@ -4,7 +4,7 @@ Read this before ending a close with a Next block, as the global instructions sa
 
 Write the block as text even where a question tool exists, so the close doesn't turn into a blocking question card. I may read only the latest message, so every block lists every open choice, even when my latest message was about something else, most urgent first whatever its number.
 
-**At my desk with more than three choices open, or one whose options are long or need a picture, each choice takes one line in chat and its options go in a doc I can click to answer.** The line names the repo or task when I might be juggling several, says what is decided, gives your pick in a few words with how to answer it, and ends with what that pick turns down, or `Drops: nothing` when that's true, since I often answer `g` after a skim:
+**At my desk with more than three choices open, or one whose options need pictures side by side, each choice takes one line in chat and its options go in a doc I can click to answer.** The line names the repo or task when I might be juggling several, says what is decided, gives your pick in a few words with how to answer it, and ends with what that pick turns down, or `Drops: nothing` when that's true, since I often answer `g` after a skim:
 
 ```
 Next (reply like `4a 2b`, or `g` for all recommended; every option is in "Picks 2026-12-19", in Docs)
@@ -12,7 +12,7 @@ Next (reply like `4a 2b`, or `g` for all recommended; every option is in "Picks 
 - **2.** ABC-123: which dates does the ticket promise? I'd say code Monday and prod the week after (`2a`), the plan's estimate, unchecked. Drops: a same-week release.
 ```
 
-Put the options in the task's plan file or living doc, or else in `picks.md` in the task's folder, which `~/.claude/references/plan.md` describes. Write and open it the way `~/.claude/references/herdr.md` says. Update the doc before you send the reply: add a new choice under the same number and open the doc again, and once a choice is answered or moot, replace its options with one line saying what was picked. A line for a choice that deletes something or can't be undone says so and names the exact target, since my answer has to cover it.
+Put the options in the task's doc, which `~/.claude/references/plan.md` describes. Write and open it the way `~/.claude/references/herdr.md` says. Update the doc before you send the reply: add a new choice under the same number and open the doc again, and once a choice is answered or moot, replace its options with one line saying what was picked. A line for a choice that deletes something or can't be undone says so and names the exact target, since my answer has to cover it.
 
 **Three or fewer choices go whole in chat with no doc, each a short multiple-choice list; a plain yes-or-no may stay on one line:**
 

@@ -52,6 +52,8 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 
 **Answered choices.** Count the day's choices the user answered, by kind and whether they took the recommended option. A kind always taken as recommended becomes a pick to build it and list it by default, marked `ask`.
 
+**Docs nobody opened.** Sort the week's docs by kind, like task docs, overviews, and reports, and count how many of each the user opened. `git -C ~/docs log --since=<a week before> --name-only --format= -- '*.md' | sort -u` lists them, and `jq -r '."tc.docs".opened | keys[]' ~/.config/herdr-app/shared.json` the opened ones, with `~/docs/` in front. A kind written for the user with none opened becomes a pick to stop writing it, marked `ask`.
+
 **Review and tester findings.** Each real finding from the day's PRs gets a line naming the check or rule that should have caught it, and becomes a pick on a repeat, under the same bar as other friction.
 
 **Taste, every time.** Read the messages step 8 prints for what the user likes as well as what went wrong, and group what they repeated or said as a principle. Compare each group with `.claude/CLAUDE.md`, `.claude/references/ui.md`, and `docs/design-picks.md` in dotfiles, and list only what none of them says yet: the quote, its date, and a proposed line, merged into an existing one where it can be. Keep what would still hold in a year, and say in one line what you left out as a one-off. Each is a pick marked `ask`. Dotfiles is public, so nothing from work goes into a proposed line.
@@ -80,6 +82,8 @@ The shape, with the reasoning in full sentences:
 
 Verdict: needs you: R1 is a question.
 
+**Why you have this:** HQ runs one after a busy day, and eleven things shipped on 12/6.
+
 Two or three sentences on the day: how many sessions and what they shipped, the worst thing that went wrong, and what it cost.
 
 ## Scorecard
@@ -93,33 +97,35 @@ Two workers pushed `main` from the shared checkout today (alpha:266, beta:1557),
 - **a (recommended):** a `PreToolUse` hook on `Bash` that blocks `git push` without a `<sha>:` refspec when the folder isn't a worktree. It rests on the two pushes above and the existing pnpm guard's pattern. It is `ask` because it would also stop the user's own pushes to `main` from that checkout.
 - **b:** leave it. A push carrying an unfinished commit from another worker stays possible on any busy day.
 
-## Red flags
+## Details
+
+### Red flags
 
 | Rule | Where | What | Count |
 |---|---|---|---|
 | push by sha from a shared checkout | beta:1557 | pushed `main` by name | 1 |
 
-## Repeated friction
+### Repeated friction
 
 One line each: the failure, the sessions it hit, what it cost, and the pick that covers it.
 
-## Taste
+### Taste
 
 One line each: the quote and its date, the proposed line and where it goes, and the pick that covers it. Then one line on what was left out as a one-off.
 
-## Could be simpler
+### Could be simpler
 
 One line each: what is overbuilt or duplicated, what to cut or merge, and the pick that covers it.
 
-## Spend and effort
+### Spend and effort
 
 A few lines HQ can act on, each with its number.
 
-## Already handled
+### Already handled
 
 What landed today or sits in a queue already, so nobody proposes it again.
 
-## This retro
+### This retro
 
 What the last retro missed or got wrong, and the pick that changes this skill for it.
 ```

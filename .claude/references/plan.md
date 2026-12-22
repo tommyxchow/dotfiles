@@ -14,9 +14,9 @@ Read this before writing a plan or starting `ship it`, as the global instruction
 
 ## Where it lives
 
-**Each task has one folder, `~/docs/<task>/`, in every harness**, so I can look back months later. `<task>` is the ticket id, like `ABC-123`, or else the branch's short phrase, like `nav-flicker`. On `main`, use two or three words. Look in `~/docs` first: work on the same task goes in the folder it already has, and a new task whose name is taken adds a word. Retros go in `retro`, and an `hq` session's picks docs in `picks`.
+**Each task has one folder, `~/docs/<task>/`, in every harness**, so I can look back months later. `<task>` is the ticket id, like `ABC-123`, or else the branch's short phrase, like `nav-flicker`. On `main`, use two or three words. Look in `~/docs` first: a new ask on the same subject goes in the doc it already has, and a new subject whose name is taken adds a word. Retros go in `retro`, and an `hq` session's picks and overview docs in `picks`.
 
-The plan is `plan.md` there, even when you skip plan mode. Its shape is in `~/.claude/references/docs.md`. Other docs and the pictures sit beside it, linked by file name. Docs reads one folder deep, so keep docs out of subfolders. When plan mode can write only to its own folder, move the plan to the task's folder once I approve it, as the first step of the build. Name its path in the close so a resumed session still has it.
+The task's one doc is `plan.md` there, even when you skip plan mode or a ticket needs no plan. Its shape is in `~/.claude/references/docs.md`. Pictures go in the same folder, doc or not, and a doc links them by file name. Docs reads one folder deep, so keep docs out of subfolders. When plan mode can write only to its own folder, move the plan to the task's folder once I approve it, as the first step of the build. Name its path in the close so a resumed session still has it.
 
 ## While the work runs
 
