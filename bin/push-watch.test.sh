@@ -11,7 +11,7 @@ failed=0
 mkdir -p "$tmp/bin" "$tmp/home"
 
 cat >"$tmp/bin/ssh" <<'STUB'
-#!/usr/bin/env bash
+#!/bin/bash
 # `ssh -G alias` resolves a host alias; anything else runs git's own side here.
 if [ "$1" = -G ]; then case "$2" in *443 | ssh.*) echo "hostname ssh.github.com" ;; *) echo "hostname github.com" ;; esac; exit 0; fi
 for last in "$@"; do :; done
@@ -27,7 +27,7 @@ esac
 exec git "${service#git-}" "$FAKE/remote.git"
 STUB
 cat >"$tmp/bin/gh" <<'STUB'
-#!/usr/bin/env bash
+#!/bin/bash
 # `run list` answers looks/1.json, then 2, and repeats the last. A look that
 # holds `fail` is an error, and one that holds `hang` never answers. Runs are narrowed by commit and branch, as GitHub does.
 # `api graphql` answers others/1.json the same way: a list of commits, newest
@@ -60,24 +60,25 @@ case "$verb" in */activity*)
   if [ -e "$FAKE/notes-$id.json" ]; then cat "$FAKE/notes-$id.json"; else echo '[]'; fi | jq -r "$filter" | tr -d '\r'; exit ;;
 esac
 [ "$verb" = list ] || { looks=others count=others-n; }
-n=$(($(cat "$FAKE/$count") + 1)); echo "$n" >"$FAKE/$count"
+read -r n <"$FAKE/$count"; n=$((n + 1)); echo "$n" >"$FAKE/$count"
 while [ ! -e "$FAKE/$looks/$n.json" ]; do n=$((n - 1)); done
-[ "$(cat "$FAKE/$looks/$n.json")" != hang ] || exec sleep 300
-[ "$(cat "$FAKE/$looks/$n.json")" != fail ] || { echo "gh: HTTP 502" >&2; exit 1; }
+read -r said <"$FAKE/$looks/$n.json"
+[ "$said" != hang ] || exec sleep 300
+[ "$said" != fail ] || { echo "gh: HTTP 502" >&2; exit 1; }
 if [ "$verb" = graphql ]; then
   # The earlier commits come only when asked for, as they cost more to read.
   past=false; case "$args" in *" past=true "*) past=true ;; esac
-  skip=0 gone=false; [ "$from" = "$sha" ] || skip=$(cat "$FAKE/ahead")
+  skip=0 gone=false; [ "$from" = "$sha" ] || read -r skip <"$FAKE/ahead"
   [ "$skip" != gone ] || skip=0 gone=true
-  jq --argjson past "$past" --argjson skip "$skip" --argjson gone "$gone" '{data: {repository: ({object: .[0]} + if $past and $gone then {past: null} elif $past then {past: {history: {nodes: .[$skip:][:50]}}} else {} end)}}' "$FAKE/others/$n.json" | jq -r "$filter" | tr -d '\r'; exit
+  jq -r --argjson stub_past "$past" --argjson stub_skip "$skip" --argjson stub_gone "$gone" '{data: {repository: ({object: .[0]} + if $stub_past and $stub_gone then {past: null} elif $stub_past then {past: {history: {nodes: .[$stub_skip:][:50]}}} else {} end)}} | '"$filter" "$FAKE/others/$n.json" | tr -d '\r'; exit
 fi
-jq --arg c "$commit" --arg b "$branch" \
-  'map({headSha: $c, headBranch: "main", event: "push", createdAt: "2026-01-01T00:00:00Z", workflowName: "check", url: "https://github.com/o/r/runs/\(.databaseId)"} + .
-    | select(.headSha == $c and .headBranch == $b))' "$FAKE/looks/$n.json" | jq -r "$filter" | tr -d '\r'
+jq -r --arg stub_commit "$commit" --arg stub_branch "$branch" \
+  'map({headSha: $stub_commit, headBranch: "main", event: "push", createdAt: "2026-01-01T00:00:00Z", workflowName: "check", url: "https://github.com/o/r/runs/\(.databaseId)"} + .
+    | select(.headSha == $stub_commit and .headBranch == $stub_branch)) | '"$filter" "$FAKE/looks/$n.json" | tr -d '\r'
 STUB
-printf '#!/usr/bin/env bash\n[ "$1" = 10 ] || PATH=${PATH#*:} exec sleep "$1"\n' >"$tmp/bin/sleep"
+printf '#!/bin/bash\n[ "$1" = 10 ] || PATH=${PATH#*:} exec sleep "$1"\n' >"$tmp/bin/sleep"
 # The activity log, which keeps what it's told.
-printf '#!/usr/bin/env bash\necho "$*" >>"$FAKE/noted"\necho noise; echo noise >&2\nexit "$(cat "$FAKE/note-exit" 2>/dev/null || echo 0)"\n' >"$tmp/bin/activity"
+printf '#!/bin/bash\necho "$*" >>"$FAKE/noted"\necho noise; echo noise >&2\nexit "$(cat "$FAKE/note-exit" 2>/dev/null || echo 0)"\n' >"$tmp/bin/activity"
 chmod +x "$tmp/bin/"*
 export FAKE="$tmp" PATH="$tmp/bin:$PATH" GIT_SSH="$tmp/bin/ssh" GIT_SSH_VARIANT=ssh
 export HOME="$tmp/home" USERPROFILE="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/gitconfig"
@@ -87,20 +88,31 @@ git config --global init.defaultBranch main
 git config --global core.autocrlf input
 
 # fresh [no-ci]: an empty GitHub with one commit on main, and a clone one
-# commit ahead of it
+# commit ahead of it. Each is made once and copied from then on, since making
+# one takes a dozen gits and nearly every case starts with it.
 fresh() {
+  local kind=${1:-ci}
   cd "$tmp" || exit 1
   rm -rf remote.git clone looks others jobs-*.json notes-*.json offline drop-* gh.log noted note-exit home/.claude
-  mkdir looks others; echo 0 >n; echo 1 >ahead; echo '[]' >activity.json; echo 0 >others-n; : >gh.log
-  others 1 "$(on)"
-  git init -q --bare remote.git
-  git init -q clone; cd clone || exit 1
-  git remote add origin git@github.com:o/r.git
-  if [ "$1" != no-ci ]; then mkdir -p .github/workflows; echo "on: push" >.github/workflows/check.yml; fi
-  echo base >README.md; git add .; git commit -q -m base
-  git push -q origin main 2>/dev/null
-  echo more >>README.md; git commit -q -am more
-  sha=$(git rev-parse HEAD)
+  if [ ! -d "made-$kind" ]; then
+    mkdir looks others; echo 0 >n; echo 1 >ahead; echo '[]' >activity.json; echo 0 >others-n; : >gh.log
+    others 1 "$(on)"
+    git init -q --bare --template= remote.git
+    git init -q --template= clone; cd clone || exit 1
+    mkdir .git/hooks
+    git remote add origin git@github.com:o/r.git
+    if [ "$kind" = ci ]; then mkdir -p .github/workflows; echo "on: push" >.github/workflows/check.yml; fi
+    echo base >README.md; git add .; git commit -q -m base
+    git push -q origin main 2>/dev/null
+    echo more >>README.md; git commit -q -am more
+    git rev-parse HEAD >"$tmp/sha"
+    cd "$tmp" || exit 1
+    mkdir "made-$kind"
+    mv remote.git clone looks others n ahead activity.json others-n gh.log sha "made-$kind/"
+  fi
+  cp -Rp "made-$kind/." .
+  read -r sha <sha
+  cd clone || exit 1
 }
 look() { printf '%s' "$2" >"$FAKE/looks/$1.json"; }
 jobs() { printf '{"jobs": [%s]}' "$2" >"$FAKE/jobs-$1.json"; }
@@ -389,7 +401,7 @@ git push -q origin other:main 2>/dev/null; theirs=$(git rev-parse other); git sw
 expect 2 'NOT PUSHED: *refused*' "a branch that moved on isn't forced"
 remote_at main "$theirs"; never_asked_gh
 # The same, while another session fetches in this folder and leaves its own FETCH_HEAD.
-printf '#!/usr/bin/env bash\nPATH=${PATH#*:}\ngit "$@"; status=$?\n[[ " $* " != *" fetch "* ]] || git rev-parse main >"$(git rev-parse --git-path FETCH_HEAD)"\nexit $status\n' >"$tmp/bin/git"; chmod +x "$tmp/bin/git"
+printf '#!/bin/bash\nPATH=${PATH#*:}\ngit "$@"; status=$?\n[[ " $* " != *" fetch "* ]] || git rev-parse main >"$(git rev-parse --git-path FETCH_HEAD)"\nexit $status\n' >"$tmp/bin/git"; chmod +x "$tmp/bin/git"
 expect 2 'NOT PUSHED: *refused*' "another fetch in the same folder doesn't answer for this one"
 rm "$tmp/bin/git"; remote_at main "$theirs"; never_asked_gh
 
