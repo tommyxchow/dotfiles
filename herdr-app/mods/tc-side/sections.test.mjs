@@ -247,6 +247,74 @@ test("an answered question drops off the count at once, shows its check, then le
   assert.deepEqual([row("question-row-10"), Boolean(row("question-row-9")), Boolean(row(`needs-${needs[1].path}`))], [null, true, true]);
 });
 
+test("a sent question's choices and Send close up under it in one move, while it shows its check", async (t) => {
+  const { row, later, checked, press, side } = await moving(t), high = () => ["choices-question-10", "inbox-send hq"].map((name) => side.motion.folds.get(name)?.up);
+  press("question-row-10", "choice-10-b", "send-hq"); row("question-10"); await settle();
+  assert.ok(row("choice-10-a"), "there to fade");
+  assert.equal(findAll(row("choice-10-b"), (el) => el.kind === "svg").length, 0, "the check is on its number");
+  assert.doesNotMatch(seen(row("question-row-10")), /three sections/i, "from the first draw after it went");
+  assert.match(text(row("send-bar-hq")), /Sent$/);
+  assert.deepEqual([checked("10"), ...high()], [true, false, false]);
+  later(600); row("question-10");
+  assert.deepEqual([row("choice-10-a"), row("send-bar-hq"), checked("10")], [null, null, true], "and the question is still there");
+});
+
+test("comments sent from Docs leave no gap where Send says it's sending, nor does folding the Inbox meanwhile", async (t) => {
+  const { row, later, side } = await moving(t), { keepAnswers } = await loadMod("../shared/doc-answers.js"), { keyOf } = await loadMod("../shared/docs-open.js"), left = (motion, inbox) => [inbox.laid.some(({ id }) => id.startsWith("send ")), motion.folds.has("inbox-send hq")];
+  keepAnswers({ key: keyOf(PICKS) }, { sending: Date.now(), sendId: "page-1" });
+  assert.match(text(row("send-bar-hq")), /Sending/);
+  keepAnswers({ key: keyOf(PICKS) }, { sending: null, sendId: null }); row("question-10");
+  assert.deepEqual(left(side.motion, side.inbox), [false, false]);
+
+  t.mock.timers.reset();
+  let finish; const page = await moving(t, { hc: () => new Promise((resolve) => { finish = resolve; }) });
+  page.press("question-row-10", "choice-10-b", "send-hq"); page.row("question-10"); page.press("section-answer"); page.later(500); page.row("question-10");
+  finish({ code: 0, stdout: "", stderr: "" }); await settle(); page.row("question-10"); page.later(3000);
+  page.press("section-answer"); page.row("question-9"); page.later(3000); page.row("question-9");
+  assert.deepEqual(left(page.side.motion, page.side.inbox), [false, false]);
+});
+
+test("Send closes only where it was, and once for every answer that went together", async (t) => {
+  const { row, later, press, side } = await moving(t), fold = () => side.motion.folds.get("inbox-send hq");
+  press("question-row-10", "choice-10-b", "send-hq"); row("question-10"); await settle(); row("question-10");
+  for (const ms of [600, 1600, 600, 600]) { later(ms); row("question-9"); }
+  const { inbox } = side, ask = inbox.answers().groups[0].asks.find(({ id }) => id === "9");
+  inbox.answering.keep(ask, { pick: "a", note: "", sent: Date.now() }); row("question-9");
+  assert.deepEqual([row("send-bar-hq"), fold()], [null, undefined], "answered in chat, with no Send in sight");
+
+  t.mock.timers.reset();
+  const both = await moving(t), folds = (name) => both.side.motion.folds.get(name);
+  both.press("question-row-10", "recommend-all"); both.press("send-hq"); both.row("question-10"); await settle(); both.row("question-10");
+  assert.deepEqual([folds("inbox-send hq").moves, folds("inbox-send hq").gone], [folds("choices-question-10").moves, true], "the way its choices close");
+});
+
+test("the way to a question's doc stays beside Send while the two close up", async (t) => {
+  const { row, press } = await moving(t), where = () => ["choices-question-10-fold", "send-bar-hq"].map((id) => Boolean(find(row(id) ?? {}, "question-doc-10")));
+  press("question-row-10", "choice-10-b"); const was = where();
+  press("send-hq"); row("question-10"); await settle();
+  assert.deepEqual([was, where()], [[false, true], [false, true]]);
+});
+
+test("one opened while an answered question closes up has the line that sends", async (t) => {
+  const { row, later, press } = await moving(t);
+  press("question-row-10", "choice-10-b", "send-hq"); row("question-10"); await settle();
+  press("question-row-9");
+  assert.match(text(row("send-bar-hq")), /Pick one to send$/);
+  later(600);
+  assert.deepEqual([row("choice-10-a"), Boolean(row("choice-9-a"))], [null, true]);
+});
+
+test("a question closed, or another opened, while its answer is going leaves nothing of it open", async (t) => {
+  for (const pressed of ["question-row-10", "question-row-9"]) {
+    let finish; const { row, later, press } = await moving(t, { hc: () => new Promise((resolve) => { finish = resolve; }) });
+    press("question-row-10", "choice-10-b", "send-hq"); row("question-10"); press(pressed); row("question-10");
+    finish({ code: 0, stdout: "", stderr: "" }); await settle(); row("question-10"); later(600);
+    assert.equal(row("choice-10-b"), null);
+    assert.equal(Boolean(row("choice-9-a")), pressed === "question-row-9", "the one opened meanwhile stays open");
+    t.mock.timers.reset();
+  }
+});
+
 test("a press on an answered question before it has gone opens it again, to change what was sent", async (t) => {
   const { row, later, press } = await moving(t);
   press("question-row-10", "choice-10-b", "send-hq"); await settle();

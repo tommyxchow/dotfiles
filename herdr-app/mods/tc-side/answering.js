@@ -265,7 +265,7 @@ export class Answering {
         leaveEarly(place, ask.id, sentNow(ask, { pick: went[ask.key].pick, note: went[ask.key].note }, { at, ...toldOf(ask, group) }), ask.board);
         tellDocs(`changed=${place.key}`);
       }
-      if (this.opened?.startsWith(`${group.id}|`)) this.opened = null;
+      if (list.some((ask) => idOf(group, ask) === this.opened)) this.opened = null; // Another one opened meanwhile stays.
       const paths = new Set(list.map((ask) => ask.path).filter(Boolean));
       cx.spawn(() => logDecision(list.map(asLogged), went, { by: list.every((ask) => ask.who === list[0].who) ? list[0].who : group.to.name, to: group.to.address, path: paths.size === 1 ? [...paths][0] : null }));
       // Docs decides whether the doc still asks for anything.
@@ -279,6 +279,8 @@ export class Answering {
   }
 }
 
+// A question by the group it's in, since two docs can ask the same one.
+export const idOf = (group, ask) => `${group.id}|${ask.boardKey ?? ask.key}`;
 // When a link's answer went, or 0.
 const sentIn = (link) => answersTo({ key: link.doc }).said[link.key]?.sent || 0;
 // A question as its answer is kept with it: where a doc asks it too, in the doc's words, since Docs looks for it by them.
