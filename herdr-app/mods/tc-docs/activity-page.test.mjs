@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, kids, layOut, seen, text, style, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, layOut, nested, seen, text, style, theme } from "../../test/fake-host.mjs";
 import { dress } from "../../shared/look.js";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
@@ -32,22 +32,23 @@ async function open(entries = SOME, { width = 1400, height = 1000, ...state } = 
   host.reset({ home, appHome: home, window: { platform: "macos", visible: true }, exec: async () => ({ code: 0, stdout: "", stderr: "" }), readTextFile: async (path) => { try { return readFileSync(path, "utf8"); } catch { return null; } }, ...state });
   const { default: Docs } = await loadMod("tc-docs/main.js");
   const page = async () => {
-    const went = [], after = [], ticks = [], cx = { notify() {}, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), open_url: (url) => went.push(["open", url]), write_to_clipboard: (words) => went.push(["copy", words]), stop_propagation() {}, sleep: (ms) => (ms > 100 ? new Promise(() => {}) : Promise.resolve()), focus_handle: () => ({ focus() {} }), timer: { every: (_ms, fn) => ticks.push(fn), after: (_ms, fn) => after.push(fn) } };
+    const went = [], after = [], soon = [], ticks = [], cx = { new: (View, props) => nested(View, props, cx), notify() {}, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), open_url: (url) => went.push(["open", url]), write_to_clipboard: (words) => went.push(["copy", words]), stop_propagation() {}, sleep: (ms) => (ms > 100 ? new Promise(() => {}) : Promise.resolve()), focus_handle: () => ({ focus() {} }), timer: { every: (_ms, fn) => ticks.push(fn), after: (ms, fn) => { if (ms) after.push(fn); else soon.push(fn); } } };
     cx.spawn = (fn) => { fn(cx); };
     started.clear();
     const docs = new Docs(), draw = () => docs.render(cx), at = (id) => find(draw(), id);
+    const ended = () => { for (const fn of soon.splice(0)) fn(cx); }; // A draw or a press is over.
     docs.init(null, cx); docs.born = Infinity; docs.activity.pieces.ahead = Infinity; // As if made for whatever a test asks it.
     while (!docs.activity.log.ready || !docs.docs) await turn();
     cx.spawn = (fn) => { started.add(Promise.resolve(fn(cx))); };
     Object.assign(docs, { width, height });
-    return { docs, cx, draw, at, went, after, tick: async () => { for (const tick of ticks) tick(cx); await settle(); }, click: async (id) => { at(id).handlers.on_click({}, cx); await settle(); } };
+    return { docs, cx, draw, at, went, after, tick: async () => { for (const tick of ticks) tick(cx); await settle(); }, click: async (id) => { at(id).handlers.on_click({}, cx); ended(); await settle(); }, ended };
   };
   return { ...await page(), again: page, home };
 }
 // The report's words, which are drawn as Markdown.
 const report = (page) => findAll(page.at("entry-c-box"), (n) => n.arg?.text && !n.arg.id.endsWith("-words")).map((n) => n.arg.text);
 // What the page lists, from the top: days and titles.
-const lines = (page) => kids(page.at("activity-list")).slice(2, -1).map((line) => text(line).trim());
+const lines = (page) => findAll(page.at("activity-list"), (n) => /^line-/.test(n.elementId ?? "")).slice(1, -1).map((line) => text(line).trim());
 
 test("Activity has each day's entries under its date, the newest first", async () => {
   const page = await open(), day = (days) => (days === 1 ? "Yesterday" : "") + noon(days).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }).replace(", ", days === 1 ? ", " : "");
@@ -126,13 +127,13 @@ test("a report that is open follows its entry to a newer one", async () => {
 test("each entry's icon is on one line down the day, which starts and ends with it and runs on past an open one", async () => {
   const page = await open([...SOME, { id: "d", minutes: 3 }]);
   page.docs.showPage("activity", page.cx);
-  // Where the line is on each row: above the icon, below it, or both, and all of it as far across as the icon's middle.
-  const joints = (id) => kids(page.at(`entry-${id}-box`)).filter((one) => style(one, "w") === 1), sides = (id) => joints(id).map((one) => (style(one, "top") === 0 ? "above" : "below"));
-  assert.deepEqual(["d", "c", "b", "a"].map(sides), [["below"], ["above", "below"], ["above"], []]);
-  assert.equal(new Set(["d", "c", "b"].flatMap(joints).map((one) => style(one, "left"))).size, 1);
+  // A row's piece starts under its own icon and reaches past the row to the next one, all of it as far across as the icon's middle.
+  const joints = (id) => kids(page.at(`entry-${id}-box`)).filter((one) => style(one, "w") === 1);
+  assert.deepEqual(["d", "c", "b", "a"].map((id) => joints(id).length), [1, 1, 0, 0]);
+  assert.equal(new Set(["d", "c"].flatMap(joints).map((one) => style(one, "left"))).size, 1);
+  assert.ok(style(joints("d")[0], "top") > 0 && style(joints("d")[0], "bottom") < 0);
   await page.click("entry-c");
-  assert.deepEqual(sides("c"), ["above", "below"]);
-  assert.equal(style(joints("c")[1], "bottom"), 0, "down to the next one, however long its story");
+  assert.equal(style(joints("c")[0], "bottom"), style(joints("d")[0], "bottom"), "down to the next one, however long its story");
 });
 
 test("the close command takes you from Activity to the list, and it opens again after", async () => {
@@ -320,13 +321,22 @@ test("a long page draws only the rows near the view, and says where the rest are
   // Drawn a few at a time until each has been measured once.
   for (let i = 0; i < 80; i++) { for (const line of findAll(page.draw(), (n) => /^line-/.test(n.elementId ?? ""))) line.handlers.on_size_change({ height: 32 }, page.cx); }
   activity.pieces.movedAt = 0;
-  assert.ok(rows(page.draw()) <= 400 / 32 + 2, "no more than fill the view, with no time left to draw ahead");
+  assert.ok(rows(page.draw()) <= 400 / 32 + 2 + 7, "no more than the blocks that fill the view, with no time left to draw ahead");
   assert.equal(activity.stood.tops.at(-1), 32 * (300 + 5 + 2));
   scroll.y = 5000;
   assert.ok(rows(page.draw()) > 5 && !page.at("entry-n59-box"), "and those further down once it's there");
   // The search box keeps the keyboard only while it's drawn.
   assert.equal(page.at("activity-find"), null);
   activity.finding = true; assert.ok(page.at("activity-find")); activity.finding = false;
+  // A block is drawn again only when something it shows has changed.
+  const { views } = activity.views, told = [], first = () => findAll(page.at("activity-list"), (n) => /^entry-n\d+$/.test(n.elementId ?? ""))[0].elementId;
+  page.ended(); page.draw(); page.ended();
+  page.cx.notify = (view) => { if (view) told.push(view); };
+  page.draw(); page.ended();
+  assert.deepEqual([views.size > 1, told.length], [true, 0]);
+  await page.click(first());
+  page.draw(); page.ended();
+  assert.equal(told.length, 1, "the one with the row that opened");
   // One above that comes out taller takes the page along with it.
   activity.heights.set("head", 132);
   page.draw();

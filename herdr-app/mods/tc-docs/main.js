@@ -219,7 +219,7 @@ export default class Docs extends View {
       this.open = openDocs();
       const active = localStorage.getItem("active");
       this.active = isPage(active) || this.open.includes(active) ? active : null;
-      this.activity = new ActivityPage(); this.home = new HomePage(this.activity.log);
+      this.activity = new ActivityPage(cx); this.home = new HomePage(this.activity.log);
       this.at = null; // The tab it's in, once it can tell.
       // Herdr makes scroll handles only outside a render, so each is made as its doc opens.
       this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
@@ -589,7 +589,7 @@ export default class Docs extends View {
     if (this.here() !== to) { this.keptUnread = false; this.entering = null; }
     if (this.active && !isPage(this.active)) lookedAt(this.active);
     if (!isPage(to) || (!isPage(this.active) && !this.settling)) { this.last = (isPage(to) ? this.active : to) ?? ""; localStorage.setItem(LAST, this.last); }
-    if (to !== this.active) this.home.leave();
+    if (to !== this.active) { this.home.leave(); if (this.active === ACTIVITY) this.activity.views.leave(cx); }
     if (this.doc()) this.answers.keepNotes(this.doc());
     this.comments.leave(); this.answers.dropped = [];
     if (key !== this.active) this.answers.told = null;

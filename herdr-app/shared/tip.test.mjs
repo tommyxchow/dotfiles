@@ -138,3 +138,12 @@ test("a tooltip given a whole paragraph stops at about seven lines", () => {
   r.words.pin = "word ".repeat(200); r.at(210, 410); r.pass(600);
   assert.ok(r.says().length <= 361 && r.says().endsWith("word…"), r.says().slice(-20));
 });
+
+test("a control in a row takes the pointer only while it's on that row", () => {
+  const motion = new Motion(), cx = { notify() {} };
+  const draw = () => { const t = motion.on(theme(), null); return div().children(["one", "two"].map((id) => div().id(id).on_hover(motion.hovering(id)).child(div().id(`${id}-time`).map(tipOn(t, `${id}-time`, "Today, 8:36pm", { within: id }))))); };
+  const hears = () => { const root = draw(); return ["one", "two"].filter((id) => find(root, `${id}-time`).tipLayer); }, over = (id, on) => find(draw(), id).handlers.on_hover(on, cx);
+  assert.deepEqual(hears(), []);
+  over("one", true); assert.deepEqual(hears(), ["one"]);
+  over("one", false); over("two", true); assert.deepEqual(hears(), ["two"]);
+});

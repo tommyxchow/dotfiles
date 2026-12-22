@@ -5202,3 +5202,10 @@ test("the box that stands in after a reload goes when what it waits for never co
   globalThis[Symbol.for("tc.typing")]["tc-docs"].box.by = null;
   await waited(await page());
 });
+
+test("Activity lets its rows go when another page comes up, or one would come back lit", async () => {
+  const { docs, cx } = await open(DOCS, ONE_PAGE); let left = 0;
+  docs.show("activity", cx); docs.activity.views.leave = () => { left++; };
+  docs.show("home", cx); docs.show("agents", cx);
+  assert.equal(left, 1);
+});

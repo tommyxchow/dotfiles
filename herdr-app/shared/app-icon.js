@@ -12,8 +12,9 @@ export function appIcon(program, size, t) {
 }
 
 // The same beside a session's name, whose `id` it is named after, with the harness's name on hover. It's faded once the
-// session has closed, so it doesn't read as still running. A list, empty for a session whose harness isn't known.
-export function harnessIcon(t, id, app, runs) {
+// session has closed, so it doesn't read as still running. A list, empty for a session whose harness isn't known. `within`
+// is the row it's in, as in tip.js.
+export function harnessIcon(t, id, app, runs, within) {
   const icon = appIcon(app, ICON, t);
-  return icon ? [div().id(`app-${id}`).flex_none().map(tipOn(t, `app-${id}`, runs ? app.name : `${app.name}, closed`)).opacity(runs ? 1 : 0.65).child(icon)] : [];
+  return icon ? [div().id(`app-${id}`).flex_none().map(tipOn(t, `app-${id}`, runs ? app.name : `${app.name}, closed`, { within })).opacity(runs ? 1 : 0.65).child(icon)] : [];
 }

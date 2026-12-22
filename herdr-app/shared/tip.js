@@ -129,6 +129,8 @@ const edgeOf = (zoom) => { const width = globalThis.window?.viewport_size?.().wi
 const holds = (box, { x, y }) => x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
 
 // With no `words` the control is drawn the same and nothing opens, so one that comes and goes never moves anything.
-// `below` says which side it opens on where the usual one would cover something. Every view makes a Motion; only a
+// `below` says which side it opens on where the usual one would cover something. `within` is the id of the row it's in, one
+// drawn with `lit`: the part that follows the pointer is there only while the pointer is on that row. Herdr lays every one out
+// on each frame, and three or four to a row were most of what a long list cost it. Every view makes a Motion; only a
 // test's bare theme has none.
-export const tipOn = (t, id, words, { below } = {}) => (el) => (!words ? el : t.motion instanceof Motion ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, below)) : el.tooltip(words));
+export const tipOn = (t, id, words, { below, within } = {}) => (el) => (!words || (within && t.motion instanceof Motion && !t.motion.has(within)) ? el : t.motion instanceof Motion ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, below)) : el.tooltip(words));

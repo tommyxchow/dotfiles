@@ -8,7 +8,7 @@ import { InputState, h_flex, v_flex } from "gpui-base";
 import { home, readTextFile, settings } from "herdr";
 import { KEEP_DAYS, KINDS, dayOf, kindOf } from "./shared/activity.js";
 import { textPx } from "./shared/lines.js";
-import { ActivityLog, ChatCopy, NAME_GAP, appOf, follow, joints, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story, whose } from "./shared/activity-view.js";
+import { ActivityLog, ChatCopy, NAME_GAP, appOf, follow, joint, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story, whose } from "./shared/activity-view.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { codeFont } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -22,6 +22,7 @@ import { tipOn } from "./shared/tip.js";
 import { dayWords, has, searchWords } from "./docs.js";
 import { clock, daysAgo, longDay, moment } from "./shared/format.js";
 import { field } from "./shared/field.js";
+import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { keeps } from "./keeps.js";
 
@@ -30,6 +31,7 @@ export const ACTIVITY = "activity";
 // A week at a time, and fewer of its days once they come to this many entries.
 const DAYS = 7, MOST = 400;
 const LOADED = Date.now(); // In each row's id, as in a doc's page: Herdr doesn't say the size of one it knew before a reload.
+const BLOCK = 8, AHEAD = 0.25; // Rows to a view (`drawnIn`), and how much of a screen is drawn past each end of what shows.
 const BATCH = 200; // Entries a search goes through at once.
 // What a row says, a step under a doc's own text, as the list's rows have it.
 const ROW_TEXT = 14, LINE = 20;
@@ -44,7 +46,8 @@ function textOf(entry) {
 }
 
 export class ActivityPage {
-  constructor() {
+  constructor(cx) {
+    this.onPage = onView(cx); this.views = new RowViews();
     this.log = new ActivityLog(DAYS);
     this.copy = new ChatCopy();
     this.kind = localStorage.getItem("activity.kind") || null;
@@ -56,7 +59,7 @@ export class ActivityPage {
     this.query = ""; this.hits = null; this.turn = 0; this.finding = false;
     // Only the rows near the view are drawn. How tall each came out, and as what; the place the page was sent to; and
     // where each row stood in the last draw.
-    this.pieces = new Pieces(); this.heights = new Counted(); this.drawnAs = new Map(); this.anchor = null; this.stood = null; this.list = null;
+    this.pieces = Object.assign(new Pieces(), { ahead: AHEAD }); this.heights = new Counted(); this.drawnAs = new Map(); this.anchor = null; this.stood = null; this.list = null;
     this.box = InputState.new({ placeholder: "Search activity" });
     const typing = () => keeps.on(this.box, () => ({ page: ACTIVITY, box: "activity" }));
     this.box.on("change", (_e, cx) => this.search(this.box.value(), cx));
@@ -93,7 +96,7 @@ export class ActivityPage {
 
   read(entry, cx) {
     if (this.reading === entry.id) { this.reading = null; return; }
-    this.reading = entry.id;
+    this.reading = this.lastRead = entry.id;
     this.fetch(entry, cx);
   }
   fetch(entry, cx) {
@@ -168,16 +171,24 @@ export class ActivityPage {
     const rows = [...Map.groupBy(shown, (entry) => dayOf(entry.at)).values()].flatMap((entries) => [{ day: entries[0].at }, ...entries]);
     // As wide as the longest name on the page, so the icons before them are one column.
     const namesPx = Math.min(NAME_MAX, Math.max(0, ...shown.map((entry) => textPx(whose(entry) ?? "", TEXT) + 2)));
-    return this.list = { from, all, more, kinds, kind, rows, namesPx };
+    // Its parts from the top: the page's head, each day's heading, each entry, and its foot. The entries under a day go in
+    // blocks, counted from its end so a new entry leaves the full ones as they are.
+    const parts = [{ key: "head" }, ...rows.map((row, i) => (row.day ? { key: `day-${dayOf(row.day)}`, day: row.day } : { key: `entry-${row.id}`, entry: row, last: !rows[i + 1] || Boolean(rows[i + 1].day) })), { key: "foot" }];
+    for (let i = parts.length - 1, block = null; i > 0; i--) {
+      if (!parts[i].entry) { block = null; continue; }
+      if (!block || block.length === BLOCK) block = [];
+      block.unshift(i); parts[i].block = block;
+    }
+    return this.list = { from, all, more, kinds, kind, rows, namesPx, parts, keys: parts.map((part) => part.key) };
   }
 
   // `layout` is { left, column, tight, top, height } and `docs` has what the page does for a doc's
   // pictures: { picture(block, doc, cx), openPicture(image), framed(t, el, picture, doc) }.
-  render(t, scroll, layout, docs, cx) {
-    const { left, column, tight, top, height } = layout, { all, more, kinds, kind, rows, namesPx } = this.listed(), searching = Boolean(this.hits);
+  render(t, scroll, layout, docs, cx) { return this.views.drawing(cx, () => this.draw(t, scroll, layout, docs, cx)); }
+  draw(t, scroll, layout, docs, cx) {
+    const { left, column, tight, top, height } = layout, { all, more, kinds, kind, rows, namesPx, parts } = this.listed(), searching = Boolean(this.hits);
     this.live = running();
     this.namesPx = namesPx;
-    const ends = (i) => ({ first: Boolean(rows[i - 1]?.day), last: !rows[i + 1] || Boolean(rows[i + 1].day) });
     const head = () => v_flex().w(column).pt(top).gap(tight ? 12 : 18)
         .child(h_flex().flex_wrap().gap(tight ? 12 : 24).items_center().justify_between()
           .child(div().text_size(tight ? 24 : 30).line_height(1.15).font_semibold().text_color(t.foreground).child("Activity"))
@@ -187,10 +198,8 @@ export class ActivityPage {
         .when(searching && !all.length, (el) => el.child(div().pt(tight ? 4 : 12).child(div().text_size(ROW_TEXT).text_color(t.muted).child(`Nothing matches ${quoted(this.query)}`)).child(h_flex().pt(12).child(textButton("activity-none", "Clear the search", t, (cx) => this.clear(cx))))))
         .when(this.before !== null, (el) => el.child(h_flex().child(textButton("activity-latest", "Back to the latest", t, (cx) => this.goTo(null, cx)))));
     const foot = () => h_flex().w(column).pt(20).pb(64).when(more, (el) => el.child(textButton("activity-earlier", searching ? "Show earlier ones" : "Show the week before", t, (cx) => this.earlier(cx))));
-    const parts = [{ key: "head", make: head }, ...rows.map((row, i) => (row.day
-      ? { key: `day-${dayOf(row.day)}`, make: () => this.day(t, row.day, column) }
-      : { key: `entry-${row.id}`, as: `${ends(i).first}|${this.opened === row.id}|${this.reading === row.id}|${row.title}`, make: () => this.entry(t, row, ends(i), layout, docs, cx) })), { key: "foot", make: foot }];
-    const list = this.near(t, scroll, parts, left, docs.shows, [left, column, tight, this.namesPx, height, settings().zoom, codeFont()].join("|"), height, cx);
+    const make = (t, part) => (part.entry ? this.entry(t, part.entry, part.last, layout, docs, cx) : part.day ? this.day(t, part.day, column) : part.key === "head" ? head() : foot());
+    const list = this.near(t, scroll, make, left, docs.shows, [left, column, tight, this.namesPx, height, settings().zoom, codeFont()].join("|"), height, cx);
     if (this.scrollTo) {
       const at = parts.findIndex((part) => part.key === `entry-${this.scrollTo}`);
       this.scrollTo = null;
@@ -208,25 +217,46 @@ export class ActivityPage {
   goTop(scroll, top, height) { this.anchor = { top: Math.round(top), tall: scroll.viewport_size().height || height }; this.pieces.goes(this.anchor.top); scroll.scroll_to_item(0); }
   // The parts near the view, and a space as tall as the rest. One nobody has drawn yet counts as a row of one line, and
   // is measured while the page holds still. `size` is what decides how tall all of them are.
-  near(t, scroll, parts, left, shows, size, height, cx) {
-    const { heights, drawnAs } = this, zoom = settings().zoom ?? 1, y = scroll.offset().y, was = this.stood;
+  near(t, scroll, make, left, shows, size, height, cx) {
+    const { heights, drawnAs } = this, { parts, keys } = this.listed(), zoom = settings().zoom ?? 1, y = scroll.offset().y, was = this.stood;
     const tall = (part) => heights.get(part.key) ?? (part.key.startsWith("entry-") ? LINE + 2 * ROW_PAD : 0);
     let tops = null, turn = null;
     const now = () => { if (turn !== heights.turn) { tops = topsOf(parts.map(tall)); turn = heights.turn; } return tops; };
-    const as = (part) => `${size}|${part.as ?? ""}`, known = (i) => drawnAs.get(parts[i].key) === as(parts[i]) && heights.has(parts[i].key);
+    if (this.sizedAs !== size) { this.sizedAs = size; drawnAs.clear(); }
+    const as = ({ key, entry }) => (!entry ? key : entry.id !== this.opened ? entry.title : `${this.reading === entry.id}|open|${entry.title}`), known = (i) => drawnAs.get(parts[i].key) === as(parts[i]) && heights.has(parts[i].key);
     // One above the view that came out another height would move what's being read, so the page goes along with it.
     const at = was && y > 0 ? pieceAt(was.tops, y) : 0, first = was?.keys[at];
     if (at > 0 && first === parts[at]?.key && Math.abs(now()[at] - was.tops[at]) >= 1) this.goTop(scroll, now()[at] + y - was.tops[at], height);
-    this.stood = { keys: parts.map((part) => part.key), tops: now() };
+    this.stood = { keys, tops: now() };
     // A shorter list than the one it was sent into would keep room for the old place.
     if (this.anchor) this.anchor.top = Math.max(0, Math.min(this.anchor.top, now().at(-1) - this.anchor.tall));
-    const drawn = [], { rows, unseen } = this.pieces.draw(cx, t.motion, { now, known, rest: parts.some((_part, i) => !known(i)), views: [y, ...(this.anchor ? [this.anchor.top] : [])], keep: this.finding ? [0] : [], tall: scroll.viewport_size().height || height, where: () => (shows() ? scroll.offset().y : null), bottom: () => scroll.content_size().height - scroll.viewport_size().height }, (i) => {
-      const part = parts[i];
-      drawn.push(part);
-      return div().id(`line-${LOADED}-${part.key}`).pl(left).w_full().flex_none().on_size_change((size) => { heights.set(part.key, size.height / zoom); }).child(part.make());
-    });
-    for (const part of drawn) drawnAs.set(part.key, as(part));
-    return [...rows.map(({ el, from, to }) => el ?? div().id(`gap-${parts[from].key}`).w_full().flex_none().h(now()[to] - now()[from])), ...(unseen.length ? [div().id("unseen").absolute().top(0).left(0).w_full().h(0).overflow_hidden().child(v_flex().absolute().top(0).left(0).w_full().children(unseen))] : [])];
+    const wanted = new Set(), { unseen } = this.pieces.draw(cx, t.motion, { now, known, rest: parts.some((_part, i) => !known(i)), views: [y, ...(this.anchor ? [this.anchor.top] : [])], keep: this.finding ? [0] : [], tall: scroll.viewport_size().height || height, where: () => (shows() ? scroll.offset().y : null), bottom: () => scroll.content_size().height - scroll.viewport_size().height }, (i) => { wanted.add(i); return i; });
+    for (const i of unseen) wanted.delete(i);
+    const line = (t, i) => div().id(`line-${LOADED}-${parts[i].key}`).pl(left).w_full().flex_none().on_size_change((size) => { heights.set(parts[i].key, size.height / zoom); }).child(make(t, parts[i]));
+    const list = this.drawnIn(t, wanted, line, now, size);
+    for (const i of [...wanted, ...unseen]) drawnAs.set(parts[i].key, as(parts[i]));
+    return [...list, ...(unseen.length ? [div().id("unseen").absolute().top(0).left(0).w_full().h(0).overflow_hidden().child(v_flex().absolute().top(0).left(0).w_full().children(unseen.map((i) => line(t, i))))] : [])];
+  }
+  // The parts asked for in order, with a space for each run left out. The rows go in as whole blocks, each a view of its own
+  // that's drawn again only once something it shows has changed (row-views.js): a scroll draws the blocks it brings, and a hover
+  // the one it's in. Its id is its rows, so other ones are never drawn as it was. A view for each row would cost Herdr more on every frame than it saves here. Adds what a block brings along to `wanted`.
+  drawnIn(t, wanted, line, now, size) {
+    const { parts } = this.listed(), list = [];
+    // What a row's looks come from, or null for the open one, whose copy button changes by itself.
+    const look = ({ entry, last }) => (entry.id === this.opened ? null : [entry.id, entry.kind, entry.at, entry.title, whose(entry), appOf(this.log.apps, entry, this.live)?.name, this.live.has(entry.by), last].join("|"));
+    for (const i of [...wanted]) for (const j of parts[i].block ?? []) wanted.add(j);
+    for (let i = 0, from = 0; i <= parts.length; i++) {
+      if (i < parts.length && !wanted.has(i)) continue;
+      if (i > from) list.push(div().id(`gap-${parts[from].key}`).w_full().flex_none().h(now()[i] - now()[from]));
+      if (i === parts.length) break;
+      const rows = parts[i].block, looks = rows?.map((j) => look(parts[j]));
+      // A report draws pictures, menus and notices over the page, so its block is the page's own, and stays so once it's closed.
+      if (rows?.some((j) => parts[j].entry.id === this.lastRead)) { list.push(...rows.map((j) => line(t, j))); i = rows.at(-1); }
+      else if (rows) { list.push(this.views.row(t, `block-${rows.map((j) => parts[j].entry.id)}`, (t) => v_flex().w_full().flex_none().children(rows.map((j) => line(t, j))), { look: looks.includes(null) ? null : [size, ...looks].join("\n") })); i = rows.at(-1); }
+      else list.push(line(t, i));
+      from = i + 1;
+    }
+    return list;
   }
 
   chip(t, kind, label, count, on) {
@@ -242,26 +272,26 @@ export class ActivityPage {
   }
 
   // Its hover and its open fill reach past the column, so the text inside keeps the page's edge.
-  entry(t, entry, ends, layout, docs, cx) {
+  entry(t, entry, last, layout, docs, cx) {
     const { column, tight } = layout, open = this.opened === entry.id, name = whose(entry), id = `entry-${entry.id}`, text = ICON + GAP;
-    const small = (el) => el.h(LINE).line_height(`${LINE}px`).flex_none().text_size(TEXT).text_color(t.dim), icon = harnessIcon(t, id, appOf(this.log.apps, entry, this.live), this.live.has(entry.by));
-    const by = () => h_flex().gap(NAME_GAP).items_center().children(icon.length || tight ? icon : [div().w(ICON).flex_none()]).child(div().id(`${id}-by`).max_w(NAME_MAX).when(!tight, (el) => el.w(this.namesPx)).truncate().text_ellipsis_middle().when(textPx(name, TEXT) + 2 > NAME_MAX, (el) => el.map(tipOn(t, `${id}-by`, name))).child(name)); // Cut in the middle, since names from one job start alike.
-    const time = () => h_flex().id(`${id}-time`).flex_none().map(tipOn(t, `${id}-time`, moment(entry.at))).child(figures(clock(entry.at), TEXT));
+    const small = (el) => el.h(LINE).line_height(`${LINE}px`).flex_none().text_size(TEXT).text_color(t.dim), icon = harnessIcon(t, id, appOf(this.log.apps, entry, this.live), this.live.has(entry.by), id);
+    const by = () => small(h_flex()).gap(NAME_GAP).items_center().children(icon.length || tight ? icon : [div().w(ICON).flex_none()]).child(div().id(`${id}-by`).max_w(NAME_MAX).when(!tight, (el) => el.w(this.namesPx)).truncate().text_ellipsis_middle().when(textPx(name, TEXT) + 2 > NAME_MAX, (el) => el.map(tipOn(t, `${id}-by`, name, { within: id }))).child(name)); // Cut in the middle, since names from one job start alike.
+    const time = () => small(figures(clock(entry.at), TEXT)).id(`${id}-time`).map(tipOn(t, `${id}-time`, moment(entry.at), { within: id }));
     // What the title has, past the session and the time. The button's room is kept while it's closed, and it never turns
     // bold, so its lines break at the same words as it opens.
     const titlePx = column - text - (tight ? 0 : TIME + GAP + (name ? ICON + NAME_GAP + this.namesPx + GAP : 0));
+    // Herdr lays out every box of every row on each frame, so a row has no box that only holds another.
+    const title = () => div().text_size(ROW_TEXT).line_height(`${LINE}px`).text_color(t.foreground).when(!open, (el) => el.pr(BESIDE_WORDS)).child(open ? this.copy.titled(t, `${id}-copy`, entry, entry.title, { width: titlePx, size: ROW_TEXT }) : entry.title);
     const row = lit(t, id, h_flex(), { color: open ? NO_FILL : t.hover, press: t.selected }).w(column + 2 * PAD).px(PAD).py(ROW_PAD).gap(GAP).items_start().cursor_pointer()
-      .on_click((_e, cx) => { this.open(open ? null : entry.id); cx.notify(); })
-      .child(h_flex().id(`${id}-kind`).h(LINE).flex_none().items_center().map(tipOn(t, `${id}-kind`, kindOf(entry.kind).says)).child(kindIcon(t, entry.kind)))
-      .child(v_flex().flex_1().min_w(0)
-        .child(div().text_size(ROW_TEXT).line_height(`${LINE}px`).text_color(t.foreground).when(!open, (el) => el.pr(BESIDE_WORDS)).child(open ? this.copy.titled(t, `${id}-copy`, entry, entry.title, { width: titlePx, size: ROW_TEXT }) : entry.title))
-        .when(tight, (el) => el.child(small(h_flex()).gap(8).child(time()).when(Boolean(name), (line) => line.child(by())))))
-      .when(!tight && Boolean(name), (el) => el.child(small(div()).child(by())))
-      .when(!tight, (el) => el.child(small(h_flex()).w(TIME).justify_end().child(time()))); // At the end, so every row starts at the page's edge.
+      .on_click(() => this.onPage(() => this.open(open ? null : entry.id)))
+      .child(h_flex().id(`${id}-kind`).h(LINE).flex_none().items_center().map(tipOn(t, `${id}-kind`, kindOf(entry.kind).says, { within: id })).child(kindIcon(t, entry.kind)))
+      .child(tight ? v_flex().flex_1().min_w(0).child(title()).child(h_flex().gap(8).child(time()).when(Boolean(name), (line) => line.child(by()))) : title().flex_1().min_w(0))
+      .when(!tight && Boolean(name), (el) => el.child(by()))
+      .when(!tight, (el) => el.child(time().w(TIME).justify_end())); // At the end, so every row starts at the page's edge.
     // The line goes on past a title that wraps, and past an open one's story.
-    const box = v_flex().id(`${id}-box`).relative().ml(-PAD).w(column + 2 * PAD).rounded(RADIUS + 2).children(joints(t, { ...ends, top: ROW_PAD + (LINE - ICON) / 2, left: PAD }));
+    const box = v_flex().id(`${id}-box`).relative().ml(-PAD).w(column + 2 * PAD).rounded(RADIUS + 2).children(joint(t, { last, top: ROW_PAD + (LINE - ICON) / 2, left: PAD }));
     if (!open) return box.child(row);
-    const width = column - text, report = entry.report && linkTo(t, `${id}-report`, this.reading === entry.id ? "Hide the report" : "Open the report", reportPath(entry), (cx) => this.read(entry, cx)).flex_none();
+    const width = column - text, report = entry.report && linkTo(t, `${id}-report`, this.reading === entry.id ? "Hide the report" : "Open the report", reportPath(entry), () => this.onPage((cx) => this.read(entry, cx))).flex_none();
     // The report says the same at length, so it takes the story's place.
     const reading = this.reading === entry.id, inside = [...(reading ? [] : story(t, entry, { size: ROW_TEXT, high: ROW_TEXT * 1.5 })), ...linkRow([report, ...linksOf(t, id, entry)].filter(Boolean)).map((el) => el.text_size(TEXT)), ...(reading ? [this.report(t, entry, width, layout, docs, cx)] : [])];
     return box.bg(t.hover).child(row).when(inside.length > 0, (el) => el.child(v_flex().pl(PAD + text).pr(PAD).pb(10).gap(8).text_size(ROW_TEXT).line_height(1.5).children(inside)));

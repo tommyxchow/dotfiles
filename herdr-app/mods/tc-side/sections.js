@@ -14,7 +14,7 @@ import { Work, hueName, hueOf, linesOf } from "./work.js";
 import { dayOf } from "./shared/activity.js";
 import { toldIn } from "./shared/decision.js";
 import { day } from "./shared/format.js";
-import { ActivityLog, ChatCopy, appOf, credit, joints, kindIcon, linkRow, linkTo, linksOf, running, story } from "./shared/activity-view.js";
+import { ActivityLog, ChatCopy, appOf, credit, joint, kindIcon, linkRow, linkTo, linksOf, running, story } from "./shared/activity-view.js";
 import { CARD_SIDE, HoverCards } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
 import { stateColor, stepState } from "./shared/work-states.js";
@@ -280,7 +280,7 @@ export class Sections {
   entry(t, entry, more, { now, times, address, app, first, last }) {
     const id = `activity-${entry.id}`;
     const row = h_flex().id(id).h(ROW).px(8).gap(GAP).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).on_click(() => run(`tc-docs.activity=${entry.id}`))
-      .child(h_flex().relative().h_full().w(ICON).flex_none().items_center().children(joints(t, { first, last, top: (ROW - ICON) / 2 })).child(kindIcon(t, entry.kind)))
+      .child(h_flex().relative().h_full().w(ICON).flex_none().items_center().children(joint(t, { last, top: (ROW - ICON) / 2 })).child(kindIcon(t, entry.kind)))
       // The count goes with the title, whose it is, and stands off from the time: a title that's cut fills its place, so only
       // the two gaps say which of them it belongs to.
       .child(h_flex().flex_1().min_w(0).gap(COUNT_GAP).items_center().child(line(entry.title).min_w(0)).when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(`+${more.length}`, TEXT)))))

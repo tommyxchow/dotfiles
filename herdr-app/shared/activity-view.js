@@ -97,13 +97,11 @@ export const running = () => new Map(terminals().filter((k) => k.state === "live
 // else the last one of it in the log. Null for an entry of no known session.
 export const appOf = ({ entries, names }, { id, by }, live) => (by && (entries.get(id) ?? live.get(by)?.program ?? names.get(by.toLowerCase()))) || null;
 
-// The line that joins the kinds down a day, so it reads as one: a piece over the icon and one under it, each a little off
-// it. The icon stands `top` down from the top of what this goes in, `left` from its side.
+// The line that joins the kinds down a day, so it reads as one: a piece from under each icon to the next one, a little off
+// both, and none after the `last`. It reaches into the row below, which follows with no gap. The icon stands `top` down from
+// the top of what this goes in, `left` from its side.
 const JOINT_GAP = 2;
-export function joints(t, { first, last, top, left = 0 }) {
-  const piece = () => div().absolute().left(left + ICON / 2).w(1).bg(lookOf(t).thread);
-  return [!first && piece().top(0).h(top - JOINT_GAP), !last && piece().top(top + ICON + JOINT_GAP).bottom(0)].filter(Boolean);
-}
+export const joint = (t, { last, top, left = 0 }) => (last ? [] : [div().absolute().left(left + ICON / 2).w(1).bg(lookOf(t).thread).top(top + ICON + JOINT_GAP).bottom(JOINT_GAP - top)]);
 
 // What a link is called, as short as it can be told from the others, and its whole address as the tip.
 export function linkName(link) {
