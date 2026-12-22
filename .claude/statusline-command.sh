@@ -290,7 +290,7 @@ if [ -z "$HC_TERMINAL_ID" ] && [ -n "$name" ]; then
   loc="${loc}${reset}"
 fi
 
-# Segment 2: model with its full context window (Opus 5.5 1M), trailed by
+# Segment 2: model with its full context window (Opus 5.6 1M), trailed by
 # effort and fast mode a tier down. The window belongs to the model, so it sits
 # with the name; effort and fast mode are session config, so they sit apart
 # from the numbers that move. Fast mode is named because it bills at a higher

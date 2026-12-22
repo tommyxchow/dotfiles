@@ -50,7 +50,7 @@ something wants attention, so it's findable without reading the line.
 - A `--worktree` session names its branch `worktree-<name>`, which would print
   the worktree name twice. That case **drops the branch**, since the place has
   already said it.
-- **`Opus 5.5 1M high`**: model name and its full context window from
+- **`Opus 5.6 1M medium`**: model name and its full context window from
   `context_window_size`, then effort in gray, from the live `/effort`
   (`low` / `medium` / `high` / `xhigh` / `max`; Ultracode reports as `xhigh`).
   The window belongs to the model, so it sits with the name and replaces the

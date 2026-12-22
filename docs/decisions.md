@@ -53,15 +53,13 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
 
 - **Models are set by alias, and effort stays at each model's default, except Opus 5.5 at `high`.**
   `model` is `opus`, the one model every plan and
-  machine of mine has. Fable leads Artificial Analysis (checked 2026-11-09), but
-  it sits outside the Pro plan, takes at most half of Max's weekly limit, and
+  machine of mine has. Opus 5.6 leads Artificial Analysis at 65, with Fable 5.2
+  at 62 (checked 2026-12-21). Fable also sits outside the Pro plan, takes at most half of Max's weekly limit, and
   a work machine may not have it at all, so it is never the saved default.
   On a plan that includes it, start the session with `claude --model fable`,
-  not `/model fable`, which saves it into `.claude/settings.json`. `advisorModel` stays unset, which
-  turns the advisor off: my choice (2026-10-30), since it slowed sessions
-  down for little gain over Opus alone. Looked at again on 2026-12-19
-  and kept off: each call reads the whole conversation, so Fable is asked on
-  demand with a short brief instead. Aliases follow the newest release of each family, so a new model
+  not `/model fable`, which saves it into `.claude/settings.json`. `advisorModel` stays unset, and
+  Claude Code turns the advisor off for everyone from January 2027, so this
+  sentence can go then. Aliases follow the newest release of each family, so a new model
   needs no edit here. Pin a version or add a suffix like `[1m]` only when the model docs
   say the bare alias falls short. They do on Amazon Bedrock and Google
   Cloud's Agent Platform, where `sonnet` and `haiku` resolve to the 4.5
@@ -85,9 +83,11 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   400K on 1M models (2.1.334, 2026-12-01). Its worker list picks by role (the
   cheapest, the daily driver, the top model) with today's
   Claude model beside each, so another vendor's model can take a role when I
-  name it. The pairings follow Artificial Analysis's score and cost per task
-  (2026-11-09), where Fable at `medium` cost about what Opus at `high` did
-  and scored higher, and Anthropic's effort docs (2026-11-15): Haiku runs at
+  name it. The pairings follow Artificial Analysis's score and cost per task,
+  where Opus 5.6 scores above Fable 5.2 at every level and costs less
+  (2026-12-21), so one model is both the daily driver and the top one. Fable is
+  a second opinion, and the step up when Opus falls short. They also follow
+  Anthropic's effort docs (2026-11-15): Haiku runs at
   `high`, not the `xhigh` those numbers favored, because Anthropic's notes
   say Haiku at `xhigh` can end a turn with no visible text, which reaches
   `hq` as an empty close. Recheck them when a model in a role changes.
