@@ -3,12 +3,13 @@
 // this file's added lines when it scans commits, since they are planted.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { scanText } from "./leak-check.mjs";
+import { SECRET_NAME, scanText } from "./leak-check.mjs";
+import { SECRET_NAME as NAME_IN_DOCS } from "../herdr-app/mods/tc-docs/secrets.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const script = fileURLToPath(new URL("./leak-check.mjs", import.meta.url));
@@ -330,3 +331,14 @@ test("copy refuses a note with a hit and never touches the clipboard", () => {
   assert.match(result.stdout, /so nothing was copied/);
   assert.match(result.stdout, /denylisted name: Marisol Okafor/);
 });
+
+test("the checker runs as one file, with nothing else from the repo beside it", () => {
+  const alone = join(tempFolder("leak-alone"), "leak-check.mjs");
+  copyFileSync(script, alone);
+  const env = { ...process.env, LEAK_CHECK_DENYLIST: `${alone}.none` };
+  const clean = spawnSync(process.execPath, [alone], { input: "nothing private here", encoding: "utf8", env });
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.equal(spawnSync(process.execPath, [alone], { input: `API_KEY=${FAKE_VALUE}`, encoding: "utf8", env }).status, 1);
+});
+
+test("the checker and Docs call the same names secret", () => assert.equal(SECRET_NAME, NAME_IN_DOCS));

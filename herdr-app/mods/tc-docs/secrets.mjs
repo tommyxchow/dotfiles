@@ -1,6 +1,7 @@
-// Finding a password or key by the name it's given. The name's shape is shared with bin/leak-check.mjs, which stops
-// one before a push. That needs a value long enough to be real, since a false alarm there blocks work. `secretIn` is for
-// Home, which would show the value: it needs none, since hiding one change too many costs nothing.
+// Finding a password or key by the name it's given. bin/leak-check.mjs, which stops one before a push, has its own copy
+// of the name's shape, and its test keeps the two the same. There a value has to be long enough to be real, since a false
+// alarm blocks work. `secretIn` is for Home, which would show the value: it needs none, since hiding one change too many
+// costs nothing.
 
 // A whole name with one of these words in it, like OPENAI_API_KEY, clientSecret or db_password_prod.
 export const SECRET_NAME = String.raw`(?<![\w-])[\w-]*(?:(?:api|access|secret|private|account)key|[_-]key|secret|token|password|passwd|passphrase|pwd|[_-]pass|credential)s?(?:[_-][\w-]*)?`;
