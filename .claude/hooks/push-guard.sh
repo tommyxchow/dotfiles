@@ -56,18 +56,18 @@ done <<<"$parsed"
 
 # hc ls, not hc get: hc get on a worker marks its news seen, which can take a
 # finish HQ's wait hasn't reported yet. The walk up the parents stops after
-# 20, in case of a loop.
-hqs=$(hc ls --label tc.agent=hq --json 2>/dev/null | jq -c '[.terminals[].address]' 2>/dev/null)
-[ -n "$hqs" ] || exit 0
-# HQ itself passes, even a successor started under the HQ it replaced, which
-# relabels itself hq-retired and keeps its workers.
-[ "$(jq -r --arg me "$HC_TERMINAL_ID" 'index($me) != null' <<<"$hqs" 2>/dev/null | tr -d '\r')" = false ] || exit 0
-retired=$(hc ls --label tc.agent=hq-retired --json 2>/dev/null | jq -c '[.terminals[].address]' 2>/dev/null)
-hqs=$(jq -c --argjson retired "${retired:-[]}" '. + $retired' <<<"$hqs" 2>/dev/null) || exit 0
-under_hq=$(hc ls --json 2>/dev/null | jq -r --arg me "$HC_TERMINAL_ID" --argjson hqs "$hqs" '
-  (.terminals | map({key: .address, value: (.parent // null)}) | from_entries) as $parents
-  | [limit(21; $me | recurse($parents[.] // empty))][1:]
-  | any(.[]; . as $address | $hqs | index($address) != null)' 2>/dev/null)
+# 20, in case of a loop. HQ itself passes, even a successor started under the HQ
+# it replaced, which relabels itself hq-retired and keeps its workers.
+hq=$(hc ls --label tc.agent=hq --json 2>/dev/null)
+[ -n "$hq" ] || exit 0
+retired=$(hc ls --label tc.agent=hq-retired --json 2>/dev/null)
+all=$(hc ls --json 2>/dev/null)
+under_hq=$(jq -rs --arg me "$HC_TERMINAL_ID" '
+  map([.terminals[]?]) as [$hq, $retired, $all]
+  | ($all | map({key: .address, value: (.parent // null)}) | from_entries) as $parents
+  | [limit(21; $me | recurse($parents[.] // empty))][1:] as $above
+  | all($hq[]; .address != $me) and any(($hq + $retired)[]; .address as $a | any($above[]; . == $a))' \
+  <<<"$hq ${retired:-null} ${all:-null}" 2>/dev/null)
 [ "${under_hq%$'\r'}" = true ] || exit 0
 
 # resolve <base> <path>: the path read from base, the way cd and -C read it.
