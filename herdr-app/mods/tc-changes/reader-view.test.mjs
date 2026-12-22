@@ -767,6 +767,19 @@ test("when git itself fails, Reader soon stops asking", async () => {
   assert.ok(asked <= 45, `${asked} calls`);
 });
 
+test("with whitespace hidden, a file with only that changed isn't listed, by an older git either", async () => {
+  write("guide.md", readFileSync(join(root, "guide.md"), "utf8").replace("# Guide", "#  Guide"));
+  // Before 2.52, git's names ignored -w while its counts didn't.
+  const exec = (cmd, args, options) => (cmd !== "git" ? Promise.resolve({ code: 1, stdout: "", stderr: "" }) : real(cmd, args.includes("--name-status") ? args.filter((arg) => arg !== "-w") : args, options));
+  try {
+    const { panel, cx, settle } = await open({ exec }), listed = () => panel.files.map((file) => file.path);
+    panel.setOption("compare", "uncommitted", cx); panel.setOption("hideWhitespace", false, cx); await settle();
+    assert.ok(listed().includes("guide.md"));
+    panel.setOption("hideWhitespace", true, cx); await settle();
+    assert.deepEqual(listed(), ["notes.md"]);
+  } finally { git("checkout", "-q", "--", "guide.md"); }
+});
+
 test("the whole list of files folds away again, and its button stays under the pointer", async () => {
   for (let i = 0; i < 26; i++) write(`many/file-${i}.txt`, "one\n");
   try {

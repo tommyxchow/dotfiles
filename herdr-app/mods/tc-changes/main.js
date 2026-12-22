@@ -1774,7 +1774,9 @@ export default class Changes extends View {
           if (result.code !== 0) throw new Error(result.stderr);
           parseNumstat(result.stdout, stats);
         }
-        const all = changedFiles(tracked, entries);
+        // Git before 2.52 keeps files whose only changes are the hidden whitespace in the names, though not in the counts.
+        const spaceOnly = ({ path, status, fresh }) => options.hideWhitespace && base && status === "M" && !fresh && !stats[path];
+        const all = changedFiles(tracked, entries).filter((file) => !spaceOnly(file));
         const files = all.slice(0, LIMITS.maxFiles).map(f => ({ ...f, ...(stats[f.path] ?? { add: 0, del: 0 }) }));
         this.applyUntracked(files, context);
         // Untracked files are hashed only when they carry a viewed mark to check.
