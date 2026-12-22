@@ -58,12 +58,23 @@ else
 fi
 
 echo "== Close files"
+# The names of the live sessions: an hc name, or for one an earlier HQ picked up,
+# its label. A close of theirs is worth reading with no board line. A child of
+# this HQ isn't asked for its label, for the reason given below.
+live=$(printf '%s' "$terminals" | jq -r --arg me "$HC_TERMINAL_ID" '.terminals[]
+  | select(.address != $me and .status != null and (.state // "live") == "live")
+  | .name // (if .parent == $me then empty else "?\(.address)" end)' | tr -d '\r' | while IFS= read -r name; do
+  case "$name" in \?*) label "${name#?}" tc.agent ;; *) printf '%s\n' "$name" ;; esac
+done)
+is_live() { printf '%s\n' "$live" | grep -qxF -- "$1"; }
 found=""
 for f in "$state"/closes/*.md; do
   [ -f "$f" ] || continue
   name=$(basename "$f" .md)
   if [ -f "$board" ] && grep -qE "^- $name[ :(]" "$board"; then
     found="$found $name (tracked)"
+  elif is_live "$name"; then
+    found="$found $name (live with no board line: read it)"
   else
     found="$found $name (untracked: delete)"
   fi
@@ -73,7 +84,7 @@ seen=""
 for f in "$state"/closes/seen/*.md; do
   [ -f "$f" ] || continue
   name=$(basename "$f" .md)
-  [ -f "$board" ] && grep -qE "^- $name[ :(]" "$board" || seen="$seen $name"
+  [ -f "$board" ] && grep -qE "^- $name[ :(]" "$board" || is_live "$name" || seen="$seen $name"
 done
 [ -z "$seen" ] || echo "seen/ holds closes of untracked workers (delete):$seen"
 

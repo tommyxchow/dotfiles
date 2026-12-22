@@ -73,6 +73,9 @@ echo picked-up >"$stub/label-t3"
 for name in unlisted on-board gone; do echo "Done." >"$state/hq/closes/$name.md"; done
 for name in picked-up long-gone; do echo "Done." >"$state/hq/closes/seen/$name.md"; done
 out=$(run)
+closes=$(section "Close files")
+[ "$closes" = "gone (untracked: delete) on-board (tracked) unlisted (live with no board line: read it)
+seen/ holds closes of untracked workers (delete): long-gone" ] || { echo "FAIL  only a gone session's close is to delete, got: $closes"; failed=1; }
 section "Inbox against the board" | grep -q "^Question 3 on the board has b as its pick" || { echo "FAIL  what inbox-check.sh finds is printed under its heading"; failed=1; }
 [ "$(section "Pushes to main that CI failed")" = none ] || { echo "FAIL  no failed pushes prints none, got: $(section "Pushes to main that CI failed")"; failed=1; }
 agents=$(section "Live agents" | cut -d' ' -f1 | tr '\n' ' ')
