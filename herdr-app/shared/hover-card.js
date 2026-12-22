@@ -54,10 +54,11 @@ export class HoverCards {
 
   // What a card says, which scrolls once it's taller than a card gets, with a fade where it's cut.
   within(id, t, inside) {
-    return div().relative().child(v_flex().id(`${id}-says`).max_h(tallest() - 2).overflow_y_scroll().track_scroll(this.scroll).px(PAD_X).py(PAD_Y)
+    return div().relative().child(v_flex().id(`${id}-says`).max_h(tallest() - 2).overflow_y_scroll().track_scroll(this.scroll)
       .on_scroll_wheel((_e, cx) => this.fadeSoon(cx))
       // Kept at its own height, or it's squeezed to the card's and there's nothing to scroll.
-      .child(v_flex().flex_none().gap(8).child(inside)))
+      // The padding is on what scrolls: on the list itself, in a card, some of it counts twice and the end is blank.
+      .child(v_flex().flex_none().px(PAD_X).py(PAD_Y).child(inside)))
       // In from the round corners, which a square fade would stick out of.
       .child(div().id(`${id}-fades`).absolute().top(0).bottom(0).left(PAD_X / 2).right(PAD_X / 2).children(fades(t.popover, this.faded = fadeEdges(this.scroll), FADE_PX, false)));
   }

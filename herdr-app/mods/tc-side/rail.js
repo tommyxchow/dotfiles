@@ -40,6 +40,7 @@ export class Rail {
       .when(holding, (el) => el.child(row("holding", svg("mods/tc-side/circle-pause.svg").size(15).text_color(t.muted))));
     const high = (Math.max(rows.length, 1) + (holding ? 1 : 0)) * ROW;
     return this.cards.float("agents-counts", group, "top_left", this.cards.live("agents-counts") && ((over) => besideCard(t, pop(v_flex(), this.cards.up, { left: -6 }).id("agents-card").on_hover(over), high)
-      .child(this.rows.draw(t, "agents-card-list", cardRoom(), list(CARD_AS)))));
+      // In one block: Herdr leaves the room over a list's first row out of how far it scrolls, which cut its last row.
+      .child(this.rows.draw(t, "agents-card-list", cardRoom(), [v_flex().flex_none().children(list(CARD_AS))]))));
   }
 }

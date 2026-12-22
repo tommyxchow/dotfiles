@@ -98,6 +98,7 @@ test("a card with too much to say stops at its height and scrolls, from the top 
   cards.on = "a"; cards.warm = true;
   assert.equal(style(says(), "max_h"), 478);
   assert.equal(style(kids(says())[0], "flex_none"), true, "squeezed to the card, there would be nothing to scroll");
+  assert.deepEqual([style(says(), "py"), style(kids(says())[0], "py")], [undefined, 12], "padding on what scrolls, or the card ends in empty space");
   const first = cards.scroll;
   let soon = 0; cx.timer.after = (ms) => { soon += ms < 100; };
   cards.enter("b", "row", cx);
