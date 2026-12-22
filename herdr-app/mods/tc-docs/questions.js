@@ -1,6 +1,7 @@
 // The questions a doc asks. Agents already write one as a
 // heading or a bold line, then lettered choices: "- **a. Yes.** Recommended: it's quicker." or
-// "- **3a (recommended): yes.** It's quicker.", so nothing here asks for a new format. No host
+// "- **3a (recommended): yes.** It's quicker.", with "(recommended)" at the letter or at either side
+// of the name's end, so nothing here asks for a new format. No host
 // calls, so Node tests it directly.
 
 import { hash, plain } from "./shared/markdown.js";
@@ -10,7 +11,7 @@ import { isFiller } from "./shared/page.js";
 export { isAnswered, answerText } from "./shared/answer-text.js";
 
 // "a" has to be marked as a letter, with a stop after it or "(recommended)", or "a day later" would count.
-const CHOICE = /^[-*+][ \t]+\*\*([A-Z]{0,2}\d+)?([a-z])(?:[.):]|(?=[ \t]*\(recommended\)))[ \t]*(\(recommended\)[.:]?)?[ \t]*([^*]*?)\*\*:?[ \t]*(?:[-–—][ \t]+)?/i;
+const CHOICE = /^[-*+][ \t]+\*\*([A-Z]{0,2}\d+)?([a-z])(?:[.):]|(?=[ \t]*\(recommended\)))[ \t]*(\(recommended\)[.:]?)?[ \t]*([^*]*?)([ \t]*\(recommended\)[.:]?)?\*\*:?[ \t]*(\(recommended\)[.:,]?[ \t]*)?(?:[-–—][ \t]+)?/i;
 // What looks like a choice to a reader, read here or not.
 const LETTERED = /^[-*+][ \t]+\*\*([A-Z]{0,2}\d+)?([a-z])(?:[.):]|[ \t]*\()/i;
 const PLAIN_HEADING = /^(?:the |your )?(?:options|choices|picks?|answers?)[.:]?$/i;
@@ -38,7 +39,8 @@ function part(source, from, to, cuts = []) {
 function choice(block) {
   const m = block.kind === "text" && CHOICE.exec(block.text);
   if (!m) return null;
-  const source = block.text, from = m[0].length, labelAt = source.lastIndexOf(m[4], from - 1);
+  const source = block.text, from = m[0].length, [, , , byLetter, label, inName = "", byName] = m, tagged = byLetter || inName || byName;
+  const labelAt = source.indexOf("**", source.indexOf("**") + 2) - inName.length - label.length;
   const said = REASON.exec(source.slice(from)), cuts = [];
   // A reason set in stars keeps its word, since cutting it would leave a star alone.
   if (said && !said[2]) { const at = from + said.index + said[1].length; cuts.push([at, at + said[0].length - said[1].length]); }
@@ -50,8 +52,8 @@ function choice(block) {
     const at = body.range(0, cuts.find(([a]) => a >= from + said.index)[1])?.[1] ?? 0;
     if (!/[,–—-]\s*$/.test(said[1])) body.text = body.text.slice(0, at) + body.text.slice(at, at + 1).toUpperCase() + body.text.slice(at + 1);
   }
-  const word = source.toLowerCase().indexOf("recommended", m[3] ? 0 : said ? from + said.index : source.length);
-  return { number: m[1] ?? null, letter: m[2].toLowerCase(), recommended: Boolean(m[3] || said), tagAt: word < 0 ? null : [word, word + 11], label: part(source, labelAt, labelAt + m[4].length), body };
+  const word = source.toLowerCase().indexOf("recommended", tagged ? 0 : said ? from + said.index : source.length);
+  return { number: m[1] ?? null, letter: m[2].toLowerCase(), recommended: Boolean(tagged || said), tagAt: word < 0 ? null : [word, word + 11], label: part(source, labelAt, labelAt + label.length), body };
 }
 
 // What a block would name a question under it: a heading, or a bold line with a number.

@@ -131,6 +131,14 @@ test("a choice may carry its question's number, and a second number starts a sec
   assert.deepEqual(shape("## Both\n\n- **1a. Yes.**\n- **1b. No.**\n- **2a. Yes.**\n- **2b. No.**\n"), ["1ab", "2ab"]);
 });
 
+test("(recommended) counts wherever it stands by a choice's letter or name, and never shows twice", () => {
+  const says = (line) => { const [q] = asks(`## 1. Which?\n\n- ${line}\n- **b. Call.** Slower.\n`), [a] = q.options, source = line.toLowerCase(); assert.equal(a.tagAt[0], source.indexOf("recommended") + 2); return [a.recommended, a.label.text, a.body.text]; };
+  for (const line of ["**a. Letter** (recommended). Quick.", "**a. Letter (recommended).** Quick.", "**a. Letter (recommended)** - Quick.", "**a. Letter** (Recommended) — Quick.", "**a (recommended): Letter** Quick."]) assert.deepEqual(says(line), [true, "Letter", "Quick."], line);
+  assert.deepEqual(says("**a. Letter.** (recommended)"), [true, "Letter.", ""]);
+  const [q] = asks("## 1. Which?\n\n- **a. Letter** (recommended only if it rains). Quick.\n- **b. Call** (not recommended). Slow.\n");
+  assert.deepEqual(q.options.map((o) => [o.recommended, o.body.text]), [[false, "(recommended only if it rains). Quick."], [false, "(not recommended). Slow."]]);
+});
+
 test("a short word on how it's recommended still marks it, and a condition doesn't", () => {
   const [q] = asks("## 20. Which?\n\n- **a. Bar.** Recommended, as reworked: it's short.\n- **b. List.** Recommended, if it rains: it's long.\n- **c. Fold.** Recommended, but not yet: it's new.\n- **d. Grid.** Recommended, as long as it's dry: it's wide.\n- **e. Row.** Recommended, now if we can: it's thin.\n");
   assert.deepEqual(q.options.map((o) => [o.recommended, o.body.text]), [[true, "It's short."], [false, "Recommended, if it rains: it's long."], [false, "Recommended, but not yet: it's new."], [false, "Recommended, as long as it's dry: it's wide."], [false, "Recommended, now if we can: it's thin."]]);
