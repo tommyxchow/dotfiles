@@ -228,7 +228,7 @@ test("one turn of the wheel shows the file list's fade, though its handler runs 
   assert.equal(turn(126), 0, "and the next one, with the same edges cut, draws nothing again");
 });
 
-// A diff line's number cells, the right-aligned ones between the comment bar and the code.
+// A diff line's number cells, the right-aligned ones before the code.
 const numberCells = (line) => kids(line).filter((node) => style(node, "text_right"));
 
 async function panelWithDiff(lines) {
@@ -240,8 +240,18 @@ async function panelWithDiff(lines) {
   return panel;
 }
 
-// At font size 14 a one-digit number column is 11px wide. Code starts after the 3px bar and
-// a 7px gap, each column and the 10px after it, and the sign's 9px: 40px with one column, 61px with two.
+test("a picked line is filled blue in place of its green or red, and one with a comment has just its number in blue", async () => {
+  const panel = await panelWithDiff(["@@ -1,1 +1,2 @@", "-one", "+two", "+three"]), t = theme();
+  panel.open = "src/a.js"; panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  const [picked, commented, plain] = [1, 2, 3].map((at) => panel.lineCell(panel.rows[at], at, t, 14, new Set(["-1", "+1"]), panel.inSelection(at), [at]));
+  const colors = (line) => [style(line, "bg"), style(numberCells(line)[0], "text_color")];
+  assert.deepEqual(colors(picked), [`${t.accent}40`, t.foreground]);
+  assert.deepEqual(colors(commented), [`${t.ansi2}2e`, t.accent]);
+  assert.deepEqual(colors(plain), [`${t.ansi2}2e`, t.dim]);
+});
+
+// At font size 14 a one-digit number column is 11px wide. Code starts after 10px,
+// each column and the 10px after it, and the sign's 9px: 40px with one column, 61px with two.
 // A hunk header's label starts there too, inside its inset band.
 const labelStart = (header) => style(header, "pl") + style(kids(header)[0], "pl");
 test("a new file draws one number column, and its hunk header's label starts where its code does", async () => {
@@ -1649,8 +1659,8 @@ test("a comment's bar and click follow its lines when the agent adds lines above
   await panel.load("src/a.js", panel.context);
 
   const marked = panel.commentedMarks(panel.pending());
-  const barred = panel.rows.filter(row => row.number !== undefined && marked.has(row.kind + row.number)).map(row => `${row.number} ${row.text}`);
-  assert.deepEqual(barred, ["22 changed 20", "23 }"], "the bar is on the lines commented, two lines further down");
+  const mine = panel.rows.filter(row => row.number !== undefined && marked.has(row.kind + row.number)).map(row => `${row.number} ${row.text}`);
+  assert.deepEqual(mine, ["22 changed 20", "23 }"], "the mark is on the lines commented, two lines further down");
   panel.diffScroll.scrolledTo = [];
   panel.openComment(panel.pending()[0], cx);
   assert.deepEqual(panel.diffScroll.scrolledTo, [at("changed 20")], "a click scrolls to the comment's first line");

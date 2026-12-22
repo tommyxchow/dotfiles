@@ -55,7 +55,7 @@
 //   clears the selection. Its field takes several lines: Enter starts a new one, Ctrl/Cmd+Enter
 //   adds, and it grows to 10 lines before it scrolls. Each pending comment then shows as a card
 //   under the last of its lines (under its own side's half side by side), with Edit and remove
-//   buttons, and commented lines get an accent bar. Edit opens the comment's text in the box in
+//   buttons, and a commented line's number is bold blue. A picked line is filled blue. Edit opens the comment's text in the box in
 //   place of its card, with Cancel and Save; a comment being written meanwhile is set aside and
 //   comes back after. An open box stays on its lines through a switch to side by side and back. List rows can't hold handlers or a text field, so the cards are
 //   extra height on their line's row with the buttons found by where they sit, and the box
@@ -165,8 +165,8 @@
 //   of the rows below; a file row's counts sit in right-aligned columns as wide as the
 //   list's longest, so they line up down the list;
 //   a pressed control takes the selected color, a press response that moves nothing.
-//   A diff line's numbers sit 10px from the code, as in Herdr's changes mod, after our 3px
-//   comment bar and a 7px gap; two number columns sit 10px apart.
+//   A diff line's numbers sit 10px from the code, as in Herdr's changes mod, and
+//   10px in from the edge; two number columns sit 10px apart.
 // - debug-delay=<ms> (a command, below) is a test tool: it holds each file list, diff and
 //   plan read that long so the loading state can be shot; debug-delay=0 ends it. Send
 //   it while the panel shows: a hidden one drops it.
@@ -332,6 +332,8 @@ const UNTRACKED_COUNTED = 200;
 const rowHeight = size => rowPitch(size, Number(settings().terminal_line_height) || 1);
 // Kept clear at a wrapped line's right end, so its last characters don't sit under the scrollbar.
 const WRAP_MARGIN = 10;
+// How strong the blue on a picked line is, in hex: 25%. It takes the place of the green or red, since over them code fell to 3:1.
+const PICKED = "40";
 // How wide a diff is at its readable width: about 100 characters of code after its numbers, past which a
 // line is hard to follow back to its start. It goes by the font alone, so it's the same for every file.
 const codeCap = (size) => Math.round(116 * charWidth(size));
@@ -2110,9 +2112,9 @@ export default class Changes extends View {
   gutter(size) { return gutterWidth(this.gutterChars, size); }
 
   // A row's code, with the find matches in it.
-  rowText(row, index, t, breaks = null) {
+  rowText(row, index, t, breaks = null, picked = false) {
     const marks = this.matchesByRow.get(index)?.map(m => ({ from: drawnOffset(row, m.from), to: drawnOffset(row, m.to), current: m.index === this.findAt })) ?? [];
-    return rowText(row, t, rowHeight(settings().font_size), { breaks, columns: this.wraps?.columns ?? 0, marks });
+    return rowText(row, t, rowHeight(settings().font_size), { breaks, columns: this.wraps?.columns ?? 0, marks, picked });
   }
 
   // Whether list row `listIndex` is selected; side by side, only on the selection's own side.
@@ -2121,7 +2123,7 @@ export default class Changes extends View {
     return Boolean(sel && sel.path === this.open && sel.side === side && listIndex >= Math.min(sel.a, sel.b) && listIndex <= Math.max(sel.a, sel.b) && (side || !sel.whole || this.holds(sel, this.rows[listIndex])));
   }
 
-  // Where a line's code starts: after the 3px comment bar, a 7px gap, each number column with the
+  // Where a line's code starts: after 10px, each number column with the
   // 10px that follows it, and the column of + and − signs.
   codeInset(columns, size) { return 10 + columns * (this.gutter(size) + 10) + Math.ceil(charWidth(size)); }
 
@@ -2136,12 +2138,11 @@ export default class Changes extends View {
     const context = action && !syntaxFor(this.open ?? "") ? "" : named;
     // Nothing is hidden over a file's first lines, so their band would only repeat their numbers.
     if (!action && index === 0 && /^Lines? /.test(named)) return div().w_full().h(height).flex_none();
-    // 4px in from the comment bar's edge and 1px off each neighbor, so a commented line's bar
-    // never runs into it; the label keeps the code's start, inside it.
+    // 4px in and 1px off each neighbor; the label keeps the code's start, inside it.
     const band = h_flex().relative().h_full().w(Math.max(0, this.diffWidth() - 10)).rounded(lookOf(t).corner - 3).pl(inset - 4).pr(8).gap(10).items_center().line_height(`${height - 2}px`);
     const tinted = action
-      // Hover and press show in the fill alone: Herdr draws no hover text color on these rows.
-      ? band.cursor_pointer().text_color(t.accent).bg(pressed ? t.accent + "80" : t.accent + "24").hover((s) => s.bg(pressed ? t.accent + "80" : t.accent + "5c"))
+      // A gray fill, since a line filled blue is a picked one. Hover and press show in the fill alone: Herdr draws no hover text color on these rows.
+      ? band.cursor_pointer().text_color(t.accent).bg(pressed ? t.selected : t.hover).hover((s) => s.bg(t.selected))
         // The icon's right edge sits on the numbers' right edge, 10px before the code.
         // Chevrons, since this opens one gap.
         .child(svg(open ? "mods/tc-changes/chevrons-down-up.svg" : "mods/tc-changes/chevrons-up-down.svg").size(14).absolute().left(inset - 4 - 10 - 14).top((height - 2 - 14) / 2))
@@ -2151,24 +2152,22 @@ export default class Changes extends View {
       .child(tinted.when(Boolean(context), (e) => e.child(div().flex_1().min_w(0).truncate().map(this.codeFont).text_size(size - 2).text_color(t.muted).child(context))));
   }
 
-  // One diff line: comment bar, its line numbers (one column side by side, where the before
-  // side shows the old one; old and new in one column) and code. Selection and hover are a
-  // layer over the line's green or red, so a selected or hovered change still reads as one.
+  // One diff line: its line numbers (one column side by side, where the before side shows the old
+  // one; old and new in one column) and code. A picked line is blue in place of its green or red, which its
+  // sign still tells; one with a comment has only its number in bold blue, over the comment's card.
   // `lines` is how many lines the row draws while wrapping: its numbers stay on the first.
   lineCell(row, index, t, size, marked, selected, numbers, shift = null, lines = 1) {
     const { kind } = row, numbered = row.number !== undefined, commented = numbered && marked.has(mark(row));
-    const breaks = this.wrapped(size).breaks.get(index) ?? null;
-    return h_flex().relative().h(rowHeight(size) * lines).flex_none().gap(7).when(lines > 1, (e) => e.items_start()).map(this.codeFont).when(Boolean(rowTint(kind, t)), (e) => e.bg(rowTint(kind, t)))
+    const breaks = this.wrapped(size).breaks.get(index) ?? null, fill = selected ? t.accent + PICKED : rowTint(kind, t), code = this.rowText(row, index, t, breaks, selected);
+    return h_flex().relative().h(rowHeight(size) * lines).flex_none().pl(10).gap(7).when(lines > 1, (e) => e.items_start()).map(this.codeFont).when(Boolean(fill), (e) => e.bg(fill))
       .when(numbered, (e) => e.cursor_pointer()
-        .child(div().absolute().inset_0().when(selected, (e) => e.bg(t.foreground + "1f")).hover((s) => s.bg(selected ? t.foreground + "2b" : t.foreground + "14"))))
-      .child(div().w(3).h_full().flex_none().when(commented, (e) => e.bg(t.accent)))
-      // A picked line's number is a gray up, since the dim one falls to 3:1 over the tint and the pick.
+        .child(div().absolute().inset_0().hover((s) => s.bg(t.foreground + "14"))))
       // mr(3) with the row's gap of 7: Herdr's 10px from the numbers to the code.
-      .children(numbers.map(number => div().w(this.gutter(size)).mr(3).flex_none().text_right().text_color(commented ? t.accent : selected ? t.muted : t.dim).child(number === undefined ? "" : String(number))))
+      .children(numbers.map(number => div().w(this.gutter(size)).mr(3).flex_none().text_right().when(commented, (e) => e.font_bold()).text_color(selected ? t.foreground : commented ? t.accent : t.dim).child(number === undefined ? "" : String(number))))
       // Without a sign of its own, a list's "- " in a line that didn't change reads as one taken out. It
       // sits midway between the numbers and the code.
       .child(div().w(Math.ceil(charWidth(size))).ml(-4).mr(-3).flex_none().text_color(kind === "+" ? greenText(t) : t.ansi1).child(kind === "+" ? "+" : kind === "-" ? "−" : ""))
-      .child(shift === null ? this.rowText(row, index, t, breaks) : h_flex().flex_1().min_w(0).overflow_hidden().child(this.rowText(row, index, t, breaks).ml(-shift)));
+      .child(shift === null ? code : h_flex().flex_1().min_w(0).overflow_hidden().child(code.ml(-shift)));
   }
 
   // A comment's words in lines `width` em wide, kept until either changes, since every draw asks and a pasted log is long.

@@ -12,8 +12,8 @@ const tokenColor = (kind, t, tinted, green) => ({ keyword: t.ansi5, string: gree
 
 // A wrapped row draws each of its lines (`breaks`, for `columns` of room) as a line of its own, cut
 // and colored as one line would be, the later ones after the line's own indent (wrapIndent's `hang` and `least`), drawn as spaces
-// so it lines up in any font. `marks` are find matches in the drawn text.
-export function rowText(row, t, height, { breaks = null, columns = 0, hang = 0, least = 0, marks = [] } = {}) {
+// so it lines up in any font. `marks` are find matches in the drawn text, and `picked` is a line on the picked blue.
+export function rowText(row, t, height, { breaks = null, columns = 0, hang = 0, least = 0, marks = [], picked = false } = {}) {
   const tokens = row.tokens ?? [{ text: row.text, kind: "plain" }], change = changeOf(row);
   if (tokens.length === 1 && tokens[0].kind === "plain" && !change && !marks.length) {
     // Cut without a "…", as a line with colors is: side by side it goes on, and the bar under it scrolls.
@@ -21,7 +21,7 @@ export function rowText(row, t, height, { breaks = null, columns = 0, hang = 0, 
     const starts = [0, ...breaks], indent = " ".repeat(wrapIndent(row.text, columns, hang, least));
     return v_flex().flex_1().min_w(0).children(starts.map((at, k) => div().h(height).flex_none().truncate().child((k ? indent : "") + row.text.slice(at, starts[k + 1]))));
   }
-  const tinted = row.kind !== " ", green = tinted ? greenText(t) : t.ansi2; // Once a line, since working it out is slow.
+  const tinted = picked || row.kind !== " ", green = tinted ? greenText(t) : t.ansi2; // Once a line, since working it out is slow.
   const strong = row.kind === "+" ? t.ansi2 + "66" : t.ansi1 + "4d";
   // Find matches in the editor's yellow, over any word mark; the current one stronger, with its
   // text in ansi0, the theme's darkest, since the background color reads poorly on it in light.
