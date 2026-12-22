@@ -4,8 +4,8 @@
 // that says it isn't, a key of WHY in finished.js, and `note` is where its work went or what's in the way.
 //
 // Finished: at rest, its last turn answered and asking nothing, no words waiting in its input, nothing it started still
-// running or due, its checkout clean, and every commit it made on the default branch or in a merged pull request. What
-// can't be told counts as not finished. `close` looks at each again first, then ends only the session: it changes no
+// running or due, its checkout clean, and every commit it made on the default branch, in a merged pull request, or taken by
+// the session that lands several branches together (joined.mjs). What can't be told counts as not finished. `close` looks at each again first, then ends only the session: it changes no
 // file, branch or worktree, and leaves a shell the session was started from.
 
 import { execFile, spawn } from "node:child_process";
@@ -13,6 +13,7 @@ import { closeSync, fstatSync, openSync, readFileSync, readSync, readdirSync, re
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { joinedInto } from "./joined.mjs";
 
 // Git and GitHub answer in under a second here; past this they aren't going to.
 const ASK_MS = 10_000;
@@ -191,6 +192,8 @@ async function wentWhere(folder, sha, branch, { remote, main }, pulls) {
   for (const pr of found?.filter((one) => one.state === "MERGED") ?? []) {
     if (pr.headRefOid === sha || await says(folder, "merge-base", "--is-ancestor", sha, pr.headRefOid)) return { why: null, note: `#${pr.number} merged` };
   }
+  const into = unpushed && joinedInto(folder, sha, branch);
+  if (into) return branch && !found ? { why: "unsure" } : { why: null, note: `In ${into}` }; // GitHub couldn't say whether a pull request is open.
   return { why: unpushed ? "unpushed" : branch && !found ? "unsure" : "unmerged" };
 }
 

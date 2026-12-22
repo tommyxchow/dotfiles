@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -70,6 +70,28 @@ test("commits no remote has are the ones to push, and uncommitted lines count ap
   // push-watch sends a branch's work straight to main, with no branch of its own there.
   git(mine, "push", "origin", "HEAD:main");
   assert.equal(folderState(mine).ahead, 0);
+});
+
+test("commits the session landing them has taken name its branch, until another is made", (t) => {
+  const { mine } = repos("joined"), home = join(root, "joined-home"), had = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  t.after(() => { for (const [name, value] of Object.entries(had)) if (value === undefined) delete process.env[name]; else process.env[name] = value; });
+  Object.assign(process.env, { HOME: home, USERPROFILE: home });
+  mkdirSync(join(home, ".local/state/hq"), { recursive: true });
+  git(mine, "checkout", "-b", "topic");
+  commit(mine, "second");
+  git(mine, "branch", "landing");
+  assert.equal(folderState(mine).joined, null);
+  writeFileSync(join(home, ".local/state/hq/joined"), `${git(mine, "rev-parse", "HEAD")} landing\r\n`);
+  assert.deepEqual([folderState(mine).joined, folderState(mine).ahead], ["landing", 1]);
+  const copied = join(root, "copied"), here = (file) => fileURLToPath(new URL(file, import.meta.url));
+  mkdirSync(copied);
+  for (const [file, name] of [["./badge.mjs", "badge.mjs"], ["./mods/tc-side/joined.mjs", "joined.mjs"]]) copyFileSync(here(file), join(copied, name));
+  assert.equal(JSON.parse(execFileSync("node", [join(copied, "badge.mjs"), "--pipeline", mine], { encoding: "utf8" })).folders[mine].joined, "landing", "as a private window has it");
+  writeFileSync(join(mine, "loose"), "");
+  assert.equal(folderState(mine).joined, null, "a file changed since is the session's own again");
+  rmSync(join(mine, "loose"));
+  commit(mine, "third");
+  assert.equal(folderState(mine).joined, null);
 });
 
 test("a branch merged as one commit and deleted there has nothing to push, and neither has a repo with no remote", () => {

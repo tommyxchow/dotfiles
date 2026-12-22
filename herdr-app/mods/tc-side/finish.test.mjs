@@ -128,6 +128,24 @@ test("a pull request finishes a branch only when it merged with everything on it
   assert.deepEqual(await workIn(dir, 0, github({ number: 7, state: "MERGED", headRefOid: merged })), { why: "unmerged" });
 });
 
+test("commits another session took to land are finished, as long as it's sure that it has them", async (t) => {
+  const { dir, git, commit, look, hq } = desk(t), note = (...lines) => writeFileSync(join(hq, "joined"), lines.map((line) => `${line}\n`).join(""));
+  git("switch", "-qc", "search");
+  const first = commit("search");
+  git("branch", "landing");
+  assert.deepEqual(await workIn(dir, 0, github()), { why: "unpushed" }, "nothing noted yet");
+  note(`${first} landing`);
+  assert.deepEqual(await workIn(dir, 0, github()), { why: null, note: "In landing" });
+  assert.deepEqual([await workIn(dir, 0, none), await look()], [{ why: "unsure" }, { why: "unsure" }], "GitHub can't say whether one is open");
+  assert.deepEqual(await workIn(dir, 0, github({ number: 7, state: "OPEN", headRefOid: first })), { why: "open", note: "#7" });
+  writeFileSync(join(dir, "loose"), "");
+  assert.deepEqual(await workIn(dir, 0, github()), { why: "edits" }, "a file changed since");
+  rmSync(join(dir, "loose"));
+  for (const lines of [[`${first} gone`], [`${first} search`], [`${first} landing`, `${first} gone`], [first], [`${first.slice(0, 12)} landing`]]) { note(...lines); assert.deepEqual(await workIn(dir, 0, github()), { why: "unpushed" }, lines.join()); }
+  note(`${first} landing`); commit("one more");
+  assert.deepEqual(await workIn(dir, 0, github()), { why: "unpushed" }, "a commit made since");
+});
+
 test("a branch it committed to and left still counts, and one it only visited doesn't", async (t) => {
   const { dir, git, commit } = repo(t);
   git("switch", "-qc", "left");
@@ -165,7 +183,7 @@ test("the checkouts it worked in are found, its own first, and one Claude Code w
 const BOX = (words) => `${"─".repeat(40)}\n❯\xa0${words}\n${"─".repeat(40)}`;
 // One session at rest in a clean checkout, and what a test changes about it. `box` is what's in its input, and `left` what the look for leftovers prints, by folder.
 function desk(t, { k = {}, transcript = [line("user", "go"), said("All pushed.")], session = {}, others = {} } = {}) {
-  const { root, dir, git } = repo(t), had = { ...io }, env = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }, home = join(root, "home");
+  const { root, dir, git, commit } = repo(t), had = { ...io }, env = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }, home = join(root, "home");
   const at = { k: { address: "t2", name: "nav", state: "live", turn: 3, pid: 50, created_ms: 1000, cwd: dir, labels: {}, foreground: { pid: 50 }, status: { app: "claude-code", state: "idle" }, ...k }, box: "", left: {}, keys: [], shown: "t9" };
   for (const folder of [".claude/sessions", ".claude/projects/p", ".local/state/hq/closes/seen"]) mkdirSync(join(home, folder), { recursive: true });
   writeFileSync(join(home, ".claude/sessions", `${at.k.foreground.pid}.json`), JSON.stringify({ sessionId: "s1", status: "idle", cwd: dir, ...session }));
@@ -185,7 +203,7 @@ function desk(t, { k = {}, transcript = [line("user", "go"), said("All pushed.")
     return "";
   };
   const look = (all = [at.k]) => judge({ address: "t2", turn: 3 }, all, async () => "table");
-  return { root, dir, git, at, look, end: () => quit({ address: "t2", turn: 3 }), hq: join(home, ".local/state/hq") };
+  return { root, dir, git, commit, at, look, end: () => quit({ address: "t2", turn: 3 }), hq: join(home, ".local/state/hq") };
 }
 const leaves = (at) => () => { at.k.state = "finished"; };
 

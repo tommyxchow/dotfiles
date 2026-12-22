@@ -6,12 +6,15 @@
 // sidebar's Spaces list runs it as `node badge.mjs <folder>`.
 //
 // `node badge.mjs --pipeline <folder>...` prints what the sidebar's Pipeline section shows:
-// `folders`, each one's branch, uncommitted lines, commits to push and the commits made in it,
+// `folders`, each one's branch, uncommitted lines, commits to push, the branch that took them, if one did, and the commits made in it,
 // and `repos`, my recent pushes with their CI and my open pull requests, asked once per repo.
 import { execFile, spawnSync } from "node:child_process";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+// Run through the installer's link, this file is in the checkout, and in a private window (try.sh) it's a copy in tc-side's own folder.
+const { joinedInto } = await import("./mods/tc-side/joined.mjs").catch(() => import("./joined.mjs"));
 
 const FAILED_CHECKS = new Set(["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
 // Commit statuses have only a state; check runs have a status and a conclusion.
@@ -236,7 +239,8 @@ export function folderState(folder) {
   if (found.status !== 0) return null;
   const [checkout, gitFolder] = found.stdout.trim().split(/\r?\n/);
   const branch = run("git", ["-C", checkout, "branch", "--show-current"]) || null;
-  return { checkout, repo: repoOf(checkout, gitFolder), branch, ...diffCounts(checkout), ahead: toPush(checkout, branch), made: madeHere(checkout) };
+  const ahead = toPush(checkout, branch), joined = ahead ? joinedInto(checkout, run("git", ["-C", checkout, "rev-parse", "HEAD"]), branch) : null;
+  return { checkout, repo: repoOf(checkout, gitFolder), branch, ...diffCounts(checkout), ahead, joined, made: madeHere(checkout) };
 }
 
 // A network that drops packets can hold a call for minutes, and the line counts wait with it, as do

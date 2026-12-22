@@ -27,6 +27,8 @@ export const STATES = [
   { id: "open", says: "in review", step: "review", icon: `${OWN}/git-pull-request.svg`, color: "muted" },
   { id: "draft", says: "draft", step: "review", icon: `${OWN}/git-pull-request-draft.svg`, color: "muted" },
   { id: "push", says: "to push", step: "build", icon: `${OWN}/arrow-up.svg`, color: "muted" },
+  // Taken by the session that lands several branches together, which has it from here.
+  { id: "joined", says: "in another branch", step: "shipped", icon: `${CHROME}/circle-check.svg`, color: "muted" },
   { id: "lines", says: "not committed", step: "build", icon: `${CHROME}/square-pen.svg`, color: "muted" },
   { id: "passed", says: "CI passed", step: "ci", icon: `${CHROME}/circle-check.svg`, color: "finished" },
 ];
@@ -107,6 +109,9 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
     if (loose) rows.push({ ...row, id: `lines-${checkout.at.checkout}`, state: "lines", added, removed, lines });
   }
 
+  // Another session is landing these, so for the one that made them they're as good as on main.
+  for (const row of rows) if (row.state === "push" && row.checkout.at.joined) Object.assign(row, { state: "joined", into: row.checkout.at.joined, main: true });
+
   rows.sort((a, b) => rankOf.get(a.state) - rankOf.get(b.state) || b.at - a.at);
   const shown = [], known = new Map();
   for (const { checkout, ...row } of rows) {
@@ -137,6 +142,7 @@ export const readyToPush = (row) => ["push", "draft"].includes(row?.state) && [r
 export function spelled(row) {
   if (row.state === "lines") return stateOf("lines").says;
   if (row.state === "push") return `${count(row.count, "commit")} to push`;
+  if (row.state === "joined") return `${count(row.count, "commit")} in ${row.into}`;
   return wordsOf(row);
 }
 

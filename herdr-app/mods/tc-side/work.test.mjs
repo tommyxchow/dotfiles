@@ -128,6 +128,14 @@ test("each kind of work no agent has is a section that says what it is, and fold
   assert.ok(row("section-prs"));
 });
 
+test("work another session took to land has nothing left, so it rests under Idle, where it can be closed", async () => {
+  const some = { workers: [worker("nav", { turn: 1 })], folders: { nav: { ahead: 3, joined: "landing" } } }, page = await sidebar(some), idle = "agent-section-status-idle";
+  assert.deepEqual([page.row("agent-section-status-waiting"), text(page.row(idle))], [null, "Idle1"]);
+  assert.equal(text(page.row("mark-nav")), "To ship");
+  assert.match(text(page.rest("nav")), /3 commits in landing/);
+  assert.equal(text((await sidebar({ ...some, localStorageMore: { "idle.open": "false" } })).row(idle)), "Idle1", "and isn't called unfinished");
+});
+
 test("a helper in its parent's checkout is on the parent's work", async () => {
   const helper = { ...worker("tests"), parent: "nav", cwd: "/code/nav" }, { row } = await sidebar({ workers: [worker("nav"), helper], folders: { nav: { added: "+3" } } });
   assert.ok(row("steps-nav"));
