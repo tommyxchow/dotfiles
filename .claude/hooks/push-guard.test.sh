@@ -53,12 +53,16 @@ make_origin() {
   git -C "$tmp/seed-$1" commit -q --allow-empty -m first
   git -C "$tmp/seed-$1" push -q origin "HEAD:$2"
   git clone -q "$tmp/$1.git" "$tmp/$1"
+  # The guard only reads this, since no case here really pushes.
+  git -C "$tmp/$1" remote set-url origin "https://github.com/o/$1.git"
 }
 make_origin repo main
 make_origin other trunk
 git -C "$tmp/repo" worktree add -q -b task/nav "$tmp/wt" 2>/dev/null
 git -C "$tmp/repo" worktree add -q --detach "$tmp/detached" 2>/dev/null
-mkdir -p "$tmp/repo/sub"
+mkdir -p "$tmp/repo/sub" "$tmp/bare-folder"
+# A test's throwaway repo, whose remote is a folder.
+git clone -q "$tmp/repo.git" "$tmp/scratch"
 
 # run <command> [folder] [terminal]: prints the guard's stderr, and its exit
 # code last. TOOL names the tool, Bash unless it says PowerShell.
@@ -126,6 +130,18 @@ TOOL=PowerShell expect_block "Set-Location $backslashed; git push" "PowerShell: 
 expect_block 'git fetch -q && git log -1 && git push origin main' "a push after other git commands"
 expect_block 'GIT_TRACE=0 timeout 60 git push origin main'   "a push behind a variable and timeout"
 
+
+# A folder in a variable: one the command sets, or one from the environment, like HOME.
+export GUARD_TEST_HOME="$tmp"
+expect_block 'cd "$GUARD_TEST_HOME/repo" && git push origin main' "a cd through an environment variable" "$tmp/bare-folder"
+expect_block 'cd ${GUARD_TEST_HOME}/repo && git push'        "a variable in braces" "$tmp/wt"
+expect_block 'git -C "$GUARD_TEST_HOME/repo" push origin main' "a -C through a variable" "$tmp/bare-folder"
+expect_block "R=$tmp/repo; cd \"\$R\" && git push origin main" "a variable the command set" "$tmp/bare-folder"
+expect_block "export T='$tmp'; R=\$T/repo; cd \$R; git push" "a variable set from another" "$tmp/wt"
+expect_block "R=$tmp/repo; bash -c 'git push origin main'"   "a script a shell runs still starts in the session's folder"
+TOOL=PowerShell expect_block 'Set-Location $env:GUARD_TEST_HOME/repo; git push origin main' "PowerShell: an environment variable" "$tmp/bare-folder"
+TOOL=PowerShell expect_block "\$r = \"$backslashed\"; cd \$r; git push origin main" "PowerShell: a variable the command set" "$tmp/bare-folder"
+
 expect_pass 'git push origin 1a2b3c4:main'                   "a short sha to main"
 expect_pass 'git push -q origin 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b:main' "a full sha to main"
 expect_pass 'git push origin "$sha:main"'                    "a sha in a variable"
@@ -150,6 +166,11 @@ expect_pass 'git log --oneline origin/main..HEAD'            "a git command that
 expect_pass 'grep -n "git push" README.md'                   "a search for the words"
 expect_pass 'git stash push -m wip'                          "git stash push isn't git push"
 expect_pass "(cd $tmp/repo && git pull -q) && git push"      "a subshell cd into the main checkout doesn't leak" "$tmp/wt"
+expect_pass 'cd "$NOT_SET_ANYWHERE/repo" && git push origin main' "a folder the guard can't know, like a scratch repo's"
+expect_pass 'S=$(mktemp -d); cd "$S" && git push origin main' "a scratch repo made by the command"
+expect_pass "GUARD_TEST_HOME=\$(mktemp -d); cd \$GUARD_TEST_HOME/repo; git push origin main" "a variable set again to something unknown" "$tmp/bare-folder"
+expect_pass "R=$tmp/wt; cd \$R && git push"                  "a variable that leads to a task branch"
+expect_pass "(R=$tmp/repo); cd \"\$R\"; git push"           "a variable set in a subshell ends with it"
 expect_pass "pushd $tmp/repo && git pull -q; popd; git push" "popd undoes pushd" "$tmp/wt"
 expect_pass "pushd $tmp/repo; git log -1; popd; git push origin HEAD" "popd undoes pushd before a HEAD push" "$tmp/wt"
 expect_pass 'popd; git push'                                 "a popd with nothing pushed changes nothing" "$tmp/wt"
@@ -160,6 +181,13 @@ expect_pass 'cd "$(mktemp -d)" && git -C sub push origin main' "a relative -C th
 expect_pass "(cd $tmp/repo; (cd $tmp/wt; git status); git log -1) && git push" "nested subshells restore in order" "$tmp/wt"
 expect_pass 'case x in x) git status ;; esac; git push'       "a case pattern's bracket isn't a subshell" "$tmp/wt"
 
+expect_pass 'git push origin main' "a throwaway repo, whose remote is a folder" "$tmp/scratch"
+expect_pass "S=$tmp; cd \$S/scratch && git push origin HEAD:main" "a throwaway repo reached through a variable" "$tmp/wt"
+expect_pass "to=$tmp/repo.git; git push \"\$to\" main"     "a folder to push to in a variable"
+expect_pass 'to=$(mktemp -d); git push "$to" main'            "a remote the guard can't know"
+expect_pass 'git push ~/repo.git main'                        "a push to a folder in the home folder"
+expect_block 'to=origin; git push $to main'                   "origin named through a variable"
+expect_pass "git push $tmp/repo.git main"                    "a push to a folder by its path"
 expect_pass 'git push origin main' "the user's own session, whose parent isn't hq" "" t-split
 expect_pass 'git push origin main' "HQ itself, which has no parent" "" t-hq
 expect_pass 'git push origin main' "a parent that's gone" "" t-orphan

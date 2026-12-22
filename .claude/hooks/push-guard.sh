@@ -6,8 +6,8 @@
 # included, shares one local `main`, since workers fast-forward the main
 # checkout to install, so a push by name can carry another worker's commit
 # that nobody cleared. `git push origin <sha>:main` publishes only the
-# pusher's own. A task branch by name, a sha, --delete, --dry-run, and tags
-# all pass. push-guard.jq does the parsing. PowerShell's simple forms parse
+# pusher's own. A task branch by name, a sha, --delete, --dry-run, tags, and
+# a push to a folder on this machine, like a test's throwaway remote, all pass. push-guard.jq does the parsing. PowerShell's simple forms parse
 # the same way; anything the parser can't read gets through.
 #
 # A worker is a terminal with an ancestor in herdr-core that carries the label
@@ -112,6 +112,9 @@ for push in "${pushes[@]}"; do
     [ -n "$how" ] && break
   done
   [ -n "$how" ] || continue
+  # A remote the guard can't know, like one from mktemp, gets the benefit of the doubt.
+  url=$(git -C "$dir" remote get-url --push "$remote" 2>/dev/null) || url="$remote"
+  case "$url" in /* | [A-Za-z]:[/\\]* | '~'* | .* | file:* | *'$'* | *'`'*) continue ;; esac
 
   if [ "$how" = all ]; then
     echo "Blocked: this push sends every matching branch, including \`$default\`, which every hq worker shares, so it can carry another worker's commits; push only your own commit by its sha, like \`git push $remote <sha>:$default\`." >&2

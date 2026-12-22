@@ -19,7 +19,7 @@ include "shell-words";
 # variable too; a bare GH_REPO=x; isn't exported, so gh never sees it. env is
 # every env word gh gets whose value is known, like GH_HOST.
 def merges:
-  commands({cd: "", lost: false, env: []})[]
+  commands({cd: "", lost: false, env: [], vars: {}})[]
   | select((.w | command_name) == "gh" and .w[1] == "pr" and .w[2] == "merge")
   | {args: .w[3:], cd,
      repo: ([.env[] | select(startswith("GH_REPO=")) | .[8:]] | last // ""),

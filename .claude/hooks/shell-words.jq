@@ -99,33 +99,54 @@ def env_word:
 def with_env($words):
   reduce $words[] as $e (.; ($e | sub("=.*$"; "")) as $n | map(select(sub("=.*$"; "") != $n)) + [$e]);
 
-# Every simple command in a script as {w, cd, lost, env}: its words past any
+# A word with the variables whose values are known filled in, from the ones the
+# command set, then the session's environment, like $HOME. $env:NAME is
+# PowerShell's way to write one, in any case. The rest stay as written.
+def expand($vars):
+  gsub("\\$(?:\\{(?<a>[A-Za-z_][A-Za-z0-9_]*)\\}|env:(?<b>[A-Za-z_][A-Za-z0-9_]*)|(?<c>[A-Za-z_][A-Za-z0-9_]*))";
+    (.a // .b // .c) as $n
+    | $vars[$n] // ($ENV[$n] // (.b | values | $ENV[ascii_upcase]) | values | gsub("\\\\"; "/")) // "$" + $n);
+
+# The variables a command has set, with these NAME=value words on top. A value
+# that can't be known stays written with its $, so it never reads as a folder.
+def set_vars($words):
+  reduce $words[] as $e (.; . as $vars | ($e | capture("^(?<n>\\w+)=(?<v>.*)$")) as $c | .[$c.n] = ($c.v | expand($vars)));
+
+# Every simple command in a script as {w, cd, lost, env, vars}: its words past any
 # env words and wrappers, the folder the `cd`s before it lead to (empty for the
 # session's), whether one of those went somewhere the guard can't read, like a
-# variable or `cd -`, and the env words in front of it or exported before it.
+# unknown variable or `cd -`, the env words in front of it or exported before
+# it, and the variables set before it.
 # A `cd` or export inside a subshell ends with it, and `popd` undoes `pushd`. A
 # shell's `-c` script or a heredoc a shell reads is walked the same way.
-# $start is {cd, lost, env}.
+# $start is {cd, lost, env, vars}.
 def commands($start):
   reduce (items(true)[] | select(.cmd or .paren)) as $it ($start + {saved: [], pushed: [], out: []};
-    if $it.paren == "(" then .saved += [{cd, lost, env}]
+    if $it.paren == "(" then .saved += [{cd, lost, env, vars}]
     elif $it.paren == ")" then (if (.saved | length) > 0 then . + .saved[-1] | .saved |= .[:-1] else . end)
     else
       $it.cmd as $cmd
       | ($cmd | unwrap(infinite) | .w) as $w
-      | (.env | with_env([$cmd[0:(($cmd | length) - ($w | length))][] | env_word])) as $env
+      | .vars as $vars
+      | [$cmd[0:(($cmd | length) - ($w | length))][] | env_word] as $set
+      | (.env | with_env($set)) as $env
       | ($w | command_name) as $name
-      | ($w[1:] | map(select(. == "-" or (startswith("-") | not))) | .[0] // "~" | unquote) as $to
+      | ($w[1:] | map(select(. == "-" or (startswith("-") | not))) | .[0] // "~" | unquote | expand($vars)) as $to
       | {cd, lost} as $here
       | (if ($to | test("[$`]")) or $to == "-" then {cd, lost: true}
          else {cd: ($to | onto($here.cd)), lost: (.lost and ($to | test("^(/|~|[A-Za-z]:)") | not))} end) as $next
       | if $name | IN("cd", "Set-Location", "sl", "chdir") then . + $next
         elif $name | IN("pushd", "Push-Location") then .pushed += [$here] | . + $next
         elif $name | IN("popd", "Pop-Location") then (if (.pushed | length) > 0 then . + .pushed[-1] | .pushed |= .[:-1] else . end)
-        elif $name == "export" then .env |= with_env([$w[1:][] | env_word])
+        elif $name == "export" then
+          [$w[1:][] | env_word] as $new | .env |= with_env($new) | .vars |= set_vars($new)
+        elif ($w | length) == 0 then .vars |= set_vars($set)
+        # PowerShell's `$repo = "C:/x"`.
+        elif $w[0] | test("^\\$[A-Za-z_][A-Za-z0-9_]*(=|$)") then
+          .vars |= set_vars([$w | join(" ") | capture("^\\$(?<n>\\w+)\\s*=\\s*(?<v>.*)$") | "\(.n)=\(.v | unquote)"])
         elif $name | shell_name then
-          {cd, lost, env: $env} as $inner
+          {cd, lost, env: $env, vars: .vars} as $inner
           | .out += [$w | shell_script | select(. != null) | join_lines | strip_heredocs | commands($inner)[]]
-        else .out += [{w: $w, cd, lost, env: $env}] end
+        else .out += [{w: $w, cd, lost, env: $env, vars: .vars}] end
     end)
   | .out;

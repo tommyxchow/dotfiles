@@ -55,19 +55,19 @@ def global_options:
 # Every push in a command, one line each. One after a `cd` the parser can't
 # read is left out, since it could be in any repo, unless -C names one in full.
 def pushes:
-  commands({cd: "", lost: false, env: []})[]
+  commands({cd: "", lost: false, env: [], vars: {}})[]
   | select((.w | command_name) == "git")
-  | .lost as $lost | .cd as $cd
+  | .lost as $lost | .cd as $cd | .vars as $vars
   # Each -C applies on top of the one before it, the way git reads them.
   | {dir: "", rest: (.w[1:] | global_options)}
   | until(.rest[0] != "-C";
-      (.rest[1] // "" | unquote) as $d
+      (.rest[1] // "" | unquote | expand($vars)) as $d
       | .dir as $before | .dir = ($d | onto($before))
       | .rest = (.rest[2:] | global_options))
   | select(.rest[0] == "push")
   | .dir as $dir | select(($lost | not) or ($dir | test("^(/|~|[A-Za-z]:)")))
   | .rest[1:] | pushed | select(. != null)
-  | "\($cd)\u001f\($dir)\u001f\(.remote)\u001f\(.sources | map(.kind + "\u001e" + .dest) | join("\t"))";
+  | "\($cd)\u001f\($dir)\u001f\(.remote | expand($vars))\u001f\(.sources | map(.kind + "\u001e" + .dest) | join("\t"))";
 
 # PowerShell escapes with a backtick, so a backslash there is a path
 # separator, which the bash parsing would read as an escape.
