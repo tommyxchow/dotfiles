@@ -82,7 +82,10 @@ function openedFrom() {
 // page in it is reused when this space has one. `want` is what to show.
 function open(place, want) {
   if (place !== "tab") { ask({ from: null, ...want }, focused()?.tab); split(place, focused()?.tab, focused()?.pane); return; }
-  const tab = ownTab(askedFor(want));
+  inTab(ownTab(askedFor(want)), want);
+}
+// In `tab`, or in a new one with none.
+function inTab(tab, want) {
   ask({ from: openedFrom(), ...want }, tab);
   if (tab) run("tab.select", { id: tab });
   else run("tab.new", { mod: MOD, name: pageOf(askedFor(want)).name });
@@ -225,6 +228,14 @@ export function openActivity(id = null, report = false) {
 export function openPage(page) {
   if (page === "docs") return openList();
   if (shownDocs()) ask({ page }, focused().tab); else open(usual(), { page });
+}
+
+// One of them as a tab, wherever pages usually open: the one this space has on that page already, or else a new one, so no
+// other page gives up its tab. Docs is always its list, since the menu says Docs and not a doc.
+export function openPageTab(page) {
+  const has = pageTabs(spaces().find((s) => s.active)).filter((id) => pageIn(id) === page), docs = page === "docs";
+  if (!has.includes(focused()?.tab)) inTab(has[0] ?? null, docs ? { path: null } : { page });
+  else if (docs) askForList();
 }
 
 // A button's press shows its page and never closes one, so the same press always does the same.

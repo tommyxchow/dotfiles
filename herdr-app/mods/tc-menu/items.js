@@ -5,6 +5,9 @@
 import { image, svg } from "gpui-kit";
 import { exec, openOverlay, panes, run, spaces, terminals } from "herdr";
 import { closePane, closeSpace, closeTab } from "./shared/close-tab.js";
+import { openPageTab } from "./shared/docs-open.js";
+import { PAGES } from "./shared/pages.js";
+import { PANELS, openPanelTab } from "./shared/panel-tab.js";
 import { shortcutFor } from "./shared/shortcut.js";
 import { ICON } from "./shared/look.js";
 
@@ -55,6 +58,9 @@ export async function checkoutOf(id) {
   return common.stdout.trim() === `${top.stdout.trim()}/.git` ? "main" : "linked";
 }
 
+// What else can fill a tab. One this space has a tab for already is gone to, so there's never a second.
+const pages = [...PAGES.map((page) => ({ ...page, go: openPageTab })), ...PANELS.map((panel) => ({ ...panel, go: openPanelTab }))];
+
 // The + button's. `agents` is what the computer has, most picked first.
 const NOT_THERE = 2; // How many it names that aren't installed, so it's plain that more can be.
 export function newRows(t, agents, failed) {
@@ -69,6 +75,7 @@ export function newRows(t, agents, failed) {
   return [
     { id: "terminal", label: "Terminal", icon: svg("icons/shell.svg").size(ICON), hint: shortcutFor("tab.new"), go: () => run("tab.new", { space }) },
     ...list.map((row, i) => (i ? row : { ...row, title: "Start an agent" })),
+    ...pages.map(({ id, name, icon, go }, i) => ({ id: `page-${id}`, label: name, icon: svg(icon).size(ICON).text_color(t.muted), go: () => go(id), ...(!i && { title: "Open a page" }) })),
     command("New space", "plus", "space.new", undefined, { line: true }),
     worktree("New worktree", "new", { space, folder }, { width: 460, height: 280 }, { off }),
     worktree("Open worktree", "open", { space, folder }, OPENING, { off }),

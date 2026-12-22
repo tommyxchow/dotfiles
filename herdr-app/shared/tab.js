@@ -5,6 +5,7 @@ import { image, svg } from "gpui-kit";
 import { agents, home, shared, terminals } from "herdr";
 import { ICON } from "./look.js";
 import { MOD, PAGES, pageIn, pageOf } from "./pages.js";
+import { PANELS } from "./panel-tab.js";
 import { ownTitle } from "./titles.js";
 import { waitingOnly } from "./waiting.js";
 import { MARKS, stateName, urgency } from "./work-states.js";
@@ -57,7 +58,7 @@ export function tabFace(tab, panes, live) {
   const states = own.map((pane) => paneState(pane, live.get(pane.terminal))), state = worst(states), others = own.filter((pane) => pane !== lead).map(nameOf);
   const doing = stateName(state) && `${stateName(state)}${report(state, live.get(own[states.indexOf(state)].terminal))}`;
   return {
-    name, state, others, icon: program?.icon ?? pageOn(lead)?.icon ?? null, tint: program ? Boolean(program.tint) : true,
+    name, state, others, icon: program?.icon ?? (pageOn(lead) ?? PANELS.find(({ mod }) => mod === lead?.mod))?.icon ?? null, tint: program ? Boolean(program.tint) : true,
     says: [[name, ...others].join(", "), doing].filter(Boolean).join(" · "),
   };
 }

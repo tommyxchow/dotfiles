@@ -556,7 +556,7 @@ export default class Tabs extends View {
         .when(hiddenRight.length > 0 && !narrowTab, el => el.child(fade("right"))))
       .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
       .child(div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center()
-        .child(this.button(t, "tab-new", svg("mods/workspace-chrome/plus.svg").size(ICON), "New tab", () => openMenu(this.hung(), { width: 250, height: 480 }, { tab: "new" }))))
+        .child(this.button(t, "tab-new", svg("mods/workspace-chrome/plus.svg").size(ICON), "New tab", () => openMenu(this.hung(), { width: 250, height: 640 }, { tab: "new" }))))
       .child(div().id("grab").flex_1().min_w(grab))
       .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center().gap(2)
         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))

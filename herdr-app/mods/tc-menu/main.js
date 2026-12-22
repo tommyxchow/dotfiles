@@ -22,7 +22,7 @@ import { tipOn } from "./shared/tip.js";
 
 // The last agents each computer reported, shown at once while it's asked again.
 const KNOWN = "new-menu.agents";
-const MOST = 480; // How tall before it scrolls.
+const MOST = 640; // How tall before it scrolls.
 const SWATCH = 26;
 const HERDRS = 9; // The corners of the frame Herdr puts around a terminal's menu, which a layout's own can't leave off.
 const chrome = (name) => svg(`mods/workspace-chrome/${name}.svg`).size(ICON).flex_none();

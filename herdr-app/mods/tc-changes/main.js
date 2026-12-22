@@ -223,6 +223,7 @@ import { sendFailure } from "./shared/send.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { inDocs, openDoc, slash } from "./shared/docs-open.js";
 import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, SessionPicker, PICKER_FLOOR } from "./shared/sessions.js";
+import { nameTabPane, openedOn } from "./shared/panel-tab.js";
 import { findKey } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -517,6 +518,7 @@ export default class Changes extends View {
       this.wantOpen = handoff.open ? { path: handoff.open, line: handoff.line, revealed: handoff.revealed } : null;
       if (handoff.view) this.looseView = handoff.view;
     }
+    else if (props()?.bare !== true) this.lastFocus = openedOn("tc-changes");
     // Pending comments start folded to their header row, so the list doesn't take the diff's height.
     this.commentsOpen = false;
     // Where the diff's rows sit with the inline comments and the comment box under their lines,
@@ -1392,23 +1394,8 @@ export default class Changes extends View {
     return inTab.length && inTab.every(p => p.mod === "tc-changes") ? tab : null;
   }
 
-  // Herdr titles a mod's pane with its folder's name, "tc-changes", so the copy in a Changes
-  // tab names its pane for the checkout it shows, as a terminal's pane names its folder; the
-  // tab already says Changes. It follows the checkout, until you give the pane a name yourself.
-  // An inactive tab's copy keeps running, so a copy names a pane only while it is the one
-  // Changes pane there is, which makes it surely its own. The names it gave are kept in
-  // storage, so after a restart it still knows them from yours.
-  nameTabPane() {
-    if (props()?.bare || !this.root) return;
-    const ours = panes().filter(p => p.mod === "tc-changes");
-    if (ours.length !== 1) return;
-    const pane = ours[0], name = basename(this.root);
-    if (pane.name === name) return;
-    const given = JSON.parse(localStorage.getItem("pane-names") ?? "{}");
-    if (pane.name && pane.name !== given[pane.pane]) return;
-    localStorage.setItem("pane-names", JSON.stringify({ [pane.pane]: name }));
-    run("pane.rename", { pane: pane.pane, name });
-  }
+  // A Changes tab's pane says which checkout it shows.
+  nameTabPane() { if (!props()?.bare && this.root) nameTabPane("tc-changes", basename(this.root)); }
 
   // Opens the panel as a tab, or closes the Changes tab on screen.
   toggleTab() {

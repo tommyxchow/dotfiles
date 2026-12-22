@@ -103,6 +103,7 @@ import { field } from "./shared/field.js";
 import { Motion, NEXT, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { nameTabPane, openedOn } from "./shared/panel-tab.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -269,12 +270,13 @@ export default class Files extends View {
     this.searchInput.on("submit", (_e, cx) => this.search(cx));
     this.searchInput.on("focus", (_e, cx) => { this.searchFocused = true; cx.notify(); });
     this.searchInput.on("blur", (_e, cx) => { this.searchFocused = false; cx.notify(); });
+    if (props()?.bare !== true) this.lastFocus = openedOn("tc-files");
     this.takeHandoff();
     this.refresh(cx);
     // herdr-app check tears the view down after its first render and reports a timer or
     // command loop still waiting as stranded, so a check renders the first load only.
     if (checking()) return;
-    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); });
+    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); if (props()?.bare !== true && this.root) nameTabPane("tc-files", basename(this.root)); });
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-files\./, "");

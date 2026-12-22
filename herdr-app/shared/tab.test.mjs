@@ -62,3 +62,8 @@ test("an agent at rest takes the mark of its row, and one that's busy again does
   assert.equal(face([pane({ status: "idle" })], { shared }).state, "wrong");
   assert.equal(face([pane({ status: "working" })], { shared }).state, "working");
 });
+
+test("Files and Changes in a tab have the icons their buttons have, and another mod has none", () => {
+  const icon = (mod) => tabFace({ id: "t", named: true, name: "It" }, [{ pane: "p", tab: "t", mod }], new Map()).icon;
+  assert.deepEqual(["tc-files", "tc-changes", "someone-elses"].map(icon), ["mods/files/file.svg", "mods/tc-tabs/git-branch.svg", null]);
+});

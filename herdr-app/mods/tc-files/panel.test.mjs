@@ -39,6 +39,16 @@ test("opened as a tab of its own, the panel keeps a filled background", async ()
   assert.equal(style(root, "bg"), theme().background);
 });
 
+test("a tab starts on the folder it was opened from, once, and the panel at the side doesn't take that", async () => {
+  const given = () => ({ "tc-files.tabFrom": { cwd: "C:/repos/web", on: null, target: "k1", at: Date.now() } }), space = [{ id: "s1", name: "api", active: true, folder: "C:/repos/api", tabs: [{ id: "tb1" }] }];
+  const on = { spaces: space, panes: [{ pane: "p1", tab: "tb1", mod: "tc-files" }], focused: { tab: "tb1", pane: "p1" } };
+  const start = async (props, shared) => { host.reset({ props, ...on, shared }); const { default: Panel } = await loadMod("tc-files/main.js"), panel = new Panel(); panel.init(props, cx); return panel.location().cwd; };
+  assert.equal(await start({}, given()), "C:/repos/web");
+  assert.equal(host.state.shared["tc-files.tabFrom"], null);
+  assert.equal(await start({ bare: true }, given()), "C:/repos/api");
+  assert.equal(await start({}, { "tc-files.tabFrom": { cwd: "C:/repos/web", at: Date.now() - 60_000 } }), "C:/repos/api", "one left over from a tab that never opened");
+});
+
 test("the Go to file box is there before git has answered, so the tree doesn't jump down when it does", async () => {
   const root = await render({ bare: true }, { spaces: [{ id: "s1", name: "api", active: true, folder: "C:/repos/api" }] });
 

@@ -69,10 +69,11 @@ test("a space's color is picked by hand or by the arrow keys, and Escape folds t
   assert.equal(host.state.shared["space.colors"].s1, "ansi3");
 });
 
+const PAGES = ["Home", "Agents", "Docs", "Activity", "Files", "Changes"];
 test("the + menu starts an agent by click or by its number, and one that isn't installed can't be picked", async () => {
   const known = [agent("claude"), agent("opencode"), agent("codex", false), agent("pi", false), agent("amp", false)];
   const menu = await open({ tab: "new" }, { shared: { "new-menu.agents": { "": known } }, knownAgents: known });
-  assert.deepEqual(menu.names(), ["Terminal", "claude1", "opencode2", "codexnot installed", "pinot installed", "New space", "New worktree", "Open worktree"]);
+  assert.deepEqual(menu.names(), ["Terminal", "claude1", "opencode2", "codexnot installed", "pinot installed", ...PAGES, "New space", "New worktree", "Open worktree"]);
   menu.keys("2");
   menu.click("menu-agent-codex"); menu.keys("3");
   assert.deepEqual(menu.ran(), [["tab.new", { space: "s1", argv: ["opencode"] }]]);
@@ -82,7 +83,7 @@ test("the arrow keys go past what can't be picked and round the ends, and nothin
   const known = [agent("claude"), agent("codex", false)], menu = await open({ tab: "new" }, { knownAgents: known });
   menu.keys("enter"); assert.deepEqual(menu.ran(), []);
   menu.keys("down", "down", "down", "enter");
-  assert.deepEqual(menu.ran(), [["space.new", undefined]], "Terminal, claude, then past codex");
+  assert.deepEqual(menu.ran().at(-1), ["tab.new", { mod: "tc-docs", name: "Home" }], "Terminal, claude, then past codex");
   const up = await open({ tab: "tab", target: { id: "t1", space: "s1" } });
   up.keys("up", "enter");
   assert.deepEqual(up.ran(), [["tab.close", { id: "t1" }]]);
@@ -102,5 +103,34 @@ test("Enter picks the row that was lit, though agents came in above it meanwhile
   menu.keys("down", "down");
   menu.menu.agents = [agent("claude"), agent("opencode")];
   menu.keys("enter");
-  assert.deepEqual(menu.ran(), [["space.new", undefined]]);
+  assert.deepEqual(menu.ran().at(-1), ["tab.new", { mod: "tc-docs", name: "Home" }]);
+});
+
+test("the + menu opens a page in a tab, and goes to the tab this space has for it already", async () => {
+  const tabs = ["t1", "t2", "t3", "t4"].map((id) => ({ id })), page = (tab, mod) => ({ pane: `p-${tab}`, tab, mod });
+  const space = { spaces: [{ id: "s1", name: "api", active: true, tabs }], focused: { tab: "t1", pane: "p1" } }, term = { pane: "p1", tab: "t1", terminal: "k1", cwd: "/code/api" };
+  const pick = async (row, state = {}) => { const menu = await open({ tab: "new" }, { ...space, panes: [term], ...state }); menu.click(`menu-page-${row}`); return menu.ran(); };
+  assert.deepEqual(await pick("docs"), [["tab.new", { mod: "tc-docs", name: "Docs" }]]);
+  // Another page keeps its tab, one beside a terminal isn't a tab of its own, and the one on screen already is where you are.
+  const shows = { "tc.docs.shows": { t1: "docs", t2: "home", t3: "docs" } };
+  const panes = [term, page("t2", "tc-docs"), page("t3", "tc-docs")];
+  assert.deepEqual(await pick("activity", { panes, shared: shows }), [["tab.new", { mod: "tc-docs", name: "Activity" }]]);
+  assert.deepEqual(await pick("docs", { panes: [term, page("t1", "tc-docs"), page("t3", "tc-docs")], shared: shows }), [["tab.select", { id: "t3" }]]);
+  assert.deepEqual(await pick("docs", { panes, shared: shows, focused: { tab: "t3", pane: "p-t3" } }), []);
+  // Docs is its list, there too, and not the doc it was left on.
+  assert.deepEqual([host.state.shared["tc.docs.open"].tab, host.state.shared["tc.docs.open"].path], ["t3", null]);
+});
+
+test("the + menu opens Files and Changes in a tab, on the folder of the terminal it was opened from", async () => {
+  const tabs = ["t1", "t2"].map((id) => ({ id })), term = { pane: "p1", tab: "t1", terminal: "k1", cwd: "/code/api" };
+  const space = { spaces: [{ id: "s1", name: "api", active: true, tabs }], focused: { tab: "t1", pane: "p1" } };
+  const pick = async (row, state = {}) => { const menu = await open({ tab: "new" }, { ...space, panes: [term], ...state }); menu.click(`menu-page-${row}`); return menu.ran(); };
+  assert.deepEqual(await pick("files"), [["tab.new", { mod: "tc-files", name: "Files" }]]);
+  const { at, ...from } = host.state.shared["tc-files.tabFrom"];
+  assert.deepEqual(from, { cwd: "/code/api", on: null, target: "k1" });
+  assert.deepEqual(await pick("changes", { panes: [term, { pane: "p2", tab: "t2", mod: "tc-changes" }] }), [["tab.select", { id: "t2" }]]);
+  assert.deepEqual(await pick("changes", { panes: [{ pane: "p2", tab: "t2", mod: "tc-changes" }], focused: { tab: "t2", pane: "p2" } }), []);
+  // From a page there's no folder to hand on, so it takes the space's.
+  await pick("changes", { panes: [{ pane: "p1", tab: "t1", mod: "tc-docs" }], shared: {} });
+  assert.equal(host.state.shared["tc-changes.tabFrom"], undefined);
 });
