@@ -93,12 +93,23 @@ test("an open entry's copy button is beside its title and leaves the row open, a
   assert.ok(page.at("entry-b-copy"), "still open");
 });
 
-test("a link in a report opens only a web address or a doc, and copies any other file", async () => {
+test("a link in a report opens only a web address or a doc, and does what a doc's link does with any other file", async () => {
   const page = await open(), { activity } = page.docs;
   page.docs.showPage("activity", page.cx); await page.click("entry-c"); await page.click("entry-c-report");
-  const doc = `${page.home.replaceAll("\\", "/")}/docs/a/plan.md`;
-  for (const link of ["https://a.test/x", doc, "~/docs/a/plan.md", "#checked", "C:/Windows/System32/calc.exe", "javascript:alert(1)", "ms-settings:display", "//host/share/x"]) activity.follow(link, page.cx);
-  assert.deepEqual(page.went, [["open", "https://a.test/x"], ["copy", "C:/Windows/System32/calc.exe"], ["copy", "javascript:alert(1)"], ["copy", "ms-settings:display"], ["copy", "//host/share/x"]]);
+  const own = page.home.replaceAll("\\", "/"), doc = `${own}/docs/a/plan.md`, said = [], follow = async (link) => {
+    page.docs.said.now = null; page.went.length = 0;
+    findAll(page.at("entry-c-box"), (n) => n.handlers?.on_link_click)[0].handlers.on_link_click(link, page.cx);
+    await settle();
+    said.push([link.replace(own, "~"), page.went.map(([, what]) => what.replace(own, "~")).join(), page.docs.said.now?.words ?? null]);
+  };
+  writeFileSync(join(page.home, "rows.csv"), "a,b\n");
+  for (const link of ["https://a.test/x", doc, "~/docs/a/plan.md", "#checked", "javascript:alert(1)", "//host/share/x", "src/nav.js", `${own}/rows.csv`, `${own}/gone.csv`]) await follow(link);
+  assert.deepEqual(said, [
+    ["https://a.test/x", "https://a.test/x", null], ["~/docs/a/plan.md", "", null], ["~/docs/a/plan.md", "", null], ["#checked", "", null],
+    ["javascript:alert(1)", "javascript:alert(1)", "Copied the address"], ["//host/share/x", "//host/share/x", "Copied the path to x"],
+    ["src/nav.js", "src/nav.js", "Copied the path to nav.js"], // Where that is, a report doesn't say.
+    ["~/rows.csv", "~/rows.csv", "Copied the path to rows.csv"], ["~/gone.csv", "", "Couldn't find gone.csv"],
+  ]);
   assert.deepEqual(host.ran, [[`tc-docs.read=${doc}`, undefined], [`tc-docs.read=${doc}`, undefined]]);
 });
 

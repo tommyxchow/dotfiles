@@ -5,7 +5,7 @@
 
 import { div } from "gpui-kit";
 import { InputState, h_flex, v_flex } from "gpui-base";
-import { readTextFile } from "herdr";
+import { home, readTextFile } from "herdr";
 import { KEEP_DAYS, KINDS, dayOf, kindOf } from "./shared/activity.js";
 import { textPx } from "./shared/lines.js";
 import { ActivityLog, ChatCopy, NAME_GAP, appOf, follow, joints, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story, whose } from "./shared/activity-view.js";
@@ -222,14 +222,14 @@ export class ActivityPage {
     return box.bg(t.hover).child(row).when(inside.length > 0, (el) => el.child(v_flex().pl(PAD + text).pr(PAD).pb(10).gap(8).text_size(ROW_TEXT).line_height(1.5).children(inside)));
   }
 
-  // A report is kept without the sections a link to one needs.
-  follow(link, cx) { if (!link.startsWith("#")) follow(link, cx); }
+  // A report is kept without the sections a link to one needs. A file that's no doc does what it does in one.
+  follow(link, docs, cx) { if (!link.startsWith("#")) follow(link, cx, () => docs.openFile(link.replace(/^~(?=[\\/])/, home()), cx)); }
 
   report(t, entry, width, { height }, docs, cx) {
     const blocks = this.reports.get(entry.report), says = (words) => div().text_color(t.muted).child(words);
     const doc = { key: `report-${entry.id}`, path: reportPath(entry), hash: entry.report };
     return v_flex().w(width).mt(4).pt(6).border_t(1).border_color(t.border).font_family(pageFont())
       .when(blocks === null, (el) => el.child(says("The report isn't there any more.")))
-      .children((blocks ?? []).map((block, i) => drawPiece(t, `${doc.key}|${i}`, blocks, i, { column: width, left: 0, height }, { onLink: (url, cx) => this.follow(url, cx), picture: (b) => docs.picture(b, doc, cx), openPicture: (image, cx) => docs.openPicture(image, cx, { doc, blocks, index: i }), pressPicture: docs.pressPicture, away: docs.away === `${doc.key}|${i}`, framed: (el, picture) => docs.framed(t, el, picture, doc) })));
+      .children((blocks ?? []).map((block, i) => drawPiece(t, `${doc.key}|${i}`, blocks, i, { column: width, left: 0, height }, { onLink: (url, cx) => this.follow(url, docs, cx), picture: (b) => docs.picture(b, doc, cx), openPicture: (image, cx) => docs.openPicture(image, cx, { doc, blocks, index: i }), pressPicture: docs.pressPicture, away: docs.away === `${doc.key}|${i}`, framed: (el, picture) => docs.framed(t, el, picture, doc) })));
   }
 }

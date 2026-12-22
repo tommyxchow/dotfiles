@@ -1139,25 +1139,27 @@ export default class Docs extends View {
         if (section) this.arriving = { section, until: Date.now() + HANDOFF_MS };
       }
       else if (/^https?:/i.test(url)) { try { cx.open_url(url); } catch { this.said.say("Couldn't open that address", this.pointer(), false, cx); } }
-      else this.openFile(url, doc, cx);
+      else this.openFile(url, doc.path, cx);
       cx.notify();
     };
   }
   // Where the last press was, in the page.
   pointer() { const zoom = settings().zoom ?? 1; return this.press && this.pane ? { x: (this.press.x - this.pane.x) / zoom, y: (this.press.y - this.pane.y) / zoom } : null; }
   // What a link that is no doc and no web page does, since Herdr opens only web addresses: a picture shows enlarged,
-  // as one on the page would, and anything else has its path copied.
-  openFile(url, doc, cx) {
-    const file = url.replace(/#.*$/, "").replace(/^file:\/\/(?![/\\]|[a-z]:)/i, "//"), path = resolvePath(file, doc.path), name = path?.replace(/\/+$/, "").split("/").at(-1);
-    const at = this.pointer(), turn = this.opening = {};
+  // as one on the page would, and anything else has its path copied. `from` is the file the link is in, or null when
+  // nobody knows, as for a report: a session's last message, which could name a file by where it worked.
+  openFile(url, from, cx) {
+    const file = url.replace(/#.*$/, "").replace(/^file:\/\/(?![/\\]|[a-z]:)/i, "//"), path = resolvePath(file, from ?? ""), name = path?.replace(/\/+$/, "").split("/").at(-1);
+    const at = this.pointer(), turn = this.opening = {}, here = this.here();
     const copied = (words, says, cx) => { cx.write_to_clipboard(words); this.said.say(says, at, true, cx); };
     if (!path) { copied(url.replace(/^mailto:/i, ""), "Copied the address", cx); return; }
+    if (!from && !/^(?:[a-z]:|file:|[\\/])/i.test(file)) { copied(file, `Copied the path to ${name}`, cx); return; }
     if (path.startsWith("//")) { copied(path, `Copied the path to ${name}`, cx); return; } // Looking for `//host/share` would sign in to that host.
     cx.spawn(async (cx) => {
       let picture = null;
-      try { picture = pictureKind(path) && await copyImage(file, doc.path, (ms) => cx.sleep(ms)); } catch { /* it's missing, or somewhere Herdr doesn't let a mod read */ }
+      try { picture = pictureKind(path) && await copyImage(file, from, (ms) => cx.sleep(ms)); } catch { /* it's missing, or somewhere Herdr doesn't let a mod read */ }
       const gone = !picture && await isMissing(path);
-      if (this.opening !== turn || this.doc()?.key !== doc.key) return; // Pressed again since, or gone elsewhere.
+      if (this.opening !== turn || this.here() !== here) return; // Pressed again since, or gone elsewhere.
       if (picture) { this.pressed = null; this.said.leave(); this.openImage({ ...picture, alt: name }, cx); this.zoomed.file = path; }
       else if (gone) this.said.say(`Couldn't find ${name}`, at, false, cx);
       else copied(path, `Copied the path to ${name}`, cx); // The click's own cx is spent by now.
@@ -1682,7 +1684,7 @@ export default class Docs extends View {
 
   logPage(t, cx) {
     return this.activity.render(t, this.scrolls.get(ACTIVITY), { ...this.across(), tight: this.tight() || this.short(), top: this.top(), height: this.height },
-      { picture: (block, doc, cx) => this.imageOf(block, doc, cx), openPicture: (image, cx, set) => this.openImage(image, cx, set), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away(), framed: (t, el, picture, doc) => this.framed(t, el, picture, doc) }, cx);
+      { picture: (block, doc, cx) => this.imageOf(block, doc, cx), openPicture: (image, cx, set) => this.openImage(image, cx, set), openFile: (url, cx) => this.openFile(url, null, cx), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away(), framed: (t, el, picture, doc) => this.framed(t, el, picture, doc) }, cx);
   }
 
   // ---- a doc

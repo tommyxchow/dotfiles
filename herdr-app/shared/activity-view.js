@@ -120,12 +120,12 @@ export function linkName(link) {
   const [folder, file] = link.split("/").slice(-2), name = (file ?? folder).replace(/\.md$/i, "");
   return /\.md$/i.test(link) && folder && file && !/[\s_-]/.test(name) ? `${folder}/${name}` : name;
 }
-// The kit opens web addresses only, so a file that isn't a doc is copied by its path.
-export function follow(link, cx) {
+// The kit opens web addresses only, so a file that isn't a doc is copied by its path, unless whoever asks has its own way.
+export function follow(link, cx, other = () => cx.write_to_clipboard(link)) {
   const file = link.replace(/^file:\/\/\/?(?=[A-Z]:|\/)/i, "").replace(/(\.md)#.*$/i, "$1").replace(/^~(?=[\\/])/, home()).replaceAll("\\", "/");
   if (/^https?:/i.test(link)) cx.open_url(link);
   else if (inDocs(file)) run(`tc-docs.read=${file}`);
-  else cx.write_to_clipboard(link);
+  else other();
 }
 export function linkTo(t, id, label, tip, onClick) {
   return div().id(id).min_w(0).py(4).truncate().cursor_pointer().font_medium().text_color(t.accent).map(tipOn(t, id, tip)).hover((s) => s.text_color(t.foreground)).active((s) => s.opacity(0.7))
