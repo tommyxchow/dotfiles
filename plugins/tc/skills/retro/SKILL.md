@@ -18,7 +18,7 @@ Collect the evidence with commands, never by reading a transcript whole. Claude 
 2. **`node <this skill's folder>/day.mjs [date]`** prints the digest the rest of this skill works from, under its own headings, with a `session:line` pointer on each item. Two sections overcount: a late worker finish is only one HQ's wait likely missed, and a fix of a change from the 48 hours before counts even when it only touched a recent line, so read a row's two commits before calling one shipped broken.
 3. **`token-spend today`** (or `token-spend 1` run on that day) for dollars by session and model. For a past date, read `day.mjs`'s token column instead and say so.
 4. **`node ~/.claude/skills/hq/watch.mjs --hours 24`** only when the date is today and the digest's Rule breaks section looks thin; `day.mjs` already runs the same scan over the day.
-5. **HQ's board**, `~/.local/state/hq/board.md`: its Needs you and Parked lines, so nothing already handled or already asked is proposed twice. **The queues**: the newest `Retro *.md` in `~/docs/retro/` from the last few days, open follow-ups in the memory index, and any plan file a close names.
+5. **HQ's board**, `~/.local/state/hq/board.md`: its Needs you and Parked lines, so nothing is proposed twice. **The queues**: the newest `Retro *.md` in `~/docs/retro/` from the last few days, any plan file a close names, and open follow-ups in the saved notes, `~/.claude/projects/*/memory/MEMORY.md` for HQ's folder and each repo the day touched.
 6. **Review comments and tester replies** on the day's PRs, when it had any (`gh pr view <number> --json reviews,comments`, plus the PR's inline comments through `gh api`).
 7. **The last seven days**: the picks in that week's `Retro *.md` docs, and the fixes that shipped from them.
 8. **What the user asked for.** This prints each message typed into a session with its line, on every transcript HQ had that day and any other session the user worked in directly: `jq -r 'select((.origin // .attachment.origin).kind=="human") | "\(input_line_number) \(.timestamp) \(.message.content // .attachment.prompt | if type=="string" then . else map(.text // empty) | join(" ") end | gsub("\\s+"; " "))"' <file>`. It includes what was typed while a session was busy, which the transcript keeps as an attachment. A worker's brief carries the same tag, so skip those. The digest's corrections only catch a message that opens with one, so read these for the rest.
@@ -58,7 +58,9 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 
 **Taste, every time.** Read the messages step 8 prints for what the user likes as well as what went wrong, and group what they repeated or said as a principle. Compare each group with `.claude/CLAUDE.md`, `.claude/references/ui.md`, and `docs/design-picks.md` in dotfiles, and list only what none of them says yet: the quote, its date, and a proposed line, merged into an existing one where it can be. Keep what would still hold in a year, and say in one line what you left out as a one-off. Each is a pick marked `ask`. Dotfiles is public, so nothing from work goes into a proposed line.
 
-**Repeated friction** is the same failure in two or more sessions that day, or once that day plus an existing queue line. One-off friction with no repeat isn't a pick; leave it out.
+**Outdated notes.** Check those saved notes against what the day shipped and the user decided, and list each one it finished, replaced, or contradicted, leaving out any you can't prove. HQ corrects these itself, so they are not picks.
+
+**Repeated friction** is the same failure in two or more sessions that day, or once that day plus an existing queue line. Leave one-off friction out.
 
 **Spend and effort** says what HQ can act on, not the table again. Look for a session whose model or effort was above what its job needed (a lookup on Fable, a docs edit on the daily driver at high), HQ itself as the day's most expensive session and why (its model, a long context, reading worker screens instead of close files), subagents that cost more than their session, and the cost of each red flag where you can count it.
 
@@ -123,7 +125,11 @@ A few lines HQ can act on, each with its number.
 
 ### Already handled
 
-What landed today or sits in a queue already, so nobody proposes it again.
+What landed today or already sits in a queue.
+
+### Outdated notes
+
+One line each: the note, what is true now, and the commit, close, or message that shows it.
 
 ### This retro
 
@@ -132,10 +138,8 @@ What the last retro missed or got wrong, and the pick that changes this skill fo
 
 The last section, This retro, covers misses the user found since the last one that it should have caught, and picks that turned out wrong or were turned down. Each edit to this skill it calls for is a pick like any other, with the line it changes, and a check here that keeps finding nothing is a pick to cut. When nothing was missed, say so in one line.
 
-Picks go worst first, weighing each pattern by what it took to recover as well as its count, and number `R1`, `R2`, and so on. Each has a recommended `a` that says what it rests on and a `b`, usually leaving it and what that costs. Red flags use the table above. Keep the doc under about 120 lines; past that, cut the weakest picks.
+Picks go worst first, weighing each pattern by what it took to recover as well as its count, and number `R1`, `R2`, and so on. Each has a recommended `a` that says what it rests on and a `b`, usually leaving it and what that costs. Keep the doc under about 120 lines; past that, cut the weakest picks.
 
 ## Close
 
-End with a short close for HQ: the doc's path, the day in one sentence, then the picks as one line each with their number, route, and few words, `dispatch` ones first, and what you couldn't read (OpenCode sessions, a transcript too big). End with the `Checks:` line the global rules ask for; this skill runs no tests, so it names what you read and what you skipped.
-
-The retro runs when the user asks for one, or when HQ starts it after a busy day, and starts from that day's evidence, searching wider only for where else a lesson applies. The dotfiles audit looks across weeks of memory feedback and PRs, and it can take recent retro docs as a source for mistakes that keep happening rather than finding them again.
+End with a short close for HQ: the doc's path, the day in one sentence, then the picks as one line each with their number, route, and few words, `dispatch` ones first, how many outdated notes the doc lists for HQ to correct, and what you couldn't read (OpenCode sessions, a transcript too big). End with the `Checks:` line the global rules ask for; this skill runs no tests, so it names what you read and what you skipped.
