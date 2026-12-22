@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, kids, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 import { tcLayout } from "../../make-layout.mjs";
+import { main } from "../../test/herdr-layout.mjs";
 
 // Runs each task a list spawns, so a test can wait for git and the badge script.
 // The fake host answers at once, so a task still pending once the event loop turns
@@ -314,8 +315,8 @@ test("in a short window Spaces stops where Agents still has room for an agent, a
 
 test("folding the sidebar to the rail and back with one space leaves room for its row", async () => {
   const { fitSpaces } = await loadMod("tc-side/sidebar.js");
-  const main = { id: "spaces", min: 90, content: { mod: "sheet-side", props: { part: "spaces" } } };
-  const { min } = tcLayout(main, "0.1.20");
+  const lists = (node) => (node.id === "sidebar-lists" ? node.children : (node.children ?? []).flatMap(lists));
+  const { min } = lists(tcLayout(main(), "0.1.20")).find((part) => part.id === "spaces");
   let part = 501, saved;
   // As Herdr lays it out: never under the part's least height.
   const fitTo = (need) => { for (let i = 0; i < 3; i++) { const { px, save } = fitSpaces(part, need, saved); saved = save; if (px !== null) part = Math.max(min, px); } return part; };

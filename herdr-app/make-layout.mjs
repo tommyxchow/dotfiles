@@ -94,7 +94,27 @@ export function tcLayout(main, version) {
       ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), PAGES, INBOX] : [swap(child)])) } : {}),
     };
   };
-  return { ...swap(main), ...(main.traffic_lights ? { traffic_lights: LIGHTS } : {}), ui_font: UI_FONT, terminal_menu: "tc-menu", tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT, docs_serif: DOCS_SERIF }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
+  const tc = { ...swap(main), ...(main.traffic_lights ? { traffic_lights: LIGHTS } : {}), ui_font: UI_FONT, terminal_menu: "tc-menu", tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT, docs_serif: DOCS_SERIF }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
+  const missing = missingFrom(tc);
+  if (missing.length) throw new Error(`Herdr ${version} has moved or renamed what these replace: ${missing.join(", ")}. The layout from before stays until make-layout.mjs knows the new names.`);
+  return tc;
+}
+
+// Our panels a layout has no place for. A part Herdr renamed would otherwise be left as Herdr's own, or as nothing, with
+// no word of it. Each has to be there by its mod, and one of the sidebar's by its part and the id tc-side sizes it by.
+const SIDEBAR = [["sidebar-top", "tc-side", "top"], ["pages", "tc-docs", "row"], ["inbox", "tc-side", "inbox"], ["spaces", "tc-side", "spaces"], ["agents", "tc-side", "agents"]];
+function missingFrom(layout) {
+  const found = [], look = (node, id) => {
+    if (!node || typeof node !== "object") return;
+    if (node.mod) found.push([id, node.mod, node.props?.part]);
+    for (const part of Object.values(node)) look(part, node.id ?? id);
+  };
+  look(layout);
+  const mods = Object.values(OURS).map((ours) => ours()).filter((mod) => mod !== "tc-side");
+  return [
+    ...SIDEBAR.filter((want) => !found.some((has) => want.every((part, i) => part === has[i]))).map(([id, mod]) => `${mod} (${id})`),
+    ...mods.filter((mod) => !found.some((has) => has[1] === mod)),
+  ];
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
@@ -104,5 +124,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     process.exit(2);
   }
   const main = JSON.parse(readFileSync(mainPath, "utf8"));
-  process.stdout.write(JSON.stringify(tcLayout(main, version), null, 2) + "\n");
+  try { process.stdout.write(JSON.stringify(tcLayout(main, version), null, 2) + "\n"); } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
 }

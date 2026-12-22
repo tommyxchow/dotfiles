@@ -3,52 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { SERIFS } from "./shared/serifs.js";
 import { tcLayout } from "./make-layout.mjs";
-
-// The shape of Herdr 0.1.20's layouts/main.json, trimmed to the nodes the script
-// touches and the ones around them.
-function main() {
-  return {
-    id: "root",
-    type: "row",
-    options: { space_marks: { kind: "choice", default: "dot" } },
-    background: "sidebar",
-    children: [
-      {
-        id: "sidebar",
-        type: "column",
-        size: 268,
-        children: [
-          { id: "sidebar-top", content: { mod: "sheet-side", props: { part: "top" } } },
-          {
-            id: "sidebar-lists",
-            type: "column",
-            children: [
-              { id: "spaces", content: { mod: "sheet-side", props: { part: "spaces" } } },
-              { id: "agents", content: { mod: "sheet-side", props: { part: "agents" } } },
-            ],
-          },
-          { id: "sidebar-footer", content: { mod: "sheet-side", props: { part: "foot" } } },
-        ],
-      },
-      {
-        id: "work",
-        type: "column",
-        children: [
-          { id: "tabs", content: { mod: "sheet-tabs" } },
-          { id: "main", content: { kind: "workspace" } },
-          {
-            id: "panel-body",
-            type: "stack",
-            children: [
-              { id: "files", content: { mod: "files", props: { bare: true } } },
-              { id: "changes", content: { mod: "changes", props: { bare: true } } },
-            ],
-          },
-        ],
-      },
-    ],
-  };
-}
+import { main } from "./test/herdr-layout.mjs";
 
 const at = (layout, ...path) => path.reduce((node, i) => node.children[i], layout);
 
@@ -152,7 +107,7 @@ test("everything else is main's own, so saved sizes and Look choices keep applyi
   assert.equal(tc.id, "root");
   assert.equal(at(tc, 0).size, 268);
   assert.deepEqual(tc.options.space_marks, { kind: "choice", default: "dot" });
-  assert.deepEqual(at(tc, 1, 1).content, { kind: "workspace" });
+  assert.deepEqual({ ...at(tc, 1, 1).content, pane: null }, { kind: "workspace", pane: null });
   assert.deepEqual(tc.cloned_from, { name: "main", version: "0.1.20" });
 });
 
@@ -173,4 +128,15 @@ test("the layout names every font file the installer copies, so adding one chang
 
 test("building again from the same main gives the same layout, so a rerun writes nothing", () => {
   assert.deepEqual(tcLayout(main(), "0.1.20"), tcLayout(main(), "0.1.20"));
+});
+
+test("a part Herdr renamed stops the build and says which panel lost its place", () => {
+  const renamed = (from, to) => JSON.parse(JSON.stringify(main()).replaceAll(`"${from}"`, `"${to}"`));
+  for (const [from, to, lost] of [
+    ["sidebar-top", "sidebar-head", /tc-side \(sidebar-top\), tc-docs \(pages\), tc-side \(inbox\)/],
+    ["sheet-side", "sheet-bar", /tc-side \(sidebar-top\).*tc-side \(spaces\), tc-side \(agents\)/],
+    ["agents", "sessions", /: tc-side \(agents\)\./],
+    ["sheet-tabs", "sheet-strip", /: tc-tabs\./],
+    ["changes", "review", /: tc-changes\./],
+  ]) assert.throws(() => tcLayout(renamed(from, to), "9.9.9"), lost, from);
 });
