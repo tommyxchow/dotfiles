@@ -7,7 +7,7 @@ Write the block as text even where a question tool exists, so the close doesn't 
 **At my desk with more than three choices open, or one whose options are long or need a picture, each choice takes one line in chat and its options go in a doc I can click to answer.** The line names the repo or task when I might be juggling several, says what is decided, gives your pick in a few words with how to answer it, and ends with what that pick turns down, or `Drops: nothing` when that's true, since I often answer `g` after a skim:
 
 ```
-Next (reply like `4a 2b`, or `g` for all recommended; every option is in the Docs tab "Picks 2026-12-19")
+Next (reply like `4a 2b`, or `g` for all recommended; every option is in "Picks 2026-12-19", in Docs)
 - **4.** Nav fix: push it to `main` now? I'd push it (`4a`), since the check is green. Drops: trying it by hand first.
 - **2.** ABC-123: which dates does the ticket promise? I'd say code Monday and prod the week after (`2a`), the plan's estimate, unchecked. Drops: a same-week release.
 ```

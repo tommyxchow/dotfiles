@@ -4,13 +4,12 @@
 
 import { panes, spaces, machines, focused, run, shared, setShared, layoutOptions, home, notify } from "herdr";
 import { DOC_FOLDERS, taskOf } from "./docs-page.js";
-import { pageSending, sendUnderWay } from "./doc-answers.js";
+import { pageSending } from "./doc-answers.js";
 import { HANDOFF, MOD, PAGES, askedFor, pageIn, pageOf, sayPage, shownPage, stillOpen } from "./pages.js";
 
 export const slash = (p) => p.replace(/\\/g, "/");
 export const folders = () => DOC_FOLDERS.map((d) => `${slash(home())}/${d}`);
 export const keyOf = (path) => path.replace(slash(home()), "~");
-const fold = (p) => (/^[a-z]:/i.test(p) ? p.toLowerCase() : p);
 // Whether a file is one the page lists, and so can open there.
 export const inDocs = (path) => taskOf(slash(path), slash(home())) !== null;
 
@@ -126,10 +125,10 @@ function replace(old, tab) {
   run("pane.close", { pane: old });
   if (here && beside) run("pane.focus", { pane: beside.pane });
 }
-// The tabs of `space` with only the page in them. One that waits with a doc is that doc's.
+// The tabs of `space` with only the page in them.
 function pageTabs(space) {
-  const waits = new Set((shared(WAITING) ?? []).map((wait) => wait.tab)), all = panes();
-  return (space?.tabs ?? []).map((tab) => tab.id).filter((id) => { const held = all.filter((p) => p.tab === id); return !waits.has(id) && held.length === 1 && held[0].mod === MOD; });
+  const all = panes();
+  return (space?.tabs ?? []).map((tab) => tab.id).filter((id) => { const held = all.filter((p) => p.tab === id); return held.length === 1 && held[0].mod === MOD; });
 }
 // The one a press for `page` goes to from another tab of this space, or null: one on that page already, so it never
 // makes a second, or else the first.
@@ -138,13 +137,13 @@ function ownTab(page) {
   return others.find((id) => pageIn(id) === page) ?? others[0] ?? null;
 }
 
-// Home and Agents say the same wherever they are, so a space's second one is only a tab to get lost in: a press on Home
-// in the Docs tab makes one. It closes once it's out of sight, never the one on screen, one someone named, or any while
-// an answer goes. Docs and Activity stay, since two of those can be two things being read.
-const ONE_OF = ["home", "agents"], stuck = new Set();
+// Each page is the same wherever it is, and every Docs has the same docs open, so a space's second one is only a tab to get
+// lost in: a press on Home in the Docs tab makes one. It closes once it's out of sight, never the one on screen, one someone
+// named, or any while an answer goes.
+const stuck = new Set();
 export function tidyTwins() {
   if (pageSending() || loadingTabs()) return;
-  for (const space of spaces()) for (const page of ONE_OF) {
+  for (const space of spaces()) for (const { id: page } of PAGES) {
     const twins = pageTabs(space).filter((id) => pageIn(id) === page), keep = twins.find((id) => id === focused()?.tab) ?? twins[0];
     for (const id of twins) if (id !== keep && !stuck.has(id) && gave(space.tabs.find((tab) => tab.id === id), [pageOf(page).name])) {
       // Asked once: Herdr can refuse, or ask before it closes one.
@@ -182,14 +181,7 @@ export function namePanes() {
   }
 }
 
-// What a tab says while a doc is read in it. A tab bar cuts a name at its end, so what tells one doc from
-// another comes first.
-const NAME_MAX = 32, LIST = "Docs";
-export function tabName(title) {
-  const name = title.replace(/^report:\s*(.+)$/i, "$1 report").replace(/^(?:an?|the)\s+(?!(?:or|and|vs\.?|versus|to)\s)([\p{L}\p{N}"“'`])/iu, (_all, first) => first.toUpperCase());
-  const letters = Array.from(name); // Never half of an emoji, which Herdr would keep as another name.
-  return letters.length > NAME_MAX ? `${letters.slice(0, NAME_MAX - 1).join("").trimEnd()}…` : name;
-}
+const LIST = "Docs";
 
 // For each tab the page has named, that name, and until Herdr says it the one before it too. `first` is
 // what a tab not named yet can have been opened as. Any other name is someone's own and stays, "Docs" too.
@@ -198,15 +190,14 @@ const gave = (tab, first) => (shared(NAMED)?.[tab.id] ?? first).includes(tab.nam
 const loadingTabs = () => machines().some((m) => m.layout === "loading");
 const keepNamed = (id, names) => setShared(NAMED, { ...stillOpen(shared(NAMED)), [id]: names });
 
-// Names the tab `id`, which the page is in, for the doc it shows, or else for the page. False once the page
-// isn't in that tab any more. A tab of terminals that a page was put beside keeps its own name.
-export function nameTab(id, title, page = "docs") {
+// Names the tab `id`, which the page is in, for the page it shows. False once the page isn't in that tab any more. A tab of
+// terminals that a page was put beside keeps its own name.
+export function nameTab(id, page) {
   const tabs = allTabs(), tab = tabs.find((one) => one.id === id), held = within(id);
   if (!tab || !held.some((p) => p.mod === MOD)) return false;
-  const name = title ? tabName(title) : pageOf(page).name, waits = (shared(WAITING) ?? []).find((wait) => wait.tab === id);
-  const said = shared(NAMED)?.[id];
+  const { name } = pageOf(page), said = shared(NAMED)?.[id];
   if (said?.length > 1 && tab.name === said[0]) keepNamed(id, [tab.name]);
-  if (tab.name === name || !(gave(tab, waits ? [waits.name] : PAGES.map((one) => one.name)) || (!tab.named && held.length === 1))) return true;
+  if (tab.name === name || !(gave(tab, PAGES.map((one) => one.name)) || (!tab.named && held.length === 1))) return true;
   // Herdr refuses while it can't reach the tab's computer. The page asks again until it's named.
   try { run("tab.rename", { id, name }); } catch { return true; }
   keepNamed(id, [name, tab.name]);
@@ -252,91 +243,6 @@ export function closeHalf() {
   else run("pane.close", { pane: shown.pane });
 }
 
-// A doc an agent wants read gets a tab of its own at the end of the bar, named for the doc, and
-// the person's screen stays where it is. One waits at a time: a newer one takes its place,
-// unless it's the one being read.
-const WAITING = "tc.docs.waiting";
-const MAKING_MS = 5000;
-
-// The docs a tab waits with: the one it was made for, and then whichever are open in it (`waitsWith`).
-const waitsFor = (wait) => [wait.key, ...(wait.also ?? [])].filter(Boolean);
-// The page of a waiting tab says which docs are open in it, so the tab stays until each is dealt with, and which one it
-// shows, so another tab that waits with only that one isn't needed. `at` is when the tab was made, which its page knows
-// before it can tell its `tab`.
-export function waitsWith({ at, tab }, open, shown) {
-  const all = shared(WAITING) ?? [], mine = all.find((wait) => (at && wait.at === at) || (tab && wait.tab === tab));
-  if (!mine) return;
-  const [key = null, ...also] = open, next = all.map((wait) => (wait === mine ? { ...wait, key, also } : waitsFor(wait).join() === shown ? { ...wait, replaced: true } : wait));
-  if (JSON.stringify(next) !== JSON.stringify(all)) setShared(WAITING, next);
-}
-// Whether the doc was opened after `since`, with a page still on screen.
-export function openedSince(doc, since) {
-  const want = shared(HANDOFF), here = shared(HERE), is = (path) => path && fold(slash(path)) === fold(doc.path);
-  return Boolean(shownDocs()) && ((is(want?.path) && want.at >= since) || (is(here?.path) && Date.parse(here.at) >= since));
-}
-
-// Herdr doesn't say which tab a command made, so it is the new one with the name and a page.
-function found(wait) {
-  if (wait.tab) return wait;
-  const tabs = allTabs(), made = tabs.find((tab) => tab.name === wait.name && !wait.before.includes(tab.id) && within(tab.id).some((p) => p.mod === MOD));
-  // The wait can end while the tab stays, and its name is still one Docs gave.
-  if (made) keepNamed(made.id, [wait.name]);
-  if (!made) return wait;
-  const { before, ...kept } = wait;
-  return { ...kept, tab: made.id };
-}
-
-// Closes the waiting tabs `over` says are finished with, never the one on screen, or any while its doc's answers
-// or something from a page are going, since that page would stop before it notes that they went: another doc can
-// have been opened in the tab, and nothing says which page is sending. Closing a tab ends its
-// terminals, so one the person renamed or put something in is theirs from then on. `newer` is for a doc that takes the
-// place of those: one kept for another doc's send, or for words of its own that haven't gone, is `replaced`, and goes after
-// them unless it's read meanwhile. `holds` says whether a doc has such words.
-export function tidyWaiting(over, newer = false, holds = () => false) {
-  const tabs = allTabs(), all = shared(WAITING) ?? [];
-  // Herdr has no tabs, or not all of them, while it starts.
-  if (!all.length || !tabs.length || loadingTabs()) return;
-  const sending = pageSending(), kept = all.map(found).flatMap((wait) => {
-    if (!wait.tab) return Date.now() - wait.at < MAKING_MS ? [wait] : [];
-    const held = within(wait.tab);
-    const tab = tabs.find((one) => one.id === wait.tab);
-    if (!tab || !gave(tab, [wait.name]) || held.some((p) => p.mod !== MOD)) return [];
-    const { replaced, ...own } = wait;
-    if (wait.tab === focused()?.tab) return [own];
-    if (!held.length || !(replaced || waitsFor(wait).every(over))) return [wait];
-    // Its own send can still fail, and only its page says so.
-    if (waitsFor(wait).some((key) => sendUnderWay({ key }))) return [wait];
-    if (sending || waitsFor(wait).some(holds)) return [newer ? { ...wait, replaced: true } : wait];
-    // One Herdr won't close now is tried again, and holds nothing else up meanwhile.
-    try { run("tab.close", { id: wait.tab }); } catch { return [wait]; }
-    return [];
-  });
-  if (JSON.stringify(kept) !== JSON.stringify(all)) setShared(WAITING, kept);
-}
-
-// Whether the doc at `path` waits in a tab that isn't the one on screen.
-export function waitsOffScreen(path) {
-  const wait = (shared(WAITING) ?? []).find((one) => waitsFor(one).some((key) => fold(key) === fold(keyOf(slash(path)))));
-  return Boolean(wait?.tab) && wait.tab !== focused()?.tab;
-}
-
-export function waitWith(doc, holds) {
-  const name = tabName(doc.title);
-  tidyWaiting((key) => key !== doc.key, true, holds);
-  const all = shared(WAITING) ?? [], at = Date.now();
-  const waits = all.find((wait) => waitsFor(wait).includes(doc.key));
-  if (waits) { if (waits.replaced) setShared(WAITING, all.map((wait) => (wait === waits ? { ...wait, replaced: false } : wait))); return; }
-  const before = allTabs().map((tab) => tab.id);
-  // The time gives each waiting tab a storage of its own, since Herdr keeps one per props.
-  run("tab.new", { mod: MOD, name, props: { waiting: doc.path, at }, focus: false });
-  setShared(WAITING, [...all, { key: doc.key, name, at, before }]);
-}
-
-// A doc with a tab waiting for it opens there, which may be in another space.
 export function openDoc(path, question = null) {
-  const file = fold(slash(path)), tabs = allTabs();
-  const waits = (shared(WAITING) ?? []).map(found).find((wait) => waitsFor(wait).some((key) => fold(key.replace(/^~/, slash(home()))) === file) && tabs.some((tab) => tab.id === wait.tab));
-  if (!waits && !shownDocs()) return open(usual(), { path, question });
-  ask({ path, question, from: waits ? openedFrom() : null }, waits?.tab ?? focused()?.tab);
-  if (waits) run("tab.select", { id: waits.tab });
+  if (shownDocs()) ask({ path, question, from: null }, focused()?.tab); else open(usual(), { path, question });
 }

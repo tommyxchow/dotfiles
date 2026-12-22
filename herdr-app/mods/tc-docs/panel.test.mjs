@@ -200,8 +200,10 @@ test("ten seconds is enough with five of them at the end, but a flick to the end
   assert.equal(statusOf(page, "report.md"), "read");
 });
 
-test("a doc the page opened by itself isn't read until someone is there", async () => {
-  const page = await open(DOCS, { ...here, props: { waiting: `${PLANS}/asks.md`, at: 1 } });
+test("a doc back on screen after a reload isn't read until someone is there", async () => {
+  const first = await open(DOCS, here); first.docs.show(key("asks.md"), first.cx);
+  const docs = new (await docsMod()).default(), cx = context(), page = { docs, cx, draw: () => docs.render(cx) };
+  docs.init(null, cx); await settle(); docs.width = 1400;
   assert.equal(page.docs.active, key("asks.md"));
   page.docs.scrolls.get(key("asks.md")).content = 300;
   pass(90, page, false);
@@ -986,19 +988,6 @@ test("a page only flipped past leaves the next tab's request alone, and the next
   assert.deepEqual(w.pages.map(({ page }) => page.pageId()), ["docs", "home"]);
 });
 
-test("a tab made to wait with a doc takes nothing another tab was asked for, its own doc either", async () => {
-  const w = await two(), Docs = (await docsMod()).default, cx = context();
-  host.state.props = { waiting: `${PLANS}/pick.md`, at: 1 };
-  const made = new Docs(); made.init(null, cx); await settle();
-  const ask = (want) => { host.state.shared["tc.docs.open"] = { ...want, tab: "tab1", at: (host.state.shared["tc.docs.open"]?.at ?? Date.now()) + 1 }; made.takeHandoff(cx); return made.active; };
-  assert.deepEqual([ask({ page: "home" }), ask({ path: `${PLANS}/report.md` }), made.told ?? false], [key("pick.md"), key("pick.md"), false]);
-  ask({ path: `${PLANS}/pick.md` });
-  assert.equal(made.told ?? false, false, "it shows that already, and the tab that was asked still can");
-  assert.notEqual(host.state.shared["tc.docs.claimed"], host.state.shared["tc.docs.open"].at);
-  host.state.props = null;
-  assert.equal(w.pages.length, 2);
-});
-
 test("a button still turns the page while the docs can't be read", async () => {
   const w = await two(), [{ page, cx }] = w.pages, { openPage } = await loadMod("../shared/docs-open.js");
   host.state.shared["tc.docs.shows"] = { tab1: "agents" };
@@ -1207,7 +1196,7 @@ test("a page's button goes to the tab that's on that page already", async () => 
   assert.deepEqual(goes("agents"), [["tab.select", { id: "tab2" }]], "one no tab is on turns the first");
 });
 
-test("a second Home closes once it's out of sight, and nothing someone could be reading does", async () => {
+test("a second tab of one page closes once it's out of sight", async () => {
   const { tidyTwins } = await loadMod("../shared/docs-open.js"), page = (tab, more) => ({ pane: `p-${tab}`, tab, mod: "tc-docs", ...more });
   // Fresh ids each time, since each tab is asked to close once.
   let n = 0;
@@ -1221,7 +1210,7 @@ test("a second Home closes once it's out of sight, and nothing someone could be 
   assert.deepEqual(await closed(["home", "docs", "home"], { front: 2 }), [0], "the one on screen stays");
   assert.deepEqual(await closed(["docs", "agents", "agents"]), [2], "or the first, with none of them on screen");
   assert.deepEqual(await closed(["home", "agents", "docs"]), []);
-  assert.deepEqual(await closed(["docs", "docs", "activity", "activity"]), [], "two of these can be two things being read");
+  assert.deepEqual(await closed(["docs", "docs", "activity", "activity"]), [1, 3]);
   assert.deepEqual(await closed(["home", "home"], { names: [undefined, "My morning"] }), [], "a name someone gave it is theirs");
   assert.deepEqual(await closed(["home", "home"], { extra: [1] }), [], "nor one beside a terminal");
   assert.deepEqual(await closed(["home", "home"], { shared: { "tc.docs.answers": { a: { sendId: "page-1", sending: Date.now() } } } }), [], "nor any while an answer goes");
@@ -1462,15 +1451,6 @@ test("a page opened in its own tab moves back to the terminal it was opened from
   for (const tick of [...cx.ticks, ...cx.ticks]) tick(cx);
   host.ran.length = 0; docs.move("below");
   assert.deepEqual(host.ran[0], ["tab.select", { id: "tab1" }]);
-
-  // And as the tab a session left for an answer.
-  host.state.focused = { tab: "tab3", pane: "p5" }; host.state.shared["tc.docs.waiting"] = [{ key: key("asks.md"), name: "Docs", tab: "tab2", at: Date.now(), before: [] }];
-  docs.taken = 0; openDoc(`${PLANS}/asks.md`);
-  assert.deepEqual(host.ran.at(-1), ["tab.select", { id: "tab2" }]);
-  host.state.focused = { tab: "tab2", pane: "p3" };
-  for (const tick of [...cx.ticks, ...cx.ticks]) tick(cx);
-  host.ran.length = 0; docs.move("below");
-  assert.deepEqual(host.ran[0], ["tab.select", { id: "tab3" }]);
 });
 
 test("a page moves to a tab of its own even when another tab has one beside a terminal", async () => {
@@ -3667,35 +3647,25 @@ async function row(files) {
   };
   return {
     ...opened, tabs,
-    waiting: () => tabs.slice(1).map((tab) => tab.name),
-    // Several at once, and then a moment with no more of them.
-    wait: async (...names) => { for (const name of names) host.command(`tc-docs.wait=${PLANS}/${name}`); for (const _ of names) await settleTabs(); if (opened.docs.asked) opened.docs.asked.at -= 1500; opened.docs.openAsked(); await settleTabs(); },
+    wait: async (name) => { host.command(`tc-docs.wait=${PLANS}/${name}`); await settleTabs(); },
     tick: async () => { for (const tick of opened.cx.ticks) tick(opened.cx); await settleTabs(); },
   };
 }
 
 test("one command Herdr refuses leaves the row hearing the ones after it", async () => {
-  const { waiting, wait } = await row(DOCS);
+  const { draw, wait } = await row(DOCS);
   host.refuse = () => true;
   try { host.command(`tc-docs.read=${PLANS}/report.md`); await settle(); } finally { host.refuse = null; }
-  await wait("asks.md");
-  assert.deepEqual(waiting(), ["Pick a font"]);
+  await wait("report.md");
+  assert.equal(text(find(draw(), "page-docs-unread")), "1");
 });
 
-test("a doc that needs you waits in a tab behind the one on screen, once, and a newer one takes its place", async () => {
-  const { tabs, waiting, wait, tick } = await row({ ...DOCS, "later.md": "# A later question\n\nVerdict: needs you: yes or no.\n" });
-
-  await wait("asks.md");
-  assert.deepEqual(waiting(), ["Pick a font"]);
-  assert.deepEqual([tabs[1].args.focus, tabs[1].args.props], [false, { waiting: `${PLANS}/asks.md`, at: tabs[1].args.props.at }]);
-
-  await wait("asks.md"); await tick();
-  assert.deepEqual(waiting(), ["Pick a font"], "asked for twice, it waits once");
-  await wait("report.md");
-  assert.deepEqual(waiting(), ["Pick a font"], "a doc that needs nothing doesn't wait");
-
-  await wait("later.md");
-  assert.deepEqual(waiting(), ["Later question"]);
+test("a doc that asks opens no tab, and is one of those that need you", async () => {
+  const w = await row({ "asks.md": DOCS["asks.md"] });
+  await w.wait("asks.md"); await w.wait("asks.md"); await w.tick();
+  assert.deepEqual([w.tabs.length, host.ran], [1, []]);
+  assert.deepEqual(host.state.shared["tc.docs.needs"].map((doc) => doc.path), [`${PLANS}/asks.md`]);
+  assert.equal(find(w.draw(), "page-docs-unread"), null, "nor is it one to read");
 });
 
 test("a doc sent with nothing to answer opens no tab and is unread until it's read, whatever its verdict says", async () => {
@@ -3703,7 +3673,7 @@ test("a doc sent with nothing to answer opens no tab and is unread until it's re
   const w = await row(files), count = () => text(find(w.draw(), "page-docs-unread") ?? {}) || "0", status = (name) => statusOf(w, name);
   assert.equal(count(), "0", "saved and not sent, neither is news");
   await w.wait("done.md"); await w.wait("done.md"); await w.wait("report-nav.md"); await w.tick();
-  assert.deepEqual([w.waiting(), host.ran, count()], [[], [], "2"]);
+  assert.deepEqual([w.tabs.length, host.ran, count()], [1, [], "2"]);
 
   host.state.props = null;
   const main = await page();
@@ -3722,33 +3692,6 @@ test("a doc sent with nothing to answer opens no tab and is unread until it's re
   assert.equal(count(), "2");
 });
 
-test("a waiting tab closes once its doc needs nothing, but never while it's the one on screen", async () => {
-  const files = { ...DOCS };
-  const { docs, cx, tabs, waiting, wait, tick } = await row(files);
-  await wait("asks.md");
-  host.state.focused = { tab: tabs[1].id, pane: "p2" };
-
-  files["asks.md"] = files["asks.md"].replace("needs you: pick one of the two.", "good, the font is picked");
-  await docs.load(cx); await tick();
-  assert.deepEqual(waiting(), ["Pick a font"]);
-
-  host.state.focused = { tab: "tab1", pane: "p1" };
-  await tick();
-  assert.deepEqual(waiting(), []);
-});
-
-test("ten docs that ask at once make one tab, made once they've all come", async () => {
-  const names = Array.from({ length: 10 }, (_, i) => `ask-${i}.md`), files = Object.fromEntries(names.map((name, i) => [name, `# Ask ${i}\n\nVerdict: needs you: pick ${i}.\n`]));
-  const w = await row(files), made = [];
-  const { splice } = host.ran; host.ran.splice = (...of) => { const some = splice.apply(host.ran, of); made.push(...some.map(([command]) => command)); return some; };
-  for (const name of names) { await w.docs.hear(`wait=${PLANS}/${name}`, w.cx); await w.tick(); }
-  assert.deepEqual(w.waiting(), [], "none while they're still coming");
-  await w.wait();
-  assert.deepEqual([w.waiting(), made], [["Ask 9"], ["tab.new"]]);
-  await w.tick();
-  assert.deepEqual(w.waiting(), ["Ask 9"]);
-});
-
 test("docs sent together share a read of the list, and one sent during it gets another", async () => {
   const files = { ...DOCS }, w = await row(files), { exec } = host.state;
   let lists = 0, finish;
@@ -3758,32 +3701,15 @@ test("docs sent together share a read of the list, and one sent during it gets a
   assert.equal(lists, 1);
   files["new.md"] = "# New one\n\nVerdict: needs you: look.\n"; host.command(`tc-docs.wait=${PLANS}/new.md`);
   await settle(); finish(); await settle(); await settle(); finish(); await settle(); await settle();
-  await w.wait();
-  assert.deepEqual([lists, w.waiting()], [2, ["New one"]]);
+  assert.deepEqual([lists, w.docs.named("new.md")?.title], [2, "New one"]);
 });
 
-test("a doc answered before its tab was made gets none", async () => {
-  const files = { ...DOCS }, w = await row(files);
-  await w.docs.hear(`wait=${PLANS}/asks.md`, w.cx);
-  good(files, "asks.md"); await w.docs.load(w.cx);
-  await w.wait();
-  assert.deepEqual(w.waiting(), []);
-});
-
-// Three docs that ask, newest first, the first one open in a tab that waits with it.
+// Three docs that ask, newest first, with the first one open.
 const TRIO = { "one.md": "# One\n\nVerdict: needs you: pick one.\n\n## 1. Which?\n\n- **a. This.** Recommended: it fits.\n- **b. That.** It lasts.\n", "two.md": "# Two\n\nVerdict: needs you: pick two.\n", "three.md": "# Three\n\nVerdict: needs you: pick three.\n" };
-async function stepping(files = TRIO, more = []) {
-  const wait = (name, tab) => ({ key: key(name), name: tab, tab });
-  const p = await open(files, { spaces: [{ id: "s1", active: true, tabs: ["tab1", "w1", "w2"].map((id) => ({ id, name: id })) }], panes: [{ pane: "p1", tab: "tab1", terminal: "t1" }, { pane: "p2", mod: "tc-docs", tab: "w1" }, { pane: "p3", mod: "tc-docs", tab: "w2" }], focused: { tab: "w1", pane: "p2" }, props: { waiting: `${PLANS}/one.md`, at: Date.now() }, shared: { "tc.docs.waiting": [wait("one.md", "w1"), ...more.map((name) => wait(name, "w2"))] } });
-  p.docs.at = "w1";
-  if (!p.docs.doc()) p.docs.show(key("one.md"), p.cx); // The app's row has read the list by now, but this can start from the last test's.
-  const { tidyWaiting } = await loadMod("../shared/docs-open.js"), { holdsWords } = await loadMod("tc-docs/answers.js");
-  return {
-    ...p, next: () => find(p.draw(), "next-ask"), names: () => p.docs.open.map((one) => one.slice(one.lastIndexOf("/") + 1)),
-    waits: () => host.state.shared["tc.docs.waiting"].map(({ key: one, also = [] }) => [one, ...also].map((at) => at.slice(at.lastIndexOf("/") + 1))),
-    // What the sidebar's row does each second, with the person on another tab. Gives the tabs it closed.
-    leave: () => { host.state.focused = { tab: "tab1", pane: "p1" }; host.ran = []; tidyWaiting((at) => { const doc = p.docs.doc(at); return !doc || !doc.verdict || doc.verdict.kind !== "needs" || host.state.shared["tc.docs"].done[at] === doc.verdict.text; }, false, (at) => Boolean(p.docs.doc(at)) && holdsWords(p.docs.doc(at))); return host.ran.filter(([name]) => name === "tab.close").map(([, { id }]) => id); },
-  };
+async function stepping(files = TRIO) {
+  const p = await open(files, here);
+  p.docs.show(key("one.md"), p.cx);
+  return { ...p, next: () => find(p.draw(), "next-ask"), names: () => p.docs.open.map((one) => one.slice(one.lastIndexOf("/") + 1)) };
 }
 
 test("a doc that asks says how many more do and goes to the next, in its own place, and Back returns", async () => {
@@ -3831,52 +3757,6 @@ test("a doc left with words in it that haven't gone keeps its tab", async () => 
   p.docs.runCommand("comment=open 0", p.cx); p.docs.comments.input.set_value("Not this one"); p.docs.comments.input.listeners.change?.({}, p.cx);
   click(p.next(), p.cx);
   assert.deepEqual(p.names(), ["one.md", "two.md", "three.md"]);
-  assert.deepEqual(p.waits(), [["one.md", "two.md", "three.md"]]);
-});
-
-test("a waiting tab taken on to another doc stays until that one is dealt with, and takes its other tab's place", async () => {
-  const p = await stepping(TRIO, ["two.md"]);
-  click(p.next(), p.cx);
-  assert.deepEqual(p.waits(), [["two.md"], ["two.md"]]);
-  assert.deepEqual(p.leave(), ["w2"], "one tab for it is enough");
-  host.state.focused = { tab: "w1", pane: "p2" };
-  click(find(p.draw(), "mark-done"), p.cx);
-  p.docs.show(key("three.md"), p.cx); // From the list, or a click in the Inbox.
-  assert.deepEqual(p.waits(), [["two.md", "three.md"]]);
-  assert.deepEqual(p.leave(), [], "it's on one that still asks");
-  host.state.focused = { tab: "w1", pane: "p2" };
-  click(find(p.draw(), "mark-done"), p.cx);
-  assert.deepEqual(p.leave(), ["w1"]);
-});
-
-test("a waiting tab stays for words in a quiet doc opened in it, and for one that began to ask while it was read", async () => {
-  const files = { ...TRIO, "good.md": "# Good\n\nVerdict: good, all of it.\n\nText.\n" }, p = await stepping(files), mark = () => click(find(p.draw(), "mark-done"), p.cx);
-  mark(); p.docs.show(key("good.md"), p.cx);
-  p.docs.runCommand("comment=open 0", p.cx); p.docs.comments.input.set_value("Not all of it"); p.docs.comments.input.listeners.change?.({}, p.cx); p.docs.comments.keep();
-  assert.deepEqual(p.leave(), []);
-  host.state.shared["tc.docs.comments"] = {};
-  files["good.md"] = "# Good\n\nVerdict: needs you: one more thing.\n"; await p.docs.load(p.cx);
-  assert.deepEqual(p.leave(), []);
-  mark();
-  assert.deepEqual(p.leave(), ["w1"]);
-});
-
-test("a doc asked for turns the waiting tab it's open in, before that tab is on screen too", async () => {
-  const p = await stepping();
-  p.docs.runCommand("answer=1a", p.cx); click(p.next(), p.cx); p.docs.show(key("one.md"), p.cx);
-  host.state.focused = { tab: "tab1", pane: "p1" };
-  const { openDoc } = await loadMod("../shared/docs-open.js");
-  openDoc(`${PLANS}/two.md`); p.docs.takeHandoff(p.cx);
-  assert.equal(p.docs.doc().title, "Two");
-});
-
-test("a doc opened before its tab was made gets none", async () => {
-  const w = await row({ ...DOCS });
-  await w.docs.hear(`wait=${PLANS}/asks.md`, w.cx);
-  host.state.panes.push({ pane: "p9", mod: "tc-docs", tab: host.state.focused.tab });
-  host.state.shared["tc.docs.open"] = { path: `${PLANS}/asks.md`, at: Date.now() + 1 };
-  await w.wait();
-  assert.deepEqual(w.waiting(), []);
 });
 
 // Two tabs of the page, both open at once in a window whose tabs act as Herdr's do: only the shown one draws.
@@ -3899,43 +3779,43 @@ async function tabbed(files, tabs) {
   };
 }
 
-test("a tab says the doc open in it, and Docs with none, each page naming only its own", async () => {
-  const w = await tabbed({ ...DOCS, "pick.md": "# A second pick\n\nText.\n" }, [{ id: "tab1", name: "Docs", named: true }, { id: "tab2", name: "Docs", named: true }]);
+test("a tab says the page in it and never the doc, each page naming only its own", async () => {
+  const w = await tabbed(DOCS, [{ id: "tab1", name: "Docs", named: true }, { id: "tab2", name: "Docs", named: true }]);
   const [one, two] = w.pages;
-  one.page.show(key("report.md"), one.cx); two.page.show(key("pick.md"), two.cx);
-  assert.deepEqual(w.tick(4), ["Report", "Docs"], "one not seen yet says what it was opened as");
+  one.page.showPage("home", one.cx); two.page.showPage("activity", two.cx);
+  assert.deepEqual(w.tick(4), ["Home", "Docs"], "one not seen yet says what it was opened as");
   two.page.render(two.cx); // Drawn a moment before its tab counts as shown, or on the way past it.
-  assert.deepEqual(w.tick(4), ["Report", "Docs"]);
+  assert.deepEqual(w.tick(4), ["Home", "Docs"]);
   w.front(1);
-  assert.deepEqual(w.tick(4), ["Report", "Second pick"]);
-  two.page.show(null, two.cx);
-  assert.deepEqual(w.tick(), ["Report", "Docs"]);
-  one.page.show(key("asks.md"), one.cx);
-  assert.deepEqual(w.tick(), ["Pick a font", "Docs"], "and one out of sight keeps to its own tab");
+  assert.deepEqual(w.tick(4), ["Home", "Activity"]);
+  two.page.show(key("report.md"), two.cx);
+  assert.deepEqual(w.tick(), ["Home", "Docs"]);
+  one.page.showPage("agents", one.cx);
+  assert.deepEqual(w.tick(), ["Agents", "Docs"], "and one out of sight keeps to its own tab");
   w.tabs[0].name = "My reading";
   one.page.show(key("report.md"), one.cx);
   assert.deepEqual(w.tick(3), ["My reading", "Docs"], "a name someone gave it is theirs");
 });
 
 test("a page that took another's tab gives it back once its own is on screen", async () => {
-  const w = await tabbed({ ...DOCS, "pick.md": "# A second pick\n\nText.\n" }, [{ id: "tab1", name: "Docs", named: true }, { id: "tab2", name: "Docs", named: true }]);
+  const w = await tabbed(DOCS, [{ id: "tab1", name: "Docs", named: true }, { id: "tab2", name: "Docs", named: true }]);
   const [one, two] = w.pages;
-  one.page.show(key("report.md"), one.cx); two.page.show(key("pick.md"), two.cx);
+  one.page.showPage("home", one.cx); two.page.showPage("activity", two.cx);
   w.tick(4); two.page.tab = "tab1";
   w.front(1);
-  assert.deepEqual(w.tick(5), ["Report", "Second pick"]);
+  assert.deepEqual(w.tick(5), ["Home", "Activity"]);
   w.front(0);
-  assert.deepEqual(w.tick(5), ["Report", "Second pick"]);
+  assert.deepEqual(w.tick(5), ["Home", "Activity"]);
 });
 
-test("a tab someone names Docs, or back to an earlier doc, keeps that", async () => {
+test("a tab someone names after another page, or back to an earlier one, keeps that", async () => {
   const w = await tabbed(DOCS, [{ id: "tab1", name: "Docs", named: true }]), [{ page, cx }] = w.pages;
-  page.show(key("report.md"), cx); assert.deepEqual(w.tick(5), ["Report"]);
+  page.showPage("home", cx); assert.deepEqual(w.tick(5), ["Home"]);
   w.tabs[0].name = "Docs";
   assert.deepEqual(w.tick(3), ["Docs"]);
-  w.tabs[0].name = "Report"; page.show(key("asks.md"), cx); assert.deepEqual(w.tick(3), ["Pick a font"]);
-  w.tabs[0].name = "Report";
-  assert.deepEqual(w.tick(3), ["Report"]);
+  w.tabs[0].name = "Home"; page.showPage("agents", cx); assert.deepEqual(w.tick(3), ["Agents"]);
+  w.tabs[0].name = "Home";
+  assert.deepEqual(w.tick(3), ["Home"]);
 });
 
 test("a page out of sight doesn't keep asking to be drawn, nor one on screen", async () => {
@@ -3954,111 +3834,30 @@ test("a tab of terminals keeps its name with the page beside them", async () => 
   assert.deepEqual(w.tick(4), ["1"]);
 });
 
-test("a waiting tab the page has named for another doc still closes once its own needs nothing", async () => {
-  const files = { ...DOCS }, w = await row(files), { nameTab } = await loadMod("../shared/docs-open.js");
-  await w.wait("asks.md"); await w.tick();
-  assert.equal(nameTab(w.tabs[1].id, "The report"), true);
-  assert.deepEqual(host.ran.splice(0), [["tab.rename", { id: w.tabs[1].id, name: "Report" }]]);
-  w.tabs[1].name = "Report"; w.tabs[1].named = true;
-  await w.tick();
-  good(files, "asks.md");
-  await w.docs.load(w.cx); await w.tick();
-  assert.deepEqual(w.waiting(), []);
-});
-
-test("a waiting tab someone names Docs keeps that, and one whose wait ended still follows its doc", async () => {
-  const w = await row({ ...DOCS }), { nameTab } = await loadMod("../shared/docs-open.js");
-  await w.wait("asks.md"); await w.tick();
-  const tab = w.tabs[1], waited = tab.name;
-  tab.name = "Docs"; tab.named = true; await w.tick(); // Its wait ends with the name.
-  assert.equal(nameTab(tab.id, "Pick a font"), true);
-  assert.deepEqual(host.ran.splice(0), []);
-  tab.name = waited;
-  nameTab(tab.id, "The report");
-  assert.deepEqual(host.ran.splice(0), [["tab.rename", { id: tab.id, name: "Report" }]]);
-});
-
 test("a name Herdr refuses is tried again, and another computer's tabs keep theirs while it's away", async () => {
-  const w = await row({ ...DOCS }), { nameTab } = await loadMod("../shared/docs-open.js");
-  await w.wait("asks.md"); await w.tick();
-  const tab = w.tabs[1], waited = tab.name, named = () => host.state.shared["tc.docs.named"];
-  host.state.shared["tc.docs.named"] = { ...named(), "laptop/tab4": ["Far"], "gone": ["Closed"] };
+  const w = await tabbed(DOCS, [{ id: "tab1", name: "Docs", named: true }]), [tab] = w.tabs, { nameTab } = await loadMod("../shared/docs-open.js"), named = () => host.state.shared["tc.docs.named"];
+  host.state.shared["tc.docs.named"] = { "laptop/tab4": ["Far"], "gone": ["Closed"] };
   host.refuse = (command) => command === "tab.rename";
-  assert.equal(nameTab(tab.id, "The report"), true);
-  assert.deepEqual(named()[tab.id], [waited]);
+  assert.equal(nameTab(tab.id, "home"), true);
+  assert.equal(named()[tab.id], undefined);
   host.refuse = null;
-  for (const [layout, kept] of [["unavailable", true], ["loading", true], ["ready", false]]) {
+  for (const [layout, page, kept] of [["unavailable", "home", true], ["loading", "agents", true], ["ready", "activity", false]]) {
     host.state.machines = [{ name: null, layout: "ready" }, { name: "laptop", layout }];
-    tab.name = named()[tab.id][0];
-    nameTab(tab.id, `The ${layout} report`);
+    tab.name = named()[tab.id]?.[0] ?? "Docs";
+    nameTab(tab.id, page);
     assert.equal("laptop/tab4" in named(), kept, layout);
   }
   assert.equal("gone" in named(), false);
-  assert.equal(named()[tab.id][0], "Ready report");
+  assert.equal(named()[tab.id][0], "Activity");
   host.state.machines = [];
-});
-
-test("a tab's name starts with what tells the doc apart", async () => {
-  const { tabName } = await loadMod("../shared/docs-open.js");
-  const names = { "Report: docs-next": "docs-next report", "A Docs homepage you can scan": "Docs homepage you can scan", "The one thing to do, as a button": "One thing to do, as a button", "hq-drive: HQ's scripts": "hq-drive: HQ's scripts", "A": "A", "A or B: which font": "A or B: which font", "A & B: which font": "A & B: which font", "A versus B": "A versus B", "Another look": "Another look", "What Claude Code and OpenCode ship that your sessions should use": "What Claude Code and OpenCode s…" };
-  assert.deepEqual(Object.keys(names).map(tabName), Object.values(names));
 });
 
 const good = (files, name) => { files[name] = files[name].replace(/needs you: .*/, "good, that's settled"); };
 
-test("a waiting tab that holds a terminal, or that the person renamed, is never closed", async () => {
-  for (const change of [(tab) => host.state.panes.push({ pane: "t1", tab: tab.id }), (tab) => { tab.name = "Mine"; }]) {
-    const files = { ...DOCS };
-    const { docs, cx, tabs, wait, tick } = await row(files);
-    await wait("asks.md"); await tick();
-    change(tabs[1]);
-    good(files, "asks.md");
-    await docs.load(cx); await tick();
-    assert.equal(tabs.length, 2);
-  }
-});
-
-test("two tabs with one name: only the one that waits with the finished doc closes", async () => {
-  const files = { "a.md": "# Docs\n\nVerdict: needs you: one.\n", "b.md": "# Docs\n\nVerdict: needs you: two.\n" };
-  const { docs, cx, tabs, wait, tick } = await row(files);
-  tabs.push({ id: "own", name: "Docs" }); host.state.panes.push({ pane: "own", mod: "tc-docs", tab: "own" });
-  await wait("a.md"); await tick();
-  const first = tabs[2];
-  host.state.focused = { tab: first.id };
-  await wait("b.md"); await tick();
-  host.state.focused = { tab: "tab1" };
-
-  good(files, "b.md");
-  await docs.load(cx); await tick();
-  assert.deepEqual(tabs.map((tab) => tab.id), ["tab1", "own", first.id]);
-  good(files, "a.md");
-  await docs.load(cx); await tick();
-  assert.deepEqual(tabs.map((tab) => tab.id), ["tab1", "own"]);
-});
-
-test("a waiting tab is remembered while Herdr starts, and through a doc that can't be read for a moment", async () => {
-  const files = { ...DOCS };
-  const { docs, cx, tabs, waiting, wait, tick } = await row(files);
-  await wait("asks.md"); await tick();
-  const kept = host.state.spaces;
-  for (const starting of [{ spaces: [] }, { spaces: [{ id: "far", tabs: [{ id: "x", name: "x" }] }], machines: [{ name: null, layout: "loading" }] }]) {
-    Object.assign(host.state, starting); await tick();
-  }
-  Object.assign(host.state, { spaces: kept, machines: [] });
-  const read = host.state.readTextFile;
-  files["asks.md"] += " ";
-  host.state.readTextFile = async () => { throw new Error("locked"); };
-  await docs.load(cx); await tick();
-  assert.deepEqual(waiting(), ["Pick a font"]);
-
-  host.state.readTextFile = read; good(files, "asks.md");
-  await docs.load(cx); await tick();
-  assert.equal(tabs.length, 1);
-});
-
-test("what changed since a doc was read in a waiting tab is marked in the other page too", async () => {
+test("what changed since a doc was read in one page is marked in another too", async () => {
   const files = { ...DOCS }, cx = context();
-  const first = await open(files, { ...here, props: { waiting: `${PLANS}/asks.md`, at: 1 } });
+  const first = await open(files, here);
+  first.docs.show(key("asks.md"), first.cx);
   pass(31, first);
   files["asks.md"] += "\nA new line.\n";
 
@@ -4073,11 +3872,6 @@ test("the page's pane is named Docs, unless the person named it", async () => {
   const { cx } = await open(DOCS, { ...here, panes: [{ pane: "p1", tab: "tab1", name: null }, { pane: "p2", mod: "tc-docs", tab: "tab1", name: null }, { pane: "p3", mod: "tc-docs", tab: "tab2", name: "Reading" }] });
   for (const tick of cx.ticks) tick(cx);
   assert.deepEqual(host.ran, [["pane.rename", { pane: "p2", name: "Docs" }]]);
-});
-
-test("a tab that waits opens on its own doc", async () => {
-  const { docs } = await open(DOCS, { ...here, props: { waiting: `${PLANS}/asks.md` } });
-  assert.equal(docs.active, key("asks.md"));
 });
 
 test("tidying up never closes the doc being read, one that changed since, or one with no time kept yet", async () => {
@@ -4204,31 +3998,6 @@ test("a doc opened from the sidebar shows in a tab of its own", async () => {
 
   assert.equal(host.state.shared["tc.docs.open"].path, `${PLANS}/asks.md`);
   assert.deepEqual(host.ran, [["tab.new", { mod: "tc-docs", name: "Docs" }]]);
-});
-
-test("a doc opened by a link goes to the tab that waits with it, and any other to the page", async () => {
-  const { tabs, wait, tick } = await row({ ...DOCS });
-  await wait("asks.md"); await tick();
-  const { openDoc } = await loadMod("../shared/docs-open.js");
-
-  host.ran = [];
-  openDoc(`${PLANS}/asks.md`);
-  assert.deepEqual(host.ran, [["tab.select", { id: tabs[1].id }]]);
-
-  host.ran = [];
-  openDoc(`${PLANS}/report.md`);
-  assert.equal(host.ran[0][0], "tab.new");
-
-  host.state.spaces[0].tabs = [tabs[0]]; host.ran = [];
-  openDoc(`${PLANS}/asks.md`);
-  assert.equal(host.ran[0][0], "tab.new", "its tab was closed");
-});
-
-test("on Windows a link in other capitals still finds the tab that waits with its doc", async () => {
-  host.reset({ home: "C:\\Users\\Me", spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1", name: "1" }, { id: "tab2", name: "Asks" }] }], shared: { "tc.docs.waiting": [{ key: "~/.claude/plans/asks.md", name: "Asks", tab: "tab2" }] } });
-  const { openDoc } = await loadMod("../shared/docs-open.js");
-  openDoc("c:/users/me/.claude/plans/Asks.md");
-  assert.deepEqual(host.ran, [["tab.select", { id: "tab2" }]]);
 });
 
 test("a heading's button copies the doc's title, the section and the path, then says so for a moment", async () => {

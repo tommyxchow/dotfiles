@@ -202,7 +202,7 @@ function reopen(doc) {
 
 // The lines each doc had when it was read (`lines`, at `at`) and the time before that (`before`, at `beforeAt`). They are
 // too long for the shared state, which every mod reads, and a page's own storage is kept by its
-// props, so a doc read in a waiting tab would look unread in the other: they get a file.
+// props, so a doc read in one page would look unread in another: they get a file.
 const LINES = "docs-read.json";
 let readLines = {}, loadingLines = null;
 const loadLines = () => (loadingLines ??= readTextFile(`${slash(appHome())}/${LINES}`)

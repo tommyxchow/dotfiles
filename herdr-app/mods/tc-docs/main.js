@@ -36,9 +36,9 @@
 //   agents=<cards or steps>; move=<below, beside or tab> for where the page on screen goes, this time only.
 //   `page=<home, agents, docs or activity>` opens one of the four, and `budget=<dollars>` sets the week's on a plan with no
 //   windows, for the usage bars.
-//   `wait=<path> from <terminal>` is how a session says a doc is finished. One that needs you opens in a tab behind the
-//   one on screen, which closes once the doc is done and you've moved on, and its answers go to that terminal's session.
-//   Any other opens nothing and is unread in the list. `read=<path>` opens a doc right away where Settings > Look says,
+//   `wait=<path> from <terminal>` is how a session says a doc is finished, and its answers go to that terminal's session.
+//   It opens nothing: one that needs you joins those that do, and any other is unread in the list.
+//   `read=<path>` opens a doc right away where Settings > Look says,
 //   for a click elsewhere or when you ask a session to see it, and `read=<path>#<question or section>` at that place.
 //   `activity` opens Activity there, `activity=<id>` with that entry open or `activity=<kind>` with only those, like
 //   decided, and `report=<id>` with its whole report.
@@ -80,7 +80,7 @@ import { Pictures } from "./pictures.js";
 import { RightMenu } from "./right-menu.js";
 import { widthButton } from "./shared/width-switch.js";
 import { scaledTo } from "./zoom.js";
-import { HERE, PLACES, folders, slash, shownDocs, shownPlace, canOpen, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, onHalf, closeHalf, waitWith, waitsWith, openedSince, waitsOffScreen, tidyTwins, tidyWaiting } from "./shared/docs-open.js";
+import { HERE, PLACES, folders, slash, shownDocs, shownPlace, canOpen, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, onHalf, closeHalf, tidyTwins } from "./shared/docs-open.js";
 import { HANDOFF, PAGES, keptPage, madeFor, pageOf, sayDoc, sayPage } from "./shared/pages.js";
 import { Menu } from "./shared/menu.js";
 import { listOf, codeOf, literal, plain, resolvePath, sectionAt, slugsOf, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
@@ -178,9 +178,6 @@ const showTip = (shows) => (shows ? "Hide what changed" : "Show what changed");
 const HOLD = 1000; // How long a resize's new heights have to come in.
 // A handoff still waiting after this is from before a restart.
 const HANDOFF_MS = 10000;
-// How long no other doc has come before the last one gets its tab, so many at once make one tab and not one after another.
-// Sessions that finish together send theirs within a second or so.
-const CALM = 1500;
 
 // How far the verdict's color runs behind a page's title. It ends above the reading text.
 const WASH = 170;
@@ -269,11 +266,7 @@ export default class Docs extends View {
     cx.spawn((cx) => this.load(cx));
     if (!this.row && !this.docs) cx.timer.after(SLOW, (cx) => { this.slow = true; cx.notify(); });
     for (const dir of folders()) cx.spawn((cx) => this.watch(dir, cx));
-    if (this.row) { this.keepWaiting(cx); return; }
-    // After a reload it stays on whatever the person moved to.
-    this.waiting = localStorage.getItem("active") == null ? props()?.waiting : null;
-    // A request from before this tab was made was for another doc.
-    if (props()?.waiting) this.taken = props().at ?? 0;
+    if (this.row) { this.keepUp(cx); return; }
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
     cx.timer.every(TICK, (cx) => { saveNext(); namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); this.places.closeIfLeft(cx); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc)) cx.notify(); } });
@@ -290,11 +283,9 @@ export default class Docs extends View {
     });
   }
 
-  // The row is always on screen, so it opens and closes the tabs that wait.
-  keepWaiting(cx) {
-    const finished = (key) => { const doc = this.doc(key); return !doc || !needsYou(doc, state()); };
-    const holds = this.holds = (key) => { const doc = this.doc(key); return Boolean(doc) && holdsWords(doc); };
-    cx.timer.every(1000, () => { saveNext(); retireHome(); tidyTwins(); if (this.width) fitPages(this.narrow()); if (this.docs) oneRead(() => { tidyWaiting(finished, false, holds); follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); this.openAsked(); });
+  // The row is always on screen, so it does what no page may be there for.
+  keepUp(cx) {
+    cx.timer.every(1000, () => { saveNext(); retireHome(); tidyTwins(); if (this.width) fitPages(this.narrow()); if (this.docs) oneRead(() => { follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -309,12 +300,6 @@ export default class Docs extends View {
   // half a second on Windows.
   readAgain(cx) {
     return this.nextRead ??= (this.lastRead ?? Promise.resolve()).then(() => { this.nextRead = null; return this.lastRead = this.load(cx); });
-  }
-  openAsked() {
-    if (!this.asked || Date.now() - this.asked.at < CALM) return;
-    const { key, at } = this.asked, doc = this.doc(key);
-    this.asked = null;
-    try { if (doc && needsYou(doc, state()) && !openedSince(doc, at)) waitWith(doc, this.holds); } catch (e) { console.log(`tc-docs: no tab for ${doc.path}: ${e?.message ?? e}`); }
   }
   async hear(command, cx) {
     if (command.startsWith("read=")) { const [, path, question] = /^(.+\.md)#(.+)$/i.exec(command.slice(5)) ?? [null, command.slice(5)]; openDoc(path, question); return; }
@@ -341,12 +326,8 @@ export default class Docs extends View {
     if (!doc) { console.log(`tc-docs: ${this.notNamed(path)}. Nothing says it's finished`); return; }
     if (from) askedBy(doc, from);
     askNow(doc);
-    // What a doc asks is all that opens a tab by itself, whichever session sent it.
-    if (needsYou(doc, state())) {
-      this.asked = { key: doc.key, at: Date.now() };
-      return;
-    }
-    markSent(doc); cx.notify(); // Unread in the list.
+    if (!needsYou(doc, state())) markSent(doc); // Unread in the list.
+    cx.notify();
   }
 
   // Marks a doc done once every question in it is answered, or lets it ask again when an answer that
@@ -476,9 +457,6 @@ export default class Docs extends View {
     const mine = this.isMine(want);
     if (mine === null) return;
     if (!mine) { this.taken = want.at; return; }
-    // A tab waiting off screen is still for its own doc, so what was asked for goes to the page on screen.
-    const own = props()?.waiting;
-    if (own && waitsOffScreen(own) && !(want.path && waitsOffScreen(want.path))) { this.taken = want.at; return; }
     if (this.claimed !== want.at) { this.claimed = want.at; setShared(CLAIMED, want.at); }
     if (want.path && !this.docs) return;
     // One saved after this list was read, like a doc the sidebar has just heard of, isn't in it yet, so
@@ -536,11 +514,8 @@ export default class Docs extends View {
   // Why `named` found none, for Herdr's log.
   notNamed(path) { const many = this.fitting(path).length; return many > 1 ? `${path} fits ${many} docs, so it needs its full path` : `${path} isn't one of the docs`; }
 
-  // The doc this tab was opened for shows first. Docs read and left alone since are closed.
+  // Docs read and left alone since are closed.
   tidyOpen(cx) {
-    const doc = this.waiting && this.named(this.waiting);
-    this.waiting = null;
-    if (doc) { this.show(doc.key, cx); this.glance = null; } // Nobody may be looking at this tab yet.
     if (this.doc()) this.resume(this.doc());
     this.closeStale(cx);
   }
@@ -566,7 +541,6 @@ export default class Docs extends View {
   save() {
     localStorage.setItem("open", JSON.stringify(this.open));
     localStorage.setItem("active", this.active ?? "");
-    if (props()?.waiting) waitsWith({ at: props().at, tab: this.at }, this.open, this.active);
   }
 
   // Shows a doc, opening it if it isn't, another page, or the list for null. Opening one fades in. A tab or a
@@ -916,7 +890,7 @@ export default class Docs extends View {
     const place = placeIn(doc);
     this.held = place && { ...place, down: null, moved: drawn && this.measured(doc), anchor: null, until: Infinity, resuming: true };
   }
-  // The tab says which doc is open in it. Herdr doesn't tell a page which tab it's in, but it only draws the one
+  // The tab says which page is in it. Herdr doesn't tell a page which tab it's in, but it only draws the one
   // on screen, so it's in the shown tab once it was drawn before each of two ticks that found the same one shown.
   // One draw isn't enough: a page is drawn a moment before its tab counts as shown, or on the way past it. A page
   // that took another's tab finds its own the same way, the next time it's looked at.
@@ -928,7 +902,7 @@ export default class Docs extends View {
     // Its tab it learns without the list, so a press still works where the docs can't be read.
     if (this.docs && !this.settled && shown && shown === this.at) { this.settled = true; this.settleIn(page.alone, cx); }
     if (this.drawnIn >= 2 && page.alone) this.tab = shown;
-    if (this.docs && this.tab && !nameTab(this.tab, this.doc()?.title, this.pageId())) this.tab = null;
+    if (this.docs && this.tab && !nameTab(this.tab, this.pageId())) this.tab = null;
     // Nothing else may draw it again, and asked for more often a page out of sight would never stop.
     if (shown && shown !== this.at && (came || this.drawnIn === 1)) cx.notify();
   }
@@ -937,7 +911,7 @@ export default class Docs extends View {
   // away from one they went to meanwhile.
   settleIn(alone, cx) {
     const kept = keptPage(this.at), made = alone ? madeFor(this.at) : null;
-    if (this.told || props()?.waiting || this.past.length) return;
+    if (this.told || this.past.length) return;
     if (kept || made) { this.settling = true; if (kept || made !== "docs") this.showPage(kept ?? made, cx); else this.show(null, cx); this.settling = false; cx.notify(); } // The doc it leaves was another tab's.
     if (!kept && made) giveWay(made);
   }
