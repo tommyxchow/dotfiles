@@ -213,6 +213,14 @@ fresh
 look 1 "[$passed]"; jobs 1 "$mac,${win/success/skipped}"
 expect 0 'GREEN: *(test (windows) skipped)*' "a green run says which job was skipped"
 
+after='"databaseId": 2, "event": "workflow_run", "workflowName": "deploy"'
+fresh; jobs 1 "$mac"
+look 1 "[$passed, {$after, \"status\": \"completed\", \"conclusion\": \"failure\"}, {$after, \"status\": \"completed\", \"conclusion\": \"success\"}]"
+expect 0 'GREEN: *runs/1 - not waited for: deploy failure https://github.com/o/r/runs/2' "a deploy CI started is named with its latest result"
+fresh; jobs 1 "$mac"
+look 1 "[$passed, {\"databaseId\": 3, \"event\": \"dynamic\", \"workflowName\": \"pages-build-deployment\", \"status\": \"in_progress\", \"conclusion\": \"\"}, {\"databaseId\": 4, \"event\": \"dynamic\", \"workflowName\": \"CodeQL\", \"status\": \"completed\", \"conclusion\": \"success\"}]"
+expect 0 'GREEN: *runs/1 - not waited for: pages-build-deployment in_progress https://github.com/o/r/runs/3' "a Pages build still going is named, and CodeQL isn't"
+
 for event in schedule issue_comment dynamic workflow_dispatch; do
   fresh; look 1 "[${passed/\{/\{\"event\": \"$event\",}]"
   expect 3 'NO RESULT: *no CI run*' "a passing $event run isn't this push's" main 2

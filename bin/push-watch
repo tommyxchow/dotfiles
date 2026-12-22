@@ -4,7 +4,9 @@
 # for the GitHub Actions runs of that exact commit and then for the checks other
 # apps post on it, like a deploy, and prints each result. The last line is always
 # the verdict, so output cut short by `tail` still tells the truth:
-#   GREEN       exit 0   every run and check finished and passed
+#   GREEN       exit 0   every run and check finished and passed. A workflow
+#                        that starts after CI, and a GitHub Pages build, aren't
+#                        waited for, so the line names any it saw.
 #   NO CI       exit 0   pushed, and the commit has no workflow or check to wait for
 #   RED         exit 1   a run or check failed, was cancelled, or timed out
 #   NOT PUSHED  exit 2   origin doesn't have the commit
@@ -215,6 +217,17 @@ list_runs() {
          (if .event == "push" then (.createdAt | fromdateiso8601) else "-" end), .workflowName] | @tsv'
 }
 
+# list_after: the latest run of each workflow that another one started, and of the
+# Pages build, as `<name> <state> <url>`. They start once CI is over, and one an
+# earlier push set off is filed under this commit too, so they're only named.
+list_after() {
+  limited 30 gh run list -R "$repo" --commit "$sha" --branch "$branch" --limit 100 \
+    --json status,conclusion,event,url,workflowName \
+    --jq '[.[] | select(.event == "workflow_run" or (.event == "dynamic" and (.workflowName | test("^pages.build"))))]
+      | reduce .[] as $run ([]; if any(.[]; .workflowName == $run.workflowName) then . else . + [$run] end)
+      | map("\(.workflowName) \(if .status == "completed" then .conclusion else .status end) \(.url)") | join(", ")'
+}
+
 # list_others <past>: the checks other apps posted, as `now <name> <state> <url>`
 # and, when <past> is true, those on this branch's last three pushes, as `before
 # <name>`, or `far` when it couldn't get to them. Those are how a missing check is known, since GitHub opens a queued
@@ -403,4 +416,6 @@ done <<<"$others"
 [ -z "$far" ] || finish 3 "NO RESULT: $ci, but no earlier push of $branch could be found in its last 50 commits, so a check they had could still be missing$(aside)$urls"
 [ -n "$has_ci$good" ] || no_ci "No other service's check had passed on it by then either$(aside)."
 note passed
-finish 0 "GREEN: $ci${good:+, and ${good#, } passed}$(aside)$urls"
+after=
+[ -z "$has_ci" ] || after=$(list_after 2>/dev/null)
+finish 0 "GREEN: $ci${good:+, and ${good#, } passed}$(aside)$urls${after:+ - not waited for: $after}"
