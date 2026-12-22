@@ -11,16 +11,18 @@ const EDGE = 8; // How far inside the window Herdr keeps what it opens.
 export const menuTall = (rows) => 2 * (FLOAT_PAD + 1) + 11 + rows * ROW;
 
 // `at` is where the menu's own corner goes, in window px, which a person's zoom has already grown. Next to the window's
-// left or top edge there's less room for the shadow, or Herdr would push the menu off that spot.
+// left or top edge there's less room for the shadow, or Herdr would push the menu off that spot. In a window shorter than
+// the menu, it's as tall as fits and scrolls, since Herdr would cut its last rows off.
 export function openMenu(at, { width, height }, given, mod = "tc-menu") {
   const zoom = settings()?.zoom ?? 1, room = (from) => Math.min(SHADE, Math.max(0, (from - EDGE) / zoom));
   const left = at ? room(at.x) : SHADE, top = at ? room(at.y) : SHADE;
-  openOverlay({ mod, kind: "popup", frame: "none", width: left + width + SHADE, height: top + height + SHADE, ...(at && { at: { x: at.x - left * zoom, y: at.y - top * zoom } }), props: { ...given, shade: { left, top } } });
+  const fits = Math.floor(((globalThis.window?.viewport_size?.().height ?? Infinity) - 2 * EDGE) / zoom) - top - SHADE, tall = Math.min(height, fits);
+  openOverlay({ mod, kind: "popup", frame: "none", width: left + width + SHADE, height: top + tall + SHADE, ...(at && { at: { x: at.x - left * zoom, y: at.y - top * zoom } }), props: { ...given, shade: { left, top, ...(tall < height && { tall }) } } });
 }
 
 // A press in the room around `menu` closes it, as one beside it does.
 export function shaded(menu, close) {
-  const { left = SHADE, top = SHADE } = props()?.shade ?? {}, inside = (_e, cx) => cx.stop_propagation();
+  const { left = SHADE, top = SHADE, tall } = props()?.shade ?? {}, inside = (_e, cx) => cx.stop_propagation();
   return div().id("menu-shade").size_full().p(SHADE).pl(left).pt(top).on_mouse_down("left", close).on_mouse_down("right", close)
-    .child(menu.shadow_md().on_mouse_down("left", inside).on_mouse_down("right", inside));
+    .child(menu.when(Boolean(tall), (el) => el.max_h(tall)).shadow_md().on_mouse_down("left", inside).on_mouse_down("right", inside));
 }
