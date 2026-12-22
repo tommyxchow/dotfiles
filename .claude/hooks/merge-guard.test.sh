@@ -100,6 +100,17 @@ TOOL=PowerShell expect_ask 'gh pr merge 1 --squash'           '## Migration'    
 TOOL=PowerShell expect_quiet 'gh pr merge 7 --squash'         "PowerShell: a clean body runs"
 expect_quiet 'gh pr merge 2 --squash'                        "headings in fences and words in prose don't count"
 expect_quiet 'gh pr merge 7 --squash'                        "a clean body runs"
+expect_ask 'gh pr -R someone/app merge 1 --squash'           '## Migration'             "a --repo before the word merge asks"
+expect_ask 'gh pr --repo=someone/app merge 1'                '## Migration'             "--repo= before the word merge asks"
+expect_ask 'gh api -X PUT repos/someone/app/pulls/1/merge'   '## Migration'             "a merge through gh api asks"
+expect_ask 'gh api --method=PUT /repos/{owner}/{repo}/pulls/1/merge -f merge_method=squash' '## Migration' "a merge through gh api in this repo asks"
+expect_ask 'gh api -X PUT "repos/someone/app/pulls/$n/merge"' 'variable'                "a PR in a variable asks through gh api too"
+expect_quiet 'gh api -X PUT repos/someone/app/pulls/7/merge' "a clean body merges through gh api"
+expect_quiet 'gh api repos/someone/app/pulls/1/merge'        "asking whether a PR is merged isn't a merge"
+expect_quiet 'gh api -X PUT repos/someone/app/pulls/1/update-branch' "another gh api call on a PR isn't a merge"
+expect_quiet 'gh pr merge --help'                            "gh pr merge --help merges nothing"
+expect_quiet 'gh pr merge 1 -h'                              "nor does -h"
+expect_quiet 'gh pr -R someone/app view 1 --json mergeable'  "a repo before another gh pr command runs"
 expect_quiet 'gh pr merge 1 --disable-auto'                  "turning auto-merge off isn't a merge"
 expect_quiet 'git commit -m "fix: run gh pr merge after checks"' "gh pr merge in a quoted message is not a command"
 expect_quiet 'gh pr view 1'                                  "other gh pr commands run"
@@ -138,6 +149,36 @@ expect_view 'export GH_HOST=ghe.example.com && gh pr merge 7' 'host=ghe.example.
 expect_view 'GH_HOST="ghe.example.com" gh pr merge 7'         'host=ghe.example.com$'     "a quoted env value is unquoted"
 expect_view 'GH_HOST=$h gh pr merge 7'                        'host=$'                    "an env value in a variable isn't passed as text"
 expect_view 'GH_HOST=ghe.example.com true && gh pr merge 7'   'host=$'                    "an env word on another command isn't passed"
+
+# The repo reaches gh pr view from each way to name it, and gh api's --hostname as GH_HOST.
+expect_view 'gh pr -R someone/app merge 7'                    'pr view 7 --repo someone/app' "a repo before the word merge is passed"
+expect_view 'gh api -X PUT repos/someone/app/pulls/7/merge'   'pr view 7 --repo someone/app' "gh api's repo is passed"
+expect_view 'gh api -XPUT repos/{owner}/{repo}/pulls/7/merge' 'pr view 7 --json'          "gh api's {owner}/{repo} is this repo's"
+expect_view 'gh api --hostname ghe.example.com --method PUT repos/a/b/pulls/7/merge' 'host=ghe.example.com' "gh api's host is passed"
+
+# PowerShell writes folders with backslashes, and moves with its own names in any case.
+backslashed=$(printf '%s' "$tmp/repo/other" | tr '/' '\\')
+TOOL=PowerShell expect_view "cd $backslashed; gh pr merge 7"  '/repo/other ::'            "PowerShell: a cd with backslashes is followed"
+TOOL=PowerShell expect_view "Set-Location '$backslashed'; gh pr merge 7" '/repo/other ::' "PowerShell: Set-Location is followed"
+TOOL=PowerShell expect_view 'set-location -Path sub; gh pr merge 7' '/repo/sub ::'        "PowerShell: set-location in lowercase is followed"
+TOOL=PowerShell expect_view 'Push-Location sub; Pop-Location; gh pr merge 7' '/repo ::'   "PowerShell: Pop-Location undoes Push-Location"
+TOOL=PowerShell expect_view "\$d = '$backslashed'; cd \$d; gh pr merge 7" '/repo/other ::' "PowerShell: a folder in a variable is followed"
+
+TOOL=PowerShell expect_view '$R = "sub"; cd $r; gh pr merge 7' '/repo/sub ::'            "PowerShell: a variable's name ignores case"
+TOOL=PowerShell expect_view '$env:GH_REPO = "o/other"; gh pr merge 7' 'pr view 7 --repo o/other' "PowerShell: a repo set with \$env: is the one read"
+TOOL=PowerShell expect_view '$env:GH_REPO = "o/other"; $env:GH_REPO = $null; gh pr merge 7' '/repo :: pr view 7 --json' "PowerShell: a repo cleared with \$null is gone"
+TOOL=PowerShell expect_view '$env:SUB = "sub"; cd $Env:Sub; gh pr merge 7' '/repo/sub ::' "PowerShell: \$Env: is read in any case"
+TOOL=PowerShell expect_quiet '$env:PATH = "C:\tools;$env:PATH"; gh pr merge 7'            "PowerShell: a PATH set first doesn't hide gh"
+TOOL=PowerShell expect_quiet '$env:Path = "C:\tools"; gh pr merge 7'                      "PowerShell: nor does one written in full"
+
+# Without jq it can't parse, so it asks only about what looks like a PR merge.
+# The stand-in cat is all it needs, and this PATH holds nothing else.
+mkdir "$tmp/no-jq"
+printf '#!%s\nwhile IFS= read -r line || [ -n "$line" ]; do printf "%%s\\n" "$line"; done\n' "$BASH" >"$tmp/no-jq/cat"
+chmod +x "$tmp/no-jq/cat"
+no_jq() { jq -n --arg command "$1" '{tool_name: "Bash", tool_input: {command: $command}}' | PATH="$tmp/no-jq" "$BASH" "$guard" 2>&1; }
+case "$(no_jq 'gh pr merge 7')" in *"jq isn't installed"*) ;; *) echo "FAIL  without jq, a PR merge is asked about: $(no_jq 'gh pr merge 7')"; failed=1 ;; esac
+[ -z "$(no_jq 'git merge highlight-merge')" ] || { echo "FAIL  without jq, a git merge is left alone: $(no_jq 'git merge highlight-merge')"; failed=1; }
 
 # gh pr view runs in the folder the last cd before the merge leads to.
 expect_view 'true && cd sub && gh pr merge 7'                 '/repo/sub ::'              "a cd that isn't first is followed"

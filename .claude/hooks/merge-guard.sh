@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# A Claude Code PreToolUse hook for Bash. Before each `gh pr merge` it reads
-# the PR's body and, when the body names a step someone has to do around the
-# merge, like a migration, a release step, a data load, or the Risk and
-# rollback section `pr` writes for a risky change, it asks for permission and
-# says what it found. merge-guard.jq lists what counts.
+# A Claude Code PreToolUse hook for Bash and PowerShell. Before each
+# `gh pr merge`, or the same merge through `gh api`, it reads the PR's body
+# and, when the body names a step someone has to do around the merge, like a
+# migration, a release step, a data load, or the Risk and rollback section `pr`
+# writes for a risky change, it asks for permission and says what it found.
+# merge-guard.jq lists what counts.
 #
 # It reads the body the way the merge would find its PR: in the folder the
 # `cd`s and `pushd`s before the merge lead to, with the env words in front of
@@ -21,7 +22,7 @@
 # like Claude Code pipes the input.
 input=$(cat)
 case "$input" in
-  *"pr merge"*) ;;
+  *gh*merge*) ;;
   *) exit 0 ;;
 esac
 
@@ -37,8 +38,14 @@ ask() {
   exit 0
 }
 
+# With no parse to go on, only text that looks like a PR merge is worth asking
+# about, since the filter above lets through words like "highlight" too.
+unparsed() {
+  case "$input" in *"pr merge"* | *pulls/*merge*) ask "$1" ;; esac
+  exit 0
+}
 command -v jq >/dev/null 2>&1 ||
-  ask "jq isn't installed, so this can't check the PR for a migration or release step before merging."
+  unparsed "jq isn't installed, so this can't check the PR for a migration or release step before merging."
 
 case "${BASH_SOURCE[0]}" in
   */*) here="${BASH_SOURCE[0]%/*}" ;;
@@ -46,7 +53,7 @@ case "${BASH_SOURCE[0]}" in
 esac
 [ -f "$here/merge-guard.jq" ] || exit 0
 parsed=$(jq -r -R -s -L "$here" --arg mode parse -f "$here/merge-guard.jq" <<<"$input" 2>/dev/null) ||
-  ask "couldn't read this command, so it can't check the PR for a migration or release step before merging."
+  unparsed "couldn't read this command, so it can't check the PR for a migration or release step before merging."
 
 cwd=
 first=true
