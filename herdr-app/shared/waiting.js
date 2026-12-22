@@ -26,10 +26,11 @@ export function waitingOnly(k) {
 // A terminal's status as a row draws it: "waiting" in place of "working" when it only waits.
 export const shownStatus = (k) => (waitingOnly(k) ? "waiting" : k?.status);
 
-// What a waiting session waits on: its own last words, unless they're only the count,
-// then its first background command's description.
+// What a waiting session waits on: the commands it left running, by the description each was started with. One that
+// never ends, like a dev server, keeps it waiting for good, so its last words alone would never say why. HQ always has
+// a wait of its own running, so there its words say more.
 export function waitingOn(k) {
-  const msg = ownReport(k)?.msg;
-  if (msg && !SHELLS_ONLY.test(msg)) return msg;
-  return running(k)[0]?.[1]?.title || null;
+  const msg = ownReport(k)?.msg, said = msg && !SHELLS_ONLY.test(msg) ? msg : null, commands = waitingOnly(k) ? running(k).map(([, record]) => record.title).filter(Boolean) : [];
+  if (!commands.length || (said && k.labels?.["tc.agent"] === "hq")) return said;
+  return `Still running: ${commands[0]}${commands.length > 1 ? `, and ${commands.length - 1} more` : ""}`;
 }

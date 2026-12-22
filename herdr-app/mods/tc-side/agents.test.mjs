@@ -205,7 +205,7 @@ const drawnIn = (el) => findAll(el, (n) => n.kind === "svg" || style(n, "rounded
 test("a session whose turn has ended but holds a background command draws the still dashed ring, not the spinner", async () => {
   reset({
     agents: [agent("t1", "working")],
-    terminals: [{ address: "t1", state: "live", status: "working", ...HQ_WAITING }],
+    terminals: [{ address: "t1", state: "live", status: "working", labels: { "tc.agent": "hq" }, ...HQ_WAITING }],
     spaces: space(["tab-t1"]),
   });
   const { AgentList } = await loadMod("tc-side/agents.js");
@@ -218,22 +218,19 @@ test("a session whose turn has ended but holds a background command draws the st
   assert.match(text(find(row, "status-t1")), /ci-handoff build and waiting-state findings still running/);
 });
 
-test("a session that says only how many shells are still running reads as waiting on its command's description", async () => {
-  reset({
-    agents: [agent("t1", "working")],
-    terminals: [{
-      address: "t1", state: "live", status: "working",
-      report: { app: "claude-code", msg: "1 shell still running", state: "working" },
-      records: { buk318wsy: { app: "claude-code", state: "working", title: "Sleep for 900 seconds in the background" } },
-    }],
-    spaces: space(["tab-t1"]),
-  });
-  const { AgentList } = await loadMod("tc-side/agents.js");
-
-  const row = new AgentList(context().cx, false).rows(theme()).find((r) => r.elementId === "agent-t1");
-
-  assert.equal(spins(row), false);
-  assert.match(text(find(row, "status-t1")), /Sleep for 900 seconds in the background/);
+test("a session waiting on commands it left running names them, whatever it said last", async () => {
+  const server = { app: "claude-code", state: "working", title: "Start the dev server" }, tests = { ...server, title: "Watch the tests" };
+  const lineOf = async (report, records) => {
+    reset({ agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live", status: "working", report: { app: "claude-code", ...report }, records }], spaces: space(["tab-t1"]) });
+    const { AgentList } = await loadMod("tc-side/agents.js");
+    const row = new AgentList(context().cx, false).rows(theme()).find((r) => r.elementId === "agent-t1");
+    assert.equal(spins(row), false);
+    return text(find(row, "status-t1"));
+  };
+  assert.match(await lineOf({ msg: "1 shell still running", state: "working" }, { buk318wsy: server }), /^Still running: Start the dev server$/);
+  assert.match(await lineOf({ msg: "Built the page and pushed it", state: "done" }, { buk318wsy: server }), /^Still running: Start the dev server$/);
+  assert.match(await lineOf({ msg: "Built the page", state: "done" }, { b1: server, b2: tests }), /^Still running: Start the dev server, and 1 more$/);
+  assert.match(await lineOf({ msg: "Built the page", state: "done" }, { b1: { ...server, title: null } }), /^Built the page$/, "with no name for it, its own words");
 });
 
 test("a session still in its turn keeps the spinner while a background command runs", async () => {
@@ -289,7 +286,7 @@ test("a paneless worker that only watches CI after its turn draws the still mark
   const helper = rows.find((r) => r.elementId === "helper-t1-t2");
 
   assert.equal(spins(helper), false);
-  assert.match(text(helper), /Pushed 1a2b3c4; CI running/);
+  assert.match(text(helper), /Still running: Watch the CI run for 1a2b3c4/);
 });
 
 test("by priority, Waiting sits between Working and Idle and counts its own agents", async () => {
