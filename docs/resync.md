@@ -358,7 +358,7 @@ Go to file box, search in files through `git grep`, and an "Open in VS Code"
 button. `tc-tabs` is our copy of `sheet-tabs`, the row of tabs: a dragged tab shows where it lands, the middle
 button closes one, and each says what is open with the mark its agent's row has. `tc-menu` is our copy of `menu`
 and `new-menu`, the small menus for a right-click and the + beside the tabs. `tc-search` is our copy of the
-command list, and also finds pages, agents, docs, spaces and tabs. Last, it copies `tc-docs`, our own page, which is Home, Agents, Docs or Activity. Docs has the plans and reports in
+command list, and `tc-pane` of `sheet-pane`, the strip over each terminal. `tc-search` also finds pages, agents, docs, spaces and tabs. Last, it copies `tc-docs`, our own page, which is Home, Agents, Docs or Activity. Docs has the plans and reports in
 `~/docs`, where each task has a folder, `~/.claude/plans` and this repo's
 `docs/`, with the ones that need me first. Four buttons under the sidebar's search box open them in one tab, or below or beside the
 session as Pages open says under Settings > Look, and the button at a page's top right moves it. The installer copies
@@ -372,7 +372,7 @@ when a file in its own folder changes, so rerun it after editing a mod.
 
 The installer also writes the `tc` layout that shows them, with
 `herdr-app/make-layout.mjs`: it reads the app's own `layouts/main.json` and
-swaps in `tc-files`, `tc-changes`, `tc-tabs` for the row of tabs, `tc-menu` for a right-click in a terminal, and `tc-side` for the
+swaps in `tc-files`, `tc-changes`, `tc-tabs` for the row of tabs, `tc-pane` for the strip over each terminal, `tc-menu` for a right-click in one, and `tc-side` for the
 sidebar's top, spaces and agents parts and adds the `tc-docs` line of page buttons and its settings, Pages open, Docs reading font and Docs serif, so the
 layout follows Herdr's `main` after every update and the sidebar's foot
 stays Herdr's. Node ids stay the same, so sizes in `layouts/.state/` and the
@@ -385,7 +385,8 @@ switch the window, so when `herdr-app status` shows a `"layout"` other than
 
 The installer also points the shortcut for Herdr's command list, `ctrl-shift-p` or
 `cmd-shift-p`, at `tc-search`, with `herdr-app/set-keys.mjs`, unless a key opens it
-already. To go back, change `SEARCH` in `herdr-app/shared/search.js` rather than the key,
+already. The keys that close a tab or a pane get a second line under `"layout:tc"`, so they ask first while a session is working; the lines under `"global"` stay Herdr's. One you wrote under `"layout:tc"` yourself is left as it is, so it doesn't ask. Before reverting that change, take the `tc-tabs.close-` lines out of keys.json, since the older script doesn't know them and the keys would do nothing.
+To go back to Herdr's command list, change `SEARCH` in `herdr-app/shared/search.js` rather than the key,
 which the next install would switch again. Herdr updates `keys.json` only while nobody has edited it, so after this it
 stays as it is. When `herdr-app --version` is newer than it was at the last resync, compare
 `~/.config/herdr-app/keys.json` with `defaults/keys.json` in `herdrdev/herdr-app`

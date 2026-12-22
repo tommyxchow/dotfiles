@@ -271,3 +271,21 @@ test("with the sidebar hidden or folded, the tabs start clear of macOS's own but
   assert.equal(await start({ size: { px: 84 } }), usual, "folded, they're all over the sidebar");
   assert.ok(await start({ size: { px: 84 } }, 0.5) > usual, "zoomed out, they reach past it");
 });
+
+test("the keys that close something ask too, since they come through the row of tabs", async () => {
+  const r = await open({ agents: [{ address: "k-one", status: "working" }], terminals: [{ address: "k-one" }] });
+  let listen; r.row.init(null, { ...r.cx, spawn: (fn) => { listen ??= fn; } }); listen(r.cx);
+  host.command("close-tab"); await new Promise((done) => setImmediate(done));
+  assert.deepEqual(r.ran("openOverlay").map(({ mod, props }) => [mod, props.command.args.id]), [["confirm", "one"]]);
+});
+
+test("a close Herdr refuses leaves the keys working for the next press", async () => {
+  const r = await open({ agents: [{ address: "k-one", status: "working" }], terminals: [{ address: "k-one" }] }), { focused, spaces } = host.state;
+  let listen; r.row.init(null, { ...r.cx, spawn: (fn) => { listen ??= fn; } }); listen(r.cx);
+  Object.defineProperty(host.state, "spaces", { configurable: true, get() { throw new Error("refused"); } });
+  host.command("close-tab"); await new Promise((done) => setImmediate(done));
+  assert.equal(r.ran("openOverlay").length, 0);
+  Object.defineProperty(host.state, "spaces", { configurable: true, writable: true, value: spaces }); host.state.focused = focused;
+  host.command("close-tab"); await new Promise((done) => setImmediate(done));
+  assert.equal(r.ran("openOverlay").length, 1);
+});

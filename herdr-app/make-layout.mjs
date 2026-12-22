@@ -5,7 +5,7 @@
 // Prints the layout; install.sh compares it with layouts/tc.json and writes it on a
 // change. It starts from the app's main.json, so every change Herdr makes to its
 // layout arrives on the next install, and swaps in tc-files and tc-changes for the
-// panels, tc-tabs for the row of tabs over the sheet, tc-menu for a right-click in a terminal, and tc-side for the sidebar's top, Inbox, spaces and agents. tc-docs is ours alone: its
+// panels, tc-tabs for the row of tabs over the sheet, tc-pane for the strip over each terminal, tc-menu for a right-click in one, and tc-side for the sidebar's top, Inbox, spaces and agents. tc-docs is ours alone: its
 // line of page buttons goes under the sidebar's search box, and it answers clicks on its docs in terminals.
 // The foot of the sidebar stays on Herdr's sheet-side, so it keeps following
 // Herdr's updates. Node ids and the layout's options stay the same, so the sizes Herdr saved for `tc` in
@@ -32,6 +32,7 @@ const OURS = {
   files: () => "tc-files",
   changes: () => "tc-changes",
   "sheet-tabs": () => "tc-tabs",
+  "sheet-pane": () => "tc-pane",
   "sheet-side": (props) => (props?.part === "foot" ? "sheet-side" : "tc-side"),
 };
 
@@ -82,9 +83,10 @@ const DOCS_SERIF = {
 
 export function tcLayout(main, version) {
   const swap = (node) => {
-    const content = node.content && OURS[node.content.mod]
-      ? { ...node.content, mod: OURS[node.content.mod](node.content.props) }
-      : node.content;
+    const ours = (content) => (content && OURS[content.mod] ? { ...content, mod: OURS[content.mod](content.props) } : content);
+    // The block that shows the open tab names what draws the strip over each of its panes.
+    const strip = node.content?.pane?.header?.content;
+    const content = strip ? { ...node.content, pane: { ...node.content.pane, header: { ...node.content.pane.header, content: ours(strip) } } } : ours(node.content);
     return {
       ...node,
       ...(content ? { content } : {}),

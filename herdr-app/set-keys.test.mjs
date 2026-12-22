@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { withSearch } from "./set-keys.mjs";
+import { withClosing, withSearch } from "./set-keys.mjs";
 import { HERDRS, OURS } from "./shared/search.js";
 
 const herdrs = { global: { "ctrl-shift-p": "app.palette", "ctrl-shift-k": "mod.open:picker", "alt-1": "space.select:1" }, terminal: { "ctrl-c": "terminal.copy" } };
@@ -21,4 +21,23 @@ test("a second run changes nothing, nor does a key set for Herdr's list beside o
 test("going back gives Herdr's own keys again", () => {
   assert.deepEqual(withSearch(withSearch(herdrs, OURS), HERDRS), herdrs);
   assert.equal(withSearch(herdrs, HERDRS), null);
+});
+
+const closes = { global: { "ctrl-shift-w": "tab.close", "ctrl-shift-x": "pane.close", "f2": "tab.rename" } };
+const asks = { "ctrl-shift-w": "tc-tabs.close-tab", "ctrl-shift-x": "tc-tabs.close-pane" };
+
+test("the keys that close something ask first in our layout, and stay Herdr's in every other", () => {
+  assert.deepEqual(withClosing(closes), { ...closes, "layout:tc": asks });
+  assert.equal(withClosing(withClosing(closes)), null, "a second run changes nothing");
+  assert.equal(withClosing({ global: { f2: "tab.rename" } }), null);
+});
+
+test("a close key that was moved takes its second line along, and one of your own for our layout stays", () => {
+  const mine = { global: { "alt-w": "tab.close", "ctrl-shift-x": "pane.close" }, "layout:tc": { ...asks, "ctrl-shift-x": "app.palette", f9: "tab.new" } };
+  assert.deepEqual(withClosing(mine)["layout:tc"], { "ctrl-shift-x": "app.palette", f9: "tab.new", "alt-w": "tc-tabs.close-tab" });
+  assert.deepEqual(withClosing({ global: {}, "layout:tc": asks }), { global: {} });
+});
+
+test("a close key written the long way asks first too", () => {
+  assert.deepEqual(withClosing({ global: { "ctrl-q": { command: "pane.close" } } })["layout:tc"], { "ctrl-q": "tc-tabs.close-pane" });
 });

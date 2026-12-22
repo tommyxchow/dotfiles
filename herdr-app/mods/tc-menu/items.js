@@ -4,7 +4,7 @@
 
 import { image, svg } from "gpui-kit";
 import { exec, openOverlay, panes, run, spaces, terminals } from "herdr";
-import { closeTab } from "./shared/close-tab.js";
+import { closePane, closeSpace, closeTab } from "./shared/close-tab.js";
 import { shortcutFor } from "./shared/shortcut.js";
 import { ICON } from "./shared/look.js";
 
@@ -25,7 +25,7 @@ export function paneRows({ pane, terminal }) {
     term && command(toProgram ? "Use Herdr right-click menu" : "Send right-clicks to pane", "terminal", "terminal.right_click", { terminal: term.address, to: toProgram ? "menu" : "program" }),
     // A helper that was kept can go back under the agent that started it, still running.
     parent && command(`Send back to ${parent.name || parent.address}`, "terminal", "terminal.park", { terminal: term.address }),
-    inTab && command("Close pane", "x", "pane.close", { pane }, { line: true }),
+    inTab && command("Close pane", "x", "pane.close", { pane }, { line: true, go: () => closePane(pane) }),
   ].filter(Boolean);
 }
 
@@ -42,7 +42,7 @@ export const spaceRows = ({ id }, git) => [
   git && worktree("Open worktree", "open", { space: id }, OPENING),
   git === "linked" && worktree("Remove worktree", "remove", { space: id }, { width: 440, height: 260 }),
   { id: "color", label: "Color", colors: true },
-  command("Close space", "x", "space.close", { id }, { line: true }),
+  command("Close space", "x", "space.close", { id }, { line: true, go: () => closeSpace(id) }),
 ].filter(Boolean);
 
 export async function checkoutOf(id) {

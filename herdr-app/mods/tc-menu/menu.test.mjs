@@ -88,10 +88,13 @@ test("the arrow keys go past what can't be picked and round the ends, and nothin
   assert.deepEqual(up.ran(), [["tab.close", { id: "t1" }]]);
 });
 
-test("Close tab asks before it ends an agent at work", async () => {
-  const menu = await open({ tab: "tab", target: { id: "t1", space: "s1" } }, { spaces: [{ id: "s1", tabs: [{ id: "t1" }, { id: "t2" }] }], panes: [{ pane: "p1", tab: "t1", terminal: "k1", status: "working", program: { name: "Claude Code", agent: true } }] });
-  menu.keys("up", "enter");
-  assert.deepEqual(menu.ran().map(([name, { mod }]) => [name, mod]), [["openOverlay", "confirm"]]);
+test("Close pane, tab and space ask before they end an agent at work", async () => {
+  const state = { spaces: [{ id: "s1", name: "api", tabs: [{ id: "t1" }, { id: "t2" }] }], panes: [{ pane: "p1", tab: "t1", terminal: "k1", status: "working", program: { name: "Claude Code", agent: true } }] };
+  for (const [tab, target] of [["pane", { pane: "p1", terminal: "k1" }], ["tab", { id: "t1", space: "s1" }], ["space", { id: "s1", git: null }]]) {
+    const menu = await open({ tab, target }, state);
+    menu.keys("up", "enter");
+    assert.deepEqual(menu.ran().map(([name, { mod }]) => [name, mod]), [["openOverlay", "confirm"]], tab);
+  }
 });
 
 test("Enter picks the row that was lit, though agents came in above it meanwhile", async () => {

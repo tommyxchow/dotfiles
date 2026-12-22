@@ -27,3 +27,39 @@ test("any other tab closes at once, and Herdr asks about a space's last one itse
   assert.deepEqual(close([]), atOnce);
   assert.deepEqual(close(["working"], ["t1"]), atOnce);
 });
+
+// Two tabs: `t1` with a terminal, `t2` with two side by side. `at` says which of k0, k1 and k2 is working.
+const { closePane, closeSpace, closeHere } = await loadMod("../shared/close-tab.js");
+const setUp = (at) => {
+  const all = ["k0", "k1", "k2"].map((address) => ({ address, name: address, status: at.includes(address) ? "working" : "done" }));
+  host.reset({ spaces: [{ id: "s1", name: "shop", active: true, tabs: [{ id: "t1", active: true }, { id: "t2" }] }], agents: all, terminals: all,
+    panes: all.map(({ address }, i) => ({ pane: `p-${address}`, tab: i ? "t2" : "t1", terminal: address, program: claude, focused: i === 0 })) });
+};
+const ran = (close) => { host.ran = []; close(); return host.ran.map(([what, args]) => (what === "openOverlay" ? [args.props.title, args.props.detail, args.props.command] : [what, args])); };
+
+test("a pane with an agent at work asks, one alone in its tab as the tab, and any other closes at once", () => {
+  setUp(["k0", "k1"]);
+  assert.deepEqual(ran(() => closePane("p-k1")), [["Close k1?", "Its agent is still working, and closing the pane ends it.", { name: "pane.close", args: { pane: "p-k1" } }]]);
+  assert.deepEqual(ran(() => closePane("p-k0")), [["Close k0?", "Its agent is still working, and closing the tab ends it.", { name: "tab.close", args: { id: "t1", confirmed: true } }]]);
+  assert.deepEqual(ran(() => closePane("p-k2")), [["pane.close", { pane: "p-k2" }]]);
+});
+
+test("a space with agents at work says how many it ends, and Herdr asks about the rest", () => {
+  setUp(["k0", "k2"]);
+  assert.deepEqual(ran(() => closeSpace("s1")), [["Close shop?", "Closing it ends 2 agents still working in it.", { name: "space.close", args: { id: "s1", confirmed: true } }]]);
+  setUp([]);
+  assert.deepEqual(ran(() => closeSpace("s1")), [["space.close", { id: "s1" }]]);
+});
+
+test("with nothing named, it closes what's in front of you", () => {
+  setUp([]);
+  for (const [command, args] of [["tab.close", { id: "t1" }], ["pane.close", { pane: "p-k0" }], ["space.close", { id: "s1" }]]) assert.deepEqual(ran(() => closeHere(command)), [[command, args]]);
+});
+
+test("asked again before it's answered, it's one question and not two", () => {
+  setUp(["k0"]); host.ran = [];
+  closeHere("tab.close");
+  const first = `overlay-${host.ran.length}`;
+  closeHere("tab.close");
+  assert.equal(host.state.closed, first);
+});

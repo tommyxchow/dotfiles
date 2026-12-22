@@ -3,12 +3,13 @@
 // - Each command has an icon and a plain name, and a word Herdr's own name had still finds it.
 // - Fewer, larger groups, by what you're doing: what moves you around is one of them, and so is what changes the look.
 // - Scrolling and selecting in a terminal say what they do, since Herdr's bare "Scroll terminal" only fails.
+// - Closing a tab, a pane or a space asks first while an agent in it is working (shared/close-tab.js).
 // - The pages of tc-docs aren't listed as a mod's commands, since they're a group of their own (places.js).
 // - Herdr's own list is in here, so nothing it has is out of reach.
 
 import { readdir, readFile } from "fs/promises";
-import { commands, layouts, openOverlay, run, settings, shared, spaces, themes, window as win } from "herdr";
-import { closeTab } from "./shared/close-tab.js";
+import { commands, layouts, openOverlay, run, settings, shared, themes, window as win } from "herdr";
+import { closeHere } from "./shared/close-tab.js";
 import { formatShortcut } from "./shared/shortcut.js";
 import { HERDRS } from "./shared/search.js";
 import { MOD as PAGES_MOD } from "./shared/pages.js";
@@ -89,6 +90,7 @@ const HIDDEN = new Set([
 ]);
 
 // Commands that end or undo something: never first in the list next time, where one Enter would run them again.
+const CLOSES = new Set(["tab.close", "pane.close", "space.close"]);
 export const ONCE = new Set(["tab.close", "pane.close", "space.close", "window.close", "layout.reset", "app.reset", "app.restart", "app.update", "app.quit"]);
 
 const capital = (words) => words.charAt(0).toUpperCase() + words.slice(1);
@@ -198,8 +200,6 @@ export function keysOf(e, bound) {
 export function runCommand({ name, args }) {
   if (name === "mod.clone" && !args.name) {
     openOverlay({ mod: "prompt", kind: "dialog", width: 380, props: { title: "Duplicate mod", hint: "Mod to copy; creates <name>-copy", command: { name: "mod.clone", args: {} } } });
-  } else if (name === "tab.close" && !args.id) {
-    const shown = spaces().find((space) => space.active)?.tabs.find((tab) => tab.active);
-    if (shown) closeTab(shown.id); else run(name, args);
-  } else run(name, name === "layout.clone" && !args.name ? { name: shared("layout") ?? "main" } : args);
+  } else if (CLOSES.has(name)) closeHere(name);
+  else run(name, name === "layout.clone" && !args.name ? { name: shared("layout") ?? "main" } : args);
 }

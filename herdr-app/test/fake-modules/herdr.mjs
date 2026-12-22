@@ -75,7 +75,7 @@ export const setShared = (key, value) => { host.state.shared[key] = value; };
 export const setAgentOrder = (order) => { host.order = order; };
 // `host.refuse` says which commands throw, as Herdr does for a computer it cannot reach.
 export const run = (command, args) => { if (host.refuse?.(command)) throw new Error("refused"); host.ran.push([command, args]); };
-export const openOverlay = (spec) => { host.ran.push(["openOverlay", spec]); };
+export const openOverlay = (spec) => { host.ran.push(["openOverlay", spec]); return `overlay-${host.ran.length}`; };
 export const closeOverlay = (id) => { host.state.closed = id; };
 export const props = () => host.state.props;
 export const theme = () => host.state.theme ?? THEME;

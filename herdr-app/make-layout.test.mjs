@@ -67,6 +67,12 @@ test("macOS's own window buttons start in line with the headings under them, on 
   assert.deepEqual([x + 1, y + 16 / 2], [16, 28.5], "drawn 1 in, and 16 tall");
 });
 
+test("the strip over each terminal is ours, and the rest of what shows a tab stays", () => {
+  const from = main();
+  at(from, 1, 1).content = { kind: "workspace", pane: { gap: 1, header: { size: 30, content: { mod: "sheet-pane" } } } };
+  assert.deepEqual(at(tcLayout(from, "0.1.20"), 1, 1).content, { kind: "workspace", pane: { gap: 1, header: { size: 30, content: { mod: "tc-pane" } } } });
+});
+
 test("a right-click in a terminal opens our menu", () => {
   assert.equal(tcLayout(main(), "0.1.20").terminal_menu, "tc-menu");
 });

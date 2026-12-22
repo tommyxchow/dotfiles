@@ -4,6 +4,7 @@
 // - All are drawn as the menus our panels open are (shared/menu.js), in the look our mods share (shared/look.js):
 //   Herdr's have three row heights, three text sizes and dividers that touch the row above.
 // - The arrow keys and Enter work in the + menu too, and no row starts out lit, since a lit one reads as pointed at.
+// - Closing a pane, a tab or a space asks first while an agent in it is working (shared/close-tab.js).
 // - A space's menu is told by the sidebar whether it's a worktree, so its rows don't come in after it opens.
 //
 // props: { tab: "pane" | "tab" | "space" | "new", target }, as Herdr gives a terminal's.

@@ -4,6 +4,8 @@
 //   (Herdr shows nothing until the drop, which takes the place of the tab under it). Let go well below the row and
 //   nothing moves. Tabs slide to a new place, after a drop or when one closes (Herdr's jump).
 // - The middle button closes a tab, in the row and in the list of hidden ones (hidden.js).
+// - Closing a tab asks first while an agent in it is working (shared/close-tab.js). The keys that close a tab or a pane
+//   come here too (set-keys.mjs), so they ask as well.
 // - A tab's name, picture and mark come from shared/tab.js: an agent is called and marked as its row in the sidebar is, a shell
 //   by its folder, and Home and Docs have their icons. Every icon keeps its color (Herdr fades those of closed tabs).
 // - A closed tab under the pointer lights up as a row does, and only the open one is joined to the sheet.
@@ -17,11 +19,12 @@
 
 import { View, div, svg, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, checking, run, props, theme, window, shared, setShared, layout, settings } from "herdr";
+import { spaces, panes, checking, nextCommand, run, props, theme, window, shared, setShared, layout, settings } from "herdr";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { aside, landing, reordered, starts, total } from "./strip.js";
 import { liveTerminals, picture, tabFace, worst } from "./shared/tab.js";
-import { closeTab } from "./shared/close-tab.js";
+import { CLOSE_KEYS, LISTENS } from "./shared/close-keys.js";
+import { closeHere, closeTab } from "./shared/close-tab.js";
 import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
@@ -91,6 +94,14 @@ export default class Tabs extends View {
     // The tabs' ids as last drawn, where each one was, and how far each still has to come to its new place.
     this.order = ""; this.drawnAt = new Map(); this.slides = null; this.turn = 0;
     this.sent = null; // The order a drop asked for, until Herdr has it.
+    // The keys that close something, which ask as the × does.
+    if (!checking()) cx.spawn(async () => {
+      for (;;) {
+        const command = CLOSE_KEYS[String(await nextCommand()).replace(`${LISTENS}.`, "")];
+        // One Herdr refuses, as with no pane in front, mustn't end the loop that listens for the rest.
+        try { if (command) closeHere(command); } catch (e) { console.log(`tc-tabs: ${command} failed: ${e?.message ?? e}`); }
+      }
+    });
   }
 
   // The scroll position only settles after layout: look once things have moved.

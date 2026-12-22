@@ -194,7 +194,7 @@ if printf '%s\n' "$second" | grep -E 'COPY .*/fonts/'; then
 fi
 
 # The search shortcut: only once the mods are in, only that key, and only once.
-cp "$here/set-keys.mjs" "$DOTFILES/herdr-app/" && cp "$here/shared/search.js" "$DOTFILES/herdr-app/shared/"
+cp "$here/set-keys.mjs" "$DOTFILES/herdr-app/" && cp "$here/shared/search.js" "$here/shared/close-keys.js" "$DOTFILES/herdr-app/shared/"
 keys="$HERDR_APP_DIR/keys.json"
 missing="$(rm -f "$keys"; write_herdr_app_keys "")"
 printf '{ "global": { "ctrl-shift-p": "app.palette", "f2": "tab.rename" } }\n' > "$keys"
