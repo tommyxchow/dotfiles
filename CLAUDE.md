@@ -31,6 +31,10 @@ so give them `push-watch main 2400`. CI runs only
 on `main`, so a push to any other branch here ends in `NO RESULT`. A run started
 by hand runs everything on both.
 
+Before a push, run every Node test, not only the ones near the change, and hold
+the push while `main`'s last finished run is red, unless the push fixes it. A
+run that failed only because GitHub had no machine free doesn't count as red.
+
 A suite that fails on one runner only is a platform bug, not a flake, so fix
 it. A Node test that can't be fixed yet is marked `todo` with its reason, as
 `invariants.test.mjs` does. The shell suites have no such marker, so a shell
