@@ -427,3 +427,21 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
 - **Theme taste.** Light backgrounds stay near-neutral white, dark ones
   near-black, and every ANSI slot has to be readable against its background.
   Tune the scheme I'm on before proposing another.
+
+- **Home, Agents, Docs and Activity are only in the sidebar (2026-12-21, my
+  pick 1a, one job per row).** The bar over all four pages had the same four
+  buttons (9a), so on half a window they stood there twice, right beside each
+  other. The sidebar says where to go, the row of tabs holds sessions, and the
+  row over a page is about that page: Back and Forward, its name, the open docs
+  and a doc's tools. What it gives up is going from one page to the next
+  without moving to the sidebar. That row is drawn in Herdr's own header over
+  the pane, since a header can't be left off one pane and a bar inside the page
+  made two rows, 76 pixels in place of 32. Only the `tc` layout has that header,
+  so in one of Herdr's own a page has no row, only its keys and commands.
+
+- **A doc that asks doesn't open a tab of its own (2026-12-21, part of 1a).**
+  Each one used to (12a), named after the doc, and with several asking at once
+  the row of tabs filled with names that came and went by themselves. Docs live
+  inside one Docs tab, and what asks is counted there, in the Inbox and at the
+  top of the Docs list. A second tab with the same page closes once it's out of
+  sight. What it gives up is seeing a new question's title in the tabs.
