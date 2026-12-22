@@ -176,3 +176,15 @@ test("a draw that's cut off doesn't lose what the pointer is on", () => {
   r.to("a", true); r.pass(700); r.cutOff(); r.pass(2000);
   assert.deepEqual([r.card(), r.tip()], ["", "mark a"]);
 });
+
+test("a picture over a card's words is outside what scrolls, and takes its height from a short window's", () => {
+  const cards = new HoverCards(), says = (head) => findAll(cards.card("a", t, "row", "words", { beside: true, head }), (n) => n.elementId === "a-says")[0], before = globalThis.window;
+  cards.on = "a"; cards.warm = true;
+  const card = cards.card("a", t, "row", "words", { beside: true, head: { high: 300, el: div().id("top") } });
+  assert.equal(findAll(card, (n) => n.elementId === "top").length, 1);
+  assert.equal(findAll(says({ high: 300, el: div().id("top") }), (n) => n.elementId === "top").length, 0);
+  try {
+    globalThis.window = { ...before, viewport_size: () => ({ height: 700 }) };
+    assert.equal(style(says(null), "max_h") - style(says({ high: 300, el: div() }), "max_h"), 480 - (700 - 32 - 300));
+  } finally { globalThis.window = before; }
+});

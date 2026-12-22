@@ -19,7 +19,8 @@ const BESIDE = 12;
 const TALL = 480, CLEAR = 16, PAD_X = 14, PAD_Y = 12;
 export const CARD_SIDE = PAD_X + 1; // What the padding and the edge take of its width on each side.
 export const CARD_ROOM = WIDTH - 2 * CARD_SIDE; // And what that leaves for what it says.
-const tallest = () => { const high = globalThis.window?.viewport_size?.().height; return high ? Math.min(TALL, Math.floor(high / (settings()?.zoom ?? 1)) - 2 * CLEAR) : TALL; };
+// `over` is how tall what stands above the words is.
+const tallest = (over = 0) => { const high = globalThis.window?.viewport_size?.().height; return high ? Math.max(120, Math.min(TALL, Math.floor(high / (settings()?.zoom ?? 1)) - 2 * CLEAR - over)) : TALL; };
 
 // How long a pointer rests on a row before its card opens, and how long the card outlasts it.
 // `SOON` into the rest it's likely to open, which is when to fetch what it says, so it's there by then.
@@ -46,19 +47,20 @@ export class HoverCards {
   // since that would keep the card away. The card opens above it, with `beside` to its right, where a sidebar's card covers
   // none of the rows around it, or with `below` under it, for a row whose own picture is above it.
   // `content` can be a function, which only the card in use calls, since every draw builds what it's given.
-  card(id, t, trigger, content, { width = WIDTH, beside = false, below = false } = {}) {
+  // `head` is what stands over the words from edge to edge, like a picture: { el, high }, or null.
+  card(id, t, trigger, content, { width = WIDTH, beside = false, below = false, head = null } = {}) {
     if (t.motion instanceof Motion) { this.tips = t.motion.tips ??= new Tips(); this.tips.cards.add(this); }
     const mine = this.on === id, inside = mine && this.empty ? null : typeof content !== "function" ? content : mine ? content() : null;
     const draw = inside && ((over) => pop(v_flex(), this.up, beside ? { left: -6 } : { top: below ? -6 : 6 }).id(`${id}-inside`).on_hover(over).w(width)
       .when(beside, (el) => el.ml(BESIDE)).when(below, (el) => el.mt(4)).when(!beside && !below, (el) => el.mb(4)).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).shadow_lg()
-      .text_size(TEXT).line_height(1.45).text_color(t.foreground).child(this.within(id, t, inside)));
+      .text_size(TEXT).line_height(1.45).text_color(t.foreground).when(Boolean(head), (el) => el.child(head.el)).child(this.within(id, t, inside, head?.high)));
     return beside ? this.level(id, trigger, draw) : this.float(id, trigger, below ? "top_left" : "bottom_left", draw);
   }
 
   // What a card says, which scrolls once it's taller than a card gets.
-  within(id, t, inside) {
+  within(id, t, inside, over) {
     // Cut a menu's padding inside the edge, so words never run into the card's line.
-    return div().relative().py(FLOAT_PAD).child(v_flex().id(`${id}-says`).max_h(tallest() - 2 - 2 * FLOAT_PAD).overflow_y_scroll().track_scroll(this.scroll)
+    return div().relative().py(FLOAT_PAD).child(v_flex().id(`${id}-says`).max_h(tallest(over) - 2 - 2 * FLOAT_PAD).overflow_y_scroll().track_scroll(this.scroll)
       // Kept at its own height, or it's squeezed to the card's and there's nothing to scroll.
       // The rest of the padding is on what scrolls: on the list itself, in a card, some of it counts twice and the end is blank.
       .child(v_flex().flex_none().px(PAD_X).py(PAD_Y - FLOAT_PAD).child(inside)))

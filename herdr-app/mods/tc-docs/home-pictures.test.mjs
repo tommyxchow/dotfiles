@@ -143,3 +143,30 @@ test("pictures are asked for twice a minute and only with cards on the page, nev
   await later(45_000, page.tick); assert.equal(asked.length, 1);
   page.show("docs"); await later(90_000, page.tick); assert.equal(asked.length, 1);
 });
+
+test("the card that opens has the picture across its top, at any width, and the agent's words under it", async () => {
+  save("open-nav"); save("open-flat", { big: [796, 398] }); save("open-thin", { big: [200, 600] }); save("open-tiny", { big: [120, 80] });
+  const names = ["open-nav", "open-flat", "open-thin", "open-tiny"], page = await home([...names, "open-none"].map((name) => agent(name)), { width: 740 });
+  page.show("agents");
+  await until(() => names.every((name) => page.pictures.of(agent(name), "big", true)));
+  assert.deepEqual(names.map((name) => px(find(page.opened(name), `opened-${name}`))), [[398, 300], [398, 199], [398, 300], [398, 120]]);
+  assert.match(text(page.opened("open-nav")), /A calmer menu/);
+  assert.equal(find(page.opened("open-none"), "opened-open-none"), null);
+});
+
+test("a picture a little narrower than the card that opens is as round as its corners, so none pokes out", async () => {
+  save("open-near", { big: [780, 520] }); save("open-far", { big: [600, 600] });
+  const page = await home([agent("open-near"), agent("open-far")]), round = (name) => Boolean(style(imageIn(find(page.opened(name), `opened-${name}`)), "rounded_t"));
+  await until(() => ["open-near", "open-far"].every((name) => page.pictures.of(agent(name), "big", true)));
+  assert.deepEqual([round("open-near"), round("open-far")], [true, false]);
+});
+
+test("under a picture the card leaves out the agent's change, and keeps the CI run it waits on", async () => {
+  save("open-change");
+  const page = await home([agent("open-change")]), { looks } = page.it;
+  await until(() => page.pictures.of(agent("open-change"), "big", true));
+  looks.of = () => ({ kind: "change", name: "nav.js", lines: [["+", "new"]], added: 1, removed: 0 });
+  assert.equal(find(page.opened("open-change"), "look-open-change"), null);
+  looks.of = () => ({ kind: "run", name: "CI on main", jobs: [{ name: "windows", state: "running", from: 1000, to: null }] });
+  assert.match(text(find(page.opened("open-change"), "look-open-change")), /windows/);
+});

@@ -102,6 +102,8 @@ function walk(t, agent, room) {
 
 // The one that opens on it is as wide as it is, where that leaves its lines room, and never so wide its lines are hard to follow.
 const CARD_LEAST = 300, CARD_MOST = 340, CARD_SIDES = 2 * 14 + 2;
+// With a picture it's wider, so the picture can be read, and it runs across the top, inside the card's edge.
+const OPENED = 400, OPENED_PICTURE = { least: 120, most: 300 };
 const LINE = 20;
 // Whether two lines say the same: the log cuts a long one and drops its full stop.
 const plain = (words) => words.trim().toLowerCase().replace(/[.:]$/, "");
@@ -169,10 +171,15 @@ function card(t, agent, view, width, { over, inFolder, title, picture, room, wor
   const face = h_flex().relative().id(`face-${address}`).w(width).h(AGENT_HIGH).pl(AGENT_X).child(side)
     .when(Boolean(picture), (e) => e.child(image(picture.image).id(`picture-${address}`).absolute().right(PICTURE_IN).top(PICTURE_IN).w(PICTURE.wide).h(PICTURE.high).rounded(box - PICTURE_IN)));
   // The card that opens on it.
-  const more = () => agentCard(t, { ...cardFacts(t, agent, view.looks.said(agent, view.cards.openingOf(own))), shows: look(t, address, view.looks.of(agent), wide - CARD_SIDES), room: wide - CARD_SIDES });
+  const big = view.pictures.across(t, agent, OPENED - 2, OPENED_PICTURE, box - 1), openWide = big ? OPENED : wide;
+  // Under a picture of the work, a change says little more, but the CI run it waits on does.
+  const seen = () => { const it = view.looks.of(agent); return big && it?.kind !== "run" ? null : it; };
+  const more = () => agentCard(t, { ...cardFacts(t, agent, view.looks.said(agent, view.cards.openingOf(own))), shows: look(t, address, seen(), openWide - CARD_SIDES), room: openWide - CARD_SIDES });
+  // A line under the picture, since one of a page is as white as the card in light and its words would read as the card's.
+  const head = big && { high: big.high + 1, el: v_flex().flex_none().child(big.el.id(`opened-${address}`)).child(div().h(1).w_full().bg(lookOf(t).rule)) };
   return lifted(t, id, lit(t, `${id}-card`, v_flex().w(width).flex_none().bg(fill), { radius: box, color: cardOver, press: cardPress, layer: id }).rounded(box).cursor_pointer()
     .on_click((_e, cx) => { go(); cx.notify(); })
-    .child(view.cards.card(own, t, face, more, { below: true, width: wide })), go);
+    .child(view.cards.card(own, t, face, more, { below: true, width: openWide, head })), go);
 }
 // Those with something under way: a session that only sits there has a card on the Agents page.
 const busy = (agent) => agent.state !== "idle" || agent.steps;
