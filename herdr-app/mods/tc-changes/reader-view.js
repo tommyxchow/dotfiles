@@ -20,7 +20,7 @@ import { iconButton, textButton } from "./shared/buttons.js";
 import { columnOf } from "./shared/width-switch.js";
 import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
-import { floatBar, floatCorner, floatRule } from "./shared/float-bar.js";
+import { floatBar, floatCorner, floatSteps } from "./shared/float-bar.js";
 import { TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
 import { foldArrow, lights, swap } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
@@ -713,14 +713,11 @@ export class Reader {
     const { changes, files, shown } = this.page, at = Math.max(0, this.changeAt()), path = this.place()?.path, file = files.find((each) => each.path === path), left = shown.some((each) => !each.viewed && each !== file), past = files.some((each) => !each.viewed && !shown.includes(each));
     const corner = floatCorner(t);
     const total = thousands(changes.length), next = file?.viewed ? (left ? "Next file" : past ? "The rest in List" : null) : left ? "Viewed, next file" : "Viewed";
-    return floatBar(t, "reader-bar", [h_flex().gap(2).items_center()
-        .child(iconButton("reader-prev", "mods/tc-changes/chevron-up.svg", changes.length > 1, t, (cx) => { this.stepChange(-1); cx.notify(); }, "Previous change", corner))
-        .child(h_flex().px(2).gap(4).text_color(t.muted)
-          .child(h_flex().min_w(figuresPx(total, TEXT)).justify_end().child(figures(thousands(at + 1), TEXT))).child("of").child(figures(total, TEXT))
-          .when(this.panel.width >= 360, (e) => e.child(changes.length === 1 ? "change" : "changes")))
-        .child(iconButton("reader-next", "mods/workspace-chrome/chevron-down.svg", changes.length > 1, t, (cx) => { this.stepChange(1); cx.notify(); }, "Next change", corner))
-        .child(floatRule(t))
-        .child(next ? h_flex().id("viewed-next").h(ROW).w(NEXT).justify_center().items_center().rounded(corner).cursor_pointer().font_medium().map(lights(t, "viewed-next", { radius: corner })).on_click((_e, cx) => this.viewedNext(cx)).child(next)
+    const says = (n) => `${n} of ${total}${this.panel.width < 360 ? "" : changes.length === 1 ? " change" : " changes"}`;
+    return floatBar(t, "reader-bar", [floatSteps(t, h_flex().child(figures(says(thousands(at + 1)), TEXT)), Math.ceil(figuresPx(says(total), TEXT)) + 2,
+        iconButton("reader-prev", "mods/tc-changes/chevron-up.svg", changes.length > 1, t, (cx) => { this.stepChange(-1); cx.notify(); }, "Previous change", corner),
+        iconButton("reader-next", "mods/workspace-chrome/chevron-down.svg", changes.length > 1, t, (cx) => { this.stepChange(1); cx.notify(); }, "Next change", corner),
+        next ? h_flex().id("viewed-next").h(ROW).w(NEXT).justify_center().items_center().rounded(corner).cursor_pointer().font_medium().map(lights(t, "viewed-next", { radius: corner })).on_click((_e, cx) => this.viewedNext(cx)).child(next)
           : h_flex().w(NEXT).justify_center().text_color(t.dim).child("All viewed"))]);
   }
 }

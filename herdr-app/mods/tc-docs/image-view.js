@@ -16,6 +16,7 @@ import { fitted, placed, scaledTo, panned, closer, over, toward, MOST } from "./
 import { iconButton } from "./shared/buttons.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
+import { floatRule, floatSteps } from "./shared/float-bar.js";
 import { FLOAT_PAD, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lit, pop } from "./shared/motion.js";
 import { plain } from "./shared/markdown.js";
@@ -25,6 +26,7 @@ import { tipOn } from "./shared/tip.js";
 const STEP = 1.5, ARROW = 80;
 export const GROW = 260, BACK = 200; // In ms: long enough to follow, and shorter going, since by then it's in the way.
 const EDGE = 16, BAR = ROW + 2 * FLOAT_PAD + 2, GAP = 10, LINE = 19, CAPTION = 640, LINES = 5; // The bar is EDGE off the bottom, with the caption GAP above it: as wide as reads well, and at most LINES tall.
+const WHOLE = 420; // A pane narrower than this has no room for Fit in the bar. A double click fits it too.
 const LEAST = 240; // A pane that would leave the picture less than this has them over it.
 const SPARE = 200; // What a comment's box at its tallest covers of the picture above the bar.
 const DRAGGED = 4; // A press that moves less than this is a click.
@@ -161,8 +163,11 @@ export class ImageView {
     const { corner, box, line } = lookOf(t); // The corners and edge every menu has.
     const quiet = (e) => e.on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_up("left", (_e, cx) => cx.stop_propagation());
     const button = (id, glyph, tip, onClick, on = true) => iconButton(id, `${icons}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
-    const word = (id, label, tip, onClick, on = Boolean(size)) => (!on ? div().id(id).text_color(`${t.dim}80`) : lit(t, id, div()).text_color(t.muted)).h(ROW).px(8).flex().items_center().justify_center().text_size(TEXT).when(on, (e) => e.cursor_pointer().map(tipOn(t, id, tip))
+    const word = (id, label, tip, onClick, on = Boolean(size)) => (!on ? div().id(id).text_color(`${t.dim}80`) : lit(t, id, div()).text_color(t.muted)).h(ROW).px(8).flex().items_center().justify_center().text_size(TEXT).font_medium().when(on, (e) => e.cursor_pointer().map(tipOn(t, id, tip))
       .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); })).child(label);
+    const out = button("zoomed-out", "minus", "Zoom out", (cx) => this.zoom(1 / STEP, this.middle(), cx), Boolean(inside));
+    // With more pictures, one that can't be copied keeps the button's place, dimmed, or the arrows would move under the pointer.
+    const copies = copy ?? (among && button("zoomed-copy", "copy", "This image can't be copied", () => {}, false));
     const place = home && this.from ? this.from : size && { x: view.x, y: view.y, width: size.width * view.scale, height: size.height * view.scale };
     const faded = (el, out) => el.opacity(out ? 0 : 1).transition("opacity", ms), shade = (el) => faded(el, home), moving = (el) => ["left", "top", "width", "height"].reduce((e, side) => e.transition(side, ms), el);
     // On its way back the page under it takes the clicks again.
@@ -185,16 +190,12 @@ export class ImageView {
       // The zoom stays there, dimmed, for a picture that can't be shown, so the arrows hold still.
       .when(Boolean(size || among), (e) => e.child(shade(div().id("zoomed-tools")).absolute().bottom(EDGE).left(0).right(0).flex().justify_center()
         .child(quiet(h_flex().id("zoomed-bar").items_center().gap(2).p(FLOAT_PAD).rounded(box).border_1().border_color(line).bg(t.popover).shadow_lg())
-          .when(Boolean(among), (e) => e.child(button("zoomed-prev", "arrow-left", "Previous image (Left)", (cx) => among.step(-1, cx), among.at > 1))
-            .child(div().id("zoomed-at").w(figuresPx(`${among.of} of ${among.of}`, 13)).flex_none().flex().justify_center().text_size(13).text_color(t.foreground).child(figures(`${among.at} of ${among.of}`, 13)))
-            .child(button("zoomed-next", "arrow-right", "Next image (Right)", (cx) => among.step(1, cx), among.at < among.of))
-            .child(div().w(1).h(16).mx(2).bg(t.border)))
-          .child(button("zoomed-out", "minus", "Zoom out", (cx) => this.zoom(1 / STEP, this.middle(), cx), Boolean(inside)))
+          .child(among ? floatSteps(t, div().id("zoomed-at").text_size(TEXT).child(figures(`${among.at} of ${among.of}`, TEXT)), Math.ceil(figuresPx(`${among.of} of ${among.of}`, TEXT)) + 2,
+            button("zoomed-prev", "chevron-left", "Previous image (Left)", (cx) => among.step(-1, cx), among.at > 1), button("zoomed-next", "chevron-right", "Next image (Right)", (cx) => among.step(1, cx), among.at < among.of), out) : out)
           .child(word("zoomed-real", div().min_w(figuresPx(`${MOST * 100}%`, 13)).flex().justify_center().child(figures(size ? `${Math.round(view.scale * 100)}%` : "–", 13)), "Actual size", (cx) => this.real(cx)))
           .child(button("zoomed-in", "plus", "Zoom in", (cx) => this.zoom(STEP, this.middle(), cx), Boolean(size)))
-          .child(div().w(1).h(16).mx(2).bg(t.border))
-          .child(word("zoomed-fit", "Fit", "Fit to the window", (cx) => this.go(this.fit(), cx), Boolean(inside)))
-          .when(Boolean(copy || comment), (e) => e.child(div().w(1).h(16).mx(2).bg(t.border)).children([copy, comment].filter(Boolean))))))
+          .when(room.width >= WHOLE, (e) => e.child(floatRule(t)).child(word("zoomed-fit", "Fit", "Fit to the window", (cx) => this.go(this.fit(), cx), Boolean(inside))))
+          .when(Boolean(copies || comment), (e) => e.child(floatRule(t)).children([copies, comment].filter(Boolean))))))
       // A turn of the wheel or a right click on it isn't one on the picture.
       .when(Boolean(written), (e) => e.child(div().absolute().bottom(EDGE + BAR + GAP).left(0).right(0).flex().justify_center()
         .child(quiet(pop(v_flex().id(written.id), t.motion?.here(written.id) ?? true)).on_mouse_down("right", (_e, cx) => cx.stop_propagation()).on_scroll_wheel((_e, cx) => cx.stop_propagation())

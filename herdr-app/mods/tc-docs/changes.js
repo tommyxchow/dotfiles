@@ -6,7 +6,7 @@
 import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { floatCorner, floatRule, FLOAT_WORDS } from "./shared/float-bar.js";
+import { floatCorner, floatSteps, STEPS_ROOM } from "./shared/float-bar.js";
 import { sectionAt } from "./shared/markdown.js";
 import { ROW, TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
@@ -76,8 +76,6 @@ export const landing = ({ from, bottom }, tall) => Math.round(Math.max(Math.min(
 const since = (at) => (at ? whenIn(at) : "you read it");
 export const counted = (n) => count(n, "change");
 
-// Beside its words, and the line before the x with its own room.
-const PAD = 6, RULE = 9;
 const keyOf = (now) => now && [now.at, now.next, now.back, now.stops.length].join("|");
 
 // One for each page. `pieces` below is what marks() in store.js says changed, the same list until the doc is
@@ -109,22 +107,16 @@ export class ChangesBar {
   moved(now) { return keyOf(now) !== keyOf(this.now); }
   // Goes to stop `to`, with the page's own `go(stop)`, which says so by forgetting the one before it.
   step(stops, to, go) { if (stops[to]) { go(stops[to]); this.at = to; } }
-  // Its row in the bar that floats over the page, as { el, wide }: Reader's, with the words between the arrows. They have
-  // the room of the widest thing they say, so the arrows stay under a pointer that presses them over and over. `read` is
-  // when the doc was read, `hide` its x, and `now` what it says, which stays as it fades out. `el(true)` is as wide as the
-  // bar, for when it's over the answers' row: its words start where theirs do, and its buttons end where theirs do.
+  // Its row in the bar that floats over the page, as { el, wide }, the same alone and over the answers' row. `read` is when
+  // the doc was read, `hide` its x, and `now` what it says, which stays as it fades out.
   row(t, now, { read, room, hide, go }) {
     const { stops, at, next, back } = now, stop = stops[at], n = stops.length, corner = floatCorner(t);
-    const all = `${counted(n)} since ${since(read)}`, place = (i) => `${thousands(i)} of ${counted(n)}`, buttons = 3 * ROW + RULE + 4 * 2 + 2 * PAD;
+    const all = `${counted(n)} since ${since(read)}`, place = (i) => `${thousands(i)} of ${counted(n)}`, buttons = STEPS_ROOM + ROW;
     const rest = figuresPx(all, TEXT) + buttons > room ? counted(n) : all, slot = Math.ceil(Math.max(figuresPx(rest, TEXT), figuresPx(place(n), TEXT))) + 2;
     const button = (id, icon, on, tip, press) => iconButton(id, `mods/tc-docs/${icon}.svg`, on, t, (cx) => { press(cx); cx.notify(); }, tip, corner);
     const step = (to) => (cx) => this.step(stops, to, (one) => go(one, cx));
-    const words = () => h_flex().id("changes-words").whitespace_nowrap().font_medium().text_color(t.foreground).child(figures(stop ? place(at + 1) : rest, TEXT)).map(tipOn(t, "changes-words", stop?.name ?? null));
-    return { wide: slot + buttons, el: (over = false) => h_flex().id("changes-bar").flex_none().gap(2).items_center().when(over, (e) => e.w_full().child(words().flex_1().min_w(slot).px(FLOAT_WORDS)))
-      .child(button("changes-back", "arrow-up", back >= 0, "Previous change", step(back)))
-      .when(!over, (e) => e.child(words().w(slot + 2 * PAD).flex_none().justify_center()))
-      .child(button("changes-next", "arrow-down", next >= 0, "Next change", step(next)))
-      .child(floatRule(t))
-      .child(button("changes-close", "x", true, "Hide what changed", hide)) };
+    const words = h_flex().id("changes-words").child(figures(stop ? place(at + 1) : rest, TEXT)).map(tipOn(t, "changes-words", stop?.name ?? null));
+    return { wide: slot + buttons, el: floatSteps(t, words, slot, button("changes-back", "chevron-up", back >= 0, "Previous change", step(back)),
+      button("changes-next", "chevron-down", next >= 0, "Next change", step(next)), button("changes-close", "x", true, "Hide what changed", hide)).id("changes-bar").flex_none() };
   }
 }

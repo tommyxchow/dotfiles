@@ -532,6 +532,14 @@ test("the bar counts what changed since the doc was read, and steps to each", as
   assert.equal(bar(), "2 of 3 changes");
 });
 
+test("the bar's words come first and its arrows sit together, in one place whatever the words say", async () => {
+  const { docs, press } = await reread("long.md", LONG, LONGER);
+  const row = () => { const all = kids(find(docs.render(context()), "changes-bar")); return [all.map((el) => el.elementId ?? null), style(all[0], "min_w")]; };
+  const [order, wide] = row();
+  assert.deepEqual(order, ["changes-words", "changes-back", "changes-next", null, "changes-close"]);
+  press("changes-next"); assert.deepEqual(row(), [order, wide]);
+});
+
 test("scrolled away from by hand, the bar goes back to its count, and steps on from there", async () => {
   const { docs, cx, scroll, bar, press, wheel } = await reread("long.md", LONG, LONGER);
   press("changes-next"); scroll.y = 900; wheel();
@@ -3427,6 +3435,20 @@ test("a file that goes missing while it's zoomed in ends the zoom", async () => 
   const { docs, draw, keys, says, k } = await gallery();
   keys("+"); docs.images.set(`${k}|one.png`, { hash: docs.doc().hash }); draw();
   assert.deepEqual([docs.zoomed.goal, docs.zoomed.view, says()[0]], [null, null, "1 of 4"]);
+});
+
+test("the bar has the same parts for a picture that can't be copied, so its arrows stay put", async () => {
+  const { draw, press, says } = await gallery();
+  const parts = () => kids(find(draw(), "zoomed-bar")).length, whole = parts();
+  press("zoomed-next"); press("zoomed-next");
+  assert.deepEqual([says()[0], Boolean(find(draw(), "zoomed-copy")), parts()], ["3 of 4", true, whole]);
+});
+
+test("a pane too narrow for the whole bar under a picture has no Fit in it, and keeps the rest", async () => {
+  const { docs, draw } = await gallery();
+  const has = () => ["zoomed-fit", "zoomed-prev", "zoomed-in"].map((id) => Boolean(find(draw(), id)));
+  assert.deepEqual(has(), [true, true, true]);
+  docs.width = 330; assert.deepEqual(has(), [false, true, true]);
 });
 
 test("one picture has no arrows or count, and the keys do nothing", async () => {

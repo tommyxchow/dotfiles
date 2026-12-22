@@ -454,7 +454,7 @@ test("the floating bar counts the changes, and ticking one off goes to the next 
   assert.equal(find(draw(), "reader-bar"), null, "the summary needs no bar");
 
   panel.reader.stepChange(1);
-  assert.match(text(find(draw(), "reader-bar")), /^1of4changesViewed, next file$/);
+  assert.match(text(find(draw(), "reader-bar")), /^1 of 4 changesViewed, next file$/);
   const wide = style(find(draw(), "viewed-next"), "w");
   click("viewed-next"); await settle(); draw();
 

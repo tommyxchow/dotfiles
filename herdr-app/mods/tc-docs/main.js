@@ -2276,8 +2276,8 @@ export default class Docs extends View {
     was.last = changes && !answers ? now : null;
     if (!put || !(changes || answers || parts)) return [];
     if (parts) was.last = parts;
-    const rows = one ? [...answers.rows.slice(0, -1), h_flex().gap(4).items_center().child(changes.el()).child(floatRule(t)).child(answers.rows.at(-1))]
-      : [...(changes ? [changes.el(Boolean(answers))] : parts ? [steps(parts).el()] : []), ...(changes && answers ? [floatRule(t, true)] : []), ...(answers?.rows ?? [])];
+    const rows = one ? [...answers.rows.slice(0, -1), h_flex().gap(4).items_center().child(changes.el).child(floatRule(t)).child(answers.rows.at(-1))]
+      : [...(changes ? [changes.el] : parts ? [steps(parts).el] : []), ...(changes && answers ? [floatRule(t, true)] : []), ...(answers?.rows ?? [])];
     return [floatBar(t, `float-${doc.key}`, rows, { left, width: column, put, onSize: (size, cx) => { const tall = size.height / (settings().zoom ?? 1); if (tall !== was.tall) { was.tall = tall; was.most = Math.max(was.most, tall); cx.notify(); } } })];
   }
 
