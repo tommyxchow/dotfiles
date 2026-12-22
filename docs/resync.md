@@ -27,12 +27,9 @@ it is this repo (root `install.sh` plus `.claude/CLAUDE.md`), then
 `~/dev/dotfiles`. Clone `https://github.com/tommyxchow/dotfiles.git` to
 `~/dev/dotfiles` only when none of those exists. Do not search the whole disk.
 
-Never install from a linked worktree of this repo. You are in one when
-`git rev-parse --path-format=absolute --git-common-dir` and `--git-dir` differ;
-don't compare `--git-common-dir` to `.git`, which is already `../.git` one
-directory down. The installer links absolute paths into whatever checkout it
-runs from, so deleting that worktree later leaves this machine's config pointing
-at a missing folder. `--git-common-dir` names the main checkout to use instead.
+Install from the main checkout, never from a linked worktree. The installer stops
+in one and names the checkout to use, since its links would break once the
+worktree is removed.
 
 ## Pull
 

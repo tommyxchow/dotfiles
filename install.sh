@@ -8,6 +8,14 @@ set -e
 
 DOTFILES="$(cd "$(dirname "$0")" && pwd -P)"
 
+# Every link would point into this folder, so from a worktree they'd all die when it's
+# removed. A clone of any kind has a .git folder here; only a worktree has a file.
+if [ -f "$DOTFILES/.git" ] && grep -q '/worktrees/' "$DOTFILES/.git"; then
+  main="$(git -C "$DOTFILES" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+  printf "This is a worktree, and the links made from it would break once it's removed. Nothing was changed. Run ./install.sh in the main checkout instead: %s\n" "$main" >&2
+  exit 1
+fi
+
 # One install at a time: a second one waits here for the first, then runs this
 # file from the top, so it installs what the repo holds by then. Ten minutes
 # covers several in a row, at about a minute each. install-turn.pl says how.

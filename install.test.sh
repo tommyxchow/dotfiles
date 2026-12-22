@@ -44,6 +44,18 @@ out="$(install "$tmp/plain.gitconfig")" || fail "an install succeeds" "$out"
 finished "$out" || fail "an install reaches its last line" "$out"
 [ -L "$repo/.git/hooks/pre-push" ] || fail "this repo's hooks are linked where Git looks for them" "$out"
 
+# From a worktree it changes nothing and names the main checkout. Links into one die when it's removed.
+real="$repo"
+cp -R "$repo" "$tmp/main"
+tree_git() { GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$tmp/plain.gitconfig" git -C "$tmp/main" -c user.name=x -c user.email=x@example.test -c core.hooksPath=/dev/null "$@" 2>&1; }
+out="$(tree_git add -A && tree_git commit -qm one && tree_git worktree add -q --detach "$tmp/tree")" || fail "the worktree is made" "$out"
+before="$(ls -lR "$home")"
+repo="$tmp/tree"
+out="$(install "$tmp/plain.gitconfig")" && fail "an install from a worktree fails" "$out"
+[ "$(ls -lR "$home")" = "$before" ] || fail "an install from a worktree changes nothing" "$out"
+case "$out" in *"$(git -C "$tmp/main" rev-parse --show-toplevel)"*) ;; *) fail "it names the main checkout" "$out" ;; esac
+repo="$real"
+
 # Three real files in turn where one link belongs, as an app leaves when it saves
 # over the link. Each is kept, and .bak is the newest.
 config="$home/.config/opencode"
