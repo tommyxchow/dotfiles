@@ -67,6 +67,20 @@ test("a bold verdict, one that wraps, and one that says needs you without a colo
   assert.equal(doc("# T\n\nVerdict: needs you: \n").verdict.text, "");
 });
 
+test("a verdict that asks after saying what's finished still needs you, and one that only talks of what needs you doesn't", () => {
+  const read = (verdict) => { const { kind, text } = doc(`# T\n\nVerdict: ${verdict}\n`).verdict; return [kind, text]; };
+  assert.deepEqual(read("shipped, and needs you for two picks"), ["needs", "For two picks"]);
+  assert.deepEqual(read("live and needs you for one test"), ["needs", "For one test"]);
+  assert.deepEqual(read("good, but two picks need you before Friday"), ["needs", "Two picks before Friday"], "what needs you is kept");
+  assert.deepEqual(read("applied; needs your yes on one line"), ["needs", "Your yes on one line"]);
+  assert.deepEqual(read("good. Nothing is broken, but it needs you for a look"), ["needs", "For a look"], "a no in another part doesn't answer for this one");
+  assert.deepEqual(read("good, with two picks that need you"), ["needs", "With two picks"]);
+  assert.deepEqual(read("done; what needs you: pick a or b"), ["needs", "Pick a or b"]);
+  assert.deepEqual(read("good, nothing broke—needs you for a test"), ["needs", "For a test"]);
+  for (const whole of ["Done, all but the merge, which needs you", "Good. The one thing that needs you: approve the plan", "Live; what's left needs you: two picks", "Done. When you're back it needs you for one test", "The merge needs your yes"]) assert.deepEqual(read(whole), ["needs", whole], "as written, since it breaks without those words, and marking it done must not cover the next one");
+  for (const calm of ["good, nothing needs you. It's live.", "good, no picks that need you", "good: Home shows what needs you", "done, it no longer needs you", "good, this doesn't need you", "good: Home shows who needs you, live now", "shipped, and nothing here still needs you"]) assert.equal(read(calm)[0], "good", calm);
+});
+
 test("a doc with no verdict has none, and the word further down isn't one", () => {
   assert.equal(doc("# T\n\nText\n").verdict, null);
   assert.equal(doc(`# T\n\n${"para\n\n".repeat(20)}Verdict: good\n`).verdict, null);

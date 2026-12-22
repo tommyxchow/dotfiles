@@ -26,14 +26,32 @@ export function titleFromFile(file, year = new Date().getFullYear()) {
   return dated(capital(`${words} ${date}`.trim()), year);
 }
 
+// What a verdict asks for, or null when it asks nothing. The ask can come second, like "done; needs you for
+// one test", "good, with two picks that need you" or "live, but question 3 needs you". A part that says nothing
+// needs you, or that something shows what does, like "Home shows who needs you", isn't an ask. A doc wrongly on your list is
+// a click to clear and one wrongly off it is never seen, so anything else counts. Its words are what's asked, or the
+// whole verdict where taking "needs you" out would break the sentence or leave two asks reading the same.
+const ASK = /\bneeds? (?:(?:you|tommy)\b(?!'s|’s)[:;,.]?\s*|(?=your\b|tommy['’]s\b))/gi;
+const PART = /[;:.,()–]\s+|\s*—\s*|\s(?:and|but|so|though|yet)\s+/g, LEAD = /^(?:(?:and|but|so|though|yet|it|this|still|also|now|then|only|just|which|that|what)\s+)+/i, AFTER = /^(?:$|(?:before|by|for|to|on|in|at|with)\b)/i;
+const NOT_ASKED = /\b(?:no|not|none|nothing|nobody|never|neither|nor|without|\w+n['’]t|who|whoever|where|how|any\w*|every\w*|says?)\b|\w\W+what(?:ever)?\b/i;
+function askIn(s) {
+  for (const m of s.matchAll(ASK)) {
+    const before = s.slice(0, m.index), part = before.slice([...before.matchAll(PART)].reduce((_, cut) => cut.index + cut[0].length, 0));
+    if (NOT_ASKED.test(part)) continue;
+    const what = part.trimStart().replace(LEAD, "").replace(/\s+(?:that|which)\s*$/i, " "), rest = s.slice(m.index + m[0].length).trim();
+    const apart = what.trim() ? AFTER.test(rest) && !/\b(?:it|this|they)\s*$/i.test(what) : rest || !before.trim();
+    return apart ? `${what}${rest}`.trim() : s;
+  }
+  return null;
+}
+
 // "needs you: pick one" is a needs verdict that says "Pick one".
 function parseVerdict(raw) {
   // Bold around its first words, or around the whole line, isn't part of what it says.
   let s = raw.replace(/\s+/g, " ").trim().replace(/^\*\*(.+?)\*\*/, "$1");
   if ((s.match(/\*\*/g)?.length ?? 0) % 2) s = s.replace(/\*\*(?!.*\*\*)/, "");
-  // The ask can also come second, like "done; needs you for one test" or "done, but needs you for one".
-  const needs = /(?:^|[;:.,] +(?:but )?)needs (?:you|tommy)\b[:;,.]?\s*(.*)$/i.exec(s);
-  if (needs) return { kind: "needs", label: "Needs you", text: capital(needs[1]) };
+  const ask = askIn(s);
+  if (ask !== null) return { kind: "needs", label: "Needs you", text: capital(ask) };
   const word = /^(good|done|fixed|shipped|applied|adopt|paused)\b(?:\s*([:;,.])\s*|$)?(.*)$/i.exec(s);
   if (!word) return { kind: "other", label: "Verdict", text: capital(s) };
   const alone = Boolean(word[2]) || !word[3];
