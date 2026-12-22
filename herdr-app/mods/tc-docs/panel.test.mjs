@@ -20,6 +20,9 @@ function context() {
 }
 
 const PLANS = "/fake/home/.claude/plans";
+// The clock starts at noon, since the tests skip it ahead by most of an hour in all, and late at night that made today's docs yesterday's.
+const fromNoon = new Date().setHours(12, 0, 0, 0) - Date.now(), clockNow = Date.now;
+Date.now = () => clockNow() + fromNoon;
 const NOW = Date.now();
 const DOCS = {
   "asks.md": "# Pick a font\n\nVerdict: needs you: pick one of the two.\n\nSee [the report](report.md) or [a site](https://example.com).\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n",
