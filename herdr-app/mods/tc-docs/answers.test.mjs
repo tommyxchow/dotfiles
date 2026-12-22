@@ -662,15 +662,15 @@ test("a doc moved during its send is marked sent where it went, and can't be sen
   assert.equal(kept.sending, null);
 });
 
-test("a press on Docs doesn't close its page while its answers are going", async () => {
+test("the × of a page on half the window doesn't close it while its answers are going", async () => {
   const send = slow(), page = await open({ hc: send.hc, panes: [{ pane: "p1", mod: "tc-docs", tab: "tab1" }, { pane: "p2", terminal: "t14", tab: "tab1" }], focused: { tab: "tab1", pane: "p1" } });
   await page.click(page.choice(0, "b")); await page.click("answers-send");
-  const { pressPage } = await loadMod("../shared/docs-open.js");
+  const { closeHalf } = await loadMod("../shared/docs-open.js");
   host.ran.length = 0;
-  pressPage("docs");
+  closeHalf();
   assert.ok(!host.ran.some(([name]) => name === "pane.close"));
   await send.arrive();
-  pressPage("docs");
+  closeHalf();
   assert.ok(host.ran.some(([name]) => name === "pane.close"), "and does once they've gone");
 });
 

@@ -225,12 +225,19 @@ export function openPage(page) {
   if (shownDocs()) ask({ page }, focused().tab); else open(usual(), { page });
 }
 
-// A button's press. On the page that is up already it puts one beside a terminal away again. In a tab of its own, where
-// closing it would close the tab, Docs goes to its list.
+// A button's press shows its page and never closes one, so the same press always does the same. On the page that is up
+// already, Docs goes to its list.
 export function pressPage(page) {
+  if (!shownDocs() || shownPage() !== page) openPage(page);
+  else if (page === "docs") askForList();
+}
+
+// Whether the page in `tab`, or in the shown one, shares it with something else.
+export const onHalf = (tab) => within(tab ?? focused()?.tab).length > 1;
+// The × of a page on half the window, which closes that half.
+export function closeHalf() {
   const shown = shownDocs();
-  if (!shown || shownPage() !== page) return openPage(page);
-  if (shown.alone) { if (page === "docs") askForList(); return; }
+  if (!shown || shown.alone) return;
   // Closing it stops its script before it notes that the answers went, so they could go again.
   if (pageSending()) notify({ title: "Docs is still sending", body: "Close it once that's done.", level: "info" });
   else run("pane.close", { pane: shown.pane });

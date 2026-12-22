@@ -80,8 +80,8 @@ import { Pictures } from "./pictures.js";
 import { RightMenu } from "./right-menu.js";
 import { widthButton } from "./shared/width-switch.js";
 import { scaledTo } from "./zoom.js";
-import { HERE, PLACES, folders, slash, shownDocs, shownPlace, canOpen, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, waitWith, waitsWith, openedSince, waitsOffScreen, tidyTwins, tidyWaiting } from "./shared/docs-open.js";
-import { HANDOFF, PAGES, keptPage, madeFor, sayPage } from "./shared/pages.js";
+import { HERE, PLACES, folders, slash, shownDocs, shownPlace, canOpen, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, onHalf, closeHalf, waitWith, waitsWith, openedSince, waitsOffScreen, tidyTwins, tidyWaiting } from "./shared/docs-open.js";
+import { HANDOFF, PAGES, keptPage, madeFor, pageOf, sayPage } from "./shared/pages.js";
 import { Menu } from "./shared/menu.js";
 import { listOf, codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, blockBox, changeBar, BAR_OFF, CHANGED, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
@@ -128,7 +128,7 @@ const COLUMN = 720, TEXT = TEXT_WIDTH, OUTLINE = 220, OUTLINE_GAP = 44;
 // has beside its name, and MORE_TABS what the button that lists them all has beside its number, its gap too. A pane that
 // would leave less than TAB_ALONE for the one being read has no such button.
 const TAB_LEAST = 160, TAB_ALONE = 120, TAB_GAP = 4, TAB_AROUND = 44, MORE_TABS = 40;
-const TIGHT = 560, WORDED = 1100, WORDED_ALONE = 470, SLIM = 420, BARE = 360, SHORT = 400, FLAT = 150;
+const TIGHT = 560, WORDED = 1100, WORDED_ALONE = 470, SLIM = 420, BARE = 360, CLOSE_PX = 49, SHORT = 400, FLAT = 150;
 const TOP = 52, SHORT_TOP = 20; // Above a page's title.
 const TABS = 44; // The bar over every page, with the way to the others.
 // Text sizes: 13 for details, 14 for tables, code and what a row says, 16 for reading and a verdict, 18 for small
@@ -603,9 +603,10 @@ export default class Docs extends View {
   pageId() { return isPage(this.active) ? this.active : "docs"; }
   showPage(id, cx) { if (id !== this.pageId()) this.show(id === "docs" ? (this.last ?? localStorage.getItem(LAST)) || null : id, cx); }
 
-  // The open docs in the order their tabs stand. A narrow pane has room for about one, so there
-  // the doc on screen goes first and takes it.
+  // A pane too narrow for more than about one doc's tab.
   tight() { return this.width < TIGHT; }
+  // The same for the bar, which has less room on half the window: its × is in it there.
+  barWidth() { return this.width - (onHalf(this.at) ? CLOSE_PX : 0); }
   short() { return this.height > 0 && this.height < SHORT; }
   top() { return this.short() ? SHORT_TOP : TOP; }
   // A list row's padding and the gap after its mark, and where they put the text.
@@ -677,7 +678,7 @@ export default class Docs extends View {
   nextButton(t, doc, after = false) {
     const { many, to } = this.nextAsk(doc), id = after ? "next-after" : "next-ask";
     if (!to) return null;
-    const says = this.width < 700 ? "more" : many === 1 ? "more needs you" : "more need you";
+    const says = (after ? this.width : this.barWidth()) < 700 ? "more" : many === 1 ? "more needs you" : "more need you";
     return textButton(id, h_flex().gap(4).child(div().text_color(t.ansi9).child(figures(many, 13))).child(says), t, (cx) => this.goNext(doc, to, cx, true), null, !after)
       .child(svg(`${ICON}/arrow-right.svg`).size(ICON_PX).flex_none()).accessibility_label(`${many} ${many === 1 ? "more needs you" : "more need you"}. Next: ${to.title}`).map(tipOn(t, id, `Go to ${to.title}, in this tab`));
   }
@@ -1708,7 +1709,7 @@ export default class Docs extends View {
     const tab = (id, label, on, onClick) => lit(t, id, h_flex(), { color: on ? NO_FILL : t.hover }).h(ROW).px(10).gap(6).items_center().cursor_pointer().text_size(13).font_medium()
       .text_color(on ? t.foreground : t.muted).when(on, (e) => e.bg(t.selected)).hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => { onClick(cx); cx.notify(); }).child(div().min_w(0).truncate().child(label));
-    const roomy = this.width >= 900, doc = this.doc(), tight = this.tight(), open = this.tabbed();
+    const half = onHalf(this.at), width = this.barWidth(), roomy = width >= 900, doc = this.doc(), tight = width < TIGHT, open = this.tabbed();
     // A report's tab leaves out the word its title starts with, which would be all a short tab shows. Not when another has that name.
     const short = ({ title }) => title.replace(/^report:\s*(?=\S)/i, ""), nameOf = (doc) => (open.some((other) => other !== doc && short(other) === short(doc)) ? doc.title : short(doc)), line = () => div().w(1).h(16).mx(6).flex_none().bg(t.border);
     const tool = (id, glyph, tip, on, onClick, enabled = true) => {
@@ -1719,13 +1720,13 @@ export default class Docs extends View {
     const aa = div().text_size(14).line_height(1).font_family(pageFont()).child("Aa"), docs = this.pageId() === "docs";
     const { sections, widens } = this.across(doc);
     const cap = roomy ? 336 : 232, most = doc ? Math.max(...open.map((one) => Math.min(cap, Math.max(TAB_LEAST, textPx(nameOf(one), 13) + TAB_AROUND)))) : TAB_LEAST;
-    const { shown, listed } = !docs || (doc && this.width < BARE) ? { shown: [], listed: false } : this.tabRun(open, most), alone = shown.length === 1;
-    return h_flex().h(TABS).px(12).gap(4).flex_none().items_center().border_b(1).border_color(t.border)
+    const { shown, listed } = !docs || (doc && width < BARE) ? { shown: [], listed: false } : this.tabRun(open, most), alone = shown.length === 1;
+    const bar = h_flex().flex_1().min_w(0).gap(4).items_center()
       .child(tool("back", "arrow-left", "Back", false, (cx) => this.go("back", cx, true), this.ahead("back") >= 0))
-      .when(this.width >= SLIM, (e) => e.child(tool("forward", "arrow-right", "Forward", false, (cx) => this.go("forward", cx, true), this.ahead("forward") >= 0).mr(tight ? 0 : 4)))
+      .when(width >= SLIM, (e) => e.child(tool("forward", "arrow-right", "Forward", false, (cx) => this.go("forward", cx, true), this.ahead("forward") >= 0).mr(tight ? 0 : 4)))
       // A doc in a narrow pane needs the room for its own name and tools, so only the way back to the list stays.
       .child(doc && tight ? tool("to-docs", "file-text", "All docs", false, (cx) => this.turn(-1, null, cx))
-        : pageSwitch(t, { on: this.pageId(), words: this.width >= (docs && this.tabbed().length ? WORDED : WORDED_ALONE), doc: Boolean(doc), press: (id, cx) => (id === "docs" && doc ? this.turn(-1, null, cx) : this.showPage(id, cx)) }))
+        : pageSwitch(t, { on: this.pageId(), words: width >= (docs && this.tabbed().length ? WORDED : WORDED_ALONE), doc: Boolean(doc), press: (id, cx) => (id === "docs" && doc ? this.turn(-1, null, cx) : this.showPage(id, cx)) }))
       .when(docs && !tight && this.tabbed().length > 0, (e) => e.child(line()))
       .child(h_flex().id("tab-room").flex_1().min_w(0).gap(TAB_GAP).on_size_change((size, cx) => { this.tabRoom = size.width / (settings().zoom ?? 1); cx.notify(); })
         .child(h_flex().id("open-docs").flex_1().min_w(0).gap(TAB_GAP).overflow_hidden().children(shown.map((doc) => tab(`tab-${doc.key}`, nameOf(doc), doc.key === this.active, (cx) => this.show(doc.key, cx))
@@ -1747,6 +1748,10 @@ export default class Docs extends View {
       .children([this.placeMenu(t)].filter(Boolean))
       // Last, so it's under the pointer again on the next doc, whatever tools that one has.
       .children([doc && this.nextButton(t, doc)].filter(Boolean).flatMap((next) => [line(), next]));
+    // The × of a half is at the end, where every × of a pane or a window is, and apart from the rest, so what runs over in
+    // a sliver never takes it along. A page in its own tab has the tab's.
+    return h_flex().h(TABS).px(12).gap(4).flex_none().items_center().border_b(1).border_color(t.border).child(half ? bar.overflow_hidden() : bar)
+      .when(half, (e) => e.child(line()).child(tool("close-half", "x", `Close ${pageOf(this.pageId()).name}`, false, () => closeHalf())));
   }
   // Where the page is, and the other places it could be. In a space with no terminal there's only the one.
   canMove() { return canOpen("beside"); }

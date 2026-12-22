@@ -795,7 +795,7 @@ test("the line is as tall as its one row, or as its column with the sidebar fold
 
 const SESSION = { focused: { tab: "tab1", pane: "p1" }, panes: [{ pane: "p1", tab: "tab1" }] };
 
-test("a page's button opens it in its own tab, or under the session, which keeps the keyboard, and closes it again", async () => {
+test("a page's button opens it in its own tab, or under the session, which keeps the keyboard, and pressed again closes nothing", async () => {
   const { draw, cx } = await open(DOCS, { props: ROW, ...SESSION });
   for (const [page, name] of [["docs", "Docs"], ["home", "Home"]]) {
     host.ran.length = 0;
@@ -810,8 +810,20 @@ test("a page's button opens it in its own tab, or under the session, which keeps
   host.state.panes = [...SESSION.panes, { pane: "p2", mod: "tc-docs", tab: "tab1" }]; host.ran.length = 0;
   click(button(draw(), "home"), cx);
   assert.deepEqual([host.ran, host.state.shared["tc.docs.open"].page, host.state.shared["tc.docs.shows"].tab1], [[], "home", "home"], "another page's takes its place where it is");
-  click(button(draw(), "home"), cx);
+  for (const page of ["home", "docs", "docs"]) click(button(draw(), page), cx);
+  assert.deepEqual(host.ran, [], "and pressed again it closes nothing");
+});
+
+test("a page on half the window has a × of its own that closes only that half, and one in its own tab has none", async () => {
+  const { docs, cx, draw } = await open(DOCS, { ...SESSION, panes: [...SESSION.panes, { pane: "p2", mod: "tc-docs", tab: "tab1" }] });
+  const cross = () => find(draw(), "close-half");
+  for (const [page, says] of [["home", "Close Home"], [key("asks.md"), "Close Docs"]]) { docs.show(page, cx); assert.equal(cross().tip, says); }
+  docs.width = 400;
+  assert.ok(cross(), "a narrow pane too");
+  click(cross(), cx);
   assert.deepEqual(host.ran, [["pane.close", { pane: "p2" }]]);
+  host.state.panes = [{ pane: "p2", mod: "tc-docs", tab: "tab1" }];
+  assert.equal(cross(), null);
 });
 
 test("a press shows the page at once, Docs comes back on the doc it was left on, and Back goes through all of them", async () => {
@@ -1401,7 +1413,7 @@ test("the page's font button saves the same choice Settings > Look does, and lea
   assert.deepEqual(button(), ["Switch to serif", "Allo TT", false], "a choice saved before there were two");
 });
 
-test("in a tab of its own a press on Docs goes back to the list, since closing the page would close the tab", async () => {
+test("in a tab of its own a press on Docs goes back to the list", async () => {
   const { docs, cx } = await open(DOCS, here);
   docs.show(key("report.md"), cx);
   host.state.panes = [{ pane: "p2", mod: "tc-docs", tab: "tab2", name: "Docs" }];
@@ -1841,8 +1853,11 @@ test("a narrow pane's tab bar drops what leaves no room for the open doc's name,
   const { docs, draw, cx } = await open(DOCS, { ...here, ...SESSION, panes: [{ pane: "p1", tab: "tab1", terminal: "t1" }, { pane: "p2", tab: "tab1", mod: "tc-docs" }], layoutOptions: { docs_font: "figtree" } });
   docs.show(key("asks.md"), cx); docs.at = "tab1";
   const bar = (width) => { docs.width = width; const page = draw(); return { list: find(page, "to-docs"), forward: Boolean(find(page, "forward")), tab: Boolean(find(page, `tab-${key("asks.md")}`)), tools: ["back", "read-mark", "find-open", "font", "place-button"].every((id) => find(page, id)) }; };
-  assert.deepEqual([1400, 560, 559, 419, 359].map(bar).map(({ forward, tab }) => [forward, tab]),
+  assert.deepEqual([1400, 609, 469, 468, 408].map(bar).map(({ forward, tab }) => [forward, tab]),
     [[true, true], [true, true], [true, true], [false, true], [false, false]]);
+  assert.deepEqual([609, 608].map((width) => (bar(width), Boolean(find(draw(), "to-home")))), [true, false], "the four buttons go as soon as the × has their room");
+  const [rest] = findAll(draw(), (n) => n[RAW]?.children?.some((one) => one?.elementId === "close-half")).map((row) => row[RAW].children[0]);
+  assert.ok(style(rest, "overflow_hidden") && find(rest, "place-button"), "what runs over in a sliver is the rest of the bar, never the ×");
   assert.equal(bar(240).list.tip, "All docs");
   assert.ok(bar(240).tools);
   docs.show(null, cx);
