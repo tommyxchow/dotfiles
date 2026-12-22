@@ -48,7 +48,7 @@ async function open({ width = 830, agent = {}, gh = async () => ({ code: 1, stdo
     ...state,
   });
   const { default: Changes } = await loadMod("tc-changes/main.js"), panel = new Changes();
-  const cx = { timer: { every() {}, after() {} }, notify() {}, stop_propagation() {}, focus_handle: () => ({ focus() {}, is_focused: () => false }), write_to_clipboard() {}, open_url: (url) => asked.push(`open ${url}`), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms >= 1000 ? ms : Math.min(ms, 5)).unref()), spawn: (job) => { let done = false; Promise.resolve(job(cx)).finally(() => { done = true; }); return { is_done: () => done }; } };
+  const after = [], cx = { timer: { every() {}, after: (_ms, fn) => after.push(fn) }, notify() {}, stop_propagation() {}, focus_handle: () => ({ focus() {}, is_focused: () => false }), write_to_clipboard() {}, open_url: (url) => asked.push(`open ${url}`), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms >= 1000 ? ms : Math.min(ms, 5)).unref()), spawn: (job) => { let done = false; Promise.resolve(job(cx)).finally(() => { done = true; }); return { is_done: () => done }; } };
   // Done once nothing has been out for a few turns: its loops for commands and the folder watch never end.
   const settle = async () => { for (let quiet = 0, i = 0; quiet < 4 && i < 1000; i++) { quiet = busy || panel.loading || !panel.root ? 0 : quiet + 1; await new Promise((resolve) => setTimeout(resolve, 5)); } };
   panel.init({ bare: true }, cx);
@@ -58,7 +58,9 @@ async function open({ width = 830, agent = {}, gh = async () => ({ code: 1, stdo
   // The text of the page's Markdown pieces, which the fake kit keeps as their source.
   const items = () => panel.reader.page.items, pieces = () => items().flatMap((item) => (item.blocks ? [item.blocks[item.index].text] : []));
   const measure = () => { draw(); for (const item of items()) panel.reader.page.heights.set(item.key, 100); };
-  return { panel, cx, asked, settle, draw, click, items, pieces, measure };
+  // Lets a fold that has started finish.
+  const over = () => { after.splice(0).forEach((fn) => fn(cx)); draw(); };
+  return { panel, cx, asked, settle, draw, click, items, pieces, measure, over };
 }
 const lines = (node) => findAll(node, (n) => /^line-.*(?<!-lit)$/.test(n.elementId ?? "")).map(text);
 
@@ -213,13 +215,65 @@ test("a doc's change shows as its page, old words above new, and code under the 
 });
 
 test("a commit's own words open under it", async () => {
-  const { draw, click, items } = await open(), { key } = items().find((item) => item.commit?.body);
+  const { panel, draw, click, items, over } = await open(), { key } = items().find((item) => item.commit?.body), box = () => find(draw(), `reader-${key}-fold`), says = () => items().some((item) => item.blocks?.[item.index].text === "Once left a stale link.");
   assert.doesNotMatch(text(draw()), /Once left a stale link/);
 
   click(`row-${key}`);
-  assert.ok(items().some((item) => item.blocks?.[item.index].text === "Once left a stale link."));
+  assert.match(text(box()), /^Once left a stale link\.$/, "only what the press added moves");
+  assert.equal(style(box(), "h"), 0);
+  over();
+  assert.equal(box(), null, "then it's part of the page");
+  assert.ok(says());
+
+  const { opened } = panel.reader.page;
+  panel.reader.page.heights.set(items().find((item) => item.key.startsWith(`${key}|body`)).key, 60);
   click(`row-${key}`);
-  assert.ok(!items().some((item) => item.blocks?.[item.index].text === "Once left a stale link."));
+  assert.equal(style(box(), "h"), 60, "still there while it closes, from its height");
+  click(`row-${key}`);
+  over();
+  assert.ok(says() && opened.has(key), "turned around halfway, it's open");
+  click(`row-${key}`); over();
+  assert.ok(!says() && !opened.has(key));
+});
+
+test("hidden lines open under their button though the page says the same words further down", async () => {
+  const again = `Paragraph 2 ${"stays the same ".repeat(20)}.`, was = readFileSync(join(root, "guide.md"), "utf8");
+  write("guide.md", `${was}\n${again}\n`);
+  try {
+    const { draw, click, items, over, panel } = await open(), fold = items().filter((item) => item.path === "guide.md" && item.kind === "fold").at(-1), box = () => find(draw(), `reader-${fold.foldKey}-fold`);
+    const page = () => kids(find(draw(), `reader-${panel.reader.page.id}`)).map((el) => el.elementId ?? ""), at = (ids) => ids.findIndex((id) => id.endsWith(`|${fold.key}`));
+    click(`fold-${fold.key}`);
+    const ids = page();
+    assert.equal(ids[at(ids) + 1], `reader-${fold.foldKey}-fold`);
+    assert.equal(text(box()).match(/Paragraph \d/g).join(), [0, 1, 2, 3, 4, 5].map((n) => `Paragraph ${n}`).join());
+    over();
+    assert.equal(box(), null);
+  } finally { write("guide.md", was); git("status"); } // Or the next test's git takes the file for a changed one.
+});
+
+test("what's under hidden lines taller than the view is drawn while they close", async () => {
+  const { panel, draw, click, items, over, measure } = await open();
+  measure();
+  const fold = items().filter((item) => item.path === "guide.md" && item.kind === "fold").at(-1), next = items()[items().indexOf(fold) + 1], under = () => find(draw(), `item-${panel.reader.page.id}|${next.key}`), had = new Set(items().map((item) => item.key));
+  click(`fold-${fold.key}`); over();
+  for (const item of items()) if (!had.has(item.key)) panel.reader.page.heights.set(item.key, 900);
+  draw();
+  assert.equal(under(), null, "out of sight");
+  click(`fold-${fold.key}`);
+  assert.ok(under());
+  const inside = findAll(find(draw(), `reader-${fold.foldKey}-fold`), (n) => n.elementId?.startsWith("item-")).length;
+  assert.ok(inside > 0 && inside < items().length - had.size, `not all that closes, which can be a whole file: ${inside}`);
+});
+
+test("two things closed one right after the other each fold only their own words", async () => {
+  const { draw, click, items, over, measure } = await open(), at = () => items().map((item) => item.key), was = at();
+  const { key } = items().find((item) => item.commit?.body), fold = items().filter((item) => item.path === "guide.md" && item.kind === "fold").at(-1);
+  click(`row-${key}`); over(); click(`fold-${fold.key}`); over(); measure();
+  click(`row-${key}`); click(`fold-${fold.key}`);
+  assert.doesNotMatch(text(draw()), /Once left a stale link/, "the first is gone, not under the second");
+  assert.match(text(find(draw(), `reader-${fold.foldKey}-fold`)), /^Paragraph 0/);
+  over();
+  assert.deepEqual(at(), was);
 });
 
 test("a pushed branch's pull request speaks for it, and a branch that was never pushed isn't asked about", async () => {

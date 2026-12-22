@@ -21,7 +21,7 @@ import { columnOf } from "./shared/width-switch.js";
 import { statusColor, greenText } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
 import { TEXT, ROW, FLOAT_PAD, ICON, UI_FONT, lookOf } from "./shared/look.js";
-import { lights } from "./shared/motion.js";
+import { foldArrow, lights, swap } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
@@ -57,12 +57,12 @@ let pagesMade = 0;
 export class Reader {
   // `panel` is the Changes view: it has the files and the options, and does what reaches past this page.
   constructor(panel) {
-    this.panel = panel; this.page = null; this.want = null; this.held = null; this.landed = null; this.turn = 0; this.scrolledAt = 0; this.learning = false;
+    this.panel = panel; this.page = null; this.want = null; this.held = null; this.landed = null; this.moving = null; this.turn = 0; this.scrolledAt = 0; this.learning = false;
     this.pulls = new Map(); this.tokens = new WeakSet(); this.height = 0;
   }
 
   // Another folder's page.
-  clear() { this.page = null; this.held = null; this.landed = null; }
+  clear() { this.page = null; this.held = null; this.landed = null; this.moving = null; }
 
   // ---- reading the change
 
@@ -214,6 +214,7 @@ export class Reader {
 
   compose() {
     const { page } = this;
+    this.moving = null; // What was moving is of the page before.
     if (!page) return;
     const { files, summary, sections, opened } = page, items = [], used = new Map();
     const add = (key, item) => {
@@ -262,17 +263,35 @@ export class Reader {
   toggleList(kind, cx) {
     const at = () => this.page.items.findIndex((item) => item.kind === kind), folds = this.page.opened.has(kind), i = at();
     const under = folds && i >= 0 ? this.tops()[i] + this.heightOf(this.page.items[i]) - this.page.scroll.offset().y : null;
-    this.toggle(kind, cx);
+    if (folds || kind === "files") this.flip(kind); else this.toggle(kind, cx); // Its button holds still, and files change their order, so neither can slide.
+    cx.notify();
     if (under !== null && at() >= 0) this.hold(this.page.items[at()], 1, under);
   }
 
-  toggle(key, cx) {
+  flip(key) {
     const { opened } = this.page;
     if (opened.has(key)) opened.delete(key); else opened.add(key);
     this.landed = null;
     this.compose();
-    cx.notify();
   }
+  // Opens or closes what's under `key` in place. What it adds to the page or takes from it are items of their own, which
+  // move as one, and stay on the page until they have closed.
+  toggle(key, cx) {
+    this.settle();
+    const { page } = this, { motion } = this.panel, name = `reader-${key}`, open = !page.opened.has(key), { items, changes } = page;
+    cx.notify();
+    this.flip(key);
+    // One run of items, found by where the two pages part: a key can move on to a later item with the same words.
+    const [more, less] = open ? [page.items, items] : [items, page.items], from = more.findIndex((item, i) => item.key !== less[i]?.key), moves = more.slice(from, from + more.length - less.length);
+    if (from < 0 || !moves.length) return motion.fold(name, open, cx); // It opens inside an item.
+    const tall = moves.reduce((sum, item) => sum + this.heightOf(item), 0);
+    motion.fold(name, open, cx, tall);
+    if (!motion.folds.has(name)) return;
+    this.moving = { key, name, open, tall, keys: new Set(moves.map((item) => item.key)) };
+    if (!open) Object.assign(page, { items, changes });
+  }
+  // The page as it is once what was moving is done.
+  settle() { if (this.moving) this.compose(); }
 
   // ---- where the page is scrolled to
 
@@ -481,18 +500,28 @@ export class Reader {
     const { page } = this, tops = this.tops(), tall = this.height || 1000, size = `${column}|${pageFont()}|${settings().font_size}|${settings().terminal_line_height}`;
     if (page.size !== size) { if (page.size) this.holdPlace(); page.size = size; page.measured.clear(); }
     this.drawnAt = at;
-    return page.items.map((_item, i) => tops[i + 1] >= at - tall && tops[i] <= at + 2 * tall);
+    // What's under a fold is near for where it is while that's shut, too, but not what's in it, which can be a whole file.
+    let shut = 0;
+    return page.items.map((item, i) => {
+      const inside = this.moving?.keys.has(item.key);
+      if (inside) shut += tops[i + 1] - tops[i];
+      return (inside ? [0] : [0, shut]).some((less) => tops[i + 1] - less >= at - tall && tops[i] - less <= at + 2 * tall);
+    });
   }
 
   render(t, cx) {
-    const { page } = this, zoom = settings().zoom ?? 1, across = this.across(), anchor = this.anchor(), near = this.nearby(across.column, anchor?.top ?? page.scroll.offset().y);
+    if (this.moving && !this.panel.motion.folds.has(this.moving.name)) this.settle();
+    const { page, moving } = this, zoom = settings().zoom ?? 1, across = this.across(), anchor = this.anchor(), near = this.nearby(across.column, anchor?.top ?? page.scroll.offset().y);
     this.drawnBar = this.barState();
     // Neighbors that aren't drawn share one empty child, since even that many empty ones take too long.
-    const children = [], leave = () => { if (space) children.push(div().h(space).flex_none()); space = 0; };
-    // Learning heights waits until the page holds still, since each step of a scroll needs the time.
-    const tops = this.tops(), still = Date.now() - this.scrolledAt >= RESTS;
-    let spent = 0, waiting = false, space = 0;
+    const all = [], inside = [], leave = () => { if (space) children.push(div().h(space).flex_none()); space = 0; };
+    // Learning heights waits until the page holds still, since each step of a scroll or a fold needs the time.
+    const tops = this.tops(), still = !moving && Date.now() - this.scrolledAt >= RESTS;
+    let spent = 0, waiting = false, space = 0, children = all, at = -1;
     page.items.forEach((item, i) => {
+      // What moves is in a box of its own.
+      const into = moving?.keys.has(item.key) ? inside : all;
+      if (into !== children) { leave(); children = into; if (into === inside) at = all.length; }
       const known = page.measured.has(item.key);
       if (!near[i] && (known || !still || spent > BATCH)) { waiting ||= !known; space += this.heightOf(item); return; }
       leave();
@@ -510,19 +539,21 @@ export class Reader {
         }).child(drawn));
     });
     leave();
+    if (at >= 0) all.splice(at, 0, ...this.panel.motion.folded(moving.name, moving.open, () => inside));
     if (waiting && !this.learning) { this.learning = true; cx.spawn(async (cx) => { await cx.sleep(still ? 16 : RESTS); this.learning = false; cx.notify(); }); }
     return div().id("reader").flex_1().min_h(0).w_full().relative()
       .on_size_change((size, cx) => { if (size.height / zoom !== this.height) { this.height = size.height / zoom; cx.notify(); } })
       .on_window_mouse_move((_e, cx) => this.follow(cx)) // A drag of the scrollbar.
       .child(v_flex().id(`reader-${page.id}`).size_full().font_family(UI_FONT).overflow_y_scroll().track_scroll(page.scroll).on_scroll_wheel((_e, cx) => this.scrolled(cx))
         .when(Boolean(anchor), (e) => e.child(div().id("scroll-anchor").absolute().left(0).w(1).top(anchor.top).h(anchor.tall)))
-        .children(children)
+        .children(all)
         .child(div().h(AFTER).flex_none()))
       .children(scrollBar(t, `reader-${page.id}`, page.scroll))
       .when(this.drawnBar !== "" && page.changes.length > 0, (e) => e.child(this.bar(t)));
   }
 
-  draw(item, t, across, cx) {
+  draw(each, t, across, cx) {
+    const { moving } = this, item = moving && each.foldKey === moving.key ? { ...each, open: moving.open } : each; // Still the page from before it closed.
     const { column } = across, box = () => div().w(column), { kind } = item;
     if (kind === "title") return this.title(t, column);
     if (kind === "commit") return this.commit(item, t, column);
@@ -559,7 +590,7 @@ export class Reader {
     const body = Boolean(commit.body);
     return div().w(column).child(h_flex().id(`row-${key}`).ml(-8).mr(-8).px(8).py(4).gap(8).items_start().rounded(lookOf(t).corner)
       .when(body, (e) => e.cursor_pointer().map(lights(t, `row-${key}`)).on_click((_e, cx) => this.toggle(foldKey, cx)))
-      .child(h_flex().h(24).w(ICON).flex_none().items_center().when(body, (e) => e.child(svg(open ? "mods/workspace-chrome/chevron-down.svg" : "mods/workspace-chrome/chevron-right.svg").size(ICON).text_color(t.dim))))
+      .child(h_flex().h(24).w(ICON).flex_none().items_center().when(body, (e) => e.text_color(t.dim).child(foldArrow(`arrow-${key}`, open))))
       .child(div().flex_1().min_w(0).text_size(16).line_height("24px").child(commit.title))
       .when(Boolean(commit.area) && column >= NARROW, (e) => e.child(div().flex_none().max_w(140).truncate().text_size(TEXT).line_height("24px").text_color(t.dim).child(commit.area)))
       .child(div().id(`when-${key}`).flex_none().text_size(TEXT).line_height("24px").text_color(t.dim).map(tipOn(t, `when-${key}`, moment(commit.at))).child(day(commit.at))));
@@ -635,7 +666,7 @@ export class Reader {
   band(id, label, { open, foldKey }, t) {
     return h_flex().id(id).h(ROW).ml(-8).mr(-8).px(8).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().text_size(TEXT).text_color(t.dim)
       .map(lights(t, id)).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.toggle(foldKey, cx))
-      .child(svg(open ? "mods/tc-changes/chevrons-down-up.svg" : "mods/tc-changes/chevrons-up-down.svg").size(ICON).flex_none()).child(label);
+      .child(swap(`arrow-${id}`, open, "mods/tc-changes/chevrons-up-down.svg", "mods/tc-changes/chevrons-down-up.svg")).child(label);
   }
 
   // Text taken out with nothing in its place: a line or two as it was, more as one line to open.
@@ -645,10 +676,10 @@ export class Reader {
     return div().w(column).py(10)
       .child(h_flex().id(`gone-${item.key}`).h(ROW).px(10).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().bg(`${t.ansi1}14`).text_size(TEXT).text_color(t.muted)
         .map(lights(t, `gone-${item.key}`, { color: `${t.ansi1}18`, press: `${t.ansi1}2c` })).on_click((_e, cx) => this.toggle(item.foldKey, cx))
-        .child(svg(item.open ? "mods/workspace-chrome/chevron-down.svg" : "mods/workspace-chrome/chevron-right.svg").size(ICON).flex_none())
+        .child(foldArrow(`gone-arrow-${item.key}`, item.open))
         .child(div().flex_1().min_w(0).truncate().child(item.title ? `Removed “${item.title}”` : "Removed text"))
         .child(div().flex_none().text_color(t.dim).child(count(item.count, "line", "lines"))))
-      .when(Boolean(item.open), (e) => e.child(words));
+      .children(this.panel.motion.folded(`reader-${item.foldKey}`, Boolean(item.open), () => [words]));
   }
 
   // A run of changed lines in a box, under where it is. Its caption opens the same lines in List.
