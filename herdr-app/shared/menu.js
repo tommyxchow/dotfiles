@@ -52,10 +52,10 @@ export class Menu {
     else if (this.held) this.setOpen(false, cx);
   }
 
-  // Picking a row closes the menu, except a switch, since more than one is often changed at once.
+  // Picking a row closes the menu, except a switch, since more than one is often changed at once, and one that says it stays.
   choose(row, cx) {
     if (!row?.action) return;
-    if (row.on === undefined) this.setOpen(false, cx);
+    if (row.on === undefined && !row.stays) this.setOpen(false, cx);
     row.action(cx);
     cx.notify();
   }
@@ -71,13 +71,13 @@ export class Menu {
     cx.notify();
   }
 
-  // `face` is what the button shows before its chevron, or on its own in a square when `icon` is set. Each row is { id, label, action } and any
+  // `face` is what the button shows before its chevron, or on its own in a square when `icon` is true, or as wide as it says. Each row is { id, label, action } and any
   // of: `lead` (drawn in a 14px slot before every label), `note` (dim words after it), `mark` (its state, in a slot at the end), `count`,
-  // `checked` (the one picked), `on` (a switch, true or false), `title` (a heading over it),
+  // `checked` (the one picked), `on` (a switch, true or false), `stays` (the menu stays open once it is picked, to try the next one), `title` (a heading over it),
   // `line` (a divider under it) and `tip`. A row with no `action` only says something. `align` "right" lines the menu's right edge up with the button's, and `tint` fills the button.
   render(t, face, rows, { width, tip, align = "left", icon = false, tint = null }) {
     this.motion = t.motion;
-    const button = lit(t, `${this.id}-button`, h_flex(), { color: this.open ? NO_FILL : t.hover }).h(ROW).when(icon, (e) => e.w(ROW).justify_center()).when(!icon, (e) => e.px(8).gap(4)).flex_none().items_center().cursor_pointer()
+    const button = lit(t, `${this.id}-button`, h_flex(), { color: this.open ? NO_FILL : t.hover }).h(ROW).when(Boolean(icon), (e) => e.w(icon === true ? ROW : icon).justify_center()).when(!icon, (e) => e.px(8).gap(4)).flex_none().items_center().cursor_pointer()
       .text_size(TEXT).font_medium().text_color(this.open || tint ? t.foreground : t.muted).when(this.open || Boolean(tint), (e) => e.bg(this.open ? t.selected : tint))
       .hover((s) => s.text_color(t.foreground))
       .when(Boolean(tip) && !this.open, (e) => e.map(tipOn(t, `${this.id}-button`, tip)))

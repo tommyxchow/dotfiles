@@ -1529,6 +1529,45 @@ test("the page's font button saves the same choice Settings > Look does, and lea
   assert.deepEqual(button(), ["Switch to serif", "Allo TT", false], "a choice saved before there were two");
 });
 
+test("the list of fonts marks the one the doc is in, whatever was saved", async () => {
+  for (const [saved, wanted] of [[{ docs_font: "allo", docs_serif: "plex" }, "allo"], [{ docs_font: "libron", docs_serif: "plex" }, "plex"], [{ docs_font: "figtree" }, "allo"], [{ docs_font: "libron", docs_serif: "gone" }, "libron"]]) {
+    const { docs, row, draw, cx } = await open(DOCS, { ...here, layoutOptions: saved });
+    docs.show(key("asks.md"), cx); draw(); row.fonts.setOpen(true, cx);
+    const tree = draw(), marked = ["allo", "libron", "literata", "plex", "platypi"].filter((value) => findAll(find(tree, `font-${value}`), (el) => /check\.svg/.test(String(el[RAW]?.arg))).length > 0);
+    assert.deepEqual(marked, [wanted], JSON.stringify(saved));
+  }
+});
+
+test("the row counts every tool it draws, the arrow of fonts too, so the sections open under their button and no tab moves", async () => {
+  const sections = "\n\n## B\n\nb\n\n## C\n\nc\n\n## D\n\nd\n";
+  const { docs, draw, cx } = await open({ "a.md": `# A\n\nText.${sections}`, "b.md": `# B\n\nText.${sections}` }, { ...here, ...SESSION, layoutOptions: { docs_font: "allo" } });
+  docs.show(key("a.md"), cx); docs.show(key("b.md"), cx);
+  // Beside a terminal its own × takes 43 more, after a line that's no tool.
+  for (const [width, fonts, half] of [[559, 0], [560, 1], [1000, 1], [602, 0, true], [603, 1, true]]) {
+    host.state.panes = [...(half ? SESSION.panes : []), { pane: "p2", mod: "tc-docs", tab: "tab1" }];
+    docs.width = width; docs.contents = true;
+    const tree = draw(), tools = kids(find(tree, "doc-tools")).filter((el) => el && !(style(el, "w") < 28)), at = tools.findIndex((el) => find(el, "contents"));
+    assert.equal(tools.filter((el) => find(el, "fonts-button")).length, fonts, `the arrow at ${width}`);
+    assert.equal(style(find(tree, "contents-at"), "right"), 3 + 30 * (tools.length - at - 1) + 20 * fonts + (half ? 43 : 0), `the sections at ${width}`);
+    assert.equal(Boolean(find(tree, "close-half")), Boolean(half));
+    if (fonts) assert.equal(style(find(tree, "doc-tools"), "min_w"), 13 + 30 * (tools.length + 1) + 20, `the least room at ${width}, with a place for what changed`);
+  }
+});
+
+test("a font from the list is one save, and leaves the keyboard with the list", async () => {
+  const { docs, cx } = await open(DOCS, { ...here, shared: { layout: "tc" }, layoutOptions: { docs_font: "allo", docs_serif: "literata" } });
+  docs.show(key("asks.md"), cx);
+  let saves = [], focused = 0;
+  host.state.readTextFile = async () => JSON.stringify({ layouts: { tc: { docs_open: "tab" } } });
+  host.state.writeTextFile = async (_path, body) => { saves.push(JSON.parse(body).layouts.tc); };
+  docs.handle.focus = () => { focused++; };
+  const press = async (command) => { saves = []; focused = 0; docs.runCommand(`press=${command}`, cx); await settle(); return [saves, focused]; };
+  assert.deepEqual(await press("font=platypi"), [[{ docs_open: "tab", docs_font: "libron", docs_serif: "platypi" }], 0]);
+  assert.deepEqual(await press("font=allo"), [[{ docs_open: "tab", docs_font: "allo" }], 0], "Sans keeps which serif was picked");
+  assert.deepEqual(await press("font=comic"), [[], 0], "one that isn't listed");
+  assert.deepEqual(await press("font"), [[{ docs_open: "tab", docs_font: "libron" }], 1], "Aa itself still swaps in one press");
+});
+
 test("in a tab of its own a press on Docs goes back to the list", async () => {
   const { docs, cx } = await open(DOCS, here);
   docs.show(key("report.md"), cx);

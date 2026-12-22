@@ -10,10 +10,11 @@ import { PLACES, canOpen, closeHalf, onHalf, shownPlace } from "./docs-open.js";
 import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
 import { textPx } from "./lines.js";
-import { ICON, ROW, TEXT, lookOf } from "./look.js";
+import { ICON, ROW, TEXT, UI_FONT, lookOf } from "./look.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, lit } from "./motion.js";
 import { pageIn, pageOf, stillOpen } from "./pages.js";
+import { SERIFS } from "./serifs.js";
 import { findKey } from "./shortcut.js";
 import { TabStrip, evenly } from "./tab-strip.js";
 import { tipOn } from "./tip.js";
@@ -48,30 +49,39 @@ const TOOL = ROW + 2, LINE = 13; // A tool with its gap, and the room before a g
 const shortNext = (width) => width < 700;
 const nextPx = (many, width) => LINE + 46 + figuresPx(many, TEXT) + textPx(shortNext(width) ? "more" : many === 1 ? "more needs you" : "more need you", TEXT);
 export const isZoomed = (tab) => Boolean(spaces().flatMap((s) => s.tabs).find((one) => one.id === tab)?.zoomed);
+// The fonts a doc can be read in, as the arrow beside Aa lists them. A narrow row has no room for it, and Aa and Settings still do.
+const FONTS = [{ value: "allo", label: "Sans", family: UI_FONT }, ...SERIFS];
+// How far up each name goes to share its row's line with the check mark, since every font sits at its own height (measured on Windows at 1x).
+const UP = { libron: -1, literata: 2, plex: 1, platypi: 1 };
+const listsFonts = (width) => width >= TIGHT;
+// That arrow is narrower than a tool and touches Aa, so the two read as one.
+const ARROW = 20;
+// Which presses hand the page the keyboard: not Find, whose box takes it, nor a font, whose list keeps it and stays open.
+export const keepsKeys = (command) => command !== "find" && !command.startsWith("font=");
 // How far the end of the button for a doc's sections is from the row's, so their list opens under it.
-export const pastContents = ({ tools, next }, half, width, zoomed) => END + (zoomed ? TOOL : 0) + TOOL * [tools?.wide != null, tools?.serif != null, canOpen("beside")].filter(Boolean).length + (next ? nextPx(next.many, width - (half ? LINE + TOOL : 0)) : 0) + (half ? LINE + TOOL : 0);
+export const pastContents = ({ tools, next }, half, width, zoomed) => END + (zoomed ? TOOL : 0) + TOOL * [tools?.wide != null, tools?.serif != null, canOpen("beside")].filter(Boolean).length + (tools?.serif != null && listsFonts(width - (half ? LINE + TOOL : 0)) ? ARROW : 0) + (next ? nextPx(next.many, width - (half ? LINE + TOOL : 0)) : 0) + (half ? LINE + TOOL : 0);
 
 export class PageBar {
   constructor(cx) {
     this.motion = new Motion();
-    this.places = new Menu("place", cx); this.list = new Menu("tab-list", cx); this.strip = new TabStrip(cx);
+    this.places = new Menu("place", cx); this.fonts = new Menu("fonts", cx); this.list = new Menu("tab-list", cx); this.strip = new TabStrip(cx);
     this.width = 0; this.room = 0;
   }
 
-  // As a click in the page does, it gives the page the keyboard, but for Find, whose box takes it by itself.
-  press(command) { if (command !== "find") run("pane.focus", { pane: this.pane }); run(`tc-docs.press=${command}`); }
+  // As a click in the page does, it gives the page the keyboard.
+  press(command) { if (keepsKeys(command)) run("pane.focus", { pane: this.pane }); run(`tc-docs.press=${command}`); }
 
   // `pane` is Herdr's, with the page in it, and `bar` what the page says.
   draw(t, { pane, tab, zoomed }, bar, cx) {
     this.pane = pane;
-    this.watching ??= cx.timer.every(200, (cx) => { this.places.closeIfLeft(cx); this.list.closeIfLeft(cx); });
+    this.watching ??= cx.timer.every(200, (cx) => { this.places.closeIfLeft(cx); this.fonts.closeIfLeft(cx); this.list.closeIfLeft(cx); });
     const page = pageOf(bar.page), { back, forward, docs = [], tools: doc, next, waits = 0, split } = bar, open = page.id === "docs" ? docs : [];
     // The × of a half takes its own room.
     const half = onHalf(tab), width = this.width - (half ? LINE + TOOL : 0), tight = width < TIGHT, moves = canOpen("beside"), line = () => div().w(1).h(14).mx(5).flex_none().bg(t.border);
     const tool = (id, icon, tip, command, { on = false, off = false } = {}) => (on ? toggleButton(id, icon, on, tip, t, () => this.press(command)) : iconButton(id, icon, !off, t, () => this.press(command), tip));
     const glyph = (name) => `${OWN}/${name}.svg`, aa = () => div().text_size(14).line_height(1).font_family(doc.font).child("Aa");
     // The least room the tools take is that of every one some doc has, so going from one open doc to another moves no tab.
-    const least = tight || open.length < 2 ? 0 : LINE + TOOL * (3 + [bar.widens, layoutOptions().docs_font, moves].filter(Boolean).length) + (waits && width >= ROOMY ? nextPx(waits, width) : 0);
+    const least = tight || open.length < 2 ? 0 : LINE + TOOL * (3 + [bar.widens, layoutOptions().docs_font, moves].filter(Boolean).length) + (layoutOptions().docs_font ? ARROW : 0) + (waits && width >= ROOMY ? nextPx(waits, width) : 0);
     const row = h_flex().flex_1().min_w(0).overflow_hidden().gap(2).items_center()
       .child(tool("back", glyph("arrow-left"), "Back", "back", { off: !back }))
       .when(width >= SLIM, (e) => e.child(tool("forward", glyph("arrow-right"), "Forward", "forward", { off: !forward })))
@@ -86,7 +96,8 @@ export class PageBar {
         // Always there, so nothing beside it moves as the list beside the text comes and goes. It has nothing to open while that one shows.
         .when(doc?.contents != null, (e) => e.child(tool("contents", glyph("list"), doc.beside ? "On this page is beside the text" : "On this page", "contents", { on: doc.contents, off: doc.beside })))
         .when(doc?.wide != null, (e) => e.child(tool("width", glyph("move-horizontal"), doc.wide ? "Readable width" : "Full width", "wide", { on: doc.wide })))
-        .when(doc?.serif != null, (e) => e.child(tool("font", aa(), doc.serif ? "Switch to sans" : "Switch to serif", "font", { on: doc.serif })))
+        .when(doc?.serif != null, (e) => e.child(h_flex().flex_none().child(tool("font", aa(), doc.serif ? "Switch to sans" : "Switch to serif", "font", { on: doc.serif }))
+          .when(listsFonts(width), (e) => e.child(this.font(t, doc.font)))))
         .when(moves, (e) => e.child(this.place(t, split ?? "beside")))
         // Last, so it's under the pointer again on the next doc, whatever tools that one has.
         .when(Boolean(next && doc), (e) => e.child(line()).child(nextButton(t, "next-ask", next, shortNext(width), () => this.press("next-ask"), true))));
@@ -137,6 +148,12 @@ export class PageBar {
       .when(listed, (e) => e.child(this.list.render(t, away ? h_flex().gap(6).items_center().child(rowMark(t, "blocked")).child(`${needing.length} of ${open.length}`) : String(open.length),
         inList.map((doc) => ({ id: `tab-list-${doc.key}`, label: doc.name, mark: doc.asks ? rowMark(t, "blocked") : null, checked: doc.on, action: () => this.press(`open=${doc.key}`) })),
         { width: 340, tip: [count(open.length, "open doc"), away && count(needing.length, "needs you", "need you")].filter(Boolean).join(", "), align: "right", tint: away ? needsTint(t) : null })));
+  }
+
+  // Each name is in its own font, and the list stays open, so one press after another compares them on the doc under it.
+  font(t, family) {
+    return this.fonts.render(t, svg(`${OWN}/chevron-down.svg`).size(ICON), FONTS.map((font, i) => ({ id: `font-${font.value}`, stays: true, checked: font.family === family, line: !i,
+      label: div().relative().top(-(UP[font.value] ?? 0)).text_size(15).line_height("20px").font_family(font.family).child(font.label), action: () => this.press(`font=${font.value}`) })), { width: 190, tip: "Reading fonts", align: "right", icon: ARROW });
   }
 
   // Where the page is, and the other places it could be. In a space with no terminal there's only the one.

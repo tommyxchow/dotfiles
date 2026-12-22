@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, text } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, style, text } from "../../test/fake-host.mjs";
 
 const cx = () => ({ focus_handle: () => ({ focus() {}, is_focused: () => false }), timer: { every() {}, after() {} }, notify() {}, spawn() {} });
 
@@ -27,4 +27,36 @@ test("over a page it's the page's own row, and a press gives the page the keyboa
   assert.deepEqual(press(`close-${doc.key}`).at(-1), [`tc-docs.press=close=${doc.key}`, undefined]);
   host.state.shared = {};
   assert.match(text(pane.render(at)), /^Docs$/, "until the page says more, its name");
+});
+
+test("the arrow beside Aa lists every reading font, each in its own, and stays open as one after another is pressed", async () => {
+  const doc = { key: "~/docs/plan.md", title: "The plan", name: "The plan", on: true, asks: false }, bar = { page: "docs", back: true, forward: false, docs: [doc], tools: { changes: null, find: false, contents: null, beside: false, wide: null, serif: true, font: "Literata" }, next: null, waits: 0, split: "beside" };
+  host.reset({ props: { pane: "p" }, panes: [{ pane: "p", tab: "t", mod: "tc-docs", name: "Docs" }], focused: { tab: "t", pane: "p" }, spaces: [{ id: "s", tabs: [{ id: "t" }] }], shared: { "tc.docs.bar": { t: bar } }, layoutOptions: { docs_font: "libron" } });
+  const { SERIFS } = await loadMod("../shared/serifs.js"), { default: Pane } = await loadMod("tc-pane/main.js"), pane = new Pane(), at = cx(), ticks = [];
+  at.timer.every = (_ms, fn) => ticks.push(fn);
+  pane.init(null, at); pane.bar.width = 1200;
+  assert.ok(find(pane.render(at), "fonts-button"));
+  pane.bar.fonts.setOpen(true, at);
+  const wanted = [["allo", "Sans", "Allo TT"], ...SERIFS.map(({ value, label, family }) => [value, label, family])];
+  for (const [value, label, family] of wanted) {
+    host.ran = [];
+    const row = find(pane.render(at), `font-${value}`);
+    assert.equal(text(row), label);
+    assert.ok(findAll(row, (el) => style(el, "font_family") === family).length, `${label} is in its own font`);
+    row.handlers.on_click({}, { ...at, stop_propagation() {} });
+    assert.deepEqual(host.ran, [[`tc-docs.press=font=${value}`, undefined]], "with the keyboard left where it is");
+    assert.equal(pane.bar.fonts.open, true);
+  }
+  // The same with the arrow keys, and it goes with the keyboard.
+  const list = pane.bar.fonts, press = (key) => find(pane.render(at), "fonts-list").handlers.on_key_down({ key }, { ...at, stop_propagation() {} });
+  host.ran = []; press("down"); press("down"); press("enter");
+  assert.deepEqual([host.ran, list.open], [[["tc-docs.press=font=libron", undefined]], true]);
+  let focused = true;
+  list.handle = { ...list.handle, is_focused: () => focused };
+  const tick = () => ticks.forEach((fn) => fn(at));
+  tick(); assert.equal(list.open, true);
+  focused = false; tick(); assert.equal(list.open, false, "left behind, it would be open again on the way back");
+  pane.bar.width = 500;
+  assert.equal(find(pane.render(at), "fonts-button"), null, "a narrow row has only Aa");
+  assert.ok(find(pane.render(at), "font"));
 });

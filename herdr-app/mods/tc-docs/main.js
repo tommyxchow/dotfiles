@@ -31,7 +31,7 @@
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
 //   open=<file name or path>, folder=<name> to open or close one in the list, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-ask for the next doc that needs you; answer=<number and letter, like 20c>,
-//   recommended and send for a doc's questions; comment=<over, open, add, edit, remove, undo or cancel> <part, from 1, or 0 for the verdict> <words> for a comment on it; font for the other reading font;
+//   recommended and send for a doc's questions; comment=<over, open, add, edit, remove, undo or cancel> <part, from 1, or 0 for the verdict> <words> for a comment on it; font for the other reading font, or font=<allo, libron, literata, plex or platypi> for that one;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
 //   agents=<cards or steps>; move=<below, beside or tab> for where the page on screen goes, this time only.
 //   `page=<home, agents, docs or activity>` opens one of the four, and `budget=<dollars>` sets the week's on a plan with no
@@ -58,7 +58,8 @@ import { nextOf } from "./next.js";
 import { SendBar, typeInto } from "./typing.js";
 import { asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
-import { choose } from "./setting.js";
+import { choose, chooseAll } from "./setting.js";
+import { SERIFS } from "./shared/serifs.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { AGENTS, HOME, HomePage } from "./home-page.js";
 import { TALL } from "./home-style.js";
@@ -78,7 +79,7 @@ import { BESIDE, BUTTON, Comments } from "./comments.js";
 import { VERDICT, anchorOf, commentsOn, placeOf } from "./comment-store.js";
 import { Pictures } from "./pictures.js";
 import { RightMenu } from "./right-menu.js";
-import { isZoomed, nextButton, pastContents, sayBar } from "./shared/page-bar.js";
+import { isZoomed, keepsKeys, nextButton, pastContents, sayBar } from "./shared/page-bar.js";
 import { sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
 import { HERE, folders, slash, shownDocs, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, onHalf, tidyTwins } from "./shared/docs-open.js";
@@ -382,8 +383,8 @@ export default class Docs extends View {
   // `press=<command>` is the row over the page, whose clicks slide the page as any other's do.
   runCommand(command, cx, clicked = false) {
     if (command.startsWith("press=")) {
-      // The header the press was on has the keyboard, and Find's box takes it by itself.
-      if (command !== "press=find") this.handle.focus();
+      // The header the press was on has the keyboard. Find's box takes it by itself, and the list of fonts keeps it.
+      if (keepsKeys(command.slice(6))) this.handle.focus();
       this.runCommand(command.slice(6), cx, true);
     }
     else if (command === "home") { if (clicked) this.turn(-1, null, cx); else this.show(null, cx); }
@@ -395,6 +396,7 @@ export default class Docs extends View {
     else if (command === "unread" && this.doc()) this.toggleRead(this.doc());
     else if (command === "highlights" && this.doc()) this.setHighlighted(this.doc(), !this.highlighted(this.doc()));
     else if (command === "font" && layoutOptions().docs_font) this.switchFont();
+    else if (command.startsWith("font=") && layoutOptions().docs_font) this.pickFont(command.slice(5));
     else if (/^move=(below|beside|tab)$/.test(command)) { if (clicked) this.moveTo(command.slice(5), cx); else this.move(command.slice(5)); }
     else if (command === "wide" && this.doc()) this.setWide(this.doc(), !this.isWide(this.doc()));
     // For looking at a state with no pointer, as in a test window.
@@ -937,6 +939,11 @@ export default class Docs extends View {
   // From the menu, which also makes it where a page opens from then on. Saved first, since moving ends this script.
   moveTo(place, cx) { cx.spawn(async () => { if (!this.answers.busy) await choose("docs_open", place, "place pages open"); this.move(place); }); }
   switchFont() { choose("docs_font", serif() ? "allo" : "libron", "reading font"); }
+  // Sans, or one of the serifs, which is also what Serif means from then on.
+  pickFont(value) {
+    if (value === "allo") choose("docs_font", "allo", "reading font");
+    else if (SERIFS.some((one) => one.value === value)) chooseAll({ docs_font: "libron", docs_serif: value }, "reading font");
+  }
 
   // A saved doc may have other pieces, so the place is for one version of it.
   holding() {
