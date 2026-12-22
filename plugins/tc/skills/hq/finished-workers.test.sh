@@ -36,7 +36,7 @@ mkdir -p "$stub/bin" "$state/closes"
 # worker at work on its next turn once that terminal is killed, as if a message
 # reached it while --apply was stopping its leftovers.
 cat >"$stub/bin/hc" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 case "$1" in
   ls)
     calls=$(cat "$STUB/ls-calls" 2>/dev/null || echo 0)
@@ -67,11 +67,11 @@ EOF
 # A stubbed Mac process table for the orphan sweep: ps and lsof answer from
 # $stub/table (pid|ppid|etime|comm|folder|args), and kill logs what it stops.
 cat >"$stub/bin/uname" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 echo Darwin
 EOF
 cat >"$stub/bin/ps" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 case "$*" in
   *comm=*) [ ! -f "$STUB/table-fails" ] || { rm "$STUB/table-fails"; exit 1; }
     awk -F'|' '{ printf "%5s %5s %11s %s\n", $1, $2, $3, $4 }' "$STUB/table" ;;
@@ -79,11 +79,11 @@ case "$*" in
 esac
 EOF
 cat >"$stub/bin/lsof" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 awk -F'|' '{ printf "p%s\nfcwd\nn%s\n", $1, $5 }' "$STUB/table"
 EOF
 cat >"$stub/bin/kill" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 [ "$1" = -0 ] && exit 1
 shift
 printf '%s\n' "$@" >>"$STUB/killed"
@@ -92,7 +92,7 @@ chmod +x "$stub/bin/uname" "$stub/bin/ps" "$stub/bin/lsof" "$stub/bin/kill"
 # gh: pr view answers from $stub/prs ("<url> <state> <number>"); pr list finds
 # nothing.
 cat >"$stub/bin/gh" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 case "$1 $2" in
   "pr list") echo '[]' ;;
   "pr view")
@@ -112,24 +112,26 @@ git -C "$tmp/main" commit -q --allow-empty -m init
 git -C "$tmp/main" push -q origin HEAD:main 2>/dev/null
 git -C "$tmp/main" remote set-head origin main 2>/dev/null
 
-# worktree <name>: a linked worktree on its own branch, committed and pushed.
+# worktree <name>: a linked worktree on its own branch, committed and pushed. A
+# push leaves this ref behind, which is all the script reads, and costs ten
+# times what writing the ref does.
 worktree() {
   git -C "$tmp/main" worktree add -q -b "$1" "$tmp/wt/$1" 2>/dev/null
   git -C "$tmp/wt/$1" commit -q --allow-empty -m "$1 work"
-  git -C "$tmp/wt/$1" push -q origin "$1" 2>/dev/null
+  git -C "$tmp/wt/$1" update-ref "refs/remotes/origin/$1" HEAD
 }
 
 terminals="[]"
+add() { if [ "$terminals" = "[]" ]; then terminals="[$1]"; else terminals="${terminals%]*},$1]"; fi; }
 # worker <address> <name> <cwd> <agent> <status>
 worker() {
-  terminals=$(jq -c --arg a "$1" --arg n "$2" --arg c "$3" --arg g "$4" --arg s "$5" \
-    '. + [{address: $a, name: $n, cwd: $c, agent: $g, status: $s, turn: 3, parent: "t1"}]' <<<"$terminals")
+  local cwd=${3//\\/\\\\} # One is in the C:\ form.
+  add "{\"address\":\"$1\",\"name\":\"$2\",\"cwd\":\"$cwd\",\"agent\":\"$4\",\"status\":\"$5\",\"turn\":3,\"parent\":\"t1\"}"
 }
 # server <address> <parent> <cwd>: a terminal running no agent. hc names its
 # program, like pnpm, as its agent and gives it no status.
 server() {
-  terminals=$(jq -c --arg a "$1" --arg p "$2" --arg c "$3" \
-    '. + [{address: $a, name: null, cwd: $c, agent: "pnpm", status: null, turn: 0, parent: $p}]' <<<"$terminals")
+  add "{\"address\":\"$1\",\"name\":null,\"cwd\":\"$3\",\"agent\":\"pnpm\",\"status\":null,\"turn\":0,\"parent\":\"$2\"}"
 }
 # close <name> <text>: a close hq has read; unread_close: one it hasn't.
 mkdir -p "$state/closes/seen"
