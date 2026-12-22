@@ -20,7 +20,8 @@ import { iconButton, textButton } from "./shared/buttons.js";
 import { columnOf } from "./shared/width-switch.js";
 import { statusColor, greenText } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
-import { TEXT, ROW, FLOAT_PAD, ICON, UI_FONT, lookOf } from "./shared/look.js";
+import { floatBar, floatCorner, floatRule } from "./shared/float-bar.js";
+import { TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
 import { foldArrow, lights, swap } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -710,18 +711,16 @@ export class Reader {
   // Once past the summary, where you are and the way on.
   bar(t) {
     const { changes, files, shown } = this.page, at = Math.max(0, this.changeAt()), path = this.place()?.path, file = files.find((each) => each.path === path), left = shown.some((each) => !each.viewed && each !== file), past = files.some((each) => !each.viewed && !shown.includes(each));
-    const { box, line } = lookOf(t), corner = box - FLOAT_PAD - 1; // Its padding and its own line in from the edge.
+    const corner = floatCorner(t);
     const total = thousands(changes.length), next = file?.viewed ? (left ? "Next file" : past ? "The rest in List" : null) : left ? "Viewed, next file" : "Viewed";
-    return h_flex().id("reader-bar").absolute().bottom(14).left(0).w_full().justify_center()
-      .child(h_flex().p(FLOAT_PAD).gap(2).items_center().rounded(box).border_1().border_color(line).bg(t.popover).shadow_lg().text_size(TEXT)
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // Not a press on the text under it.
+    return floatBar(t, "reader-bar", [h_flex().gap(2).items_center()
         .child(iconButton("reader-prev", "mods/tc-changes/chevron-up.svg", changes.length > 1, t, (cx) => { this.stepChange(-1); cx.notify(); }, "Previous change", corner))
         .child(h_flex().px(2).gap(4).text_color(t.muted)
           .child(h_flex().min_w(figuresPx(total, TEXT)).justify_end().child(figures(thousands(at + 1), TEXT))).child("of").child(figures(total, TEXT))
           .when(this.panel.width >= 360, (e) => e.child(changes.length === 1 ? "change" : "changes")))
         .child(iconButton("reader-next", "mods/workspace-chrome/chevron-down.svg", changes.length > 1, t, (cx) => { this.stepChange(1); cx.notify(); }, "Next change", corner))
-        .child(div().w(1).h(16).mx(4).bg(line))
+        .child(floatRule(t))
         .child(next ? h_flex().id("viewed-next").h(ROW).w(NEXT).justify_center().items_center().rounded(corner).cursor_pointer().font_medium().map(lights(t, "viewed-next", { radius: corner })).on_click((_e, cx) => this.viewedNext(cx)).child(next)
-          : h_flex().w(NEXT).justify_center().text_color(t.dim).child("All viewed")));
+          : h_flex().w(NEXT).justify_center().text_color(t.dim).child("All viewed"))]);
   }
 }

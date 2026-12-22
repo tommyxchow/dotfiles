@@ -97,6 +97,7 @@ import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink, withoutAddress
 import { TEXT_WIDTH, reading, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
 import { codeFont } from "./shared/code-font.js";
 import { imageCopier } from "./shared/doc-images.js";
+import { floatBar } from "./shared/float-bar.js";
 import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, UI_FONT, dress, lookOf, mix } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
@@ -1171,10 +1172,7 @@ export default class Files extends View {
   // Over the code, so nothing under it moves when it comes or goes. It lets its press through to the code on purpose, and
   // sits at the foot, for reloadCode.
   reloadBar(t) {
-    const { corner } = lookOf(t);
-    return h_flex().absolute().bottom(14).left(0).right(0).justify_center()
-      .child(pop(h_flex(), this.file.offered).id("file-changed").rounded(corner).bg(t.popover).shadow_lg()
-        .child(textButton("reload-file", "Reload changed file", t, (cx) => cx.spawn((cx) => this.reloadCode(cx)), "mods/tc-files/refresh-cw.svg")));
+    return floatBar(t, "file-changed", [h_flex().child(textButton("reload-file", "Reload changed file", t, (cx) => cx.spawn((cx) => this.reloadCode(cx)), "mods/tc-files/refresh-cw.svg", true))], { put: (el) => pop(el, this.file.offered), through: true });
   }
 
   preview(t, cx) {
