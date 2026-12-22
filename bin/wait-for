@@ -15,9 +15,12 @@ if [[ -z $url || $url == -* || ! $deadline =~ ^[0-9]+$ || -n $pid && ! $pid =~ ^
   exit 64
 fi
 command -v curl >/dev/null || { echo "wait-for: curl not found" >&2; exit 69; }
+# In Git Bash kill only knows its own process numbers, so a Windows one, like
+# PowerShell gives, is looked up in ps -W, which other systems don't have.
+alive() { kill -0 "$1" 2>/dev/null || ps -W 2>/dev/null | awk -v pid="$1" '$4 == pid { found = 1 } END { exit !found }'; }
 while (( SECONDS < deadline )); do
   curl -s -o /dev/null --max-time 2 "$url" && { echo "up after ${SECONDS}s"; exit 0; }
-  [[ -n $pid ]] && ! kill -0 "$pid" 2>/dev/null && { echo "process $pid died after ${SECONDS}s"; exit 2; }
+  [[ -n $pid ]] && ! alive "$pid" && { echo "process $pid died after ${SECONDS}s"; exit 2; }
   sleep 0.5
 done
 echo "not up after ${deadline}s"; exit 1
