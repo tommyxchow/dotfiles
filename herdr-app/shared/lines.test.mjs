@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { UI_FONT } from "../make-layout.mjs";
 import { host, loadMod, style } from "../test/fake-host.mjs";
-import { folderIn, textPx, twoLines } from "./lines.js";
+import { folderIn, textPx, twoLines, wordLines } from "./lines.js";
 
 test("text that fits stays on one line", () => {
   assert.deepEqual(twoLines("Running the tests", 12, 280), { first: "Running the tests", rest: "", cut: false });
@@ -18,6 +18,19 @@ test("longer text breaks between words, and keeps every word", () => {
 
 test("text past two lines says it's cut, so its row can show the whole of it on hover", () => {
   assert.equal(twoLines("word ".repeat(60).trim(), 12, 250).cut, true);
+});
+
+test("a few lines end after a whole word once there's more to say, and take no more room than they have", () => {
+  const long = "Push Home and its list to main, and watch the checks until every one of them has passed";
+  assert.deepEqual(wordLines("Push Home", 13, 174, 3), ["Push Home"]);
+  const all = wordLines(long, 13, 174, 9), two = wordLines(long, 13, 174, 2);
+  assert.equal(all.join(" "), long);
+  assert.equal(two.length, 2);
+  assert.equal(two[0], all[0]);
+  assert.match(two[1], /\w…$/);
+  assert.ok(long.includes(` ${two[1].slice(0, -1)} `) || long.includes(` ${two[1].slice(0, -1)},`), "a whole word before it");
+  for (const line of [...all, ...two]) assert.ok(textPx(line, 13) * 0.97 <= 174, line);
+  assert.deepEqual([wordLines("", 13, 174, 3), wordLines(long, 13, 174, 0)], [[], []]);
 });
 
 test("a word longer than the line, like a path, breaks inside itself instead of leaving the first line empty", () => {

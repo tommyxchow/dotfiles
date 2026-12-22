@@ -60,6 +60,19 @@ export function twoLines(text, size, room, lead = 0) {
   return known.get(key);
 }
 
+// Up to `most` lines broken between words, for a few that stand on their own. What doesn't fit ends in "…" after a whole word.
+export function wordLines(text, size, room, most) {
+  const out = [];
+  for (let left = text; left && out.length < most;) {
+    const { first, rest } = twoLines(left, size, room);
+    out.push(first); left = rest;
+    if (!left || out.length < most) continue;
+    const short = twoLines(`${first} ${left}`, size, room - textPx("…", size)).first.replace(/[\s,.;:]+$/, "");
+    out[out.length - 1] = `${short}…`;
+  }
+  return out;
+}
+
 function split(text, size, room, lead) {
   const all = text.replace(/\s+/g, " ").trim();
   if (!all || wide(all, size) <= room - lead) return { first: all, rest: "", cut: false };

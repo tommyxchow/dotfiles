@@ -1,5 +1,6 @@
 // The agents as cards, each a glance for someone who doesn't follow them: what it's for, what it's doing now, the last thing
 // it finished, and the agent itself standing on the step its work is at. It walks to the next one when the work moves on.
+// Beside its words is the picture the agent saved of its work, when it has one (home-pictures.js).
 // Resting on one opens the sidebar's own card with the rest, and with what the agent has in front of it, like its last
 // change (home-looks.js).
 
@@ -11,15 +12,15 @@ import { codeFont } from "./shared/code-font.js";
 import { figures } from "./shared/figures.js";
 import { day, duration, thousands } from "./shared/format.js";
 import { laterThan } from "./shared/home-data.js";
-import { textPx, twoLines } from "./shared/lines.js";
-import { ICON, lookOf } from "./shared/look.js";
+import { textPx, wordLines } from "./shared/lines.js";
+import { ICON, TEXT, isDark, lookOf } from "./shared/look.js";
 import { isStill, lifted, lit } from "./shared/motion.js";
 import { greenText } from "./shared/status.js";
 import { whereOf } from "./shared/steps.js";
 import { STEPS_H, isShipped, middleOf, stepLine } from "./shared/steps-view.js";
 import { LIVE, stateColor, stateMark, stateName, stepState } from "./shared/work-states.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
-import { AGENT_GAP, AGENT_LEAST, AGENT_LEAST_TWO, AGENT_X, AGENT_Y, CODE, CODE_LINE, GOAL, LOOK, LOOK_NAME, LOOK_X, SMALL, WALKER, WALKERS, WALK_ROOM, addedLine, removedLine } from "./home-style.js";
+import { AGENT_GAP, AGENT_HIGH, AGENT_LEAST, AGENT_LEAST_TWO, AGENT_X, AGENT_Y, CODE, CODE_LINE, GOAL, LOOK, LOOK_NAME, LOOK_X, PICTURE, PICTURE_AT, PICTURE_IN, SMALL, WALKER, WALKERS, WALK_ROOM, addedLine, removedLine } from "./home-style.js";
 
 // How many rows of cards Home shows before the rest are one click away: one on a short page and three on a tall one.
 // In one column a row is a single card, so it takes one more.
@@ -120,37 +121,59 @@ export function saysOf(t, agent) {
   const lines = LIVE.has(state) ? [doing && { words: doing, color }, told && done] : told && laterThan(agent, finished) ? [rested, done] : [done || rested];
   return { over, inFolder: !goal && Boolean(over), title: goal ?? name, lines: lines.filter(Boolean) };
 }
-// How long it has been that way, or when it ended, which what it finished says for itself. One whose work shipped goes back to that
-// after a later turn, so when it came to rest isn't when it shipped.
-function sinceOf(agent, now) {
+// How long it has been that way, or when it ended, which what it finished says for itself when its line has its
+// time (`timed`). One whose work shipped goes back to that after a later turn, so when it came to rest isn't when it shipped.
+function sinceOf(agent, now, timed) {
   const { state, since, finished } = agent;
-  if (!since || state === "shipped" || (finished && !LIVE.has(state) && !laterThan(agent, finished))) return null;
+  if (finished && (state === "shipped" || (!LIVE.has(state) && !laterThan(agent, finished)))) return timed ? null : day(finished.at, { now });
+  if (!since || state === "shipped") return null;
   return !LIVE.has(state) ? day(since, { now }) : now - since < 60_000 ? null : duration(now - since);
 }
 
 const titled = (t, words) => div().h(LINE).truncate().text_size(GOAL).line_height(`${LINE}px`).font_medium().text_color(t.foreground).child(words);
+// How many lines a card has under its first, in all, and how many of them what it's for may take.
+const LINES = 4, TITLE = 2, TITLE_NARROW = 3;
+// Beside a picture, how much room what it finished needs to have its time on its line. With less the time is up beside its state.
+const TIMED_AT = 240;
+// What one card shows, laid out: { picture, room, words, lines, timed } and what it says. `room` is the words'. Beside a picture they
+// have half the card, so what it does now can take two lines, and what it's for (`words`) a third when that needs only one. `timed` says
+// whether one of the lines has its time.
+function laidOut(t, agent, view, width) {
+  const says = saysOf(t, agent), picture = width >= PICTURE_AT ? view.pictures.of(agent, "small", isDark(t)) : null;
+  const room = width - AGENT_X - (picture ? 12 + PICTURE.wide + PICTURE_IN : AGENT_X), long = says.lines.length > 0 && wordLines(says.lines[0].words, TEXT, room, 2).length > 1;
+  const title = says.over ? wordLines(says.title, GOAL, room, picture && !long ? TITLE_NARROW : TITLE) : [], roomy = !picture || room >= TIMED_AT;
+  let left = LINES - title.length;
+  const lines = says.lines.flatMap((line, i) => {
+    if (left < 1) return []; // What it does now comes first, so what it finished before is what goes.
+    const at = roomy ? line.at : null, most = Math.max(picture ? Math.min(2, left) : 1, left - (says.lines.length - 1 - i));
+    const shown = at ? [line.words] : wordLines(line.words, TEXT, room, most);
+    left -= shown.length;
+    return shown.map((words) => ({ words, color: line.color, at }));
+  });
+  return { ...says, picture, room, words: title, lines, timed: lines.some(({ at }) => at) };
+}
+
 // `over` is empty where the title would only say it again, and the title goes up to its line then.
-function card(t, agent, view, width, { over, inFolder, title, lines }, tall) {
-  const { box, card: fill, cardOver, cardPress } = lookOf(t), room = width - 2 * AGENT_X, wide = Math.min(CARD_MOST, Math.max(CARD_LEAST, width)), now = Date.now();
-  const { address, state } = agent, go = () => goTo(address), id = `agent-${address}`, own = `home-${address}`, loud = state === "blocked" || state === "wrong", since = sinceOf(agent, now), { first, rest } = twoLines(title, GOAL, room);
-  const face = v_flex().id(`face-${address}`).w(width).h(tall).px(AGENT_X).py(AGENT_Y)
+function card(t, agent, view, width, { over, inFolder, title, picture, room, words, lines, timed }) {
+  const { box, card: fill, cardOver, cardPress } = lookOf(t), wide = Math.min(CARD_MOST, Math.max(CARD_LEAST, width)), now = Date.now();
+  const { address, state } = agent, go = () => goTo(address), id = `agent-${address}`, own = `home-${address}`, loud = state === "blocked" || state === "wrong", since = sinceOf(agent, now, timed);
+  const side = v_flex().w(room).h(AGENT_HIGH).flex_none().py(AGENT_Y)
     .child(h_flex().h(LINE).flex_none().gap(6).items_center().children(inFolder ? [icon("mods/tc-files/folder.svg", lookOf(t).faint)] : [])
       .child(over ? div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_color(t.muted).child(over) : titled(t, title).flex_1().min_w(0).text_ellipsis_middle())
       .children([stateMark(t, state)].filter(Boolean)).child(div().flex_none().text_color(loud ? stateColor(t, state) : t.muted).child(stateName(state))).when(Boolean(since), (e) => e.child(div().flex_none().text_color(lookOf(t).faint).child(since))))
-    .when(Boolean(over), (e) => e.child(v_flex().id(`title-${address}`).flex_none().children([first, rest].filter(Boolean).map((words) => titled(t, words)))))
+    .when(Boolean(over), (e) => e.child(v_flex().id(`title-${address}`).flex_none().children(words.map((one) => titled(t, one)))))
     .child(v_flex().id(`lines-${address}`).pt(6).flex_1().children(lines.map(({ words, color, at }) => h_flex().h(LINE).flex_none().gap(8).items_center()
       .child(div().flex_1().min_w(0).truncate().text_color(color).child(words))
       .when(Boolean(at), (e) => e.child(stateMark(t, "shipped")).child(div().flex_none().ml(-2).text_color(lookOf(t).faint).child(day(at, { now })))))))
     .child(walk(t, agent, room));
+  const face = h_flex().relative().id(`face-${address}`).w(width).h(AGENT_HIGH).pl(AGENT_X).child(side)
+    .when(Boolean(picture), (e) => e.child(image(picture.image).id(`picture-${address}`).absolute().right(PICTURE_IN).top(PICTURE_IN).w(PICTURE.wide).h(PICTURE.high).rounded(box - PICTURE_IN)));
   // The card that opens on it.
   const more = () => agentCard(t, { ...cardFacts(t, agent, view.looks.said(agent, view.cards.openingOf(own))), shows: look(t, address, view.looks.of(agent), wide - CARD_SIDES), room: wide - CARD_SIDES });
   return lifted(t, id, lit(t, `${id}-card`, v_flex().w(width).flex_none().bg(fill), { radius: box, color: cardOver, press: cardPress, layer: id }).rounded(box).cursor_pointer()
     .on_click((_e, cx) => { go(); cx.notify(); })
     .child(view.cards.card(own, t, face, more, { below: true, width: wide })), go);
 }
-// How tall one is with that to say.
-const highOf = ({ over, title, lines }, room) => 2 * AGENT_Y + LINE + (!over ? 0 : twoLines(title, GOAL, room).rest ? 2 : 1) * LINE + 6 + lines.length * LINE + 8 + WALK_ROOM;
-
 // Those with something under way: a session that only sits there has a card on the Agents page.
 const busy = (agent) => agent.state !== "idle" || agent.steps;
 
@@ -159,9 +182,8 @@ function grid(t, view, shown) {
   const { at, work } = view, across = Math.min(acrossOf(at), shown.length || 1), width = Math.floor((at.main - AGENT_GAP * (across - 1)) / across);
   view.pictures.want(shown, view.looks.cx);
   view.looks.want(shown, work.agents, ({ address }) => view.cards.live(`home-${address}`));
-  // One agent, or two where three fit, still fill the row. A row is as high as its fullest card, so its steps stay level.
-  const said = shown.map((agent) => saysOf(t, agent)), high = said.map((one) => highOf(one, width - 2 * AGENT_X)), rowOf = (i) => { const from = i - (i % across); return Math.max(...high.slice(from, from + across)); };
-  return h_flex().flex_wrap().items_start().gap(AGENT_GAP).children(shown.map((agent, i) => card(t, agent, view, width, said[i], rowOf(i))));
+  // One agent, or two where three fit, still fill the row.
+  return h_flex().flex_wrap().items_start().gap(AGENT_GAP).children(shown.map((agent) => card(t, agent, view, width, laidOut(t, agent, view, width))));
 }
 
 // Home's: a few of them, and the way to the page with every one and its steps.
