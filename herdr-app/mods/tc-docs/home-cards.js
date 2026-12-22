@@ -16,8 +16,8 @@ import { ICON, lookOf } from "./shared/look.js";
 import { isStill, lifted, lit } from "./shared/motion.js";
 import { greenText } from "./shared/status.js";
 import { whereOf } from "./shared/steps.js";
-import { isShipped, slotIn, slotLeft, slotTop, stepBar } from "./shared/steps-view.js";
-import { LIVE, stateColor, stateMark, stateName, workColor } from "./shared/work-states.js";
+import { STEPS_H, isShipped, middleOf, stepLine } from "./shared/steps-view.js";
+import { LIVE, stateColor, stateMark, stateName, stepState } from "./shared/work-states.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
 import { AGENT_GAP, AGENT_LEAST, AGENT_LEAST_TWO, AGENT_X, AGENT_Y, CODE, CODE_LINE, GOAL, LOOK, LOOK_NAME, LOOK_X, SMALL, WALKER, WALKERS, WALK_ROOM, addedLine, removedLine } from "./home-style.js";
 
@@ -78,21 +78,22 @@ function look(t, id, it, wide) {
 
 // ---- the agent on its steps
 
-// Nothing is known of its work, so there's no bar: six empty pieces would read as none of them done.
+// Nothing is known of its work, so there are no steps: six empty marks would read as none of them done.
 const UNKNOWN = { name: "No steps yet", count: "" }, NOTHING = { name: "", count: "" };
 const BESIDE = 6; // Between it and the words.
+const CLEAR = 2; // Between its feet and the mark, or an × reads as part of them.
 
 function walk(t, agent, room) {
-  const { address, steps, state, wrong } = agent, { size, under } = WALKERS[agent.app?.icon] ?? WALKER, body = agent.app && appIcon(agent.app, size, t), slot = slotIn(room);
-  const now = steps ? steps.findIndex(({ at }) => at === "now") : -1, at = !steps ? 0 : now < 0 ? 5 : now, left = slotLeft(at, slot), stand = slotTop(t) - under;
-  const color = steps && workColor(t, state === "shipped" ? "idle" : state, wrong), again = steps && isShipped(steps) && LIVE.has(state), { name, count } = again ? NOTHING : steps ? whereOf(steps) : UNKNOWN; // At it again after it shipped: its state is over the bar.
-  // On the last step it stands at the very end. Its words go ahead of it there, and wherever they don't fit after it.
-  const x = Math.round(at === 5 ? left + slot - size : left), ahead = x + size + BESIDE + textPx(`${name} ${count}`, SMALL) > room, moves = !isStill();
+  const { address, steps, state, wrong } = agent, { size, under } = WALKERS[agent.app?.icon] ?? WALKER, body = agent.app && appIcon(agent.app, size, t);
+  const now = steps ? steps.findIndex(({ at }) => at === "now") : -1, at = !steps ? 0 : now < 0 ? 5 : now, stand = STEPS_H + CLEAR - under;
+  const again = steps && isShipped(steps) && LIVE.has(state), { name, count } = again ? NOTHING : steps ? whereOf(steps) : UNKNOWN; // At it again after it shipped: its state is at the card's top.
+  // It stands over the middle of its step's mark, and within the card at both ends. Its words go ahead of it on the last step, and wherever they don't fit after it.
+  const x = Math.round(Math.max(0, Math.min(room - size, middleOf(at, room) - size / 2))), ahead = x + size + BESIDE + textPx(`${name} ${count}`, SMALL) > room, moves = !isStill();
   const says = (id, on) => h_flex().id(`${id}-${address}`).h(size).gap(4).text_size(SMALL).whitespace_nowrap().children(on ? [div().font_medium().text_color(steps ? t.foreground : t.muted).child(name), count && div().text_color(t.muted).child(count)].filter(Boolean) : []);
   return div().relative().w(room).h(WALK_ROOM).flex_none()
-    .when(Boolean(steps), (e) => e.child(div().absolute().left(0).bottom(0).child(stepBar(t, address, steps, color, slot))))
+    .when(Boolean(steps), (e) => e.child(div().absolute().left(0).bottom(0).child(stepLine(t, address, steps, stepState(state, wrong), room, { policy: WALK }))))
     .child(says("ahead", ahead).absolute().bottom(stand).left(0).w(Math.max(0, x - BESIDE)).justify_end().opacity(ahead ? 1 : 0).when(moves, (e) => e.transition("opacity", ahead ? ARRIVED : { duration: 1 })))
-    .child(h_flex().id(`walker-${address}`).absolute().bottom(stand).left(x).gap(BESIDE).items_center()
+    .child(h_flex().id(`walker-${room}-${address}`).absolute().bottom(stand).left(x).gap(BESIDE).items_center()
       .when(moves, (e) => e.transition("left", WALK)).children(body ? [body, says("step", !ahead)] : [says("step", !ahead)]));
 }
 
@@ -141,7 +142,7 @@ function card(t, agent, view, width, { over, inFolder, title, lines }, tall) {
       .child(div().flex_1().min_w(0).truncate().text_color(color).child(words))
       .when(Boolean(at), (e) => e.child(stateMark(t, "shipped")).child(div().flex_none().ml(-2).text_color(lookOf(t).faint).child(day(at, { now })))))))
     .child(walk(t, agent, room));
-  const more = () => agentCard(t, { ...cardFacts(t, agent, view.looks.said(agent, view.cards.openingOf(own))), shows: look(t, address, view.looks.of(agent), wide - CARD_SIDES) });
+  const more = () => agentCard(t, { ...cardFacts(t, agent, view.looks.said(agent, view.cards.openingOf(own))), shows: look(t, address, view.looks.of(agent), wide - CARD_SIDES), room: wide - CARD_SIDES });
   return lifted(t, id, lit(t, `${id}-card`, v_flex().w(width).flex_none().bg(fill), { radius: box, color: cardOver, press: cardPress, layer: id }).rounded(box).cursor_pointer()
     .on_click((_e, cx) => { go(); cx.notify(); })
     .child(view.cards.card(own, t, face, more, { below: true, width: wide })), go);

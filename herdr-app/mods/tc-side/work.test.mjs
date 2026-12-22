@@ -5,7 +5,7 @@ import { host, loadMod, find, findAll, style, text, theme, focus_handle } from "
 const { entriesIn } = await loadMod("../shared/activity.js");
 const { stateColor } = await loadMod("../shared/work-states.js"), { dress } = await loadMod("../shared/look.js");
 // A step still ahead and one that's done, as the sidebar's look has them.
-const { ahead, done } = dress(theme()).look.steps;
+const { next: ahead, done, skipped } = dress(theme()).look.steps;
 const REPO = "/code/app/.git", claude = { name: "Claude Code", key: "claude", agent: true };
 const push = (sha, state, more = {}) => ({ sha, branch: "main", main: true, title: `feat(app): add ${sha}`, state, url: `https://ci/${sha}`, pushed: Date.now(), at: Date.now(), ...more });
 // HQ with a pane, and workers under it, each in a checkout of its own where it made the commit named after it.
@@ -30,7 +30,8 @@ async function sidebar({ workers = [], pushes = [], prs = [], folders = {}, log 
   const row = (id) => find(side.render(cx), id), settle = () => new Promise((resolve) => setImmediate(resolve));
   // Resting there long enough for every timer it starts to go off, as one does before a card opens.
   const restOn = (id) => { timers.length = 0; row(`row-${id}`).handlers.on_hover(true, cx); for (const fn of timers.splice(0)) fn(cx); return row(`${id}-inside`); }, rest = (id) => restOn(`agent-${id}`);
-  const slots = (id) => ["plan", "build", "ci", "review", "uat", "shipped"].map((step) => { const slot = row(`step-${id}-${step}`); return slot && (style(slot, "bg") ?? "hollow"); });
+  // Each mark's color, a skipped one's being its edge.
+  const slots = (id) => ["plan", "build", "ci", "review", "uat", "shipped"].map((step) => { const slot = row(`step-${id}-${step}`); return slot && (style(slot, "bg") ?? style(slot, "border_color") ?? style(findAll(slot, (n) => n.kind === "svg")[0], "text_color")); });
   const markOf = (id) => { const [mark] = findAll(row(`mark-${id}`), (n) => n.kind === "svg" || style(n, "rounded_full")); return mark && [mark.arg ?? "dot", style(mark, "text_color")]; };
   const away = (id) => { row(`row-agent-${id}`).handlers.on_hover(false, cx); for (const fn of timers.splice(0)) fn(cx); };
   return { side, cx, asked, row, rest, restOn, away, settle, slots, markOf, fire: () => { for (const fn of timers.splice(0)) fn(cx); } };
@@ -38,7 +39,7 @@ async function sidebar({ workers = [], pushes = [], prs = [], folders = {}, log 
 
 test("work shows on its own agent's row, as the six steps and what went wrong, and isn't listed again", async () => {
   const t = theme(), { row, slots, markOf } = await sidebar({ workers: [worker("nav")], pushes: [push("nav", "failed")] });
-  assert.deepEqual(slots("nav"), ["hollow", done, stateColor(t, "wrong"), "hollow", "hollow", ahead]);
+  assert.deepEqual(slots("nav"), [skipped, done, stateColor(t, "wrong"), ahead, ahead, ahead]);
   assert.match(text(row("status-nav")), /^CI failed/);
   assert.equal(text(row("mark-nav")), "CI3 of 6", "where it is, without pointing at the bar or telling its colors apart");
   assert.deepEqual(markOf("nav"), ["mods/tc-side/triangle-alert.svg", stateColor(t, "wrong")]);
@@ -46,7 +47,7 @@ test("work shows on its own agent's row, as the six steps and what went wrong, a
   assert.equal(row("steps-hq"), null, "HQ has no task of its own");
 });
 
-test("a narrow sidebar keeps the mark and the bar, and gives its words to the name", async () => {
+test("a narrow sidebar keeps the mark and the steps, and gives its words to the name", async () => {
   const { row, slots } = await sidebar({ width: 280, workers: [worker("nav")], pushes: [push("nav", "failed")] });
   assert.equal(text(row("mark-nav")), "");
   assert.equal(slots("nav").filter(Boolean).length, 6);
@@ -154,7 +155,7 @@ test("an agent at rest whose CI still runs waits on it, and one still working ke
 
 test("work that's live keeps a green check and a green bar once its agent rests", async () => {
   const t = theme(), { slots, markOf, rest } = await sidebar({ workers: [worker("nav")], pushes: [push("nav", "passed")] });
-  assert.deepEqual(slots("nav"), ["hollow", t.ansi2, t.ansi2, "hollow", "hollow", t.ansi2]);
+  assert.deepEqual(slots("nav"), [skipped, t.ansi2, t.ansi2, skipped, skipped, t.ansi2]);
   assert.deepEqual(markOf("nav"), ["mods/tc-docs/check.svg", t.ansi2]);
   assert.match(text(find(rest("nav"), "card-head-nav")), /Shipped/);
 });
@@ -172,10 +173,9 @@ test("the tab bar is given the marks only the sidebar knows, and none for an age
 test("a plan Docs found is the first step, and a session's own label moves it on", async () => {
   const t = theme(), shared = { "tc.docs.plans": [{ address: "nav", path: "/docs/nav/plan.md", title: "A calmer nav" }] };
   const planned = await sidebar({ workers: [worker("nav")], shared });
-  assert.notEqual(ahead, done);
-  assert.deepEqual(planned.slots("nav"), [t.foreground, ahead, ahead, "hollow", "hollow", ahead]);
+  assert.deepEqual(planned.slots("nav"), [t.muted, ahead, ahead, ahead, ahead, ahead]);
   const said = await sidebar({ workers: [worker("nav", { labels: { "tc.step": "build,review" } })], shared });
-  assert.deepEqual(said.slots("nav"), [done, done, "hollow", t.foreground, "hollow", ahead]);
+  assert.deepEqual(said.slots("nav"), [done, done, skipped, t.muted, ahead, ahead]);
 });
 
 test("resting on an agent shows its task, steps, last words, what it did today and how full it is", async () => {
@@ -309,9 +309,10 @@ test("while Herdr is loading, no agent's work shows as nobody's", async () => {
   assert.equal(row(`work-push-${REPO}-main-gone`), null);
 });
 
-test("an agent on a failed run has the working color, since it's on it", async () => {
-  const { slots } = await sidebar({ workers: [worker("nav", { status: "working" })], pushes: [push("nav", "failed")] });
+test("an agent on a failed run has the working color, since it's on it, and so has one that waits on it", async () => {
+  const { stepState } = await loadMod("../shared/work-states.js"), { slots } = await sidebar({ workers: [worker("nav", { status: "working" })], pushes: [push("nav", "failed")] });
   assert.equal(slots("nav")[2], stateColor(theme(), "working"));
+  assert.deepEqual(["waiting", "blocked", "idle"].map((status) => stepState(status, true)), ["working", "blocked", "wrong"]);
 });
 
 test("the marks for the tabs are shared once a second at most, and only when one changed", async () => {

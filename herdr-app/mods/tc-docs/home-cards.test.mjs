@@ -30,6 +30,8 @@ async function home(agents, { found = {}, words = {}, open = true, ...state } = 
   const at = (id) => (id.startsWith("look-") ? find(opened(id.slice(5)), id) : page.at(id));
   return { ...page, asked, opened, at, tick: async () => { const before = asked.length; page.draw(); page.tick(); await page.settle(); if (asked.length > before) await under; } };
 }
+// The agent's icon on its steps, whose id has the card's width in it.
+const walker = (page, id) => findAll(page.draw(), (n) => new RegExp(`^walker-\\d+-${id}$`).test(n.elementId ?? ""))[0];
 const cards = (page) => findAll(page.draw(), (n) => /^face-/.test(n.elementId ?? "")).map((n) => n.elementId.slice(5));
 const many = (n) => Array.from({ length: n }, (_, i) => agent(`w${i}`));
 
@@ -73,7 +75,7 @@ test("nothing is claimed of what an agent has in front of it before it's known, 
 
 test("one at it again after its work shipped says that, and doesn't call itself shipped", async () => {
   const steps = stepsOf({ done: ["build", "shipped"] }), page = await home([agent("again-on-it", "working", { steps }), agent("rests-now", "shipped", { steps })]);
-  assert.equal(text(page.at("walker-again-on-it")) + text(page.at("ahead-again-on-it")), "");
+  assert.equal(text(walker(page, "again-on-it")) + text(page.at("ahead-again-on-it")), "");
   assert.equal(text(page.at("ahead-rests-now")), "Shipped");
 });
 
@@ -414,18 +416,24 @@ test("an agent that only sits there is left to Agents, and with none under way t
 test("it stands on the step under way, at the end once shipped, and on no step while nothing is known of its work", async () => {
   const done = ["plan", "build", "ci", "review", "uat"];
   const page = await home([agent("a", "wrong", { steps: stepsOf({ now: "ci", done: ["build"] }) }), agent("b", "done", { steps: stepsOf({ now: "shipped", done }) }), agent("c", "shipped", { steps: stepsOf({ done: [...done, "shipped"] }) }), agent("d", "working", { steps: null })]);
-  assert.deepEqual(["a", "b", "c", "d"].map((id) => text(page.at(`ahead-${id}`)) + text(page.at(`walker-${id}`))), ["CI3 of 6", "To ship", "Shipped", "No steps yet"]);
-  const left = (id) => style(page.at(`walker-${id}`), "left");
+  assert.deepEqual(["a", "b", "c", "d"].map((id) => text(page.at(`ahead-${id}`)) + text(walker(page, id))), ["CI3 of 6", "To ship", "Shipped", "No steps yet"]);
+  const left = (id) => style(walker(page, id), "left");
   assert.equal(left("d"), 0);
   assert.ok(left("a") > left("d") && left("b") > left("a"), "where it is on the card, so a walk to the last step goes forward");
   assert.equal(left("b"), left("c"));
   const { AGENT_X } = await loadMod("tc-docs/home-style.js"), room = style(page.at("face-b"), "w") - 2 * AGENT_X;
   assert.equal(left("b") + 24, room);
-  assert.equal(Math.round(style(page.at("steps-b"), "w")), room, "the bar ends where the card's words do");
-  assert.equal(page.at("step-d-plan"), null, "no bar, since six empty pieces would say none of them is done");
+  assert.equal(Math.round(style(page.at("steps-b"), "w")), room, "the steps end where the card's words do");
+  assert.equal(page.at("step-d-plan"), null, "no steps, since six empty marks would say none of them is done");
+  const now = findAll(page.at("steps-a"), (n) => n.elementId?.startsWith("now-"))[0], pace = (n) => JSON.stringify(n.calls.find(([name]) => name === "transition"));
+  assert.equal(left("a") + 12, style(now, "left") + style(now, "size") / 2, "its middle over the ring's");
+  assert.equal(pace(walker(page, "a")), pace(now), "and they walk together");
+  const { WALK_ROOM, WALKERS, WALKER } = await loadMod("tc-docs/home-style.js"), { STEPS_H } = await loadMod("../shared/steps-view.js"), feet = style(walker(page, "a"), "bottom");
+  for (const { size, under } of [WALKER, ...Object.values(WALKERS)]) assert.ok(STEPS_H + 2 - under + size <= WALK_ROOM, `a ${size}px one fits under the words`);
+  assert.equal(feet + WALKERS["icons/claude.svg"].under, STEPS_H + 2, "its feet clear of the mark");
 });
 
-test("a skipped step is a hollow slot on the card, never a filled one", async () => {
+test("a skipped step is a hollow dot on the card, never a filled one", async () => {
   const page = await home([agent("a", "working", { steps: stepsOf({ now: "ci", done: ["build"] }) })]), slot = page.at("step-a-plan");
   assert.equal(style(slot, "bg"), undefined);
   assert.ok(style(slot, "border_1"));
@@ -433,7 +441,7 @@ test("a skipped step is a hollow slot on the card, never a filled one", async ()
 });
 
 test("with animation off it's on its next step at once", async () => {
-  const { setStill } = await import("../../shared/motion.js"), page = await home([agent("nav")]), moves = () => page.at("walker-nav").calls.some(([name]) => name === "transition");
+  const { setStill } = await import("../../shared/motion.js"), page = await home([agent("nav")]), moves = () => walker(page, "nav").calls.some(([name]) => name === "transition");
   assert.equal(moves(), true);
   setStill(true);
   try { assert.equal(moves(), false); } finally { setStill(false); }
@@ -450,6 +458,7 @@ test("the card that opens on its name has the state in a word, and the rest", as
   assert.doesNotMatch(text(page.at("face-nav")), /45%/, "how full it is stays off the card itself");
   const card = page.opened("nav");
   assert.match(text(find(card, "card-head-nav")), /^navWorking, .+A calmer menu$/);
+  assert.equal(style(find(card, "named-nav"), "w"), style(find(card, "home-nav-inside"), "w") - 30, "its steps end where its words do, however wide it is");
   assert.match(text(card), /Moving the menu to the left.*2 commits to push.*Context 45% full.*Opus/s);
 });
 

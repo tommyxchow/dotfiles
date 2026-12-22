@@ -45,10 +45,13 @@ test("words stay readable on everything the look fills, a small gray detail incl
   }
 });
 
-test("a finished step stands out from the page and from a card, and a time on a card is readable", () => {
+test("a finished step stands out from the page and from a card, the line behind the work from the line ahead, and a time on a card is readable", () => {
   for (const [name, theme] of themes) {
     const t = dress(theme, LOOKS.approved(theme)), { steps, card, faint } = t.look;
     for (const fill of [t.background, on(t.background, card)]) assert.ok(contrast(on(fill, steps.done), fill) >= 3, `${name}: ${contrast(on(fill, steps.done), fill).toFixed(2)} on ${fill}`);
+    assert.ok(contrast(steps.done, steps.ahead) >= 2, `${name}: how far it got, ${contrast(steps.done, steps.ahead).toFixed(2)}`);
+    assert.equal(new Set([steps.done, steps.ahead, steps.next]).size, 3);
+    for (const [look, of] of Object.entries(LOOKS)) assert.deepEqual(["done", "ahead", "next", "skipped"].filter((kind) => !of(theme).steps[kind]), [], `${look} has a color for each`);
     assert.ok(contrast(faint, on(t.background, card)) >= 4.5, `${name}: a time, ${contrast(faint, on(t.background, card)).toFixed(2)}`);
   }
 });

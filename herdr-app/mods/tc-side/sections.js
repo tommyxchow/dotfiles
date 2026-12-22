@@ -16,7 +16,7 @@ import { day } from "./shared/format.js";
 import { ActivityLog, ChatCopy, appOf, credit, joints, kindIcon, linkRow, linkTo, linksOf, running, story } from "./shared/activity-view.js";
 import { CARD_SIDE, HoverCards } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
-import { stateColor } from "./shared/work-states.js";
+import { stateColor, stepState } from "./shared/work-states.js";
 import { figures, lineCounts } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
@@ -44,8 +44,8 @@ const DAYS = 7;
 // Where work with no agent stands, as one of the states an agent has.
 const standing = ({ state }) => { const { loud, step } = stateOf(state); return loud ? "wrong" : step === "ci" && state === "running" ? "waiting" : "idle"; };
 
-// The color of the step it's at, on its row and in its card.
-const nowHue = (t, row) => (stateOf(row.state).color === "muted" ? t.foreground : hueOf(t, row));
+// How it stands at its step, for the mark there in its card.
+const nowOf = ({ state }) => stepState(state === "running" ? "working" : null, stateOf(state).loud);
 
 // A pull request's number is in its card.
 const standsOf = (row) => (row.number ? stateOf(row.state).says : wordsOf(row));
@@ -116,7 +116,7 @@ export class Sections {
   }
 
   workCard(t, row, steps) {
-    return agentCard(t, { id: row.id, name: row.name, icon: svg(stateOf(row.state).icon).size(ICON).flex_none().text_color(hueOf(t, row)), note: [byline(row.by), !row.url && row.opens && `opens ${row.opens}`].filter(Boolean).join(", ") || null, steps, now: nowHue(t, row),
+    return agentCard(t, { id: row.id, name: row.name, icon: svg(stateOf(row.state).icon).size(ICON).flex_none().text_color(hueOf(t, row)), note: [byline(row.by), !row.url && row.opens && `opens ${row.opens}`].filter(Boolean).join(", ") || null, steps, now: nowOf(row),
       work: linesOf(t, row) });
   }
 

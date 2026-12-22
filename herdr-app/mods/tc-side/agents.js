@@ -66,9 +66,9 @@ import { shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { agentCard } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { STATUS_PX, isShipped, slotIn, statusBlock, statusWords, stepBar, stepBarPx } from "./shared/steps-view.js";
+import { ROW_PX, STATUS_PX, isShipped, statusBlock, statusWords, stepLine } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
-import { stateColor, stateMark, stateName, urgency } from "./shared/work-states.js";
+import { stateColor, stateMark, stateName, stepState, urgency } from "./shared/work-states.js";
 import { wordsOf } from "./pipeline.js";
 
 // A status's color as text: the brighter red and the darker amber, which read at this size.
@@ -126,7 +126,7 @@ const GAP = 8, INDENT_PX = ICON + GAP;
 // Under this much room the words need the whole line, so the steps wait for the card.
 const STEPS_FROM_PX = 130, STEPS_BESIDE_PX = 230;
 // From this much its status is in words over the steps, a column of its own at the row's end (shared/steps-view.js).
-// Under it the mark and a narrower bar say it, and the card has the words.
+// Under it the mark and closer steps say it, and the card has the words.
 const WORDS_FROM_PX = 270;
 // What HQ is doing keeps this much of its line, about five words, before "shipped today" is shortened to fit beside it.
 const SAYS_PX = 200;
@@ -356,7 +356,7 @@ export class AgentList {
   // How it stands, at the end of its name's line: in words where there's room, else its mark alone. One at rest that no
   // step is known of has neither, so a list of them stays quiet and the name has the line.
   // `beside` is what else its name shares the line with.
-  stands(t, k, status, room, beside = 0) {
+  stands(t, k, status, { room, beside = 0 }) {
     const id = k?.address ?? "none", state = this.marked(k, status), steps = this.work?.of(k).steps;
     return room - beside >= WORDS_FROM_PX && (steps || state !== "idle") ? statusWords(t, id, { state, steps }) : mark(t, state);
   }
@@ -374,7 +374,7 @@ export class AgentList {
     const says = this.says(k, status), model = !says && !place.length ? modelLine(k) : null;
     // On a narrow sidebar what needs you or went wrong is said whole before anything is drawn beside it, `px` wide.
     const fits = (px) => room >= STEPS_BESIDE_PX || !(status === "blocked" || status === "wrong") || !says || textPx(says, TEXT) <= room - px - GAP;
-    const inWords = room - beside >= WORDS_FROM_PX, steps = work.steps && room >= STEPS_FROM_PX && fits(stepBarPx(t)) ? stepBar(t, id, work.steps, this.work.color(t, status, work), inWords ? slotIn(STATUS_PX) : null) : end && fits(end.px) ? end.el : null;
+    const inWords = room - beside >= WORDS_FROM_PX, steps = work.steps && room >= STEPS_FROM_PX && fits(ROW_PX) ? stepLine(t, id, work.steps, stepState(status, work.wrong), inWords ? STATUS_PX : ROW_PX) : end && fits(end.px) ? end.el : null;
     if (!says && !model && !place.length && !steps) return null;
     const words = says || model;
     return h_flex().id(`status-${id}`).flex_none().h(STATUS_LINE_PX).line_height(`${STATUS_LINE_PX}px`).gap(GAP).items_center()
@@ -398,7 +398,7 @@ export class AgentList {
         const says = this.says(k, status), work = this.work?.of(k) ?? {}, state = this.marked(k, status);
         return h_flex().id(`group-${address}`).gap(GAP).items_start().child(h_flex().w(ICON).h(CARD_LINE).flex_none().items_center().children([appIcon(program, ICON, t)].filter(Boolean)))
           .child(v_flex().flex_1().min_w(0).child(div().truncate().child(name)).when(Boolean(says), el => el.child(div().truncate().text_color(t.muted).child(says))))
-          .when(Boolean(work.steps) || state !== "idle", el => el.child(statusBlock(t, `group-${address}`, { state, steps: work.steps, color: this.work?.color(t, status, work) }, { line: CARD_LINE })));
+          .when(Boolean(work.steps) || state !== "idle", el => el.child(statusBlock(t, `group-${address}`, { state, steps: work.steps, now: stepState(status, work.wrong) }, { line: CARD_LINE })));
       }))
       .when(more > 0, el => el.child(div().pl(ICON + GAP).text_color(t.dim).child(`and ${more} more`)));
   }
@@ -480,7 +480,7 @@ export class AgentList {
         .when(members.length > 0, el => el.child(div().flex_1()))
         .when(!lead, el => el.child(h_flex().id(`pin-slot-${a.address}`).w(PIN_PX).flex_none().justify_end().children(hovered ? [pin()] : [])))
         // HQ has no steps, so its state is the mark alone and its line has the room.
-        .child((lead ? mark(t, this.marked(k, a.status)) : this.stands(t, k, a.status, room, beside)).id(`mark-${a.address}`)))
+        .child((lead ? mark(t, this.marked(k, a.status)) : this.stands(t, k, a.status, { room, beside })).id(`mark-${a.address}`)))
       .when(Boolean(status), el => el.child(div().pl(indent).child(status)))
       .when(Boolean(under), el => el.child(div().pl(indent).child(under)));
     return this.carded(t, k, row, { name: title, status: a.status, since });
@@ -502,7 +502,7 @@ export class AgentList {
         .when(Boolean(pic), el => el.child(div().w(ICON).flex_none().child(pic)))
         .child(div().flex_1().min_w(0).truncate().text_color((status === "idle" || plain) && !on ? t.muted : t.foreground).child(helperName(k)))
         // With no mark to come, the name has the whole line.
-        .when(!plain, el => el.child(this.stands(t, k, status, room))))
+        .when(!plain, el => el.child(this.stands(t, k, status, { room }))))
       .when(Boolean(says), el => el.child(div().pl(indent).child(says)));
     return plain ? row : this.carded(t, k, row, { name: helperName(k), status });
   }

@@ -31,9 +31,9 @@ export const urgency = (status) => RANK[status] ?? 0;
 // ended. The sidebar keeps it in Herdr's shared state, so an agent's tab has the mark its row has. One with no tab is in
 // it only as "wrong".
 export const MARKS = "tc.marks";
-// The color of the step work is at: red while it needs you, amber while someone's on it, orange when it stopped with
-// something wrong.
-export const workColor = (t, status, wrong) => (status === "blocked" ? stateColor(t, "blocked") : status === "working" || status === "waiting" ? stateColor(t, "working") : wrong ? stateColor(t, "wrong") : t.foreground);
+// How work stands at its step, as the state its mark there goes by (steps-view.js): red while it needs you, amber while
+// someone's on it, orange with an × when it stopped with something wrong, and none of them at rest.
+export const stepState = (status, wrong) => (status === "blocked" ? "blocked" : status === "working" || status === "waiting" ? "working" : wrong ? "wrong" : null);
 // Its mark, for a 14px slot. A finished turn has the check of shipped work, and one at rest has none. `still` holds the
 // working ring, for one something passes over: Herdr draws all that spins over everything else.
 export function stateMark(t, id, still = false) {

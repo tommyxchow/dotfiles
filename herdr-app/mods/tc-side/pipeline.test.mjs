@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
-const { dress } = await loadMod("../shared/look.js"), { done, ahead } = dress(theme()).look.steps;
+const { dress } = await loadMod("../shared/look.js"), { done, next: ahead, skipped } = dress(theme()).look.steps;
 
 const NOW = Date.parse("2026-12-19T12:00:00Z"), MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const REPO = "/code/app/.git";
@@ -241,11 +241,11 @@ test("what a session says of itself counts unless GitHub says something worse, o
   assert.equal(drawn(null), undefined, "nothing is known, so there's no bar");
 });
 
-test("the card names each step under the bar, and leaves what a hollow one means to the bar", async () => {
+test("the card names each step under its mark, and one nobody has asked for is ahead like the rest", async () => {
   const id = "push-/code/app/.git-main-a", card = rest(await sidebar(() => answer([fresh("a", "failed")])), `work-${id}`), t = theme();
-  const fill = (step) => style(find(card, `step-${id}-${step}`), "bg") ?? "hollow";
+  const fill = (step) => { const mark = find(card, `step-${id}-${step}`); return mark && (style(mark, "bg") ?? style(mark, "border_color")); };
   assert.deepEqual(["build", "ci", "shipped"].map(fill), [done, stateColor(t, "wrong"), ahead]);
-  assert.deepEqual(["plan", "review", "uat"].map(fill), ["hollow", "hollow", "hollow"]);
+  assert.deepEqual(["plan", "review", "uat"].map(fill), [skipped, ahead, ahead]);
   assert.equal(text(find(card, `name-${id}-ci`)), "CI");
   assert.doesNotMatch(text(card), /skipped|planned/);
 });

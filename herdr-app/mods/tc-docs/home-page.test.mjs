@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { host, find, findAll, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 import { PAGE, TERMINAL, homePage, later } from "../../test/home-pages.mjs";
-const { dress } = await loadMod("../shared/look.js"), { done, ahead } = dress(theme()).look.steps;
+const { dress } = await loadMod("../shared/look.js"), { done, next: ahead, skipped } = dress(theme()).look.steps;
 
 const { mondayOf } = await loadMod("tc-docs/home-usage.js");
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
@@ -306,11 +306,11 @@ test("Agents has every agent, as cards or by their steps, and is on the one it w
   assert.ok(again.at("work-docs"));
 });
 
-test("the table's steps are the bar a row has: filled when done, hollow when skipped, and the state's color on the one it's at", async () => {
+test("the table's steps are the marks a row has: filled when done, hollow when skipped, and the state's color on the one it's at", async () => {
   const page = await mod({ page: "agents", ...shared(CLEAR, work([agent("a", "blocked", { steps: stepsOf({ now: "ci", done: ["build"] }) }), agent("b", "shipped", { steps: stepsOf({ done: ["build", "shipped"] }) })])) });
   localStorage.setItem("agents.view", "steps");
-  const t = theme(), drawn = page.draw(), fill = (id, step) => style(find(drawn, `step-${id}-${step}`), "bg") ?? "hollow";
-  assert.deepEqual(["plan", "build", "ci", "review", "shipped"].map((step) => fill("a", step)), ["hollow", done, stateColor(t, "blocked"), "hollow", ahead]);
+  const t = theme(), drawn = page.draw(), fill = (id, step) => { const mark = find(drawn, `step-${id}-${step}`); return mark && (style(mark, "bg") ?? style(mark, "border_color")); };
+  assert.deepEqual(["plan", "build", "ci", "review", "shipped"].map((step) => fill("a", step)), [skipped, done, stateColor(t, "blocked"), ahead, ahead]);
   assert.equal(fill("b", "shipped"), t.ansi2);
 });
 

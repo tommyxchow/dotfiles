@@ -1,4 +1,4 @@
-// The six steps work goes through, the same six everywhere: the sidebar's bars, its hover card, and HQ's
+// The six steps work goes through, the same six everywhere: the sidebar's rows, its hover card, and HQ's
 // status (the `hq` skill's status.md, which steps.test.mjs holds to these names). No Herdr imports, so
 // Node can test it.
 

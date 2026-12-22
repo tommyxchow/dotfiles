@@ -127,6 +127,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** 171a, the same six steps every time, with the ones ahead muted.
 - **Lost:** a line that ended at the current step, seven steps with Git's own, and four.
 - **Why:** "it should have like the next steps but like muted or faded or something to signify what's left".
+- **Since then** (44a, 12/21): the bars became dots joined by a line that fills in up to the current step, an × where one failed: "dots seem good but i feel like the small dots between or between the dots shoud have lines to signify it connects no?" A skipped step is a small hollow dot on that line.
 - **Source:** 12/20, my words, then `home-page`. Live.
 
 ## Whole screens

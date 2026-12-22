@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { findAll, loadMod, style, text, theme } from "../test/fake-host.mjs";
 import { STEPS, labelled, laterOf, stepsOf, whereOf } from "./steps.js";
 
+const { stateColor } = await loadMod("../shared/work-states.js");
 const MARK = { done: "✓", now: "●", next: "○", skipped: "–" };
 const drawn = (work) => stepsOf(work).map(({ at }) => MARK[at]).join("");
 
@@ -35,11 +36,79 @@ test("HQ's status names the same six", () => {
   assert.ok(status.includes("✓ done  ● now  ✗ failed  ○ not yet  – skipped"));
 });
 
-test("the bar's six pieces are one size, and only the color says which one it's at", async () => {
-  const { stepBar } = await loadMod("../shared/steps-view.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme());
-  const bar = stepBar(t, "nav", stepsOf({ now: "ci", done: ["plan", "build"] }), "#f00"), pieces = findAll(bar, (n) => /^step-nav-/.test(n.elementId ?? "")), sizes = new Set([...pieces, ...findAll(bar, (n) => /^cell-nav-/.test(n.elementId ?? ""))].map((n) => style(n, "h")));
-  assert.deepEqual([pieces.length, sizes.size], [6, 1]);
-  assert.deepEqual(pieces.filter((n) => style(n, "bg") === "#f00").map((n) => n.elementId), ["step-nav-ci"]);
+// The marks of a drawing by step, each as { left, wide, color }, and the pieces of its line as [from, to, color].
+async function drawing(work, now, room = 120, options) {
+  const { stepLine } = await loadMod("../shared/steps-view.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme());
+  const line = stepLine(t, "nav", stepsOf(work), now, room, options), under = (id) => findAll(line, (n) => n.elementId?.startsWith(id));
+  const marks = Object.fromEntries(under("step-nav-").map((n) => { const held = under("now-").find((one) => findAll(one, (inner) => inner.elementId === n.elementId).length) ?? n; return [n.elementId.slice(9), { left: style(held, "left"), wide: style(held, "size"), color: style(n, "bg") ?? style(n, "border_color"), icon: findAll(n, (one) => one.kind === "svg")[0]?.arg ?? null }]; }));
+  const pieces = [...under("fill-"), ...under("ahead-")].map((n) => { const from = style(n, "left"), right = style(n, "right"); return [from, right === undefined ? from + style(n, "w") : room - right, style(n, "bg")]; });
+  return { t, line, marks, pieces };
+}
+
+test("the line is filled up to the step it's at and faint past it, and reaches every mark without crossing a ring or a hollow one", async () => {
+  const { t, marks, pieces } = await drawing({ now: "ci", done: ["build"], expected: ["review", "uat"] }, "working"), { done, next, ahead, skipped } = t.look.steps, at = ["plan", "build", "ci", "review", "uat", "shipped"].map((id) => marks[id]);
+  assert.deepEqual(at.map(({ color }) => color), [skipped, done, stateColor(t, "working"), next, next, next]);
+  assert.deepEqual(at.map(({ left, wide }) => left + wide / 2), [5, 27, 49, 71, 93, 115], "whole px, or the small ones blur");
+  assert.deepEqual(pieces, [[8, 44, done], [54, 115, ahead]], "from the hollow one's edge to the ring's, then from the ring's to the last dot");
+});
+
+test("a hollow step breaks the line around it, wherever it is", async () => {
+  const { t, pieces } = await drawing({ now: "uat", done: ["plan", "ci"] }, "working"), { done, ahead } = t.look.steps;
+  assert.deepEqual(pieces, [[5, 24, done], [30, 68, done], [74, 88, done], [98, 115, ahead]]);
+});
+
+test("each kind of step has a shape of its own, so it reads without color", async () => {
+  const shapes = async (now, options) => Object.fromEntries(Object.entries((await drawing({ now: "ci", done: ["build"] }, now, 271, options)).marks).map(([id, { wide, icon }]) => [id, [wide, icon?.split("/").at(-1) ?? null]]));
+  assert.deepEqual(await shapes("working"), { plan: [6, null], build: [6, null], review: [4, null], uat: [4, null], shipped: [4, null], ci: [10, null] }, "a review nobody asked for is a step ahead like the rest");
+  assert.deepEqual((await shapes("wrong")).ci, [10, "x-bold.svg"]);
+  const large = await shapes("wrong", { large: true });
+  assert.deepEqual([large.build, large.ci, large.shipped], [[16, "check-bold.svg"], [16, "x-bold.svg"], [6, null]]);
+  assert.deepEqual((await shapes("blocked", { large: true })).ci, [16, null], "a ring");
+});
+
+test("a card's names sit under their marks, clear of each other and of its edges, however wide it is", async () => {
+  const { namedSteps } = await loadMod("../shared/steps-view.js"), { CARD_ROOM } = await loadMod("../shared/hover-card.js"), { dress } = await loadMod("../shared/look.js"), { textPx } = await loadMod("../shared/lines.js"), t = dress(theme());
+  for (const room of [270, CARD_ROOM]) {
+    const card = namedSteps(t, "nav", stepsOf({ now: "ci", done: ["build"] }), "working", room), marks = findAll(card, (n) => /^(step-nav|now)-/.test(n.elementId ?? "") && style(n, "left") !== undefined);
+    const inset = style(findAll(card, (n) => style(n, "pl") !== undefined)[0], "pl"), middles = marks.map((n) => inset + style(n, "left") + style(n, "size") / 2).sort((a, b) => a - b);
+    const names = STEPS.map(({ id, name }) => { const el = findAll(card, (n) => n.elementId === `name-nav-${id}`)[0], mid = style(el, "left") + style(el, "w") / 2, wide = textPx(name, 12); return { mid, from: mid - wide / 2, to: mid + wide / 2 }; });
+    assert.deepEqual(names.map(({ mid }) => mid), middles, `${room}`);
+    assert.ok(names[0].from >= -1 && names.at(-1).to <= room + 1, `${room}: ${names[0].from} to ${names.at(-1).to}`);
+    for (const [i, { from }] of names.slice(1).entries()) assert.ok(from - names[i].to >= 4, `${room}: ${from - names[i].to}px before ${STEPS[i + 1].name}`);
+  }
+});
+
+test("a table's names sit over their marks", async () => {
+  const { columnNames, stepColumns } = await loadMod("../shared/steps-view.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme());
+  const marks = findAll(stepColumns(t, "nav", stepsOf({ now: "ci", done: ["build"] }), "working", 64), (n) => /^(step-nav|now)-/.test(n.elementId ?? "") && style(n, "left") !== undefined);
+  const names = findAll(columnNames(STEPS, 64), (n) => style(n, "left") !== undefined);
+  assert.deepEqual(names.map((n) => style(n, "left") + style(n, "w") / 2), marks.map((n) => style(n, "left") + style(n, "size") / 2).sort((a, b) => a - b));
+  assert.deepEqual(names.map(text), STEPS.map(({ name }) => name));
+});
+
+test("shipped work is one green line with nothing on the way, and work at its first step has none filled", async () => {
+  const { t, marks, pieces } = await drawing({ now: null, done: ["plan", "build", "ci", "review", "uat"] }, null);
+  assert.deepEqual([...new Set(Object.values(marks).map(({ color }) => color))], [t.ansi2]);
+  assert.deepEqual(pieces, [[5, 115, t.ansi2]]);
+  assert.deepEqual((await drawing({ now: "plan" }, "working")).pieces, [[5, 5, t.look.steps.done], [10, 115, t.look.steps.ahead]]);
+});
+
+test("work that shipped and then went back a step shows where it is now, not a finished green line", async () => {
+  const { t, marks, pieces } = await drawing({ now: "review", done: ["build", "shipped"] }, "working");
+  assert.equal(marks.review.color, stateColor(t, "working"));
+  assert.notEqual(marks.build.color, t.ansi2);
+  assert.equal(pieces.at(-1)[2], t.look.steps.ahead);
+});
+
+test("only a step that changes moves: the ring slides and the line fills, and a new width or animation off doesn't", async () => {
+  const { setStill } = await import("./motion.js"), moving = (line) => findAll(line, (n) => n.calls.some(([name]) => name === "transition")).map((n) => n.elementId);
+  const one = moving((await drawing({ now: "ci", done: ["plan", "build"] }, "working")).line), next = moving((await drawing({ now: "review", done: ["plan", "build", "ci"] }, "working")).line), wider = moving((await drawing({ now: "ci", done: ["plan", "build"] }, "working", 200)).line);
+  assert.deepEqual(one.map((id) => id.split("-")[0]), ["fill", "ahead", "now"]);
+  const first = moving((await drawing({ now: "plan" }, "working")).line);
+  assert.deepEqual([first, next], [one, one], "the same parts at any step, which is what lets them move");
+  assert.ok(wider.every((id) => !one.includes(id)), "other parts, so nothing slides as a panel is resized");
+  setStill(true);
+  try { assert.deepEqual(moving((await drawing({ now: "ci", done: ["plan", "build"] }, "working")).line), []); } finally { setStill(false); }
 });
 
 test("where the work is says the step and which of the six it is, and live work has no count", () => {
@@ -62,5 +131,6 @@ test("a status reads without color: the step and its count, or the state's name 
 test("a status fits the room it asks for, whichever words it has", async () => {
   const { STATUS_PX } = await loadMod("../shared/steps-view.js"), { textPx } = await loadMod("../shared/lines.js"), { figuresPx } = await loadMod("../shared/figures.js"), { stateName } = await loadMod("../shared/work-states.js");
   for (const { id } of STEPS) { const { name, count } = whereOf(stepsOf({ now: id })); assert.ok(14 + 4 + textPx(name, 13) + 4 + figuresPx(count, 13) <= STATUS_PX, `${name} ${count}`); }
+  const { statusWords } = await loadMod("../shared/steps-view.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme());
   for (const id of ["blocked", "wrong", "working", "waiting", "done", "idle"]) assert.ok(14 + 4 + textPx(stateName(id), 13) <= STATUS_PX, id);
 });

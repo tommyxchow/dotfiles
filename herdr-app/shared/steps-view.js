@@ -1,63 +1,101 @@
-// The six steps (steps.js) as one drawing wherever they show: six equal pieces in a line, and what each looks like says
-// where it stands. One that's done is filled, the one it's at is in the work's color, one ahead is faint, and
-// one skipped is a hollow outline, so it's never taken for done. A small row has the pieces alone, a card has each one's
-// name under it, a table lines them up under its columns, and on Home the agent stands on the one it's at. Only the
-// width differs, so a bar learned in one place reads the same in the next. The sizes and colors are the look's (look.js).
+// The six steps (steps.js) as one drawing wherever they show: six marks on a line, which fills in up to the step the work is at
+// and stays faint past it. A step that's done is a filled dot, the one it's at a ring in the work's color, one that went wrong an ×,
+// one ahead a faint small dot, planned or not, so "2 of 6" always has six to count. A step it went past without doing is a
+// hollow dot, so it's never taken for done. A list has them small. The hover card and the
+// table on Agents have them large, with a check or an × inside and each one's name with it. Only the size and the room
+// between them differ, so marks learned in one place read the same in the next. When the work moves on, the ring slides to
+// its new step and the line fills in behind it. The colors are the look's (look.js).
 
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { figures } from "./figures.js";
+import { textPx } from "./lines.js";
 import { TEXT, lookOf } from "./look.js";
+import { isStill } from "./motion.js";
 import { whereOf } from "./steps.js";
 import { LIVE, stateColor, stateMark, stateName } from "./work-states.js";
 
-const GAP = 3;
-// How wide a row's bar is.
-export const stepBarPx = (t) => 6 * lookOf(t).steps.w + 5 * GAP;
-// How wide a piece is in a bar that fills `room` to its last pixel, so it isn't rounded, and where the piece of step `i` starts.
-export const slotIn = (room) => (room - 5 * GAP) / 6;
-export const slotLeft = (i, width) => i * (width + GAP);
-// How wide a piece is under a table's columns, `column` apart.
-export const slotUnder = (column) => column - GAP;
-// How far a piece's top is from the bar's bottom, for what stands on it.
-export const slotTop = (t) => lookOf(t).steps.h;
+// How wide each mark is, in even px so none is blurred: `box` holds the largest, `edge` is the ring's own line, and `icon` the
+// × of a small one, or what's inside a large one.
+const SMALL = { box: 10, done: 6, now: 10, next: 4, skipped: 6, edge: 2, icon: 16 };
+const LARGE = { box: 16, done: 16, now: 16, next: 6, skipped: 10, edge: 2, icon: 11 };
+const LINE = 2;
+// The ring's slide and the line behind it, together, and slow enough to catch from the corner of an eye.
+const MOVES = { duration: 260, easing: "ease-out" };
 
-// Where an agent's work stands, in words, the same wherever it shows: its state's mark, the step it's at and which of the
-// six that is, "Review 4 of 6". With no steps it's the state by name. This goes over the bar, so nobody has to
-// know the pieces by heart or point at one, and it reads without color. One at it again after its work shipped goes by its state
-// too, since "Shipped" isn't what it's doing. `width` is what the two share: every
-// step's words fit in it, and six whole pieces fill it.
-export const STATUS_PX = 117;
-export function statusWords(t, id, { state, steps }, { width = STATUS_PX } = {}) {
-  const byStep = steps && !(isShipped(steps) && LIVE.has(state)), { name, count } = byStep ? whereOf(steps) : { name: stateName(state) ?? "", count: "" }, loud = !byStep && (state === "blocked" || state === "wrong");
-  return h_flex().id(`status-words-${id}`).w(width).flex_none().gap(4).items_center().whitespace_nowrap()
-    .child(h_flex().w(14).flex_none().justify_center().children([stateMark(t, state)].filter(Boolean)))
-    .child(div().flex_1().min_w(0).truncate().text_color(loud ? stateColor(t, state) : state === "idle" ? t.muted : t.foreground).child(name))
-    .when(Boolean(count), (el) => el.child(figures(count, TEXT).text_color(t.muted)));
-}
-
-// Both, one over the other, `line` high each, where a row has them to itself. Without steps it's the words alone.
-export const statusBlock = (t, id, { state, steps, color }, { width = STATUS_PX, line = 18 } = {}) => v_flex().id(`status-block-${id}`).w(width).flex_none()
-  .child(h_flex().h(line).items_center().child(statusWords(t, id, { state, steps }, { width })))
-  .when(Boolean(steps), (el) => el.child(h_flex().h(line).items_center().child(stepBar(t, id, steps, color, slotIn(width)))));
+// The room a row gives its six: under its status in words, and by themselves on a narrow sidebar. Both leave whole px between marks.
+export const STATUS_PX = 120, ROW_PX = 70;
+// How tall the small ones are, and where the middle of step `i` is in `room` px, which the first and the last mark fill to its edges.
+export const STEPS_H = SMALL.box;
+export const middleOf = (i, room, { box } = SMALL) => Math.round(box / 2 + (i * (room - box)) / 5);
 
 export const isShipped = (steps) => steps.at(-1).at === "done";
 
-// `width` is one piece's, a row's own when left out, or "fill" for six that share the line. Each sits in a cell `tall`
-// high, which `each` can add to, like a tooltip, since the piece itself is too thin to point at.
-export function stepBar(t, id, steps, color, width = null, { tall = null, each = (_step, cell) => cell } = {}) {
-  const { w, h, done, ahead, skipped } = lookOf(t).steps, shipped = isShipped(steps), wide = (el) => (width === "fill" ? el.flex_1().min_w(0) : el.w(width ?? w).flex_none());
-  return h_flex().id(`steps-${id}`).when(width === "fill", (el) => el.w_full()).when(width !== "fill", (el) => el.w(6 * (width ?? w) + 5 * GAP)).flex_none().gap(GAP).children(steps.map((step) => {
-    const now = step.at === "now", slot = div().id(`step-${id}-${step.id}`).w_full().h(h).rounded(2);
-    return each(step, wide(h_flex().id(`cell-${id}-${step.id}`)).h(tall ?? h).items_center())
-      .child(step.at === "skipped" ? slot.border_1().border_color(skipped) : slot.bg(now ? color : step.at === "next" ? ahead : shipped ? t.ansi2 : done));
-  }));
+// Where an agent's work stands, in words, the same wherever it shows: its state's mark, the step it's at and which of the
+// six that is, "Review 4 of 6". With no steps it's the state by name.
+// This goes over the steps, so nobody has to know the marks by heart or point at one, and it reads without color. One at it again after
+// its work shipped goes by its state too, since "Shipped" isn't what it's doing. `width` is what the two share.
+export function statusWords(t, id, { state, steps }, { width = STATUS_PX } = {}) {
+  const byStep = steps && !(isShipped(steps) && LIVE.has(state)), { name, count } = byStep ? whereOf(steps) : { name: stateName(state) ?? "", count: "" }, loud = !byStep && (state === "blocked" || state === "wrong");
+  const end = count;
+  return h_flex().id(`status-words-${id}`).w(width).flex_none().gap(4).items_center().whitespace_nowrap()
+    .child(h_flex().w(14).flex_none().justify_center().children([stateMark(t, state)].filter(Boolean)))
+    .child(div().flex_1().min_w(0).truncate().text_color(loud ? stateColor(t, state) : state === "idle" ? t.muted : t.foreground).child(name))
+    .when(Boolean(end), (el) => el.child(figures(end, TEXT).text_color(t.muted)));
 }
 
-// The bar with each step's name under its piece. A hollow one is skipped, and why is for the hover of that one step, on Agents.
-export function namedSteps(t, id, steps, color) {
-  const { faint } = lookOf(t);
-  return v_flex().id(`named-${id}`).gap(4).child(stepBar(t, id, steps, color, "fill"))
-    .child(h_flex().gap(GAP).text_size(12).children(steps.map(({ id: step, name, at }) => div().id(`name-${id}-${step}`).flex_1().min_w(0).whitespace_nowrap()
-      .text_color(at === "now" ? t.foreground : at === "done" ? t.muted : faint).when(at === "now", (el) => el.font_medium()).child(name))));
+// Both, one over the other, `line` high each, where a row has them to itself. Without steps it's the words alone.
+export const statusBlock = (t, id, { state, steps, now }, { width = STATUS_PX, line = 18 } = {}) => v_flex().id(`status-block-${id}`).w(width).flex_none()
+  .child(h_flex().h(line).items_center().child(statusWords(t, id, { state, steps }, { width })))
+  .when(Boolean(steps), (el) => el.child(h_flex().h(line).items_center().child(stepLine(t, id, steps, now, width))));
+
+// The marks on their line, `room` px wide. `now` is how the work stands at its step, by a state's name (stepState in
+// work-states.js), which says its color and whether it's a ring or an ×, and none at rest, which is gray. `policy` is how it moves, where something else
+// moves with it.
+export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, policy = MOVES } = {}) {
+  const size = large ? LARGE : SMALL, { done, ahead, next, skipped } = lookOf(t).steps, at = steps.findIndex((step) => step.at === "now"), shipped = at < 0, on = shipped ? steps.length - 1 : at, behind = shipped ? t.ansi2 : done, ink = large ? t.popover : null;
+  // Only one it has passed says why, and until then it's a step ahead like the rest.
+  const kinds = steps.map(({ at, why }) => (at === "skipped" && !why ? "next" : at)), left = kinds.map((kind, i) => middleOf(i, room, size) - size[kind] / 2), right = left.map((x, i) => x + size[kinds[i]]);
+  // Another width is another drawing, so the marks don't slide when a panel is resized.
+  const name = (what) => `${what}-${room}-${id}`, still = isStill(), moves = (el, side) => (still ? el : el.transition(side, policy)), icon = (path, color) => svg(path).size(size.icon).flex_none().text_color(color);
+  // A filled line and a faint one, under the dots. They stop at the ring and at a hollow one, which show what's behind them, and
+  // start and end in the middle of a dot. Few pieces, since a list draws this on every row.
+  const mid = (i) => middleOf(i, room, size), line = (what, from, color) => div().id(name(what)).absolute().left(from).top((size.box - LINE) / 2).h(LINE).bg(color);
+  // The first one is there at Plan too, 0px long, since only a piece that was there before can grow. The one past a step that has just
+  // turned hollow is new, so that one is simply there.
+  const stops = steps.map((_, i) => i).filter((i) => i === on || (i > 0 && i < on && kinds[i] === "skipped"));
+  const filled = stops.map((stop, k) => { const start = k ? stops[k - 1] : 0, from = kinds[start] === "skipped" ? right[start] : mid(start); return moves(line(`fill-${steps[start].id}`, from, behind).w(Math.max(0, (shipped && stop === on ? mid(stop) : left[stop]) - from)), "width"); });
+  const marks = steps.map(({ id: step }, i) => {
+    const kind = kinds[i], wide = size[kind];
+    if (kind === "now") return null;
+    const mark = div().id(`step-${id}-${step}`).absolute().left(left[i]).top((size.box - wide) / 2).size(wide).rounded_full();
+    return kind === "next" ? mark.bg(next) : kind === "skipped" ? mark.border_1().border_color(skipped) : large ? mark.bg(behind).flex().items_center().justify_center().child(icon("mods/tc-side/check-bold.svg", ink)) : mark.bg(behind);
+  });
+  const color = stateColor(t, now) ?? t.muted, face = () => h_flex().id(`step-${id}-${steps[on].id}`).size_full().items_center().justify_center().rounded_full();
+  const here = () => (now !== "wrong" ? face().border(size.edge).border_color(color) : large ? face().bg(color).child(icon("mods/tc-side/x-bold.svg", ink)) : face().child(icon("mods/tc-side/x-bold.svg", color)));
+  return div().id(`steps-${id}`).relative().w(room).h(size.box).flex_none().children([
+    ...filled, on < steps.length - 1 && moves(line("ahead", right[on], ahead).right(room - mid(steps.length - 1)), "left"), ...marks,
+    !shipped && moves(div().id(name("now")).absolute().left(left[on]).top(0).size(size.now), "left").child(here()),
+  ].filter(Boolean));
+}
+
+// The large ones in a table: every mark is at the left of its column, `column` px wide, and `columnNames` has each name centered
+// over it. `each` can add to a step's own place, like a tooltip, since a mark alone is small to point at.
+export function stepColumns(t, id, steps, now, column, { tall = LARGE.box, each = null } = {}) {
+  return div().relative().w(6 * column).h(tall).flex_none().child(h_flex().h(tall).items_center().child(stepLine(t, id, steps, now, 5 * column + LARGE.box, { large: true })))
+    .when(Boolean(each), (el) => el.children(steps.map((step, i) => each(step, div().id(`cell-${id}-${step.id}`).absolute().left(i * column).top(0).w(column).h(tall)))));
+}
+
+const NAME = 12;
+// A step's name, `middle` px from the left of what holds it.
+const named = (name, middle) => h_flex().absolute().top(0).left(middle - 40).w(80).justify_center().whitespace_nowrap().text_size(NAME).child(name);
+export const columnNames = (steps, column) => div().relative().w(6 * column).h(20).flex_none().children(steps.map(({ name }, i) => named(name, i * column + LARGE.box / 2)));
+
+// The large ones with each step's name centered under its mark, in `room` px. The first name and the last end at its edges, so the
+// line starts and stops a little inside them.
+export function namedSteps(t, id, steps, now, room) {
+  const { faint } = lookOf(t), half = (step) => Math.round(textPx(step.name, NAME) / 2), left = half(steps[0]) - LARGE.box / 2, long = room - left - half(steps.at(-1)) + LARGE.box / 2;
+  return v_flex().id(`named-${id}`).w(room).gap(4).pt(2).child(div().pl(left).child(stepLine(t, id, steps, now, long, { large: true })))
+    .child(div().relative().h(18).children(steps.map(({ id: step, name, at }, i) => named(name, left + middleOf(i, long, LARGE)).id(`name-${id}-${step}`)
+      .text_color(at === "now" ? t.foreground : at === "done" ? t.muted : faint).when(at === "now", (el) => el.font_medium()))));
 }

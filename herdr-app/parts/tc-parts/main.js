@@ -32,13 +32,13 @@ import { row } from "./shared/row.js";
 import { formatShortcut } from "./shared/shortcut.js";
 import { PALETTE, markFill } from "./shared/space-colors.js";
 import { amberText, greenText, statusColor } from "./shared/status.js";
-import { namedSteps, stepBar } from "./shared/steps-view.js";
+import { STATUS_PX, namedSteps, stepLine } from "./shared/steps-view.js";
 import { stepsOf } from "./shared/steps.js";
 import { picture } from "./shared/tab.js";
 import { Tips, tipOn } from "./shared/tip.js";
 import { needsHue, wash } from "./shared/wash.js";
 import { widthButton } from "./shared/width-switch.js";
-import { WORK_STATES, stateMark, workColor } from "./shared/work-states.js";
+import { WORK_STATES, stateMark, stepState } from "./shared/work-states.js";
 
 const LONG = "customer-email-address-verification-banner", SENTENCE = "Which date goes on an invoice that was sent, came back, and went out again a week later?";
 const FILE = "mods/tc-docs/file-text.svg", CLAUDE = { name: "Claude Code", icon: "icons/claude.svg", tint: false };
@@ -98,7 +98,7 @@ const STEPS = [
   ["Shipped", stepsOf({ now: null, done: ["plan", "build", "ci", "review", "uat"] }), "idle"], ["Shipped, some skipped", stepsOf({ now: null, done: ["build"] }), "idle"],
 ];
 const AGENT = {
-  id: "full", name: LONG, icon: null, state: "blocked", says: "Needs you", age: "3 minutes", task: "Stop the nav flicker on sign-in", steps: STEPS[2][1], doing: "Push it to main?", said: SENTENCE,
+  id: "full", name: LONG, icon: null, state: "blocked", now: "blocked", says: "Needs you", age: "3 minutes", task: "Stop the nav flicker on sign-in", steps: STEPS[2][1], doing: "Push it to main?", said: SENTENCE,
   context: { percent: 91, says: "Context 91% full", high: true },
   model: "Opus 5.6, high",
   work: [
@@ -165,8 +165,8 @@ export default class Parts extends View {
       this.part(t, "Space color", PALETTE.map(([color]) => [color, div().size(10).rounded(3).bg(markFill(t, color))])),
       this.part(t, "Git status", ["A", "M", "D", "R", "U"].map((status) => [status, div().text_color(statusColor(status, t)).child(status)])),
       this.part(t, "Line counts", [["Added", div().text_color(greenText(t)).child(figures("+1,204", TEXT))], ["Removed", div().text_color(t.ansi1).child(figures("−40", TEXT))], ["Amber words", div().text_color(amberText(t)).child("91% of 200K")]]),
-      this.part(t, "Steps in a row", STEPS.map(([says, steps, status, wrong], i) => [says, stepBar(t, `s${i}`, steps, workColor(t, status, wrong))])),
-      this.part(t, "Steps with names", STEPS.map(([says, steps, status, wrong], i) => [says, div().w(310).child(namedSteps(t, `n${i}`, steps, workColor(t, status, wrong)))])),
+      this.part(t, "Steps in a row", STEPS.map(([says, steps, status, wrong], i) => [says, stepLine(t, `s${i}`, steps, stepState(status, wrong), STATUS_PX)])),
+      this.part(t, "Steps with names", STEPS.map(([says, steps, status, wrong], i) => [says, div().w(310).child(namedSteps(t, `n${i}`, steps, stepState(status, wrong), 310))])),
       this.part(t, "When", [["Today", words(clock(NOW))], ["Yesterday", words(day(ago(24)))], ["With its time", words(day(ago(24), { time: true }))], ["This week", words(day(ago(80)))], ["Older", words(day(ago(24 * 40)))], ["In full", words(moment(NOW))]]),
       this.part(t, "How long", [["Short", words(duration(180_000))], ["Hours", words(duration(6_480_000))], ["Days", words(duration(200_000_000))], ["In a sentence", words(duration(180_000, { words: true }))]]),
       this.part(t, "How many", [["One", words(count(1, "file"))], ["Thousands", words(count(1204, "file"))], ["Alone", words(thousands(1204))], ["Tight", words([950, 1204, 12_000, 1_240_000].map(compact).join("  "))], ["Tabular", figures("1,111  8,888", TEXT)]]),

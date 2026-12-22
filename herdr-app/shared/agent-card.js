@@ -11,10 +11,11 @@ import { kindIcon } from "./activity-view.js";
 import { appIcon } from "./app-icon.js";
 import { lineCounts } from "./figures.js";
 import { duration } from "./format.js";
+import { CARD_ROOM } from "./hover-card.js";
 import { ICON, TEXT } from "./look.js";
 import { amberText } from "./status.js";
 import { namedSteps } from "./steps-view.js";
-import { stateColor, stateMark, stateName, workColor } from "./work-states.js";
+import { stateColor, stateMark, stateName, stepState } from "./work-states.js";
 
 // `LEAD` is the size of what an agent is for, a step over the words around it.
 const GAP = 8, METER_PX = 48, LEAD = 14;
@@ -25,7 +26,7 @@ export const hueIn = (t, name) => (name === "wrong" ? stateColor(t, "wrong") : t
 export const drawn = (t, { work = [], did = [], ...rest }) => ({ ...rest, work: work.map(({ hue, ...one }) => ({ ...one, color: hueIn(t, hue) })), did: did.map(({ kind, ...one }) => ({ ...one, icon: kindIcon(t, kind) })) });
 // The same for one agent as the sidebar shares it (home-data.js). `said` is its last words, where the view has them.
 export const cardFacts = (t, { address, name, app, state, wrong, says, task, steps, model, work, context, did, since }, said) => ({ id: address, age: since ? duration(Date.now() - since, { words: true }) : null, name, icon: app && appIcon(app, ICON, t), state: state === "done" ? "shipped" : state, says: stateName(state),
-  task, steps, model, now: workColor(t, state === "shipped" ? "idle" : state, wrong), doing: says, said, ...drawn(t, { work, context, did }) });
+  task, steps, model, now: stepState(state, wrong), doing: says, said, ...drawn(t, { work, context, did }) });
 const label = (t, words) => div().text_color(t.dim).child(words);
 
 // What it's for leads where that's known, with whose it is small above it, since that's what tells one agent from the
@@ -54,11 +55,11 @@ const DOING = { blocked: "", working: "Now", waiting: "Now" };
 export const cardWords = (t, title, words, color = t.foreground) => v_flex().when(Boolean(title), (el) => el.child(label(t, title))).child(div().text_color(color).child(words));
 
 export function agentCard(t, facts) {
-  const { id, state, steps, now, work = [], doing, said, model, context, did = [], shows } = facts;
+  const { id, state, steps, now, work = [], doing, said, model, context, did = [], shows, room = CARD_ROOM } = facts;
   return v_flex().gap(10).children([
     cardHead(t, facts),
     doing && cardWords(t, DOING[state] ?? "Status", doing, state === "blocked" ? stateColor(t, state) : t.foreground),
-    steps && namedSteps(t, id, steps, now ?? stateColor(t, state) ?? t.foreground),
+    steps && namedSteps(t, id, steps, now, room),
     work.length > 0 && v_flex().gap(2).children(work.map((one, i) => h_flex().id(`fact-${id}-${i}`).gap(GAP).items_center().when(Boolean(one.url), (el) => el.cursor_pointer().hover((s) => s.underline()).on_click((_e, cx) => cx.open_url(one.url))).child(svg(one.icon).size(ICON).flex_none().text_color(one.color)).when(Boolean(one.counts), (el) => el.child(lineCounts(t, one.counts, TEXT))).child(div().flex_1().min_w(0).when(Boolean(one.counts), (el) => el.text_color(t.muted)).child(one.says)))),
     said && said !== doing && cardWords(t, "Last said", said),
     did.length > 0 && v_flex().gap(2).child(label(t, "Lately")).children(did.map((one) => h_flex().id(`did-${id}-${one.id}`).gap(GAP).items_center().child(one.icon).child(div().flex_1().min_w(0).truncate().child(one.title)).child(div().flex_none().text_color(t.dim).child(one.at)))),

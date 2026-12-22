@@ -13,7 +13,7 @@ import { lastWords } from "./shared/last-words.js";
 import { STEP_LABEL, labelled } from "./shared/steps.js";
 import { waitingOn } from "./shared/waiting.js";
 import { isShipped } from "./shared/steps-view.js";
-import { workColor, workState } from "./shared/work-states.js";
+import { stepState, workState } from "./shared/work-states.js";
 
 // The color a row's state takes, by its name: trouble has the one that says something went wrong, everywhere.
 // By name, for Home to draw in its own theme.
@@ -95,7 +95,6 @@ export class Work {
     return { row, plan, did, goal: oneLine(k.labels?.[GOAL_LABEL]), wrong: Boolean(row && stateOf(row.state).loud), steps: stepsFor(row, { plan: Boolean(plan), label, shipped: last?.kind === "shipped" && !anew ? last : null }) };
   }
 
-  color(t, status, { wrong }) { return workColor(t, status, wrong); }
   // What it's for, by its label, else its plan's title, else its change's.
   task({ goal, plan, row }) { return goal || (plan?.title ?? (row?.title ? bare(row.title) : null)); }
 
@@ -132,7 +131,7 @@ export class Work {
     const work = this.of(k), { steps, wrong } = work, live = status === "idle" && steps && isShipped(steps);
     return {
       id: k.address, name, icon, state: status === "done" || live ? "shipped" : status, says: live ? workState("shipped").name : says, age, model, steps,
-      task: this.task(work), now: this.color(t, status, { wrong }),
+      task: this.task(work), now: stepState(status, wrong),
       doing: (status === "waiting" && waitingOn(k)) || sayOf(k), said: this.said(k, cx, opened), ...drawn(t, this.more(k, work)),
     };
   }
