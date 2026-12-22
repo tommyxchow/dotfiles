@@ -30,6 +30,8 @@ install() {
     GIT_CONFIG_SYSTEM="$1" GIT_CONFIG_GLOBAL="$tmp/plain.gitconfig" \
     bash "$repo/install.sh" 2>&1
 }
+# PATH without the folders that hold a herdr-app.
+no_herdr="$(printf '%s\n' "$PATH" | tr ':' '\n' | while IFS= read -r folder; do [ -e "$folder/herdr-app" ] || [ -e "$folder/herdr-app.exe" ] || [ -e "$folder/herdr-app.cmd" ] || printf '%s:' "$folder"; done)"
 finished() { [ "$(printf '%s\n' "$1" | tail -n 1)" = "Done." ]; }
 
 # A machine whose Git takes its hooks from one shared folder, set for every repo.
@@ -39,8 +41,11 @@ finished "$out" || fail "an install with a shared hooks folder reaches its last 
 [ "$(printf '%s\n' "$out" | grep -c 'shared-hooks')" = 1 ] || fail "one line names the shared hooks folder" "$out"
 [ ! -e "$tmp/shared-hooks" ] || fail "nothing is put in the shared hooks folder" "$(ls -la "$tmp/shared-hooks")"
 
-# An ordinary machine.
-out="$(install "$tmp/plain.gitconfig")" || fail "an install succeeds" "$out"
+# An ordinary machine, without Herdr, whose shell happens to have a name the installer uses for a folder it clears.
+mkdir "$tmp/mine" && echo keep > "$tmp/mine/file"
+out="$(PATH="$no_herdr" aside="$tmp/mine" snapshot="$tmp/mine" install "$tmp/plain.gitconfig")" || fail "an install succeeds" "$out"
+[ -e "$tmp/mine/file" ] || fail "a folder named by the shell it runs in is left alone" "$out"
+case "$out" in *"herdr-app not on PATH"*) ;; *) fail "this case ran without Herdr" "$out" ;; esac
 finished "$out" || fail "an install reaches its last line" "$out"
 [ -L "$repo/.git/hooks/pre-push" ] || fail "this repo's hooks are linked where Git looks for them" "$out"
 

@@ -239,6 +239,7 @@ link_repo_hooks
 HERDR_APP_DIR="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 . "$DOTFILES/herdr-app/install-mods.sh"
 snapshot="$(mktemp -d)"
+aside= # Set by copy_herdr_app_mods. One from the shell this runs in would name a folder of yours to delete.
 trap 'rm -rf "$snapshot" ${aside:+"$aside"}' EXIT
 snapshot_herdr_app "$snapshot"
 copy_herdr_app_mods
