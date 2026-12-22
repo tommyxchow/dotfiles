@@ -556,14 +556,14 @@ test("a bar that's up stays up when the doc is rewritten after it was read", asy
   const { docs, cx, files, measure, bar, draw } = await reread("long.md", LONG, LONGER), now = () => { docs.motion.asides.clear(); return bar(); };
   assert.ok(now()); click(find(draw(), "read-mark"), cx); assert.ok(now(), "still up once it's read");
   files["long.md"] = LONG.replace(/^[a-z]$/gm, "$& all of it new"); await docs.load(cx); measure();
-  assert.match(text(find(draw(), "since-read")), /^Mostly new/); assert.ok(now(), "nothing was pressed");
+  assert.match(text(find(draw(), "top-line")), /^\*\*Mostly rewritten/); assert.ok(now(), "nothing was pressed");
 });
 
 test("a save that rewrites the doc leaves the bar there, and one read before that opens without it", async () => {
   const { docs, cx, files, measure, bar } = await reread("long.md", LONG, LONGER), now = () => { docs.motion.asides.clear(); return bar(); };
   assert.ok(now());
   files["long.md"] = LONG.replace(/^[a-z]$/gm, "$& all of it new"); await docs.load(cx); measure();
-  assert.match(text(find(docs.render(context()), "since-read")), /^Mostly new/); assert.ok(now(), "nothing was pressed");
+  assert.match(text(find(docs.render(context()), "top-line")), /^\*\*Mostly rewritten/); assert.ok(now(), "nothing was pressed");
   const other = await reread("other.md", LONG, LONG.replace(/^[a-z]$/gm, "$& all of it new")); other.docs.motion.asides.clear();
   assert.equal(other.bar(), null);
 });
@@ -627,9 +627,11 @@ test("a doc that was mostly rewritten opens with no highlights, and the button b
   files[name] = "# Another report\n\n## All new\n\nNone of this was here.\n";
   await docs.load(cx); docs.show(key(name), cx);
 
-  assert.match(text(find(draw(), "since-read")), /^Mostly new to you/);
+  assert.match(text(find(draw(), "top-line")), /^\*\*Mostly rewritten since you read it.*\.\*\* Show what's new$/);
+  assert.equal(find(draw(), "since-read"), null, "said once");
   assert.equal(filled(draw()).length, 0);
-  click(find(draw(), "highlights"), cx);
+  click(find(draw(), "show-new"), cx);
+  assert.match(text(find(draw(), "top-line")), /Hide what's new$/);
   assert.equal(filled(draw()).length, 2, "the heading and the line");
 });
 
@@ -2811,7 +2813,7 @@ test("the line under a title fits on one row down to a narrow pane", async () =>
   for (const [file, at] of [[name], ["loose.md"], [name, +late]]) {
     docs.show(key(file), cx); page.draw(); docs.harnesses.of = () => "claude"; const doc = { ...docs.doc(), at: at ?? docs.doc().at };
     const px = (n) => textEm(text(n)) * 13;
-    for (const news of ["Mostly new to you", "3 changes since you read it"]) for (let width = 400; width <= 640; width += 7) {
+    for (const news of ["3 changes", "3 changes since you read it"]) for (let width = 400; width <= 640; width += 7) {
       const [facts, , since] = kids(docs.about(t, doc, width, news, 3)), own = find(facts, "session");
       const cut = own ? Math.min(px(own), style(kids(own).at(-1), "max_w")) + (kids(own).length > 1 ? 20 : 0) : 0, said = kids(facts).slice(own ? 1 : 0);
       const all = cut + said.reduce((sum, n) => sum + px(n), 0) + 16 * (kids(facts).length - 1) + 16 + textEm("Mark as unread") * 13 + 31 + 8 + px(since) + 33;
@@ -4783,12 +4785,12 @@ test("a doc's TL;DR shares the top card with its verdict, and isn't drawn again 
 });
 
 test("the top card is as tight under a verdict that asks nothing as its points are, with its words in the middle of their color", async () => {
-  const points = "\n\n**TL;DR**\n\n- One.\n- Two.\n\nText.\n", { docs, draw, cx } = await open({ "good.md": `# A\n\nVerdict: good, nothing for you${points}`, "asks.md": `# B\n\nVerdict: needs you: pick one${points}`, "none.md": `# C${points}`, "bare.md": "# D\n\nVerdict: good, nothing for you\n\nText.\n" });
+  const points = "\n\n**TL;DR**\n\n- One.\n- Two.\n\nText.\n", { docs, draw, cx } = await open({ "tight-good.md": `# A\n\nVerdict: good, nothing for you${points}`, "tight-asks.md": `# B\n\nVerdict: needs you: pick one${points}`, "none.md": `# C${points}`, "bare.md": "# D\n\nVerdict: good, nothing for you\n\nText.\n" });
   // Above and below the verdict's words, and then above the first line under it.
   const room = (name) => { docs.show(key(name), cx); const card = cardOf(draw), own = findAll(card, (n) => style(n, "px") === 18 && style(n, "py"))[0]; return [own && style(own, "py"), style(find(card, "tldr"), "pt")]; };
   for (const width of [1100, 420]) {
     docs.width = width;
-    assert.deepEqual(["good.md", "asks.md", "none.md", "bare.md"].map(room), [[9, 4], [14, 10], [undefined, 10], [14, undefined]], `at ${width}`);
+    assert.deepEqual(["tight-good.md", "tight-asks.md", "none.md", "bare.md"].map(room), [[9, 4], [14, 10], [undefined, 10], [14, undefined]], `at ${width}`);
   }
 });
 
@@ -5044,6 +5046,47 @@ test("a draw that was cut off doesn't bring in again what was already up", async
   assert.equal(drawn(), true);
 });
 
+// Why a doc is there, and what changed in it, as its session writes them between the verdict and the summary.
+const WHY = '**Why you have this:** you said "people drop off".', topped = (says, rest = "a") => `# One page\n\nVerdict: needs you: pick one.\n\n${says}\n\n## TL;DR\n\n- One page.\n\n## The order\n\n${rest}\n\n### Fields\n\nb\n\n## The total\n\nc\n`;
+const topLine = (page) => { const line = find(page.draw(), "top-line"); return line && text(line); };
+const sinceRead = (page) => topLine(page)?.match(/^\*\*Since you read it[^*]*:\*\* (.*)$/)?.[1];
+
+test("a doc's top line is why you have it, until it changes after you read it, and then what changed", async () => {
+  const page = await reread("one.md", topped(WHY), topped(`${WHY}\n\n**What changed:** the card comes last in [the order](#the-order).`, "a, then the card"));
+  assert.equal(sinceRead(page), "the card comes last in [the order](#the-order).", "never both, and the section it links to isn't named again");
+  click(find(page.draw(), "read-mark"), page.cx); page.docs.close(key("one.md"), page.cx); page.docs.show(key("one.md"), page.cx);
+  assert.match(topLine(page), /^\*\*Why you have this:\*\* you said "people drop off"\.$/, "read again, so it's back to why");
+});
+
+test("a section that changed with no word on it is named, and an old word on what changed isn't said again", async () => {
+  const said = `${WHY}\n\n**What changed:** the card comes last in [the order](#the-order).`;
+  const page = await reread("one.md", topped(said), topped(said).replace("\n\nc\n", "\n\nc, or d\n"));
+  assert.equal(sinceRead(page), "[The total](#the-total) changed.");
+});
+
+test("a link to a section covers the smaller ones in it", async () => {
+  const page = await reread("one.md", topped(WHY), topped(`${WHY}\n\n**What changed:** a field went from [the order](#the-order).`).replace("\n\nb\n", "\n\nb, or c\n"));
+  assert.doesNotMatch(topLine(page), /also changed/);
+});
+
+test("a doc that says neither has no line at its top, however it changed", async () => {
+  const page = await reread("one.md", topped(""), topped("", "a!"));
+  assert.equal(topLine(page), null);
+  assert.match(text(find(page.draw(), "since-read")), /^1 change since you read it/);
+});
+
+test("a doc with only what changed says it to someone who never read it, and one with no verdict or summary still has its line", async () => {
+  const page = await open({ "news.md": topped("**What changed:** the card comes last."), "bare.md": `# Bare\n\n${WHY}\n\nThe rest.\n` }, here);
+  page.docs.show(key("news.md"), page.cx); assert.equal(topLine(page), "**What changed:** the card comes last.");
+  page.docs.show(key("bare.md"), page.cx); assert.match(topLine(page), /^\*\*Why you have this:/);
+  assert.equal(findAll(page.draw(), (n) => n.kind === "text_view" && /Why you have this/.test(text(n))).length, 1, "and not in the text again");
+});
+
+test("find looks in the top line that shows, and not in the one that doesn't", async () => {
+  const page = await reread("one.md", topped(WHY), topped(`${WHY}\n\n**What changed:** the card comes last.`)), finds = (words) => { page.docs.openFind(); page.docs.search.words = words; return page.docs.hits(page.docs.doc()).length; };
+  assert.deepEqual([finds("comes last"), finds("drop off")], [1, 0]);
+});
+
 test("a new section says New beside its heading, and a section that only gained a line doesn't", async () => {
   const long = `${LONG}\n\n${[..."ghijklmn"].join("\n\n")}\n`, page = await reread("fresh.md", long, long.replace("\n\na\n", "\n\na\n\nmore\n") + "\n## Other shops\n\nFive of them.\n\n### Two of them\n\nIn the button.\n");
   for (const heading of ["One", "Other shops", "Two of them"]) laysOut(page.draw(), heading, page.cx);
@@ -5059,4 +5102,20 @@ test("a new choice among old ones says New, and one in a new question leaves tha
   assert.equal(news(await reread("ask-named.md", doc(ask), doc(`${ask.replace("Which?", "Which one do you want?")}- **c. More.** It is new here.\n`))), 1, "also under a heading with new words");
   const bold = "## Questions\n\nSome words over them.\n\n", second = "**2. How?**\n\n- **a. Fast.** It is quick.\n- **b. Slow.** It is calm.\n";
   assert.equal(news(await reread("ask-bold.md", doc(bold), doc(bold + second))), 0, "nor in a new question under an old heading");
+});
+
+test("a rewrite with nothing new to show offers no way to show it", async () => {
+  const page = await reread("cut.md", `# Cut\n\n${WHY}\n\nOne thing. Another thing.\n`, `# Cut\n\n${WHY}\n\nOne thing.\n`);
+  assert.match(topLine(page), /^\*\*Since you read it[^*]*:\*\* some of it was taken out\.$/); assert.equal(find(page.draw(), "show-new"), null);
+});
+
+test("two sections of one name are told apart, and words with no full stop get one before what else changed", async () => {
+  const twice = (says, last) => `# Two\n\n${says}\n\n${[..."abcdefgh"].join("\n\n")}\n\n## A\n\n### Notes\n\nx\n\n## B\n\n### Notes\n\n${last}\n`;
+  const page = await reread("two.md", twice(WHY, "y"), twice(`${WHY}\n**What changed:** the notes`, "z"));
+  assert.ok(topLine(page).endsWith("the notes. [Notes](#notes-1) also changed."), topLine(page));
+});
+
+test("the blue behind a new TL;DR is closed on both sides", async () => {
+  const more = [..."abcdefgh"].map((c) => `Words that were here before, ${c}.`).join("\n\n"), page = await reread("card.md", `# Card\n\nVerdict: good, done.\n\n${more}\n`, `# Card\n\nVerdict: good, done.\n\nNew here.\n\n**TL;DR**\n\n- One.\n- Two.\n\n${more}\n`);
+  assert.deepEqual(findAll(page.draw(), isFill).map((n) => [style(n, "rounded_t"), style(n, "rounded_b")]), [[9, 0], [0, 9], [9, 9]], "the two points as one, and the line over them alone");
 });

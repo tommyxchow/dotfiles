@@ -237,13 +237,13 @@ export function markOpened(doc) {
   // Marked read as a version that has since been replaced, so this one is new, not changed.
   else if (seen[doc.key] != null && seen[doc.key] !== doc.hash) delete seen[doc.key];
   write(STATE, { ...s, seen, opened: { ...s.opened, [doc.key]: doc.hash } });
-  if (seen[doc.key] === doc.hash) keepLines(doc.key, { lines: lineKeys(doc.body), at: Date.now() });
+  if (seen[doc.key] === doc.hash) keepLines(doc.key, { lines: keysOf(doc), at: Date.now() });
 }
 export function markRead(doc) { return markAllRead([doc]); }
 function markAllRead(all) {
   const s = state(), docs = all.filter((doc) => s.seen[doc.key] !== doc.hash);
   if (!docs.length) return false;
-  for (const doc of docs) if (s.opened[doc.key]) keepLines(doc.key, { lines: lineKeys(doc.body), at: Date.now(), before: readLines[doc.key]?.lines, beforeAt: readLines[doc.key]?.at });
+  for (const doc of docs) if (s.opened[doc.key]) keepLines(doc.key, { lines: keysOf(doc), at: Date.now(), before: readLines[doc.key]?.lines, beforeAt: readLines[doc.key]?.at });
   const sent = { ...s.sent };
   for (const doc of docs) delete sent[doc.key];
   write(STATE, { ...s, sent, seen: { ...s.seen, ...Object.fromEntries(docs.map((doc) => [doc.key, doc.hash])) } });
@@ -255,6 +255,8 @@ export function markSent(doc) {
   const s = state();
   if (s.seen[doc.key] !== doc.hash && !s.sent[doc.key]) write(STATE, { ...s, sent: { ...s.sent, [doc.key]: true } });
 }
+// What's kept of a version you read: its text, and what it said had changed, which is no news the next time.
+const keysOf = (doc) => lineKeys(`${doc.body}\n${doc.news}`);
 // Undoes markRead, so what had changed is marked again too.
 export function markUnread(doc) {
   const s = state(), read = readLines[doc.key], before = read?.before ?? read?.seenBefore;
@@ -275,6 +277,7 @@ export function marks(doc) {
   if (known && known.hash === doc.hash && known.before === before) return known.marks;
   const found = changedLines(doc.body, before);
   found.pieces = changedPieces(doc.blocks, found.lines, before);
+  found.news = Boolean(doc.news) && changedLines(doc.news, before).parts > 0; // What it says has changed is about this time.
   marked.set(doc.blocks, { hash: doc.hash, before, marks: found });
   return found;
 }

@@ -8,6 +8,7 @@ import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
 import { figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
+import { sectionAt } from "./shared/markdown.js";
 import { ICON, ROW, TEXT, dress } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
 import { whenIn } from "./docs.js";
@@ -33,6 +34,17 @@ export function stopsIn(blocks, pieces, tldr = null) {
     stops.push(run);
   });
   return stops;
+}
+
+// The sections with a change that `words` have no link to, as the places of their headings. A link to a section is
+// one to the smaller ones in it too. Kept for as long as the same stops are, since every draw asks.
+const left = new WeakMap();
+export function sectionsLeft(blocks, stops, words) {
+  if (left.has(stops)) return left.get(stops);
+  const linked = new Set([...words.matchAll(/\]\((#[^)\s]+)\)/g)].map(([, link]) => sectionAt(blocks, link)).filter((at) => at >= 0)), over = (at) => blocks.findLastIndex((block, i) => i <= at && block.kind === "h2");
+  const all = [...new Set(stops.map((stop) => headingOver(blocks, stop.end)))].filter((at) => at >= 0 && !linked.has(at) && !linked.has(over(at)));
+  left.set(stops, all);
+  return all;
 }
 
 // Where each stop is on the page, given where its pieces start (`tops` has the doc's header first, so a

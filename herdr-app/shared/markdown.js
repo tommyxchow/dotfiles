@@ -468,11 +468,24 @@ export function resolvePath(target, from) {
   return out.join("/");
 }
 
-// The heading a link that starts with a hash sign names, by GitHub's rule, or -1.
+// What a link to each heading calls it, by GitHub's rule: a second one of the same name ends in -1. Null for what isn't a heading.
+const slugs = new WeakMap();
+export function slugsOf(blocks) {
+  if (slugs.has(blocks)) return slugs.get(blocks);
+  const times = new Map(), all = blocks.map((b) => {
+    if (b.kind !== "h2" && b.kind !== "h3") return null;
+    const slug = b.text.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-"), n = times.get(slug) ?? 0;
+    times.set(slug, n + 1);
+    return n ? `${slug}-${n}` : slug;
+  });
+  slugs.set(blocks, all);
+  return all;
+}
+// The heading a link that starts with a hash sign names, or -1.
 export function sectionAt(blocks, link) {
   let want = link.slice(1);
   try { want = decodeURIComponent(want); } catch { /* a literal % */ }
-  return blocks.findIndex((b) => (b.kind === "h2" || b.kind === "h3") && b.text.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-") === want.toLowerCase());
+  return slugsOf(blocks).indexOf(want.toLowerCase());
 }
 
 // An image's size in pixels from the start of its file, or null for a kind it can't read.

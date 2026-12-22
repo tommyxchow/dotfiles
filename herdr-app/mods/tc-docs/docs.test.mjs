@@ -564,3 +564,19 @@ test("a folder is shown by the doc that needs you, or else its newest that isn't
   assert.equal(faceOf([report, plan], BEFORE), plan);
   assert.equal(faceOf([report], BEFORE), report);
 });
+
+test("why you have a doc and what changed end where something else starts, and leave it in the page", () => {
+  const read = (top) => { const { verdict, why, news, blocks } = parseDoc("a.md", `# A\n\n${top}\n\n## One\n\na\n`); return [verdict?.text ?? null, why, news, blocks.map(({ kind, text }) => `${kind} ${text}`)]; };
+  const W = "**Why you have this:** you asked.", C = "**What changed:** the order.", rest = ["h2 One", "text a"];
+  assert.deepEqual(read(`${W}\n${C}`), [null, "you asked.", "the order.", rest], "one right under the other");
+  assert.deepEqual(read(`**Why you have this:** you\nasked.\n\n${C}`), [null, "you asked.", "the order.", rest], "over two lines");
+  assert.equal(read(`Verdict: good\n${W}`)[1], "you asked.", "right under the verdict");
+  assert.equal(read(`${C}\n- one\n- two`)[2], "the order."); assert.match(read(`${C}\n- one\n- two`)[3][0], /one/);
+  assert.deepEqual(read(`${C}\n\`\`\`\nb\n\nc\n\`\`\``)[3].slice(-2), rest, "code under it stays closed");
+  assert.deepEqual(read(`${C}\n## Up`)[3][0], "h2 Up");
+  assert.equal(read("**Why you have this:** you asked about question\n42. Then more.")[1], "you asked about question 42. Then more.", "a number that wrapped");
+});
+
+test("words in the text that only start like it stay there", () => {
+  for (const body of ["What changed: the parser splits rows.", "# Two\n\n**What changed:** the parser.", "## One\n\n**What changed:** the parser.", "```\n**What changed:** the parser.\n```"]) assert.equal(parseDoc("a.md", `# A\n\n${body}\n`).news, "", body);
+});

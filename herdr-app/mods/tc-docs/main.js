@@ -69,7 +69,7 @@ import { BACK, GROW, ImageView } from "./image-view.js";
 import { Said } from "./said.js";
 import { pictureKind } from "./shared/doc-images.js";
 import { Answers, choiceAt, choicesOf, askNow, holdsWords, askedBy, asker, follow, publishPlans, publishQuestions, settle, settleNamed } from "./answers.js";
-import { named } from "./shared/decision.js";
+import { capital, named } from "./shared/decision.js";
 import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { oneRead } from "./shared/one-read.js";
 import { askIn, besideAsk, cardsIn, tipFor } from "./shared/red-card.js";
@@ -83,7 +83,7 @@ import { scaledTo } from "./zoom.js";
 import { HERE, PLACES, folders, slash, shownDocs, shownPlace, canOpen, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, onHalf, closeHalf, waitWith, waitsWith, openedSince, waitsOffScreen, tidyTwins, tidyWaiting } from "./shared/docs-open.js";
 import { HANDOFF, PAGES, keptPage, madeFor, pageOf, sayDoc, sayPage } from "./shared/pages.js";
 import { Menu } from "./shared/menu.js";
-import { listOf, codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
+import { listOf, codeOf, literal, plain, resolvePath, sectionAt, slugsOf, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, reading, serif, titleSize, imageBox, blockBox, freshFill, HANG, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, pieceAt, blankHeadPx, Counted, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { iconButton, toggleButton, textButton, switcher } from "./shared/buttons.js";
@@ -104,7 +104,7 @@ import { needsTint, rowMark } from "./shared/work-states.js";
 import { quoted } from "./shared/notice.js";
 import { glow, edgeRed } from "./glow.js";
 import { isNewSection, outlineOf, readingAt } from "./outline.js";
-import { headingOver, STRIP, ChangesBar, counted, landing } from "./changes.js";
+import { headingOver, sectionsLeft, STRIP, ChangesBar, counted, landing } from "./changes.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
 import { TEXT as TEXT_PX, ROW, FLOAT_PAD, ICON as ICON_PX, UI_FONT, dress, lookOf } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -200,7 +200,7 @@ const RECENT = ["Today", "Yesterday"]; // The rest fold: they are most of the do
 // Which sections of the list start open. What's kept is where someone changed that, for these as `shut:<key>`.
 const opensFirst = (key) => /^(?:waiting|reading|kind:.+)$/.test(key) || RECENT.some((day) => key === `day:${day}`);
 // Where each part of a doc's header comes among the words selected, before the first block, which is 1.
-const HEAD = { title: -4, updated: -3, length: -2, label: -1, verdict: 0, tldr: (index) => (index + 1) / 1e4 };
+const HEAD = { title: -4, updated: -3, length: -2, label: -1, verdict: 0, says: 5e-5, tldr: (index) => (index + 1) / 1e4 };
 // How many rows a section shows before it folds the rest. Every row is built again on each draw, on the
 // screen or not, and Herdr stops a draw of about 90 while the computer is busy with other work.
 const IN_DAY = 20, IN_KIND = 8;
@@ -1105,7 +1105,8 @@ export default class Docs extends View {
     if (s.doc === doc && s.lookedFor === s.words) return s.hits;
     if (!readyToFind(doc)) return NOTHING;
     const was = s.doc?.key === doc.key && s.lookedFor === s.words && s.hits.length ? s.hits : null;
-    s.hits = findIn(doc, s.words); s.doc = doc; s.lookedFor = s.words;
+    const shows = this.saysOf(doc)?.of;
+    s.hits = findIn(doc, s.words).filter(({ in: at }) => !(at === "why" || at === "news") || at === shows); s.doc = doc; s.lookedFor = s.words;
     s.byPiece = Map.groupBy(s.hits.map((h, i) => ({ ...h, i })), (h) => h.piece);
     if (was) { s.at = sameMatch(s.hits, was, s.at); return s.hits; }
     // They're in the page's order, so halving finds the first one without placing thousands.
@@ -1867,7 +1868,7 @@ export default class Docs extends View {
 
   header(t, doc, width) {
     const narrow = width < 560, short = this.short(), v = doc.verdict, asks = needsYou(doc, state()), done = v?.kind === "needs" && !asks, color = done ? t.muted : tone(t, v?.kind);
-    const { parts, rewritten } = marks(doc), stops = this.changesIn(doc), size = short ? 24 : titleSize(width);
+    const { parts } = marks(doc), stops = this.changesIn(doc), line = this.saysOf(doc), size = short ? 24 : titleSize(width);
     const read = v && verdictIn(v);
     // The theme's stronger red and green, since the plain ones are hard to read on their own tint.
     const ink = asks ? t.ansi9 : v?.kind === "good" ? t.ansi10 : color;
@@ -1878,10 +1879,10 @@ export default class Docs extends View {
     const text = () => div().min_w(0).text_size(16).line_height(1.5).font_medium().text_color(t.foreground).when(Boolean(read.text), (e) => e.child(says()));
     // Only words until it's pointed at, since answering is what the card is for, and pulled out by its padding so they end where the card's words do.
     const act = () => (done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false), null, true) : this.button(t, "mark-done", "Mark as done", () => setDone(doc, true), null, true)).mr(-10);
-    const { box, card } = lookOf(t), room = doc.tldr && v && v.kind !== "needs" ? QUIET : ASKS;
+    const { box, card } = lookOf(t), room = (doc.tldr || line) && v && v.kind !== "needs" ? QUIET : ASKS;
     // Only the verdict has its color, so a long TL;DR under it stays as easy to read as the page.
     const verdict = () => {
-      const own = div().px(CARD_SIDE).py(room.pad).rounded_t(box).when(!doc.tldr, (e) => e.rounded_b(box)).bg(mix(t.background, color, TINT)), next = asks && this.nextOf(doc);
+      const own = div().px(CARD_SIDE).py(room.pad).rounded_t(box).when(!doc.tldr && !line, (e) => e.rounded_b(box)).bg(mix(t.background, color, TINT)), next = asks && this.nextOf(doc);
       // The step sits under what it asks, with the rest quieter beside it. Answers have the bar below the page.
       if (next?.words) return own.child(v_flex().gap(narrow ? 6 : 8).child(narrow ? v_flex().gap(2).child(label()).child(text()) : h_flex().gap(10).items_start().child(label()).child(text().flex_1())).child(h_flex().flex_wrap().pt(4).gap_x(6).gap_y(6).items_center().child(this.mainButton(t, doc, this.actionOf(doc)))
         .when(next.kind === "type" && doc.step.at === undefined, (e) => { const copy = this.copies.at(`words-${doc.key}`, next.words); return e.child(this.button(t, "copy-words", copy.done ? "Copied" : "Copy", (cx) => copy.click(cx), null, true)); })
@@ -1893,7 +1894,8 @@ export default class Docs extends View {
       if (narrow) return own.child(v_flex().gap(2).child(label()).child(text()));
       return own.child(h_flex().gap(10).items_start().child(label()).child(text().flex_1()).when(v.kind === "needs", (e) => e.child(act())));
     };
-    const news = !parts ? null : rewritten ? "Mostly new to you" : `${stops ? counted(stops) : "Changed"} since you read it`;
+    // The line under the verdict says since when, where there is one.
+    const news = !parts || line?.whole || (line?.since && !stops) ? null : line?.since ? counted(stops) : `${stops ? counted(stops) : "Changed"} since you read it`;
     const about = this.about(t, doc, width, news, stops);
     // Under the title in a doc with nothing else left to be on.
     const bare = !v && !doc.blocks.length;
@@ -1904,7 +1906,26 @@ export default class Docs extends View {
         .child(div().text_size(size).line_height(1.15).font_semibold().text_color(t.foreground).map(reading).child(withButton(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"), { width, size, onSelect: this.selects(doc, HEAD.title), box: besideTitle(size).box }, this.copyDoc(t, doc, "title", { on: copy.on, ...besideTitle(size) })))))
       .child(about)
       .when(bare, (e) => e.child(this.comments.part(t, doc, 0, div(), { right: width, top: 0, width, button: false, tint: false })))
-      .when(Boolean(v || doc.tldr), (e) => e.child(v_flex().id("top-card").rounded(box).bg(card).when(Boolean(v), (e) => e.child(this.comments.part(t, doc, VERDICT, verdict(), { right: width, top: room.pad, line: 24, edge: MARGIN, beside: this.besideParts(this.across(doc), width), inset: CARD_SIDE, width, tint: false }))).when(Boolean(doc.tldr), (e) => e.child(this.tldr(t, doc, !v, width, room.under)))));
+      .when(Boolean(v || doc.tldr || line), (e) => e.child(v_flex().id("top-card").rounded(box).bg(card).when(Boolean(v), (e) => e.child(this.comments.part(t, doc, VERDICT, verdict(), { right: width, top: room.pad, line: 24, edge: MARGIN, beside: this.besideParts(this.across(doc), width), inset: CARD_SIDE, width, tint: false }))).when(Boolean(line), (e) => e.child(this.says(t, doc, line, room.under + 2))).when(Boolean(doc.tldr), (e) => e.child(this.tldr(t, doc, !v, width, line ? 8 : room.under)))));
+  }
+  // The one line at a doc's top, or null: why you have it, or once it has changed since you read it, what did. A session writes both
+  // in the doc (docs.js), and a section that changed with no word on it is named after them. `of` is which one it is.
+  saysOf(doc) {
+    const { parts, news, rewritten, pieces } = marks(doc), read = lastRead(doc), at = read && whenIn(read), since = `since you read it${at ? ` ${/^\d/.test(at) ? "at " : ""}${at}` : ""}`;
+    const stops = parts ? this.changed.stops(doc, pieces) : [];
+    if (rewritten && stops.length) return { of: news ? "news" : null, since: true, whole: true, label: `Mostly rewritten ${since}.`, words: news ? capital(doc.news) : "" };
+    if (!(doc.why || doc.news)) return null;
+    if (!parts && !news) return doc.why ? { of: "why", label: "Why you have this:", words: doc.why } : { of: "news", label: "What changed:", words: doc.news };
+    const words = news ? doc.news : "", left = sectionsLeft(doc.blocks, stops, words), names = left.slice(0, LISTED).map((i) => `[${literal(doc.blocks[i].text.replace(/^\d+\.\s+/, ""))}](#${slugsOf(doc.blocks)[i]})`);
+    if (left.length > LISTED) names.push(`${left.length - LISTED} more`);
+    const rest = names.length ? `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ` : ""}${names.at(-1)} ${words ? "also " : ""}changed.` : words ? "" : !stops.length ? "some of it was taken out." : stops.some(({ name }) => name === "TL;DR") ? "the TL;DR changed." : "the start of it changed.";
+    return { of: words ? "news" : null, since: true, label: `S${since.slice(1)}:`, words: words && rest ? `${words}${/[.?!…:]["'”’)*_]*$/.test(words) ? "" : "."} ${rest}` : words || rest };
+  }
+  says(t, doc, { of, whole, label, words }, above) {
+    const lead = `**${label}** `, shows = this.highlighted(doc), hits = of ? this.found(t, doc, 0, of) : [];
+    return h_flex().id("top-line").flex_wrap().gap_x(8).px(CARD_SIDE).pt(above).pb(doc.tldr ? 0 : CARD_FOOT).text_size(14).line_height(1.5).text_color(t.foreground)
+      .child(div().min_w(0).map(reading).child(hits.reduce((el, [from, to, color]) => el.highlight_range(from + lead.length, to + lead.length, color), TextView.markdown(`says-${doc.key}`, lead + words).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, HEAD.says)))))
+      .when(Boolean(whole), (e) => e.child(lit(t, "show-new", div()).px(6).mx(-6).cursor_pointer().font_medium().text_color(t.ansi12).on_click((_e, cx) => { this.setHighlighted(doc, !shows); cx.notify(); }).child(shows ? "Hide what's new" : "Show what's new")));
   }
   // The doc's TL;DR, as the second part of its top card: smaller than the page, each point its own piece, with
   // the blue of what's new. With no verdict over it, it says what it is.
@@ -1939,11 +1960,11 @@ export default class Docs extends View {
   // on another day. Resting on the day says it in full.
   about(t, doc, width, says, stops) {
     const own = this.sessionOf(doc), px = factPx, length = `${doc.minutes} min read`, named = own ? px(own.name) + 20 : 0;
-    const read = px(TO_UNREAD) + PILL + 1.5 * APART, rest = width - read - (Math.max(px("88 changes"), px("Mostly new")) + PILL);
+    const read = px(TO_UNREAD) + PILL + 1.5 * APART, rest = width - read - (px("88 changes") + PILL);
     const fits = (words, name) => rest - px(words) - APART >= Math.min(named, name);
     const said = fits(updatedAt(doc), OWNER) ? updatedAt(doc) : fits(when(doc.at), NAMED) ? when(doc.at) : day(doc.at), saved = px(said) + (own ? APART : 0), long = rest - saved - px(length) - APART >= Math.min(named, OWNER) && said === updatedAt(doc);
     const room = rest - saved - (long ? px(length) + APART : 0), left = Math.min(named, room) + saved + (long ? px(length) + APART : 0);
-    const brief = says && left + read + px(says) + PILL > width ? says.replace(/ (?:since you read it|to you)$/, "") : says;
+    const brief = says && left + read + px(says) + PILL > width ? says.replace(/ since you read it$/, "") : says;
     return h_flex().flex_wrap().items_center().gap_x(APART / 2).gap_y(10).text_size(13).font_medium().text_color(t.dim)
       .child(h_flex().gap(APART).items_center().mr(APART / 2)
         .when(Boolean(own), (e) => e.child(this.sessionLink(t, doc, room)))
@@ -1983,13 +2004,13 @@ export default class Docs extends View {
   // When it was saved and whose doc it is are on the page right above. Who made each change isn't known: most saves in the
   // history of ~/docs (bin/docs-history.mjs) only name a session that finished a turn around then.
   sinceRead(t, doc, shows) {
-    const { rewritten, pieces } = marks(doc), read = lastRead(doc);
-    const stops = rewritten ? [] : this.changed.stops(doc, pieces, this.laidOut === doc.key && this.measured(doc) ? this.tops(doc) : null, (i) => this.inCard(doc, i));
+    const { pieces } = marks(doc), read = lastRead(doc);
+    const stops = this.changed.stops(doc, pieces, this.laidOut === doc.key && this.measured(doc) ? this.tops(doc) : null, (i) => this.inCard(doc, i));
     const go = (i) => (_e, cx) => { this.cards.hide(cx); this.setHighlighted(doc, true); this.changed.on = pieces; this.changed.step(stops, i, (stop) => this.goToChange(doc, stop, cx)); cx.notify(); };
     // A section with a few changes is there once, and goes to its first. Two may share a name, so where each is counts.
     const sections = [...new Map(stops.map((stop, i) => [`${headingOver(doc.blocks, stop.end)}|${stop.name}`, { stop, i }]).reverse()).values()].reverse();
     return v_flex().gap(8)
-      .child(div().font_medium().child(`${rewritten ? "Most of it is new" : "Changed"} since ${read ? `${whenIn(read)}, when you read it` : "you read it"}`))
+      .child(div().font_medium().child(`Changed since ${read ? `${whenIn(read)}, when you read it` : "you read it"}`))
       .when(sections.length > 0, (e) => e.child(v_flex().mx(-8).children(sections.slice(0, LISTED).map(({ stop, i }) => lit(t, `since-${i}`, h_flex()).px(8).py(3).cursor_pointer().on_click(go(i))
         .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(stop.name ?? "The start"))))
         .when(sections.length > LISTED, (e) => e.child(div().px(8).py(3).text_color(t.dim).child(`and ${sections.length - LISTED} more`)))))

@@ -89,6 +89,13 @@ export function stepOf(blocks) {
   return to ? { kind: "type", words: code, session: to.session, sure: to.sure, at: from + 1 } : /\brun\b/i.test(line) ? { kind: "run", words: code, at: from + 1 } : null;
 }
 
+// What a session writes over a doc's first section for the line at its top: why you have it, and what changed in it since.
+const SAYS = /^\*\*(why you have this|what changed)(?::\*\*|\*\*:)\s+(\S.*)$/i;
+// Where a paragraph ends: at an empty line, or at one that starts something else, so a list or a heading right under it stays in the page.
+// A line that starts with any number but 1 is a sentence that wrapped there, as Markdown has it.
+const ENDS = /^\s*(?:$|#{1,6}\s|(?:[-*+]|1[.)])\s|>|\||`{3}|~{3})/;
+const paragraphEnd = (lines, i) => { let end = i + 1; while (end < lines.length && !ENDS.test(lines[end]) && !SAYS.test(lines[end])) end++; return end; };
+
 // The verdict sits under the title, so a later line that starts with the word is prose.
 const VERDICT_WITHIN = 12;
 
@@ -108,16 +115,23 @@ export function parseDoc(...args) {
 // The same in three parts, so a very long doc can be read over a few steps (store.js).
 export function* readingDoc(file, text, year) {
   const { front, source } = splitFront(text), lines = withoutComments(source.split("\n"));
-  let title = null, verdict = null;
+  let title = null, verdict = null, early = true;
+  const says = {};
   for (const i of outsideCode(lines)) {
     if (title === null && /^# \S/.test(lines[i])) { title = dated(plain(lines[i].slice(2)), year ?? new Date().getFullYear()); lines[i] = ""; continue; }
     const v = verdict === null && i < VERDICT_WITHIN && /^\**verdict:?\**:?\s*(.*)$/i.exec(lines[i]);
     if (v && /^\**verdict\**:/i.test(lines[i].replace(/:\**/, ":"))) {
-      let end = i + 1;
-      while (end < lines.length && lines[end].trim()) end++;
+      const end = paragraphEnd(lines, i);
       verdict = parseVerdict([v[1], ...lines.slice(i + 1, end)].join(" "));
       lines.fill("", i, end);
+      continue;
     }
+    if (/^#{1,6}\s/.test(lines[i]) && !/^#+\s+\W*tl;?dr\b/i.test(lines[i])) early = false;
+    const [, name, first] = (early && SAYS.exec(lines[i])) || [], key = name && (/^why/i.test(name) ? "why" : "news");
+    if (!key || says[key]) continue;
+    const end = paragraphEnd(lines, i);
+    says[key] = [first, ...lines.slice(i + 1, end)].map((line) => line.trim()).join(" ");
+    lines.fill("", i, end);
   }
   yield;
   const top = frontBlock(front, ["wide", "cssclasses"]), { body, blocks, tldr } = outOfQuote(top, lines) ?? whole(top, lines.join("\n"));
@@ -128,7 +142,7 @@ export function* readingDoc(file, text, year) {
   return {
     title: title || titleFromFile(file, year), verdict, step: verdict?.kind === "needs" ? stepOf(blocks) : null, body, hash: hash(source),
     words, minutes: Math.max(1, Math.round(words / 230)),
-    blocks, tldr,
+    blocks, tldr, why: says.why ?? "", news: says.news ?? "",
     // A doc asks to fill the page with `wide: true`, or with Obsidian's `cssclasses: wide`.
     wide: /^(?:wide:\s*true|cssclasses:(?:.*|(?:\n\s*-.*)*?\n\s*-\s*.*)\bwide\b.*)$/im.test(front),
   };
@@ -232,6 +246,7 @@ export function readMore(doc) {
 function partsIn(doc) {
   const parts = [{ piece: 0, in: "title", text: doc.title, kind: "plain" }];
   if (doc.verdict?.text) parts.push({ piece: 0, in: "verdict", text: verdictIn(doc.verdict).text, kind: "text" });
+  for (const name of ["why", "news"]) if (doc[name]) parts.push({ piece: 0, in: name, text: doc[name], kind: "text" }); // The page shows one of them.
   const page = doc.blocks.map((b, i) => ({ piece: i + 1, in: "block", text: b.text, kind: b.kind })).filter(({ kind }) => kind !== "image" && kind !== "front");
   // The TL;DR is in the card at the top, so it comes before a line written over it.
   const inCard = ({ piece }) => piece > doc.tldr?.at && piece <= doc.tldr.to;
@@ -517,7 +532,7 @@ export function searchDocs(docs, query, state, now = Date.now()) {
   return docs.map((doc) => {
     if (!lowered.has(doc)) lowered.set(doc, doc.body.toLowerCase());
     const { verdict } = doc, title = doc.title.toLowerCase(), body = lowered.get(doc), status = statusOf(doc, state);
-    const about = [aboutOf(doc).kind.one, doc.path.slice(doc.path.lastIndexOf("/") + 1), doc.task, verdict?.text, verdict && verdict.kind !== "needs" && `${verdict.label} ${words.some((w) => w.length > 3 && "nothing".startsWith(w)) ? verdictIn(verdict).label : ""}`, needsYou(doc, state) && "needs you", status !== "read" && `unread ${status}`, dayWords(doc.at, now)]
+    const about = [aboutOf(doc).kind.one, doc.path.slice(doc.path.lastIndexOf("/") + 1), doc.task, verdict?.text, doc.why, doc.news, verdict && verdict.kind !== "needs" && `${verdict.label} ${words.some((w) => w.length > 3 && "nothing".startsWith(w)) ? verdictIn(verdict).label : ""}`, needsYou(doc, state) && "needs you", status !== "read" && `unread ${status}`, dayWords(doc.at, now)]
       .filter(Boolean).join(" ").toLowerCase();
     const scores = words.map((w) => (has(title, w) ? 8 : has(about, w) ? 4 : body.includes(w) ? 1 : 0)), weakest = Math.min(...scores);
     if (!weakest) return null;
