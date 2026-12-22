@@ -15,7 +15,8 @@
 //   works out what it shows): a summary taken from the pull request, the commit messages or what the
 //   session last said, then a line for each file, then each file's changes to read on one page. A
 //   doc shows as its page with a bar beside what changed, the new words tinted and the old ones struck above, code only
-//   its changed parts. A line per file has its counts at the right, under the totals that add them up. Both views
+//   its changed parts. A line per file has its counts at the right, under the totals that add them up. Past 22
+//   files it shows the 20 with the biggest changes, biggest first, until it's opened. Both views
 //   keep the place in the other, and a session keeps the view last used for it. Comments, find, wrapping and side by side are List's, so a comment opens there.
 // - Diff base: from where the branch left the default branch (origin/HEAD when its
 //   target exists, else origin/main, origin/master, main, master) to the working
@@ -1685,7 +1686,9 @@ export default class Changes extends View {
   showUntracked(files, context, root, cx) {
     cx.spawn(async cx => {
       const read = await this.countUntracked(files, context, root);
-      if (read && this.current(context) && this.files === files) cx.notify();
+      if (!read || !this.current(context) || this.files !== files) return;
+      this.reader.holdPlace(); this.reader.compose(); // Its list goes by these counts.
+      cx.notify();
     });
   }
 

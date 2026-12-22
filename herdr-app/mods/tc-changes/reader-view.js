@@ -7,7 +7,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { exec, hc, home, readTextFile, settings, terminals } from "herdr";
-import { CAPS, COMMIT_FORMAT, DIFF_FORMAT, lastSaid, oneLine, pageItems, parseCommits, piecesOf, readSteps, shortNames, shownHere, splitDiff, summaryOf, UNREAD } from "./reader.js";
+import { biggestFirst, CAPS, COMMIT_FORMAT, DIFF_FORMAT, lastSaid, oneLine, pageItems, parseCommits, piecesOf, readSteps, shortNames, shownHere, splitDiff, summaryOf, UNREAD } from "./reader.js";
 import { charWidth, diffFlags, displayColumns, nextUnviewed, rowPitch, syntaxFor, tokenize, wrapBreaks } from "./diff.js";
 import { rowText, rowTint } from "./row-text.js";
 import { changeBar, CHANGED, drawPiece, pageFont, titleSize, topsOf } from "./shared/page.js";
@@ -234,6 +234,7 @@ export class Reader {
     }
     if (summary.commits.length > CAPS.commits + 1) add("commits", { kind: "commits", count: summary.commits.length - commits.length });
     if (files.length) add("files", { kind: "files" });
+    page.biggest = biggestFirst(files).slice(0, CAPS.listed); // Here and not as it draws, since there can be thousands.
     const here = new Set(shownHere(files)), names = shortNames(files.map((file) => file.path));
     this.names = new Map(files.map((file, i) => [file.path, names[i]]));
     const onPage = page.shown = files.filter((file) => here.has(file) || oneLine(file)).slice(0, CAPS.files);
@@ -559,9 +560,10 @@ export class Reader {
       .when(Boolean(file.del || slots?.del), (e) => e.child(one(file.del ? `−${thousands(file.del)}` : "", t.ansi1, slots?.del)));
   }
 
-  // One line for each file: what it is, where in it the changes are, and how much. A click goes to it.
+  // One line for each file: what it is, where in it the changes are, and how much. A click goes to it. A list too long
+  // to show whole starts with the biggest changes, and opened it goes by path, as the page under it does.
   fileLines(t, column) {
-    const { files, sections, opened, items } = this.page, all = files.length <= CAPS.listed + 2 || opened.has("files"), listed = files.slice(0, all ? CAPS.files : CAPS.listed);
+    const { files, sections, opened, items } = this.page, all = files.length <= CAPS.listed + 2 || opened.has("files"), listed = all ? files.slice(0, CAPS.files) : this.page.biggest;
     const sum = (name) => files.reduce((n, file) => n + file[name], 0), viewed = files.filter((file) => file.viewed).length, onPage = new Set(items.map((item) => item.path));
     const widest = (sign, name) => Math.max(0, ...listed.map((file) => (file[name] ? figuresPx(`${sign}${thousands(file[name])}`, TEXT) : 0)));
     // The totals sit over the numbers they add up, so a column is as wide as the wider of the two.
@@ -569,13 +571,14 @@ export class Reader {
     const slot = (sign, name) => Math.max(widest(sign, name), total[name] ? figuresPx(`${sign}${thousands(total[name])}`, TEXT) : 0), slots = { add: slot("+", "add"), del: slot("−", "del") };
     // On a narrow panel a note shows only where it leaves the name whole, past the letter's and the row's own space.
     const fits = (file, note) => note && textPx(this.names.get(file.path) + note, TEXT) + slots.add + slots.del + 70 <= column;
-    // On a narrow panel the viewed count leaves before it would push the totals out.
-    const label = `${this.panel.limited ? "First " : ""}${count(files.length, "file", "files")}`, seen = `${thousands(viewed)} viewed`;
-    const roomy = textPx(label, 18) * 1.06 + textPx(seen, TEXT) + slots.add + slots.del + 8 + 3 * 10 <= column; // 18 is semibold, a little wider.
+    // On a narrow panel the viewed count leaves before it would push the totals out, and then how the list is sorted.
+    const label = `${this.panel.limited ? "First " : ""}${count(files.length, "file", "files")}`, notes = [!all && "Biggest first", viewed > 0 && `${thousands(viewed)} viewed`].filter(Boolean);
+    const roomy = () => textPx(label, 18) * 1.06 + notes.reduce((px, note) => px + textPx(note, TEXT) + 10, 0) + slots.add + slots.del + 8 + 2 * 10 <= column; // 18 is semibold, a little wider.
+    while (notes.length && !roomy()) notes.pop();
     return div().w(column).pt(28)
       .child(h_flex().h(ROW).mb(4).gap(10).items_center()
         .child(div().text_size(18).font_semibold().child(label))
-        .when(viewed > 0 && roomy, (e) => e.child(div().font_family(UI_FONT).text_size(TEXT).text_color(t.dim).child(seen)))
+        .children(notes.map((note) => div().flex_none().font_family(UI_FONT).text_size(TEXT).text_color(t.dim).child(note)))
         .child(div().flex_1()).child(this.counts(total, t, slots)))
       .children(listed.map((file) => {
         // A name keeps its whole self while its note does too, and past that at least 45% of the line.

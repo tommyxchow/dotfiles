@@ -520,6 +520,11 @@ export const DIFF_FORMAT = ["--no-ext-diff", "--no-textconv", "--no-color", "--s
 // Why a file shows as one line, in words, or null when its changes show.
 const ONE_LINE = { deleted: "Deleted", lockfile: "Lockfile", generated: "Generated file", large: "Too long to show here" };
 export const oneLine = (file) => ONE_LINE[hiddenReason(file)] ?? (file.status === "D" ? "Deleted" : null);
+// The files with the most changed lines first, and by name where two have as many, for a list too long to show whole.
+export function biggestFirst(files) {
+  const size = (file) => (file.add ?? 0) + (file.del ?? 0), name = (file) => file.path.slice(file.path.lastIndexOf("/") + 1);
+  return files.map((file) => ({ file, size: size(file), name: name(file) })).sort((a, b) => b.size - a.size || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)).map(({ file }) => file);
+}
 // The files whose changes go on the page, the first that fit.
 export function shownHere(files) {
   let lines = 0;

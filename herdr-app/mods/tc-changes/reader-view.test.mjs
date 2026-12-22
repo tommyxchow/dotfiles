@@ -691,6 +691,32 @@ test("a file moved from another place since says where it came from now", async 
   assert.equal((await read(first)).get("save.js").note, "Moved from b.js");
 });
 
+test("a folded list of files starts with the biggest changes and says so, and opened it goes by path", async () => {
+  for (let i = 10; i < 36; i++) write(`many/file-${i}.txt`, "one\n");
+  write("many/file-34.txt", "one\n".repeat(30)); write("many/file-35.txt", "one\n".repeat(60)); write("many/a/z.txt", "one\n"); write("many/yarn.lock", "one\n".repeat(900));
+  try {
+    const { draw, click } = await open(), lines = () => findAll(draw(), (n) => n.elementId?.startsWith?.("line-")).map((n) => n.elementId.slice(5)), says = () => text(draw()).includes("Biggest first");
+    const some = lines();
+    assert.ok(some.indexOf("many/file-35.txt") < some.indexOf("many/file-34.txt") && some.indexOf("many/file-34.txt") < some.indexOf("many/file-10.txt"), some.join(" "));
+    assert.equal(some[0], "many/yarn.lock", "whatever it is, or it wouldn't be biggest first");
+    assert.ok(says());
+    click("all-files");
+    assert.deepEqual(lines(), [...lines()].sort()); assert.ok(!says());
+  } finally { rmSync(join(root, "many"), { recursive: true, force: true }); }
+});
+
+test("a new file whose lines are counted late still takes its place among the biggest", async () => {
+  for (let i = 100; i < 230; i++) write(`many/file-${i}.txt`, i === 229 ? "one\n".repeat(90) : "one\n");
+  let count; const counted = new Promise((resolve) => { count = resolve; });
+  try {
+    const { draw, settle } = await open({ readTextFile: async (path) => { if (path.endsWith("file-229.txt")) await counted; try { return readFileSync(path, "utf8"); } catch { return null; } } });
+    const first = () => find(draw(), "line-many/file-229.txt");
+    assert.ok(!first(), "its lines aren't known yet");
+    count(); await settle();
+    assert.ok(first());
+  } finally { rmSync(join(root, "many"), { recursive: true, force: true }); }
+});
+
 test("when git itself fails, Reader soon stops asking", async () => {
   let asked = 0;
   const exec = (cmd, args, options) => { if (args.includes("--src-prefix=a/")) { asked++; return Promise.resolve({ code: 1, stdout: "", stderr: "" }); } return cmd === "git" ? real(cmd, args, options) : Promise.resolve({ code: 1, stdout: "", stderr: "" }); };
