@@ -196,5 +196,11 @@ expect "and one with no copy kept for the report, as another session of the name
 mv "$closes/nav-flicker.md" "$closes/seen/"; stop "CI passed again."
 expect "a note after a close hq has read stands alone" nav-flicker "CI passed again."
 
+# A close jq can't read, like one cut inside an emoji, can't be saved, and Claude Code shows a hook that fails.
+reset; started nav-flicker
+printf '%s' '{"hook_event_name": "Stop", "last_assistant_message": "Done \ud83d' | bash "$here/save-close.sh" >/dev/null 2>&1
+code=$?
+if [ "$code" = 1 ]; then pass "a close that can't be read fails out loud"; else fail "a close that can't be read: exit $code"; fi
+
 [ "$failed" = 0 ] && echo "all save-close cases passed"
 exit "$failed"

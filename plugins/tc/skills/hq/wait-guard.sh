@@ -11,18 +11,19 @@
 # turn, since it stays quiet when stop_hook_active is set, and it always exits
 # 0, since a Stop hook that exits 2 keeps Claude working. settings.json runs
 # it; portable to Git Bash and bash 3.2 on macOS.
-here="$(cd "$(dirname "$0")" && pwd)"
-. "$here/board.sh" || exit 0
-input=$(cat)
-
-[ -n "$HC_TERMINAL_ID" ] || exit 0
+[ -n "$HC_TERMINAL_ID" ] || { cat >/dev/null; exit 0; }
 # One labeled hq in a private test window (herdr-app/try.sh) isn't the real HQ.
 case "${HC_SESSION:-}" in try-*) exit 0 ;; esac
-me=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null) || exit 0
-[ "$(printf '%s' "$me" | jq -r '.labels["tc.agent"] // empty' 2>/dev/null | tr -d '\r')" = hq ] || exit 0
-[ "$(printf '%s' "$input" | jq -r '.stop_hook_active // false' 2>/dev/null | tr -d '\r')" = true ] && exit 0
-
-root=$(printf '%s' "$me" | jq -r '.foreground.pid // empty' 2>/dev/null | tr -d '\r')
+# Every session runs this at each turn's end, so one that isn't HQ is told apart
+# with one jq. It reads the terminal, then what Claude Code sent, or the
+# terminal alone when that can't be read.
+who='"\(.[0].labels["tc.agent"] == "hq") \(.[1].stop_hook_active // false) \(.[0].foreground.pid // "")"'
+terminal() { hc get "$HC_TERMINAL_ID" --json 2>/dev/null || echo null; }
+read -r is_hq active root <<<"$({ terminal; cat; } | jq -rs "$who" 2>/dev/null || terminal | jq -rs "$who" 2>/dev/null)"
+[ "$is_hq" = true ] && [ "${active%$'\r'}" != true ] || exit 0
+root=${root%$'\r'}
+here="$(cd "$(dirname "$0")" && pwd)"
+. "$here/board.sh" || exit 0
 
 # One line for each child done with its close read five minutes ago or more,
 # unless the reason in `kept` is a quiet one or Needs you names it. Each reason

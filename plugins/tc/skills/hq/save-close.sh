@@ -20,10 +20,13 @@ case "${HC_SESSION:-}" in try-*) exit 0 ;; esac
 # A worker hq started carries an hc name; a session it picked up only a label.
 # hq clears a stale label to an empty string, which counts as no name. A failed
 # lookup (hc not answering) just means no name. jq on Windows writes CRLF line
-# endings, so every value read from it drops the \r.
-me=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null)
-name=$(printf '%s' "$me" | jq -r '.name // empty' 2>/dev/null | tr -d '\r')
-[ -n "$name" ] || name=$(printf '%s' "$me" | jq -r '.labels["tc.agent"] // empty' 2>/dev/null | tr -d '\r')
+# endings, so every value read from it drops the \r. Every session runs this at
+# each turn's end, so one jq reads both the terminal and what Claude Code sent.
+# When it can't read that, the name alone is enough to fail out loud below.
+me=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null) || me=null
+named='(.[0] | [.name, .labels["tc.agent"]] | map(select(. != null and . != ""))[0] // ""), (.[1].hook_event_name // "")'
+{ IFS= read -r name; IFS= read -r event; } <<<"$(jq -rs "$named" 2>/dev/null <<<"${me:-null} $input" || jq -rs "$named" 2>/dev/null <<<"$me")"
+name=${name%$'\r'} event=${event%$'\r'}
 
 # No dots or slashes, so the name can't point outside closes/.
 [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || exit 0
@@ -38,7 +41,6 @@ case "$name" in test-*) exit 0 ;; esac
 # the worker went quiet. finished-workers.sh reads that first line, in the
 # shape notice_line matches, to keep such a worker from being ended.
 notice_line='^Turn (stopped on [a-z_]+|interrupted \([a-z_]+, [a-z_]+\)), with no close'
-event=$(printf '%s' "$input" | jq -r '.hook_event_name // empty' 2>/dev/null | tr -d '\r')
 if [ "$event" = StopFailure ] || [ "$event" = Interrupt ]; then
   # Claude Code ignores these events' exit codes, so nothing here can keep the
   # worker going; a failure only loses the notice.
