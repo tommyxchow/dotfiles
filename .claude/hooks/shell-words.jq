@@ -89,3 +89,43 @@ def shell_script:
 
 # A folder read on top of $base, the way cd and git -C read a relative one.
 def onto($base): if $base == "" or test("^(/|~|[A-Za-z]:)") then . else $base + "/" + . end;
+
+# An env word, NAME=value, with its quotes taken off. A value the guard can't
+# know still holds its $ or backtick.
+def env_word:
+  capture("^(?<name>[A-Za-z_][A-Za-z0-9_]*)=(?<value>.*)$") | "\(.name)=\(.value | unquote)";
+
+# Env words added on top of a list, a later NAME= replacing an earlier one.
+def with_env($words):
+  reduce $words[] as $e (.; ($e | sub("=.*$"; "")) as $n | map(select(sub("=.*$"; "") != $n)) + [$e]);
+
+# Every simple command in a script as {w, cd, lost, env}: its words past any
+# env words and wrappers, the folder the `cd`s before it lead to (empty for the
+# session's), whether one of those went somewhere the guard can't read, like a
+# variable or `cd -`, and the env words in front of it or exported before it.
+# A `cd` or export inside a subshell ends with it, and `popd` undoes `pushd`. A
+# shell's `-c` script or a heredoc a shell reads is walked the same way.
+# $start is {cd, lost, env}.
+def commands($start):
+  reduce (items(true)[] | select(.cmd or .paren)) as $it ($start + {saved: [], pushed: [], out: []};
+    if $it.paren == "(" then .saved += [{cd, lost, env}]
+    elif $it.paren == ")" then (if (.saved | length) > 0 then . + .saved[-1] | .saved |= .[:-1] else . end)
+    else
+      $it.cmd as $cmd
+      | ($cmd | unwrap(infinite) | .w) as $w
+      | (.env | with_env([$cmd[0:(($cmd | length) - ($w | length))][] | env_word])) as $env
+      | ($w | command_name) as $name
+      | ($w[1:] | map(select(. == "-" or (startswith("-") | not))) | .[0] // "~" | unquote) as $to
+      | {cd, lost} as $here
+      | (if ($to | test("[$`]")) or $to == "-" then {cd, lost: true}
+         else {cd: ($to | onto($here.cd)), lost: (.lost and ($to | test("^(/|~|[A-Za-z]:)") | not))} end) as $next
+      | if $name | IN("cd", "Set-Location", "sl", "chdir") then . + $next
+        elif $name | IN("pushd", "Push-Location") then .pushed += [$here] | . + $next
+        elif $name | IN("popd", "Pop-Location") then (if (.pushed | length) > 0 then . + .pushed[-1] | .pushed |= .[:-1] else . end)
+        elif $name == "export" then .env |= with_env([$w[1:][] | env_word])
+        elif $name | shell_name then
+          {cd, lost, env: $env} as $inner
+          | .out += [$w | shell_script | select(. != null) | join_lines | strip_heredocs | commands($inner)[]]
+        else .out += [{w: $w, cd, lost, env: $env}] end
+    end)
+  | .out;

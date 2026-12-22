@@ -52,41 +52,26 @@ def global_options:
   until(length == 0 or (.[0] | startswith("-") | not) or .[0] == "-C";
     if .[0] | IN("-c", "--git-dir", "--work-tree", "--namespace") then .[2:] else .[1:] end);
 
-# Every push in a command, tracking the folder the `cd`s before it lead to.
-# A `cd` inside a subshell ends with it, and `popd` undoes `pushd`. A shell's
-# `-c` script or a heredoc a shell reads is searched the same way.
-def pushes($cd):
-  reduce (items(true)[] | select(.cmd or .paren)) as $it ({cd: $cd, saved: [], pushed: [], out: []};
-    if $it.paren == "(" then .saved += [.cd]
-    elif $it.paren == ")" then (if (.saved | length) > 0 then .cd = .saved[-1] | .saved |= .[:-1] else . end)
-    else
-      ($it.cmd | unwrap(infinite) | .w) as $w
-      | ($w | command_name) as $name
-      | ($w[1:] | map(select(startswith("-") | not)) | .[0] // "~" | unquote) as $to
-      | if $name | IN("cd", "Set-Location", "sl", "chdir") then .cd as $here | .cd = ($to | onto($here))
-        elif $name | IN("pushd", "Push-Location") then .cd as $here | .pushed += [$here] | .cd = ($to | onto($here))
-        elif $name | IN("popd", "Pop-Location") then (if (.pushed | length) > 0 then .cd = .pushed[-1] | .pushed |= .[:-1] else . end)
-        elif $name == "git" then
-          # Each -C applies on top of the one before it, the way git reads them.
-          ({dir: "", rest: ($w[1:] | global_options)} | until(.rest[0] != "-C";
-              (.rest[1] // "" | unquote) as $d
-              | .dir as $before | .dir = ($d | onto($before))
-              | .rest = (.rest[2:] | global_options))) as $g
-          | if $g.rest[0] == "push" then
-              ($g.rest[1:] | pushed) as $p
-              | if $p == null then .
-                else .out += ["\(.cd)\u001f\($g.dir)\u001f\($p.remote)\u001f\($p.sources | map(.kind + "\u001e" + .dest) | join("\t"))"] end
-            else . end
-        elif $name | shell_name then
-          .cd as $here
-          | .out += [$w | shell_script | select(. != null) | join_lines | strip_heredocs | pushes($here)[]]
-        else . end
-    end)
-  | .out;
+# Every push in a command, one line each. One after a `cd` the parser can't
+# read is left out, since it could be in any repo, unless -C names one in full.
+def pushes:
+  commands({cd: "", lost: false, env: []})[]
+  | select((.w | command_name) == "git")
+  | .lost as $lost | .cd as $cd
+  # Each -C applies on top of the one before it, the way git reads them.
+  | {dir: "", rest: (.w[1:] | global_options)}
+  | until(.rest[0] != "-C";
+      (.rest[1] // "" | unquote) as $d
+      | .dir as $before | .dir = ($d | onto($before))
+      | .rest = (.rest[2:] | global_options))
+  | select(.rest[0] == "push")
+  | .dir as $dir | select(($lost | not) or ($dir | test("^(/|~|[A-Za-z]:)")))
+  | .rest[1:] | pushed | select(. != null)
+  | "\($cd)\u001f\($dir)\u001f\(.remote)\u001f\(.sources | map(.kind + "\u001e" + .dest) | join("\t"))";
 
 # PowerShell escapes with a backtick, so a backslash there is a path
 # separator, which the bash parsing would read as an escape.
 (.cwd // ""),
 (.tool_name as $tool | .tool_input.command // ""
   | if $tool == "PowerShell" then gsub("\\\\"; "/") else . end
-  | join_lines | strip_heredocs | pushes("")[])
+  | join_lines | strip_heredocs | pushes)

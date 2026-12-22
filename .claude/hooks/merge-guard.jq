@@ -14,52 +14,16 @@
 
 include "shell-words";
 
-# An env word whose value is known, NAME=value with no variable or
-# substitution in it, with its quotes taken off.
-def env_word:
-  capture("^(?<name>[A-Za-z_][A-Za-z0-9_]*)=(?<value>.*)$")
-  | select(.value | test("[$`]") | not)
-  | "\(.name)=\(.value | unquote)";
-
-# Env words added on top of a list, a later NAME= replacing an earlier one.
-def with_env($words):
-  reduce $words[] as $e (.; ($e | sub("=.*$"; "")) as $n | map(select(sub("=.*$"; "") != $n)) + [$e]);
-
 # Each `gh pr merge` as {args, repo, cd, env}. The repo comes from a GH_REPO=
 # in front of it or exported earlier in the command, since gh reads that
 # variable too; a bare GH_REPO=x; isn't exported, so gh never sees it. env is
-# every known env word in front of it or exported before it, like GH_HOST.
-# cd follows the `cd`s and `pushd`s before it: one inside a subshell ends with
-# it, `popd` undoes `pushd`, and a folder in a variable keeps the last known.
-def merges($start):
-  reduce (items(true)[] | select(.cmd or .paren)) as $it ($start + {saved: [], pushed: [], out: []};
-    if $it.paren == "(" then .saved += [{cd, env, repo}]
-    elif $it.paren == ")" then (if (.saved | length) > 0 then . + .saved[-1] | .saved |= .[:-1] else . end)
-    else
-      $it.cmd as $cmd
-      | ($cmd | unwrap(infinite) | .w) as $w
-      | [$cmd[0:(($cmd | length) - ($w | length))][] | env_word] as $prefix
-      | ([$cmd[] | select(startswith("GH_REPO=")) | .[8:] | unquote] | last) as $set
-      | ($w | command_name) as $name
-      | ($w[1:] | map(select(. == "-" or (startswith("-") | not))) | .[0] // "~" | unquote) as $to
-      | .cd as $here
-      | (if ($to | test("[$`]")) or $to == "-" then $here else $to | onto($here) end) as $next
-      | if $name == "cd" then .cd = $next
-        elif $name == "pushd" then .pushed += [.cd] | .cd = $next
-        elif $name == "popd" then (if (.pushed | length) > 0 then .cd = .pushed[-1] | .pushed |= .[:-1] else . end)
-        elif $name == "export" then
-          (if $set != null then .repo = $set else . end)
-          | .env |= with_env([$w[1:][] | env_word])
-        elif $name == "gh" then
-          if $w[1] == "pr" and $w[2] == "merge" then
-            .out += [{args: $w[3:], repo: ($set // .repo), cd, env: (.env | with_env($prefix))}]
-          else . end
-        elif $name | shell_name then
-          {repo: ($set // .repo), cd, env: (.env | with_env($prefix))} as $inner
-          | .out += [$w | shell_script | select(. != null) | join_lines | strip_heredocs | merges($inner)[]]
-        else . end
-    end)
-  | .out;
+# every env word gh gets whose value is known, like GH_HOST.
+def merges:
+  commands({cd: "", lost: false, env: []})[]
+  | select((.w | command_name) == "gh" and .w[1] == "pr" and .w[2] == "merge")
+  | {args: .w[3:], cd,
+     repo: ([.env[] | select(startswith("GH_REPO=")) | .[8:]] | last // ""),
+     env: (.env | map(select(test("[$`]") | not)))};
 
 # The PR a `gh pr merge` names and its repo, or null for --disable-auto,
 # which turns auto-merge off rather than merging.
@@ -87,7 +51,7 @@ def marks:
 if $mode == "parse" then
   fromjson
   | (.cwd // ""),
-    (.tool_input.command // "" | join_lines | strip_heredocs | merges({repo: "", cd: "", env: []})[]
+    (.tool_input.command // "" | join_lines | strip_heredocs | merges
      | . as $merge | target | select(. != null)
      | "\($merge.cd)\u001f\(.pr)\u001f\(.repo)\u001f\($merge.env | join("\u001e"))")
 else
