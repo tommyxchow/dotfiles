@@ -1,6 +1,7 @@
 // Tests for docs-history, each in a throwaway home folder. Run: node --test bin/docs-history.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -596,6 +597,25 @@ test("a history with nothing that old is left as it is", (t) => {
   assert.match(h.run("trim").stdout, /^No picture/);
   assert.equal(h.git("rev-parse", "HEAD"), now);
   assert.notEqual(now, head);
+});
+
+test("a save never stops to tidy git's files, and the daily trim does it", (t) => {
+  const h = started(t);
+  // Git judges how many loose files there are by its folder "17" alone, so these docs all land in it.
+  h.git("config", "gc.auto", "1");
+  let made = 0;
+  for (let i = 0; made < 3; i++) {
+    const text = `doc ${i}\n`;
+    if (createHash("sha1").update(`blob ${text.length}\0${text}`).digest("hex").startsWith("17")) h.write(`nav/${made++}.md`, text);
+  }
+  const packs = () => fs.readdirSync(path.join(h.history, "objects", "pack")).filter((name) => name.endsWith(".pack")).length;
+  h.turn("nav-flicker");
+  assert.equal(packs(), 0);
+  assert.equal(h.run("trim", { args: ["--dry-run"] }).status, 0);
+  assert.equal(packs(), 0);
+  assert.equal(h.run("trim").status, 0);
+  assert.equal(packs(), 1);
+  assert.equal(h.git("fsck", "--full", "--no-dangling").trim(), "");
 });
 
 test("a turn's end trims in the background once a day", async (t) => {

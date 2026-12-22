@@ -5,8 +5,8 @@
 //   docs-history save    saves what changed, and says why when it can't
 //   docs-history hook    the same at the end of a turn: reads the hook's JSON, prints nothing, exits 0
 //   docs-history trim [--dry-run]
-//                        drops pictures that were replaced or deleted over a month ago, or only lists them.
-//                        The hook starts it once a day.
+//                        drops pictures that were replaced or deleted over a month ago, or only lists them,
+//                        and tidies git's files. The hook starts it once a day.
 //
 // Read an older version with plain git: `git -C ~/docs log -- <task>/plan.md`, then
 // `git -C ~/docs show <commit>:<task>/plan.md`.
@@ -321,6 +321,8 @@ function trim(dry) {
   if (dry) look();
   else if (!alone(() => { const commits = look(); if (old.length) rewriteWithout(commits, new Set(old.map((one) => one.blob))); })) throw new Error("a save is still running, so nothing was dropped");
   const blobs = [...new Set(old.map((one) => one.blob))];
+  // The daily tidying a save no longer stops for. Git does it only once there are enough loose files to be worth it.
+  if (!dry && !blobs.length) git(["-c", "gc.autoDetach=false", "gc", "--quiet", "--auto"], "", { timeout: 15 * 60_000 });
   if (!blobs.length) return console.log("No picture was replaced or deleted over a month ago, so nothing goes.");
   const size = new Map(git(["cat-file", "--batch-check=%(objectname) %(objectsize)"], blobs.join("\n")).trim().split("\n").map((line) => line.split(" ")));
   if (dry) for (const { blob, file, at } of old) console.log(`${new Date(at).toLocaleDateString("en-CA")}  ${megabytes(size.get(blob)).padStart(8)}  ${file}`);
@@ -368,8 +370,10 @@ function init() {
   const fresh = !isSetUp();
   if (fresh || !fs.existsSync(POINTER)) run(["init", "--quiet", "--initial-branch=main", `--separate-git-dir=${HISTORY}`, DOCS]);
   // Kept in the history's own settings, so a git command typed in ~/docs sees the files the same way.
+  // Git would tidy the history in the middle of a save once it has about 6,700 loose files. On Windows the save waits for
+  // that, and at 80 seconds (2026-12-22) it outlasts the minute a save has, so the daily trim does it instead.
   // Git reads your ignore list from ~/.config/git/ignore even with no settings of yours, and would skip a doc it names.
-  const settings = { "core.autocrlf": "false", "core.excludesFile": "", "core.fsmonitor": "false", "core.longpaths": "true", "push.default": "nothing", "user.name": "docs-history", "user.email": "docs-history@localhost" };
+  const settings = { "core.autocrlf": "false", "core.excludesFile": "", "core.fsmonitor": "false", "core.longpaths": "true", "maintenance.auto": "false", "push.default": "nothing", "user.name": "docs-history", "user.email": "docs-history@localhost" };
   for (const [key, value] of Object.entries(settings)) git(["config", key, value]);
   fs.mkdirSync(path.join(HISTORY, "info"), { recursive: true });
   fs.writeFileSync(path.join(HISTORY, "info", "exclude"), `# Written by docs-history init.\n${EXCLUDE.join("\n")}\n`);
