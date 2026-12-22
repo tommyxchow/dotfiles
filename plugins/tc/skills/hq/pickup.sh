@@ -61,10 +61,12 @@ echo "== Close files"
 # The names of the live sessions: an hc name, or for one an earlier HQ picked up,
 # its label. A close of theirs is worth reading with no board line. A child of
 # this HQ isn't asked for its label, for the reason given below.
+# Each case pattern has its opening bracket, since bash 3.2 would otherwise end
+# the substitution at the closing one.
 live=$(printf '%s' "$terminals" | jq -r --arg me "$HC_TERMINAL_ID" '.terminals[]
   | select(.address != $me and .status != null and (.state // "live") == "live")
   | .name // (if .parent == $me then empty else "?\(.address)" end)' | tr -d '\r' | while IFS= read -r name; do
-  case "$name" in \?*) label "${name#?}" tc.agent ;; *) printf '%s\n' "$name" ;; esac
+  case "$name" in (\?*) label "${name#?}" tc.agent ;; (*) printf '%s\n' "$name" ;; esac
 done)
 is_live() { printf '%s\n' "$live" | grep -qxF -- "$1"; }
 found=""
