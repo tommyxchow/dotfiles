@@ -2245,12 +2245,13 @@ export default class Docs extends View {
     if (!at) return; // It can be pressed as it fades out.
     if (this.writesOn(view)) { this.shutBox(); return; }
     const { comments } = this, last = comments.lastOn(at.doc, at.index), { first } = view.set;
+    const top = Math.min(at.index, comments.box ? placeOf(at.doc, comments.box.on).index : at.index); // A box open in the page closes too.
     if (!last) comments.open(at.doc, at.index);
     else if (last.id === comments.box?.id) comments.goOn();
     else comments.edit(at.doc, last.id);
     view.writes = comments.box?.id;
     view.phase = "open"; // The page is drawn while it grows, and has the box too.
-    if (at.index < first.index) first.from = null; // The comment moves the place it would fly back to.
+    if (top < first.index) first.from = view.from = null; // What's written above it moves the place it would fly back to.
   }
   boxOver(t) {
     const doc = this.doc(), { comments } = this, { changed } = placeOf(doc, comments.box.on);

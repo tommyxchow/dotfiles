@@ -601,6 +601,12 @@ test("a box open in the page stays under an enlarged picture, whose own is anoth
   assert.deepEqual(docs.comments.waiting(docs.doc()).map((c) => c.text), ["On the words", "On one"]);
 });
 
+test("a picture doesn't fly back to a place that a box closed above it has moved", async () => {
+  const page = await enlarged(), { docs, cx } = page, from = { x: 1, y: 2, width: 3, height: 4 }, i = page.part("Words");
+  const opens = async (index) => { docs.closeImage(); docs.comments.open(docs.doc(), index); page.enlarge(); docs.zoomed.from = docs.zoomed.set.first.from = from; await page.click("zoomed-comment"); return docs.zoomed.from; };
+  assert.equal(await opens(page.part("First") - 1), null); assert.equal(await opens(i), from, "and one below it moves nothing");
+});
+
 test("a picture from a link has no comment button, and one that takes comments does", async () => {
   const page = await enlarged(), { docs } = page;
   assert.ok(page.at("zoomed-comment"));
