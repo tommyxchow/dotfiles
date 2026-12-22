@@ -95,7 +95,7 @@ import { iconButton, textButton, switcher, switchPx } from "./shared/buttons.js"
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
 import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink, withoutAddresses } from "./shared/markdown.js";
-import { TEXT_WIDTH, reading, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
+import { TEXT_WIDTH, pageFont, reading, titleSize, drawPiece, markedWords, topsOf, scrollToTop, Pieces, SectionLinks, CodeButtons } from "./shared/page.js";
 import { codeFont } from "./shared/code-font.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { floatBar } from "./shared/float-bar.js";
@@ -219,6 +219,8 @@ const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
 // Starting PowerShell takes about 350ms here, so one listing also has what is `inside` each of its first folders. A press
 // on one of those then has its files at once, and they open along with its arrow.
 const AHEAD = 40;
+// In each piece's id, as in a doc's page: Herdr doesn't say the size of one it knew before a reload.
+const LOADED = Date.now();
 async function directory(path, on) {
   const windowsDirectory = async () => {
     // Windows PowerShell otherwise uses the console code page; exec decodes UTF-8.
@@ -268,6 +270,7 @@ export default class Files extends View {
     this.query = ""; this.results = null;
     this.page = null; this.pagesOpened = 0; this.asCode = new Set();
     this.links = new SectionLinks((block) => sectionLink(this.page?.title ?? basename(this.file.path), block.text, this.file.abs));
+    this.near = new Pieces(); this.drawnAt = null; this.swept = { on: false, pieces: new Set() };
     this.codeButtons = new CodeButtons(new SectionLinks((words) => words));
     this.quickInput = InputState.new({ placeholder: "Go to file" });
     this.quickInput.on("change", (_e, cx) => { this.setQuick(this.quickInput.value(), cx); cx.notify(); });
@@ -736,7 +739,7 @@ export default class Files extends View {
     this.code?.release(); this.code = null; this.page = null; this.fileError = null; this.launchError = null;
     // The page a link was followed from keeps its scroll, for Back.
     for (let left = this.file; left && left !== target && left !== target?.prev; left = left.prev) { left.scroll?.release(); left.scroll = null; }
-    this.file = target ? { abs: target.abs ?? under(this.root, target.path), path: target.path, line: target.line ?? null, mark: target.mark ?? false, back: target.back ?? null, prev: target.prev ?? null, scroll: target.scroll ?? null, images: target.images, byItself: target.byItself ?? false } : null;
+    this.file = target ? { abs: target.abs ?? under(this.root, target.path), path: target.path, line: target.line ?? null, mark: target.mark ?? false, back: target.back ?? null, prev: target.prev ?? null, scroll: target.scroll ?? null, images: target.images, heights: target.heights, was: target.was, byItself: target.byItself ?? false } : null;
     if (!this.file || !cx) return;
     const file = this.file, context = this.context, on = this.on;
     this.reveal(file, cx);
@@ -820,8 +823,11 @@ export default class Files extends View {
     file.images ??= new Map();
     for (const picture of file.images.values()) picture.old = true;
     // Herdr reports a size only when it isn't what that id's last was, so an opened page needs ids of its own.
-    const id = this.page?.id ?? this.pagesOpened++;
-    this.page = { id, text, title, titleLine, blocks, body, above, starts: pieceLines({ blocks, body, above }), heights: this.page?.heights ?? new Map(), images: file.images };
+    const id = this.page?.id ?? this.pagesOpened++, was = new Map(this.page ? [] : [...(file.was ?? []), ...(file.heights ?? [])]);
+    // Back on a page, its pieces count as tall as they were until they're drawn, or it'd be too short for its old place.
+    file.was = was; file.heights = this.page?.heights ?? new Map();
+    this.page = { id, text, title, titleLine, blocks, body, above, starts: pieceLines({ blocks, body, above }), heights: file.heights, was, images: file.images };
+    this.drawnAt = null;
   }
 
   // A page open while its file changes follows it, and stays where it was scrolled to. A file that couldn't be
@@ -904,7 +910,7 @@ export default class Files extends View {
   // The piece a line of the file is in, or -1 for the title.
   pieceOf(line) { return line === this.page.titleLine ? -1 : this.page.starts.findLastIndex((start) => start <= line); }
 
-  tops() { return topsOf([null, ...this.page.blocks].map((_block, i) => this.page.heights.get(i))); }
+  tops() { const { heights, was, blocks } = this.page; return topsOf([null, ...blocks].map((_block, i) => heights.get(i) ?? was.get(i))); }
 
   // A fresh page's pieces aren't anywhere until they've been drawn once, its pictures included.
   async goToPiece(index, cx) {
@@ -942,7 +948,7 @@ export default class Files extends View {
       const copy = this.on ? null : await copyImage(block.src, file.abs.replace(/\\/g, "/"), (ms) => cx.sleep(ms)).catch(() => null);
       if (page.images.get(block.src) === asked) page.images.set(block.src, { ...copy, loading: false });
       // It's taller than its "Loading image…" was, so where the pieces are waits for the next draw.
-      if (copy?.path && !known?.path) page.blocks.forEach((b, i) => { if (b.src === block.src) page.heights.delete(i + 1); });
+      if (copy?.path && !known?.path) page.blocks.forEach((b, i) => { if (b.src !== block.src) return; page.was.set(i + 1, page.heights.get(i + 1)); page.heights.delete(i + 1); });
       cx.notify();
     });
     return asked;
@@ -964,15 +970,34 @@ export default class Files extends View {
     const width = this.fileWidth(), pad = width < 480 ? 14 : 36, column = Math.min(TEXT_WIDTH, width - 2 * pad), left = Math.round((width - column) / 2);
     const across = { left, column, reach: left - pad, past: left - pad, height: this.height };
     if (!page.title && !page.blocks.length) return notice("This file is empty", t.dim);
-    const child = (i, el) => div().id(`piece-${page.id}|${i}`).pl(left).w_full().flex_none().on_size_change((size) => { page.heights.set(i, size.height / zoom); }).child(el);
+    const child = (i, el) => div().id(`piece-${LOADED}-${page.id}|${i}`).pl(left).w_full().flex_none().on_size_change((size) => { page.heights.set(i, size.height / zoom); }).child(el);
+    const title = () => div().w(column).pt(page.title ? 32 : 16).pb(page.title ? 10 : 0).text_size(titleSize(column)).line_height(1.15).font_semibold().text_color(t.foreground).map(reading).child(markedWords(`${file.abs}|title`, page.title ?? "", marked === -1 && page.title ? [[0, page.title.length, t.match + "55"]] : []));
+    const piece = (block, i) => drawPiece(t, `${file.abs}|${i}`, page.blocks, i, across, {
+      onLink: (url, cx) => this.followLink(url, cx), picture: (b) => this.picture(b, cx), found: marked === i ? this.markIn(block, i, t) : [], copy: this.links.at(`${file.abs}|${i}`, block), code: block.kind === "code" ? this.codeButtons.at(file.abs, block) : null });
     return div().flex_1().min_h(0).w_full().relative()
       .child(v_flex().id(`page-${file.abs}`).size_full().font_family(UI_FONT).overflow_y_scroll().track_scroll(file.scroll)
-        .child(child(0, div().w(column).pt(page.title ? 32 : 16).pb(page.title ? 10 : 0).text_size(titleSize(column)).line_height(1.15).font_semibold().text_color(t.foreground).map(reading).child(markedWords(`${file.abs}|title`, page.title ?? "", marked === -1 && page.title ? [[0, page.title.length, t.match + "55"]] : []))))
-        .children(page.blocks.map((block, i) => child(i + 1, drawPiece(t, `${file.abs}|${i}`, page.blocks, i, across, {
-          onLink: (url, cx) => this.followLink(url, cx), picture: (b) => this.picture(b, cx), found: marked === i ? this.markIn(block, i, t) : [], copy: this.links.at(`${file.abs}|${i}`, block), code: block.kind === "code" ? this.codeButtons.at(file.abs, block) : null }))))
-        .child(div().h(64).flex_none()))
+        // What was drawn since a press can be selected, and a selection goes with the text it's in, so that stays until the next press.
+        .on_mouse_down("left", () => { this.swept = { on: true, pieces: new Set() }; })
+        .children(this.nearPieces(cx, across, (i) => child(i, i ? piece(page.blocks[i - 1], i - 1) : title()))))
       .children(scrollBar(t, `page-${file.abs}`, file.scroll))
+      .child(div().absolute().size(0).on_window_mouse_up("left", () => { this.swept.on = false; }))
       .child(this.codeButtons.ruler(cx));
+  }
+
+  // The page's pieces, with only those near the view drawn (shared/page.js), since Herdr lays out all of them again at each
+  // step of a scroll. Each of the rest is an empty box as tall as it, so a jump still finds a piece by its number.
+  nearPieces(cx, { left, column, height }, make) {
+    const { file, page } = this, all = page.blocks.length + 1, as = [left, column, height, pageFont(), codeFont(), this.codeButtons.char.toFixed(2), settings().zoom ?? 1].join("|");
+    if (this.drawnAt?.as !== as) this.drawnAt = { as, pieces: new Set(), drawn: [] };
+    const { pieces, drawn } = this.drawnAt, { swept } = this, tops = this.tops();
+    const known = (i) => pieces.has(i) && page.heights.has(i), where = () => (this.page === page ? file.scroll.offset().y : null);
+    let rest = false; for (let i = 0; i < all && !rest; i++) rest = !known(i);
+    const { rows, unseen } = this.near.draw(cx, this.motion, { now: () => this.tops(), known, rest, views: [where()], tall: file.scroll.viewport_size().height || this.height, keep: [...swept.pieces].filter((i) => i < all), where, of: page.id,
+      bottom: () => file.scroll.content_size().height - file.scroll.viewport_size().height }, (i) => { drawn.push(i); return make(i); });
+    if (swept.on) for (const { i } of rows) if (i !== undefined) swept.pieces.add(i);
+    const empty = (from, to) => Array.from({ length: to - from }, (_, k) => div().h(tops[from + k + 1] - tops[from + k]).flex_none());
+    return [...rows.flatMap(({ el, from, to }) => el ?? empty(from, to)), div().h(64).flex_none(),
+      ...(unseen.length ? [div().absolute().top(0).left(0).w_full().h(0).overflow_hidden().child(v_flex().absolute().top(0).left(0).w_full().children(unseen))] : [])];
   }
 
   selectedLine() {
@@ -1290,7 +1315,13 @@ export default class Files extends View {
       ], { width: 200, align: "right" }));
   }
 
-  render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
+  render(cx) {
+    // A draw that Herdr cuts off gets no further, and nothing it drew was measured.
+    if (this.drawnAt) this.drawnAt.drawn = [];
+    const el = this.motion.drawing(cx, () => this.draw(cx));
+    for (const i of this.drawnAt?.drawn.splice(0) ?? []) this.drawnAt.pieces.add(i);
+    return el;
+  }
   draw(cx) {
     if (shared(HANDOFF)) this.takeHandoff(cx);
     if (this.wasTyping && !this.wasTyping.to) cx.timer.after(0, (cx) => this.typeOn(cx));

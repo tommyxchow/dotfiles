@@ -1264,6 +1264,38 @@ test("a hit on a page's title tints the title, and the tint goes once the file c
   assert.deepEqual(tinted(), []);
 });
 
+test("a long page draws the pieces near the view, with the rest as tall as they were, and what a press swept stays", async () => {
+  const { panel, run, draw } = await docPanel({ "C:/plans/other.md": "Other.", "C:/plans/long.md": `# Plan\n\n${Array.from({ length: 60 }, (_, i) => `Part ${i}.`).join("\n\n")}` });
+  await run((cx) => panel.show({ abs: "C:/plans/long.md", path: "long.md" }, cx));
+  const { scroll } = panel.file, drawn = () => pieces(find(draw(), "page-C:/plans/long.md")), boxes = () => kids(find(draw(), "page-C:/plans/long.md"));
+  Object.assign(scroll, { y: 0, viewport: 500 });
+  for (let i = 0; i < 20 && panel.page.heights.size < 61; i++) measure(draw(), 100);
+  assert.equal(panel.page.heights.size, 61, "all of it is measured, a few at a time");
+  draw();
+  assert.ok(drawn().length < 12, `${drawn().length} of 60 are drawn`);
+  scroll.y = 3000;
+  assert.ok(drawn().includes("Part 30.")); assert.ok(!drawn().includes("Part 0."));
+  const at = boxes().findIndex((el) => el.elementId?.endsWith("|31"));
+  assert.equal(at, 31, "a jump finds a piece by its number");
+  assert.equal(boxes().slice(0, 5).reduce((sum, el) => sum + style(el, "h"), 0), 500, "and those above are as tall as they were");
+
+  find(draw(), "page-C:/plans/long.md").handlers.on_mouse_down({}, cx); draw();
+  scroll.y = 0;
+  assert.ok(drawn().includes("Part 30."), "a selection goes with its text");
+  find(draw(), "page-C:/plans/long.md").handlers.on_mouse_down({}, cx);
+  panel.swept.on = false;
+  assert.ok(!drawn().includes("Part 30."), "until the next press");
+
+  panel.height += 100; draw();
+  assert.ok(panel.drawnAt.pieces.size < 61, "a picture fits the panel's height, so another one has them measured again");
+  for (let i = 0; i < 2; i++) { // The second time before it was measured again.
+    await run((cx) => panel.show({ abs: "C:/plans/other.md", path: "other.md", prev: panel.file }, cx));
+    await run((cx) => panel.goBack(cx));
+    draw();
+  }
+  assert.equal(boxes().slice(-20, -1).reduce((sum, el) => sum + (style(el, "h") ?? 100), 0), 1900, "back on it, it's as long as it was");
+});
+
 test("a picture that arrives makes its piece be measured again, since it's taller than its loading line", async () => {
   const dir = mkdtempSync(join(tmpdir(), "files-page-")).replaceAll("\\", "/");
   try {
