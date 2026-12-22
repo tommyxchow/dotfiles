@@ -57,18 +57,21 @@ test("a session that set itself to go on later is told from one that took it bac
   assert.equal(scheduled([...first, uses("CronDelete", { id: "ab12" })]), false);
   assert.equal(scheduled([uses("CronDelete", { id: "ab12" }), ...second]), true, "one taken back that isn't in here");
   assert.equal(scheduled([...first, uses("CronDelete", { id: "ab12" }), ...second]), true, "replaced");
+  const refused = line("user", [{ type: "tool_result", tool_use_id: "d1", is_error: true, content: "Permission denied" }]);
+  assert.equal(scheduled([...first, uses("CronDelete", { id: "ab12" }, "d1"), refused]), true, "taking it back was refused");
   const made = +new Date(2026, 11, 21, 12, 0), once = (cron, hours, recurring = false) => scheduled([uses("CronCreate", { cron, recurring }, "c", { timestamp: new Date(made).toISOString() })], made + hours * 3_600_000);
   assert.deepEqual([once("30 14 21 12 *", 2), once("30 14 21 12 *", 3)], [true, false], "one time, before and after it");
   assert.deepEqual([once("0 9 * * *", 20), once("0 9 * * *", 22)], [true, false], "the next morning");
   assert.deepEqual([once("0 9 2 1 *", 24), once("0 9 2 1 *", 24 * 13)], [true, false], "into the next year");
+  assert.equal(once("0 9 * * 5", 24 * 3), true, "a Friday, set on a Monday");
   assert.deepEqual([once("0 9 * * *", 24 * 29, true), once("0 9 * * *", 24 * 31, true)], [true, false], "every day");
 });
 
 test("its timers are found anywhere in a long transcript, across the pieces it's read in", (t) => {
   const { root } = repo(t), file = join(root, "long.jsonl"), filler = Array.from({ length: 40 }, (_, i) => said(`Step ${i} ünï.`));
-  writeFileSync(file, [uses("CronCreate", {}, "c1"), ...filler, answers("c1", "Scheduled job ab12"), ...filler, uses("ScheduleWakeup", { stop: true })].join("\n"));
-  assert.equal(timersIn(file).length, 3);
-  assert.equal(timersIn(file, 300).length, 3);
+  writeFileSync(file, [uses("CronCreate", {}, "c1"), ...filler, answers("c1", "Scheduled job ab12"), ...filler, uses("CronDelete", { id: "ab12" }, "d1"), answers("d1", "No"), ...filler, uses("ScheduleWakeup", { stop: true })].join("\n"));
+  assert.equal(timersIn(file).length, 5);
+  assert.equal(timersIn(file, 300).length, 5);
 });
 
 test("typed words are told from the suggestion Claude Code draws in their place", () => {

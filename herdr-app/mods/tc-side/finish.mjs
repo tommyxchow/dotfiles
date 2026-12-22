@@ -98,7 +98,7 @@ export function timersIn(file, piece = TAIL) {
       for (const line of whole.toString("utf8").split("\n")) {
         if (!about.some((word) => line.includes(word))) continue;
         found.push(line);
-        try { for (const part of parts(JSON.parse(line))) if (part.type === "tool_use" && part.name === "CronCreate") about.push(part.id); } catch {}
+        try { for (const part of parts(JSON.parse(line))) if (part.type === "tool_use" && part.name.startsWith("Cron")) about.push(part.id); } catch {}
       }
     }
   } finally { closeSync(fd); }
@@ -106,10 +106,11 @@ export function timersIn(file, piece = TAIL) {
 }
 
 // When a schedule made at `at` runs for the last time: 30 days on, when Claude Code drops it, or the one time it was for.
+// One time on a day of the week isn't worked out, so that one counts for the 30 days too.
 const MONTH = 30 * 86_400_000;
 function lastRun({ cron, recurring }, at) {
-  const [minute, hour, day, month] = String(cron).trim().split(/\s+/), number = /^\d+$/;
-  if (recurring !== false || ![minute, hour].every((part) => number.test(part)) || ![day, month].every((part) => number.test(part) || part === "*")) return at + MONTH;
+  const [minute, hour, day, month, weekday] = String(cron).trim().split(/\s+/), number = /^\d+$/;
+  if (recurring !== false || weekday !== "*" || ![minute, hour].every((part) => number.test(part)) || ![day, month].every((part) => number.test(part) || part === "*")) return at + MONTH;
   const from = new Date(at), run = new Date(from.getFullYear(), month === "*" ? from.getMonth() : month - 1, day === "*" ? from.getDate() : day, hour, minute);
   if (run < at - 120_000) { if (day === "*") run.setDate(run.getDate() + 1); else if (month === "*") run.setMonth(run.getMonth() + 1); else run.setFullYear(run.getFullYear() + 1); }
   return +run + 10 * 60_000; // It waits for the session to be at rest.
@@ -119,16 +120,19 @@ function lastRun({ cron, recurring }, at) {
 // asked for, and Claude Code can be a minute late with it. A schedule goes once it's taken back by its id, after 30 days, or
 // when it was for one time and that's past.
 export function scheduled(found, now = Date.now()) {
-  const jobs = new Map();
+  const jobs = new Map(), dropped = new Map();
   let due = 0;
   for (const line of found) {
     let one;
     try { one = JSON.parse(line); } catch { continue; }
     const at = Date.parse(one.timestamp) || now;
-    for (const { type, name, id, input, tool_use_id, content } of parts(one)) {
+    for (const { type, name, id, input, tool_use_id, content, is_error } of parts(one)) {
       if (type === "tool_use" && name === "ScheduleWakeup") due = input?.stop ? 0 : at + ((input?.delaySeconds ?? 3600) + 120) * 1000;
       else if (type === "tool_use" && name === "CronCreate") jobs.set(id, { until: lastRun(input ?? {}, at), says: "" });
-      else if (type === "tool_use" && name === "CronDelete") { for (const [key, { says }] of jobs) if (input?.id && says.includes(input.id)) jobs.delete(key); }
+      else if (type === "tool_use" && name === "CronDelete") {
+        dropped.set(id, [...jobs].filter(([, { says }]) => input?.id && says.includes(input.id)));
+        for (const [key] of dropped.get(id)) jobs.delete(key);
+      } else if (type === "tool_result" && is_error) for (const [key, job] of dropped.get(tool_use_id) ?? []) jobs.set(key, job); // It was refused, so it still runs.
       else if (type === "tool_result" && jobs.has(tool_use_id)) jobs.get(tool_use_id).says = JSON.stringify(content);
     }
   }
