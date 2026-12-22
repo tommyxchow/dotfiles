@@ -115,6 +115,8 @@ chmod +x "$stub/bin/uname" "$stub/bin/ps" "$stub/bin/lsof" "$stub/bin/kill"
 # nothing.
 cat >"$stub/bin/gh" <<'EOF'
 #!/bin/bash
+# What Close finished would read just now.
+cat "$HOME/.local/state/hq/kept" >"$STUB/kept-meanwhile" 2>/dev/null
 case "$1 $2" in
   "pr list") echo '[]' ;;
   "pr view")
@@ -835,8 +837,11 @@ for case in "resumer|took a new turn" "late|another agent started" "late-new|ano
   printf '%s\n' "$out" | grep -A1 "^[a-z]* *${case%%|*} (" | grep -q "not ended: .*${case#*|}" ||
     { echo "FAIL  --apply says why it left ${case%%|*} open"; failed=1; }
 done
-# Why each worker stays, for wait-guard.sh: nothing for one that ended.
+# Why each worker stays, for wait-guard.sh: nothing for one that ended. The
+# list before it stands until the new one is whole.
 tab=$(printf '\t')
+grep -q "^t80${tab}2$tab" "$stub/kept-meanwhile" && [ -z "$(find "$state" -name 'kept.*')" ] ||
+  { echo "FAIL  the list of kept workers is there all the while --apply runs"; failed=1; }
 grep -q "^t73${tab}3${tab}0${tab}0${tab}its close asks you something$" "$state/kept" || { echo "FAIL  --apply writes why it kept a worker"; failed=1; }
 grep -q "^t19${tab}3${tab}1${tab}until${tab}" "$state/kept" || { echo "FAIL  --apply writes that Needs you named a worker, as a quiet reason"; failed=1; }
 grep -q "^t10$tab" "$state/kept" && { echo "FAIL  --apply writes nothing for a worker it ended"; failed=1; }

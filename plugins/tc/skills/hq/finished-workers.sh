@@ -461,7 +461,7 @@ file_report() {
 # stopped by it: orphans.sh --end reads its own. One that couldn't be read is
 # never kept, since it would say no worker has a server up.
 table=""
-trap forget_table EXIT
+trap 'forget_table; rm -f "$kept.$$"' EXIT
 read_table() {
   [ -z "$table" ] || return
   table=$(mktemp) && bash "$here/process-table.sh" --full >"$table" 2>/dev/null
@@ -581,7 +581,9 @@ end_worker() {
 
 # What --apply last wrote on each worker, for question_settled.
 last_kept=$(cat "$kept" 2>/dev/null)
-[ -n "$apply" ] && mkdir -p "$state" && : >"$kept"
+# The new list takes its place once it's whole, since the sidebar's Close
+# finished reads this one meanwhile, and would close a worker missing from it.
+[ -n "$apply" ] && mkdir -p "$state" && : >"$kept.$$"
 # Full closes of workers that were ended by hand, which nothing files.
 [ -n "$apply" ] && find "$closes/reports" -name '*.md' -mtime +30 -exec rm -f {} + 2>/dev/null
 
@@ -765,11 +767,12 @@ EOF
     end | pause) end_worker; forget_table ;;
     *)
       [ -n "$named_now" ] && was_named=1
-      printf '%s\t%s\t%s\t%s\t%s\n' "$address" "$turn" "${was_named:-0}" "$quiet" "$why" >>"$kept" ;;
+      printf '%s\t%s\t%s\t%s\t%s\n' "$address" "$turn" "${was_named:-0}" "$quiet" "$why" >>"$kept.$$" ;;
   esac
 done 3<<EOF
 $workers
 EOF
+[ -n "$apply" ] && mv -f "$kept.$$" "$kept"
 
 # What workers started outside hc and left running, across every worktree
 # and the temp folder. It only lists; --apply stopped an ended worker's own.
