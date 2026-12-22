@@ -1661,7 +1661,7 @@ test("a task's folder opens on its docs and stays open after a reload, and what 
   const files = { ...NAV, "nav/more.md": "# Nav sizes\n\nText.\n" }, { draw, cx } = await open(files, { ...here, shared: readAll }), list = () => text(find(draw(), "docs-list")), folder = `folder-${PLANS}/nav`;
   assert.ok(list().indexOf("Pick a menu.") < list().indexOf("Everything else"), "the ask leads the page");
   assert.equal(list().split("Nav picks").length - 1, 1, "and shows there only");
-  assert.ok(list().includes("Everything else3"), list());
+  assert.match(list(), /Everything elseBy dayBy kindToday3/, "the one day under it has the count, so it isn't said twice");
   assert.match(text(find(draw(), folder)), /^Nav plan2Plan.*Text\.$/, "a folder is named by its newest doc, with how many it has and what that one says");
   assert.equal(find(draw(), `many-${PLANS}/nav`).tip, "2 docs");
   assert.equal(find(draw(), `doc-${key("nav/plan.md")}`), null);
@@ -2215,10 +2215,10 @@ const KINDS_OF = { "nav/plan.md": "# Menus\n\nVerdict: good, nothing for you: it
 
 test("the last part switches between days and kinds, and keeps the pick", async () => {
   const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }), list = (tree) => text(find(tree, "docs-list"));
-  assert.match(list(draw()), /All docs3By dayBy kindToday/, "with nothing above it, it's all of them");
+  assert.match(list(draw()), /All docsBy dayBy kindToday3/, "with nothing above it, it's all of them");
   click(find(draw(), "view-kind"), cx);
   const kinds = list(draw());
-  assert.match(kinds, /By kindResearch1Plans1Reports1Research1What the stars say.*Plans1Menus.*Reports1nav/s);
+  assert.match(kinds, /All docs3By dayBy kindResearch1Plans1Reports1Research1What the stars say.*Plans1Menus.*Reports1nav/s);
   assert.ok(!kinds.includes("Report: nav"), "the heading said it");
   assert.match(list((await page()).draw()), /By kindResearch1/, "a new page opens on it");
   docs.runCommand("view=day", cx);
@@ -2470,7 +2470,7 @@ test("a search says how many it found, a chip keeps one kind of them, and cleari
   assert.equal(text(find(draw(), "find-note")), "2", "pressed again, it lets go");
   click(find(draw(), "only-report"), cx); click(find(draw(), "find-clear"), cx);
   assert.deepEqual([docs.query, docs.only, docs.find.value()], ["", null, ""]);
-  assert.match(text(find(draw(), "docs-list")), /All docs3/);
+  assert.match(text(find(draw(), "docs-list")), /All docsBy day.*Today3/);
 });
 
 test("the heading over unread docs always has their count, so it still says it folded", async () => {
@@ -2707,7 +2707,7 @@ test("an older ask marked done stays in its place with Undo until the list is le
   click(button("old.md"), cx);
   assert.deepEqual(needs(), ["Old", "Older"], "nor does a double click on Undo mark it again");
   t.mock.timers.tick(2000); click(button("old.md"), cx); docs.show(key("older.md"), cx); draw(); docs.show(null, cx);
-  assert.match(list(), /Still waiting1Older.*Everything else1/s, "back on the list, it's among the rest");
+  assert.match(list(), /Still waiting1Older.*Everything elseBy dayBy kindLast 7 days1/s, "back on the list, it's among the rest");
 });
 
 test("a doc asked today and marked done from a search can be taken back there", async () => {
