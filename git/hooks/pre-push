@@ -8,15 +8,15 @@
 # pre-push.test.sh.
 remote="$1"
 url="$2"
-# Only the public repo on github.com, in any case, or through an SSH host alias
-# with no dot, like github-personal:, which a machine with two GitHub accounts
-# uses. A work fork that kept the repo's name on its own host is another remote.
+# Only the public repo on github.com, in any case and with or without a port,
+# like ssh.github.com:443, or through an SSH host alias with no dot, like
+# github-personal:, which a machine with two GitHub accounts uses. A work fork
+# that kept the repo's name on its own host is another remote.
 shopt -s nocasematch
 public=""
-case "$url" in
-  *github.com[:/]tommyxchow/dotfiles | *github.com[:/]tommyxchow/dotfiles.git | *github.com[:/]tommyxchow/dotfiles/) public=1 ;;
-esac
-[[ "$url" =~ ^([^@/]+@)?[^.:/@]+:tommyxchow/dotfiles(\.git)?/?$ ]] && public=1
+path='(:[0-9]+)?[:/]+tommyxchow/dotfiles(\.git)?/?$'
+[[ "$url" =~ github\.com$path ]] && public=1
+[[ "$url" =~ ^([^@/]+@)?[^.:/@]+:/*tommyxchow/dotfiles(\.git)?/?$ || "$url" =~ ^ssh://([^@/]+@)?[^.:/@]+$path ]] && public=1
 shopt -u nocasematch
 [ -n "$public" ] || exit 0
 

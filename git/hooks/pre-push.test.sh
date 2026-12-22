@@ -66,14 +66,26 @@ fresh git.qfcorp.net/tommyxchow/dotfiles.git
 echo "clone https://github.quillfeather-corp.com/x" >> README.md; git commit -q -am "fix: follow QFP-4821"
 expect landed "a push to a work fork with the same repo name on its own host is left alone"
 
-# An SSH host alias can't be pushed to here, so this case runs the hook itself
-# with the alias as its URL and the leaky commit on stdin.
+# These addresses can't be pushed to here, so each case runs the hook itself
+# with one as its URL and the leaky commit on stdin.
 fresh github.com/tommyxchow/dotfiles.git
 echo ok >> README.md; git commit -q -am "fix: follow QFP-4821"
-if printf 'refs/heads/main %s refs/heads/main %s\n' "$(git rev-parse HEAD)" "$(git rev-parse origin/main)" |
-  bash .git/hooks/pre-push origin git@github-personal:tommyxchow/dotfiles.git 2>/dev/null; then
-  echo "FAIL  a push through an SSH host alias wasn't checked"; failed=1
-fi
+leaky="refs/heads/main $(git rev-parse HEAD) refs/heads/main $(git rev-parse origin/main)"
+# hook_on <stopped|landed> <url>
+hook_on() {
+  local got=landed
+  bash .git/hooks/pre-push origin "$2" <<<"$leaky" 2>/dev/null || got=stopped
+  [ "$got" = "$1" ] || { echo "FAIL  a push to $2: $got, expected $1"; failed=1; }
+}
+for url in git@github-personal:tommyxchow/dotfiles.git ssh://git@github-personal/tommyxchow/dotfiles.git \
+  ssh://git@ssh.github.com:443/tommyxchow/dotfiles.git ssh://git@github.com:22/TommyXChow/dotfiles \
+  https://github.com:443/tommyxchow/dotfiles.git git@github.com:/tommyxchow/dotfiles.git; do
+  hook_on stopped "$url"
+done
+for url in ssh://git@git.qfcorp.net:22/tommyxchow/dotfiles.git git@git.qfcorp.net:tommyxchow/dotfiles.git \
+  ssh://git@github.com:22/someone/dotfiles.git ../tommyxchow/dotfiles.git; do
+  hook_on landed "$url"
+done
 
 fresh github.com/tommyxchow/dotfiles.git
 rm bin/leak-check.mjs; git commit -q -am "chore: drop the checker"
