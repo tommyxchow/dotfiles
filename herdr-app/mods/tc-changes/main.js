@@ -223,6 +223,7 @@ import { Motion, PICK, foldArrow, gapArrow, lights, swap } from "./shared/motion
 import { reviewMessage } from "./review-message.js";
 import { BUBBLE, CLOSE, FILLED, LINE, PAD, PENCIL, SIDE, TUCK, WORDS, WORDS_AT, commentBox, commentId, commentRow, removedWords } from "./shared/comments.js";
 import { sendFailure } from "./shared/send.js";
+import { SEND_LIMIT } from "./shared/doc-answers.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { inDocs, openDoc, slash } from "./shared/docs-open.js";
 import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, SessionPicker, PICKER_FLOOR } from "./shared/sessions.js";
@@ -391,6 +392,9 @@ const TAB_WIDTH = "tc-changes.tabWidth";
 const HANDOFF = "tc-changes.handoff";
 // What "Open in Files" leaves for tc-files, which reads it once.
 const FILES_HANDOFF = "tc-files.open";
+// When each checkout's send still under way was last known to be, by its comments' key. Shared, since a copy that closes or
+// reloads during one never hears whether it went, and the next one would send the same comments again.
+const SENDING = "tc.changes.sending";
 // What tc-files' "Back to changes" leaves: the session and file to show again.
 const BACK_HANDOFF = "tc-changes.back";
 
@@ -511,6 +515,7 @@ export default class Changes extends View {
     // What's typed here is kept as a draft beside the finished comments (keepDraft): its id there, when it was last typed in
     // since it was kept, the lines it's on, and whether it still has to be put back on them.
     this.typedId = null; this.typedAt = 0; this.wordsOn = null; this.comesBack = false;
+    this.outgoing = new Set(); // The sends this copy waits on, by their comments' key.
     this.filter = ""; this.revealed = new Set(); this.whole = new Set(); this.commentLines = new Map(); this.gaps = closedGaps(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.options = readOptions(localStorage.getItem("options"));
     this.plan = null; this.reader = new Reader(this); this.wantLine = null;
@@ -573,7 +578,7 @@ export default class Changes extends View {
     // herdr-app check tears the view down after its first render and reports a timer or
     // command loop still waiting as stranded, so a check renders the first load only.
     if (checking()) return;
-    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); this.nameTabPane(); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); this.fileMenu.closeIfLeft(cx); this.followDraft(cx); if (this.boxMoved() || (this.view() === "reader" && this.reader.moved())) cx.notify(); });
+    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); this.nameTabPane(); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); this.fileMenu.closeIfLeft(cx); this.followDraft(cx); this.renewSends(); if (this.boxMoved() || this.sending !== this.drawnSending || (this.view() === "reader" && this.reader.moved())) cx.notify(); });
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-changes\./, "");
@@ -1311,7 +1316,7 @@ export default class Changes extends View {
     const all = this.pending(), list = all.filter(c => c.went !== c.text);
     if (list.length < all.length) { this.setPending(list); cx.notify(); }
     if (!list.length) return;
-    this.sending = true; this.sent = null; this.sendError = null;
+    const key = this.commentsKey(); this.outgoing.add(key); this.noteSend(key, Date.now()); this.sent = null; this.sendError = null;
     const here = () => this.root === root && this.on === on; // What came of it is said only where it was sent from.
     cx.spawn(async cx => {
       try {
@@ -1327,12 +1332,20 @@ export default class Changes extends View {
         if (here()) this.sendError = `${failed}: ${e?.message ?? e}. Your comments are still here.`;
         else notify({ title: failed, body: `${e?.message ?? e}. Your comments are still in Changes.`, level: "error" });
       } finally {
-        this.sending = false;
+        this.outgoing.delete(key); this.noteSend(key, null);
         cx.notify();
       }
     });
     cx.notify();
   }
+
+  get sending() { return Date.now() - (shared(SENDING)?.[this.commentsKey()] ?? 0) < SEND_LIMIT; }
+  // A send can wait minutes for a session's box to be free, so the copy it's in says again now and then that it's still out.
+  noteSend(key, at) {
+    const { [key]: _was, ...others } = shared(SENDING) ?? {}, now = Object.fromEntries(Object.entries({ ...others, ...(at && { [key]: at }) }).filter(([, at]) => Date.now() - at < SEND_LIMIT));
+    setShared(SENDING, Object.keys(now).length ? now : null);
+  }
+  renewSends() { for (const key of this.outgoing) if (Date.now() - (shared(SENDING)?.[key] ?? 0) > SEND_LIMIT / 3) this.noteSend(key, Date.now()); }
 
   pin(address, cx) {
     this.pinned = address; this.sent = null; this.sendError = null; this.removed = [];
@@ -1571,6 +1584,7 @@ export default class Changes extends View {
   toggleTab() {
     if (!firstCopy(tabToggle)) return;
     const tab = this.reviewTab();
+    if (tab && this.sending) { notify({ title: "Changes is still sending", body: "Close it once that's done.", level: "info" }); return; }
     if (tab) { closeTab(tab.id); return; }
     // Following focus, the new tab's own pane takes focus, so it starts from what's on screen now.
     const view = this.view(), place = view === "reader" ? this.reader.place() : null, open = view === "reader" ? place?.path ?? null : this.open;
@@ -2858,7 +2872,8 @@ export default class Changes extends View {
     }
     this.layoutInline(comments, selRows);
     const canAdd = Boolean((this.editing || selRows.length) && this.draft.trim());
-    const canSend = Boolean(comments.length && target && !this.sending && !(this.editing && !this.draft.trim()));
+    const sending = this.drawnSending = this.sending;
+    const canSend = Boolean(comments.length && target && !sending && !(this.editing && !this.draft.trim()));
     const branchDiff = this.options.compare === "branch" && this.base?.ahead > 0;
     // While a newly picked session loads, the sections keep the last one's sizes, so the
     // panel changes once when the files arrive instead of collapsing and springing back.
@@ -2970,7 +2985,7 @@ export default class Changes extends View {
             .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; this.motion.fold("comments", this.commentsOpen, cx); cx.notify(); })
             .child(div().flex_none().text_color(t.dim).child(foldArrow(t, "comments-arrow", this.commentsOpen)))
             .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(comments.length ? count(comments.length, "comment", "comments") : "No comments"))
-            .child(solidButton("comments-send", this.sending ? "Sending…" : target && !columned ? `Send to ${target.label}` : "Send", t, (cx) => this.send(cx), !canSend).max_w(200)
+            .child(solidButton("comments-send", sending ? "Sending…" : target && !columned ? `Send to ${target.label}` : "Send", t, (cx) => this.send(cx), !canSend).max_w(200)
               // The button cuts a long session name, and leaves it out in the narrow column; the tooltip has all of it.
               .map(tipOn(t, "comments-send", target && `Send to ${target.label}`)))))
         // Bottom padding inside the scroll, so the last comment meets the border when scrolled.

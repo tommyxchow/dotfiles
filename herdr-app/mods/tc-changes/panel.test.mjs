@@ -2630,7 +2630,7 @@ test("Send while an edit is open sends the edited text, and an emptied edit hold
 
   panel.draft = "";
   panel.send(cx);
-  assert.equal(panel.sending, undefined, "nothing goes out with an empty edit");
+  assert.equal(panel.sending, false, "nothing goes out with an empty edit");
 
   panel.draft = "why a constant here?";
   panel.send(cx);
@@ -2812,6 +2812,38 @@ test("what came of a send is said only in the checkout it was sent from, and one
 
   await goTo("api"); send(); await goTo("web"); answer({ code: 1, stdout: "", stderr: "offline" }); await settle();
   assert.deepEqual([panel.sendError, said.map((note) => note.title)], [null, ["Couldn't send to api"]]);
+});
+
+test("a panel closed while its comments go out doesn't let the next one send them again, until that send can't be out any more", async (t) => {
+  const { panel, live } = await followingPanel(), sent = [], to = () => ({ address: "api", label: "api" });
+  panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft("one"); panel.addComment(cx); panel.target = to;
+  host.state.hc = (args) => { sent.push(args[2]); return new Promise(() => {}); };
+  panel.send(live);
+  assert.equal(sent.length, 1);
+
+  const { panel: next, live: own } = await reopened(panel); next.target = to;
+  host.state.hc = async (args) => { sent.push(args[2]); return { code: 0, stdout: "", stderr: "" }; };
+  assert.equal(text(find(next.render(cx), "comments-send")), "Sending…");
+  next.loading = false; next.send(own);
+  assert.equal(sent.length, 1);
+
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 30_000 });
+  panel.renewSends(); t.mock.timers.tick(45_000);
+  assert.equal(next.sending, true, "one still waited on says so again");
+  t.mock.timers.tick(20_000);
+  next.send(own);
+  assert.equal(sent.length, 2);
+  t.mock.timers.reset();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(next.sending, false, "and this one is over");
+});
+
+test("the Changes tab says it's still sending rather than close over it", async () => {
+  const { panel } = await followingPanel(), said = [], ran = []; host.state.notify = (note) => said.push(note.title);
+  globalThis[Symbol.for("tc-changes.tabToggle")].at = 0;
+  panel.reviewTab = () => ({ id: "tab" }); panel.noteSend(panel.commentsKey(), Date.now());
+  panel.toggleTab();
+  assert.deepEqual([said, host.ran.filter(([name]) => name === "tab.close")], [["Changes is still sending"], ran]);
 });
 
 test("a comment that went while you were editing it goes once you cancel, and stays once you reword it", async () => {
