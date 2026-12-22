@@ -5,28 +5,97 @@
 # Structure comes from spacing and tier, not color: gray is chrome, orange/red
 # mean attention, and a healthy line carries neither.
 
-input=$(cat)
-if [ -z "$(printf '%s' "$input" | tr -d '[:space:]')" ]; then echo "--"; exit 0; fi
+# One jq does all the reading, and nothing else here starts a program but git and
+# hc. Claude Code cancels a line it is still drawing when a newer update arrives,
+# and Git Bash creates a Windows program first and wakes it a moment later, so a
+# cancel in between leaves it frozen for good. Four jqs a line left 75 of them in
+# a few hours (2026-12-21). It is also why the functions below set a variable
+# rather than print: on Windows each $(...) starts a program of its own.
+IFS= read -r -d '' input
+if [[ ! "$input" =~ [^[:space:]] ]]; then echo "--"; exit 0; fi
 
-# Pull all fields in one jq pass, joined by the unit separator (0x1f, defined in
-# bash and passed via --arg) so empty fields are preserved on read. five_used and
-# seven_used are percentages *used*, matching the context count so every number
-# on the line runs the same direction; five_over and seven_over flag an
-# exhausted window; size is the context window formatted (1M / 200K) and size_raw
-# the same value in tokens, which the context red scales its trip point from;
-# used_k is the context in use, formatted the same way; cold is set when the
-# prompt cache has expired; fast is set in fast mode; project is the dir basename
-# and project_dir the whole path, where project settings live.
+# fields [--rawfile <user|project|local|state> <file>]...: the values the line is
+# drawn from, joined by the unit separator (0x1f, defined in bash and passed via
+# --arg) so empty ones are preserved on read. five_used and seven_used are
+# percentages *used*, matching the context count so every number on the line runs
+# the same direction; five_over and seven_over flag an exhausted window; five_in
+# and seven_in are the time until each resets, empty when missing or past; size is
+# the context window formatted (1M / 200K) and size_raw the same value in tokens,
+# which the context red scales its trip point from; used_k is the context in use,
+# formatted the same way; cold is set when the prompt cache has expired; fast is
+# set in fast mode; project is the dir basename; limit_raw is the auto-compact
+# limit in tokens. STATUSLINE_NOW stops the clock for the tests.
+#
+# Claude Code's used_percentage and context_window_size always describe the
+# model's full window, and nothing in the input names the auto-compact limit,
+# so work it out in Claude Code's own order. 340K of a 400K limit is nearly out
+# of room, however calm 34% of 1M looks. The one source a script can't see is
+# the per-launch --autocompact flag, which is why hq sets the variable too.
+#   1. CLAUDE_CODE_AUTO_COMPACT_WINDOW: tokens, or with a k or M suffix, like
+#      500k or 0.5M. Claude Code ignores a value under one token.
+#   2. A saved autoCompactWindow in user, project, then local settings: a later
+#      file wins, and in one file the model's modelSettings entry beats the
+#      top-level key. "auto" falls through. A broken file loses only its own.
+#   3. The auto value, which Claude Code caches per model in ~/.claude.json
+#      from a server flag, and ignores outside 300K to 1M. Undocumented, so it
+#      may move.
+#   4. Without that flag, as on Vertex or with telemetry off, Claude Code's
+#      built-in auto for its own models: 400K (checked in 2.1.334), unless the
+#      model was kept at its full window when the change was announced. A
+#      first-party account outside the rollout also lands here, and reads 400K
+#      where it really compacts at the full window.
+# Claude Code raises a set value below its 100K minimum to the minimum.
+# It holds a session at its full window when it was already past the
+# auto value as that arrived, like a long conversation resumed after the
+# update, so context well past an auto value means the full window applies.
+# The 50K margin keeps one large final turn, which can carry a session a
+# little past its limit just before compaction, reading red.
 us=$'\037'
-IFS="$us" read -r model model_id five_used five_over seven_used seven_over effort size size_raw project project_dir cur_dir five_reset seven_reset cost repo wt used_k used_raw cold fast <<EOF
-$(jq -r --arg us "$us" '
+fields() {
+  jq -j --arg us "$us" --arg cap "${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-}" --argjson clock "${STATUSLINE_NOW:-null}" "$@" '
 # used_percentage is documented 0–100. Clamp display at 100; flag only values
 # over 100 as spent (`out`), so 100% still means full.
 def used: if . == null then "" else (floor | if . > 100 then 100 else . end | tostring) end;
 def over: if . == null then "" elif . > 100 then "1" else "" end;
 # Tokens in k, or M with one decimal from a million up (1M, 1.2M).
 def tok: if type != "number" then "" elif . >= 999500 then (([., 1000000] | max) / 100000 | floor) / 10 | tostring + "M" else ((. / 1000) | round | tostring) + "K" end;
-[
+# Compact "time until" (4d 6h / 1h 48m / 47m). The Herdr mods have their own in
+# herdr-app/shared/format.js, and both are tested against
+# herdr-app/test/formats.json.
+def until_reset:
+  if type != "number" then "" else
+    (. - ($clock // now) | floor) as $s
+    | ($s / 86400 | floor) as $d | ($s % 86400 / 3600 | floor) as $h | ($s % 3600 / 60 | floor) as $m
+    | if $s <= 0 then ""
+      elif $d > 0 then "\($d)d" + (if $h > 0 then " \($h)h" else "" end)
+      elif $h > 0 then "\($h)h" + (if $m > 0 then " \($m)m" else "" end)
+      else "\($m)m" end
+  end;
+def file($name): $ARGS.named[$name] // "" | try fromjson catch null;
+def whole: tostring | select(test("^[0-9]+$")) | tonumber;
+
+# Settings and the flag key models by canonical id, so drop the [1m] tag, a
+# provider prefix and version suffix, and a release date.
+(.model.id // "" | split("[")[0] // "" | split("@")[0] // "" | split("anthropic.") | last // ""
+  | sub("-v[0-9]+:[0-9]+$"; "") | sub("-[0-9]{8}$"; "")) as $key
+| (.context_window.total_input_tokens | if type == "number" then floor else null end) as $used
+| (first($cap | gsub("\\s"; "") | capture("^(?<n>[0-9]+(\\.[0-9]+)?)(?<unit>[kKmM]?)$")
+    | (.n | tonumber) * ({k: 1000, m: 1000000}[.unit | ascii_downcase] // 1) | floor | select(. >= 1)) // null) as $set
+| (first([("user", "project", "local") | file(.)
+    | (try .modelSettings[$key].autoCompactWindow catch null) // (try .autoCompactWindow catch null) // empty
+    | tostring | select(test("^([0-9]+|auto)$"))] | last // empty | whole) // null) as $saved
+| (if $set // $saved then [$set // $saved, 100000] | max
+   else
+     (file("state") // empty
+      | (try .cachedGrowthBookFeatures.tengu_glimmering_blanket catch null) as $flag
+      | if $flag == null then
+          select(($key | startswith("claude-")) and (any(.lowerAutoWindowKeptProfiles[]?; . == $key) | not)) | 400000
+        else
+          $flag.windows // {} | .[$key] // .default // empty | whole | select(. >= 300000 and . <= 1000000)
+        end
+      | select($used == null or $used < . + 50000)) // null
+   end) as $limit
+| [
   (.model.display_name // "--"),
   (.model.id // ""),
   ((.rate_limits.five_hour.used_percentage // null) | used),
@@ -37,19 +106,37 @@ def tok: if type != "number" then "" elif . >= 999500 then (([., 1000000] | max)
   ((.context_window.context_window_size // null) | tok),
   ((.context_window.context_window_size // null) | if type == "number" then floor else "" end),
   (((.workspace.project_dir // .workspace.current_dir // "") | gsub("\\\\"; "/") | split("/") | map(select(length > 0)) | last) // ""),
-  ((.workspace.project_dir // .workspace.current_dir // "") | gsub("\\\\"; "/")),
   ((.workspace.current_dir // "") | gsub("\\\\"; "/")),
   (.rate_limits.five_hour.resets_at // ""),
   (.rate_limits.seven_day.resets_at // ""),
+  (.rate_limits.five_hour.resets_at | until_reset),
+  (.rate_limits.seven_day.resets_at | until_reset),
   (.cost.total_cost_usd // ""),
   (.workspace.repo.name // ""),
   (.worktree.name // .workspace.git_worktree // ""),
   ((.context_window.total_input_tokens // null) | tok),
-  ((.context_window.total_input_tokens // null) | if type == "number" then floor else "" end),
+  ($used // ""),
   (if .prompt_cache.warm == false and .prompt_cache.caching_observed == true then "1" else "" end),
-  (if .fast_mode == true then "1" else "" end)
-] | map(tostring) | join($us)' <<<"$input")
-EOF
+  (if .fast_mode == true then "1" else "" end),
+  ($limit // "")
+] | map(tostring) | join($us)' <<<"$input"
+}
+
+# jq has to be handed the project's settings before it reads the input, so the
+# project's folder is read out of the text here.
+project_dir=""
+for key in project_dir current_dir; do
+  pattern="\"$key\"[[:space:]]*:[[:space:]]*\"([^\"]+)\""
+  if [[ "$input" =~ $pattern ]]; then project_dir="${BASH_REMATCH[1]//\\\\//}"; break; fi
+done
+files=()
+[ ! -f "$HOME/.claude/settings.json" ] || files+=(--rawfile user "$HOME/.claude/settings.json")
+[ ! -f "$project_dir/.claude/settings.json" ] || files+=(--rawfile project "$project_dir/.claude/settings.json")
+[ ! -f "$project_dir/.claude/settings.local.json" ] || files+=(--rawfile local "$project_dir/.claude/settings.local.json")
+[ ! -f "$HOME/.claude.json" ] || files+=(--rawfile state "$HOME/.claude.json")
+# Should one of them not open just then, the line is drawn without them.
+drawn=$(fields ${files[@]+"${files[@]}"} 2>/dev/null) || drawn=$(fields)
+IFS="$us" read -r model model_id five_used five_over seven_used seven_over effort size size_raw project cur_dir five_reset seven_reset five_in seven_in cost repo wt used_k used_raw cold fast limit_raw <<<"$drawn"
 
 # Claude Code can report a 200K window on a 1M session, which pegs context at
 # 100% with 800K left. Any of these means the real window is 1M.
@@ -57,88 +144,6 @@ if [[ "$model_id" == *"[1m]" || "$model" == *"(1M context)"* ]] ||
    { [ -n "$used_raw" ] && [ -n "$size_raw" ] && [ "$used_raw" -gt "$size_raw" ]; }; then
   size_raw=1000000
   size="1M"
-fi
-
-# Claude Code's used_percentage and context_window_size always describe the
-# model's full window, and nothing in the input names the auto-compact limit,
-# so work it out in Claude Code's own order. 340K of a 400K limit is nearly out
-# of room, however calm 34% of 1M looks. The one source a script can't see is
-# the per-launch --autocompact flag, which is why hq sets the variable too.
-#   1. CLAUDE_CODE_AUTO_COMPACT_WINDOW: tokens, or with a k or M suffix, like
-#      500k or 0.5M.
-#   2. A saved autoCompactWindow in user, project, then local settings: a later
-#      file wins, and in one file the model's modelSettings entry beats the
-#      top-level key. "auto" falls through.
-#   3. The auto value, which Claude Code caches per model in ~/.claude.json
-#      from a server flag. Undocumented, so it may move.
-#   4. Without that flag, as on Vertex or with telemetry off, Claude Code's
-#      built-in auto for its own models: 400K (checked in 2.1.334), unless the
-#      model was kept at its full window when the change was announced. A
-#      first-party account outside the rollout also lands here, and reads 400K
-#      where it really compacts at the full window.
-# Claude Code holds a session at its full window when it was already past the
-# auto value as that arrived, like a long conversation resumed after the
-# update, so context well past an auto value means the full window applies.
-# The 50K margin keeps one large final turn, which can carry a session a
-# little past its limit just before compaction, reading red.
-# Settings and the flag key models by canonical id, so drop the [1m] tag, a
-# provider's prefix and version suffix, and a release date.
-model_key="${model_id%%\[*}"
-model_key="${model_key%%@*}"
-model_key="${model_key##*anthropic.}"
-[[ "$model_key" =~ ^(.*)-v[0-9]+:[0-9]+$ ]] && model_key="${BASH_REMATCH[1]}"
-[[ "$model_key" =~ ^(.*)-[0-9]{8}$ ]] && model_key="${BASH_REMATCH[1]}"
-
-limit_raw=""
-from_auto=""
-# Claude Code trims the variable and reads a decimal before the suffix.
-cap=""
-[ -n "${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-}" ] && cap=$(printf '%s' "$CLAUDE_CODE_AUTO_COMPACT_WINDOW" | tr -d '[:space:]')
-if [[ "$cap" =~ ^([0-9]+(\.[0-9]+)?)([kKmM]?)$ ]]; then
-  case "${BASH_REMATCH[3]}" in
-    k | K) multiplier=1000 ;;
-    m | M) multiplier=1000000 ;;
-    *) multiplier=1 ;;
-  esac
-  limit_raw=$(awk -v n="${BASH_REMATCH[1]}" -v m="$multiplier" 'BEGIN { printf "%d", n * m }')
-  # Claude Code ignores a value under one token rather than flooring it.
-  [ "$limit_raw" -lt 1 ] && limit_raw=""
-fi
-
-if [ -z "$limit_raw" ]; then
-  saved=""
-  # One file at a time, so a broken file loses only its own value.
-  for f in "$HOME/.claude/settings.json" "$project_dir/.claude/settings.json" "$project_dir/.claude/settings.local.json"; do
-    [ -f "$f" ] || continue
-    value=$(jq -r --arg k "$model_key" '(try .modelSettings[$k].autoCompactWindow catch null) // .autoCompactWindow // empty' "$f" 2>/dev/null)
-    if [[ "$value" =~ ^[0-9]+$ ]] || [ "$value" = "auto" ]; then saved=$value; fi
-  done
-  [[ "$saved" =~ ^[0-9]+$ ]] && limit_raw=$saved
-fi
-
-# Claude Code raises a set value below its 100K minimum to the minimum.
-[ -n "$limit_raw" ] && [ "$limit_raw" -lt 100000 ] && limit_raw=100000
-
-if [ -z "$limit_raw" ] && [ -f "$HOME/.claude.json" ]; then
-  auto=$(jq -r --arg k "$model_key" '
-    .cachedGrowthBookFeatures.tengu_glimmering_blanket as $flag
-    | if $flag == null then
-        (if any(.lowerAutoWindowKeptProfiles[]?; . == $k) then "kept" else "none" end)
-      else
-        ($flag.windows // {} | .[$k] // .default // empty)
-      end' "$HOME/.claude.json" 2>/dev/null)
-  # Claude Code ignores a flag value outside 300K to 1M.
-  if [[ "$auto" =~ ^[0-9]+$ ]] && [ "$auto" -ge 300000 ] && [ "$auto" -le 1000000 ]; then
-    limit_raw=$auto
-    from_auto=1
-  elif [ "$auto" = "none" ] && [[ "$model_key" == claude-* ]]; then
-    limit_raw=400000
-    from_auto=1
-  fi
-fi
-
-if [ -n "$from_auto" ] && [ -n "$used_raw" ] && [ "$used_raw" -ge $((limit_raw + 50000)) ]; then
-  limit_raw=""
 fi
 
 # A limit at or above the window changes nothing, since Claude Code caps it
@@ -190,70 +195,46 @@ dot="${muted}·${reset}"
 # needs attention. Callers pass their own trip points, since context red scales
 # to the window's headroom while a rate-limit window only matters near
 # exhaustion.
-color_used() {
-  if [ "$1" -ge "$3" ]; then printf '%s' "$red"
-  elif [ "$1" -ge "$2" ]; then printf '%s' "$orange"
-  else printf '%s' "$reset"; fi
+color_used() { # sets color
+  if [ "$1" -ge "$3" ]; then color="$red"
+  elif [ "$1" -ge "$2" ]; then color="$orange"
+  else color="$reset"; fi
 }
 
 # Cap a name so a long branch can't push the line into a wrap. The ellipsis is
 # the only signal, which keeps the segment a predictable width instead of leaving
 # it to the terminal to cut wherever it happens to run out.
-clip() {
-  if [ "${#1}" -gt "$2" ]; then printf '%s…' "${1:0:$(($2 - 1))}"; else printf '%s' "$1"; fi
+clip() { # <text> <width>, sets clipped
+  clipped="$1"
+  [ "${#1}" -le "$2" ] || clipped="${1:0:$(($2 - 1))}…"
 }
 
 # The same for a branch, cut at its start: branches share a prefix like
 # tommyxchow/ and differ at the end.
-clip_start() {
-  if [ "${#1}" -gt "$2" ]; then printf '…%s' "${1:$((${#1} - $2 + 1))}"; else printf '%s' "$1"; fi
-}
-
-# Compact "time until" formatter (seconds -> e.g. 4d 6h / 1h 48m / 47m). The
-# Herdr mods' own is in herdr-app/shared/format.js, and both are tested against
-# herdr-app/test/formats.json.
-fmt_dur() {
-  local s=$1 d h m
-  d=$((s / 86400)); h=$(((s % 86400) / 3600)); m=$(((s % 3600) / 60))
-  if [ "$d" -gt 0 ]; then
-    if [ "$h" -gt 0 ]; then printf '%dd %dh' "$d" "$h"; else printf '%dd' "$d"; fi
-  elif [ "$h" -gt 0 ]; then
-    if [ "$m" -gt 0 ]; then printf '%dh %dm' "$h" "$m"; else printf '%dh' "$h"; fi
-  else
-    printf '%dm' "$m"
-  fi
-}
-
-# Relative time until a reset epoch (empty if missing or already past)
-reset_in() {
-  local d
-  [ -n "$1" ] || return
-  d=$(( $1 - now ))
-  [ "$d" -gt 0 ] && fmt_dur "$d"
+clip_start() { # <text> <width>, sets clipped
+  clipped="$1"
+  [ "${#1}" -le "$2" ] || clipped="…${1:$((${#1} - $2 + 1))}"
 }
 
 # Render one rate-limit window: "<label> <pct>% <reset>", colored by usage. A
 # spent window prints "out" instead of "100%" so it reads apart from "almost
 # gone". Empty if the window is absent.
-win_seg() {
-  local label=$1 used=$2 over=$3 in=$4
-  [ -n "$used" ] || return
-  if [ -n "$over" ]; then
-    printf '%s%s%s %sout%s' "$muted" "$label" "$reset" "$red" "$reset"
+win_seg() { # <label> <used> <over> <in>, sets seg
+  seg=""
+  [ -n "$2" ] || return
+  if [ -n "$3" ]; then
+    seg="${muted}$1${reset} ${red}out${reset}"
   else
-    printf '%s%s%s %s%s%%%s' "$muted" "$label" "$reset" "$(color_used "$used" 75 90)" "$used" "$reset"
+    color_used "$2" 75 90
+    seg="${muted}$1${reset} ${color}$2%${reset}"
   fi
   # The 5-hour window always says when it resets, since that shapes the next few
   # hours. The weekly one says it only once it is nearly spent, which keeps the
   # line short.
-  if [ -n "$in" ] && { [ "$label" = 5h ] || [ -n "$over" ] || [ "$used" -ge 75 ]; }; then
-    printf ' %s%s%s' "$muted" "$in" "$reset"
+  if [ -n "$4" ] && { [ "$1" = 5h ] || [ -n "$3" ] || [ "$2" -ge 75 ]; }; then
+    seg="$seg ${muted}$4${reset}"
   fi
 }
-
-now=$(date +%s)
-five_in=$(reset_in "$five_reset")
-seven_in=$(reset_in "$seven_reset")
 
 # Segment 1: location, "<place> <branch>", where place is the project, or
 # "repo:worktree" inside a worktree. The dir basename in a worktree is the
@@ -279,9 +260,9 @@ fi
 # --worktree` session names it, would print the worktree name twice and say
 # nothing the place hasn't already said.
 if [ -n "$wt" ] && { [ "$branch" = "$wt" ] || [ "$branch" = "worktree-$wt" ]; }; then branch=""; fi
-name=$(clip "$name" 24)
-wtpart=$(clip "$wtpart" 24)
-branch=$(clip_start "$branch" 24)
+clip "$name" 24; name="$clipped"
+clip "$wtpart" 24; wtpart="$clipped"
+clip_start "$branch" 24; branch="$clipped"
 loc=""
 if [ -z "$HC_TERMINAL_ID" ] && [ -n "$name" ]; then
   loc="${reset}${name}"
@@ -332,7 +313,8 @@ if [ -n "$used_raw" ] && [ "$used_raw" -gt 0 ] && [ -n "$limit_raw" ] && [ "$lim
   fi
   ctxtext="${used_k}"
   [ -n "$limit" ] && ctxtext="${ctxtext}/${limit}"
-  ctxseg="$(color_used "$pct" "$ctx_orange" "$ctx_red")${pct}%${reset} ${muted}${ctxtext}${reset}"
+  color_used "$pct" "$ctx_orange" "$ctx_red"
+  ctxseg="${color}${pct}%${reset} ${muted}${ctxtext}${reset}"
   # An expired prompt cache means the next message re-caches the whole
   # conversation, which only costs enough to matter on a large one.
   if [ -n "$cold" ] && [ -n "$used_raw" ] && [ "$used_raw" -ge 50000 ]; then
@@ -341,11 +323,9 @@ if [ -n "$used_raw" ] && [ "$used_raw" -gt 0 ] && [ -n "$limit_raw" ] && [ "$lim
 fi
 
 # Segment 4: rate-limit usage, 5h · 7d (dot only between two present windows)
-usage=""
-for w in "$(win_seg 5h "$five_used" "$five_over" "$five_in")" "$(win_seg 7d "$seven_used" "$seven_over" "$seven_in")"; do
-  [ -n "$w" ] || continue
-  if [ -n "$usage" ]; then usage="${usage} ${dot} ${w}"; else usage="$w"; fi
-done
+win_seg 5h "$five_used" "$five_over" "$five_in"; usage="$seg"
+win_seg 7d "$seven_used" "$seven_over" "$seven_in"
+[ -z "$seg" ] || usage="${usage:+$usage ${dot} }$seg"
 
 # The same windows for the Home page's usage chart (tc-docs), as "5h:82:<reset> 7d:40:<reset>" with
 # the reset in epoch seconds: the words above leave the week's out until it is nearly spent.
@@ -393,7 +373,7 @@ fi
 # session would read as API pricing and show $0.00.
 costseg=""
 if [ -n "$cost" ] && [ -n "$used_raw" ] && [ "$used_raw" -gt 0 ] && { [ -n "$five_over" ] || [ -n "$seven_over" ] || [ -z "$five_used$seven_used" ]; }; then
-  costseg="${muted}\$$(printf '%.2f' "$cost")${reset}"
+  printf -v costseg '%s$%.2f%s' "$muted" "$cost" "$reset"
 fi
 
 # Join non-empty segments with the divider

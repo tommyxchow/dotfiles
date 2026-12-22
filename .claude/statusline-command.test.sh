@@ -30,8 +30,7 @@ check "one with no reset yet" "$(label ',"rate_limits":{"seven_day":{"used_perce
 check "API pricing has none" "$(label '' limits)" ""
 
 # The clock stands still, so a countdown is exact.
-printf '#!/usr/bin/env bash\necho 1766000000\n' > "$S/bin/date"
-chmod +x "$S/bin/date"
+export STATUSLINE_NOW=1766000000
 # The mods write durations too, and both have to match this table.
 while IFS=$'\t' read -r seconds says; do
   spent=",\"rate_limits\":{\"five_hour\":{\"used_percentage\":82,\"resets_at\":$((1766000000 + seconds))}}"

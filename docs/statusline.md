@@ -164,17 +164,27 @@ starts paying off, not where the window runs out.
 The label write runs in the background, so the statusline never waits on
 `hc`.
 
+## Few programs, on purpose
+
+One `jq` reads the input, the three settings files and `~/.claude.json`, and
+the script starts nothing else but `git` and `hc`. Claude Code cancels a line it
+is still drawing when a newer update arrives, and a cancel that lands while Git
+Bash is starting a program leaves that program frozen for good. A line that
+started 33 programs in 0.4 seconds left 75 frozen `jq`s in a few hours
+(2026-12-21); this one starts 6 in 0.1. It can still happen, only much less
+often, so a new `$(...)` or a second `jq` here has a cost.
+
 ## Requirements (cross-platform)
 
-Needs `bash`, `jq`, and `git` (plus `date`, always present):
+Needs `bash`, `jq`, and `git`:
 
 - **macOS/Linux**: native bash (works on stock bash 3.2) + `brew install jq` /
   `apt install jq`. git is already present.
 - **Windows**: runs under **Git Bash**, which ships all of these, so no
   PowerShell version is maintained.
 
-The reset times use `date +%s` arithmetic (portable) rather than
-`date -d`/`date -r` formatting (which differs between GNU and BSD).
+The reset times are worked out in `jq` from its own clock, since `date` formats
+them differently on GNU and BSD.
 
 ## Wiring
 
