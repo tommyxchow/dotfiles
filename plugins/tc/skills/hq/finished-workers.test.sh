@@ -237,6 +237,26 @@ worktree server;    worker t28 server    "$tmp/wt/server"    claude-code done
 close server "The dev server stays up on port 3001 in pane t35 so you can try it."
 server t35 t28 "$tmp/wt/server"
 
+# Closes that leave something running in other words: an upload in its own
+# terminal, a page at an IP address with no port, and a server only the full
+# close before a note tells of.
+worktree upload;    worker t909 upload   "$tmp/wt/upload"    claude-code done
+close upload "The upload is still running, and takes about an hour."
+server t910 t909 "$tmp/wt/upload"
+worktree lan;       worker t911 lan      "$tmp/wt/lan"       claude-code done
+close lan "Open http://127.0.0.1/demo to try it."
+server t912 t911 "$tmp/wt/lan"
+worktree told;      worker t913 told     "$tmp/wt/told"      claude-code done
+close told "CI passed."
+server t914 t913 "$tmp/wt/told"
+mkdir -p "$state/closes/reports"
+printf 'The new page is up in t914.\n\nChecks: all ran.\n' >"$state/closes/reports/told-t913.md"
+# And one that says only that CI does, with a server nobody mentions.
+worktree ci-words;  worker t915 ci-words "$tmp/wt/ci-words"  claude-code done
+close ci-words "Pushed, and CI is still running. Nothing else is left running."
+server t916 t915 "$tmp/wt/ci-words"
+kept="$kept t909 t910 t911 t912 t913 t914" gone="$gone t915 t916"
+
 # A close that names a local URL whose server is already gone.
 worktree drove;     worker t38 drove     "$tmp/wt/drove"     claude-code done
 close drove "I drove the sign-in flow at localhost:3001 and stopped the server."
@@ -599,6 +619,10 @@ expect keep  moot-note  "nor by a close hq hasn't read"
 expect check ownerless  "uncommitted work no live session owns is checked"
 expect end   drove      "a local URL with no server left running asks nothing, its MCP server included"
 expect keep  outside    "a close that leaves up a server started outside hc keeps it"
+expect keep  upload     "a close that says something is still running keeps it"
+expect keep  lan        "so does one that gives an address on the network"
+expect keep  told       "so does the full close before a note, naming the terminal"
+expect end   ci-words   "one that says only CI still runs doesn't"
 expect keep  shared-try "a shared-checkout close that leaves up a server its agent started keeps it"
 expect keep  queued     "an OpenCode worker with a queued message stays"
 expect end   queued-jobs "a worker whose name holds queued still ends"
@@ -742,6 +766,65 @@ echo "mine" | cmp -s - "$HOME/report-moot.md" && [ -f "$docs/moot/report-moot.md
 printf '%s\n' "$out" | grep -A4 '^      ended turn-ok (t91)' | grep -q "report couldn't be saved" && ls "$state/closes-archive" | grep -q '^turn-ok-' ||
   { echo "FAIL  --apply keeps the close and says so when the report can't be filed"; failed=1; }
 [ -f "$state/closes/seen/junk.md" ] || { echo "FAIL  a skipped worker keeps its close"; failed=1; }
+
+# The words that say something still runs, on the function alone, since each
+# would take a worker of its own above.
+eval "$(sed -n '/^close_leaves_running() {/,/^}/p' "$script")"
+says_running() {
+  printf '%s\n' "$1" >"$tmp/said.md"
+  (closes="$tmp/none" name=x address=t0 server_list=""; close_leaves_running "$tmp/said.md")
+}
+while IFS= read -r said; do
+  says_running "$said" || { echo "FAIL  this says something still runs: $said"; failed=1; }
+done <<'EOF'
+I left the dev server running so you can try it.
+The dev server is now running in its own terminal.
+Leaving the upload running overnight.
+The upload keeps going in the background.
+The tests pass and the dev server is still running.
+CI is green, and the preview is still up.
+The server is still running, so there is no need to start it.
+The upload is still running and shouldn't be stopped.
+Try it at http://myhost:5173 first.
+It serves on ports 3000 and 3001.
+No need to restart it: the dev server is still running.
+The upload isn't done yet: it is still running in the background.
+I didn't stop the dev server because it is still running for you.
+Nothing to do on your side - the upload is still running.
+Not finished (the upload is still running).
+The server I started for the tests is still running.
+The test server is still running.
+The dev server still runs in its own terminal.
+The export is still uploading.
+The upload continues in the background.
+The preview server stays open so you can try it.
+The recording is still in progress.
+I left the dev server up so you can try it.
+I kept the preview server up.
+I left the preview open in its own terminal.
+It's running in its own terminal so you can try it.
+The dev server’s running in its own terminal.
+They're running in their own terminals.
+The dev server runs in its own terminal.
+The server remains running.
+EOF
+while IFS= read -r said; do
+  says_running "$said" && { echo "FAIL  this says nothing of mine runs: $said"; failed=1; }
+done <<'EOF'
+CI is still running on main.
+The Windows tests are still running.
+CI run 123 on main is still running.
+Pushed, and no server is left running.
+Nothing is running now.
+The server isn't running any more.
+The dev server is no longer running.
+The docs are up to date.
+The draft PR is open.
+PR 41 is still open on GitHub.
+Picks a to c are open to a veto.
+Question 7 is still open.
+It is live at https://example.com/demo.
+EOF
 
 if [ "$failed" = 0 ]; then
   echo "All finished-workers tests pass."
