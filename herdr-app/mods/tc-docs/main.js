@@ -1840,7 +1840,8 @@ export default class Docs extends View {
     const says = () => this.found(t, doc, 0, "verdict").reduce((el, hit) => el.highlight_range(...hit),
       TextView.markdown(`verdict-${doc.key}`, read.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, HEAD.verdict)));
     const text = () => div().min_w(0).text_size(16).line_height(1.5).font_medium().text_color(t.foreground).when(Boolean(read.text), (e) => e.child(says()));
-    const act = () => (done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false), null, true) : this.button(t, "mark-done", "Mark as done", () => setDone(doc, true), "check"));
+    // Only words until it's pointed at, since answering is what the card is for, and pulled out by its padding so they end where the card's words do.
+    const act = () => (done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false), null, true) : this.button(t, "mark-done", "Mark as done", () => setDone(doc, true), null, true)).mr(-10);
     const { box, card } = lookOf(t);
     // Only the verdict has its color, so a long TL;DR under it stays as easy to read as the page.
     const verdict = () => {
