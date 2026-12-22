@@ -77,7 +77,7 @@ export class HoverCards {
     const draw = drawn && (beside || below ? drawn : (over) => div().pb(4).child(drawn(over)));
     // One beside its row starts level with the row's top, so the eye goes straight across to its title and it never reaches
     // up over the tabs. Near the window's bottom the kit moves it up, as far as it needs to be whole.
-    return beside ? this.row(id, (el) => el.relative().child(trigger).child(this.surface(id, div().w(0).h(0), "top_left", draw).absolute().top(0).right(0)))
+    return beside ? this.row(id, (el) => el.relative().child(trigger).children(this.surface(id, div().w(0).h(0), "top_left", draw).map((one) => one.absolute().top(0).right(0))))
       : this.float(id, trigger, below ? "top_left" : "bottom_left", draw);
   }
 
@@ -93,11 +93,12 @@ export class HoverCards {
 
   // `anchor` is the part of what opens that's held to the trigger, and `draw` makes it from its hover handler, or is
   // null with nothing to say yet.
-  float(id, trigger, anchor, draw) { return this.row(id, (el) => el.child(this.surface(id, trigger, anchor, draw))); }
+  float(id, trigger, anchor, draw) { return this.row(id, (el) => el.relative().child(trigger).children(this.surface(id, div().size_full(), anchor, draw).map((one) => one.absolute().inset_0()))); }
   row(id, fill) { return fill(div().id(`row-${id}`).flex_none().on_hover(this.overs(id)("row"))); }
+  // There only while the card is open: with even a closed one in a view, Herdr lays the whole view out again at each step of a
+  // mark that turns. It's over what it's for and not around it, so that stays the same element as the card comes and goes.
   surface(id, held, anchor, draw) {
-    return Popup.new(`${id}-card`, held).anchor(anchor)
-      .when(Boolean(draw) && this.on === id && this.warm, (el) => el.content(draw(this.overs(id)("card")).on_window_mouse_move((e, cx) => this.moved(id, e, cx))));
+    return !draw || this.on !== id || !this.warm ? [] : [Popup.new(`${id}-card`, held).anchor(anchor).content(draw(this.overs(id)("card")).on_window_mouse_move((e, cx) => this.moved(id, e, cx)))];
   }
   // What follows the pointer on and off `id`'s row and its card.
   overs(id) { return (part) => (on, cx) => (on ? this.enter(id, part, cx) : this.leave(id, part, cx)); }

@@ -70,9 +70,9 @@ test("a card beside its row starts level with it, and is up from the pointer's r
   const cx = { notify() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } }, pass = (ms) => { now += ms; for (const due of waits.filter((w) => w.at <= now)) { waits.splice(waits.indexOf(due), 1); due.fn(cx); } };
   const draw = (id) => cards.card(id, t, "row", () => `about ${id}`, { beside: true }), popup = (id) => findAll(draw(id), (n) => n.kind === "popup")[0], says = (id) => { const inside = findAll(draw(id), (n) => n.elementId === `${id}-inside`)[0]; return inside ? text(inside) : null; };
   const set = (name) => popup("a").calls.find(([call]) => call === name)?.[1][0];
-  assert.deepEqual([set("anchor"), set("top"), set("right")], ["top_left", 0, 0]);
-  draw("a").handlers.on_hover(true, cx); pass(599); assert.equal(says("a"), null);
+  draw("a").handlers.on_hover(true, cx); pass(599); assert.equal(popup("a"), undefined, "a closed one costs a frame wherever a mark turns");
   pass(1); assert.equal(says("a"), "about a");
+  assert.deepEqual([set("anchor"), set("top"), set("right")], ["top_left", 0, 0]);
   draw("b").handlers.on_hover(true, cx); draw("a").handlers.on_hover(false, cx);
   assert.deepEqual([says("a"), says("b")], [null, "about b"], "the next row's at once, and never two");
   const inside = findAll(draw("b"), (n) => n.elementId === "b-inside")[0];

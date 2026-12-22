@@ -3019,7 +3019,7 @@ test("a card marked done shows a check, folds away in its place, and only then j
 test("the all clear waits for the last card to go, whose buttons do nothing meanwhile, and no hover card opens until the pointer moves", async () => {
   const name = key("a.md"), { docs, draw, cx } = await open({ "a.md": "# Doc a\n\nVerdict: needs you: pick a.\n", "b.md": "# Doc b\n\nText.\n" }, here);
   for (const doc of docs.docs) doc.at = Date.now();
-  const cards = () => findAll(draw(), (n) => n.kind === "popup" && /-card$/.test(n.elementId)).length;
+  const cards = () => findAll(draw(), (n) => /^row-/.test(n.elementId ?? "") && n.handlers.on_hover).length;
   assert.ok(cards() > 0);
   const waits = keeps(cx);
   markDone(draw, name, cx);
