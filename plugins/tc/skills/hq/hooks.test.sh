@@ -39,7 +39,7 @@ children() {
   local s list="[]"
   for s in "$@"; do
     list=$(jq -c --arg s "$s" '. + [{address: "t\(length + 2)", name: "w\(length + 2)", parent: "t1"} +
-      (if $s == "server" then {status: null}
+      (if $s == "server" then {status: null, agent: "pnpm", turn: 0, state: "live"}
        elif $s == "starting" then {status: null, agent: "claude-code", turn: 0, state: "live"}
        elif $s == "dead" then {status: null, agent: "claude-code", turn: 0, state: "finished"}
        else {status: $s, agent: "claude-code", turn: 1, state: "live"} end)]' <<<"$list")

@@ -347,7 +347,14 @@ echo "t892 t893" >"$stub/resumes"
 worktree late;      worker t894 late      "$tmp/wt/late"      claude-code done
 old_close late "Done. Pushed."
 server t895 t894 "$tmp/wt/late"
-jq -n --arg c "$tmp/wt/late" '[{address: "t8940", name: "late-next", cwd: $c, agent: "claude-code", status: "working", turn: 1, parent: "t1"}]' >"$stub/arrived.json"
+# An agent has no status for its first seconds, which a server never gets.
+worktree late-new;  worker t903 late-new  "$tmp/wt/late-new"  claude-code done
+old_close late-new "Done. Pushed."
+jq -n --arg c "$tmp/wt/late" '[{address: "t8940", name: "late-next", cwd: $c, agent: "claude-code", status: "working", turn: 1, parent: "t1"},
+  {address: "t904", name: "late-start", cwd: ($c + "-new"), agent: "opencode", status: null, turn: 0, parent: "t1"}]' >"$stub/arrived.json"
+worktree starter;   worker t905 starter   "$tmp/wt/starter"   claude-code done
+old_close starter "Done. Pushed."
+terminals=$(jq -c --arg c "$tmp/main" '. + [{address: "t906", name: "opening", cwd: $c, agent: "opencode", status: null, turn: 0, parent: "t905"}]' <<<"$terminals")
 worktree parent;    worker t896 parent    "$tmp/wt/parent"    claude-code done
 old_close parent "Done. Pushed."
 terminals=$(jq -c --arg c "$tmp/main" '. + [
@@ -653,7 +660,7 @@ done
 for t in t10 t30 t31 t12 t18 t24 t33 t36 t37 t38 t40 t41 t42 t54 t63 t65 t77 t78 t79 t88 t91; do
   printf '%s\n' "$log" | grep -qx "rm $t" || { echo "FAIL  --apply removes $t"; failed=1; }
 done
-for t in t892 t894 t895 t8940 t896 t897 t898 t11 t62 t13 t14 t15 t16 t17 t19 t20 t21 t22 t23 t25 t26 t27 t28 t29 t32 t35 t39 \
+for t in t903 t904 t905 t906 t892 t894 t895 t8940 t896 t897 t898 t11 t62 t13 t14 t15 t16 t17 t19 t20 t21 t22 t23 t25 t26 t27 t28 t29 t32 t35 t39 \
   t43 t44 t45 t46 t47 t48 t49 t50 t51 t52 t53 t66 t67 t70 t71 t72 t73 t74 t75 t76 t80 t81 t82 t83 t84 t86 t87 t89 t90 t330 t880 t890 t891; do
   printf '%s\n' "$log" | grep -q " $t\$" && { echo "FAIL  --apply leaves $t alone"; failed=1; }
 done
@@ -679,7 +686,7 @@ for t in t10 t30 t91; do
 done
 grep -q '^t90 ' "$state/ended" 2>/dev/null && { echo "FAIL  a worker --apply left alone isn't noted as ended"; failed=1; }
 grep -q '^t892 ' "$state/ended" 2>/dev/null && { echo "FAIL  a worker that took a new turn isn't noted as ended, so its exit later reaches hq"; failed=1; }
-for case in "resumer|took a new turn" "late|another agent started" "parent|helper, which it started, is at work"; do
+for case in "resumer|took a new turn" "late|another agent started" "late-new|another agent started" "starter|opening, which it started, is at work" "parent|helper, which it started, is at work"; do
   printf '%s\n' "$out" | grep -A1 "^[a-z]* *${case%%|*} (" | grep -q "not ended: .*${case#*|}" ||
     { echo "FAIL  --apply says why it left ${case%%|*} open"; failed=1; }
 done

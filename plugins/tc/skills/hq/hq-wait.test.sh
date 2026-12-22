@@ -16,11 +16,12 @@ mkdir -p "$hq" "$stub/bin"
 cp "$here/hq-wait.sh" "$hq/"
 # hc get answers with HQ's foreground pid from $STUB/fg, 100 by default, and
 # hc ls with $STUB/ls, or one working child when there is none, or fails when
-# $STUB/ls-fails exists.
+# $STUB/ls-fails exists. $STUB/on-ls runs first, for what happens just then.
 cat >"$stub/bin/hc" <<'EOF'
 #!/usr/bin/env bash
 if [ "$1" = ls ]; then
   [ -f "$STUB/ls-fails" ] && exit 1
+  [ -f "$STUB/on-ls" ] && . "$STUB/on-ls"
   cat "$STUB/ls" 2>/dev/null || echo '{"terminals":[{"address":"t7w","name":"busy","parent":"t4r","state":"live","status":"working","turn":0}]}'
   exit 0
 fi
@@ -56,7 +57,7 @@ log="$HOME/.local/state/activity"
 mkdir -p "${handoff%/*}" "$log" "$HOME/.config/herdr-app"
 
 reset() {
-  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/idle "$stub"/news-once "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"
+  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/on-ls "$stub"/next "$stub"/count "$stub"/idle "$stub"/news-once "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"
   unset HQ_WAIT_INNER HQ_WAIT_TOTAL
   export HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1
 }
@@ -142,6 +143,43 @@ unset HQ_WAIT_INNER HQ_WAIT_TOTAL
 asks t9
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "someone else's open question doesn't hold the wait" 0 "^reason: idle$" "$code" "$out"
+
+# A worker whose turn ends as my answer comes in is news of its own.
+reset
+children t7g stuck-watch 7 working >"$stub/ls"
+children t7g stuck-watch 8 done >"$stub/next"
+echo 'ls "$HOME/.local/state/activity"/*.jsonl >/dev/null 2>&1 && [ -f "$STUB/next" ] && mv "$STUB/next" "$STUB/ls"' >"$stub/on-ls"
+(within 30 started; answer t7g '{"id":"12","pick":"b","title":"Which one?"}') &
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "the answer ends the wait" 0 "^reason: answered$" "$code" "$out"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "and the turn that ended beside it is told next" 0 "^t7g stuck-watch: turn 7 to 8, done$" "$code" "$out"
+
+# Docs drops its question as it writes my answer, here between a look at the
+# log and one at the children: the count-th time they are listed from now.
+answer_at_ls() {
+  cat >"$stub/on-ls" <<'EOF'
+if [ -f "$STUB/count" ]; then
+  count=$(cat "$STUB/count")
+  if [ "$count" -gt 1 ]; then echo $((count - 1)) >"$STUB/count"; else
+    rm -f "$STUB/count" "$HOME/.config/herdr-app/shared.json"
+    printf '{"id":"x","kind":"decided","title":"Said","answers":[{"id":"12","pick":"b","title":"Which one?","to":"t7g"}],"at":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%S.999Z)" >>"$HOME/.local/state/activity/$(date +%Y-%m-%d).jsonl"
+  fi
+fi
+EOF
+  echo "$1" >"$stub/count"
+}
+reset
+children t7g stuck-watch 1 done >"$stub/ls"
+asks t7g
+(within 30 started; answer_at_ls 1) &
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "an answer that comes in as the last question closes is told, not idle" 0 "^reason: answered$" "$code" "$out"
+reset
+children t7g stuck-watch 1 done >"$stub/ls"
+answer_at_ls 2
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "and so is one at the end of a start with nothing working" 0 "^reason: answered$" "$code" "$out"
 fi
 if [ "${1:-}" = answers ]; then
   [ "$failed" = 0 ] && echo "hq-wait.sh answers: all passed"
@@ -382,6 +420,21 @@ grep -q -- "--timeout 2$" "$stub/hc.args" || { echo "FAIL  a move between runs s
 children t7g stuck-watch 2 working t7n dotfiles-edits 1 done >"$stub/ls"
 quiet_for 2 "a child the last run reported moved came back as news"
 
+# A turn that ends between what a run saw and its list for the next is still to tell.
+reset
+children t7g stuck-watch 1 working >"$stub/ls"
+children t7g stuck-watch 3 done >"$stub/next"
+cat >"$stub/on-ls" <<'EOF'
+if grep -q '"turn":2' "$STUB/ls"; then
+  if [ -f "$STUB/count" ]; then mv "$STUB/next" "$STUB/ls"; else touch "$STUB/count"; fi
+fi
+EOF
+(within 30 started; children t7g stuck-watch 2 working >"$stub/ls") &
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a move is told as it was seen" 0 "^t7g stuck-watch: turn 1 to 2, working$" "$code" "$out"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "and one right after it at the next run" 0 "^t7g stuck-watch: turn 2 to 3, done$" "$code" "$out"
+
 reset
 children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
 echo '{"ended":true,"reason":"message","children":[]}' >"$stub/news"
@@ -454,7 +507,7 @@ wait "$wrapper" 2>/dev/null
 reset
 echo '{"terminals":[{"address":"t8a","name":"fresh","parent":"t4r","agent":"claude-code","state":"live","status":null,"turn":0}]}' >"$stub/ls"
 quiet_for 2 "a worker still starting up, with no status yet, read as idle"
-echo '{"terminals":[{"address":"t8s","name":"server","parent":"t4r","state":"live","status":null}]}' >"$stub/ls"
+echo '{"terminals":[{"address":"t8s","name":"server","parent":"t4r","agent":"pnpm","state":"live","status":null,"turn":0}]}' >"$stub/ls"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a server child alone doesn't hold the wait" 0 "^reason: idle$" "$code" "$out"
 echo '{"terminals":[{"address":"t8d","name":"dead","parent":"t4r","agent":"claude-code","state":"finished","status":null,"turn":0}]}' >"$stub/ls"

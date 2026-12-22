@@ -77,9 +77,10 @@ ended_recently() {
 
 # HQ's children as "<address> <name> <turn> <status>". hc ls marks no news
 # seen, unlike hc get on a child, so reading it leaves the wait its news. An
-# agent with no status on its first turn is starting, a server has neither and
-# shows "-", and a terminal that is no longer live shows "ended", so a launch
-# that died before it reported never reads as starting.
+# agent with no status on its first turn is starting. A server has no status
+# either and shows "-": hc 0.1.23 names its program, like node or pnpm, as its
+# agent, so an agent is told by name. A terminal that is no longer live shows
+# "ended", so a launch that died before it reported never reads as starting.
 children() {
   local listed
   listed=$(hc ls --json 2>/dev/null) && [ -n "$listed" ] || return 1
@@ -93,7 +94,7 @@ children() {
         "\(.address) \(.name // "-") \(.turn // 0) \(
           if (.state // "live") != "live" then "ended"
           elif .status != null then .status
-          elif .agent != null and (.turn // 0) == 0 then "starting"
+          elif (.agent // "" | test("^(claude|opencode|codex)")) and (.turn // 0) == 0 then "starting"
           else "-" end)"' | tr -d '\r'
   )
 }
@@ -239,17 +240,21 @@ if children >"$moved.now"; then
   fi
   touch "$before.ok"
 fi
-# hand_off <file of addresses this run reported>: leaves the next run this
-# run's first list, with each child it reported moved on to where it is now.
+# hand_off [<file of addresses hc's news named> <what this run reported moved>]:
+# leaves the next run this run's first list, with each child it reported moved on.
+# One reported moved goes to the turn that was told, not to where it is by now,
+# since a turn that ended in between is still news.
 hand_off() {
   [ -d "${handoff%/*}" ] && [ -e "$before.ok" ] || return 0
   children >"$moved.now" || : >"$moved.now"
   {
     printf '%s %s %s\n' "$HC_TERMINAL_ID" "${owner:--}" "$(date +%s)"
     awk 'FILENAME == ARGV[1] { told[$1] = 1; next }
-      FILENAME == ARGV[2] { now[$1] = $0; next }
+      FILENAME == ARGV[2] { turn[$1] = ($3 == "turn") ? $6 + 0 : ""; status[$1] = ($3 == "turn") ? $7 : $3; next }
+      FILENAME == ARGV[3] { now[$1] = $0; next }
       ($1 in told) { if ($1 in now) print now[$1]; next }
-      { print }' "$1" "$moved.now" "$before"
+      ($1 in status) { if ($1 in now) print $1, $2, (turn[$1] == "" ? $3 : turn[$1]), status[$1]; next }
+      { print }' "${1:-/dev/null}" "${2:-/dev/null}" "$moved.now" "$before"
   } >"$handoff.$$" && mv "$handoff.$$" "$handoff"
 }
 # keep_since: leaves the next run the time of the last answer HQ was told of,
@@ -263,7 +268,7 @@ keep_since() {
 # When HQ stops this task, stop the wait too, though hc 0.1.23 keeps it
 # running in the core until its inner timeout. Before the checker starts,
 # $watch_pid is empty, and the kill skips it.
-trap 'kill "$(cat "$step" 2>/dev/null)" "$watch_pid" 2>/dev/null; hand_off /dev/null; rm -f "$answers.at"; keep_since; cleanup; exit 143' TERM INT HUP
+trap 'kill "$(cat "$step" 2>/dev/null)" "$watch_pid" 2>/dev/null; hand_off; rm -f "$answers.at"; keep_since; cleanup; exit 143' TERM INT HUP
 
 # An answer from between two runs needs no wait. A child that moved then too is
 # told beside it below.
@@ -288,8 +293,13 @@ if [ ! -e "$halt" ] && [ ! -s "$moved" ] && [ -e "$before.ok" ] && ! busy "$move
       break
     fi
   done
+  # One written since the last look.
+  if [ -e "$idle" ] && answered; then
+    rm -f "$idle"
+    touch "$halt"
+  fi
   if [ -e "$idle" ]; then
-    hand_off /dev/null
+    hand_off
     keep_since
     echo "reason: idle"
     cleanup
@@ -418,13 +428,16 @@ touch "$stop"
 kill "$(cat "$nap")" 2>/dev/null
 wait "$watch_pid"
 
-# What HQ is told about, by address, so the next run doesn't tell it again.
-{
-  [ -n "$news" ] && tr -d '\r' <"$out" | jq -r 'select(.reason != "timeout") | .children[]? | select(.ended != false) | .terminal' 2>/dev/null | tr -d '\r'
-  awk '{ print $1 }' "$moved"
-  awk '/^[^ ]/ { print $1 }' "$answers"
-} >"$moved.told"
-hand_off "$moved.told"
+# Docs drops the question a moment before it writes my answer, and the checker's
+# last look at the log can fall in between. The second look at the children, a few
+# seconds on, leaves it time to be written.
+[ -e "$idle" ] && answered
+
+# What HQ is told about, so the next run doesn't tell it again. An answer says
+# nothing of its worker's turn, and has its own time in keep_since.
+: >"$moved.told"
+[ -n "$news" ] && tr -d '\r' <"$out" | jq -r 'select(.reason != "timeout") | .children[]? | select(.ended != false) | .terminal' 2>/dev/null | tr -d '\r' >"$moved.told"
+hand_off "$moved.told" "$moved"
 keep_since
 
 [ -n "$news" ] && cat "$out"

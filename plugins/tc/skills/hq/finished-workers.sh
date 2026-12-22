@@ -73,6 +73,13 @@ pr_fields='.[] | "\(.state) \(.number) \(.url)"'
 # a Windows drive path in lower case, as Windows itself compares them.
 inside='def norm: gsub("\\\\"; "/") | sub("/+$"; "") | if test("^[A-Za-z]:/") then ascii_downcase else . end;
   def inside($c): (.cwd // "" | norm) as $at | ($c | norm) as $d | $at == $d or ($at | startswith($d + "/"));'
+# An agent and one at work, in jq. An agent has no status for its first seconds,
+# as a server never has, and hc 0.1.23 names a server's program, like node or
+# pnpm, as its agent, so a starting one is told by name, as in busy.jq. It counts
+# as at work.
+agents='def is_agent: .status != null
+    or ((.state // "live") == "live" and (.turn // 0) == 0 and (.agent // "" | test("^(claude|opencode|codex)")));
+  def at_work: is_agent and .status != "done" and .status != "idle";'
 
 # A worker is a child of this terminal that runs an agent, which leaves out the
 # dev servers a worker or hq started. hc gives a server its program's name as
@@ -148,8 +155,8 @@ close_leaves_running() {
 # How many other agents are at work in the worktree $1, in the hc ls answer on
 # stdin, like the session a worker handed off to.
 sharers_in() {
-  jq --arg w "$address" --arg cwd "$1" "$inside"'
-    [.terminals[] | select(.status != null and .address != $w and .status != "done" and .status != "idle")
+  jq --arg w "$address" --arg cwd "$1" "$inside$agents"'
+    [.terminals[] | select(at_work and .address != $w)
       | select(inside($cwd))]
     | length' | tr -d '\r'
 }
@@ -157,9 +164,9 @@ sharers_in() {
 # The agents $address started, itself or through another, that are at work, in
 # the hc ls answer on stdin, since its end would take them along.
 busy_children() {
-  jq -r --arg w "$address" '.terminals as $all
+  jq -r --arg w "$address" "$agents"'.terminals as $all
     | def under($p): $all[] | select(.parent == $p) | ., under(.address);
-    [under($w) | select(.status != null and .status != "done" and .status != "idle") | .name // .address]
+    [under($w) | select(at_work) | .name // .address]
     | join(", ")' | tr -d '\r'
 }
 
@@ -436,11 +443,11 @@ end_worker() {
   # in its own worktree. A shared checkout's servers may be someone else's.
   # With another session at work there, all of it stays.
   # Each comes as <address>:<turn>, with no turn for a server.
-  [ "${sharers:-0}" != 0 ] || extra=$(printf '%s' "$fresh" | jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" "$inside"'
+  [ "${sharers:-0}" != 0 ] || extra=$(printf '%s' "$fresh" | jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" "$inside$agents"'
     .terminals[]
     | select(.parent == $w
-        or ($own == "1" and .status == null and (.parent == $me or .parent == $w) and inside($cwd)))
-    | "\(.address):\(if .status == null then "" else .turn end)"' | tr -d '\r')
+        or ($own == "1" and (is_agent | not) and (.parent == $me or .parent == $w) and inside($cwd)))
+    | "\(.address):\(if is_agent then .turn else "" end)"' | tr -d '\r')
   for child in $extra; do
     t=${child%%:*} child=${child#*:}
     forget "$t"
@@ -573,8 +580,8 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
     [ "${sharers:-0}" = 0 ] && unpushed_in "$cwd"
     # Servers --apply would stop with it: its children, and in its own
     # worktree any server hq started there.
-    server_list=$(printf '%s' "$terminals" | jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" "$inside"'
-      .terminals[] | select(.status == null)
+    server_list=$(printf '%s' "$terminals" | jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" "$inside$agents"'
+      .terminals[] | select(is_agent | not)
         | select(.parent == $w or ($own == "1" and .parent == $me and inside($cwd)))
       | .address' | tr -d '\r')
     servers=$(printf '%s\n' "$server_list" | grep -c .)
