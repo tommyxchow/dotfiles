@@ -330,10 +330,10 @@ test("a tab is tinted while it needs you, and the open one has only the dot", as
 test("resting on an agent's tab asks the sidebar for that agent and opens its card", async () => {
   const r = await open({ terminals: [{ address: "k-two", name: "two", report: { msg: "Push it?" } }] });
   host.state.panes[1].status = "blocked";
-  const rest = (on) => find(r.draw(), "row-card-two").handlers.on_hover(on, r.cx), inside = () => text(findAll(find(r.draw(), "row-card-two"), (n) => n.kind === "hover_card")[0].card);
+  const rest = (on) => find(r.draw(), "row-card-two").handlers.on_hover(on, r.cx), inside = () => text(find(r.draw(), "card-two-inside"));
   assert.equal(r.tab("two").tip, undefined, "no tooltip over it");
   assert.equal(host.state.shared["tc.tabs.asks"], undefined);
-  rest(true); r.settle(); r.draw();
+  rest(true); r.settle(); r.draw(); r.settle();
   assert.equal(host.state.shared["tc.tabs.asks"], "k-two");
   assert.match(inside(), /Needs you.*Push it\?/, "what the tab knows, until the sidebar has said more");
   host.state.shared["tc.side.tab-agent"] = [{ address: "k-two", name: "two", state: "blocked", says: "Push it to main?", task: "Stop the flicker", work: [], did: [] }];

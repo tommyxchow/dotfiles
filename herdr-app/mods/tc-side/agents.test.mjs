@@ -560,7 +560,7 @@ async function agentsPart(list, more = {}) {
   reset({ props: { part: "agents" }, agents: list, terminals: list.map((a) => ({ address: a.address, state: "live" })), spaces: space(list.map((a) => a.tab)), ...more });
   const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), cx = { focus_handle, timer: { every() {}, after() {} }, spawn() {}, notify() {}, stop_propagation() {} };
   side.init({ part: "agents" }, cx);
-  return { cx, draw: () => side.render(cx) };
+  return { cx, side, draw: () => side.render(cx) };
 }
 
 test("the sort menu says how the agents are sorted, and a pick in it sorts them", async () => {
@@ -575,8 +575,8 @@ test("the sort menu says how the agents are sorted, and a pick in it sorts them"
 
 // Folded, with what a pointer resting on the counts opens.
 async function folded(list, more) {
-  const page = await agentsPart(list, { sidebarWidth: 48, ...more }), at = (id) => find(page.draw(), id), over = (on) => at("row-agents-counts").handlers.on_hover(on, page.cx);
-  return { ...page, at, over, list: () => { const card = at("agents-counts-card").card; return card && find(card, "agents-card"); } };
+  const page = await agentsPart(list, { sidebarWidth: 48, ...more }), at = (id) => find(page.draw(), id), over = (on) => { at("row-agents-counts").handlers.on_hover(on, page.cx); page.side.rail.cards.warm = on; };
+  return { ...page, at, over, list: () => at("agents-card") };
 }
 
 test("pointing at the folded counts opens the whole list, and a click there goes and takes the card with it", async () => {

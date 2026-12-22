@@ -26,7 +26,7 @@ async function home(agents, { found = {}, words = {}, open = true, ...state } = 
   looks.look = (...args) => (under = look.apply(looks, args));
   // What an agent has in front of it is on the card that opens on its own, and only one that's open is looked at. Here all of them count as open.
   if (open) cards.live = () => true;
-  const opened = (name) => { cards.on = `home-${name}`; return findAll(page.draw(), (n) => n.kind === "hover_card").find((n) => n.card && find(n.card, `card-head-${name}`))?.card ?? null; };
+  const opened = (name) => { cards.on = `home-${name}`; cards.warm = true; return find(page.draw(), `home-${name}-inside`); };
   const at = (id) => (id.startsWith("look-") ? find(opened(id.slice(5)), id) : page.at(id));
   return { ...page, asked, opened, at, tick: async () => { const before = asked.length; page.draw(); page.tick(); await page.settle(); if (asked.length > before) await under; } };
 }

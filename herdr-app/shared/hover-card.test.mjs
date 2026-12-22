@@ -9,73 +9,59 @@ const t = { border: "#333", popover: "#111", foreground: "#fff" };
 
 // Three rows, with a pointer that moves between them and a clock.
 function rows() {
-  const cards = new HoverCards(), waits = [], drawn = { count: 0 };
+  const cards = new HoverCards(), waits = [];
   let now = 0;
-  const cx = { notify() { drawn.count++; }, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } };
-  const draw = (id) => cards.card(id, t, "row", () => `about ${id}`), kit = (id) => findAll(draw(id), (n) => n.kind === "hover_card")[0];
-  const set = (id, name) => kit(id).calls.find(([call]) => call === name)[1][0];
+  const cx = { notify() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } };
+  const draw = (id) => cards.card(id, t, "row", () => `about ${id}`), inside = (id) => findAll(draw(id), (n) => n.elementId === `${id}-inside`)[0];
   return {
-    cards, drawn, name: (id) => kit(id).elementId, says: (id) => text(kit(id).card), wait: (id) => set(id, "open_delay"),
-    edged: (id) => kit(id).card.calls.some(([call]) => call === "border_1"),
+    cards, up: () => ["a", "b", "c"].filter(inside).map((id) => text(inside(id))).join(),
     to: (id, from = null) => { draw(id).handlers.on_hover(true, cx); if (from) draw(from).handlers.on_hover(false, cx); }, off: (id) => draw(id).handlers.on_hover(false, cx),
-    onto: (id) => kit(id).card.handlers.on_hover(true, cx),
-    pass: (ms) => { now += ms; for (const due of waits.filter((w) => w.at <= now)) { waits.splice(waits.indexOf(due), 1); due.fn(cx); } },
+    onto: (id) => inside(id).handlers.on_hover(true, cx),
+    pass: (ms) => { const until = now + ms; for (;;) { const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; waits.splice(waits.indexOf(due), 1); now = due.at; due.fn(cx); } now = until; },
   };
 }
 
-test("moving to the next row takes the last card down at once and never leaves it empty", () => {
-  const r = rows(), was = r.name("a");
-  assert.equal(r.says("a"), ""); assert.ok(!r.edged("a"), "a card with nothing to say has no box to see");
-  r.to("a"); r.pass(600);
-  assert.equal(r.says("a"), "about a"); assert.equal(r.name("a"), was, "resting on it doesn't start it over");
-  r.to("b", "a");
-  assert.notEqual(r.name("a"), was, "a new name, so the kit has no open card for it");
-  assert.equal(r.says("b"), "about b"); assert.ok(!r.edged("a"));
-});
-
-test("only the first card waits, and the next ones open at once until the pointer has left the rows", () => {
+test("only the first card waits, and the next ones are up at once, one at a time, until the pointer has left the rows", () => {
   const r = rows();
-  r.to("a"); r.pass(599);
-  assert.equal(r.wait("b"), 600, "none has opened yet");
-  r.pass(1);
-  assert.equal(r.wait("b"), 0);
-  r.to("b", "a"); r.pass(1000);
-  assert.equal(r.wait("c"), 0);
-  r.off("b"); r.pass(299); assert.equal(r.wait("c"), 0); r.pass(1);
-  assert.equal(r.wait("c"), 600);
+  r.to("a"); r.pass(599); assert.equal(r.up(), "");
+  r.pass(1); assert.equal(r.up(), "about a");
+  r.to("b", "a"); assert.equal(r.up(), "about b");
+  r.pass(1000); assert.equal(r.up(), "about b");
+  r.off("b"); r.pass(299); assert.equal(r.up(), "about b"); r.pass(1); assert.equal(r.up(), "");
+  r.to("c"); r.pass(599); assert.equal(r.up(), "");
 });
 
 test("passing over rows without resting on one opens nothing", () => {
   const r = rows();
   r.to("a"); r.pass(400); r.to("b", "a"); r.pass(400);
-  assert.equal(r.wait("c"), 600, "the wait starts over on each");
+  assert.equal(r.up(), "", "the wait starts over on each");
   r.off("b"); r.pass(1000);
-  assert.equal(r.wait("c"), 600);
+  assert.equal(r.up(), "");
 });
 
 test("a pointer on its way to the card finds it as it was, and is still on it there", () => {
-  const r = rows(), was = r.name("a");
+  const r = rows();
   r.to("a"); r.pass(600); r.off("a");
-  assert.equal(r.says("a"), "about a");
-  r.pass(100); r.onto("a"); r.pass(1000);
-  assert.equal(r.name("a"), was); assert.equal(r.wait("b"), 0);
+  r.pass(100); assert.equal(r.up(), "about a"); r.onto("a"); r.pass(1000);
+  assert.equal(r.up(), "about a");
 });
 
 test("one quick move onto the card, heard before the pointer has left the row, is still on it", () => {
   const r = rows();
   r.to("a"); r.pass(600); r.onto("a"); r.off("a"); r.pass(1000);
-  assert.equal(r.wait("b"), 0);
+  assert.equal(r.up(), "about a");
 });
 
 test("a page that goes away under the pointer starts over when it's back", () => {
   const r = rows();
-  r.to("a"); r.pass(600); r.cards.reset();
-  assert.equal(r.wait("a"), 600); assert.equal(r.says("a"), "");
+  r.to("a"); r.pass(600); r.cards.reset(); assert.equal(r.up(), "");
+  r.to("a"); r.pass(599); assert.equal(r.up(), "");
 });
 
-test("a card opens over its row, or under one whose own picture is above", () => {
-  const cards = new HoverCards(), anchor = (more) => findAll(cards.card("a", t, "row", "words", more), (n) => n.kind === "hover_card")[0].calls.find(([call]) => call === "anchor")[1][0];
-  assert.deepEqual([anchor(), anchor({ below: true })], ["bottom_left", "top_left"]);
+test("a card opens over its row with its gap around it, or under one whose own picture is above", () => {
+  const cards = new HoverCards(); cards.on = "a"; cards.warm = true;
+  const popup = (more) => findAll(cards.card("a", t, "row", "words", more), (n) => n.kind === "popup")[0], held = (more) => { const el = popup(more), inside = findAll(el, (n) => n.elementId === "a-inside")[0]; return [style(el, "anchor"), style(kids(el)[1], "pb"), style(inside, "mt")]; };
+  assert.deepEqual([held(), held({ below: true })], [["bottom_left", 4, undefined], ["top_left", undefined, 4]], "a margin under it would be lost");
 });
 
 test("a card beside its row starts level with it, and is up from the pointer's rest until it has left both", () => {
@@ -119,7 +105,7 @@ function dotted({ beside = false, dotFirst = false } = {}) {
   const cx = { notify() { stale = true; }, spawn() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } }, box = (id) => ({ x: 0, y: 60 * ids.indexOf(id) + 20, width: 24, height: 24 });
   const draw = (cut = false) => motion.drawing(cx, () => { stale = false; const t = motion.on(t0, cx); motion.tipsWithin = 1000; if (cut) throw new Error("cut off"); return div().children(ids.map((id) => cards.card(id, t, div().id(`line-${id}`).children(r.dots.includes(id) ? [div().id(`dot-${id}`).map(tipOn(t, `dot-${id}`, `mark ${id}`))] : []), () => `about ${id}`, { beside }))); });
   const at = (id) => findAll(draw(), (n) => n.elementId === `row-${id}`)[0], tip = (id) => findAll(draw(), (n) => n.elementId === `dot-${id}`)[0].tipLayer;
-  const inside = () => findAll(draw(), (n) => n.kind === "hover_card").map((n) => n.card).concat(beside ? [draw()] : []).flatMap((n) => findAll(n, (e) => /-inside$/.test(e.elementId ?? "")))[0];
+  const inside = () => findAll(draw(), (n) => /-inside$/.test(n.elementId ?? ""))[0];
   const r = {
     cards, dots: [...ids], draw, cutOff: () => assert.throws(() => draw(true), /cut off/),
     // To row `id`, on its dot or beside it, or off them all.
@@ -192,13 +178,14 @@ test("a picture over a card's words is outside what scrolls, and takes its heigh
 
 // A list of 28px rows with a card beside each, and a pointer Herdr tells of as it does: the card that's up hears each move
 // first, then what it came onto, then what it left. Says which row's card is up, and how long the last one waited for it.
-function list({ top = 945, left = 8, right = 422, tall = 300, width = 360 } = {}) {
+function list({ top = 945, left = 8, right = 422, tall = 300, width = 360, beside = true } = {}) {
   const cards = new HoverCards(), waits = [], real = Date.now, first = 10; // The row that starts at `top`.
   let now = 5000, over = null;
   Date.now = () => now;
   const cx = { notify() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } }, idOf = (row) => `r${row}`, topOf = (id) => top + (Number(id.slice(1)) - first) * 28;
-  const draw = (id) => cards.card(id, t, "row", () => `about ${id}`, { beside: true }), inside = (id) => findAll(draw(id), (n) => n.elementId === `${id}-inside`)[0];
-  const up = () => (cards.on && inside(cards.on) ? cards.on : null), box = (id) => ({ x: 434, y: topOf(id), width, height: tall });
+  const draw = (id) => cards.card(id, t, "row", () => `about ${id}`, { beside }), inside = (id) => findAll(draw(id), (n) => n.elementId === `${id}-inside`)[0];
+  const up = () => (cards.on && inside(cards.on) ? cards.on : null), box = (id) => (beside ? { x: 434, y: topOf(id), width, height: tall } : { x: left, y: topOf(id) - tall, width, height: tall });
+  const heard = (id) => findAll(draw(id), (n) => n.handlers?.on_window_mouse_move)[0];
   const holds = (b, x, y) => x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height;
   const tell = (part, on) => (part.card ? inside(part.id)?.handlers.on_hover(on, cx) : draw(part.id).handlers.on_hover(on, cx));
   return {
@@ -207,7 +194,7 @@ function list({ top = 945, left = 8, right = 422, tall = 300, width = 360 } = {}
     move(x, y) {
       const id = up();
       globalThis.window = { ...globalThis.window, mouse_position: () => ({ x, y }) };
-      if (id) inside(id).handlers.on_window_mouse_move({ position: { x, y }, bounds: box(id) }, cx);
+      if (id) heard(id).handlers.on_window_mouse_move({ position: { x, y }, bounds: box(id) }, cx);
       const next = up() && holds(box(up()), x, y) ? { id: up(), card: true } : x >= left && x <= right ? { id: idOf(first + Math.floor((y - top) / 28)), card: false } : null;
       if (next?.id === over?.id && next?.card === over?.card) return;
       const was = over; over = next;
@@ -244,6 +231,18 @@ test("a pointer on its way to the card keeps it however slow it is, and none of 
     assert.notEqual(r.on().id, first, "over another row");
     r.pass(400); assert.equal(r.up(), r.on().id, "until it stops there");
   } finally { r.end(); globalThis.window = window; }
+});
+
+test("a card over its row is reached on a slant from the row's far end, and moving along the list swaps it at once", () => {
+  for (const [name, to, want] of [["a slant", [330, 920], "card"], ["straight up, past the card's end", [642, 870], "swap"], ["down", [650, 1040], "swap"]]) {
+    const r = list({ right: 800, width: 339, tall: 100, beside: false }), window = globalThis.window, from = [640, 965];
+    try {
+      r.move(...from); r.pass(700);
+      const first = r.up(), steps = 24;
+      for (let i = 1; i <= steps; i++) { r.pass(16); r.move(...from.map((v, at) => Math.round(v + (to[at] - v) * i / steps))); if (want === "swap") assert.equal(r.up(), r.on().id, name); }
+      if (want === "card") { r.pass(1000); assert.deepEqual([r.up(), r.on()], [first, { id: first, card: true }], name); } else assert.notEqual(r.up(), first, name);
+    } finally { r.end(); globalThis.window = window; }
+  }
 });
 
 test("a list scrolled under a still pointer shows the card of the row that comes under it", () => {

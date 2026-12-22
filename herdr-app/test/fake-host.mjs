@@ -65,6 +65,15 @@ export function style(node, method) {
   return call[1].length === 1 ? call[1][0] : call[1];
 }
 
+// The hover card (shared/hover-card.js) of the row with this id, once the pointer has rested there: null for a row that has none.
+export function restOn(cards, id, draw, cx) {
+  const row = find(draw(), `row-${id}`);
+  if (!row) return null;
+  if (cards.on !== id) row.handlers.on_hover(true, cx);
+  cards.warm = true;
+  return find(draw(), `${id}-inside`);
+}
+
 // All the text an element draws, its children's included, in order.
 export function text(node) {
   if (node == null || node === false) return "";

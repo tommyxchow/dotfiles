@@ -545,7 +545,7 @@ test("on a half the lists are two abreast, with the grid at the end", async () =
 test("resting on a day says what was made in it, by repo", async () => {
   const day = dayOf(Date.now()), page = await withCommits({ [day]: { dotfiles: 3, site: 1 } });
   page.cx.timer.after = (_ms, fn) => fn(page.cx);
-  const cards = () => findAll(page.draw(), (n) => n.card).map((n) => text(n.card)).filter(Boolean);
+  const cards = () => findAll(page.draw(), (n) => /-inside$/.test(n.elementId ?? "")).map((n) => text(n));
   assert.deepEqual(cards(), []);
   const over = (id) => page.at(id).handlers.on_hover(true, page.cx);
   over("row-commits"); over(`day-${day}`);

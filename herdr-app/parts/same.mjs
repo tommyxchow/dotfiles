@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { decodePng } from "../settle.mjs";
 
 // What a real pointer or press would do there: [id, its handler, the event]. A held card is named by the row under it.
-const over = (id) => ({ act: [[`row-${id}`, "on_hover", true]], open: [`${id}-card`], rest: [[`row-${id}`, "on_hover", false]] });
+const over = (id) => ({ act: [[`row-${id}`, "on_hover", true]], rest: [[`row-${id}`, "on_hover", false]] });
 const opened = (id) => ({ act: [[id, "on_open_change", true]], rest: [[id, "on_open_change", false]] });
 const asked = (id) => ({ act: [[id, "on_right", { button: "right", position: { x: 200, y: 200 }, bounds: { x: 100, y: 180, width: 200, height: 28 } }]] });
 const PLAN = "{docs}/nav-flicker/plan.md", KEY = "~/docs/nav-flicker/plan.md", LONG_DOC = "~/docs/checkout/plan-one-page-checkout-with-saved-cards-and-a-guest-path.md";
@@ -124,7 +124,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     let n = 0;
     try { n = JSON.parse(readFileSync(file, "utf8")).n; } catch { /* The first one. */ }
     const mark = Object.fromEntries(idsOf(scene).map((id, i) => [filled(id, at), colorOf(i)]));
-    writeFileSync(file, JSON.stringify({ n: n + 1, ...(what === "act" ? { act: how.act, open: how.open, call: how.call } : what === "mark" ? { open: how.open, mark } : { act: how.rest }) }));
+    writeFileSync(file, JSON.stringify({ n: n + 1, ...(what === "act" ? { act: how.act, call: how.call } : what === "mark" ? { mark } : { act: how.rest }) }));
   } else if (mode === "draw") {
     const [set, photos] = rest, scenes = readdirSync(photos).filter((name) => name.endsWith("-dark.png")).map((name) => name.slice(0, -9)), boxes = {}, sizes = {};
     if (set !== "parts") { writeFileSync(join(photos, "index.html"), page(Object.keys(SCENES).filter((name) => scenes.includes(name)).map(whole).join("\n"))); process.exit(); }
