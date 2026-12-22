@@ -10,5 +10,5 @@ export const wash = (color, height, strength = "14") => div().absolute().top(0).
   .child(globalThis.window.paint_path(RECT, Background.linear_gradient(180, Background.stop(`${color}${strength}`, 0), Background.stop(`${color}00`, 1))).size_full());
 
 // Red while something needs the person, green once nothing does. These are for the tint and for
-// marks; words in red take t.ansi9, which reads better as text.
-export const needsHue = (t, needs) => (needs ? t.blocked : t.ansi2);
+// marks; words in red take t.needs_words, which reads better as text.
+export const needsHue = (t, needs) => (needs ? t.needs : t.finished);

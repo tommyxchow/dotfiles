@@ -311,7 +311,7 @@ test("the table's steps are the marks a row has: filled when done, hollow when s
   localStorage.setItem("agents.view", "steps");
   const t = theme(), drawn = page.draw(), fill = (id, step) => { const mark = find(drawn, `step-${id}-${step}`); return mark && (style(mark, "bg") ?? style(mark, "border_color")); };
   assert.deepEqual(["plan", "build", "ci", "review", "shipped"].map((step) => fill("a", step)), [skipped, done, stateColor(t, "blocked"), ahead, ahead]);
-  assert.equal(fill("b", "shipped"), t.ansi2);
+  assert.equal(fill("b", "shipped"), t.finished);
 });
 
 test("a step nothing proves says why under the pointer, and one that's proven says nothing", async () => {
@@ -375,7 +375,7 @@ test("work no agent has is a line under the agents, on Home and on Agents, and o
 });
 
 test("pull requests that wait for your review come over your own on Home, say what the sidebar's do, and aren't there with none", async () => {
-  const review = (n, more = {}) => ({ id: `review-${n}`, title: `feat: part ${n}`, name: `Part ${n}`, number: n, url: `https://x/pull/${n}`, repo: "shop", by: "Ada", added: 3, removed: 1, files: 2, mine: true, team: null, asked: Date.now() - 50 * 3_600_000, ci: { icon: "check.svg", hue: "ansi2", says: "CI passed" }, ...more });
+  const review = (n, more = {}) => ({ id: `review-${n}`, title: `feat: part ${n}`, name: `Part ${n}`, number: n, url: `https://x/pull/${n}`, repo: "shop", by: "Ada", added: 3, removed: 1, files: 2, mine: true, team: null, asked: Date.now() - 50 * 3_600_000, ci: { icon: "check.svg", hue: "finished", says: "CI passed" }, ...more });
   const on = (reviews, more = {}) => mod({ page: "home", ...shared(CLEAR, { ...work([agent("nav", "working")], [PR]), reviews }), ...more });
   for (const none of [[], undefined]) {
     const page = await on(none);

@@ -2,7 +2,6 @@
 // from the look every panel wears (shared/look.js). Only the small gaps between words and icons are written where they
 // are. Sizes are pixels at zoom 1.
 
-import { amberText } from "./shared/status.js";
 import { mix } from "./shared/wash.js";
 
 // The page's text sizes over the shared 13: the headline, and what a card asks. `SMALL` is under a chart.
@@ -101,14 +100,14 @@ export function gridOf(room, weeks) {
 export const MONTH = 30;
 
 // A changed line of code, as strong as its words stay easy to read on.
-export const addedLine = (t) => `${t.ansi2}1f`;
-export const removedLine = (t) => `${t.ansi1}1f`;
+export const addedLine = (t) => `${t.added}1f`;
+export const removedLine = (t) => `${t.removed}1f`;
 // A day's square by how strong it is, from none to the most, and the edge of one still to come. Solid steps of the page
 // toward green, each about as far from the last, in light and in dark. The edge is one that shows on an OLED at night too.
 const STEPS = [0.4, 0.62, 0.82, 1];
-export const dayFill = (t, strength) => (strength ? mix(t.background, t.ansi2, STEPS[strength - 1]) : t.selected);
+export const dayFill = (t, strength) => (strength ? mix(t.background, t.finished, STEPS[strength - 1]) : t.selected);
 export const ahead = (t) => mix(t.background, t.dim, 0.4);
 // A limit's bar, amber from where hq asks before it starts more. Red is only for what needs you.
 const NEARLY = 75;
-export const limitFill = (t, used) => (used >= NEARLY ? t.ansi3 : t.dim);
-export const limitText = (t, used) => (used >= NEARLY ? amberText(t) : t.foreground);
+export const limitFill = (t, used) => (used >= NEARLY ? t.nearly_full : t.dim);
+export const limitText = (t, used) => (used >= NEARLY ? t.nearly_full_words : t.foreground);

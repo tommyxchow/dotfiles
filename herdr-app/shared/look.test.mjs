@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { BESIDE_AT, listColumn, dress, lookOf, LOOKS } from "./look.js";
+import { readFileSync, readdirSync } from "node:fs";
+import { BESIDE_AT, ROLES, listColumn, dress, lookOf, LOOKS } from "./look.js";
 
 test("a list's column grows with its panel, stops before names sit far from their counts, and is always even", () => {
   const widths = Array.from({ length: 3000 }, (_, i) => BESIDE_AT + i), columns = widths.map(listColumn);
@@ -68,4 +68,21 @@ test("each look sets the same values, so changing the one in use leaves nothing 
 test("a panel that isn't dressed keeps the theme's own fills, and the corners and gaps it had", () => {
   const [[, theme]] = themes, look = lookOf(theme);
   assert.deepEqual([look.over, look.on, look.picked, look.line, look.corner, look.box, look.apart, look.drop], [theme.hover, theme.selected, theme.raised, theme.border, 7, 10, 0, 8]);
+});
+
+test("a mod asks for a color by what it's for, and never by its hue", () => {
+  // Code is drawn in the terminal's own colors, and so are the marks of spaces, files and a doc's kind.
+  const CODE = /const (tokenColor|syntaxColors) = |t\.added_words : t\.ansi2|=== "current" \? t\.ansi0/, HUE = /\bt\.(ansi\d+|accent|blocked|done|idle|unknown)\b|"(ansi\d+|accent)"/;
+  const files = [["../shared/", readdirSync(new URL("./", import.meta.url))], ...readdirSync(new URL("../mods/", import.meta.url)).map((mod) => [`../mods/${mod}/`, readdirSync(new URL(`../mods/${mod}/`, import.meta.url))])]
+    .flatMap(([folder, names]) => names.filter((name) => name.endsWith(".js") && !["look.js", "code-font.js", "space-colors.js", "about.js", "files.js"].includes(name)).map((name) => folder + name));
+  const found = files.flatMap((file) => readFileSync(new URL(file, import.meta.url), "utf8").split("\n").filter((line) => HUE.test(line) && !CODE.test(line)).map((line) => `${file}: ${line.trim().slice(0, 100)}`));
+  assert.deepEqual(found, []);
+});
+
+test("every role has a color, in our themes and in one that names none of them", () => {
+  for (const [name, theme] of themes) {
+    const { ansi } = JSON.parse(readFileSync(new URL(`../themes/flexoki-${name}.json`, import.meta.url), "utf8")), plain = { ...theme, ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])) };
+    for (const role of Object.keys(ROLES)) delete plain[role];
+    for (const t of [dress(theme), dress(plain)]) for (const role of Object.keys(ROLES)) assert.match(t[role], /^#[0-9a-f]{6}$/, `${name}: ${role}`);
+  }
 });

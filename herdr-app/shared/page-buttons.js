@@ -39,6 +39,6 @@ export function pageButtons(t) {
       // A press on one isn't the start of a drag of the window.
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .when(column, (e) => e.w(RAIL_W))
-      .when(asks, (e) => e.child(div().id("page-docs-dot").absolute().top(5).left((column ? RAIL_W : ROW) / 2 + 5).size(6).rounded(3).bg(t.accent)));
+      .when(asks, (e) => e.child(div().id("page-docs-dot").absolute().top(5).left((column ? RAIL_W : ROW) / 2 + 5).size(6).rounded(3).bg(t.unread)));
   });
 }

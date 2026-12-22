@@ -157,8 +157,8 @@ test("an agent at rest whose CI still runs waits on it, and one still working ke
 
 test("work that's live keeps a green check and a green bar once its agent rests", async () => {
   const t = theme(), { slots, markOf, rest } = await sidebar({ workers: [worker("nav")], pushes: [push("nav", "passed")] });
-  assert.deepEqual(slots("nav"), [skipped, t.ansi2, t.ansi2, skipped, skipped, t.ansi2]);
-  assert.deepEqual(markOf("nav"), ["mods/tc-docs/check.svg", t.ansi2]);
+  assert.deepEqual(slots("nav"), [skipped, t.finished, t.finished, skipped, skipped, t.finished]);
+  assert.deepEqual(markOf("nav"), ["mods/tc-docs/check.svg", t.finished]);
   assert.match(text(find(rest("nav"), "card-head-nav")), /Shipped/);
 });
 
@@ -274,21 +274,21 @@ test("a step an agent moved past is done, and one it starts on after shipping is
   const t = theme(), at = Math.max(Date.now() - 60_000, new Date().setHours(0, 0, 10, 0)), // Today, just past midnight too.
      nav = worker("nav", { labels: { "tc.step": "plan,build,review,uat" } });
   const log = entriesIn([[{ id: "a", closed: true, at: at - 5000, session: "s", sha: "abc", branch: "main", ahead: 0, title: "Nav is live", by: "nav", repo: "app" }, { id: "push-abc", push: "passed", at, since: at - 9000, session: "s", sha: "abc", branch: "main", by: "nav", repo: "app" }].map((one) => JSON.stringify({ ...one, at: new Date(one.at).toISOString(), ...(one.since && { since: new Date(one.since).toISOString() }) })).join("\n")]), { slots, row, side, cx } = await sidebar({ workers: [nav], log });
-  assert.deepEqual(slots("nav"), Array(6).fill(t.ansi2));
+  assert.deepEqual(slots("nav"), Array(6).fill(t.finished));
   nav.labels["tc.step"] = "plan"; // The next task.
   side.render(cx);
-  assert.equal(slots("nav")[0] === t.ansi2, false);
+  assert.equal(slots("nav")[0] === t.finished, false);
   assert.ok(row("steps-nav"));
   // And still, once the sidebar is loaded again.
   const kept = JSON.stringify([...side.sections.work.labels]), again = await sidebar({ workers: [nav], log, localStorageMore: { "work.labels": kept } });
-  assert.equal(again.slots("nav")[0] === t.ansi2, false);
+  assert.equal(again.slots("nav")[0] === t.finished, false);
 });
 
 test("what an agent shipped still shows after midnight and after it did something else, until it's at work again", async () => {
   const t = theme(), DAY = 86_400_000, at = Date.now(), closed = (id, when, more) => ({ id, closed: true, at: when, session: "s", title: id, by: "nav", repo: "app", ...more });
   const live = [closed("a", at - DAY - 5000, { sha: "abc", branch: "main", ahead: 0 }), { id: "push-abc", push: "passed", at: at - DAY, since: at - DAY - 9000, session: "s", sha: "abc", branch: "main", by: "nav", repo: "app" }], read = { id: "doc", kind: "read", at: at - 1000, title: "What was tried", by: "nav", repo: "app" };
   const lines = (all) => entriesIn([all.map((one) => JSON.stringify({ ...one, at: new Date(one.at).toISOString(), ...(one.since && { since: new Date(one.since).toISOString() }) })).join("\n")]), of = async (log, more = {}) => (await sidebar({ workers: [worker("nav", { created_ms: at - 2 * DAY, ...more })], log: lines(log), localStorageMore: { "idle.open": "true" } })).slots("nav");
-  assert.deepEqual([(await of(live)).at(-1), (await of([...live, read])).at(-1)], [t.ansi2, t.ansi2]);
+  assert.deepEqual([(await of(live)).at(-1), (await of([...live, read])).at(-1)], [t.finished, t.finished]);
   const home = async (log, more = {}) => (await sidebar({ workers: [worker("nav", { created_ms: at - 2 * DAY, ...more })], log: lines(log) })).side.agents.forHome().find((one) => one.address === "nav").finished?.title;
   assert.deepEqual([await home(live), await home([...live, read]), await home(live, { created_ms: at - 1000 })], ["a", "What was tried", undefined], "and Home's card says what that was");
   assert.equal((await of(live, { status: "working" })).at(-1), null, "on the next thing");

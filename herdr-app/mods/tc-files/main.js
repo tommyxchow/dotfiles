@@ -92,7 +92,7 @@ import { folderIn, textPx, overflows } from "./shared/lines.js";
 import { failed, notice, quoted } from "./shared/notice.js";
 import { iconButton, textButton, switcher, switchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
-import { amberText, statusColor } from "./shared/status.js";
+import { statusColor } from "./shared/status.js";
 import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink, withoutAddresses } from "./shared/markdown.js";
 import { TEXT_WIDTH, reading, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
 import { codeFont } from "./shared/code-font.js";
@@ -941,10 +941,10 @@ export default class Files extends View {
   markIn(block, index, t) {
     const { file, page } = this;
     if (block.kind === "image" || block.kind === "front") return [];
-    if (block.line !== undefined) return [[0, block.text.length, t.ansi3 + "55"]];
+    if (block.line !== undefined) return [[0, block.text.length, t.match + "55"]];
     const lines = block.text.split("\n"), nth = Math.min(file.line - page.starts[index], lines.length - 1);
     const from = lines.slice(0, nth).join("\n").length + (nth ? 1 : 0);
-    return [[from, from + lines[nth].length, t.ansi3 + "55"]];
+    return [[from, from + lines[nth].length, t.match + "55"]];
   }
 
   pageView(t, cx) {
@@ -956,7 +956,7 @@ export default class Files extends View {
     const child = (i, el) => div().id(`piece-${page.id}|${i}`).pl(left).w_full().flex_none().on_size_change((size) => { page.heights.set(i, size.height / zoom); }).child(el);
     return div().flex_1().min_h(0).w_full().relative()
       .child(v_flex().id(`page-${file.abs}`).size_full().font_family(UI_FONT).overflow_y_scroll().track_scroll(file.scroll)
-        .child(child(0, div().w(column).pt(page.title ? 32 : 16).pb(page.title ? 10 : 0).text_size(titleSize(column)).line_height(1.15).font_semibold().text_color(t.foreground).map(reading).child(markedWords(`${file.abs}|title`, page.title ?? "", marked === -1 && page.title ? [[0, page.title.length, t.ansi3 + "55"]] : []))))
+        .child(child(0, div().w(column).pt(page.title ? 32 : 16).pb(page.title ? 10 : 0).text_size(titleSize(column)).line_height(1.15).font_semibold().text_color(t.foreground).map(reading).child(markedWords(`${file.abs}|title`, page.title ?? "", marked === -1 && page.title ? [[0, page.title.length, t.match + "55"]] : []))))
         .children(page.blocks.map((block, i) => child(i + 1, drawPiece(t, `${file.abs}|${i}`, page.blocks, i, across, {
           onLink: (url, cx) => this.followLink(url, cx), picture: (b) => this.picture(b, cx), found: marked === i ? this.markIn(block, i, t) : [], copy: this.links.at(`${file.abs}|${i}`, block), code: block.kind === "code" ? this.codeButtons.at(file.abs, block) : null }))))
         .child(div().h(64).flex_none()))
@@ -1034,9 +1034,9 @@ export default class Files extends View {
       // A file's git letter goes in the slot a folder's chevron takes, before its name as in
       // Changes: at the top level that is 14px in, the column Changes' letters sit in.
       .child(row.dir ? div().flex_none().text_color(t.dim).child(foldArrow(`folder-arrow-${row.path}`, turned))
-        : div().w(ICON).flex_none().text_size(TEXT).when(Boolean(mark), el => el.text_color(here && mark === "M" ? amberText(t) : statusColor(mark, t)).child(mark)))
+        : div().w(ICON).flex_none().text_size(TEXT).when(Boolean(mark), el => el.text_color(here && mark === "M" ? t.changed_words : statusColor(mark, t)).child(mark)))
       // Blue marks what opens further in place, as Changes' "Show 16 lines" does.
-      .child(row.dir ? svg(`mods/tc-files/${open ? "folder-open" : "folder"}.svg`).size(ICON).flex_none().text_color(t.accent) : fileIcon(row.name, t, here))
+      .child(row.dir ? svg(`mods/tc-files/${open ? "folder-open" : "folder"}.svg`).size(ICON).flex_none().text_color(t.folder) : fileIcon(row.name, t, here))
       .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(row.name));
   }
 
@@ -1103,7 +1103,7 @@ export default class Files extends View {
     const folderRoom = room - (nameCut ? nameRoom : textPx(name, TEXT)) - 7;
     const on = index === this.quickAt, dim = on ? lookOf(t).faint : t.dim;
     // The theme's stronger blue on the picked row, whose fill leaves the plain one too close to it.
-    const bold = (el) => el.text_color(on ? t.ansi12 : t.accent).font_medium();
+    const bold = (el) => el.text_color(on ? t.match_words_on : t.match_words).font_medium();
     return listRow(t, on)
       .child(fileIcon(name, t, on))
       .child(div().flex_none().max_w(220).min_w(0).child(this.marked(name, Files.runs(m.hits, folder.length, m.path.length), t.foreground, bold, nameCut)))
@@ -1134,7 +1134,7 @@ export default class Files extends View {
     // 4px spare: the plain and marked runs each round up to a whole pixel.
     const columns = this.width ? Math.floor((this.listWidth() - 12 - 16 - 7 - numberWidth - 4) / (size * 0.6)) : 0;
     const text = hitText(row.hit.text.replace(/	/g, "  ").trimStart(), this.results.query, columns);
-    const tint = (el) => el.bg(t.ansi3 + "55").rounded(2);
+    const tint = (el) => el.bg(t.match + "55").rounded(2);
     const file = this.columned() ? this.file : null, here = file?.path === row.path && file.line === row.hit.line;
     return listRow(t, here)
       .map(codeFont()).text_size(size)
@@ -1200,7 +1200,7 @@ export default class Files extends View {
     if (this.code && this.codeWrap !== wrapping()) { this.codeWrap = wrapping(); this.code.set_soft_wrap(this.codeWrap); }
     return v_flex().flex_1().min_h(0)
       .child(this.fileHeader(t))
-      .when(Boolean(this.launchError), (e) => e.child(div().px(14).py(6).text_size(TEXT).text_color(t.ansi1).border_b(1).border_color(t.border).child(this.launchError)))
+      .when(Boolean(this.launchError), (e) => e.child(div().px(14).py(6).text_size(TEXT).text_color(t.error).border_b(1).border_color(t.border).child(this.launchError)))
       .child(this.page ? (this.width ? this.pageView(t, cx) : div()) : this.code
         // The inset keeps four-digit line numbers off the panel's edge and starts them
         // where tc-changes' diff numbers start.
@@ -1227,14 +1227,14 @@ export default class Files extends View {
         .child(none ? notice(`No files match ${quoted(quick)}`, t.muted, textButton("quick-none", "Clear the search", t, (cx) => this.clearQuick(cx))) : matches.length
           ? this.scrollList(t, "files-matches", matches.length, (i) => matches[i].path, (range) => matches.slice(range.start, range.end).map((m, k) => this.matchRow(m, range.start + k, t)),
               (path, cx) => { this.quickAt = Math.max(0, matches.findIndex(m => m.path === path)); this.show({ path }, cx); cx.notify(); }, this.matchScroll)
-          : waiting ? notice("Loading files…", t.dim) : notice("Couldn't list this repository's files", t.ansi1, textButton("quick-again", "Try again", t, (cx) => { this.list = null; this.loadList(cx); })));
+          : waiting ? notice("Loading files…", t.dim) : notice("Couldn't list this repository's files", t.error, textButton("quick-again", "Try again", t, (cx) => { this.list = null; this.loadList(cx); })));
     }
     const rows = this.treeRows(), moving = this.moving && this.motion.folds.has(this.moving.name) ? this.moving : this.moving = null;
     return v_flex().flex_1().min_h(0).when(Boolean(box), (e) => e.child(box))
       .child(moving ? this.movingRows(moving, t) : rows.length
         ? this.scrollList(t, "files-tree", rows.length, (i) => rows[i].path, (range) => rows.slice(range.start, range.end).map(row => this.treeRow(row, t)),
             (path, cx) => { const row = rows.find(r => r.path === path); if (row) this.press(row, cx); }, this.treeScroll)
-        : this.error ? notice(failed("Couldn't read this folder", this.error), t.ansi1, textButton("files-again", "Try again", t, (cx) => { this.context.dirtyAt = Date.now(); this.refresh(cx); }))
+        : this.error ? notice(failed("Couldn't read this folder", this.error), t.error, textButton("files-again", "Try again", t, (cx) => { this.context.dirtyAt = Date.now(); this.refresh(cx); }))
         : this.loading ? notice("Loading files…", t.dim) : notice(this.root ? "This folder is empty" : "No folder to show files from", t.muted))
       .when(this.limited, (e) => e.child(div().flex_none().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child("Showing up to 500 entries per folder and 5,000 in all")));
   }
@@ -1248,7 +1248,7 @@ export default class Files extends View {
     return v_flex().flex_1().min_h(0)
       .child(this.box("search-text", this.searchInput, this.searchFocused, under ? "" : note, undefined, this.query ? (cx) => this.clearSearch(cx) : null, t))
       .when(under, (e) => e.child(div().id("search-summary").flex_none().px(14).pt(10).text_color(t.dim).child(figures(note, TEXT))))
-      .child(r?.error ? notice(r.error, t.ansi1)
+      .child(r?.error ? notice(r.error, t.error)
         : r?.rows?.length ? this.scrollList(t, "search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),
             (key, cx) => { const hit = r.rows.find(row => row.hit && `h:${row.path}:${row.hit.line}` === key); if (hit) { this.show({ path: hit.path, line: hit.hit.line, mark: r.query }, cx); cx.notify(); } }, this.searchScroll)
         : none ? notice(`Nothing in these files matches ${quoted(r.query)}`, t.muted, textButton("search-none", "Clear the search", t, (cx) => this.clearSearch(cx)))

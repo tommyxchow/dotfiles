@@ -10,7 +10,7 @@ import { nodeAs } from "../../test/node-as.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { hostsIn, reviewOf } from "./reviews.mjs";
 
-const { greenText } = await loadMod("../shared/status.js"), { stateColor } = await loadMod("../shared/work-states.js");
+const { stateColor } = await loadMod("../shared/work-states.js");
 const HOUR = 3_600_000, DAY = 24 * HOUR, ME = "U_me";
 
 // ---- what GitHub says
@@ -156,7 +156,7 @@ test("its card says who wrote it, how big it is in the colors of changed lines, 
   const t = theme(), says = async (more) => { const { card } = await sidebar({ kept: answer([review(7, 50, more)]) }); return card("review-https://x/pull/7"); };
   const whole = await says({}), colored = (words) => findAll(whole, (n) => text(n) === words).map((n) => style(n, "text_color")).findLast(Boolean);
   assert.equal(text(whole), "Add part 7#7 in shop by Ada Lovelace+310−41in 12 filesCI passedAsked you 2 days ago");
-  assert.deepEqual([colored("+310"), colored("−41")], [greenText(t), t.ansi1]);
+  assert.deepEqual([colored("+310"), colored("−41")], [t.added_words, t.removed]);
   assert.match(text(await says({ by: null, ci: null, added: 0, removed: 0, files: 1, mine: false, team: "Web" })), /^Add part 7#7 in shop1 fileAsked Web 2 days ago$/);
   assert.match(text(await says({ added: 12_345, removed: 0, mine: false })), /\+12,345in 12 files.*Asked your team 2 days ago$/);
   const failed = await says({ ci: "failed" }), mark = findAll(failed, (n) => n.arg === "mods/tc-side/circle-x.svg")[0];

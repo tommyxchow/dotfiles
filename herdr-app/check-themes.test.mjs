@@ -28,11 +28,11 @@ test("a typings file without the comment gives no list rather than an empty one"
   assert.equal(documentedColors("export function theme(): Record<string, string>;"), null);
 });
 
-test("both Flexoki themes set each panel color 0.1.20 lists, plus ring", () => {
+test("both Flexoki themes set each panel color 0.1.20 lists, plus ring and every role our mods ask for", () => {
   const documented = documentedColors(DTS_0_1_20);
   for (const name of ["flexoki-dark", "flexoki-light"]) {
     const theme = JSON.parse(readFileSync(new URL(`./themes/${name}.json`, import.meta.url), "utf8"));
-    assert.deepEqual(themeGaps(documented, ["ring"], theme), { missing: [], unknown: [] }, name);
+    assert.deepEqual(themeGaps(documented, ["ring"], theme), { missing: [], unknown: [], unset: [] }, name);
   }
 });
 
@@ -41,7 +41,13 @@ test("a color Herdr adds shows as missing, and a renamed one as unknown", () => 
   const theme = JSON.parse(readFileSync(new URL("./themes/flexoki-dark.json", import.meta.url), "utf8"));
   const { chrome, ...rest } = theme.colors;
   const renamed = { ...theme, colors: { ...rest, sidebar: chrome } };
-  assert.deepEqual(themeGaps(documented, ["ring"], renamed), { missing: ["chrome", "scrollbar"], unknown: ["sidebar"] });
+  assert.deepEqual(themeGaps(documented, ["ring"], renamed), { missing: ["chrome", "scrollbar"], unknown: ["sidebar"], unset: [] });
+});
+
+test("a role our mods ask for that a theme leaves out, or misspells, shows", () => {
+  const { needs, ...colors } = JSON.parse(readFileSync(new URL("./themes/flexoki-dark.json", import.meta.url), "utf8")).colors;
+  const { unknown, unset } = themeGaps(documentedColors(DTS_0_1_20), ["ring"], { colors: { ...colors, need: needs } });
+  assert.deepEqual([unknown, unset], [["need"], ["needs"]]);
 });
 
 test("a theme file with a typo warns and exits cleanly, so the installer carries on", () => {

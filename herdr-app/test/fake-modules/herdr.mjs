@@ -2,11 +2,13 @@
 // with host.reset({...}). Commands a mod runs land in `host.ran`.
 
 const STILL = { fold() {}, folded: (_id, open, rows) => (open ? rows() : []), spread: (_id, open, rows) => (open ? rows() : []) };
+// Two a mod mixes with others, so they need numbers in them, or every mix would come out the same.
+const MIXED = { unread: "#4385be", match: "#d0a215" };
 const THEME = new Proxy({}, {
   // Each color is its own name after a "#", like "#dim", so a test can tell them apart
   // and a mod's `+ "26"` alpha suffix still makes a string.
   // A panel's look isn't a color: a theme has one only once a panel has dressed it. Its motion is one where nothing moves.
-  get: (_t, name) => (name === "motion" ? STILL : typeof name === "string" && name !== "look" ? `#${name}` : undefined),
+  get: (_t, name) => (name === "motion" ? STILL : typeof name === "string" && name !== "look" ? MIXED[name] ?? `#${name}` : undefined),
 });
 
 function defaults() {

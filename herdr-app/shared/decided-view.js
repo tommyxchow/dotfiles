@@ -29,7 +29,7 @@ export const letterPx = (size = TEXT) => Math.ceil(size * LETTER_EM);
 const letterOf = (t, letter, size, high) => div().w(letterPx(size)).h(high).line_height(`${high}px`).flex_none().text_color(lookOf(t).faint).child(letter);
 // In the middle of the line's height the check stands 2px over a small letter, which sits low in its line, so it goes down
 // to the same rows, bottom on the baseline. Beside words, which start with a capital, half of that is their middle.
-export const checkMark = (t, won, wide, high, letter = "") => h_flex().w(wide).h(high).flex_none().items_center().justify_end().when(won, (el) => el.child(svg(CHECK).size(ICON).relative().top(letter ? 2 : 1).text_color(t.ansi2)));
+export const checkMark = (t, won, wide, high, letter = "") => h_flex().w(wide).h(high).flex_none().items_center().justify_end().when(won, (el) => el.child(svg(CHECK).size(ICON).relative().top(letter ? 2 : 1).text_color(t.finished)));
 // A choice on a line of its own, its words from `draw`.
 export const choiceRow = (t, { letter, words, won }, { wide, high, gap, size = TEXT }, draw) => h_flex().gap(gap).items_start().child(checkMark(t, won, wide, high, letter)).when(Boolean(letter), (el) => el.child(letterOf(t, letter, size, high)))
   .child(draw(words).flex_1().min_w(0).text_color(won ? t.foreground : lookOf(t).faint).when(won, (el) => el.font_medium()));

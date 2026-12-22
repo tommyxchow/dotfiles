@@ -56,7 +56,7 @@ export const statusBlock = (t, id, { state, steps, since, now }, { width = STATU
 // work-states.js), which says its color and whether it's a ring or an ×, and none at rest, which is gray. `policy` is how it moves, where something else
 // moves with it.
 export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, policy = MOVES } = {}) {
-  const size = large ? LARGE : SMALL, { done, plain, ahead, next, skipped } = lookOf(t).steps, at = steps.findIndex((step) => step.at === "now"), shipped = at < 0, on = shipped ? steps.length - 1 : at, behind = shipped ? t.ansi2 : done, ink = large ? t.popover : null;
+  const size = large ? LARGE : SMALL, { done, plain, ahead, next, skipped } = lookOf(t).steps, at = steps.findIndex((step) => step.at === "now"), shipped = at < 0, on = shipped ? steps.length - 1 : at, behind = shipped ? t.finished : done, ink = large ? t.popover : null;
   // Only one it has passed says why, and until then it's a step ahead like the rest.
   const kinds = steps.map(({ at, why }) => (at === "skipped" && !why ? "next" : at)), left = kinds.map((kind, i) => middleOf(i, room, size) - size[kind] / 2), right = left.map((x, i) => x + size[kinds[i]]);
   // Another width is another drawing, so the marks don't slide when a panel is resized.

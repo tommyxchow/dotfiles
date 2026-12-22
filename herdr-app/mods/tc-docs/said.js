@@ -31,6 +31,6 @@ export class Said {
     return div().id("said-at").absolute().left(Math.max(EDGE, Math.min(x - OFF, room.width - wide - EDGE))).top(y + (under ? OFF + 8 : -ROW - OFF)).role("status").accessibility_label(words)
       .child(pop(h_flex(), up, { top: under ? -4 : 4 }).id("said").min_h(ROW).max_w(most).px(PAD).gap(GAP).items_center().rounded(corner).border_1().border_color(line).bg(t.popover).shadow_md()
         .font_family(UI_FONT).text_size(TEXT).line_height("18px").text_color(t.foreground)
-        .when(done, (e) => e.child(svg("mods/tc-docs/check.svg").size(ICON).flex_none().text_color(t.ansi2))).child(div().min_w(0).truncate().child(words)));
+        .when(done, (e) => e.child(svg("mods/tc-docs/check.svg").size(ICON).flex_none().text_color(t.finished))).child(div().min_w(0).truncate().child(words)));
   }
 }

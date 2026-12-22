@@ -630,7 +630,7 @@ export class Answers {
     const tagged = option.recommended && (!(on && answer.sent) || leaves || Boolean(hit)), tags = [isNew && (!answer.sent || leaves) && "New", tagged && "Recommended"].filter(Boolean);
     const over = tags.length > 0 && textPx(plain((named ? name : option.body).text), 16) > width - 2 * 14 - 14 - 12 - tags.reduce((sum, words) => sum + 10 + textPx(words, 13), 0);
     // A blue card alone among gray ones could pass for the picked one, so it says what the blue means.
-    const withTags = (el) => el.when(tags[0] === "New", (e) => e.child(div().flex_none().mt(2).text_size(13).font_medium().text_color(t.ansi12).child("New"))).when(tagged, (e) => e.child(tag()));
+    const withTags = (el) => el.when(tags[0] === "New", (e) => e.child(div().flex_none().mt(2).text_size(13).font_medium().text_color(t.unread_words).child("New"))).when(tagged, (e) => e.child(tag()));
     const tagRow = () => withTags(h_flex().flex_none().gap(10));
     // The picked one's fill and edge fade in over the plain card, since a color can't change slowly.
     // A fine line says a choice can be pressed, where the plain fill of the TL;DR's card can't. Herdr draws it over what's inside, so it goes once picked.
@@ -655,7 +655,7 @@ export class Answers {
   note(t, doc, q) {
     const note = this.notes.get(this.noteKey(doc, q));
     const { corner, field, fieldLine, fieldLineOver } = lookOf(t);
-    const box = div().id(`note-${q.key}`).w_full().min_h(38).px(13).py(8).rounded(corner).border_1().border_color(note?.focused ? t.accent : fieldLine).bg(field).cursor_text().when(!note?.focused, (e) => e.hover((s) => s.border_color(fieldLineOver)));
+    const box = div().id(`note-${q.key}`).w_full().min_h(38).px(13).py(8).rounded(corner).border_1().border_color(note?.focused ? t.focus : fieldLine).bg(field).cursor_text().when(!note?.focused, (e) => e.hover((s) => s.border_color(fieldLineOver)));
     const last = lastSaidOf(answersTo(doc).said, q.key, q.id);
     const left = leftFor(doc, q);
     // What you said last time, as a sent answer reads, so an empty box doesn't look like a note that got lost.
@@ -704,7 +704,7 @@ export class Answers {
     const buttons = () => row().when(!one, (e) => e.w_full().justify_end()).when(Boolean(recommends), (e) => e.child(button("recommend", recommends, () => this.recommend(doc)).map(tipOn(t, "recommend", "Nothing goes out until you press Send")))).child(go);
     const wide = one ? sayPx + 8 + px(label) : Math.max(sayPx, px(label));
     return { wide, rows: [
-      ...(aside && !hint ? [div().id("answer-aside").max_w(Math.min(room, Math.max(wide, ASIDE))).px(FLOAT_WORDS).pt(4).pb(6).font_medium().line_height(20 / 13).text_color(failed ? t.ansi9 : t.muted).child(aside)] : []),
+      ...(aside && !hint ? [div().id("answer-aside").max_w(Math.min(room, Math.max(wide, ASIDE))).px(FLOAT_WORDS).pt(4).pb(6).font_medium().line_height(20 / 13).text_color(failed ? t.error_words : t.muted).child(aside)] : []),
       ...(one ? [row().id("answer-bar").child(says).child(buttons())] : [h_flex().id("answer-says").h(ROW).items_center().child(says), buttons().id("answer-bar")]),
     ] };
   }

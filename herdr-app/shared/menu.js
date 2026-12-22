@@ -18,7 +18,7 @@ export const MENU_BUTTON_PX = 2 * 8 + 4 + ICON;
 // An on or off switch, drawn only: the whole row it sits in is what's pressed. Drawn as Herdr's
 // own settings draw one, at a row's size, with an outline so one that's off still reads as a switch.
 function onOff(on, t) {
-  return h_flex().w(28).h(16).p(1).flex_none().rounded(8).border_1().border_color(on ? t.accent : edge(t)).bg(on ? t.accent : t.selected).when(on, (e) => e.justify_end())
+  return h_flex().w(28).h(16).p(1).flex_none().rounded(8).border_1().border_color(on ? t.picked : edge(t)).bg(on ? t.picked : t.selected).when(on, (e) => e.justify_end())
     .child(div().size(12).flex_none().rounded(6).bg(on ? t.accent_foreground : t.muted));
 }
 
@@ -110,7 +110,7 @@ export class Menu {
             .child(h_flex().flex_1().min_w(0).gap(8)
               .child(div().min_w(0).truncate().child(row.label))
               .when(Boolean(row.note), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_middle().text_color(faint).child(row.note))))
-            .when(Boolean(row.count), (e) => e.child(div().flex_none().text_color(t.accent).child(row.count)))
+            .when(Boolean(row.count), (e) => e.child(div().flex_none().text_color(t.unread).child(row.count)))
             .when(Boolean(row.mark), (e) => e.child(h_flex().w(14).flex_none().items_center().justify_center().child(row.mark)))
             .when(row.on !== undefined, (e) => e.child(onOff(row.on, t)))
             .when(picks && row.on === undefined, (e) => e.child(div().w(ICON).flex_none().when(Boolean(row.checked), (slot) => slot.child(svg("mods/workspace-chrome/check.svg").size(ICON))))))

@@ -55,9 +55,7 @@ import { agents, terminals, focused, spaces, machines, hc, run, shared, setAgent
 import { beingRedone } from "./answering.js";
 import { Finished } from "./finished.js";
 import { GROUP_H, GROUP_TOP, HOLDING, isHq } from "./parts.js";
-import { amberText } from "./tc.js";
 import { ownTitle } from "./shared/titles.js";
-import { greenText } from "./shared/status.js";
 import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
@@ -73,7 +71,7 @@ import { stateColor, stateMark, stateName, stepState, urgency } from "./shared/w
 import { wordsOf } from "./pipeline.js";
 
 // A status's color as text: the brighter red and the darker amber, which read at this size.
-const statusText = (t, status) => ({ blocked: t.ansi9, wrong: stateColor(t, "wrong"), working: amberText(t), done: greenText(t) })[status] ?? t[status];
+const statusText = (t, status) => ({ blocked: t.needs_words, wrong: stateColor(t, "wrong"), working: t.working_words, done: t.finished_words })[status] ?? t[status];
 export const groupedBySpace = () => shared("agents.sort") === "grouped";
 
 // Null for this computer.
@@ -367,7 +365,7 @@ export class AgentList {
   // Null with nothing to say, so the row is its name line alone. `room`: how wide it is, and `end`, as { el, px }, what goes in the steps' place on a row with none.
   status(t, k, status, { room, beside = 0, where = null, focused = false, end = null }) {
     const g = (k?.parent && this.git[k.cwd]) || {}, id = k?.address ?? "none", work = this.work?.of(k) ?? {};
-    const counts = [g.added && div().flex_none().text_color(greenText(t)).child(figures(g.added, TEXT)), g.removed && div().flex_none().text_color(t.ansi1).child(figures(g.removed, TEXT))].filter(Boolean);
+    const counts = [g.added && div().flex_none().text_color(t.added_words).child(figures(g.added, TEXT)), g.removed && div().flex_none().text_color(t.removed).child(figures(g.removed, TEXT))].filter(Boolean);
     // The line counts follow the branch as they do on a space row; a tab or space after them takes a dot.
     // A branch cuts at the start: they share a long prefix like tommyxchow/ and differ at the end.
     const git = [g.branch && div().min_w(0).truncate().text_ellipsis_start().child(g.branch), counts.length && h_flex().id(`lines-${id}`).flex_none().gap(4).children(counts)].filter(Boolean);
@@ -379,7 +377,7 @@ export class AgentList {
     if (!says && !model && !place.length && !steps) return null;
     const words = says || model;
     return h_flex().id(`status-${id}`).flex_none().h(STATUS_LINE_PX).line_height(`${STATUS_LINE_PX}px`).gap(GAP).items_center()
-      .text_color(status === "blocked" && says ? t.ansi9 : status === "wrong" ? stateColor(t, "wrong") : says || focused ? t.muted : lookOf(t).faint)
+      .text_color(status === "blocked" && says ? t.needs_words : status === "wrong" ? stateColor(t, "wrong") : says || focused ? t.muted : lookOf(t).faint)
       .child(h_flex().flex_1().min_w(0).gap(5).items_center().children(words ? [div().min_w(0).truncate().child(words)] : place))
       .when(Boolean(steps), el => el.child(steps));
   }

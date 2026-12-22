@@ -5,6 +5,7 @@ import { find, findAll, host, loadMod, text } from "../test/fake-host.mjs";
 const { tipOn } = await loadMod("../shared/tip.js");
 const { Motion } = await import("./motion.js");
 const { div } = await import("gpui-kit");
+const { theme } = await import("herdr");
 
 const BOX = { pin: { x: 200, y: 400, width: 30, height: 30 }, copy: { x: 240, y: 400, width: 30, height: 30 }, row: { x: 100, y: 380, width: 400, height: 60 } };
 
@@ -17,7 +18,7 @@ function view({ boxes = BOX, ...more } = {}) {
   const cx = { notify() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } };
   const r = { motion, shown: Object.keys(boxes), words: {} };
   const draw = () => {
-    const t = motion.on({}, null);
+    const t = motion.on(theme(), null);
     motion.tipsWithin = "room" in more ? more.room : 1000;
     return div().children(r.shown.map((id) => div().id(id).map(tipOn(t, id, r.words[id] ?? `${id} words`, more))));
   };
@@ -121,7 +122,7 @@ test("with no width given, it keeps to the window at any zoom", async () => {
 });
 
 test("a control with no words is drawn the same, and nothing opens", () => {
-  const t = new Motion().on({}, null), el = div().id("a");
+  const t = new Motion().on(theme(), null), el = div().id("a");
   assert.equal(tipOn(t, "a", "")(el), el);
   assert.equal(el.tipLayer, null);
 });

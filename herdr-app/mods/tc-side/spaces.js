@@ -29,7 +29,6 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, settings } from "herdr";
 import { badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
-import { greenText } from "./shared/status.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
@@ -569,7 +568,7 @@ export class SpaceList {
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null;
       const folded = this.folded.has(m), under = `machine-under-${m ?? "local"}`;
       const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(ICON).flex_none();
-      const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
+      const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.finished : t.dim);
       const head = h_flex().id(`machine-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).gap(GAP).items_center().text_color(t.dim)
         .when(collapsed, el => el.mt(4).w(RAIL_W).justify_center().map(tipOn(t, `machine-${m ?? "local"}`, login ? `${m} needs a login: run ${login}. Click to open its settings.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer")))
         .cursor_pointer().map(lights(t, `machine-${m ?? "local"}`, { radius: lookOf(t).corner }))
@@ -581,7 +580,7 @@ export class SpaceList {
           cx.notify();
         })
         .when(machine?.keeps_running_after_logout === false, el => el.child(div().id(`machine-logout-${m}`)
-          .flex_none().text_color(t.blocked).map(tipOn(t, `machine-logout-${m}`, "Agents stop when you disconnect. Click to see how to fix that."))
+          .flex_none().text_color(t.needs).map(tipOn(t, `machine-logout-${m}`, "Agents stop when you disconnect. Click to see how to fix that."))
           .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }); }).child("⚠")))
         .when(!collapsed, el => el.child(icon))
         .when(collapsed, el => el.child(div().relative().flex_none().child(icon).when(Boolean(m), el => el.child(badge))))
@@ -589,14 +588,14 @@ export class SpaceList {
           .when(!connected && !rebuilt && !login, el => el.child(div().flex_none().child((machine?.state ?? "asleep").replace(/_/g, " "))))
           .when(rebuilt, el => el.child(h_flex().flex_none().gap(3).items_center()
             .child(div().max_w(140).truncate().child(repair?.error || "rebuilt ·"))
-            .child(div().id(`machine-connect-${m}`).text_color(repair?.error ? t.blocked : t.muted)
+            .child(div().id(`machine-connect-${m}`).text_color(repair?.error ? t.error : t.muted)
               .hover(s => s.text_color(t.foreground))
               .map(tipOn(t, `machine-connect-${m}`, repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one."))
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
               .child(repair?.busy ? "Connecting…" : "Connect"))))
           .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).map(lights(t, `machine-add-${m ?? "local"}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
             .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
-          .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
+          .child(div().size(6).rounded(3).flex_none().bg(connected ? t.finished : t.dim))
           .child(foldArrow(`machine-arrow-${m ?? "local"}`, !folded)));
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).gap(GAP).items_center().rounded(lookOf(t).corner)
         .text_color(t.dim).map(lights(t, `machine-new-${m ?? "local"}`, { radius: lookOf(t).corner })).hover(s => s.text_color(t.foreground))
@@ -609,7 +608,7 @@ export class SpaceList {
       if (!collapsed && rebuilt) { before += 1; return [head]; }
       const cell = collapsed ? railCell : (el) => el;
       const guidance = !collapsed && login ? [v_flex().px(8).pb(6).gap(3).flex_none()
-        .child(div().text_color(t.ansi9).child("needs a login: run"))
+        .child(div().text_color(t.needs_words).child("needs a login: run"))
         .child(h_flex().gap(5).items_center()
           .child(div().flex_1().min_w(0).truncate().map(tipOn(t, `machine-login-${m}`, login)).text_color(t.muted).child(login))
           .child(div().id(`machine-login-copy-${m}`).flex_none().px(5).py(2).rounded(4)
@@ -684,8 +683,8 @@ export class SpaceList {
         .map(tipOn(t, `behind-${id}`, `${count(g.behind, "commit")} to pull`)).child(figures(`\u2193${thousands(g.behind)}`, TEXT))))
       .when(Boolean(b?.pr), (el) => el.child(div().id(`badge-${id}`).flex_none().text_color(badgeColor(t, b.pr)).map(tipOn(t, `badge-${id}`, badgeTip(b.pr))).child(b.pr)))
       .when(lines, (el) => el.child(h_flex().id(`lines-${id}`).flex_none().gap(5).map(tipOn(t, `lines-${id}`, notCommitted(b)))
-        .when(Boolean(b.added), (el) => el.child(div().text_color(greenText(t)).child(figures(b.added, TEXT))))
-        .when(Boolean(b.removed), (el) => el.child(div().text_color(t.ansi1).child(figures(b.removed, TEXT))))));
+        .when(Boolean(b.added), (el) => el.child(div().text_color(t.added_words).child(figures(b.added, TEXT))))
+        .when(Boolean(b.removed), (el) => el.child(div().text_color(t.removed).child(figures(b.removed, TEXT))))));
     return [where && whereText, hasMarks && marks].filter(Boolean);
   }
 
@@ -710,7 +709,7 @@ export class SpaceList {
       .when(!on, (el) => el.map(lights(t, `space-${w.id}`)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
-        div().absolute().left(0).right(0).h(2).bg(t.accent)
+        div().absolute().left(0).right(0).h(2).bg(t.picked)
           .when(fromIndex < i, line => line.bottom(0))
           .when(fromIndex > i, line => line.top(0)),
       ))

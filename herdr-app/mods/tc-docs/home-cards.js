@@ -15,7 +15,6 @@ import { laterThan } from "./shared/home-data.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { ICON, TEXT, isDark, lookOf } from "./shared/look.js";
 import { isStill, lifted, lit } from "./shared/motion.js";
-import { greenText } from "./shared/status.js";
 import { whereOf } from "./shared/steps.js";
 import { NAMED_H, STEPS_H, isShipped, middleOf, namedMiddleOf, namedSteps, stepLine } from "./shared/steps-view.js";
 import { LIVE, stateColor, stateMark, stateName, stepState } from "./shared/work-states.js";
@@ -57,7 +56,7 @@ function jobs(t, { jobs: all }, tall, now) {
 
 const code = (t, { lines }, tall) => v_flex().size_full().overflow_hidden().map(codeFont()).text_size(CODE)
   .children(lines.slice(0, Math.ceil(tall / CODE_LINE)).map(([sign, text]) => h_flex().h(CODE_LINE).flex_none().items_center().px(LOOK_X).gap(6).whitespace_nowrap().when(sign !== " ", (e) => e.bg(sign === "+" ? addedLine(t) : removedLine(t)))
-    .child(div().w(8).flex_none().text_color(sign === "+" ? greenText(t) : t.ansi1).child(sign === "-" ? "−" : sign)).child(div().text_color(sign === " " ? t.dim : t.foreground).child(text))));
+    .child(div().w(8).flex_none().text_color(sign === "+" ? t.added_words : t.removed).child(sign === "-" ? "−" : sign)).child(div().text_color(sign === " " ? t.dim : t.foreground).child(text))));
 
 // The top of it, as wide as the card, since a picture's title and its first panel are up there.
 const picturePx = ({ size }, wide) => (size ? Math.round((wide * size.height) / size.width) : wide);
@@ -69,7 +68,7 @@ const WHOLE = { image: picturePx, change: ({ lines }) => lines.length * CODE_LIN
 // Null with nothing in front of it, or nothing known yet.
 function look(t, id, it, wide) {
   if (!it) return null;
-  const counts = it.kind === "change" ? [it.added && div().text_color(greenText(t)).child(figures(`+${thousands(it.added)}`, SMALL)), it.removed && div().text_color(t.ansi1).child(figures(`−${thousands(it.removed)}`, SMALL))].filter(Boolean) : [];
+  const counts = it.kind === "change" ? [it.added && div().text_color(t.added_words).child(figures(`+${thousands(it.added)}`, SMALL)), it.removed && div().text_color(t.removed).child(figures(`−${thousands(it.removed)}`, SMALL))].filter(Boolean) : [];
   const tall = Math.min(LOOK, WHOLE[it.kind](it, wide));
   return v_flex().id(`look-${id}`).w_full().flex_none().overflow_hidden().rounded(lookOf(t).corner).border_1().border_color(lookOf(t).rule).bg(t.background)
     .child(div().id(`look-room-${id}`).h(tall).w_full().flex_none().overflow_hidden().child(DRAWS[it.kind](t, it, tall, Date.now(), wide)))

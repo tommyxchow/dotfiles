@@ -27,7 +27,7 @@ export function docs(t, view) {
     const own = room - (kinds ? textPx(aboutOf(doc).kind.one, TEXT) + 34 : 0), words = room - TIME - 10, cut = [[title, own, LEAD], [says, words, TEXT]].filter(([text, most, size]) => wide(text, size) > most).map(([text]) => text);
     return pressable(t, id, h_flex().py(6).gap(10).items_start(), (cx) => view.show(doc.key, cx)).map(tipOn(t, id, cut.join(". ") || null))
       // In the margin, so every title starts at the heading's own edge.
-      .relative().when(unread, (e) => e.child(div().absolute().left(REACH - MARK - 6).top(12).size(MARK).rounded_full().bg(t.accent)))
+      .relative().when(unread, (e) => e.child(div().absolute().left(REACH - MARK - 6).top(12).size(MARK).rounded_full().bg(t.unread)))
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().h(20).gap(10).items_center().child(div().min_w(0).truncate().text_size(LEAD).when(unread, (e) => e.font_medium()).text_color(t.foreground).child(title)).when(kinds, (e) => e.child(chip)))
         // The time goes under the title, which is what tells one doc from another and needs the whole line.

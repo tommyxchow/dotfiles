@@ -19,16 +19,16 @@ const OWN = "mods/tc-side";
 // `folded` counts it on the folded sidebar, where only what you'd act on or wait for is.
 // `step` is the one of the six (shared/steps.js) that the state is at.
 export const STATES = [
-  { id: "failed", says: "CI failed", step: "ci", icon: `${OWN}/circle-x.svg`, color: "ansi9", loud: true, folded: true },
-  { id: "stopped", says: "CI cancelled", step: "ci", icon: `${OWN}/circle-x.svg`, color: "ansi9", loud: true, folded: true },
-  { id: "changes", says: "changes requested", step: "review", icon: `${OWN}/git-pull-request.svg`, color: "ansi9", loud: true, folded: true },
-  { id: "approved", says: "approved", step: "review", icon: `${CHROME}/circle-check.svg`, color: "ansi2", folded: true },
-  { id: "running", says: "CI running", step: "ci", icon: `${OWN}/circle-dashed.svg`, color: "ansi3", folded: true },
+  { id: "failed", says: "CI failed", step: "ci", icon: `${OWN}/circle-x.svg`, color: "error_words", loud: true, folded: true },
+  { id: "stopped", says: "CI cancelled", step: "ci", icon: `${OWN}/circle-x.svg`, color: "error_words", loud: true, folded: true },
+  { id: "changes", says: "changes requested", step: "review", icon: `${OWN}/git-pull-request.svg`, color: "error_words", loud: true, folded: true },
+  { id: "approved", says: "approved", step: "review", icon: `${CHROME}/circle-check.svg`, color: "finished", folded: true },
+  { id: "running", says: "CI running", step: "ci", icon: `${OWN}/circle-dashed.svg`, color: "working", folded: true },
   { id: "open", says: "in review", step: "review", icon: `${OWN}/git-pull-request.svg`, color: "muted" },
   { id: "draft", says: "draft", step: "review", icon: `${OWN}/git-pull-request-draft.svg`, color: "muted" },
   { id: "push", says: "to push", step: "build", icon: `${OWN}/arrow-up.svg`, color: "muted" },
   { id: "lines", says: "not committed", step: "build", icon: `${CHROME}/square-pen.svg`, color: "muted" },
-  { id: "passed", says: "CI passed", step: "ci", icon: `${CHROME}/circle-check.svg`, color: "ansi2" },
+  { id: "passed", says: "CI passed", step: "ci", icon: `${CHROME}/circle-check.svg`, color: "finished" },
 ];
 // Long enough to be seen between two looks at the sidebar; after that Activity tells it.
 const PASSED_MS = 60 * 60_000;

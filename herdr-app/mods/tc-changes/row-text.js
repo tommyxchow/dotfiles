@@ -4,7 +4,6 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { changeOf, segments, breakPieces, wrapIndent } from "./diff.js";
-import { greenText } from "./shared/status.js";
 
 // Files' syntax palette, so a diff reads like the file preview beside it.
 // On a tinted line a comment takes the next gray up and a string the deeper green, since theirs drop under 4.5:1 there.
@@ -21,11 +20,11 @@ export function rowText(row, t, height, { breaks = null, columns = 0, hang = 0, 
     const starts = [0, ...breaks], indent = " ".repeat(wrapIndent(row.text, columns, hang, least));
     return v_flex().flex_1().min_w(0).children(starts.map((at, k) => div().h(height).flex_none().truncate().child((k ? indent : "") + row.text.slice(at, starts[k + 1]))));
   }
-  const tinted = picked || row.kind !== " ", green = tinted ? greenText(t) : t.ansi2; // Once a line, since working it out is slow.
-  const strong = row.kind === "+" ? t.ansi2 + "66" : t.ansi1 + "4d";
+  const tinted = picked || row.kind !== " ", green = tinted ? t.added_words : t.ansi2; // Once a line, since working it out is slow.
+  const strong = row.kind === "+" ? t.added + "66" : t.removed + "4d";
   // Find matches in the editor's yellow, over any word mark; the current one stronger, with its
   // text in ansi0, the theme's darkest, since the background color reads poorly on it in light.
-  const found = { match: t.ansi3 + "55", current: t.ansi3 + "e0" };
+  const found = { match: t.match + "55", current: t.match + "e0" };
   // A mark runs over several colors as several pieces, so only its two ends are round.
   const same = (a, b) => Boolean(b) && a.match === b.match && (Boolean(a.match) || a.changed === b.changed);
   const ends = (e, piece, before, after) => e.when(!same(piece, before), (e) => e.rounded_l(2)).when(!same(piece, after), (e) => e.rounded_r(2));
@@ -41,4 +40,4 @@ export function rowText(row, t, height, { breaks = null, columns = 0, hang = 0, 
 }
 
 // The green or red behind a changed line.
-export const rowTint = (kind, t) => (kind === "+" ? t.ansi2 + "2e" : kind === "-" ? t.ansi1 + "24" : null);
+export const rowTint = (kind, t) => (kind === "+" ? t.added + "2e" : kind === "-" ? t.removed + "24" : null);

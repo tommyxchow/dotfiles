@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { find, findAll, loadMod, style, text, theme } from "../test/fake-host.mjs";
 
-const { agentCard, cardFacts } = await loadMod("../shared/agent-card.js"), { greenText } = await loadMod("../shared/status.js"), t = theme();
+const { agentCard, cardFacts } = await loadMod("../shared/agent-card.js"), t = theme();
 
 test("an agent's card says how long it has been that way, and its whole name on as many lines as that takes", () => {
   const name = "a-name-as-long-as-one-can-be-here", card = (more) => find(agentCard(t, cardFacts(t, { address: "t1", name, state: "blocked", ...more })), "card-head-t1");
@@ -16,6 +16,6 @@ test("changed lines are counts in the colors every row gives them, then what the
   const color = (row, words) => style(findAll(row, (n) => text(n) === words && style(n, "text_color")).at(-1), "text_color");
   const both = work({ added: "+16", removed: "−4" });
   assert.equal(text(both), "+16−4not committed");
-  assert.deepEqual(["+16", "−4", "not committed"].map((words) => color(both, words)), [greenText(t), t.ansi1, t.muted]);
+  assert.deepEqual(["+16", "−4", "not committed"].map((words) => color(both, words)), [t.added_words, t.removed, t.muted]);
   assert.equal(text(work({ added: "+16", removed: null })), "+16not committed", "none removed is not said");
 });

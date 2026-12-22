@@ -110,15 +110,15 @@ test("an agent at rest has a fainter step's name, since its own name is quieter 
 
 test("shipped work is one green line with nothing on the way, and work at its first step has none filled", async () => {
   const { t, marks, pieces } = await drawing({ now: null, done: ["plan", "build", "ci", "review", "uat"] }, null);
-  assert.deepEqual([...new Set(Object.values(marks).map(({ color }) => color))], [t.ansi2]);
-  assert.deepEqual(pieces, [[5, 115, t.ansi2]]);
+  assert.deepEqual([...new Set(Object.values(marks).map(({ color }) => color))], [t.finished]);
+  assert.deepEqual(pieces, [[5, 115, t.finished]]);
   assert.deepEqual((await drawing({ now: "plan" }, "working")).pieces, [[5, 5, t.look.steps.done], [10, 115, t.look.steps.ahead]]);
 });
 
 test("work that shipped and then went back a step shows where it is now, not a finished green line", async () => {
   const { t, marks, pieces } = await drawing({ now: "review", done: ["build", "shipped"] }, "working");
   assert.equal(marks.review.color, stateColor(t, "working"));
-  assert.notEqual(marks.build.color, t.ansi2);
+  assert.notEqual(marks.build.color, t.finished);
   assert.equal(pieces.at(-1)[2], t.look.steps.ahead);
 });
 

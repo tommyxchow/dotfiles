@@ -32,7 +32,7 @@ export const nextWords = (many, short) => (short ? "more" : many === 1 ? "more n
 // The way on to the next doc that asks. `next` is { many, title }.
 export function nextButton(t, id, { many, title }, short, onClick, quiet = false) {
   const says = nextWords(many, false);
-  return textButton(id, h_flex().gap(4).child(div().text_color(t.ansi9).child(figures(many, TEXT))).child(nextWords(many, short)), t, onClick, null, quiet)
+  return textButton(id, h_flex().gap(4).child(div().text_color(t.needs_words).child(figures(many, TEXT))).child(nextWords(many, short)), t, onClick, null, quiet)
     .child(svg(`${OWN}/arrow-right.svg`).size(ICON).flex_none()).accessibility_label(`${many} ${says}. Next: ${title}`).map(tipOn(t, id, `Go to ${title}, in this tab`));
 }
 

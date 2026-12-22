@@ -168,7 +168,7 @@ test("the tag goes over a name it would squeeze, and is never shortened", async 
 test("a question with a pick goes quiet, so red marks only what is left", async () => {
   const { row, cx } = await open(), color = (id) => style(findAll(row(`question-row-${id}`), (n) => n.kind === "div" && text(n) === id).at(-1), "text_color");
   for (const id of ["question-row-10", "choice-10-b"]) click(row(id), cx);
-  assert.deepEqual([color("9"), color("10")], [theme().ansi9, theme().dim]);
+  assert.deepEqual([color("9"), color("10")], [theme().needs_words, theme().dim]);
 });
 
 test("on the narrowest sidebar a question's line still says which choice, recommended or picked", async () => {
@@ -810,9 +810,9 @@ test("the tint behind Inbox is red while something waits, green when all is clea
   const hues = (el) => findAll(el, (n) => n.kind === "paint_path").map((n) => n.arg.stops[0].color.slice(0, -2));
   const none = { terminals: [], agents: [], shared: {}, files: {} };
   const waiting = await open();
-  assert.deepEqual(hues(waiting.row("rule-answer")), [theme().blocked]);
+  assert.deepEqual(hues(waiting.row("rule-answer")), [theme().needs]);
   const clear = await open(none);
-  assert.deepEqual(hues(clear.row("rule-answer")), [theme().ansi2]);
+  assert.deepEqual(hues(clear.row("rule-answer")), [theme().finished]);
   const starting = await open({ ...none, machines: [{ name: null, layout: "loading" }] });
   assert.deepEqual(hues(starting.row("rule-answer")), []);
   assert.deepEqual(hues((await open({ ...UNDER })).row("rule-activity")), [], "no other section has one");
@@ -824,7 +824,7 @@ test("with nothing to answer, one line says so, in green only when nothing anywh
   assert.equal(cx.redraws, 2, "drawn again once that's known, and once the log is read");
   assert.deepEqual(ids(), EMPTY);
   assert.equal(text(row("section-answer")), "InboxNothing needs you");
-  assert.deepEqual(check(row("section-answer")), [["mods/tc-side/check-bold.svg", theme().ansi2]]);
+  assert.deepEqual(check(row("section-answer")), [["mods/tc-side/check-bold.svg", theme().finished]]);
   assert.equal(row("section-answer").handlers.on_click, undefined, "there is nothing to fold");
 
   const { row: starting } = await open({ ...none, machines: [{ name: null, layout: "loading" }] });
@@ -837,7 +837,7 @@ test("with nothing to answer and an agent stopped on you, Inbox says which, in r
   const hue = (page) => findAll(page.row("rule-answer"), (n) => n.kind === "paint_path").map((n) => n.arg.stops[0].color.slice(0, -2));
   const one = await at(agent("t9", "nav-menu"));
   assert.equal(text(one.row("section-answer")), "Inboxnav-menu needs you");
-  assert.deepEqual(hue(one), [theme().blocked]);
+  assert.deepEqual(hue(one), [theme().needs]);
   click(one.row("section-answer"), one.cx);
   assert.deepEqual(host.ran.at(-1), ["pane.focus", { pane: "p-t9" }]);
 
@@ -848,7 +848,7 @@ test("with nothing to answer and an agent stopped on you, Inbox says which, in r
   const two = await at({ ...agent("t8", "csv"), report: { msg: "Which name?" } }, agent("t9", "nav-menu"));
   assert.equal(text(two.row("section-answer")), "Inbox2");
   assert.deepEqual([text(two.row("stopped-t8")), text(two.row("stopped-t9"))], ["csvWhich name?", "nav-menuNeeds you"]);
-  assert.ok(findAll(two.row("stopped-t8"), (el) => text(el) === "Which name?" && style(el, "text_color") === theme().ansi9).length, "in red");
+  assert.ok(findAll(two.row("stopped-t8"), (el) => text(el) === "Which name?" && style(el, "text_color") === theme().needs_words).length, "in red");
   click(two.row("stopped-t8"), two.cx);
   assert.deepEqual(host.ran.at(-1), ["pane.focus", { pane: "p-t8" }]);
 
@@ -2009,8 +2009,8 @@ test("the card has the whole title, who and when, the story in paragraphs, its l
 test("each kind has its own color, and what went wrong is neither the red of what needs you nor the yellow of work", async () => {
   const { row } = await activity(["shipped", "decided", "wrong", "read"].map((kind) => ({ id: kind, kind }))), t = theme();
   const color = (kind) => style(findAll(row(`activity-${kind}`), (el) => el.kind === "svg")[0], "text_color");
-  assert.deepEqual(["shipped", "decided", "read"].map(color), [t.ansi2, t.ansi6, t.accent]);
-  assert.equal(new Set([color("wrong"), t.blocked, t.ansi1, t.ansi3, t.ansi9]).size, 5);
+  assert.deepEqual(["shipped", "decided", "read"].map(color), [t.finished, t.decided, t.unread]);
+  assert.equal(new Set([color("wrong"), t.needs, t.ansi1, t.ansi3, t.needs_words]).size, 5);
 });
 
 test("on the narrowest sidebar the heading keeps the bare count and See all, and folded only the count", async () => {

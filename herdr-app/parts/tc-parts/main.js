@@ -32,7 +32,7 @@ import { askIn } from "./shared/red-card.js";
 import { row } from "./shared/row.js";
 import { formatShortcut } from "./shared/shortcut.js";
 import { PALETTE, markFill } from "./shared/space-colors.js";
-import { amberText, greenText, statusColor } from "./shared/status.js";
+import { statusColor } from "./shared/status.js";
 import { STATUS_PX, namedSteps, stepLine } from "./shared/steps-view.js";
 import { stepsOf } from "./shared/steps.js";
 import { picture } from "./shared/tab.js";
@@ -109,7 +109,7 @@ const AGENT = {
   did: [{ id: 1, kind: "shipped", title: "The banner asks customers to check their email", at: "3:40pm" }],
 };
 // `asked` counts back from the real clock, as the card does.
-const REVIEW = { id: "review", name: "Show tax on the order page", number: 228, repo: "shop", by: "Ada Lovelace", added: 1204, removed: 41, files: 12, mine: true, team: null, asked: Date.now() - 50 * 3_600_000, ci: { icon: "mods/tc-side/circle-x.svg", hue: "ansi9", says: "CI failed" } };
+const REVIEW = { id: "review", name: "Show tax on the order page", number: 228, repo: "shop", by: "Ada Lovelace", added: 1204, removed: 41, files: 12, mine: true, team: null, asked: Date.now() - 50 * 3_600_000, ci: { icon: "mods/tc-side/circle-x.svg", hue: "wrong", says: "CI failed" } };
 
 export default class Parts extends View {
   init(_props, cx) {
@@ -146,7 +146,7 @@ export default class Parts extends View {
       this.part(t, "Filled one", this.held((end) => textButton(`filled${end}`, "Open", t, none, null, false, true))),
       this.part(t, "Solid button", [...this.held((end) => solidButton(`solid${end}`, "Answer", t, none)), ["Off", solidButton("solid-off", "Send", t, none, true)], ["Long", solidButton("solid-long", "Send to nav-flicker", t, none)]]),
       this.part(t, "Switch of a few", [["Two", switcher("two", [{ id: "a", label: "By day" }, { id: "b", label: "By kind" }], "a", t, none)], ["Three", switcher("three", [{ id: "a", label: "Branch" }, { id: "b@over", label: "Uncommitted" }, { id: "c", label: "Last commit" }], "c", t, none)], ["Icons", switcher("icons", [{ id: "a", label: "", icon: icon("list") }, { id: "b", label: "", icon: FILE }], "b", t, none)]]),
-      this.part(t, "Text box", [["Empty", wide(field(t, "f1", this.empty, false))], ["Pointed at", wide(field(t, "f2@over", this.empty, false))], ["Has the keyboard", wide(field(t, "f3", this.empty, true))], ["Typed, one found", wide(field(t, "f4", this.typed, true, { note: "1 of 12", clear: none }))], ["Nothing found", wide(field(t, "f5", this.typed, false, { note: "None", tone: t.ansi9, clear: none }))], ["Long", wide(field(t, "f6", this.long, false, { clear: none }))]]),
+      this.part(t, "Text box", [["Empty", wide(field(t, "f1", this.empty, false))], ["Pointed at", wide(field(t, "f2@over", this.empty, false))], ["Has the keyboard", wide(field(t, "f3", this.empty, true))], ["Typed, one found", wide(field(t, "f4", this.typed, true, { note: "1 of 12", clear: none }))], ["Nothing found", wide(field(t, "f5", this.typed, false, { note: "None", tone: t.error_words, clear: none }))], ["Long", wide(field(t, "f6", this.long, false, { clear: none }))]]),
       this.part(t, "Box that opens a search", [["Resting", wide(fieldButton(t, "fb", "Search or run", none, "Ctrl ⇧ P"))], ["Pointed at", wide(fieldButton(t, "fb@over", "Search or run", none, "Ctrl ⇧ P"))]]),
       this.part(t, "Box for a comment", [["Empty", this.box(t, "c1", this.note, false)], ["Has the keyboard", this.box(t, "c2", this.written, true)]]),
       this.part(t, "Menu", [["Its button", this.menu.render(t, "View", rows, { width: 240 })], ["Its icon button", this.icons.render(t, svg(icon("wrap-text")).size(ICON), rows, { width: 240, icon: true })], ["Open, on the second row", this.open.list(t, rows, 260)]]),
@@ -160,14 +160,14 @@ export default class Parts extends View {
     const line = (el) => div().w(280).child(el), ago = (hours) => NOW - hours * 3_600_000, words = (says) => div().child(says);
     return [
       this.part(t, "Row of a list", [...this.held((end) => inRow(end, false)), ["Selected", inRow("", true)], ["Selected, pointed at", inRow("@over", true)], ["Long", inRow("-long", false, LONG)]]),
-      this.part(t, "Line for a list with none", [["Loading", line(notice("Loading changes…", t.dim))], ["Empty", line(notice("No files here", t.dim))], ["Nothing matches", line(notice(`No docs match ${quoted(LONG)}`, t.dim, textButton("clear", "Clear the search", t, none)))], ["Failed", line(notice(failed("Couldn't load the docs", new Error("no such folder")), t.ansi9, textButton("again", "Try again", t, none)))]]),
+      this.part(t, "Line for a list with none", [["Loading", line(notice("Loading changes…", t.dim))], ["Empty", line(notice("No files here", t.dim))], ["Nothing matches", line(notice(`No docs match ${quoted(LONG)}`, t.dim, textButton("clear", "Clear the search", t, none)))], ["Failed", line(notice(failed("Couldn't load the docs", new Error("no such folder")), t.error_words, textButton("again", "Try again", t, none)))]]),
       this.part(t, "Harness icon", [["Running", h_flex().children(harnessIcon(t, "h1", CLAUDE, true))], ["Closed", h_flex().children(harnessIcon(t, "h2", CLAUDE, false))]]),
       this.part(t, "Page icons", PAGES.map(({ name, icon }) => [name, picture({ icon, tint: true }, t.muted)])),
       this.part(t, "State", WORK_STATES.map(({ id, name }) => [name, h_flex().h(14).items_center().child(stateMark(t, id))])),
       this.part(t, "Kind of entry", KINDS.map(({ id, says }) => [says, kindIcon(t, id)])),
       this.part(t, "Space color", PALETTE.map(([color]) => [color, div().size(10).rounded(3).bg(markFill(t, color))])),
       this.part(t, "Git status", ["A", "M", "D", "R", "U"].map((status) => [status, div().text_color(statusColor(status, t)).child(status)])),
-      this.part(t, "Line counts", [["Added", div().text_color(greenText(t)).child(figures("+1,204", TEXT))], ["Removed", div().text_color(t.ansi1).child(figures("−40", TEXT))], ["Amber words", div().text_color(amberText(t)).child("91% of 200K")]]),
+      this.part(t, "Line counts", [["Added", div().text_color(t.added_words).child(figures("+1,204", TEXT))], ["Removed", div().text_color(t.removed).child(figures("−40", TEXT))], ["Amber words", div().text_color(t.nearly_full_words).child("91% of 200K")]]),
       this.part(t, "Steps in a row", STEPS.map(([says, steps, status, wrong], i) => [says, stepLine(t, `s${i}`, steps, stepState(status, wrong), STATUS_PX)])),
       this.part(t, "Steps with names", STEPS.map(([says, steps, status, wrong], i) => [says, div().w(310).child(namedSteps(t, `n${i}`, steps, stepState(status, wrong), 310))])),
       this.part(t, "When", [["Today", words(clock(NOW))], ["Yesterday", words(day(ago(24)))], ["With its time", words(day(ago(24), { time: true }))], ["This week", words(day(ago(80)))], ["Older", words(day(ago(24 * 40)))], ["In full", words(moment(NOW))]]),
@@ -194,7 +194,7 @@ export default class Parts extends View {
       this.part(t, "What a red card asks", [["Short", ask("Push it to main?")], ["Two lines, then cut", ask("Should the export stop at the first invoice it can't read, or skip it, write its number down and go on to the next one until it has been through all 1,204?")]]),
       this.part(t, "What you picked", [["One that won", div().w(300).child(choiceRow(t, pick, at, said))], ["One that lost", div().w(300).child(choiceRow(t, lost, at, said))]]),
       this.part(t, "Its story", [["In Activity", div().w(340).child(answersStory(t, entry))]]),
-      this.part(t, "Comment", [["One you wrote", commentRow(h_flex(), FILLED, t.accent).w(340).child(div().flex_1().min_w(0).text_color(t.foreground).child(SENTENCE))], ["Removed", commentRow(h_flex(), BUBBLE, t.dim).w(340).child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(removedWords(SENTENCE)))]]),
+      this.part(t, "Comment", [["One you wrote", commentRow(h_flex(), FILLED, t.focus).w(340).child(div().flex_1().min_w(0).text_color(t.foreground).child(SENTENCE))], ["Removed", commentRow(h_flex(), BUBBLE, t.dim).w(340).child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(removedWords(SENTENCE)))]]),
       this.part(t, "Tint", [["Needs you", tint(needsHue(t, true))], ["Nothing does", tint(needsHue(t, false))]]),
     ];
   }

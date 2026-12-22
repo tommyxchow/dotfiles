@@ -7,7 +7,6 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { fonts } from "herdr";
 import { textEm } from "./lines.js";
-import { greenText } from "./status.js";
 
 export const TABULAR = "Allo TT Tabular";
 
@@ -37,4 +36,4 @@ export const figures = (text, size) => h_flex().flex_none().text_size(size).when
 // Changed lines as every row and card has them, "+16" in green and "−4" in red: a count and its color are read faster
 // than a sentence. Either can be missing.
 export const lineCounts = (t, { added, removed }, size) => h_flex().flex_none().gap(5)
-  .children([added && div().text_color(greenText(t)).child(figures(added, size)), removed && div().text_color(t.ansi1).child(figures(removed, size))].filter(Boolean));
+  .children([added && div().text_color(t.added_words).child(figures(added, size)), removed && div().text_color(t.removed).child(figures(removed, size))].filter(Boolean));

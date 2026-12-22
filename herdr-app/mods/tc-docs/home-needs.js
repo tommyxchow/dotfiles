@@ -120,7 +120,7 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends) {
   const words = room - 28 - 8 - 12 - (under ? 0 : besides + 12);
   const most = Math.round(words * 0.4); // Of its line, for a doc's title beside what the button does.
   const { lines, tip } = askIn(t, asks, words, one && item.kind === "doc" && SEVERAL.test(asks));
-  const { box } = lookOf(t), red = (part) => mix(t.background, t.blocked, part), button = () => actionButton(t, `${name}-go`, action.kind, (cx) => { if (!done) action.press(cx); cx.notify(); }, { ...action, quiet: !first });
+  const { box } = lookOf(t), red = (part) => mix(t.background, t.needs, part), button = () => actionButton(t, `${name}-go`, action.kind, (cx) => { if (!done) action.press(cx); cx.notify(); }, { ...action, quiet: !first });
   // What it's from. After what's recommended it ends the line, and gives Mark as done its place under the pointer.
   const from = () => h_flex().min_w(0).gap(10).items_center().when(Boolean(led), (e) => e.id(`${name}-from`).w(ends).flex_none().justify_end().opacity(mark && over && !done ? 0 : 1).transition("opacity", PICK))
     .children(facts.map((fact, i) => { const words = i && fact !== item.from ? div().flex_none() : (!does ? div().min_w(0) : div().flex_none().max_w(most)).truncate().when(!led, (e) => e.text_color(t.muted)); return fact === item.from && icon.length ? h_flex().min_w(0).gap(NAME_GAP).items_center().children(icon).child(words.child(fact)) : words.child(fact); }));
@@ -128,7 +128,7 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends) {
   return lifted(t, name, lit(t, `${name}-card`, h_flex().bg(t.background), { radius: box - 1, color: red(0.06), press: red(0.1), layer: name }).w_full().px(CARD_X).py(tight ? CARD_Y_SHORT : CARD_Y).gap(12).items_start().rounded(box).border_1().border_color(edgeRed(t)).cursor_pointer()
     .map(tipOn(t, `${name}-card`, tip)).on_click((_e, cx) => { go(cx); cx.notify(); })
     .child(glow(t, box - 1))
-    .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `${name}-mark`, div().size(8).rounded_full().bg(t.blocked), done, CHECK).mx(-3)))
+    .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `${name}-mark`, div().size(8).rounded_full().bg(t.needs), done, CHECK).mx(-3)))
     .child(v_flex().flex_1().min_w(0)
       .child(clear(v_flex()).children(lines))
       .when(Boolean(pick) && under, (e) => e.child(div().h(20).truncate().text_color(t.muted).child(pick)))
@@ -162,7 +162,7 @@ export function needs(t, view, cx) {
       .child(h_flex().min_h(Math.round(headline * 1.2)).gap(18).items_baseline()
         .child(h_flex().min_w(0).gap(headline / 4).items_baseline().text_size(headline).line_height(1.2).font_semibold().text_color(t.foreground)
           .relative().when(Boolean(said.clear), (e) => e.child(checkOver(t, "all-clear", null, true, clear.icon, tick).when(hangs, (e) => e.absolute().left(-tick - 4).top((headline * 1.2 - tick) / 2))))
-          .when(Boolean(said.lead), (e) => e.child(div().flex_none().text_color(t.ansi9).child(said.lead))).child(div().min_w(0).child(said.says)))
+          .when(Boolean(said.lead), (e) => e.child(div().flex_none().text_color(t.needs_words).child(said.lead))).child(div().min_w(0).child(said.says)))
         .when(beside && Boolean(line), (e) => e.child(line)))
       .when(!beside && Boolean(line), (e) => e.child(line))
       .children([said.clear && cheer()].filter(Boolean).map((line) => div().text_size(ASK).text_color(t.muted).child(line)))

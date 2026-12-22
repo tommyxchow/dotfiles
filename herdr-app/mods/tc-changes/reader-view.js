@@ -18,7 +18,7 @@ import { count, day, moment, thousands } from "./shared/format.js";
 import { folderIn, textPx } from "./shared/lines.js";
 import { iconButton, textButton } from "./shared/buttons.js";
 import { columnOf } from "./shared/width-switch.js";
-import { statusColor, greenText } from "./shared/status.js";
+import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
 import { floatBar, floatCorner, floatRule } from "./shared/float-bar.js";
 import { TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
@@ -600,8 +600,8 @@ export class Reader {
   counts(file, t, slots = null) {
     const one = (text, color, width) => h_flex().flex_none().when(Boolean(width), (e) => e.w(width)).justify_end().text_color(color).when(Boolean(text), (e) => e.child(figures(text, TEXT)));
     return h_flex().flex_none().gap(8).text_size(TEXT)
-      .when(Boolean(file.add || slots?.add), (e) => e.child(one(file.add ? `+${thousands(file.add)}` : "", greenText(t), slots?.add)))
-      .when(Boolean(file.del || slots?.del), (e) => e.child(one(file.del ? `−${thousands(file.del)}` : "", t.ansi1, slots?.del)));
+      .when(Boolean(file.add || slots?.add), (e) => e.child(one(file.add ? `+${thousands(file.add)}` : "", t.added_words, slots?.add)))
+      .when(Boolean(file.del || slots?.del), (e) => e.child(one(file.del ? `−${thousands(file.del)}` : "", t.removed, slots?.del)));
   }
 
   // One line for each file: what it is, where in it the changes are, and how much. A click goes to it. A list too long
@@ -675,8 +675,8 @@ export class Reader {
     const words = div().map(reading).pt(6).text_size(16).line_height(1.6).text_color(t.dim).line_through().child(item.text);
     if (isShort(item)) return div().w(column).pt(3).pb(9).child(words);
     return div().w(column).py(10)
-      .child(h_flex().id(`gone-${item.key}`).h(ROW).px(10).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().bg(`${t.ansi1}14`).text_size(TEXT).text_color(t.muted)
-        .map(lights(t, `gone-${item.key}`, { color: `${t.ansi1}18`, press: `${t.ansi1}2c` })).on_click((_e, cx) => this.toggle(item.foldKey, cx))
+      .child(h_flex().id(`gone-${item.key}`).h(ROW).px(10).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().bg(`${t.removed}14`).text_size(TEXT).text_color(t.muted)
+        .map(lights(t, `gone-${item.key}`, { color: `${t.removed}18`, press: `${t.removed}2c` })).on_click((_e, cx) => this.toggle(item.foldKey, cx))
         .child(foldArrow(`gone-arrow-${item.key}`, item.open))
         .child(div().flex_1().min_w(0).truncate().child(item.title ? `Removed “${item.title}”` : "Removed text"))
         .child(div().flex_none().text_color(t.dim).child(count(item.count, "line", "lines"))))

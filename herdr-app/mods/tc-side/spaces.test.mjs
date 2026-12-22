@@ -64,7 +64,7 @@ test("a cancelled check says so on hover, in the color of one to act on", async 
   assert.deepEqual([badgeTip("#12 open ⊘"), badgeTip("CI ⊘").endsWith("CI cancelled")], ["Pull request #12: open, CI cancelled", true]);
   assert.equal(badgeColor(t, "CI ⊘"), badgeColor(t, "CI ✗"));
   assert.notEqual(badgeColor(t, "CI ⊘"), badgeColor(t, "CI ✓"));
-  assert.equal(badgeColor(t, "#12 open ◌"), t.ansi11, "checks still running");
+  assert.equal(badgeColor(t, "#12 open ◌"), t.working_words, "checks still running");
 });
 
 test("the row keeps its height whether or not the badge has answered", async () => {
@@ -136,7 +136,7 @@ test("a long name's floor is 40px, and when even the counts leave less, they go 
 test("a failed default-branch CI badge reads red and says so in words", async () => {
   const row = await spaceRow({ badge: { pr: "CI ✗", added: "", removed: "" } });
 
-  assert.equal(style(find(row, "badge-s1"), "text_color"), theme().ansi1);
+  assert.equal(style(find(row, "badge-s1"), "text_color"), theme().error);
   assert.equal(find(row, "badge-s1").tip, "Default branch: CI failed");
 });
 

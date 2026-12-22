@@ -276,7 +276,7 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
       .map(behind(top, bottom));
     if (!copy) return el.child(markedWords(id, block.text, found, onSelect));
     return el.child(div().id(`heading-${id}`).on_hover(copy.over).child(withButton(id, block.text, found, { width, size: big ? 22 : 18, onSelect, on: isNew || copy.on || copy.done, box: isNew ? NEW + BUTTON : BUTTON }, h_flex().items_center()
-      .when(isNew, (e) => e.child(div().relative().top(big ? 2 : 1).w(NEW).pl(6).text_size(TEXT).font_family(UI_FONT).font_medium().text_color(t.ansi12).child("New")))
+      .when(isNew, (e) => e.child(div().relative().top(big ? 2 : 1).w(NEW).pl(6).text_size(TEXT).font_family(UI_FONT).font_medium().text_color(t.unread_words).child("New")))
       .child(copyButton(t, `link-${id}`, copy, "Copy a link to this section")))));
   }
   if (block.kind === "image") {
@@ -310,8 +310,8 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
 export const besideTitle = (size) => ({ icon: Math.round(size / 1.5), box: Math.round(size / 1.5) + 12 });
 export function copyButton(t, id, { on = true, done, click, icon = ICON, box = BUTTON, radius }, tip, side) {
   return lit(t, id, div(), { radius }).size(box).flex_none().flex().items_center().justify_center().cursor_pointer().opacity(on || done ? 1 : 0).transition("opacity", 120)
-    .text_color(done ? t.ansi2 : t.dim).map(tipOn(t, id, done ? "Copied" : tip, side))
-    .hover((s) => s.text_color(done ? t.ansi2 : t.foreground))
+    .text_color(done ? t.finished : t.dim).map(tipOn(t, id, done ? "Copied" : tip, side))
+    .hover((s) => s.text_color(done ? t.finished : t.foreground))
     .on_click((_e, cx) => { cx.stop_propagation(); click(cx); cx.notify(); })
     .child(checkOver(t, id, "mods/tc-docs/copy.svg", done, undefined, icon));
 }

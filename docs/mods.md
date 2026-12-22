@@ -70,6 +70,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   with that `t`, and types in no fill, line or corner of its own, taking what `t.hover` and
   `t.selected` don't cover from `lookOf(t)`. The shared pieces already read it, and draw a panel
   that isn't dressed as before. Changing `LOOK` there to `original` or `today` takes every dressed panel back.
+- **Ask for a color by what it's for, never by its hue**: `t.needs`, `t.added` or `t.link`, not `t.ansi1` or `t.accent`. The names are
+  `ROLES` in `look.js`, each with the color it takes in a theme that doesn't set it, and our theme files set them all, which
+  `check-themes.mjs` checks. A test fails on a hue in a mod. A job with no name yet gets one, there and in each theme file. Only code, spaces,
+  file icons and a doc's kind keep the terminal's colors.
 - **A step of the work has one set of names and one drawing.** The names are in `shared/steps.js`, and `shared/steps-view.js`
   draws them wherever they show: six marks on a line that fills in up to the one the work is at. A green dot is done, a gray one is CI only its session says passed, a ring in the
   state's color is where it's at, an × is where it went wrong, a small faint dot is ahead, planned or not, and a hollow one was

@@ -79,7 +79,7 @@ export function tabFace(tab, panes, live) {
 }
 
 // What stands at its end: how many docs need you, on the Docs tab, or how its agent is doing.
-export const tabMark = (t, { asks, state }, still = false) => (asks ? div().text_color(t.ansi9).child(figures(asks, 12)) : rowMark(t, state, still));
+export const tabMark = (t, { asks, state }, still = false) => (asks ? div().text_color(t.needs_words).child(figures(asks, 12)) : rowMark(t, state, still));
 
 // Its picture: its program's own icon, or one of ours in the color of the words beside it.
 export const picture = ({ icon, tint }, ink) => (icon ? (tint ? svg(icon).text_color(ink) : image(icon)).size(ICON).flex_none() : null);

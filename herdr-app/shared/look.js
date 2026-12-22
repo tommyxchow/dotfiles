@@ -63,7 +63,7 @@ export const isDark = (t) => { const [page, words] = [t.background, t.foreground
 
 // What's new since you last read it: one blue behind the words, the same on the page and on any card.
 // Dark takes the deep blue light has for its accent, since its own over near-black turns gray.
-const freshOf = (t) => (isDark(t) ? mix(t.background, "#205ea6", 0.32) : mix(t.background, t.accent, 0.16));
+const freshOf = (t) => (isDark(t) ? mix(t.background, "#205ea6", 0.32) : mix(t.background, t.unread ?? t.accent, 0.16));
 
 // Picked as 185a, with flat buttons since 43b. Fills and lines lean toward the theme's own yellow and the page stays
 // neutral. What you press is a quiet fill, and what you type in is sunk into the page.
@@ -94,7 +94,7 @@ const approved = (t) => {
     // The six steps (steps-view.js): what's done, dots and line alike, in a quieter green than work that shipped,
     // the gray for what nothing proves, the line ahead, the dot on it for a step to come, and the
     // edge of one that was skipped. The one it's at has its state's color.
-    steps: { done: mix(t.background, t.ansi2, dark ? 0.74 : 0.88), plain: mix(t.background, t.muted, dark ? 0.62 : 0.66), ahead: step(0.26), next: mix(t.background, t.muted, 0.46), skipped: `${mix(t.dim, t.muted, 0.5)}b3` },
+    steps: { done: mix(t.background, t.finished, dark ? 0.74 : 0.88), plain: mix(t.background, t.muted, dark ? 0.62 : 0.66), ahead: step(0.26), next: mix(t.background, t.muted, 0.46), skipped: `${mix(t.dim, t.muted, 0.5)}b3` },
     // The dot that says something needs you.
     dot: 10,
     // A closed tab in the window's top bar: how tall the fill under the pointer is, and how strong its icon.
@@ -124,7 +124,43 @@ const original = (t) => {
 // The one word to change to go back: `original`, or `today`.
 const LOOK = approved;
 
-// The theme wearing the look. Its hover and selected fills are the look's, so all that lights up follows.
-export const dress = (t, look = LOOK(t)) => Object.assign(Object.create(t), { hover: look.over, selected: look.on, look });
+// ---- The roles
+//
+// What each color is for. A mod asks for one of these by name, like `t.needs`, and never for a color, like `t.ansi1`
+// or `t.accent`, so a color can change in one of its jobs and stay in the rest. Our theme files set each one beside
+// Herdr's own (which already name the backgrounds, the words, and `working`). This is what each comes to in a theme
+// that doesn't, like Herdr's own ones: a color it does have. Code keeps the
+// terminal's colors, and so do the kinds of things told apart by hue alone: a space, a doc's kind and a file's icon.
+const lightness = (color) => parts(color).reduce((sum, part, i) => sum + [0.2126, 0.7152, 0.0722][i] * (part / 255) ** 2.2, 0);
+// Words need more than a mark does to be read, so some roles have a second color for them. For green it's the deeper of
+// the theme's two: in light the plain one is 3.9:1 on the sidebar, and in dark the bright one reads as glare.
+const deeper = (a, b) => (lightness(b) < lightness(a) ? b : a);
+export const ROLES = {
+  // Something waits for you: its mark and its fills, then its words.
+  needs: (t) => t.blocked, needs_words: (t) => t.ansi9,
+  // An agent stopped with something wrong: halfway from the theme's red to its amber.
+  wrong: (t) => mix(t.ansi1, t.ansi3, 0.5),
+  working_words: (t) => t.ansi11,
+  // Done, sent, copied, connected, all clear.
+  finished: (t) => t.ansi2, finished_words: (t) => deeper(t.ansi2, t.ansi10), verdict_words: (t) => t.ansi10,
+  // An answer you gave, in Activity.
+  decided: (t) => t.ansi6,
+  // New to you, or changed since you read it. Then what you picked or turned on, a link, and the box you type in.
+  unread: (t) => t.accent, unread_words: (t) => t.ansi12, picked: (t) => t.accent, link: (t) => t.accent, focus: (t) => t.accent,
+  // Lines and files in Git.
+  added: (t) => t.ansi2, added_words: (t) => deeper(t.ansi2, t.ansi10), removed: (t) => t.ansi1,
+  changed: (t) => t.ansi3, changed_words: (t) => t.ansi11, renamed: (t) => t.ansi4, folder: (t) => t.accent,
+  // What a search found: behind the words, and the letters themselves in Files' quick list, on a plain row and on the picked one.
+  match: (t) => t.ansi3, match_words: (t) => t.accent, match_words_on: (t) => t.ansi12,
+  // Usage or context close to its limit.
+  nearly_full: (t) => t.ansi3, nearly_full_words: (t) => t.ansi11,
+  // Something didn't work.
+  error: (t) => t.ansi1, error_words: (t) => t.ansi9,
+};
+// The theme with every role in it, for a view that isn't dressed.
+export const named = (t) => Object.assign(Object.create(t), Object.fromEntries(Object.entries(ROLES).map(([role, from]) => [role, t[role] ?? from(t)])));
+
+// The theme wearing the look, with its roles. Its hover and selected fills are the look's, so all that lights up follows.
+export const dress = (t, look = LOOK(named(t))) => Object.assign(named(t), { hover: look.over, selected: look.on, look });
 export const lookOf = (t) => t.look ?? today(t);
 export const LOOKS = { approved, original, today };

@@ -242,7 +242,7 @@ test("Ignored files is on while they show, and turning it off hides them", async
   assert.deepEqual([isOn(row()), panel.hideIgnored, localStorage.getItem("hideIgnored")], [false, true, "true"]);
 });
 // Whether a menu row's switch draws on: the knob at the right, on the accent color.
-const isOn = (row) => findAll(row, (n) => style(n, "bg") === theme().accent && style(n, "justify_end") === true).length === 1;
+const isOn = (row) => findAll(row, (n) => style(n, "bg") === theme().picked && style(n, "justify_end") === true).length === 1;
 
 // A panel showing C:/repos/api's tree, as a finished refresh leaves it.
 async function panelOnRepo(state = {}) {
@@ -548,9 +548,9 @@ test("a changed file's letter goes before its icon, 14px in like Changes' letter
 
   const [letter] = kids(row("app.js"));
   assert.equal(text(letter), "M");
-  assert.equal(style(letter, "text_color"), theme().ansi3);
+  assert.equal(style(letter, "text_color"), theme().changed);
   assert.equal(style(row("app.js"), "pl"), 8, "with the list's 6px padding, 14px in");
-  assert.equal(style(kids(row("old.js"))[0], "text_color"), theme().ansi1);
+  assert.equal(style(kids(row("old.js"))[0], "text_color"), theme().removed);
   assert.equal(kids(row("app.js")).length, 3, "letter, icon and name, with nothing at the right edge");
   assert.equal(text(kids(row("readme.md"))[0]), "", "an unchanged file keeps the slot empty, so names line up");
 });
@@ -564,7 +564,7 @@ test("a file wears its kind's icon in the tree, Go to file and Search alike, and
   assert.deepEqual(marks(file("nav.js")), [["code.svg", t.ansi6]]);
   assert.deepEqual(marks(panel.matchRow({ path: "src/nav.js", hits: [] }, 0, t)), [["code.svg", t.ansi6]]);
   assert.deepEqual(marks(panel.searchRow({ group: { path: "src/nav.js", hits: [] } }, t, 12)), [["code.svg", t.ansi6]]);
-  assert.deepEqual([marks(folder("shut"))[2], marks(folder("open"))[2]], [["folder.svg", t.accent], ["folder-open.svg", t.accent]]);
+  assert.deepEqual([marks(folder("shut"))[2], marks(folder("open"))[2]], [["folder.svg", t.folder], ["folder-open.svg", t.folder]]);
 
   assert.deepEqual(marks(file("logo.svg")), [["image.svg", mix(t.ansi5, t.dim, 0.5)]], "a picture's color is half gray");
   assert.deepEqual(marks(file("README.md")), [["file-text.svg", t.dim]]);

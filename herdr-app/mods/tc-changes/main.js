@@ -211,7 +211,7 @@ import { folderIn, textEm, textPx } from "./shared/lines.js";
 import { failed, notice, quoted } from "./shared/notice.js";
 import { iconButton, textButton, solidButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
-import { statusColor, greenText, amberText } from "./shared/status.js";
+import { statusColor } from "./shared/status.js";
 import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, dress, lookOf } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
@@ -2162,7 +2162,7 @@ export default class Changes extends View {
   }
   // What the list says with no rows: loading, an error, no folder, or nothing changed, with the one way on from it.
   stateLine(t) {
-    if (this.error) return this.error === NO_REPO ? notice(NO_REPO, t.muted) : notice(failed("Couldn't load the changes", this.error), t.ansi1, textButton("state-way", "Try again", t, (cx) => this.refresh(cx, true)));
+    if (this.error) return this.error === NO_REPO ? notice(NO_REPO, t.muted) : notice(failed("Couldn't load the changes", this.error), t.error, textButton("state-way", "Try again", t, (cx) => this.refresh(cx, true)));
     if (this.loading) return notice("Loading changes…", t.dim);
     if (!this.root) return notice("No folder to show changes for", t.muted);
     const [to, label] = this.onlySpace ? [null, "Show whitespace changes"] : this.hasHead ? EMPTY_WAY[this.options.compare] : [];
@@ -2202,7 +2202,7 @@ export default class Changes extends View {
     const band = h_flex().relative().h_full().w(Math.max(0, this.diffWidth() - 10)).rounded(lookOf(t).corner - 3).pl(inset - 4).pr(8).gap(10).items_center().line_height(`${height - 2}px`);
     const tinted = action
       // A gray fill, since a line filled blue is a picked one. Hover and press show in the fill alone: Herdr draws no hover text color on these rows.
-      ? band.cursor_pointer().text_color(t.accent).bg(pressed ? t.selected : t.hover).hover((s) => s.bg(t.selected))
+      ? band.cursor_pointer().text_color(t.link).bg(pressed ? t.selected : t.hover).hover((s) => s.bg(t.selected))
         // The icon's right edge sits on the numbers' right edge, 10px before the code.
         // Chevrons, since this opens one gap.
         .child(svg(open ? "mods/tc-changes/chevrons-down-up.svg" : "mods/tc-changes/chevrons-up-down.svg").size(14).absolute().left(inset - 4 - 10 - 14).top((height - 2 - 14) / 2))
@@ -2218,15 +2218,15 @@ export default class Changes extends View {
   // `lines` is how many lines the row draws while wrapping: its numbers stay on the first.
   lineCell(row, index, t, size, marked, selected, numbers, shift = null, lines = 1) {
     const { kind } = row, numbered = row.number !== undefined, commented = numbered && marked.has(mark(row));
-    const breaks = this.wrapped(size).breaks.get(index) ?? null, fill = selected ? t.accent + PICKED : rowTint(kind, t), code = this.rowText(row, index, t, breaks, selected);
+    const breaks = this.wrapped(size).breaks.get(index) ?? null, fill = selected ? t.picked + PICKED : rowTint(kind, t), code = this.rowText(row, index, t, breaks, selected);
     return h_flex().relative().h(rowHeight(size) * lines).flex_none().pl(10).gap(7).when(lines > 1, (e) => e.items_start()).map(this.codeFont).when(Boolean(fill), (e) => e.bg(fill))
       .when(numbered, (e) => e.cursor_pointer()
         .child(div().absolute().inset_0().hover((s) => s.bg(t.foreground + "14"))))
       // mr(3) with the row's gap of 7: Herdr's 10px from the numbers to the code.
-      .children(numbers.map(number => div().w(this.gutter(size)).mr(3).flex_none().text_right().when(commented, (e) => e.font_bold()).text_color(selected ? t.foreground : commented ? t.accent : t.dim).child(number === undefined ? "" : String(number))))
+      .children(numbers.map(number => div().w(this.gutter(size)).mr(3).flex_none().text_right().when(commented, (e) => e.font_bold()).text_color(selected ? t.foreground : commented ? t.picked : t.dim).child(number === undefined ? "" : String(number))))
       // Without a sign of its own, a list's "- " in a line that didn't change reads as one taken out. It
       // sits midway between the numbers and the code.
-      .child(div().w(Math.ceil(charWidth(size))).ml(-4).mr(-3).flex_none().text_color(kind === "+" ? greenText(t) : t.ansi1).child(kind === "+" ? "+" : kind === "-" ? "−" : ""))
+      .child(div().w(Math.ceil(charWidth(size))).ml(-4).mr(-3).flex_none().text_color(kind === "+" ? t.added_words : t.removed).child(kind === "+" ? "+" : kind === "-" ? "−" : ""))
       .child(shift === null ? code : h_flex().flex_1().min_w(0).overflow_hidden().child(code.ml(-shift)));
   }
 
@@ -2485,7 +2485,7 @@ export default class Changes extends View {
         .child(div().id("comment-text").flex_none().child(Textarea.new(this.comment).w_full().text_size(WORDS).text_color(t.foreground)))
         .child((this.boxNarrow(width, selRows, edited) ? v_flex() : h_flex().gap(12).justify_between().items_center()).mt(6).mb(TUCK - PAD).mr(TUCK - SIDE)
           .child(h_flex().h(ROW).min_w(0).gap(4).items_center()
-            .child(div().min_w(0).truncate().text_size(TEXT).text_color(!edited && this.copied ? greenText(t) : t.muted).child(label))
+            .child(div().min_w(0).truncate().text_size(TEXT).text_color(!edited && this.copied ? t.finished_words : t.muted).child(label))
             .when(!edited, (e) => e.child(textButton("selection-copy", COPY, t, (cx) => this.copySelection(cx), null, true).h(24)))
             // A new comment set aside for this edit comes back when it ends; say so, or it reads as lost.
             .when(Boolean(edited && this.stash?.draft?.trim()), (e) => e.child(div().id("draft-kept").flex_none().pl(4).text_size(TEXT).text_color(t.dim)
@@ -2570,10 +2570,10 @@ export default class Changes extends View {
     return listRow(t, open).id(`file-${f.path}`).gap(8)
       .text_size(TEXT).tooltip(`${f.oldPath ? `${f.oldPath} → ` : ""}${f.path}${f.onDisk ? "\nRemoved from git, still on disk" : ""}${Math.max(f.add, f.del) >= 1000 ? `\n+${thousands(f.add)} −${thousands(f.del)}` : ""}`)
       // The open row's stronger fill leaves the plain amber too faint in light, so its M takes the deeper one.
-      .child(h_flex().w(ICON).flex_none().text_color(viewed ? dim : open && f.status === "M" ? amberText(t) : statusColor(f.status, t)).child(viewed ? svg("mods/workspace-chrome/check.svg").size(ICON) : f.status))
+      .child(h_flex().w(ICON).flex_none().text_color(viewed ? dim : open && f.status === "M" ? t.changed_words : statusColor(f.status, t)).child(viewed ? svg("mods/workspace-chrome/check.svg").size(ICON) : f.status))
       .child(h_flex().flex_1().min_w(0).overflow_hidden().text_color(!viewed ? t.foreground : open ? t.muted : t.dim).children(this.pathParts(f, this.pathRoom(slots, f), t, false, dim)))
-      .when(f.add > 0, (e) => e.child(cell(`+${compact(f.add)}`, slots.add, greenText(t))))
-      .when(slots.del > 0 && (f.add > 0 || f.del > 0), (e) => e.child(cell(f.del > 0 && `−${compact(f.del)}`, slots.del, t.ansi1)));
+      .when(f.add > 0, (e) => e.child(cell(`+${compact(f.add)}`, slots.add, t.added_words)))
+      .when(slots.del > 0 && (f.add > 0 || f.del > 0), (e) => e.child(cell(f.del > 0 && `−${compact(f.del)}`, slots.del, t.removed)));
   }
 
   // A session's comment count in the picker's menu. In the folder on screen it goes only on the session a
@@ -2676,7 +2676,7 @@ export default class Changes extends View {
     return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border)
       // The count sits inside the box at its right, as in Filter files, so the box keeps its width as it ticks.
       // It has no x of its own, since the bar's is right beside it.
-      .child(field(t, "find-text", this.findInput, this.finding, { note: !this.query ? "" : count ? `${thousands(this.findAt + 1)} of ${thousands(count)}${limited ? "+" : ""}` : "No results", tone: this.query && !count ? t.ansi1 : undefined }).flex_1().min_w(0))
+      .child(field(t, "find-text", this.findInput, this.finding, { note: !this.query ? "" : count ? `${thousands(this.findAt + 1)} of ${thousands(count)}${limited ? "+" : ""}` : "No results", tone: this.query && !count ? t.error : undefined }).flex_1().min_w(0))
       .child(iconButton("find-prev", "mods/tc-changes/chevron-up.svg", count > 0, t, (cx) => { this.stepFind(-1); cx.notify(); }, "Previous match (Shift+Enter)"))
       .child(iconButton("find-next", "mods/workspace-chrome/chevron-down.svg", count > 0, t, (cx) => { this.stepFind(1); cx.notify(); }, "Next match (Enter)"))
       .child(iconButton("find-close", "mods/workspace-chrome/x.svg", true, t, (cx) => this.closeFind(cx), "Close (Escape)"));
@@ -2703,7 +2703,7 @@ export default class Changes extends View {
     if (!path) return null;
     if (error) return div().id("plan-missing").flex_none().text_color(t.dim).map(tipOn(t, "plan-missing", this.planTip())).child(PLAN_MISSING);
     const count = counted && planCount(progress);
-    return textButton("open-plan", h_flex().gap(5).child("Plan").when(Boolean(count), (e) => e.when(count.finished, (e) => e.child(svg("mods/workspace-chrome/check.svg").size(PLAN_CHECK).flex_none().text_color(greenText(t)))).child(div().text_color(t.muted).child(figures(count.text, TEXT)))), t, () => this.openPlan())
+    return textButton("open-plan", h_flex().gap(5).child("Plan").when(Boolean(count), (e) => e.when(count.finished, (e) => e.child(svg("mods/workspace-chrome/check.svg").size(PLAN_CHECK).flex_none().text_color(t.finished_words))).child(div().text_color(t.muted).child(figures(count.text, TEXT)))), t, () => this.openPlan())
       .map(tipOn(t, "plan-missing", this.planTip()));
   }
   planPx() {
@@ -2826,8 +2826,8 @@ export default class Changes extends View {
           .when(parts.base, (e) => e.child(div().id("branch-base").min_w(0).truncate().text_color(t.dim).child(baseLabel))))
         .when(parts.count, (e) => e.child(h_flex().id("file-count").flex_none().text_color(t.dim).when(quiet, (e) => e.opacity(0)).child(figures(countLabel, TEXT))))
         .when(parts.totals, (e) => e.child(h_flex().id("changes-totals").flex_none().gap(8).when(quiet, (e) => e.opacity(0))
-          .child(div().flex_none().text_color(greenText(t)).child(figures(addLabel, TEXT)))
-          .child(div().flex_none().text_color(t.ansi1).child(figures(delLabel, TEXT)))))
+          .child(div().flex_none().text_color(t.added_words).child(figures(addLabel, TEXT)))
+          .child(div().flex_none().text_color(t.removed).child(figures(delLabel, TEXT)))))
         .when(Boolean(plan), (e) => e.child(plan))
         // Left of what's always there, so nothing moves as this comes and goes with the width.
         .when(parts.width, (e) => e.child(widthButton(t, this.wide(), (wide) => this.pickWide(wide), "changes-width")))
@@ -2874,8 +2874,8 @@ export default class Changes extends View {
               .child(div().truncate().child(c.text.replace(/\s*\n\s*/g, " "))))
             .child(div().id(`comment-remove-${c.id}`).size(ROW).flex_none().flex().items_center().justify_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.dim).map(tipOn(t, `comment-remove-${c.id}`, "Remove this comment")).map(lights(t, `comment-remove-${c.id}`, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, "list", cx); }).child(svg("mods/workspace-chrome/x.svg").size(ICON)))))))))
         .when(listing && !target, (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.dim).child(`${sessions.some((s) => s.root === this.root && s.on === this.on) ? "" : "No agent runs in this folder. "}Pick a session above to send comments to.`)))
-        .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(greenText(t)).child(this.sent)))
-        .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.ansi1).child(this.sendError))),
+        .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.finished_words).child(this.sent)))
+        .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.error).child(this.sendError))),
     ].filter(Boolean);
     if (reading) return panel.children([this.reader.page?.items.length && this.files.length ? this.reader.render(t, cx) : div().flex_1().min_h(0).child(stateLine || (this.error ? this.stateLine(t) : notice("Loading changes…", t.dim))), ...sendBar]);
     const listSide = [
@@ -2935,7 +2935,7 @@ export default class Changes extends View {
         .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(0).left(0).right(0).child(notice("Select a file to view its changes", t.dim))))
         .when(columned && stateLine, (e) => e.child(div().absolute().top(0).left(0).right(0).child(stateLine))),
       this.truncated && div().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.maxRows)} lines of these changes`),
-      this.note && div().px(14).py(6).text_size(TEXT).text_color(t.ansi1).child(this.note),
+      this.note && div().px(14).py(6).text_size(TEXT).text_color(t.error).child(this.note),
     ].filter(Boolean);
     if (!columned) return panel.children(listSide).children(diffSide).children(sendBar);
     // h_flex centers its children, so each side takes the full height itself.

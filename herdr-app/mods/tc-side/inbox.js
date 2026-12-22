@@ -410,14 +410,14 @@ export class Inbox {
   // does, which opens what you decided lately, or with none of that unfolds the sidebar.
   rail(t, cx) {
     const answers = this.answers(), names = [...[answers.only, ...answers.stopped].filter(Boolean).map((k) => `${k.name} needs you`), ...answers.waiting.map((ask) => ask.title), ...answers.docs.map((doc) => doc.title)];
-    const { card } = this, clear = this.quiet(answers)?.kind === "clear", lately = this.decided(answers).length > 0, big = (n) => div().text_size(16).font_semibold().text_color(t.ansi9).child(figures(n, 16));
+    const { card } = this, clear = this.quiet(answers)?.kind === "clear", lately = this.decided(answers).length > 0, big = (n) => div().text_size(16).font_semibold().text_color(t.needs_words).child(figures(n, 16));
     motionOf(t)?.forget(LIST);
     // It stays until the last one has shown its check and gone.
     let rows = card.open ? this.rows(t, CARD_AS, true, cx) : null;
     if (card.open && !names.length && !(card.look && lately) && !this.leaves.length) this.shut();
     if (!card.open) { this.reveal = rows = null; this.leaves = []; this.bars.clear(); motionOf(t)?.forget(CARD_LIST); }
     const cell = names.length ? railCell(t, "answer-count", card.open ? "" : `${TITLE}: ${firstFew(names)}`, big(names.length)).when(card.open, (el) => el.bg(`${needsHue(t, true)}33`))
-      : clear || card.open ? railCell(t, "answer-clear", card.open ? "" : "Inbox: nothing needs you", svg(CHECK).size(16).text_color(clear ? t.ansi2 : t.muted)).when(!card.open && !lately, (el) => el.on_click(() => unfold())) : null;
+      : clear || card.open ? railCell(t, "answer-clear", card.open ? "" : "Inbox: nothing needs you", svg(CHECK).size(16).text_color(clear ? t.finished : t.muted)).when(!card.open && !lately, (el) => el.on_click(() => unfold())) : null;
     return v_flex().items_center().child(this.rule(t, RAIL_ROOM).w_full()).child(h_flex().h(RAIL_ROOM).items_center().children(!cell ? [] : names.length || lately || card.open
       ? [Popover.new("answer-card").anchor("top_left").open(card.open).track_focus(card.handle).on_open_change((open, cx) => this.showCard(open, cx)).trigger(cell).when(card.open, (el) => el.content(this.answerCard(t, rows, cx)))]
       : [cell]));
@@ -571,7 +571,7 @@ export class Inbox {
     const room = width - SIDES_PX;
     const fold = listed(answers) ? (cx) => { localStorage.setItem(FOLDED, String(!closed)); motionOf(t)?.fold(ALL, closed, cx, this.tall()); cx.notify(); } : null;
     // A step darker than the others, since its tint takes the quiet gray under 4.5:1 in light.
-    const el = heading(t, "answer", TITLE, { label: t.muted, count: quiet ? 0 : open, color: t.ansi9, closed: fold && !inCard ? closed : null, onClick: inCard ? null : fold ?? (quiet?.go ? () => goTo(quiet.go) : null), extra: quiet && this.quietLine(t, quiet, room), end: [closed ? null : this.recommendAll(t, groups, open, room)] });
+    const el = heading(t, "answer", TITLE, { label: t.muted, count: quiet ? 0 : open, color: t.needs_words, closed: fold && !inCard ? closed : null, onClick: inCard ? null : fold ?? (quiet?.go ? () => goTo(quiet.go) : null), extra: quiet && this.quietLine(t, quiet, room), end: [closed ? null : this.recommendAll(t, groups, open, room)] });
     return inCard ? el : el.mx(8).mt(HEADING_TOP).mb(HEADING_BOTTOM);
   }
 
@@ -582,9 +582,9 @@ export class Inbox {
     return h_flex().id("inbox-quiet").min_w(0).gap(4).items_center().font_normal().when(!fits, (el) => el.map(tipOn(t, "inbox-quiet", says)))
       // It goes to the agent even where a click on the rest of the heading folds the rows.
       .when(Boolean(go), (el) => el.cursor_pointer().on_click((_e, cx) => { cx.stop_propagation(); goTo(go); }))
-      .when(clear, (el) => el.child(svg(CHECK).size(ICON).flex_none().text_color(t.ansi2)))
+      .when(clear, (el) => el.child(svg(CHECK).size(ICON).flex_none().text_color(t.finished)))
       .children(harnessIcon(t, "inbox-quiet", app, true))
-      .child(div().min_w(0).truncate().text_color(clear ? t.muted : kind === "agent" ? t.ansi9 : t.dim).child(words));
+      .child(div().min_w(0).truncate().text_color(clear ? t.muted : kind === "agent" ? t.needs_words : t.dim).child(words));
   }
 
   // One you answered: its question, then its choices, what you picked behind a check. A click opens its doc at that
@@ -631,7 +631,7 @@ export class Inbox {
     const row = h_flex().id(`stopped-${address}`).px(8).py(6).gap(6).flex_none().items_start().rounded(lookOf(t).corner).cursor_pointer()
       .map(lights(t, `stopped-${address}`)).when(this.card.open, (el) => el.map(tipOn(t, `stopped-${address}`, `${says ? `${says} ` : ""}Go to ${name}`))).on_click((_e, cx) => this.leave(cx, () => goTo(address)))
       .child(this.start(t, `stopped-${address}`, needsMark(t), done))
-      .child(v_flex().flex_1().min_w(0).child(h_flex().gap(NAME_GAP).items_center().children(harnessIcon(t, `stopped-${address}`, app, true)).child(line(name).min_w(0))).child(line(says ?? "Needs you").mt(2).text_color(done ? t.muted : t.ansi9)));
+      .child(v_flex().flex_1().min_w(0).child(h_flex().gap(NAME_GAP).items_center().children(harnessIcon(t, `stopped-${address}`, app, true)).child(line(name).min_w(0))).child(line(says ?? "Needs you").mt(2).text_color(done ? t.muted : t.needs_words)));
     // The agents list knows its work (home.js), and until it has said so its card has what Herdr says of it.
     const facts = () => ({ address, name, app, state: "blocked", ...shared(STOPPED)?.find((one) => one.address === address), says });
     return this.card.open ? row : this.cards.card(`stopped-${address}`, t, row, () => agentCard(t, cardFacts(t, facts())), { beside: true });
@@ -689,7 +689,7 @@ export class Inbox {
     const row = h_flex().id(`question-row-${name}`).px(8).pt(6).pb(open ? 4 : 6).gap(6).items_start().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `question-row-${name}`))
         .when(open || (!can && this.card.open), (el) => el.map(tipOn(t, `question-row-${name}`, open ? `${cut ? `${ask.title}. ` : ""}Hide the choices` : `${cut ? `${ask.title}. ` : ""}${under.cut ? `${says} ` : ""}${ask.path ? "Open its doc" : "Go to HQ"}`)))
         .on_click((_e, cx) => click(cx))
-        .child(this.start(t, name, number(t, ask.id ?? "?", done ? lookOf(t).faint : t.ansi9), Boolean(answer.sent)))
+        .child(this.start(t, name, number(t, ask.id ?? "?", done ? lookOf(t).faint : t.needs_words), Boolean(answer.sent)))
         // Once answered its question is quiet, so what's left to answer stands out.
         .child(v_flex().flex_1().min_w(0).when(Boolean(answer.sent) || (done && !open), (el) => el.text_color(t.muted))
           .child(h_flex().items_start().gap(GAP).child(line(first).flex_1().min_w(0))
@@ -713,7 +713,7 @@ export class Inbox {
   }
 
   docLink(t, name, ask, words) {
-    return h_flex().id(`question-doc-${name}`).px(8).py(5).rounded(lookOf(t).corner).cursor_pointer().text_color(t.accent)
+    return h_flex().id(`question-doc-${name}`).px(8).py(5).rounded(lookOf(t).corner).cursor_pointer().text_color(t.link)
       .map(lights(t, `question-doc-${name}`)).map(tipOn(t, `question-doc-${name}`, "Open its doc, with the full reasons and a box for your own words")).on_click((_e, cx) => this.leave(cx, () => openDoc(ask.path, ask)))
       .child(div().w(LETTER_PX + GAP).flex_none()).child(line(words).flex_1().min_w(0));
   }
@@ -789,7 +789,7 @@ export class Inbox {
         : h_flex().id(`send-${group.id}`).h(ROW).px(11).max_w_full().when(Boolean(link), (b) => b.flex_none()).items_center().rounded(corner).font_medium().bg(t.solid).text_color(t.solid_foreground)
         .when(sending, (b) => b.opacity(0.6)).when(!sending && !went, (b) => b.cursor_pointer().map(tipOn(t, `send-${group.id}${alone ? "-kept" : ""}`, whole)).map(lights(t, `send-${group.id}${alone ? "-kept" : ""}`, { color: solidOver, press: solidPress })).on_click((_e, cx) => { cx.spawn((cx) => answering.send(group.whole, cx)); }))
         .child(div().min_w(0).truncate().child(sending ? "Sending…" : went ? "Sent" : words)))))
-      .when(Boolean(failed), (el) => el.child(div().id(`send-failed-${group.id}`).text_color(t.ansi9).line_height(`${LINE_PX}px`).child(failed)));
+      .when(Boolean(failed), (el) => el.child(div().id(`send-failed-${group.id}`).text_color(t.error_words).line_height(`${LINE_PX}px`).child(failed)));
   }
 
   doc(t, doc, now, apart, room, done = false) {
@@ -852,7 +852,7 @@ const rowOf = (group, ask) => `question ${nameOfAsk(group, ask)}`;
 // A question's number, or how many wait. On a question it takes an icon's place, where two digits
 // fit, so every question's words start on one column; a third widens it. The widest two run a
 // pixel over, into the gap, so they're kept on one line.
-const number = (t, n, color = t.ansi9) => div().flex_none().whitespace_nowrap().h(LINE_PX).line_height(`${LINE_PX}px`).font_semibold().text_color(color).child(String(n));
+const number = (t, n, color = t.needs_words) => div().flex_none().whitespace_nowrap().h(LINE_PX).line_height(`${LINE_PX}px`).font_semibold().text_color(color).child(String(n));
 // The Docs sidebar row opens it, where the person has the page set to open.
 // At one question, for a row that has one.
 const openDoc = (path, ask = null) => run(`tc-docs.read=${path}${ask ? `#${ask.id ?? ask.key}` : ""}`);

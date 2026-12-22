@@ -1,13 +1,14 @@
 // Modified by tc from Herdr's sheet-pane (version in mod.json), under the Apache License 2.0 (herdr-app/LICENSE in the
-// dotfiles repo). The strip over each terminal in the `tc` layout. Two changes here:
+// dotfiles repo). The strip over each terminal in the `tc` layout. Three changes here:
 // - Over Home, Agents, Docs and Activity it's the page's own row (shared/page-bar.js), so a page has one and not two.
 // - Its × asks first when the session in it is still working (shared/close-tab.js). Herdr's ends it at once.
+// - Its colors are asked for by what they're for (ROLES in shared/look.js), like the rest of our mods.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home } from "herdr";
 import { closePane } from "./shared/close-tab.js";
-import { dress } from "./shared/look.js";
+import { dress, named } from "./shared/look.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
 
 function icon(p, size, color) {
@@ -37,7 +38,7 @@ function programInk(theme, background) {
   const foreground = mix(1);
   return {
     ...theme, foreground, muted: foreground, dim: mix(0.78), hover: mix(0.12),
-    accent: foreground, working: foreground, blocked: foreground, done: foreground,
+    picked: foreground, working: foreground, needs: foreground, unread: foreground,
   };
 }
 
@@ -64,7 +65,7 @@ export default class Pane extends View {
     const p = all.find(p => p.pane === pane);
     if (!p) return div();
     if (p.mod === "tc-docs") return this.bar.motion.drawing(cx, () => this.bar.draw(dress(this.bar.motion.on(theme(), cx)), p, barIn(p.tab), cx));
-    const base = theme();
+    const base = named(theme());
     const background = p.program_background;
     const t = background ? programInk(base, background) : base;
     // A program that sets no title leaves the terminal's address ("t16"): that isn't a name.
@@ -85,15 +86,15 @@ export default class Pane extends View {
       .when(Boolean(pic), (el) => el.child(div().flex_none().opacity(p.focused || background ? 1 : 0.6).child(pic)))
       .child(div().flex_none().truncate().max_w(260).font_medium().text_color(p.focused ? t.foreground : t.muted).child(name))
       .when(p.zoomed, el => el.child(h_flex().id(`ph-zoomed-${pane}`).flex_none().h(20).px(7).gap(5).items_center().rounded(6)
-        .bg(t.accent + "24").text_size(11).font_medium().text_color(t.accent).cursor_pointer()
-        .hover(s => s.bg(t.accent + "38")).tooltip("Show all panes")
+        .bg(t.picked + "24").text_size(11).font_medium().text_color(t.picked).cursor_pointer()
+        .hover(s => s.bg(t.picked + "38")).tooltip("Show all panes")
         .on_click((_e, cx) => { cx.stop_propagation(); run("pane.zoom", { pane }); })
         .child(svg("mods/pane/unzoom.svg").size(12))
         .child(`Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`)))
       .child(div().flex_1().truncate().text_color(t.dim).child(p.branch ? `${folder(p.cwd)} · ${p.branch}` : folder(p.cwd)))
       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
-      .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
-      .when(st === "done", el => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
+      .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.needs + "26").text_size(10.5).font_semibold().text_color(t.needs).child("Needs you")))
+      .when(st === "done", el => el.child(div().size(7).flex_none().rounded(4).bg(t.unread)))
       .when(this.hovered, el => el
         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
         .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))

@@ -385,7 +385,7 @@ export default class Tabs extends View {
       .when(!open && lifted, el => el.bg(t.popover).shadow_md().child(div().absolute().inset_0().rounded(corner).border_1().border_color(line)))
       .when(Boolean(pic), el => el.child(div().flex_none().mr(squeeze ? 4 : GAP).opacity(open || lifted || needs ? 1 : icon).child(pic)))
       .child(cutName(div().min_w(0).when(wide !== null, el => el.flex_1()).when(wide === null, el => el.max_w(NAME_MOST)), face.name).child(face.name))
-      .when(!squeeze && Boolean(tab.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).ml(GAP).flex_none().text_color(t.accent)))
+      .when(!squeeze && Boolean(tab.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).ml(GAP).flex_none().text_color(t.picked)))
       // With no room to spare only a mark stays.
       .when(!squeeze || Boolean(tabMark(t, face)), el => el.child(this.ending(t, tab, face, { open, sheet, squeeze }, ink, lifted)));
   }

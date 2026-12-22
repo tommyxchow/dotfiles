@@ -5,6 +5,7 @@ import { host, loadMod, find, findAll, kids, style, text } from "../../test/fake
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" };
 const NAMES = ["one", "two", "three"];
 const MANY = ["one", "two", "three", "four", "five"];
+const color = (name) => `#${name}`; // As the stand-in theme gives it.
 const spacesOf = (names, active) => [{ id: "s", active: true, tabs: names.map((name) => ({ id: name, name, named: true, active: name === active })) }];
 
 // The row with three tabs, each 100 wide, the first one open, with a clock.
@@ -308,9 +309,9 @@ test("a title loses its end when it's too long, and a session's name its middle,
 
 test("the count at the end lists every tab under itself, and turns red and says how many need you while one out of view does", async () => {
   const r = await open({ names: MANY }); r.narrow();
-  const list = () => find(r.draw(), "tab-list"), look = () => [text(list()), style(list(), "bg"), findAll(list(), (n) => style(n, "bg") === "#ansi9").length, list().tip], wide = r.row.strip.pitch;
+  const list = () => find(r.draw(), "tab-list"), look = () => [text(list()), style(list(), "bg"), findAll(list(), (n) => style(n, "bg") === color("needs_words")).length, list().tip], wide = r.row.strip.pitch;
   host.state.panes[0].status = host.state.panes[1].status = "blocked"; assert.deepEqual(look(), ["5", undefined, 0, "5 open tabs"], "both of those show");
-  host.state.panes[2].status = "blocked"; assert.deepEqual(look(), ["2 of 5", "#ansi929", 1, "5 open tabs, 2 need you"], "all but the open one, as its list has them");
+  host.state.panes[2].status = "blocked"; assert.deepEqual(look(), ["2 of 5", `${color("needs_words")}29`, 1, "5 open tabs, 2 need you"], "all but the open one, as its list has them");
   assert.equal(r.row.strip.pitch, wide, "and no tab gets narrower for it");
   list().handlers["on_mouse_down left"](r.at(400), r.cx); list().handlers.on_click(null, r.cx);
   const [spec] = r.ran("openOverlay");
@@ -318,10 +319,10 @@ test("the count at the end lists every tab under itself, and turns red and says 
 });
 
 test("a tab is tinted while it needs you, and the open one has only the dot", async () => {
-  const r = await open(), tint = (id) => style(r.tab(id), "bg"), dots = (id) => findAll(r.tab(id), (n) => style(n, "bg") === "#ansi9").length;
+  const r = await open(), tint = (id) => style(r.tab(id), "bg"), dots = (id) => findAll(r.tab(id), (n) => style(n, "bg") === color("needs_words")).length;
   assert.equal(tint("two"), undefined);
   host.state.panes[0].status = host.state.panes[1].status = "blocked"; host.state.panes[2].status = "working";
-  assert.deepEqual([tint("two"), style(r.tab("two"), "text_color")], ["#ansi929", "#foreground"], "in the usual words");
+  assert.deepEqual([tint("two"), style(r.tab("two"), "text_color")], [`${color("needs_words")}29`, "#foreground"], "in the usual words");
   assert.deepEqual(["one", "two", "three"].map(dots), [1, 1, 0]);
   assert.deepEqual([tint("one"), tint("three")], ["#background", undefined], "the open one stays joined to its sheet");
 });
@@ -429,7 +430,7 @@ test("the open list keeps its order when another tab starts to need you", async 
   assert.deepEqual(rows(), ["two", "one", "three"]);
   host.state.panes[1].status = "working"; host.state.panes[2].status = "blocked";
   assert.deepEqual(rows(), ["two", "one", "three"]);
-  assert.equal(findAll(find(list.render(cx), "hidden-tab-three"), (n) => style(n, "bg") === "#ansi9").length, 1, "with its dot");
+  assert.equal(findAll(find(list.render(cx), "hidden-tab-three"), (n) => style(n, "bg") === color("needs_words")).length, 1, "with its dot");
 });
 
 test("a card goes when the row moves, on a middle press, and with the agent it was about", async () => {

@@ -176,9 +176,9 @@ test("a picked line is filled blue in place of its green or red, and one with a 
   panel.open = "src/a.js"; panel.sel = { path: "src/a.js", a: 1, b: 1 };
   const [picked, commented, plain] = [1, 2, 3].map((at) => panel.lineCell(panel.rows[at], at, t, 14, new Set(["-1", "+1"]), panel.inSelection(at), [at]));
   const colors = (line) => [style(line, "bg"), style(numberCells(line)[0], "text_color")];
-  assert.deepEqual(colors(picked), [`${t.accent}40`, t.foreground]);
-  assert.deepEqual(colors(commented), [`${t.ansi2}2e`, t.accent]);
-  assert.deepEqual(colors(plain), [`${t.ansi2}2e`, t.dim]);
+  assert.deepEqual(colors(picked), [`${t.picked}40`, t.foreground]);
+  assert.deepEqual(colors(commented), [`${t.added}2e`, t.picked]);
+  assert.deepEqual(colors(plain), [`${t.added}2e`, t.dim]);
 });
 
 // At font size 14 a one-digit number column is 11px wide. Code starts after 10px,
@@ -471,7 +471,7 @@ test("an empty panel hides its zero counts, and its View menu still reaches hidd
 });
 
 // Whether a View row's switch draws on: the knob at the right, on the accent color.
-const isOn = (row) => findAll(row, (n) => style(n, "bg") === theme().accent && style(n, "justify_end") === true).length === 1;
+const isOn = (row) => findAll(row, (n) => style(n, "bg") === theme().picked && style(n, "justify_end") === true).length === 1;
 
 test("the View menu's switches show what's on, and flipping one keeps the menu open", async () => {
   const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 2, del: 1 }]);
@@ -620,7 +620,7 @@ test("the open-in-a-tab button stays whole, outside the part of the header that 
 
 test("the Plan button counts what's done, with a green check once everything is", async () => {
   const button = async (plan) => find(withPlan(await panelOnRepo(bigChange), plan).render(cx), "open-plan");
-  const green = (node) => findAll(node, (n) => style(n, "text_color") === theme().ansi2).length > 0;
+  const green = (node) => findAll(node, (n) => style(n, "text_color") === theme().finished_words).length > 0;
 
   const some = await button({}), all = await button({ progress: { done: 11, dropped: 1, total: 12 } });
 
@@ -1037,9 +1037,9 @@ test("a file's status letter is amber for modified, apart from deleted's red and
   const panel = await panelOnRepo([{ path: "a.js", status: "M", add: 1, del: 1 }, { path: "b.js", status: "D", add: 0, del: 2 }, { path: "c.js", status: "A", add: 2, del: 0 }]);
   const letter = (status) => findAll(panel.render(cx), (node) => style(node, "w") === 14 && text(node) === status)[0];
 
-  assert.equal(style(letter("M"), "text_color"), theme().ansi3);
-  assert.equal(style(letter("D"), "text_color"), theme().ansi1);
-  assert.equal(style(letter("A"), "text_color"), theme().ansi2);
+  assert.equal(style(letter("M"), "text_color"), theme().changed);
+  assert.equal(style(letter("D"), "text_color"), theme().removed);
+  assert.equal(style(letter("A"), "text_color"), theme().added_words);
 });
 
 test("a git error says what failed in the error color, and tries again; a folder with no repo isn't an error", async () => {
@@ -1047,7 +1047,7 @@ test("a git error says what failed in the error color, and tries again; a folder
   panel.error = "Error: fatal: unable to read index file"; panel.refresh = (_cx, force) => asked.push(force);
 
   const line = stateLine(panel.render(cx), "Couldn't load the changes. fatal: unable to read index file");
-  assert.equal(style(line, "text_color"), theme().ansi1);
+  assert.equal(style(line, "text_color"), theme().error);
   find(panel.render(cx), "state-way").handlers.on_click({}, cx);
   assert.deepEqual(asked, [true]);
 
@@ -1850,7 +1850,7 @@ test("the current find match draws its text in the theme's darkest color, readab
   panel.setQuery("one");
 
   const { row } = panel.matches[panel.findAt];
-  const current = findAll(panel.rowText(panel.rows[row], row, theme()), (n) => text(n) === "one" && style(n, "bg") === theme().ansi3 + "e0");
+  const current = findAll(panel.rowText(panel.rows[row], row, theme()), (n) => text(n) === "one" && style(n, "bg") === theme().match + "e0");
 
   assert.equal(current.length, 1);
   assert.equal(style(current[0], "text_color"), theme().ansi0);
@@ -3295,7 +3295,7 @@ test("the open file's row keeps its name's weight, and its M takes the amber tha
   panel.open = "a.js";
   const [open, other] = panel.files.map((f) => panel.fileRow(f, t, slots)), letter = (row) => style(findAll(row, (node) => text(node) === "M")[0], "text_color");
   assert.equal(findAll(open, (node) => style(node, "font_medium")).length, 0);
-  assert.deepEqual([letter(open), letter(other)], [theme().ansi11, theme().ansi3]);
+  assert.deepEqual([letter(open), letter(other)], [theme().changed_words, theme().changed]);
   assert.deepEqual([style(open, "bg"), style(other, "bg")], [t.selected, undefined]);
 });
 

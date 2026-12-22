@@ -53,6 +53,8 @@ export function element(kind, arg) {
           if (prop in target) return target[prop];
           if (prop.startsWith("on_") && rowsOf.list) throw new Error(`${prop} can't be set on a virtual list's row`);
           if (prop.startsWith("on_")) return (...args) => { node.handlers[prop] = args.at(-1); if (args.length > 1) node.handlers[`${prop} ${args[0]}`] = args[1]; return proxy; };
+          // Real Herdr stops the draw at a color that isn't there, "expected a string, got nil", as a misspelled name gives.
+          if (/^(bg|text_color|border_color)$/.test(prop)) return (...args) => { if (args[0] == null) throw new TypeError(`${prop} expected a string, got ${args[0]}`); node.calls.push([prop, args]); return proxy; };
           return (...args) => { node.calls.push([prop, args]); return proxy; };
       }
     },

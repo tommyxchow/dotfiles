@@ -202,8 +202,8 @@ test("a doc's title takes a little of its verdict's color, which goes once the a
     return findAll(header, (n) => style(n, "opacity") === 1).flatMap((tint) => findAll(tint, (n) => n.kind === "paint_path" && n.arg?.stops)).map((n) => n.arg.stops[0].color.replace(/14$/, ""));
   };
 
-  assert.deepEqual(behind("asks.md"), [t.blocked]);
-  assert.deepEqual(behind("good.md"), [t.ansi2]);
+  assert.deepEqual(behind("asks.md"), [t.needs]);
+  assert.deepEqual(behind("good.md"), [t.finished]);
   for (const plain of ["notes.md", "later.md", "free.md"]) assert.deepEqual(behind(plain), [], plain);
 
   docs.show(key("asks.md"), cx);
@@ -337,7 +337,7 @@ test("whether a doc is read is said and changed under its title, not among the t
   for (const width of [1400, 420]) {
     docs.width = width;
     const [, wide] = look();
-    for (const [says, color] of [["Mark as read", t.accent], ["Mark as unread", `${t.dim}80`]]) {
+    for (const [says, color] of [["Mark as read", t.unread], ["Mark as unread", `${t.dim}80`]]) {
       assert.deepEqual(look(), [says, wide, color], `${width}`);
       click(mark(), cx);
     }
@@ -390,7 +390,7 @@ test("marking a doc unread brings back what had changed in it", async () => {
 
 test("each row has one mark, red when it needs you, blue when it's unread and gray once it's read", async () => {
   const { docs, row, draw, cx } = await open(DOCS, here), t = theme(), dot = (name) => style(findAll(find(draw(), `doc-${key(name)}`), (n) => style(n, "size") === 8)[0], "bg");
-  assert.deepEqual([dot("asks.md"), dot("report.md")], [t.blocked, t.accent]);
+  assert.deepEqual([dot("asks.md"), dot("report.md")], [t.needs, t.unread]);
   click(find(draw(), `mark-${key("report.md")}`), cx);
   assert.equal(dot("report.md"), `${t.dim}80`);
   assert.equal(find(draw(), `mark-${key("asks.md")}`).handlers.on_click, undefined, "red stays until it's answered or marked done, so it isn't a button");
@@ -486,7 +486,7 @@ test("the words that say what's new are the switch for showing it, and say what 
   const name = "quiet.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key(name), cx); pass(31, page);
   files[name] = files[name].replace("Second line.", "Third line."); await docs.load(cx);
-  const look = () => { const control = find(draw(), "highlights"); return [text(control), text(sinceCard(draw, name, cx)).match(/Click to (.+)$/)[1], findAll(control, (n) => style(n, "bg") === theme().accent).length]; };
+  const look = () => { const control = find(draw(), "highlights"); return [text(control), text(sinceCard(draw, name, cx)).match(/Click to (.+)$/)[1], findAll(control, (n) => style(n, "bg") === theme().unread).length]; };
   assert.deepEqual(look(), ["1 change since you read it", "hide what changed", 1]);
   click(find(draw(), "highlights"), cx);
   assert.deepEqual(look(), ["1 change since you read it", "show what changed", 0], "the square empties, and the words stay to bring it back");
@@ -1210,7 +1210,7 @@ test("a new tab leaves someone where they went before it settled", async () => {
 test("an open doc's tab says it needs you", async () => {
   const { docs, draw, cx } = await open(DOCS, here);
   docs.show(key("asks.md"), cx); docs.show(key("report.md"), cx);
-  const look = (name) => { const tab = find(draw(), `tab-${key(name)}`); return [style(tab, "bg") === `${theme().ansi9}29`, findAll(tab, (n) => style(n, "bg") === theme().ansi9).length]; };
+  const look = (name) => { const tab = find(draw(), `tab-${key(name)}`); return [style(tab, "bg") === `${theme().needs_words}29`, findAll(tab, (n) => style(n, "bg") === theme().needs_words).length]; };
   assert.deepEqual([look("asks.md"), look("report.md")], [[true, 1], [false, 0]]);
   docs.show(key("asks.md"), cx);
   assert.deepEqual(look("asks.md"), [false, 1], "the one on screen has only the dot");
@@ -2507,7 +2507,7 @@ const unreadHeading = (tree) => text(find(tree, "docs-list")).match(/Worth readi
 test("the bar under the search box shows what needs you, what's unread and the rest of today's, and takes no click", async () => {
   const { draw } = await standing(), t = theme(), tree = draw(), bar = find(tree, "day"), parts = ["needs", "unread", "more"].map((is) => find(bar, `day-${is}`));
   assert.deepEqual(parts.map((part) => [part.tip, style(kids(part)[0], "bg")]), [
-    ["1 doc needs you", t.blocked], ["2 unread docs", t.accent], ["1 more doc from today, read or with nothing for you", `${t.dim}80`]]);
+    ["1 doc needs you", t.needs], ["2 unread docs", t.unread], ["1 more doc from today, read or with nothing for you", `${t.dim}80`]]);
   const [needs, unread, more] = parts.map((part) => ({ from: style(part, "left"), to: style(part, "left") + style(part, "w"), wide: style(part, "w") }));
   assert.ok(needs.wide >= 6 && needs.wide === more.wide && unread.wide > needs.wide, "each as long as its share");
   assert.deepEqual([needs.from, unread.from - needs.to, Math.round(more.from - unread.to), Math.round(more.to)], [0, 2, 2, 210], "and together as wide as the search box");
@@ -2774,9 +2774,9 @@ test("each doc that needs you is its own card with one button, in a soft red wit
     for (const doc of docs.docs) doc.at = Date.now();
     for (let i = 0; i < n; i++) {
       const card = find(draw(), `doc-${key(`q${i}.md`)}`);
-      assert.equal(style(card, "border_color"), (await loadMod("../shared/wash.js")).mix(t.background, t.blocked, 0.27));
+      assert.equal(style(card, "border_color"), (await loadMod("../shared/wash.js")).mix(t.background, t.needs, 0.27));
       const { angle, stops: [near, far] } = findAll(card, (node) => node.kind === "paint_path")[0].arg, share = (stop) => parseInt(stop.color.slice(7), 16) / 255;
-      assert.ok(angle === 180 && [near, far].every((stop) => stop.color.startsWith(t.blocked)) && share(near) > share(far) && share(far) > 0, "lighter toward the bottom, and never gone");
+      assert.ok(angle === 180 && [near, far].every((stop) => stop.color.startsWith(t.needs)) && share(near) > share(far) && share(far) > 0, "lighter toward the bottom, and never gone");
       assert.deepEqual(findAll(card, (node) => [near.color, far.color].includes(style(node, "bg"))).map((node) => style(node, "bg")), [near.color, far.color], "its round ends carry the gradient on");
       assert.notEqual(style(find(card, `card-${key(`q${i}.md`)}-lit`), "bg"), style(card, "bg"), "it changes under the pointer");
       assert.match(text(card), new RegExp(`^${i ? `Look at ${i}` : "Pick one"}.*Q${i}`), "what it asks, then the doc's title");
@@ -3207,10 +3207,10 @@ test("a short pane still shows the line a search found", async () => {
 });
 
 test("the list's title is red while a doc needs you and green once none does", async () => {
-  const { docs, draw, cx } = await open(DOCS, here), colors = () => findAll(find(draw(), "docs-list"), (n) => ["ansi9", "ansi2"].some((c) => style(n, "text_color") === theme()[c])).map((n) => style(n, "text_color"));
-  assert.ok(colors().includes(theme().ansi9));
+  const { docs, draw, cx } = await open(DOCS, here), colors = () => findAll(find(draw(), "docs-list"), (n) => ["needs_words", "finished"].some((c) => style(n, "text_color") === theme()[c])).map((n) => style(n, "text_color"));
+  assert.ok(colors().includes(theme().needs_words));
   hurry(cx); docs.docs = docs.docs.filter((doc) => doc.key !== key("asks.md")); over(draw);
-  assert.ok(colors().includes(theme().ansi2) && !colors().includes(theme().ansi9));
+  assert.ok(colors().includes(theme().finished) && !colors().includes(theme().needs_words));
 });
 
 // An enlarged image in a 1000 by 800 page, and the pointer over it.
@@ -4340,7 +4340,7 @@ test("every block of code copies without its fences, and says so for a moment", 
   click(button(), copy);
   assert.equal(copied, "pnpm dev");
   assert.equal(button().tip, "Copied");
-  assert.equal(style(findAll(button(), (n) => n.kind === "svg").at(-1), "text_color"), theme().ansi2, "on the icon, since the button's own color changes under the pointer");
+  assert.equal(style(findAll(button(), (n) => n.kind === "svg").at(-1), "text_color"), theme().finished, "on the icon, since the button's own color changes under the pointer");
   wake(); await settle();
   assert.equal(button().tip, "Copy");
 });

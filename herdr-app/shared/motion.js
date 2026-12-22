@@ -95,7 +95,7 @@ export const loadedIn = (el, id, here) => el.id(id).opacity(here ? 1 : 0).transi
 // Herdr tells one from another by its place, and a row that goes away hands its motion to the next.
 export const checkOver = (t, id, under, on, check = "mods/tc-docs/check.svg", size = ICON) => div().relative().size(size).flex_none()
   .when(Boolean(under), (e) => e.child(div().id(`${id}-under`).absolute().inset_0().flex().items_center().justify_center().opacity(on ? 0 : 1).transition("opacity", on ? GONE : POP).child(typeof under === "string" ? svg(under).size(size) : under)))
-  .child(div().id(`${id}-check`).absolute().top(0).left(0).h(size).overflow_hidden().w(on ? size : 0).when(!still, (e) => e.transition("width", on ? { ...DRAW, delay: under ? GONE_MS : 0 } : { duration: 1 })).when(on, (e) => e.child(svg(check).size(size).flex_none().text_color(t.ansi2))));
+  .child(div().id(`${id}-check`).absolute().top(0).left(0).h(size).overflow_hidden().w(on ? size : 0).when(!still, (e) => e.transition("width", on ? { ...DRAW, delay: under ? GONE_MS : 0 } : { duration: 1 })).when(on, (e) => e.child(svg(check).size(size).flex_none().text_color(t.finished))));
 
 // Two icons in one square, fading from one to the other, like a fold's arrow.
 export const swap = (id, on, first, second, size = ICON) => div().relative().size(size).flex_none()

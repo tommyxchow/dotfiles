@@ -122,7 +122,7 @@ export default class SheetSide extends View {
     const needs = closed || groupedBySpace() ? needsYouCount(list, all) : 0;
     return h_flex().gap(6).items_center().child(div().text_color(t.muted).child("Agents"))
       .when(total > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(figures(total, TEXT))))
-      .when(needs > 0, el => el.child(div().text_color(t.ansi9).child(count(needs, "needs you", "need you"))));
+      .when(needs > 0, el => el.child(div().text_color(t.needs_words).child(count(needs, "needs you", "need you"))));
   }
 
   // Spaces and Agents fold by their heading as the sections under them do (parts.js), each
@@ -143,7 +143,7 @@ export default class SheetSide extends View {
       props: { menu: "machines" } });
     const { app, mode } = updates();
     const settings = this.button(t, "sheet-settings", "settings", "Settings", () => run("app.settings"))
-      .relative().when(Boolean(app.ready || (app.available && !(mode === "auto" && app.downloading))), el => el.child(div().absolute().top(3).right(3).size(5).rounded_full().bg(t.accent)));
+      .relative().when(Boolean(app.ready || (app.available && !(mode === "auto" && app.downloading))), el => el.child(div().absolute().top(3).right(3).size(5).rounded_full().bg(t.unread)));
     if (narrow) return h_flex().size_full().items_center().justify_center()
       .child(this.button(t, "sheet-machines", machine ? "server" : "monitor", label, openMachines).w(22))
       .child(settings.w(22));
@@ -184,7 +184,7 @@ export default class SheetSide extends View {
     const id = "spaces-grip", held = this.split.dragged !== null;
     return div().id(id).absolute().left(0).right(0).bottom(0).h(GRIP).cursor_row_resize().on_hover(this.motion.hovering(id))
       .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.grabbed = { y: e.position.y, px: Math.min(this.split.spaces, this.split.spacesMost()) }; })
-      .child(div().id("spaces-grip-line").absolute().left(0).right(0).bottom(0).h(1).bg(t.accent).opacity(held || this.motion.has(id) ? 1 : 0).transition("opacity", 90));
+      .child(div().id("spaces-grip-line").absolute().left(0).right(0).bottom(0).h(1).bg(t.picked).opacity(held || this.motion.has(id) ? 1 : 0).transition("opacity", 90));
   }
   dragSpaces(e, cx) {
     if (!this.grabbed) return;

@@ -5,11 +5,15 @@
 // Our themes set every panel color themselves, so a color Herdr adds or renames
 // would otherwise fall back to Herdr's derived one without a sound. The list comes
 // from theme()'s comment in <app home>/herdr.d.ts, which the app rewrites on every
-// start. Prints one installer line per gap; install.sh shows them as they are.
+// start. They also set a color for each role our mods ask for, which are the names
+// in shared/look.js's ROLES. Prints one installer line per gap; install.sh shows them as they are.
 
 import { readFileSync, existsSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ROLES } from "./shared/look.js";
+
+const OURS = Object.keys(ROLES);
 
 // background and selection are the terminal's and live at the top of a theme
 // file, like ansi. foreground is both: the top one is terminal text, colors'
@@ -27,12 +31,13 @@ export function documentedColors(dts) {
   return names.length ? names : null;
 }
 
-export function themeGaps(documented, extraKnown, theme) {
+export function themeGaps(documented, extraKnown, theme, ours = OURS) {
   const set = Object.keys(theme.colors ?? {});
-  const known = new Set([...documented, ...extraKnown]);
+  const known = new Set([...documented, ...extraKnown, ...ours]);
   return {
     missing: documented.filter((name) => !TOP_LEVEL.has(name) && !set.includes(name)),
     unknown: set.filter((name) => !known.has(name)),
+    unset: ours.filter((name) => !set.includes(name)),
   };
 }
 
@@ -65,12 +70,13 @@ function main([appHome, version, ...themeFiles]) {
       gaps++;
       continue;
     }
-    const { missing, unknown } = themeGaps(documented, extraKnown, theme);
+    const { missing, unknown, unset } = themeGaps(documented, extraKnown, theme);
     for (const color of missing) console.log(`  WARN  herdr-app theme ${name} has no colors.${color}, which Herdr ${version} reads; it falls back to Herdr's derived color`);
-    for (const color of unknown) console.log(`  WARN  herdr-app theme ${name} sets colors.${color}, which Herdr ${version} doesn't list in herdr.d.ts; it was renamed or dropped`);
-    gaps += missing.length + unknown.length;
+    for (const color of unknown) console.log(`  WARN  herdr-app theme ${name} sets colors.${color}, which Herdr ${version} doesn't list in herdr.d.ts and our mods don't ask for; it was renamed or dropped`);
+    for (const role of unset) console.log(`  WARN  herdr-app theme ${name} has no colors.${role}, which our mods ask for; they use the nearest color Herdr has`);
+    gaps += missing.length + unknown.length + unset.length;
   }
-  if (!gaps) console.log(`  OK    herdr-app themes set each panel color Herdr ${version} lists`);
+  if (!gaps) console.log(`  OK    herdr-app themes set each panel color Herdr ${version} lists and each one our mods ask for`);
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) main(process.argv.slice(2));

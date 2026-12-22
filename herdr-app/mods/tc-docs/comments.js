@@ -290,7 +290,7 @@ export class Comments {
     const was = changed && (more ? null : this.was(t, c, inside - ends - FOOT_GAP));
     // What it says comes first, and how it stands is a detail at the end of its line, or under it.
     const stands = h_flex().h(LINE).flex_none().gap(8).items_center().text_size(TEXT).text_color(t.muted)
-      .child(h_flex().gap(5).items_center().when(sent, (e) => e.child(svg(CHECK).size(ICON).flex_none().text_color(t.ansi2))).child(status))
+      .child(h_flex().gap(5).items_center().when(sent, (e) => e.child(svg(CHECK).size(ICON).flex_none().text_color(t.finished))).child(status))
       .child(h_flex().mr(-6).flex_none().child(this.square(t, `edit-${c.id}`, PENCIL, "Edit this comment", () => this.edit(doc, c.id))).child(this.square(t, `remove-${c.id}`, CLOSE, "Remove this comment", () => this.remove(doc, c.id))));
     return commentRow(h_flex(), sent ? BUBBLE : FILLED, sent ? t.muted : t.foreground).id(`comment-card-${c.id}`).rounded(corner).bg(over)
       .child(v_flex().flex_1().min_w(0)

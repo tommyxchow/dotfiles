@@ -98,7 +98,7 @@ export function asked(t, view) {
     const end = (name, i) => { const face = h_flex().size(END).flex_none().items_center().justify_center().child(icon(`mods/tc-docs/${name}.svg`, t.dim)); return links.length < 2 ? face : lit(t, `${id}-link-${i}`, face, {}).cursor_pointer().map(tipOn(t, `${id}-link-${i}`, `Open ${nameOf(links[i])}`)).on_click((_e, cx) => { cx.stop_propagation(); follow((cx) => view.follow(links[i], cx))(cx); cx.notify(); }); };
     return own.relative().map(tipOn(t, id, cut ? tipFor([ask.title, [stands, ask.more].filter(Boolean).join(". ")].join("\n")) : null))
       // In the margin, as a doc's in Docs is, so every mark starts at the heading's own edge.
-      .when(isNew, (e) => e.child(div().absolute().left(REACH - NEW - 6).top(12).size(NEW).rounded_full().bg(t.accent)))
+      .when(isNew, (e) => e.child(div().absolute().left(REACH - NEW - 6).top(12).size(NEW).rounded_full().bg(t.unread)))
       .child(h_flex().size(MARK).h(20).flex_none().items_center().justify_center().child(mark ? stateMark(t, mark) : icon("mods/tc-docs/minus.svg", t.dim, 12)))
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().h(20).gap(10).items_center().child(div().flex_1().min_w(0).truncate().text_size(LEAD).when(isNew, (e) => e.font_medium()).text_color(t.foreground).child(ask.title)).child(h_flex().w(TIME).flex_none().justify_end().text_color(t.dim).child(day(ask.at))))

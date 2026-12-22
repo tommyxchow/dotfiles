@@ -30,8 +30,8 @@ export function field(t, id, input, focused, { note = "", tone, clear } = {}) {
   const { corner, fieldOver, fieldLine, fieldLineOver, faint } = lookOf(t);
   return div().relative().flex_none()
     // Its own layer behind the box, since a box takes only the shadows the kit names.
-    .when(focused, (e) => e.child(div().absolute().top(-RING).bottom(-RING).left(-RING).right(-RING).rounded(corner + RING).border(RING).border_color(`${t.accent}38`)))
-    .child(box(t, id).when(Boolean(clear), (e) => e.pr(3)).border_color(focused ? t.accent : fieldLine).cursor_text()
+    .when(focused, (e) => e.child(div().absolute().top(-RING).bottom(-RING).left(-RING).right(-RING).rounded(corner + RING).border(RING).border_color(`${t.focus}38`)))
+    .child(box(t, id).when(Boolean(clear), (e) => e.pr(3)).border_color(focused ? t.focus : fieldLine).cursor_text()
       .when(!focused, (e) => e.hover((s) => s.border_color(fieldLineOver).bg(fieldOver)))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(glass(focused ? t.foreground : faint))

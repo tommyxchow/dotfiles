@@ -13,7 +13,6 @@ import { lineCounts } from "./figures.js";
 import { duration } from "./format.js";
 import { CARD_ROOM } from "./hover-card.js";
 import { ICON, TEXT } from "./look.js";
-import { amberText } from "./status.js";
 import { namedSteps } from "./steps-view.js";
 import { stateColor, stateMark, stateName, stepState } from "./work-states.js";
 
@@ -43,11 +42,11 @@ export function cardHead(t, { id, name, icon, state, says, age, task, note }) {
 
 // How full an agent is, as a bar.
 export const fullBar = (t, { percent, high, width = METER_PX }) => div().w(width).h(4).flex_none().rounded(2).bg(t.input)
-  .child(div().w(Math.round((width * Math.min(percent, 100)) / 100)).h_full().rounded(2).bg(high ? t.ansi3 : t.muted));
+  .child(div().w(Math.round((width * Math.min(percent, 100)) / 100)).h_full().rounded(2).bg(high ? t.nearly_full : t.muted));
 
 export const cardMeter = (t, { id, context, model }) => h_flex().id(`card-meter-${id}`).gap(GAP).items_center().text_color(t.dim)
   .when(Boolean(context), (el) => el.child(fullBar(t, context))
-    .child(div().flex_none().when(context.high, (words) => words.text_color(amberText(t))).child(context.says)))
+    .child(div().flex_none().when(context.high, (words) => words.text_color(t.nearly_full_words)).child(context.says)))
   .when(Boolean(model), (el) => el.child(div().flex_1()).child(div().flex_none().child(model)));
 
 // What its one line is, by its state. The head says that one needs you, so what it asks stands on its own.

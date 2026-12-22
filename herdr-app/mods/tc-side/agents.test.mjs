@@ -169,7 +169,7 @@ test("an idle agent draws no mark, in a slot as wide as a finished one's check",
   const slot = (row) => findAll(row, (n) => style(n, "w") === 14)[0];
 
   assert.deepEqual(kids(slot(rows[1])), []);
-  assert.deepEqual(kids(slot(rows[2])).map((n) => [n.arg, style(n, "text_color")]), [["mods/tc-docs/check.svg", theme().ansi2]]);
+  assert.deepEqual(kids(slot(rows[2])).map((n) => [n.arg, style(n, "text_color")]), [["mods/tc-docs/check.svg", theme().finished]]);
 });
 
 test("a needs-you row's mark and its forced-open helper fold are as wide as other rows', so contexts and fold chevrons line up", async () => {
@@ -188,7 +188,7 @@ test("a needs-you row's mark and its forced-open helper fold are as wide as othe
   const working = rows.find((r) => r.elementId === "agent-t3");
   const markOf = (row) => kids(kids(row)[0]).at(-1);
 
-  assert.equal(style(drawnIn(markOf(needsYou)), "bg"), theme().ansi9, "a red dot");
+  assert.equal(style(drawnIn(markOf(needsYou)), "bg"), theme().needs_words, "a red dot");
   assert.equal(style(markOf(needsYou), "w"), style(markOf(working), "w"));
   assert.equal(style(find(needsYou, "helper-fold-t1"), "px"), style(find(working, "helper-fold-t3"), "px"));
 });
@@ -791,7 +791,7 @@ test("a folded group names only who it counts, and a folded space has the worst 
   assert.deepEqual([text(byName), card], ["api3", "api3apiWorkingstuckNeeds youcalm"]);
   const aged = Object.fromEntries(["t1", "stuck"].map((id) => [id, { s: "working", at: Date.now() - 12.5 * 60_000 }])), timed = { "agents.changed": JSON.stringify(aged) }, busy = { ...state.terminals[1], status: "working" };
   assert.equal(folded({ shared: { "agents.sort": "grouped" }, localStorage: timed, terminals: [state.terminals[0], busy] }).card, "api2apiWorking12mstuckWorking", "with how long, as its row has it, but not for a helper, even one that was an agent once");
-  assert.ok(findAll(byName, (n) => [style(n, "bg"), style(n, "text_color")].includes(theme().ansi9)).length, "red, and not the spinner of the one it's under");
+  assert.ok(findAll(byName, (n) => [style(n, "bg"), style(n, "text_color")].includes(theme().needs_words)).length, "red, and not the spinner of the one it's under");
   assert.ok(!spins(byName));
 });
 
@@ -829,7 +829,7 @@ test("the state headings are quiet, and only a count that's yours to act on has 
   reset({ agents: [agent("t1", "working"), agent("t2", "blocked")], terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live" }], spaces: space(["tab-t1", "tab-t2"]) });
   const { AgentList } = await loadMod("tc-side/agents.js"), t = theme();
   const rows = new AgentList(context().cx, false).rows(t), colors = (row) => [style(row, "text_color"), style(kids(row)[1], "text_color")];
-  assert.deepEqual([colors(rows[0]), colors(rows[2])], [[t.dim, t.ansi9], [t.dim, t.dim]]);
+  assert.deepEqual([colors(rows[0]), colors(rows[2])], [[t.dim, t.needs_words], [t.dim, t.dim]]);
 });
 
 test("a folded group is still folded after a restart, except the two not to miss", async () => {

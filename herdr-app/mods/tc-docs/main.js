@@ -180,7 +180,7 @@ const TINT = 0.11; // How much of a verdict's color is behind it. It's mixed int
 // The editor's yellow behind a match, stronger for the one being looked at. Herdr can't recolor
 // the words on it, so both stay light enough to read through. It's solid, since over the blue of what's new a
 // see-through yellow turns gray.
-const tint = (t, current) => mix(t.background, t.ansi3, current ? 0.46 : 0.3);
+const tint = (t, current) => mix(t.background, t.match, current ? 0.46 : 0.3);
 
 // A kind's color, and the one its word is in: with a tenth of the text color, amber on its own tint reads
 // at 4.5:1 in light. A quiet one is half gray, and still reads at that.
@@ -198,7 +198,7 @@ const newest = (rows, most) => (rows.length > most + 2 ? [rows.slice(0, most), r
 const SEARCH = 210; // The search box beside the list's title.
 const CARD = 400, POINTS = 3; // A row's card: wide enough for a point to take two lines or so, and what a glance takes in.
 
-const tone = (t, kind) => (kind === "needs" ? t.blocked : kind === "good" ? t.ansi2 : t.muted);
+const tone = (t, kind) => (kind === "needs" ? t.needs : kind === "good" ? t.finished : t.muted);
 const updatedAt = (doc) => `Updated ${whenIn(doc.at)}`;
 const TO_READ = "Mark as read", TO_UNREAD = "Mark as unread";
 const markTip = (status) => (status === "read" ? TO_UNREAD : `${{ new: "New. ", changed: "Changed since you read it. " }[status] ?? ""}${TO_READ}`);
@@ -1209,7 +1209,7 @@ export default class Docs extends View {
       .rounded(lookOf(t).corner + 4).border_1().border_color(t.border).bg(t.popover).shadow_lg().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
       .child(div().flex_1().min_w(0).child(field(t, "find-text", input, focused)))
       // Its slot fits the widest place among these matches, or a two-digit one, and it ends at the right, so "of 17" holds still.
-      .child(h_flex().id("find-count").flex_none().min_w(figuresPx(`${most} of ${most}`, 13)).px(4).justify_end().text_size(13).text_color(words.trim() && !some ? t.ansi9 : t.muted).child(figures(says, 13)))
+      .child(h_flex().id("find-count").flex_none().min_w(figuresPx(`${most} of ${most}`, 13)).px(4).justify_end().text_size(13).text_color(words.trim() && !some ? t.error_words : t.muted).child(figures(says, 13)))
       .child(button("find-prev", "chevron-up", some, (cx) => this.step(-1, cx), "Previous match (Shift+Enter)"))
       .child(button("find-next", "chevron-down", some, (cx) => this.step(1, cx), "Next match (Enter)"))
       .child(button("find-close", "x", true, () => this.closeFind(), "Close (Escape)"));
@@ -1340,11 +1340,11 @@ export default class Docs extends View {
     // Larger than the dot, so it's easy to hit, without moving the row.
     const spot = (asks ? div().id(`mark-${id}`) : lit(t, `mark-${id}`, div(), { radius: 7, color: t.selected, press: t.selected })).size(24).m(-8).flex_none().flex().items_center().justify_center();
     // One that needs you stays red until then, so its mark isn't a button, and a click on it opens the doc.
-    if (asks) { const done = !needsYou(doc, state()); return spot.map(tipOn(t, `mark-${id}`, done ? "Marked as done" : "Needs you until you answer it or mark it as done")).child(checkOver(t, `mark-${id}`, dot(t.blocked), done, `${ICON}/check.svg`)); }
+    if (asks) { const done = !needsYou(doc, state()); return spot.map(tipOn(t, `mark-${id}`, done ? "Marked as done" : "Needs you until you answer it or mark it as done")).child(checkOver(t, `mark-${id}`, dot(t.needs), done, `${ICON}/check.svg`)); }
     const read = status === "read";
     return spot.cursor_pointer()
       .map(tipOn(t, `mark-${id}`, markTip(status)))
-      .on_click((_e, cx) => { cx.stop_propagation(); this.toggleRead(doc); cx.notify(); }).child(dot(read ? `${t.dim}80` : t.accent));
+      .on_click((_e, cx) => { cx.stop_propagation(); this.toggleRead(doc); cx.notify(); }).child(dot(read ? `${t.dim}80` : t.unread));
   }
   hovering(key) { return (over, cx) => { if (over) this.over = key; else if (this.over === key) this.over = null; cx.notify(); }; }
 
@@ -1355,7 +1355,7 @@ export default class Docs extends View {
   // One that was just dealt with is `done`: its dot turns into a check, and then it folds away.
   needsCard(t, doc, done = false) {
     const tight = this.tight(), { pad, gap, text } = this.rowEdge(), { name } = this.whose(doc), { column } = this.across();
-    const open = (cx) => { this.turn(1, doc.key, cx); cx.notify(); }, red = (part) => mix(t.background, t.blocked, part), { box } = lookOf(t);
+    const open = (cx) => { this.turn(1, doc.key, cx); cx.notify(); }, red = (part) => mix(t.background, t.needs, part), { box } = lookOf(t);
     // In words, since a check beside "Push it to main?" reads as a yes, and only under the pointer, since the solid button is what the card is for.
     // Until it shows, a tap there is one on the card.
     const over = this.motion.has(`card-${doc.key}-lift`), mark = this.button(t, `done-${doc.key}`, "Mark as done", over ? () => setDone(doc, true) : open, null, true).opacity(over ? 1 : 0).transition("opacity", PICK);
@@ -1371,7 +1371,7 @@ export default class Docs extends View {
       .when(!tight, (e) => e.px(pad - 1)).when(tight, (e) => e.ml(text - 14).px(13))
       .on_click((_e, cx) => open(cx)).map(tipOn(t, `doc-${doc.key}`, tip)).when(!done, (e) => e.on_mouse_down("right", (e, cx) => this.askRow(doc, e, cx)))
       .child(glow(t, box - 1))
-      .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `mark-${doc.key}`, div().size(8).rounded(4).bg(t.blocked), done, `${ICON}/check.svg`).mx(-3).id(`mark-${doc.key}`).when(!done, (e) => e.map(tipOn(t, `mark-${doc.key}`, "Needs you until you answer it or mark it as done")))))
+      .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `mark-${doc.key}`, div().size(8).rounded(4).bg(t.needs), done, `${ICON}/check.svg`).mx(-3).id(`mark-${doc.key}`).when(!done, (e) => e.map(tipOn(t, `mark-${doc.key}`, "Needs you until you answer it or mark it as done")))))
       .child(v_flex().flex_1().min_w(0)
         .children(lines)
         .child(h_flex().h(20).gap(10).items_center()
@@ -1636,7 +1636,7 @@ export default class Docs extends View {
     this.motion.fold("waiting", true, cx);
   }
   clearedLine(t) {
-    const { pad, gap } = this.rowEdge(), check = svg(`${ICON}/check.svg`).size(ICON_PX).flex_none().text_color(t.ansi2);
+    const { pad, gap } = this.rowEdge(), check = svg(`${ICON}/check.svg`).size(ICON_PX).flex_none().text_color(t.finished);
     return h_flex().id("waiting-cleared").py(6).gap(gap).px(pad).items_center().child(div().w(8).h(20).flex_none().flex().items_center().justify_center().child(check))
       .child(h_flex().h(20).gap(4).items_center().text_size(14).font_medium().text_color(t.muted).child(`${count(this.cleared.asks.size, "doc", "docs")} marked as done`)
         .child(div().relative().top(1).child(this.button(t, "waiting-undo", "Undo", (cx) => this.unmarkWaiting(cx), null, true).text_color(t.foreground))));
@@ -1715,8 +1715,8 @@ export default class Docs extends View {
   // have the other two.
   dayBar(t, { needs, unread, more }, width) {
     const parts = [
-      ["needs", needs, t.blocked, count(needs, "doc needs you", "docs need you")],
-      ["unread", unread, t.accent, count(unread, "unread doc", "unread docs")],
+      ["needs", needs, t.needs, count(needs, "doc needs you", "docs need you")],
+      ["unread", unread, t.unread, count(unread, "unread doc", "unread docs")],
       ["more", more, `${t.dim}80`, `${count(more, "more doc", "more docs")} from today, read or with nothing for you`],
     ].filter(([, n]) => n);
     // Set in pixels, since a share of the room can't slide to its new length.
@@ -1728,7 +1728,7 @@ export default class Docs extends View {
         .left(spots[i].left).w(spots[i].wide).when(!isStill(), (e) => e.transition("left", DRIFT).transition("width", DRIFT))
         .child(div().w_full().h(6).rounded(3).bg(color)))))
       .child(h_flex().gap(12).text_size(12).line_height(1.3).text_color(t.muted)
-        .when(unread > 0, (e) => e.child(h_flex().gap(4).child(div().font_semibold().text_color(t.accent).child(String(unread))).child("unread")))
+        .when(unread > 0, (e) => e.child(h_flex().gap(4).child(div().font_semibold().text_color(t.unread).child(String(unread))).child("unread")))
         .when(more > 0, (e) => e.child(h_flex().gap(4).child(div().font_semibold().text_color(t.foreground).child(String(more))).child("more today"))));
   }
   // The list's shape while the first read runs, seconds long with a few hundred docs: a title, and rows as high as the real ones.
@@ -1789,8 +1789,8 @@ export default class Docs extends View {
     const results = matched.length ? [{ key: "found", body: v_flex().pt(space).child(under(v_flex().pb(14).child(kinds.length > 1 ? this.chips(t, "only", [{ id: "", label: "All", many: matched.length }, ...kinds.map(({ kind, many }) => ({ id: kind.id, label: kind.many, many, kind }))], (id) => { this.only = only === id ? null : id || null; this.allFound = false; }, only ?? "") : titled(["Found", matched.length]))))
       .child(v_flex().gap(2).children((this.allFound ? found : best).map((hit) => this.line(t, hit.doc, { asks: needsYou(hit.doc, state()) || this.marked.has(hit.doc.key), hit, chip: !only }))))
       .when(!this.allFound && others.length > 0, (e) => e.child(h_flex().pl(edge).pt(10).child(this.button(t, "all-found", `Show ${others.length} more`, () => { this.allFound = true; })))) }] : [];
-    const parts = [...(emptied && !searching ? gone() : section ? [{ key: "waiting", body: v_flex().children(this.motion.folded("section-waiting", section.open, () => [above("waiting", "Still waiting", waiting, leaves, t.ansi9, older.length, clearAll)])) }] : []),
-      ...(reading.length ? [{ key: "reading", body: above("reading", "Worth reading", reading, (docs) => lines(docs, false), t.accent) }] : []), ...everything, ...results];
+    const parts = [...(emptied && !searching ? gone() : section ? [{ key: "waiting", body: v_flex().children(this.motion.folded("section-waiting", section.open, () => [above("waiting", "Still waiting", waiting, leaves, t.needs_words, older.length, clearAll)])) }] : []),
+      ...(reading.length ? [{ key: "reading", body: above("reading", "Worth reading", reading, (docs) => lines(docs, false), t.unread) }] : []), ...everything, ...results];
     // Each is a child of its own in the scroll area, which is what it takes to go to one.
     const part = (i, el, behind = []) => div().id(`list-${i}`).w_full().flex_none().relative().pl(left - edge).on_size_change((size) => { this.listed.set(i, size.height / (settings().zoom ?? 1)); }).children(behind).child(v_flex().w(column + edge + pad).child(el));
     this.sections = ["top", ...parts.map(({ key }) => key)];
@@ -1801,7 +1801,7 @@ export default class Docs extends View {
         .when(!waits, (e) => e.child(h_flex().pl(edge).pr(pad).gap(24).items_start().justify_between()
           .child(v_flex().flex_1().min_w(0).gap(8)
             .child(h_flex().relative().min_h(title ? 0 : 35).text_size(big).line_height(1.15).font_semibold().text_color(t.foreground)
-              .when(hue && asked > 0, (e) => e.child(div().flex_none().text_color(t.ansi9).child(String(asked))).child(div().child(title.slice(String(asked).length))))
+              .when(hue && asked > 0, (e) => e.child(div().flex_none().text_color(t.needs_words).child(String(asked))).child(div().child(title.slice(String(asked).length))))
               .when(!(hue && asked > 0), (e) => e.child(title))
               // In the column the list's marks hang in.
               .when(Boolean(hue), (e) => e.child(div().absolute().left(pad + 4 - edge - tick / 2).top(0).bottom(0).flex().items_center().child(checkOver(t, "all-clear", null, !asked, clear.icon, tick)))))
@@ -1854,7 +1854,7 @@ export default class Docs extends View {
     const { parts } = marks(doc), stops = this.changesIn(doc), line = this.saysOf(doc), size = short ? 24 : titleSize(width);
     const read = v && verdictIn(v);
     // The theme's stronger red and green, since the plain ones are hard to read on their own tint.
-    const ink = asks ? t.ansi9 : v?.kind === "good" ? t.ansi10 : color;
+    const ink = asks ? t.needs_words : v?.kind === "good" ? t.verdict_words : color;
     // One size for the label and its sentence, so they read as one line. Color and weight tell them apart.
     const label = () => div().flex_none().text_size(16).line_height(1.5).font_semibold().child(copyable(`label-${doc.key}`, done ? "Done" : read.label, ink, this.selects(doc, HEAD.label)));
     const says = () => this.found(t, doc, 0, "verdict").reduce((el, hit) => el.highlight_range(...hit),
@@ -1908,7 +1908,7 @@ export default class Docs extends View {
     const lead = `**${label}** `, shows = this.highlighted(doc), hits = of ? this.found(t, doc, 0, of) : [];
     return h_flex().id("top-line").flex_wrap().gap_x(8).px(CARD_SIDE).pt(above).pb(doc.tldr ? 0 : CARD_FOOT).text_size(14).line_height(1.5).text_color(t.foreground)
       .child(div().min_w(0).map(reading).child(hits.reduce((el, [from, to, color]) => el.highlight_range(from + lead.length, to + lead.length, color), TextView.markdown(`says-${doc.key}`, lead + words).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, HEAD.says)))))
-      .when(Boolean(whole), (e) => e.child(lit(t, "show-new", div()).px(6).mx(-6).cursor_pointer().font_medium().text_color(t.ansi12).on_click((_e, cx) => { this.setHighlighted(doc, !shows); cx.notify(); }).child(shows ? "Hide what's new" : "Show what's new")));
+      .when(Boolean(whole), (e) => e.child(lit(t, "show-new", div()).px(6).mx(-6).cursor_pointer().font_medium().text_color(t.unread_words).on_click((_e, cx) => { this.setHighlighted(doc, !shows); cx.notify(); }).child(shows ? "Hide what's new" : "Show what's new")));
   }
   // The doc's TL;DR, as the second part of its top card: smaller than the page, each point its own piece, with
   // the blue of what's new. With no verdict over it, it says what it is.
@@ -1971,7 +1971,7 @@ export default class Docs extends View {
     return lit(t, "read-mark", h_flex(), more(t)).flex_none().gap(7).items_center().px(8).py(4).my(-4).line_height(20 / 13).cursor_pointer().bg(t.hover)
       .text_color(read ? t.muted : t.foreground).hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => { this.toggleRead(doc); cx.notify(); })
-      .child(div().size(8).rounded(4).flex_none().bg(read ? `${t.dim}80` : t.accent)).child(div().child(read ? TO_UNREAD : TO_READ));
+      .child(div().size(8).rounded(4).flex_none().bg(read ? `${t.dim}80` : t.unread)).child(div().child(read ? TO_UNREAD : TO_READ));
   }
 
   // What changed since it was read, as the switch for showing it. The square is the color of what's tinted, filled
@@ -1980,7 +1980,7 @@ export default class Docs extends View {
     const shows = this.highlighted(doc);
     const words = lit(t, "highlights", h_flex(), more(t)).flex_none().gap(7).items_center().px(8).py(4).line_height(20 / 13).cursor_pointer().bg(t.hover).text_color(t.muted)
       .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { this.cards.hide(cx); this.setHighlighted(doc, !shows); cx.notify(); })
-      .child(div().size(10).rounded(3).flex_none().border_1().border_color(t.accent).when(shows, (e) => e.bg(t.accent))).child(says);
+      .child(div().size(10).rounded(3).flex_none().border_1().border_color(t.unread).when(shows, (e) => e.bg(t.unread))).child(says);
     return div().my(-4).child(this.cards.card(`since-${doc.key}`, t, words, () => this.sinceRead(t, doc, shows), { width: Math.min(SINCE, this.across(doc).column) }));
   }
   // What resting on those words opens: when it was read, and the sections that changed since, each a way to go there.
@@ -2133,7 +2133,7 @@ export default class Docs extends View {
         .text_color(now || (fresh && !sub) ? t.foreground : t.muted)
         // It fades from one to the next as the page scrolls.
         .when(!sub, (e) => e.child(div().id(`here-${at}`).absolute().inset_0().rounded(lookOf(t).corner).bg(t.selected).opacity(here ? 1 : 0).transition("opacity", PICK)))
-        .when(fresh, (e) => e.child(div().id(`fresh-${at}`).absolute().left(sub ? 16 : 4).top(sub ? 3 : 5).w(8).h(18).flex().items_center().justify_center().map(tipOn(t, `fresh-${at}`, "Changed since you read it")).child(div().size(6).rounded(3).bg(t.accent))))
+        .when(fresh, (e) => e.child(div().id(`fresh-${at}`).absolute().left(sub ? 16 : 4).top(sub ? 3 : 5).w(8).h(18).flex().items_center().justify_center().map(tipOn(t, `fresh-${at}`, "Changed since you read it")).child(div().size(6).rounded(3).bg(t.unread))))
         .child(div().flex_1().min_w(0).child(doc.blocks[at].text))
         // A question's check has its room from the start, or answering would wrap the heading again.
         .when(asks && !answered, (e) => e.child(div().w(12).flex_none()))
@@ -2236,7 +2236,7 @@ export default class Docs extends View {
     if (!put) this.unrolled = null; // Back, it's as it should be from the start.
     this.tinted = this.tintedIn(doc); this.asks = this.answers.shown(doc); this.foldAnswers(doc, cx); this.comments.look(doc, this.tight()); // Asked once a draw, not for every piece.
     // An ask marked done has nothing left to say, so its color goes, slowly: both are there, and one fades as the other comes.
-    const needs = needsYou(doc, state()), hues = doc.verdict ? [["red", t.blocked, needs], ["green", t.ansi2, !needs && doc.verdict.kind === "good"]] : [];
+    const needs = needsYou(doc, state()), hues = doc.verdict ? [["red", t.needs, needs], ["green", t.finished, !needs && doc.verdict.kind === "good"]] : [];
     const child = (i, el, behind = []) => slid(div().id(`piece-${doc.key}|${i}`), !this.entering, this.entering?.way).pl(left).w_full().flex_none()
       .on_size_change((size, cx) => {
         this.heights.set(`${doc.key}|${i}`, size.height / zoom);
