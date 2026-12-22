@@ -2,9 +2,11 @@
 // so does one that takes its space along. The shortcuts come here too, through tc-tabs (own-keys.js). A command from a shell
 // or an agent never asks. The question is ours (tc-ask), and stays true while it's open, so it's worked out here on each draw.
 
-import { openOverlay, panes, run, spaces } from "herdr";
+import { notify, openOverlay, panes, run, spaces } from "herdr";
 import { openDialog } from "./dialog.js";
+import { pageSending } from "./doc-answers.js";
 import { count } from "./format.js";
+import { MOD } from "./pages.js";
 import { liveTerminals, paneName, tabFace } from "./tab.js";
 
 // The most of a name the title takes, about two lines: a session's own title can be a whole sentence.
@@ -39,6 +41,8 @@ export function closing(what, id) {
 
 const close = (what, id) => {
   const it = closing(what, id);
+  // Closing Docs while it sends stops it before it notes that the answers went, so they could go again (closeHalf in docs-open.js).
+  if (it && pageSending() && panes().some(({ pane, mod }) => mod === MOD && it.panes.includes(pane))) { notify({ title: "Docs is still sending", body: "Close it once that's done.", level: "info" }); return; }
   if (it?.asks) openDialog({ close: what, id });
   else if (what === "worktree") openOverlay(removal(id));
   else run(`${what}.close`, what === "pane" ? { pane: id } : { id });
