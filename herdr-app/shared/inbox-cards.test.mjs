@@ -59,6 +59,8 @@ test("a doc's name goes beside whose it is when both fit, and on a line of its o
 });
 
 test("a doc's card has its questions, or its first points when it has none", () => {
+  const leads = findAll(docCard(t, { title: "Export", when: "", ask: "", questions: [99, 100, 101].map((id) => ({ id: String(id), title: `Q${id}`, options: [] })) }), (el) => /^\d+$/.test(text(el)) && style(el, "w")).map((el) => style(el, "w"));
+  assert.deepEqual([leads.length, new Set(leads).size], [3, 1], "their titles start in one line, however wide each number is");
   const card = (more) => text(docCard(t, { title: "Export", when: "", ask: "Read it.", points: ["Six failed."], ...more }));
   assert.match(card({}), /In shortSix failed\.$/);
   assert.match(card({ why: "You asked which exports fail." }), /Why you have thisYou asked which exports fail\.Needs youRead it\./);

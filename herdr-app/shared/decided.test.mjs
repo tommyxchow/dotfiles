@@ -6,7 +6,7 @@ import { findAll, host, loadMod, style, text, theme } from "../test/fake-host.mj
 
 const { logDecision } = await loadMod("../shared/decided.js");
 const { div } = await import("../test/fake-modules/gpui-kit.mjs");
-const { answersStory, checkMark, choiceRow, choiceRows, choicesOf, idPx } = await loadMod("../shared/decided-view.js");
+const { answersStory, checkMark, choiceRow, choiceRows, choicesOf, idBesideIcons, idPx } = await loadMod("../shared/decided-view.js");
 const menu = { id: 41, key: "m", title: "Should the menu stay open after a pick?", options: [{ letter: "a", label: "stay open", why: "Less clicking." }, { letter: "b", label: "close at once" }] };
 // As Docs reads one from a doc, its words with Markdown in them.
 const tax = { id: "42", key: "t", title: "Which tax line goes **first**", options: [{ letter: "a", label: { text: "" }, body: { text: "The state's, as `now`." } }, { letter: "b", label: { text: "The county's." }, body: { text: "It changes more often." } }] };
@@ -102,6 +102,14 @@ test("an entry's answers read back with what each beat, and one whose story says
   const asked = "41. Should the menu stay open after a pick?";
   for (const more of ["He took the first one.", `${asked} Over the phone he said Over b.`, `${asked} Picked a, stay open. He wants to look again Friday.`, `${asked} He wants the calmer one.`, `${asked} Picked a, stay open. Over b, close at once. Your note: only for now.`]) assert.equal(told("e1", "09:00", [menu], { m: { pick: "a" } }, { more }), null);
   assert.equal(toldIn({ more: "No answers here." }), null);
+});
+
+// The widest a digit of our sans is drawn, at the semibold these numbers have at most, from its font file: 0.651em for a 4.
+test("a question's number has the room its digits need, whichever they are", () => {
+  for (const size of [13, 14]) for (const id of ["4", "40", "44", "48", "100", "444"]) assert.ok(idPx(id, size) >= id.length * 0.651 * size, `${id} at ${size}`);
+  assert.equal(idPx("48"), idPx("11"), "so titles in a list start together");
+  assert.ok(idBesideIcons("44") + 6 > 2 * 0.651 * 13, "it never reaches the title");
+  assert.equal(idBesideIcons("44"), idBesideIcons(null));
 });
 
 test("a question's number stays on one line at a page's bigger size", () => {

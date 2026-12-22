@@ -72,7 +72,7 @@ export function decided(t, view) {
   return section("decided", heading(t, "decided", "You decided", null, { says: "See all", go: () => openActivity("decided") }), rows(6, ...shown.map((one) => {
     const id = `decided-${one.row}`, says = capital(flat(one.says || one.note)), cut = Math.max(wide(says, TEXT), wide(one.title, TEXT)) > room;
     return pressable(t, id, h_flex().py(6).gap(10).items_start(), () => openActivity(one.entry)).map(tipOn(t, id, cut ? `${one.title} ${says}` : null))
-      .child(div().w(wideId).flex_none().text_color(t.dim).child(one.id ?? "")).child(v_flex().flex_1().min_w(0).child(div().truncate().text_color(t.foreground).child(says || one.title)).when(Boolean(says), (e) => e.child(div().truncate().text_color(t.dim).child(one.title))));
+      .child(div().w(wideId).flex_none().whitespace_nowrap().text_color(t.dim).child(one.id ?? "")).child(v_flex().flex_1().min_w(0).child(div().truncate().text_color(t.foreground).child(says || one.title)).when(Boolean(says), (e) => e.child(div().truncate().text_color(t.dim).child(one.title))));
   })));
 }
 

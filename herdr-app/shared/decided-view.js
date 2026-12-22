@@ -9,10 +9,13 @@ import { ICON, TEXT, lookOf } from "./look.js";
 
 // The one that also says a sent answer went, here and in Docs.
 const CHECK = "mods/tc-docs/check.svg";
-// A question's number takes an icon's place, where two digits fit, so every question's words start on one column. Any
-// three digits get the room of the widest, a semibold 0, so titles start together there too.
-const DIGIT_EM = 0.64;
-export const idPx = (n, size = TEXT) => Math.max(ICON + 2, String(n ?? "").length < 3 && size <= TEXT ? 0 : Math.ceil(String(n).length * DIGIT_EM * size));
+// How wide a question's number is drawn: an icon's place, or the room its digits need if each were the widest, a semibold
+// 4, so in a list that takes the widest of its numbers every title starts on one column.
+const DIGIT_EM = 0.652;
+export const idPx = (n, size = TEXT) => Math.max(ICON + 2, Math.ceil(String(n ?? "").length * DIGIT_EM * size));
+// The same beside icons, where two digits stand in an icon's place so that titles line up with the lists around them. "44"
+// is under a pixel wider than that and runs into the space after it, so it's drawn with `whitespace_nowrap`.
+export const idBesideIcons = (n) => Math.max(ICON + 2, idPx(n) - 1);
 
 // Its choices in the order they were asked, as { letter, words, won }. An answer in your own words is the one that won,
 // in quotes, and one sent back for another round has none, since nothing did. A choice whose words the log never got is

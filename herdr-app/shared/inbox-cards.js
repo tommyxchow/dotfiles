@@ -7,7 +7,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { cardWords } from "./agent-card.js";
 import { harnessIcon } from "./app-icon.js";
-import { choiceRows, idPx } from "./decided-view.js";
+import { choiceRows, idBesideIcons } from "./decided-view.js";
 import { capital } from "./decision.js";
 import { textPx, twoLines } from "./lines.js";
 import { ICON, TEXT, lookOf } from "./look.js";
@@ -47,7 +47,7 @@ export const cardTop = (t, lead, title, under, column = COLUMN) => h_flex().item
 export const cardIcon = (icon) => h_flex().h(LINE).items_center().child(icon);
 
 // Where a question's words start on its card, past its number.
-export const columnOf = (id) => idPx(id) + 6;
+export const columnOf = (id) => idBesideIcons(id) + 6;
 
 // What was answered, with its check right after it, since one at the far end would stand alone. A pixel down is the middle of the words.
 const checked = (t, el, high = LINE) => [el.min_w(0), h_flex().h(high).flex_none().items_center().child(svg(CHECK).size(ICON).relative().top(1).text_color(t.finished))];
@@ -93,7 +93,7 @@ export function questionCard(t, { ask, answer = {}, owner = {}, doc = "", when =
 export function answeredCard(t, one, { owner = {}, doc = "", when = "", under = null, titled = (words) => words } = {}) {
   const column = columnOf(one.id), number = div().whitespace_nowrap().font_semibold().text_color(lookOf(t).faint).child(one.id ? String(one.id) : "?");
   return v_flex().gap(8).child(cardTop(t, number, titled(one.title), under ?? from(t, owner, { doc, when }, ROOM - column), column))
-    .child(v_flex().gap(2).children(choiceRows(t, one, { wide: idPx(one.id), high: LINE, gap: column - idPx(one.id) })));
+    .child(v_flex().gap(2).children(choiceRows(t, one, { wide: idBesideIcons(one.id), high: LINE, gap: 6 })));
 }
 
 // Whether an ask has words that aren't its questions'.
@@ -104,13 +104,14 @@ const ASKED = 3;
 export function docCard(t, { title, owner = {}, when, why, ask, questions = [], points = [] }) {
   const { faint } = lookOf(t), more = questions.length - ASKED, dot = () => cardIcon(div().size(4).ml((ICON - 4) / 2).rounded(2).bg(faint));
   const line = (lead, column, words) => h_flex().items_start().child(div().w(column).flex_none().child(lead)).child(v_flex().flex_1().min_w(0).children(words)), inset = (el) => div().pl(COLUMN).child(el);
+  const shown = questions.slice(0, ASKED), column = Math.max(COLUMN, ...shown.map(({ id }) => columnOf(id))); // Their titles start in one line.
   return v_flex().gap(10).child(cardTop(t, cardIcon(svg(DOC).size(ICON).text_color(t.muted)), title, from(t, owner, { when })))
     .when(Boolean(why), (el) => el.child(inset(cardWords(t, "Why you have this", why, t.muted))))
     // Not when that's only its questions, which say it again with what each recommends.
     .when(saysMore(ask, questions), (el) => el.child(inset(cardWords(t, "Needs you", ask))))
-    .when(questions.length > 0, (el) => el.child(v_flex().gap(6).children(questions.slice(0, ASKED).map(({ id, title: words, options }) => {
+    .when(questions.length > 0, (el) => el.child(v_flex().gap(6).children(shown.map(({ id, title: words, options }) => {
       const pick = options.find((option) => option.recommended), number = id && div().whitespace_nowrap().font_semibold().text_color(t.foreground).child(String(id));
-      return line(number || dot(), Math.max(COLUMN, idPx(id) + 6), [div().child(words), pick?.label && div().text_color(t.muted).child(`Recommended ${pick.letter}: ${pick.label}`)].filter(Boolean));
+      return line(number || dot(), column, [div().child(words), pick?.label && div().text_color(t.muted).child(`Recommended ${pick.letter}: ${pick.label}`)].filter(Boolean));
     })).when(more > 0, (list) => list.child(inset(div().text_color(faint).child(`and ${more} more`))))))
     .when(!questions.length && points.length > 0, (el) => el.child(v_flex().gap(5).child(inset(div().text_color(t.dim).child("In short"))).children(points.map((point) => line(dot(), COLUMN, [div().child(point)])))));
 }

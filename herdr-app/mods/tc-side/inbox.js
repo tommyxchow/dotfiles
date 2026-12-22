@@ -25,7 +25,7 @@ import { count, day, moment } from "./shared/format.js";
 import { STOPPED } from "./shared/home-data.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { answered, named } from "./shared/decision.js";
-import { choiceRows, idPx, letterPx } from "./shared/decided-view.js";
+import { choiceRows, idBesideIcons, letterPx } from "./shared/decided-view.js";
 import { answersTo, stillAsked } from "./shared/doc-answers.js";
 import { figures } from "./shared/figures.js";
 import { appsIn } from "./shared/harness.js";
@@ -486,7 +486,7 @@ export class Inbox {
     this.leaves = drawn.filter(({ going }) => going).map(({ item }) => item);
     for (const item of this.leaves) if (!before.has(item.key)) this.left(item, motion, cx);
     // The widest number sets where every row's words start.
-    this.lead = Math.max(ICON + 2, ...drawn.map(({ item }) => idPx(item.ask?.id)));
+    this.lead = Math.max(ICON + 2, ...drawn.map(({ item }) => idBesideIcons(item.ask?.id)));
     this.keepPast(answers, all ? this.card.look : this.looking());
     const { lately, open: looks } = this.past, groups = new Map(shown.map((group) => [group.id, group]));
     const now = Date.now(), room = width - SIDES_PX - INDENT_PX, firstDoc = drawn.findIndex(({ item }) => item.doc);
@@ -511,7 +511,7 @@ export class Inbox {
   // Its numbers have a column of their own, or a wider one there would push what waits aside as it opens.
   decisions(t, lately, width) {
     const { lead } = this;
-    this.lead = Math.max(ICON + 2, ...lately.map((one) => idPx(one.id)));
+    this.lead = Math.max(ICON + 2, ...lately.map((one) => idBesideIcons(one.id)));
     const now = Date.now(), room = width - SIDES_PX - INDENT_PX - (this.lead - ICON - 2);
     const rows = lately.map((one, i) => { const above = lately[i - 1], along = Boolean(above) && one.entry === above.entry && one.doc === above.doc, apart = Boolean(above) && !along ? SENT_APART : 0; return this.lay(`decided ${one.row}`, this.decision(t, one, now, room, along).mt(apart), { margin: apart, past: true }); });
     this.lead = lead;
