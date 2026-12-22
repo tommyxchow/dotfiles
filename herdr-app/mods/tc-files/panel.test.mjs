@@ -558,13 +558,12 @@ test("a file wears its kind's icon in the tree, Go to file and Search alike, and
   const panel = await panelWith({});
   const t = dress(Object.assign(Object.create(theme()), { ansi5: "#ce5d97", dim: "#878580", muted: "#b7b5ac" })), marks = (row) => findAll(row, (n) => n.kind === "svg").map((n) => [n.arg.split("/").pop(), style(n, "text_color")]);
   panel.quickAt = 1;
-  panel.folders.add("open");
-  const file = (name) => panel.treeRow({ path: name, name, dir: false, depth: 0 }, t), folder = (name) => panel.treeRow({ path: name, name, dir: true, depth: 0 }, t);
+  const file = (name) => panel.treeRow({ path: name, name, dir: false, depth: 0 }, t), folder = (name) => panel.treeRow({ path: name, name, dir: true, depth: 0, open: name === "open" }, t);
 
   assert.deepEqual(marks(file("nav.js")), [["code.svg", t.ansi6]]);
   assert.deepEqual(marks(panel.matchRow({ path: "src/nav.js", hits: [] }, 0, t)), [["code.svg", t.ansi6]]);
   assert.deepEqual(marks(panel.searchRow({ group: { path: "src/nav.js", hits: [] } }, t, 12)), [["code.svg", t.ansi6]]);
-  assert.deepEqual([marks(folder("shut"))[1], marks(folder("open"))[1]], [["folder.svg", t.accent], ["folder-open.svg", t.accent]]);
+  assert.deepEqual([marks(folder("shut"))[2], marks(folder("open"))[2]], [["folder.svg", t.accent], ["folder-open.svg", t.accent]]);
 
   assert.deepEqual(marks(file("logo.svg")), [["image.svg", mix(t.ansi5, t.dim, 0.5)]], "a picture's color is half gray");
   assert.deepEqual(marks(file("README.md")), [["file-text.svg", t.dim]]);
@@ -632,6 +631,74 @@ async function docPanel(files) {
 // A page's text, without its headings.
 const pieces = (root) => findAll(root, (n) => n.kind === "text_view" && !n.arg.id.endsWith("-words")).map((n) => n.arg.text);
 const pieceAt = (root, i) => find(root, findAll(root, (n) => String(n.elementId).startsWith("piece-"))[i].elementId);
+test("a folder's files fold in and out where they are, by the rows in view, and a second press halfway turns them around", async () => {
+  const { panel } = await docPanel({}), after = [], own = { ...cx, timer: { every() {}, after: (_ms, fn) => after.push(fn) }, spawn: (fn) => fn(own) }, over = () => after.splice(0).forEach((fn) => fn(own));
+  const files = Array.from({ length: 40 }, (_, i) => ({ name: `f${i}.js`, dir: false })), listing = { src: files };
+  panel.loadFolder = async (path) => { panel.entries.set(path, listing[path]); };
+  panel.entries.set("", [{ name: "lib", dir: true }, { name: "src", dir: true }, ...Array.from({ length: 30 }, (_, i) => ({ name: `z${i}.js`, dir: false }))]);
+  Object.assign(panel.treeScroll, { y: 40, viewport: 280 });
+  const t = panel.motion.on(theme(), null), draw = () => panel.filesView(t), settle = () => new Promise((resolve) => setImmediate(resolve)), row = (path) => find(draw(), `moving-${path}`), box = () => find(draw(), "folder-src-fold");
+  const press = (path) => row(path).handlers.on_click({}, own);
+
+  panel.toggle("src", own); await settle();
+  assert.equal(row("lib"), null, "above the view, so it isn't drawn");
+  assert.equal(style(box(), "h"), 0, "from nothing");
+  assert.equal(kids(kids(box())[0]).length, 11, "only what the view has room for");
+  assert.equal(findAll(draw(), (n) => n.kind === "v_virtual_list" && n.arg.id === "files-tree").length, 0);
+  over();
+  assert.ok(findAll(draw(), (n) => n.kind === "v_virtual_list" && n.arg.id === "files-tree").length, "then the tree is back");
+  assert.equal(panel.treeRows().length, 72);
+
+  // From here listing a folder takes longer than the fold.
+  const load = panel.loadFolder, late = Promise.withResolvers();
+  panel.loadFolder = async (path) => { await late.promise; return load(path); };
+  panel.toggle("src", own);
+  assert.equal(style(box(), "h"), 11 * 28);
+  press("src"); await settle();
+  assert.equal(style(box(), "h"), 11 * 28, "back from where it was");
+  over();
+  assert.equal(panel.treeRows().length, 72, "with the files it had");
+
+  panel.toggle("src", own); over();
+  assert.equal(panel.treeRows().length, 32);
+  panel.toggle("src", own); over();
+  late.resolve(); await settle();
+  const turned = () => style(find(row("src"), "folder-arrow-src-1"), "opacity");
+  assert.equal(style(box(), "h"), 0);
+  assert.equal(turned(), 1, "the arrow turned at the press, and doesn't again");
+  over();
+  assert.equal(panel.treeRows().length, 72);
+
+  panel.entries.set("", [...panel.entries.get("").slice(2), { name: "src", dir: true }]);
+  panel.treeScroll.y = 30 * 28;
+  panel.toggle("src", own);
+  assert.equal(box(), null, "with too little left to stay scrolled there, it goes at once");
+});
+
+test("a folder turned around as it closes has the folders in it open again, and a press on one that's gone does nothing", async () => {
+  const { panel } = await docPanel({}), after = [], own = { ...cx, timer: { every() {}, after: (_ms, fn) => after.push(fn) }, spawn: (fn) => fn(own) };
+  const listing = { "": [{ name: "src", dir: true }, { name: "z.js", dir: false }], src: [{ name: "in", dir: true }], "src/in": [{ name: "deep.js", dir: false }] };
+  for (const [path, entries] of Object.entries(listing)) panel.entries.set(path, entries);
+  for (const path of ["src", "src/in"]) panel.folders.add(path);
+  Object.assign(panel.treeScroll, { y: 0, viewport: 280 });
+  panel.motion.on(theme(), null);
+  const paths = () => panel.treeRows().map((row) => row.path), open = ["src", "src/in", "src/in/deep.js", "z.js"];
+  assert.deepEqual(paths(), open);
+
+  panel.toggle("src", own);
+  assert.deepEqual(paths(), ["src", "z.js"]);
+  panel.toggle("src", own);
+  assert.deepEqual(paths(), open);
+
+  panel.entries.delete("src/in"); // Still being listed.
+  panel.toggle("src", own); panel.toggle("src", own);
+  assert.deepEqual([paths(), panel.folders.has("src/in")], [["src", "src/in", "z.js"], false], "shut, not open with nothing in it");
+  panel.entries.set("src/in", listing["src/in"]); panel.folders.add("src/in");
+
+  panel.toggle("gone", own);
+  assert.deepEqual([paths(), panel.folders.has("gone")], [open, false]);
+});
+
 // Tells the page how tall each of its pieces drew, as Herdr does: only when an id's size isn't what it last was.
 let sizes = new Map();
 const measure = (root, height) => findAll(root, (n) => String(n.elementId).startsWith("piece-")).forEach((n) => {

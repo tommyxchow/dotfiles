@@ -100,7 +100,7 @@ import { imageCopier } from "./shared/doc-images.js";
 import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, UI_FONT, dress, lookOf, mix } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
-import { Motion, NEXT, lights, pop } from "./shared/motion.js";
+import { Motion, NEXT, foldArrow, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { nameTabPane, openedOn } from "./shared/panel-tab.js";
@@ -189,6 +189,7 @@ const PER_FOLDER = 500, TOTAL = 5000;
 const FOLDER_MIN = 40;
 // The gap between a name and its folder, as there.
 const FOLDER_GAP = 8;
+const TREE_PAD = 6; // Around the rows, inside their scroll.
 // The VS Code button: 8px padding each side, its icon, a 6px gap and its words.
 const EDITOR_WIDTH = 16 + ICON + 6 + textPx("VS Code", TEXT);
 const SWITCH_WIDTH = switchPx(["Page", "Code"]);
@@ -553,7 +554,7 @@ export default class Files extends View {
         this.context.watch?.pending?.cancel();
       }
       const saved = this.saved.get(next);
-      this.context = { key: next, cwd, on, dirtyAt: 0 }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved?.folders);
+      this.context = { key: next, cwd, on, dirtyAt: 0 }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved?.folders); this.moving = null;
       this.pending = new Set(); this.marks = {}; this.ignored = new Set(); this.isRepo = false; this.show(null); this.error = null; this.limited = false;
       this.list = null; this.results = null; this.quickAt = 0;
       // A query left in the search box searches the new folder once it's known to be a checkout,
@@ -655,23 +656,49 @@ export default class Files extends View {
   }
 
   toggle(path, cx) {
+    const rows = this.treeRows(), moving = this.moving?.path === path && this.motion.folds.has(this.moving.name) ? this.moving : null;
+    if (!rows.some((row) => row.path === path)) return; // Gone since it was drawn.
     if (this.folders.has(path)) {
+      this.moves(path, false, rows, cx);
+      // Opened again halfway, it has them back, since listing it takes longer than the fold. One still being listed stays shut.
+      if (this.moving?.path === path) this.moving.had = [...this.folders].filter((folder) => folder === path || folder.startsWith(path + "/")).map((folder) => [folder, this.entries.get(folder)]).filter(([, entries]) => entries);
       this.closeFolder(path);
       // The cap note may have come from this folder: list what's left again to recount.
       if (this.limited && this.context) this.context.catchUp = true;
     } else {
       this.folders.add(path);
+      for (const [folder, entries] of moving?.had ?? []) { this.folders.add(folder); this.entries.set(folder, entries); }
+      this.moves(path, true, this.treeRows(), cx);
       if (!this.entries.has(path) && !this.pending.has(path)) {
         const context = this.context;
         this.pending.add(path);
         cx.spawn(async cx => {
-          try { await this.loadFolder(path, context); }
+          try { await this.loadFolder(path, context); if (this.context === context && this.folders.has(path)) this.moves(path, true, this.treeRows(), cx, true); }
           catch (e) { if (this.current(context)) this.error = String(e); }
           finally { if (this.context === context) this.pending.delete(path); cx.notify(); }
         });
       }
     }
     cx.notify();
+  }
+
+  // The tree draws only the rows in view, each at a place of its own, so nothing in it can fold. While a folder opens or
+  // closes, the rows in view are a plain list in the tree's place (movingRows), and then the tree is back, scrolled as it
+  // was. `rows` are the tree's with the folder open, and `late` is for ones that came a while after the press, which has
+  // turned the arrow by then.
+  moves(path, open, rows, cx, late = false) {
+    const name = `folder-${path}`, was = this.moving;
+    if (was?.name === name && this.motion.folds.has(name)) { // Turned around halfway, with the rows it has.
+      if (was.open !== open) { Object.assign(was, { open, late: false }); this.motion.fold(name, open, cx, was.under.length * ROW); }
+      return;
+    }
+    const at = rows.findIndex((row) => row.path === path), end = rows.findIndex((row, i) => i > at && row.depth <= rows[at]?.depth), next = end < 0 ? rows.length : end, count = next - at - 1;
+    const { y } = this.treeScroll.offset(), { height } = this.treeScroll.viewport_size(), first = Math.max(0, Math.floor((y - TREE_PAD) / ROW)), fit = Math.ceil(height / ROW) + 1;
+    // Closed near the tree's end, what's left is too short to stay scrolled where it is, so it goes there at once.
+    const short = !open && y > Math.max(0, (rows.length - count) * ROW + 2 * TREE_PAD - height);
+    if (at < 0 || at < first || !count || !height || short) return;
+    this.moving = { name, path, open, late, top: TREE_PAD + first * ROW - y, above: rows.slice(first, at + 1), under: rows.slice(at + 1, Math.min(next, at + 1 + fit)), after: rows.slice(next, next + fit) };
+    this.motion.fold(name, open, cx, this.moving.under.length * ROW);
   }
 
   // Opens a file ({path} under the shown folder, or {abs, path} from tc-changes), with an optional line to select.
@@ -971,24 +998,37 @@ export default class Files extends View {
       if (out.length >= TOTAL) break;
       const path = prefix ? `${prefix}/${entry.name}` : entry.name, ignored = isIgnored(path, entry.dir, this.ignored);
       if (ignored && this.hideIgnored) continue;
-      out.push({ path, name: entry.name, dir: entry.dir, depth, ignored });
-      if (entry.dir && this.folders.has(path)) this.treeRows(path, depth + 1, out);
+      const open = entry.dir && this.folders.has(path);
+      out.push({ path, name: entry.name, dir: entry.dir, depth, ignored, open });
+      if (open) this.treeRows(path, depth + 1, out);
     }
     return out;
   }
 
-  treeRow(row, t) {
-    const open = this.folders.has(row.path), mark = this.marks[row.path], here = this.fileShown()?.path === row.path;
+  // `turned` is which way a folder's arrow points, where that isn't yet how the folder is.
+  treeRow(row, t, open = row.open, turned = open) {
+    const mark = this.marks[row.path], here = this.fileShown()?.path === row.path;
     return listRow(t, here).pl(8 + row.depth * 18)
       .when(row.ignored, el => el.opacity(0.45))
       // The open row's stronger fill leaves the plain amber too faint in light, so its M takes the deeper one.
       // A file's git letter goes in the slot a folder's chevron takes, before its name as in
       // Changes: at the top level that is 14px in, the column Changes' letters sit in.
-      .child(row.dir ? svg(`mods/tc-files/chevron-${open ? "down" : "right"}.svg`).size(ICON).flex_none().text_color(t.dim)
+      .child(row.dir ? div().flex_none().text_color(t.dim).child(foldArrow(`folder-arrow-${row.path}`, turned))
         : div().w(ICON).flex_none().text_size(TEXT).when(Boolean(mark), el => el.text_color(here && mark === "M" ? amberText(t) : statusColor(mark, t)).child(mark)))
       // Blue marks what opens further in place, as Changes' "Show 16 lines" does.
       .child(row.dir ? svg(`mods/tc-files/${open ? "folder-open" : "folder"}.svg`).size(ICON).flex_none().text_color(t.accent) : fileIcon(row.name, t, here))
       .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(row.name));
+  }
+
+  // Unlike the tree's own, these take their own presses.
+  movingRows({ name, path, open, late, top, above, under, after }, t) {
+    const up = late || this.motion.folds.get(name).up, draw = (row) => (row.path === path ? this.treeRow(row, t, open, up) : this.treeRow(row, t)).id(`moving-${row.path}`).on_click((_e, cx) => this.press(row, cx));
+    return div().flex_1().min_h(0).relative().overflow_hidden()
+      .child(v_flex().absolute().left(0).right(0).top(top).px(TREE_PAD).children([...above.map(draw), ...this.motion.folded(name, open, () => under.map(draw)), ...after.map(draw)]));
+  }
+  press(row, cx) {
+    if (row.dir) this.toggle(row.path, cx);
+    else if (this.file?.path !== row.path || this.fileError || !this.columned()) { this.show({ path: row.path }, cx); cx.notify(); }
   }
 
   // Text with some characters picked out: Go to file's matched letters, or a search hit's query.
@@ -1096,7 +1136,7 @@ export default class Files extends View {
   scrollList(t, id, count, keyOf, renderRange, onItem, scroll) {
     return div().flex_1().min_h(0).relative()
       .child(div().absolute().inset_0()
-        .child(v_virtual_list(id, count, ROW, keyOf, renderRange).size_full().p(6).on_item_click(onItem).track_scroll(scroll)))
+        .child(v_virtual_list(id, count, ROW, keyOf, renderRange).size_full().p(TREE_PAD).on_item_click(onItem).track_scroll(scroll)))
       .children(scrollBar(t, id, scroll));
   }
 
@@ -1172,11 +1212,11 @@ export default class Files extends View {
               (path, cx) => { this.quickAt = Math.max(0, matches.findIndex(m => m.path === path)); this.show({ path }, cx); cx.notify(); }, this.matchScroll)
           : waiting ? notice("Loading files…", t.dim) : notice("Couldn't list this repository's files", t.ansi1, textButton("quick-again", "Try again", t, (cx) => { this.list = null; this.loadList(cx); })));
     }
-    const rows = this.treeRows();
+    const rows = this.treeRows(), moving = this.moving && this.motion.folds.has(this.moving.name) ? this.moving : this.moving = null;
     return v_flex().flex_1().min_h(0).when(Boolean(box), (e) => e.child(box))
-      .child(rows.length
+      .child(moving ? this.movingRows(moving, t) : rows.length
         ? this.scrollList(t, "files-tree", rows.length, (i) => rows[i].path, (range) => rows.slice(range.start, range.end).map(row => this.treeRow(row, t)),
-            (path, cx) => { const row = rows.find(r => r.path === path); if (row?.dir) this.toggle(path, cx); else if (row && (this.file?.path !== path || this.fileError || !this.columned())) { this.show({ path }, cx); cx.notify(); } }, this.treeScroll)
+            (path, cx) => { const row = rows.find(r => r.path === path); if (row) this.press(row, cx); }, this.treeScroll)
         : this.error ? notice(failed("Couldn't read this folder", this.error), t.ansi1, textButton("files-again", "Try again", t, (cx) => { this.context.dirtyAt = Date.now(); this.refresh(cx); }))
         : this.loading ? notice("Loading files…", t.dim) : notice(this.root ? "This folder is empty" : "No folder to show files from", t.muted))
       .when(this.limited, (e) => e.child(div().flex_none().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child("Showing up to 500 entries per folder and 5,000 in all")));
