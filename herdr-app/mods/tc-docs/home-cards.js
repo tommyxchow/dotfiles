@@ -185,7 +185,7 @@ function card(t, agent, view, width, { over, inFolder, title, picture, room, wor
   const head = big && { high: big.high + 1, el: v_flex().flex_none().child(big.el.id(`opened-${address}`)).child(div().h(1).w_full().bg(lookOf(t).rule)) };
   return lifted(t, id, lit(t, `${id}-card`, v_flex().w(width).flex_none().bg(fill), { radius: box, color: cardOver, press: cardPress, layer: id }).rounded(box).cursor_pointer()
     .on_click((_e, cx) => { go(); cx.notify(); })
-    .child(view.cards.card(own, t, face, more, { below: true, width: openWide, head })), go);
+    .child(view.cards.card(own, t, face, more, { below: true, width: openWide, head, lights: id })), go);
 }
 // Those with something under way: a session that only sits there has a card on the Agents page.
 const busy = (agent) => agent.state !== "idle" || agent.steps;

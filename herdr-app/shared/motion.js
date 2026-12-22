@@ -163,7 +163,8 @@ export class Motion {
 
   // The layer behind a row. Its own hitbox follows the pointer, so the row keeps its handlers.
   layer(id, { radius, color, press }) {
-    const over = this.has(id) || this.has(`${id}-lift`);
+    // A row stays lit while its card is up, or a pointer on its way there leaves no sign of whose card it is.
+    const over = this.has(id) || this.has(`${id}-lift`) || Boolean(this.tips?.shows(id));
     return div().id(`${id}-lit`).absolute().inset_0().rounded(radius).bg(color).opacity(over ? 1 : 0).transition("opacity", over ? LIT : UNLIT)
       .on_hover(this.hovering(id)).when(Boolean(press), (e) => e.active((s) => s.bg(press)));
   }

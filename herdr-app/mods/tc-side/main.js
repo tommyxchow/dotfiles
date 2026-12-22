@@ -276,6 +276,7 @@ export default class SheetSide extends View {
     this.sections.look = null; // Nothing is kept at the bottom, so nothing there can change.
     const { agents, sections } = this, at = agents.arrange(cx), counts = agents.counts(at), more = sections.counts();
     for (const state of Object.keys(more)) counts[state] = (counts[state] ?? 0) + more[state];
+    if (agents.cards.on) agents.cards.reset(); // Folded with a card open.
     agents.within = sections.within = this.rail.cards;
     const cell = this.rail.render(t, counts, agents.face(t, at), Boolean(shared(HOLDING)) && at.list.some(a => agents.isHq(a)), sections.reviews.rows.length, () => { const list = agents.rows(t, at); return [...list, ...sections.loose(t, CARD_AS, !list.length)]; }, () => toggleSidebar());
     return v_flex().id("sheet-agents-part").size_full().min_h(0).items_center().pt(LIST_END).pb(LIST_END).text_size(TEXT)

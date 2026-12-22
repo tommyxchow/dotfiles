@@ -272,3 +272,13 @@ test("a control in the row, or another list's row, that the pointer only crosses
     assert.equal(other.warm, false, "over a row of the list under it");
   } finally { r.end(); globalThis.window = window; }
 });
+
+test("a row stays lit while its card is up, so it's clear whose card that is", () => {
+  const motion = new Motion(), lit = () => style(motion.on(t, null).motion.layer("a", { color: "#222" }), "opacity"), cards = new HoverCards();
+  cards.card("a", motion.on(t, null), "row", "about a");
+  assert.equal(lit(), 0);
+  Object.assign(cards, { on: "a", warm: true, up: true }); assert.equal(lit(), 1, "with the pointer on another row, or on the card");
+  cards.up = false; assert.equal(lit(), 0);
+  cards.up = true; cards.card("a", motion.on(t, null), "row", "about a", { lights: "row-a" });
+  assert.deepEqual([lit(), style(motion.on(t, null).motion.layer("row-a", { color: "#222" }), "opacity")], [0, 1], "one whose highlight has a name of its own");
+});

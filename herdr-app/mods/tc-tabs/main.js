@@ -485,7 +485,7 @@ export default class Tabs extends View {
         .on_mouse_up("middle", (_e, cx) => { cx.stop_propagation(); if (this.middle === id) closeTab(id); this.middle = null; })
         .on_mouse_down("right", (e, cx) => { this.cards.hide(cx); this.down(cx); openMenu(e?.position, { width: 200, height: menuTall(3) }, { tab: "tab", target: { id, space: space.id } }); });
       const card = `card-${id}`, tipped = el.map(tipOn(t, `tab-${id}`, says));
-      const inside = this.slot(t, face.about ? this.cards.card(card, t, tipped, drag || onClose || this.strip.moving ? null : () => this.cardFor(t, card, face), { below: true }) : tipped, look);
+      const inside = this.slot(t, face.about ? this.cards.card(card, t, tipped, drag || onClose || this.strip.moving ? null : () => this.cardFor(t, card, face), { below: true, lights: `tab-${id}` }) : tipped, look);
       return div().id(`tab-slot-${this.turn}-${id}`).relative().flex_none().when(i > 0, el => el.ml(-this.lap / 2)).when(i < shown.length - 1, el => el.mr(-this.lap / 2)).when(!this.strip.moving && !this.strip.shows(i) && up?.id !== id, el => el.invisible()).left(step?.get(id) ?? (coming ? this.slides.by.get(id) : null) ?? 0).when(!isStill(), el => el.transition("left", coming ? AT_ONCE : SLIDE))
         .on_size_change((size, cx) => {
           const wide = size.width / zoom - this.lap, want = wantOf(tab);

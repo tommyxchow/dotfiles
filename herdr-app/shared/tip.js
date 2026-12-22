@@ -43,6 +43,8 @@ export class Tips {
     for (const id of this.over.keys()) if (!this.drawn.has(id)) this.gone(id);
     if ([this.on, this.want].some((id) => id !== null && !this.drawn.has(id))) this.reset();
   }
+  // Whether a hover card is up whose row has the highlight with this name.
+  shows(id) { return [...this.cards].some((cards) => cards.up && cards.rows.get(cards.on)?.lights === id); }
   reset() { this.want = this.on = null; this.warm = this.up = false; this.turn++; }
 
   // For controls that moved under the pointer and are still drawn, named by how their ids start.

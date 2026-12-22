@@ -60,13 +60,13 @@ export class HoverCards {
   // none of the rows around it, or with `below` under it, for a row whose own picture is above it.
   // `content` can be a function, which only the card in use calls, since every draw builds what it's given.
   // `head` is what stands over the words from edge to edge, like a picture: { el, high }, or null.
-  card(id, t, trigger, content, { width = WIDTH, beside = false, below = false, head = null } = {}) {
+  card(id, t, trigger, content, { width = WIDTH, beside = false, below = false, head = null, lights = id } = {}) {
     // A row that went from a view of its own into the list, or back, is drawn anew, and Herdr never says the pointer left it.
     if (this.on === id && this.rows.has(id) && this.rows.get(id).own !== t.motion?.own) this.reset();
     const mine = this.on === id;
     if (t.motion instanceof Motion) {
       const tips = t.motion.tips ??= new Tips();
-      tips.cards.add(this); this.rows.set(id, { tips, own: t.motion.own });
+      tips.cards.add(this); this.rows.set(id, { tips, own: t.motion.own, lights });
       if (mine || !this.tips) this.tips = tips;
     }
     const inside = typeof content !== "function" ? content : mine ? content() : null;

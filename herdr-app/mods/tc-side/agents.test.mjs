@@ -610,6 +610,14 @@ test("unfolded with the card open, the next fold starts with it closed", async (
   assert.equal(list(), null);
 });
 
+test("folded with an agent's card open, that card is gone, there and once unfolded again", async () => {
+  const { side, draw } = await folded([agent("t1", "working")]), { cards } = side.agents;
+  host.state.sidebarWidth = 362; draw();
+  Object.assign(cards, { on: "agent-t1", warm: true, up: true });
+  host.state.sidebarWidth = 48; draw();
+  assert.deepEqual([cards.on, cards.up], [null, false]);
+});
+
 test("with no agents, the sort button dims, since there is nothing to sort", async () => {
   const dim = async (list) => style(find((await agentsPart(list)).draw(), "sheet-agent-sort"), "opacity");
   assert.deepEqual([await dim([]), await dim([agent("t1", "working")])], [0.4, undefined]);
