@@ -100,7 +100,8 @@ printf '%s' "$input" | jq -j '.last_assistant_message // empty' | tr -d '\r' >"$
 [ -s "$tmp" ] || exit 0 # an empty message would overwrite a real close with nothing
 
 file="$dir/closes/$name.md"
-# finished-workers.sh files this one as the worker's report. The address keeps a
+# finished-workers.sh reads this one beside a later note, and files it as the
+# report of a ticket with no doc. The address keeps a
 # later worker of the same name from getting it. Losing the copy loses no close.
 if grep -qiE '^[*_ ]*checks:' "$tmp"; then
   mkdir -p "$dir/closes/reports" && cp "$tmp" "$dir/closes/reports/$name-$HC_TERMINAL_ID.md"

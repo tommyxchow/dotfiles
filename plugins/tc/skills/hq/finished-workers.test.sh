@@ -754,14 +754,20 @@ bash "$script" | grep -qE "^keep +answered \(" || { echo "FAIL  with no board, a
 mv "$state/board.away" "$state/board.md"
 mv "$stub/ls.all" "$stub/ls.json"
 
-# The oc-done worker's plan sits in a ticket's folder, the reporter worker's
-# label writes the home folder as ~, the moot worker's leaves ~/docs, and a file stands where the turn-ok
-# worker's folder would go.
+# The clean, oc-done, turn-ok and paused workers' plans sit in tickets' folders, one with
+# another worker's report in it and one with a file in its place. The reporter
+# worker's label writes the home folder as ~, and its ticket has a doc. The moot
+# worker's leaves ~/docs, and its branch is no ticket.
 jq --arg plan "$tmp/home/docs/ABC-9/plan.md" '(.terminals[] | select(.address == "t12")).labels = {"tc.plan": $plan}
   | (.terminals[] | select(.address == "t18")).labels = {"tc.plan": "~/docs/ABC-10/plan.md"}
+  | (.terminals[] | select(.address == "t10")).labels = {"tc.plan": "~/docs/ABC-8/plan.md"}
+  | (.terminals[] | select(.address == "t91")).labels = {"tc.plan": "~/docs/ABC-7/plan.md"}
+  | (.terminals[] | select(.address == "t41")).labels = {"tc.plan": "~/docs/ABC-41/plan.md"}
   | (.terminals[] | select(.address == "t77")).labels = {"tc.plan": "~/docs/../other/plan.md"}' "$stub/ls.json" >"$stub/ls.new" &&
   mv "$stub/ls.new" "$stub/ls.json"
-mkdir -p "$HOME/docs" && echo "in the way" >"$HOME/docs/turn-ok"
+mkdir -p "$HOME/docs/ABC-9" "$HOME/docs/ABC-10" && echo "in the way" >"$HOME/docs/ABC-7"
+echo "# Report: other" >"$HOME/docs/ABC-9/report-other.md"
+echo "# The plan" >"$HOME/docs/ABC-10/plan.md"
 echo "mine" >"$HOME/report-moot.md"
 
 # The clean worker's last message is a note after its full close, and the
@@ -850,22 +856,21 @@ printf '%s\n' "$out" | grep -qE "^      paused paused \(t41\).*wait on Alex ends
   { echo "FAIL  --apply says where a paused worker's close went, to restart it from"; failed=1; }
 ls "$state/closes-archive" 2>/dev/null | grep -q '^clean-.*\.md$' || { echo "FAIL  --apply archives the close"; failed=1; }
 [ -f "$state/closes/seen/clean.md" ] && { echo "FAIL  --apply moves the close out of closes/seen/"; failed=1; }
-# A finished worker's report is filed with its task's docs: by its branch, or
-# by the folder its plan label names. A paused one isn't finished.
+# A finished worker's report is filed only in a ticket's folder with no doc in
+# it, here by the folder its plan label names. A paused one isn't finished.
 docs="$tmp/home/docs"
-grep -qx "# Report: clean" "$docs/clean/report-clean.md" 2>/dev/null && grep -q "^Done. Pushed and merged" "$docs/clean/report-clean.md" ||
-  { echo "FAIL  --apply files the report in the folder named after its branch"; failed=1; }
-[ "$(sed -n '3p;/^## After that/,$p' "$docs/clean/report-clean.md" | head -4 | tr '\n' '|' | cut -c1-41)" = "The page loads.|## After that||Done. Push" ] &&
+grep -qx "# Report: clean" "$docs/ABC-8/report-clean.md" 2>/dev/null && grep -q "^Done. Pushed and merged" "$docs/ABC-8/report-clean.md" ||
+  { echo "FAIL  --apply files the report in its ticket's folder"; failed=1; }
+[ "$(sed -n '3p;/^## After that/,$p' "$docs/ABC-8/report-clean.md" | head -4 | tr '\n' '|' | cut -c1-41)" = "The page loads.|## After that||Done. Push" ] &&
   [ ! -e "$state/closes/reports/clean-t10.md" ] && [ -e "$state/closes/reports/clean-t9.md" ] ||
   { echo "FAIL  --apply leads a report with the last full close, and puts a later note under it"; failed=1; }
 [ -f "$docs/ABC-9/report-oc-done.md" ] && [ ! -e "$docs/oc-done" ] ||
   { echo "FAIL  --apply files the report in the folder its plan label names"; failed=1; }
-[ -f "$docs/ABC-10/report-reporter.md" ] && [ ! -e "$docs/reporter" ] ||
-  { echo "FAIL  --apply files the report by a plan label that starts with ~"; failed=1; }
-echo "mine" | cmp -s - "$HOME/report-moot.md" && [ -f "$docs/moot/report-moot.md" ] ||
-  { echo "FAIL  --apply never files a report outside its task's folder, whatever the plan label says"; failed=1; }
-[ -e "$docs/paused" ] && { echo "FAIL  --apply files no report for a paused worker"; failed=1; }
-[ -e "$docs/main" ] && { echo "FAIL  --apply files no report under the default branch's name"; failed=1; }
+[ ! -e "$docs/ABC-10/report-reporter.md" ] && [ ! -e "$docs/reporter" ] ||
+  { echo "FAIL  --apply files no report beside a doc, found by a plan label that starts with ~"; failed=1; }
+echo "mine" | cmp -s - "$HOME/report-moot.md" && [ ! -e "$docs/moot" ] ||
+  { echo "FAIL  --apply files no report for a task with no ticket, or outside ~/docs"; failed=1; }
+[ -e "$docs/ABC-41" ] && { echo "FAIL  --apply files no report for a paused worker"; failed=1; }
 printf '%s\n' "$out" | grep -A4 '^      ended turn-ok (t91)' | grep -q "report couldn't be saved" && ls "$state/closes-archive" | grep -q '^turn-ok-' ||
   { echo "FAIL  --apply keeps the close and says so when the report can't be filed"; failed=1; }
 [ -f "$state/closes/seen/junk.md" ] || { echo "FAIL  a skipped worker keeps its close"; failed=1; }

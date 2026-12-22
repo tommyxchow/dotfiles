@@ -6,8 +6,8 @@
 # worktree, then what it started outside hc there (orphans.sh --end, or in a
 # shared checkout --end-shared, which stops only what its agent started), ends it
 # with quit.sh (/exit, with hc kill as the fallback) and hc rm, and moves its
-# close to closes-archive/, with a copy as report-<name>.md in its task's docs
-# folder when it finished. When another live session works in the worker's own
+# close to closes-archive/, with a copy as report-<name>.md in its ticket's docs
+# folder when it finished and no doc there holds its result. When another live session works in the worker's own
 # worktree, like the one it handed off to, only the session ends and everything
 # in the folder stays. --apply also writes why it left each other worker open to
 # ~/.local/state/hq/kept, which wait-guard.sh reads. Either run ends by listing
@@ -436,13 +436,18 @@ task_folder() {
   fi
 }
 
-# Copies the archived close ($2) into the task's folder ($1) as a doc with a
-# title. When that close is only a note after the real one, like "CI passed",
+# Copies the archived close ($2) into a ticket's folder ($1) as a doc with a
+# title, unless a doc is there, since the worker puts its result in that one. A
+# task with neither gets no doc: Activity has a copy of its own of any close with
+# a Checks: line, and closes-archive/ has the rest. When that close is only a note after the real one, like "CI passed",
 # the last full one save-close.sh kept leads, with the note under it. A copy
 # that fails says so, and leaves both the archived close and any report already there.
 file_report() {
-  local part="$1/.report-$name.$$" full="$closes/reports/$name-$address.md"
-  [ -n "$1" ] || return
+  local doc part="$1/.report-$name.$$" full="$closes/reports/$name-$address.md"
+  printf '%s\n' "${1##*/}" | grep -qE '^[A-Z][A-Z0-9]*-[0-9]+$' || return
+  for doc in "$1"/*.md; do
+    case "${doc##*/}" in report-*) ;; *) [ ! -f "$doc" ] || return ;; esac
+  done
   if grep -qiE '^[*_ ]*checks:' "$2" 2>/dev/null || [ ! -s "$full" ]; then full=""; fi
   if mkdir -p "$1" 2>/dev/null &&
     { printf '# Report: %s\n\n' "$name" && { [ -z "$full" ] || { cat "$full" && printf '\n\n## After that\n\n'; }; } && cat "$2"; } 2>/dev/null >"$part" &&
@@ -584,7 +589,7 @@ last_kept=$(cat "$kept" 2>/dev/null)
 # The new list takes its place once it's whole, since the sidebar's Close
 # finished reads this one meanwhile, and would close a worker missing from it.
 [ -n "$apply" ] && mkdir -p "$state" && : >"$kept.$$"
-# Full closes of workers that were ended by hand, which nothing files.
+# Full closes that weren't filed in a ticket's folder.
 [ -n "$apply" ] && find "$closes/reports" -name '*.md' -mtime +30 -exec rm -f {} + 2>/dev/null
 
 # The list comes in on its own descriptor so no command in the loop can read it.
