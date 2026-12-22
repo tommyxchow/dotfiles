@@ -6,7 +6,7 @@
 import { hc, run, setShared, shared } from "herdr";
 import { alike, answerText, inDoc, isAnswered, sameChoice, sameQuestion, says } from "./shared/answer-text.js";
 import { BOARD_ANSWERS as OWN, answersTo, correctsAt, isChanged, keepAnswers, landed, leaveEarly, merged, say, sendUnderWay, sentAs, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
-import { asksNow, DOC_QUESTIONS } from "./shared/docs-page.js";
+import { asksStill, DOC_QUESTIONS } from "./shared/docs-page.js";
 import { keyOf, slash } from "./shared/docs-open.js";
 import { logDecision } from "./shared/decided.js";
 import { askedAgain, cameBack, hasBegun, hasStopped, isOut, isReworded, isUnsent, knownBy, reworking, lastSaidOf, sameAs, went as sentNow } from "./shared/sent-back.js";
@@ -74,7 +74,7 @@ export class Answering {
     });
     const others = docs.filter((doc) => !named.has(doc.path) && doc.whole && doc.to.address && !doc.to.guessed && doc.questions.length <= MOST
       // One with nothing left to answer asks for something else, which its own row says.
-      && ((doc.needs && asksNow(doc.at) && doc.questions.some((q) => !answersTo(doc).said[q.key]?.sent)) || doc.questions.map((q) => answersTo(doc).said[q.key]).some((a) => now - a?.sent < SENT_SHOWN_MS || isChanged(a))));
+      && ((doc.needs && asksStill(doc) && doc.questions.some((q) => !answersTo(doc).said[q.key]?.sent)) || doc.questions.map((q) => answersTo(doc).said[q.key]).some((a) => now - a?.sent < SENT_SHOWN_MS || isChanged(a))));
     return [
       ...(board.length ? [{ id: "hq", to: hq, title: null, asks: board }] : []),
       ...others.map((doc) => ({ id: doc.path, to: doc.to, title: doc.title, asks: doc.questions.map((q) => ({ ...q, who: doc.to.name, doc, path: doc.path })) })),

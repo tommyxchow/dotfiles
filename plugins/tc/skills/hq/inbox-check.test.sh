@@ -71,7 +71,8 @@ cat >"$shared" <<JSON
     { "path": "$native/docs/words/plan.md", "title": "Words", "at": $now },
     { "path": "$native/docs/feed/picks.md", "title": "Feed", "at": $now },
     { "path": "$native/docs/old/plan.md", "title": "Old choice", "at": $now },
-    { "path": "$native/docs/last-week/plan.md", "title": "Last week", "at": $((now - 9 * 86400000)) }
+    { "path": "$native/docs/last-week/plan.md", "title": "Last week", "at": $((now - 9 * 86400000)) },
+    { "path": "$native/docs/edited/plan.md", "title": "Edited since", "at": $now, "asked": $((now - 9 * 86400000)) }
   ],
   "tc.docs.questions": [
     { "path": "$native/docs/nav/plan.md", "title": "The menu", "at": $now, "needs": true, "whole": true, "questions": [
@@ -106,6 +107,7 @@ lacks 'Question 6' "a line that names a picture and then the doc that asks is no
 lacks 'Question 7' "nor one that names another doc before it"
 has 'Question 8 on the board names ~/docs/gone/plan.md,' "a path after a picture's is named alone"
 lacks 'Last week' "a doc saved before yesterday isn't in the Inbox, so it is not listed"
+lacks 'Edited since' "nor is one that asked before yesterday and was only saved again since"
 lacks 'Answered' "a doc that asks nothing now is not listed"
 [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 7 ] || { echo "FAIL  each finding is one line, got: $out"; failed=1; }
 

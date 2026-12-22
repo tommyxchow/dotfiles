@@ -11,11 +11,14 @@ import { read, write } from "./one-read.js";
 // one whose session stopped with the same choices, and `told` is the note its last round was sent back with. `held` is a verdict that waits for the doc's session to
 // stop before it asks, `ready` one that session said is ready now, and `settled` what the doc asked when its
 // answers made it stop asking: { text, keys }, the verdict and the keys of its questions. `named` is the same for a
-// doc that asks for questions on HQ's board (settleNamed in tc-docs/answers.js).
+// doc that asks for questions on HQ's board (settleNamed in tc-docs/answers.js). `asks` is what the doc asks now and since
+// when: { text, questions, at }, its verdict and its questions (noteAsks in tc-docs/store.js).
 export const ANSWERS = "tc.docs.answers";
 // And to the questions only HQ's board has, which the sidebar keeps, with `open`, the numbers on that board now.
 export const BOARD_ANSWERS = "tc.side.answers";
 export const answersTo = (doc) => ({ from: null, said: {}, ...read(ANSWERS)?.[doc.key] });
+// When a doc that needs you asked. The time it was saved moves with every small edit, and this one doesn't.
+export const askedAt = (doc) => answersTo(doc).asks?.at ?? doc.at;
 // The ones of a doc's questions still open, from what DOC_QUESTIONS has of it: not answered yet, or sent back.
 export const stillAsked = (asked) => { const said = asked ? answersTo(asked).said : {}; return (asked?.questions ?? []).filter(({ key }) => !said[key]?.sent || said[key].returned); };
 export function keepAnswers(doc, change) { write(ANSWERS, { ...read(ANSWERS), [doc.key]: { ...answersTo(doc), ...change } }); }

@@ -71,7 +71,7 @@ import { Said } from "./said.js";
 import { pictureKind } from "./shared/doc-images.js";
 import { Answers, choiceAt, choicesOf, askNow, holdsWords, askedBy, asker, follow, publishPlans, publishQuestions, playing, settle, settleNamed } from "./answers.js";
 import { capital, named } from "./shared/decision.js";
-import { answersTo, isChanged } from "./shared/doc-answers.js";
+import { answersTo, askedAt, isChanged } from "./shared/doc-answers.js";
 import { oneRead } from "./shared/one-read.js";
 import { askIn, besideAsk, cardsIn, tipFor } from "./shared/red-card.js";
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./questions.js";
@@ -683,7 +683,7 @@ export default class Docs extends View {
   // this one, which is the next older, and the newest again after the oldest.
   nextAsk(doc) {
     const s = state(), after = (a, b) => b.at - a.at || (a.key < b.key ? -1 : 1);
-    const others = doc.verdict?.kind === "needs" ? this.docs.filter((d) => d.verdict?.kind === "needs" && d.key !== doc.key && asksNow(d.at) && needsYou(d, s)).sort(after) : [];
+    const others = doc.verdict?.kind === "needs" ? this.docs.filter((d) => d.verdict?.kind === "needs" && d.key !== doc.key && asksNow(askedAt(d)) && needsYou(d, s)).sort(after) : [];
     return { many: others.length, to: others.find((d) => after(doc, d) < 0) ?? others[0] ?? null };
   }
   // The doc's tab goes on to the next one, so going through ten of them leaves one tab. Back returns to it, and one with
@@ -1748,7 +1748,7 @@ export default class Docs extends View {
     const settled = { done: (doc) => listed.some((d) => d.key === doc.key && !needsYou(d, state())), held: () => this.movedAt + AIMS - Date.now() };
     // What was asked today or yesterday is large; older asks take a line each, so today's work stays
     // in view. Until the last card has folded away the page still counts it, so the all clear comes after it.
-    const fresh = needs.filter((d) => asksNow(d.at)), { shown: first, more: folds } = cardsIn(fresh, { short: this.short(), tall: this.height >= TALL }, this.allNeeds), cards = searching ? [] : this.motion.leaving("needs", first, cx, settled), all = now.needs.length || !cards.length ? now : { ...now, needs: [cards.at(-1).item] };
+    const fresh = needs.filter((d) => asksNow(askedAt(d))), { shown: first, more: folds } = cardsIn(fresh, { short: this.short(), tall: this.height >= TALL }, this.allNeeds), cards = searching ? [] : this.motion.leaving("needs", first, cx, settled), all = now.needs.length || !cards.length ? now : { ...now, needs: [cards.at(-1).item] };
     const { left, column } = this.across(), { pad, text: edge } = this.rowEdge(), short = this.short();
     const title = this.error ? "Couldn't read your docs" : !this.docs ? "" : !this.docs.length ? "No docs yet"
       : all.needs.length ? count(all.needs.length, "doc needs you", "docs need you") : "Nothing needs you";
@@ -1761,7 +1761,7 @@ export default class Docs extends View {
     // has its full width and the pane the height.
     const waits = this.slow && !this.docs && !this.error, some = Boolean(this.docs?.length), room = Math.min(SEARCH, column - 24 - 210), beside = room >= 130, counts = some && !this.error && room === SEARCH && !searching && !short ? tally(all) : null;
     // Each doc shows once, so one whose card is still folding away waits to join another section.
-    const folding = new Set(cards.filter(({ going }) => going).map(({ item }) => item.key).concat(this.motion.folds.has("waiting") ? this.cleared?.rows.map((d) => d.key) ?? [] : [])), still = (d) => !folding.has(d.key), older = needs.filter((d) => !asksNow(d.at) && still(d));
+    const folding = new Set(cards.filter(({ going }) => going).map(({ item }) => item.key).concat(this.motion.folds.has("waiting") ? this.cleared?.rows.map((d) => d.key) ?? [] : [])), still = (d) => !folding.has(d.key), older = needs.filter((d) => !asksNow(askedAt(d)) && still(d));
     // A row under Still waiting leaves the same way, but not while the pointer is on one, whose Undo is right there. The last takes the heading with it.
     const rows = searching ? [] : this.motion.leaving("older", older, cx, { ...settled, held: () => (this.overWaiting() ? Infinity : settled.held()) }), waiting = rows.map(({ item }) => item);
     this.stillWaiting = waiting.map(({ key }) => key);

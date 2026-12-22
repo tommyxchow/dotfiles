@@ -16,7 +16,7 @@ import { cardRoom } from "./rail.js";
 import { Split, toggleSidebar } from "./sidebar.js";
 import { openList, slash } from "./shared/docs-open.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { asksNow, isDealtWith, taskOf, DOC_LIST, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
+import { asksStill, isDealtWith, taskOf, DOC_LIST, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { LogReader, NAME_GAP } from "./shared/activity-view.js";
 import { answersOf, dayOf } from "./shared/activity.js";
@@ -199,7 +199,7 @@ export class Inbox {
 
   // What waits on the person: the agents stopped on a prompt, the questions, in groups that each go to
   // one session, and the docs that ask something no question here does. `open` is how many of them
-  // still wait, and `older` how many more docs do that were last saved before yesterday. `only` is the
+  // still wait, and `older` how many more docs do that asked before yesterday. `only` is the
   // one agent when nothing else is open, which the heading has room for. `shown` are the groups with what the list has of each.
   answers() {
     // Herdr cuts a draw off at about 50ms, before its `finally`, and a click after it has to get what's so now.
@@ -207,8 +207,8 @@ export class Inbox {
     const hq = hqTerminal(), questions = hq ? this.questions : [];
     const groups = this.answering.groups(questions, hq && { address: hq.address, name: nameOf(hq) });
     const asked = new Set(groups.flatMap((group) => group.asks.map((ask) => ask.path)));
-    const needs = shared(NEEDS_DOCS) ?? [], docs = needs.filter((doc) => asksNow(doc.at) && (!asked.has(doc.path) || this.answering.asksMore(doc.path, groups)));
-    const older = needs.filter((doc) => !asksNow(doc.at) && (!asked.has(doc.path) || this.answering.asksMore(doc.path, groups))).length;
+    const needs = shared(NEEDS_DOCS) ?? [], docs = needs.filter((doc) => asksStill(doc) && (!asked.has(doc.path) || this.answering.asksMore(doc.path, groups)));
+    const older = needs.filter((doc) => !asksStill(doc) && (!asked.has(doc.path) || this.answering.asksMore(doc.path, groups))).length;
     const waiting = groups.flatMap((group) => group.asks).filter((ask) => !this.answering.answer(ask).sent);
     const all = loading() ? [] : terminals(), needing = new Set(needingYou(listedAgents(all), all));
     const stopped = all.filter((k) => needing.has(k.address)).map((k) => ({ address: k.address, app: k.program, name: nameOf(k) || "An agent", says: sayOf(k)?.replace(/\s+/g, " ") }));

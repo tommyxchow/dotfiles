@@ -72,6 +72,11 @@ const says = (node, words) => findAll(node, (n) => text(n) === words).length > 0
 const oneNew = (tree) => /^1 change since you read it/.test(text(find(tree, "since-read") ?? {}));
 const click = (node, cx) => node.handlers.on_click({}, cx);
 const key = (name) => `~/.claude/plans/${name}`;
+// As if each doc asked when it was last saved, for a test that made it older.
+function askedThen({ docs }) {
+  const all = host.state.shared["tc.docs.answers"];
+  for (const { key, at } of docs) if (all?.[key]?.asks) all[key] = { ...all[key], asks: { ...all[key].asks, at } };
+}
 // Presses Mark as done on a red card, which is there for a press only once the pointer is on the card.
 function markDone(draw, id, cx) {
   find(draw(), `card-${id}-lift`).handlers.on_hover(true, cx);
@@ -2514,7 +2519,7 @@ test("a doc deleted while it was open counts as the list it left on screen", asy
 test("the list puts what needs you first, then what's worth reading, then the rest by day", async () => {
   const { docs, draw, cx } = await open({ "a.md": "# A\n\nVerdict: needs you: one.\n", "b.md": "# B\n\nVerdict: needs you: two.\n", "c.md": "# C\n", "d.md": "# D\n", "e.md": "# E\n" }, here);
   const day = 86400000, noon = new Date().setHours(0, 0, 1), ago = { "a.md": 0, "b.md": 3, "c.md": 0, "d.md": 1, "e.md": 400 };
-  for (const doc of docs.docs) doc.at = noon - ago[doc.path.split("/").at(-1)] * day;
+  for (const doc of docs.docs) doc.at = noon - ago[doc.path.split("/").at(-1)] * day; askedThen(docs);
   for (const name of ["d.md", "e.md"]) host.state.shared["tc.docs"].seen[key(name)] = docs.doc(key(name)).hash;
   host.state.shared["tc.docs"].since = noon - 2 * day;
   const all = text(find(draw(), "docs-list")), at = (word) => { assert.ok(all.includes(word), `${word} is missing in ${all}`); return all.indexOf(word); };
@@ -2592,12 +2597,12 @@ test("a failed reload takes the bar away, since the docs it counts are old", asy
 
 test("Still waiting says how many it holds, as every section that folds does", async () => {
   const { docs, draw, cx } = await open({ "a.md": "# A\n\nVerdict: needs you: one.\n", "b.md": "# B\n\nVerdict: needs you: two.\n" }, here), count = () => text(find(draw(), "docs-list")).match(/Still waiting ?(\d*)/)[1];
-  docs.docs[0].at = docs.docs[1].at = Date.now() - 5 * 86400000;
+  docs.docs[0].at = docs.docs[1].at = Date.now() - 5 * 86400000; askedThen(docs);
   assert.equal(count(), "2");
   const heading = () => find(draw(), "more-waiting"), dots = () => findAll(heading(), (n) => style(n, "bg") === theme().needs).length, press = () => click(heading(), cx);
   assert.equal(dots(), 0, "each row has its own");
   press(); assert.equal(dots(), 1, "folded, the page still has red on it"); press();
-  docs.docs[0].at = Date.now();
+  docs.docs[0].at = Date.now(); askedThen(docs);
   assert.equal(count(), "1", "beside a newer ask, which has a card");
 });
 
@@ -2648,7 +2653,7 @@ test("a narrow pane gives a title two lines, what kind it is and whose a line, a
 
 test("what a doc asks or says takes two lines on a row, and resting on it has the rest", async () => {
   const long = `${"pick one of the two menus and say why ".repeat(6).trim()}.`, { docs, draw, cx } = await open({ "ask.md": `# Ask\n\nVerdict: needs you: ${long}\n`, "says.md": `# Says\n\nVerdict: ${long}\n` }, { ...here, shared: { "tc.docs": { since: 0, seen: {}, done: {} } } });
-  for (const doc of docs.docs) doc.at = Date.now() - 5 * 86400000;
+  for (const doc of docs.docs) doc.at = Date.now() - 5 * 86400000; askedThen(docs);
   assert.match(find(draw(), `says-${key("ask.md")}`).tip, /^Pick one .* say why\.$/);
   assert.match(text(restOn(docs.cards, `doc-${key("says.md")}`, draw, cx)), /say why\.Updated [A-Z][a-z]+day, [A-Z][a-z]+ \d+(, \d+)? at \d+:\d\d[ap]m$/);
 });
@@ -2686,7 +2691,7 @@ test("both views show recent docs and fold older ones with their count, until th
 
 test("a doc that needs you or is unread leads the page however old it is, and never hides in a fold", async () => {
   const { docs, draw } = await open({ "a/plan.md": "# A\n\nVerdict: needs you: pick.\n", "b/plan.md": "# B\n\nText.\n", "c/plan.md": "# C\n\nVerdict: good.\n", "d/plan.md": "# D\n\nVerdict: good.\n" }, { ...here, shared: { "tc.docs": { since: 0, seen: {}, done: {} } } });
-  docs.docs.forEach((doc, i) => { doc.at = Date.now() - (i === 3 ? 0 : 200) * 86400000; });
+  docs.docs.forEach((doc, i) => { doc.at = Date.now() - (i === 3 ? 0 : 200) * 86400000; }); askedThen(docs);
   const list = text(find(draw(), "docs-list"));
   assert.match(list, /Still waiting.*Worth reading.*Everything else2.*Older1$/s);
   assert.ok(find(draw(), `doc-${key("a/plan.md")}`) && find(draw(), `doc-${key("b/plan.md")}`));
@@ -3075,7 +3080,7 @@ test("a worker's report has its session's name on a card and in a row", async ()
 // A list of older asks, with the pointer over one of them.
 async function waiting(files = { "old.md": "# Old\n\nVerdict: needs you: pick one.\n", "older.md": "# Older\n\nVerdict: needs you: pick two.\n" }) {
   const page = await open(files, here), { docs, draw } = page;
-  docs.docs.forEach((doc, i) => { doc.at = Date.now() - (5 + i) * 86400000; });
+  docs.docs.forEach((doc, i) => { doc.at = Date.now() - (5 + i) * 86400000; }); askedThen(docs);
   const row = (name) => find(draw(), `doc-${key(name)}`), point = (name) => find(row(name), `doc-${key(name)}`).handlers.on_hover(true, page.cx), leave = (name) => find(row(name), `doc-${key(name)}`).handlers.on_hover(false, page.cx);
   return { ...page, row, point, leave, button: (name) => find(draw(), `done-${key(name)}`), list: () => text(find(draw(), "docs-list")) };
 }
@@ -3083,7 +3088,7 @@ async function waiting(files = { "old.md": "# Old\n\nVerdict: needs you: pick on
 test("Mark all as done clears what still waits into one line, whose Undo brings back just those", async () => {
   const files = { "old.md": "# Old\n\nVerdict: needs you: pick one.\n", "older.md": "# Older\n\nVerdict: needs you: pick two.\n", "oldest.md": "# Oldest\n\nVerdict: needs you: pick three.\n", "new.md": "# New\n\nVerdict: needs you: pick now.\n" };
   const { docs, draw, cx, point, button, list } = await waiting(files), needs = () => host.state.shared["tc.docs.needs"].map((d) => d.title).sort();
-  docs.doc(key("new.md")).at = Date.now();
+  docs.doc(key("new.md")).at = Date.now(); askedThen(docs);
   point("old.md"); click(button("old.md"), cx);
   assert.equal(text(find(draw(), "waiting-all")).trim(), "Mark all as done");
 
@@ -3104,7 +3109,7 @@ test("undoing Mark all as done leaves a doc alone that asked something else sinc
   const { docs, draw, cx, list } = await waiting(files), needs = () => host.state.shared["tc.docs.needs"].map((d) => d.title);
   click(find(draw(), "waiting-all"), cx);
   files["old.md"] = files["old.md"].replace("pick one", "say yes");
-  await docs.load(cx); for (const doc of docs.docs) doc.at = Date.now() - 5 * 86400000;
+  await docs.load(cx); for (const doc of docs.docs) doc.at = Date.now() - 5 * 86400000; askedThen(docs);
   docs.markHere(docs.doc(key("old.md")), true); draw();
   docs.marked.clear();
   click(find(draw(), "waiting-undo"), cx);
@@ -3119,6 +3124,33 @@ test("Still waiting offers no Mark all as done over a single doc, or while it's 
   assert.ok(all());
   docs.fold("waiting"); assert.ok(!all());
   docs.fold("waiting"); point("old.md"); click(button("old.md"), cx); assert.ok(!all());
+});
+
+test("a doc keeps the time it asked through edits, until it asks something else", async () => {
+  const files = { "one.md": "# One\n\nVerdict: needs you: pick one.\n\n## 1. Which?\n\n- **a. This.** Recommended: it fits.\n- **b. That.** It lasts.\n" };
+  const { docs, cx } = await open(files, here), asked = () => host.state.shared["tc.docs.answers"][key("one.md")].asks?.at;
+  const first = docs.docs[0].at, save = async (change) => { files["one.md"] = change(files["one.md"]); await docs.load(cx); return docs.docs[0].at; };
+  assert.equal(asked(), first);
+  await save((words) => words.replace("**a. This.**", "**a. This one.**").replace("Which?", "Which should it?")); await save((words) => `${words}\nA note from its agent.\n`);
+  assert.deepEqual([asked(), host.state.shared["tc.docs.needs"][0].asked], [first, first], "a small edit doesn't move it");
+  const more = await save((words) => `${words}\n## 2. When?\n\n- **a. Now.** Recommended: ready.\n- **b. Later.**\n`);
+  assert.equal(asked(), more, "another question is a new ask");
+  const swapped = await save((words) => words.replace("When?", "Delete the old ones?"));
+  assert.equal(asked(), swapped, "and so is another question under the same number");
+  const other = await save((words) => words.replace("pick one", "pick both"));
+  assert.equal(asked(), other, "and so is another verdict");
+  await save((words) => words.replace("needs you: pick both", "good"));
+  assert.equal(asked(), undefined);
+});
+
+test("an older ask that's saved again stays where it was among those that need you", async () => {
+  const files = { "new.md": "# New\n\nVerdict: needs you: one.\n", "old.md": "# Old\n\nVerdict: needs you: two.\n" }, p = await open(files, here);
+  delete files["new.md"]; Object.assign(files, { "old.md": "# Old\n\nVerdict: needs you: two.\n\nMore.\n", "new.md": "# New\n\nVerdict: needs you: one.\n" }); // The first is the last saved.
+  await p.docs.load(p.cx);
+  const [old, fresh] = ["old.md", "new.md"].map((name) => p.docs.doc(key(name)));
+  assert.ok(old.at > fresh.at);
+  assert.deepEqual(host.state.shared["tc.docs.needs"].map((d) => d.title), ["New", "Old"]);
+  const list = text(find(p.draw(), "docs-list")); assert.ok(list.indexOf("One.") < list.indexOf("Two."), list);
 });
 
 test("an older ask reads like any other row until the pointer is on it, at every width", async () => {
@@ -3154,7 +3186,7 @@ test("an older ask marked done shows a check with Undo while the pointer is on i
 
 test("a doc asked today and marked done from a search can be taken back there", async () => {
   const { docs, cx, point, button } = await waiting();
-  docs.docs.forEach((doc) => { doc.at = Date.now(); });
+  docs.docs.forEach((doc) => { doc.at = Date.now(); }); askedThen(docs);
   docs.query = "older"; point("older.md"); click(button("older.md"), cx);
   assert.equal(button("older.md")?.tip, "Undo");
 });

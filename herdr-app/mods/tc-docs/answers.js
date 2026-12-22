@@ -13,7 +13,7 @@ import { plain } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
 import { read } from "./shared/one-read.js";
-import { ANSWERS, BOARD_ANSWERS, answersTo, correctsAt, isChanged, keepAnswers, landed, say, sendUnderWay, merged, sentAs, takeEarly, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
+import { ANSWERS, BOARD_ANSWERS, answersTo, askedAt, correctsAt, isChanged, keepAnswers, landed, say, sendUnderWay, merged, sentAs, takeEarly, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
 import { inDoc, sameQuestion } from "./shared/answer-text.js";
 import { DOC_QUESTIONS, PLANS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
@@ -178,7 +178,7 @@ export function publishQuestions(docs) {
     adopt(doc);
     const questions = questionsIn(doc), needs = needsYou(doc, state());
     if (!questions.length || (!needs && !questions.some((q) => { const answer = answersTo(doc).said[q.key]; return now - answer?.sent < JUST_SENT || isChanged(answer); }))) return null;
-    return { key: doc.key, path: doc.path, title: doc.title, at: doc.at, needs, whole: !missedSome(doc), to: asker(doc),
+    return { key: doc.key, path: doc.path, title: doc.title, at: doc.at, asked: askedAt(doc), needs, whole: !missedSome(doc), to: asker(doc),
       questions: questions.map(({ key, id, title, options }) => ({ key, id, title: plain(title), options: choices({ options }) })) };
   }).filter(Boolean);
   if (JSON.stringify(asking) !== JSON.stringify(shared(DOC_QUESTIONS) ?? [])) setShared(DOC_QUESTIONS, asking);

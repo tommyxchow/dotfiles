@@ -4,6 +4,7 @@
 import { FENCE, hash, plain, splitFront, frontBlock, outsideCode, withoutComments, splitBlocks, codeOf, imagesIn, resolvePath, wordCount } from "./shared/markdown.js";
 import { aboutOf } from "./about.js";
 import { quotedIn, tldrOf, unquoted } from "./tldr.js";
+import { askedAt } from "./shared/doc-answers.js";
 import { DOC_FOLDERS } from "./shared/docs-page.js";
 import { count, day, daysAgo, moment } from "./shared/format.js";
 
@@ -429,11 +430,15 @@ export function statusOf(doc, state) {
 
 export const needsYou = (doc, state) => doc.verdict?.kind === "needs" && state.done[doc.key] !== doc.verdict.text;
 
+// Those that need you, the last to ask first.
+export const lastAsked = (docs) => docs.map((doc) => [askedAt(doc), doc]).sort(([a], [b]) => b - a).map(([, doc]) => doc);
+
 export function groupDocs(docs, state) {
   const groups = { needs: [], updated: [], rest: [] };
   for (const d of [...docs].sort((a, b) => b.at - a.at)) {
     groups[needsYou(d, state) ? "needs" : statusOf(d, state) === "read" ? "rest" : "updated"].push(d);
   }
+  groups.needs = lastAsked(groups.needs);
   return groups;
 }
 

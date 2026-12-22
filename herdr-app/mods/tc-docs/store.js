@@ -4,13 +4,14 @@ import { exec, home, readTextFile, shared, setShared, window, appHome } from "he
 import * as fs from "fs/promises";
 import { aboutOf } from "./about.js";
 import { capital } from "./shared/decision.js";
+import { sameQuestion } from "./shared/answer-text.js";
 import { plain } from "./shared/markdown.js";
-import { brief, readingDoc, parseListing, lineKeys, changedLines, changedPieces, needsYou, isReport, findRepeats } from "./docs.js";
+import { brief, readingDoc, parseListing, lineKeys, changedLines, changedPieces, needsYou, isReport, findRepeats, lastAsked } from "./docs.js";
 import { askOf, questionsIn } from "./questions.js";
-import { ANSWERS, answersTo, keepAnswers } from "./shared/doc-answers.js";
+import { ANSWERS, answersTo, askedAt, keepAnswers } from "./shared/doc-answers.js";
 import { COMMENTS } from "./comment-store.js";
 import { DOC_LIST, NEEDS_DOCS, taskOf } from "./shared/docs-page.js";
-import { read as readShared, write } from "./shared/one-read.js";
+import { oneRead, read as readShared, write } from "./shared/one-read.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { folders, keyOf, slash } from "./shared/docs-open.js";
 
@@ -123,7 +124,7 @@ export async function loadDocs(wait = async () => {}) {
   for (const [i, file] of files.entries()) docs.push(await load(file, texts[i]));
   await rest();
   // Two saves close together list twice, and the older list can land last.
-  if (turn > landed) { landed = turn; latest = docs.filter(Boolean); findRepeats(latest); followMoves(latest); publishNeeds(); publishList(); }
+  if (turn > landed) { landed = turn; latest = docs.filter(Boolean); findRepeats(latest); followMoves(latest); noteAsks(latest); publishNeeds(); publishList(); }
   return latest;
 }
 
@@ -199,15 +200,29 @@ export function askAgain(doc) {
   const s = state(), { [doc.key]: marked, ...done } = s.done;
   if (marked == null) return;
   write(STATE, { ...s, done });
+  const { asks } = answersTo(doc);
+  if (asks) keepAnswers(doc, { asks: { ...asks, at: Date.now() } });
   publishNeeds();
+}
+
+// Keeps when each doc asked. What it asks is its verdict and its questions, so another verdict or a question it didn't
+// have is a new one, and any other edit isn't. A number with another title is another question, as it is for an answer. One that asks nothing now starts over.
+function noteAsks(docs) {
+  const all = readShared(ANSWERS) ?? {}, changed = {};
+  for (const doc of docs) {
+    const kept = all[doc.key]?.asks ?? null, text = doc.verdict?.kind === "needs" ? doc.verdict.text : null, questions = text == null ? [] : questionsIn(doc).map((q) => ({ id: q.id ?? null, title: plain(q.title) }));
+    if (doc.stale || (text ?? null) === (kept?.text ?? null) && questions.every(({ id, title }) => kept.questions.some((one) => one.id === id && (one.title === title || sameQuestion(one.title, title))))) continue;
+    changed[doc.key] = { ...all[doc.key], asks: text == null ? null : { text, questions, at: doc.at } };
+  }
+  if (Object.keys(changed).length) write(ANSWERS, { ...all, ...changed });
 }
 
 // The sidebar lists the docs that need you, so a load or a doc marked done tells it. `why` is why they have it, or "",
 // and `points` are the first of its summary, both for the card on its row.
 const POINTS = 3;
 function publishNeeds() {
-  const s = state(), needs = (latest ?? []).filter((d) => needsYou(d, s)).sort((a, b) => b.at - a.at)
-    .map((doc) => ({ path: doc.path, title: doc.title, ask: askOf(doc), why: capital(brief(plain(doc.why))), at: doc.at, points: aboutOf(doc).points.slice(0, POINTS).map((point) => brief(point)) }));
+  const s = state(), needs = oneRead(() => lastAsked((latest ?? []).filter((d) => needsYou(d, s)))
+    .map((doc) => ({ path: doc.path, title: doc.title, ask: askOf(doc), why: capital(brief(plain(doc.why))), at: doc.at, asked: askedAt(doc), points: aboutOf(doc).points.slice(0, POINTS).map((point) => brief(point)) })));
   if (JSON.stringify(needs) !== JSON.stringify(shared(NEEDS_DOCS) ?? [])) setShared(NEEDS_DOCS, needs);
 }
 

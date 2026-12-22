@@ -4,7 +4,7 @@
 import { div, image, svg } from "gpui-kit";
 import { agents, home, shared, terminals } from "herdr";
 import { ICON } from "./look.js";
-import { NEEDS_DOCS, asksNow } from "./docs-page.js";
+import { NEEDS_DOCS, asksStill } from "./docs-page.js";
 import { figures } from "./figures.js";
 import { count } from "./format.js";
 import { MOD, PAGES, pageIn, pageOf } from "./pages.js";
@@ -76,7 +76,7 @@ export function tabFace(tab, panes, live) {
   const name = tab.named && tab.name !== program?.name ? tab.name : nameOf(lead);
   const states = own.map((pane) => markOf(pane, live.get(pane.terminal))), state = worst(states), others = own.filter((pane) => pane !== lead).map(nameOf);
   const marked = state ? own[states.indexOf(state)] : lead, k = live.get(marked?.terminal);
-  const asks = pageOn(lead)?.id === "docs" ? (shared(NEEDS_DOCS) ?? []).filter((doc) => asksNow(doc.at)).length : 0;
+  const asks = pageOn(lead)?.id === "docs" ? (shared(NEEDS_DOCS) ?? []).filter(asksStill).length : 0;
   const doing = stateName(state) && `${stateName(state)}${report(state, k)}`;
   return {
     name, state, asks, others, icon: program?.icon ?? (pageOn(lead) ?? PANELS.find(({ mod }) => mod === lead?.mod))?.icon ?? null, tint: program ? Boolean(program.tint) : true,
