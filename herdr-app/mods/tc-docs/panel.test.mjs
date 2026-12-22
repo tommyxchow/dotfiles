@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, existsSync, rmSync, mkdirSync, realpathSync } from "node:fs";
+import { writeFileSync, existsSync, rmSync, mkdirSync, realpathSync } from "node:fs";
 import { execFile } from "node:child_process";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { host, loadMod, find, findAll, text, style, storage, theme, kids } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 // Runs what the page starts in the background until it waits on something the test doesn't give.
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -30,7 +30,7 @@ async function open(files = DOCS, { width = 1400, ...state } = {}) {
   const last = new Map(), saves = (name, body) => { const was = last.get(name), n = was && was.body !== body ? was.n + 1 : was?.n ?? 0; last.set(name, { body, n }); return n; };
   const read = () => Object.entries(files).map(([name, body], i) => `${NOW - i * 1000 + saves(name, body)} ${body.length} ${PLANS}/${name}`).join("\n");
   host.reset({
-    appHome: mkdtempSync(join(tmpdir(), "docs-test-")),
+    appHome: tempFolder("docs-test-"),
     window: { platform: "macos", visible: true },
     exec: async () => ({ code: 0, stdout: read(), stderr: "" }),
     readTextFile: async (path) => files[path.slice(PLANS.length + 1)] ?? null,
@@ -623,7 +623,7 @@ test("hiding the highlights covers pictures and question cards, and holds when t
   const name = "every-kind.md", long = "Words that stay the same from one version to the next. ".repeat(12);
   const files = { [name]: `# Kinds\n\nVerdict: needs you: pick one.\n\n${long}\n` }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key(name), cx); pass(31, page);
-  const chart = join(mkdtempSync(join(tmpdir(), "docs-chart-")), "chart.png").replace(/\\/g, "/");
+  const chart = join(tempFolder("docs-chart-"), "chart.png").replace(/\\/g, "/");
   writeFileSync(chart, "a picture");
   files[name] += `\n![A chart](${chart})\n`;
   files[name] += "\n## 1. Which one?\n\n- **a. First.** Recommended: it's nicest.\n- **b. Second.** It's cheaper.\n";
@@ -1768,7 +1768,7 @@ test("docs with the same text that move together each keep their own marks", asy
 
 // The real shell on this computer lists real files, so each system's script runs in CI.
 test("the listing finds docs right in a docs folder and one folder down, and no deeper", async () => {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "docs-list-"))).replace(/\\/g, "/");
+  const root = realpathSync.native(tempFolder("docs-list-")).replace(/\\/g, "/");
   for (const name of ["docs/loose.md", "docs/ABC-123/plan.md", "docs/two words/it's.md", "docs/ABC-123/shots/scratch.md", "docs/ABC-123/shot.png", ".claude/plans/old.md"]) {
     mkdirSync(join(root, name, ".."), { recursive: true });
     writeFileSync(join(root, name), "# T\n");
@@ -1996,7 +1996,7 @@ test("a save that queued behind one a closed page left is made with no other sav
 });
 
 test("a redrawn image gets a new copy while the old one stays for a page still drawing it", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "tc-docs-")).replace(/\\/g, "/");
+  const dir = tempFolder("tc-docs-").replace(/\\/g, "/");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   await open(DOCS, { appHome: `${dir}/app` });
   const { copyImage } = await loadMod("tc-docs/store.js");
@@ -4564,7 +4564,7 @@ test("a bar beside the first new words under the card starts there, not at the T
 
 // A doc in a real folder, so what it links to can be there or not. `press` follows a link, and `said` is what it says it did.
 async function linked(files = DOCS) {
-  const root = mkdtempSync(join(tmpdir(), "docs-links-")).replace(/\\/g, "/");
+  const root = tempFolder("docs-links-").replace(/\\/g, "/");
   mkdirSync(`${root}/docs/task`, { recursive: true }); mkdirSync(`${root}/away`);
   for (const [name, body] of [["docs/task/near.png", "p"], ["docs/task/two words.png", "p"], ["away/far.JPG", "p"], ["docs/task/data.csv", "a"], ["docs/task/100%.txt", "a"], ["docs/task/cafe\u0301.csv", "a"]]) writeFileSync(`${root}/${name}`, body);
   mkdirSync(`${root}/app/docs-images`, { recursive: true });

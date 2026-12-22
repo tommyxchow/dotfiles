@@ -2,18 +2,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { append, entriesOn, leaves, storyIn } from "./activity.mjs";
 import { KEEP_DAYS, answersIn, asksOf, dayIn, dayOf, entriesIn, firstDay, linesIn, pushesIn } from "../herdr-app/shared/activity.js";
 import { nodeAs } from "../herdr-app/test/node-as.mjs";
+import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const SCRIPT = fileURLToPath(new URL("activity.mjs", import.meta.url));
-const made = [];
-const temp = () => { const dir = mkdtempSync(join(tmpdir(), "activity-")); made.push(dir); return dir; };
-process.on("exit", () => { for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); });
+const temp = () => tempFolder("activity-");
 const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
 const line = (fields) => JSON.stringify({ id: "a", at: new Date(at(19, 15)).toISOString(), kind: "shipped", title: "A title", ...fields });
 const only = (...lines) => entriesIn([lines.join("\n")]);

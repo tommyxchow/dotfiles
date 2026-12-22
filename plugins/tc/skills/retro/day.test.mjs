@@ -2,10 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { collect, errorKey, localDay, pushesBySha, pushTarget, recentFixes, render, setsFakeMachine } from "./day.mjs";
+import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 
 const DAY = { since: Date.parse("2026-12-06T08:00:00Z"), until: Date.parse("2026-12-07T08:00:00Z") };
 const at = (hour) => new Date(DAY.since + hour * 3600e3).toISOString();
@@ -29,7 +29,7 @@ const turnEnd = (hour) => ({ type: "system", subtype: "turn_duration", timestamp
 
 // A projects folder with two worker sessions, one subagent, and a closes folder.
 function fixture() {
-  const dir = mkdtempSync(join(tmpdir(), "retro-"));
+  const dir = tempFolder("retro-");
   const project = join(dir, "projects", "C--worktree");
   const write = (file, entries) => {
     writeFileSync(file, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
@@ -210,7 +210,7 @@ test("doesn't count a push or post that a heredoc brief or quoted message only m
 // main by name, so neither the commit nor the push ran, and the worker
 // pushed by sha.
 test("leaves out a push a hook blocked, and keeps the retry by sha", () => {
-  const dir = mkdtempSync(join(tmpdir(), "retro-"));
+  const dir = tempFolder("retro-");
   const project = join(dir, "projects", "C--Users-Tommy-Developer-dotfiles");
   mkdirSync(project, { recursive: true });
   const commit = "git add .claude/settings.json README.md docs/resync.md && git commit -q -F - <<'EOF'\nfeat(plugins): install a plugin\nEOF\n";
@@ -240,7 +240,7 @@ test("leaves out a push a hook blocked, and keeps the retry by sha", () => {
 // checked the path was gone and exited 2 because it was, which the digest
 // counted as 17 tool errors when every deletion had worked.
 test("leaves out an ls that finds the path an rm in the same command just removed, and keeps a real failure", () => {
-  const dir = mkdtempSync(join(tmpdir(), "retro-"));
+  const dir = tempFolder("retro-");
   const project = join(dir, "projects", "C--Users-Tommy-Developer");
   mkdirSync(project, { recursive: true });
   const project130 = "/c/Users/Tommy/Documents/Unreal Projects/MyProject";
@@ -303,7 +303,7 @@ test("leaves out an ls that finds the path an rm in the same command just remove
 // A permission check that denies a push or post means it never ran either,
 // which happened 25 times in this machine's transcripts by 12/9.
 test("leaves out a push or post a permission check denied", () => {
-  const dir = mkdtempSync(join(tmpdir(), "retro-"));
+  const dir = tempFolder("retro-");
   const project = join(dir, "projects", "C--Users-Tommy-Developer-dotfiles");
   mkdirSync(project, { recursive: true });
   const denied = "Permission for this action was denied by the auto mode classifier. Reason: pushes the shared default branch.";
@@ -326,7 +326,7 @@ test("leaves out a push or post a permission check denied", () => {
 
 // save-close.sh counts the same forms, so a close it took isn't flagged here.
 test("counts a **Checks**: line written with the bold around the word", () => {
-  const dir = mkdtempSync(join(tmpdir(), "retro-"));
+  const dir = tempFolder("retro-");
   const closes = join(dir, "closes");
   mkdirSync(join(dir, "projects"), { recursive: true });
   mkdirSync(closes);
@@ -346,7 +346,7 @@ test("counts a **Checks**: line written with the bold around the word", () => {
 
 // Three closes from 12/12 the digest flagged as having no Checks: line.
 test("counts a Checks: line whose text opens with a code span", () => {
-  const dir = mkdtempSync(join(tmpdir(), "retro-"));
+  const dir = tempFolder("retro-");
   const closes = join(dir, "closes");
   mkdirSync(join(dir, "projects"), { recursive: true });
   mkdirSync(closes);
@@ -367,7 +367,7 @@ test("leaves out a push inside a throwaway repo in the scratchpad, and keeps a r
   const chainSeed = 'S="C:/Users/Tommy/AppData/Local/Temp/claude/s/222553514366/scratchpad/chain"; cd "$S/seed" && git add -A && git commit -qm "feat: tally cli that totals a csv of line items" && for n in fix feature bug; do git init -q --bare "$S/remote-$n.git"; git push -q "$S/remote-$n.git" main; git clone -q "$S/remote-$n.git" "$S/$n"; done';
   const chainHistory = 'S="C:/Users/Tommy/AppData/Local/Temp/claude/s/222553514366/scratchpad/chain"; git init -q --bare "$S/remote-history.git" && git -C "$S/seed" push -q "$S/remote-history.git" main && git clone -q "$S/remote-history.git" "$S/history"';
   const lazy = 'set -e\nS="C:/Users/Tommy/AppData/Local/Temp/claude/s/208513109922/scratchpad/lazy"\nmkdir -p "$S/tpl" && cd "$S/tpl"\ngit init -q -b main\ngit init -q --bare ../remote.git\ngit remote add origin ../remote.git\ngit push -q -u origin main tommyxchow/readme-typo 2>&1';
-  const dir = mkdtempSync(join(tmpdir(), "retro-"));
+  const dir = tempFolder("retro-");
   const project = join(dir, "projects", "C--Users-Tommy-Developer-dotfiles");
   mkdirSync(project, { recursive: true });
   const entries = [{ type: "agent-name", agentName: "drive" }, bash("p1", hqDrive, 1, MAIN), bash("p2", chainSeed, 1, MAIN), bash("p3", chainHistory, 1, MAIN), bash("p4", lazy, 1, MAIN), bash("p5", `S="C:/Users/Tommy/AppData/Local/Temp/claude/s/1/scratchpad"; cd "$S" && cd "${MAIN}" && git push origin main`, 1, TREE), bash("p7", "git push -u origin tommyxchow/fake-home-guard", 1, "C:/Users/Tommy/.herdr/worktrees/dotfiles/tommyxchow-fake-home-guard"), bash("p6", "git push -q origin main", 1, "C:\\Users\\Tommy\\AppData\\Local\\Temp\\claude\\s\\380221486817\\scratchpad\\live\\repo")];
@@ -388,7 +388,7 @@ test("leaves out WARN lines from a fake home named through two variables, or rea
   const readBack = `O="C:/Users/Tommy/AppData/Local/Temp/claude/s/024775959392/scratchpad/install-out.txt"; wc -l < "$O"; grep -E 'WARN|PRUNE|ERROR' "$O" | head -30`;
   const warns = '  WARN  ~/.local/bin not on PATH; add export PATH="$HOME/.local/bin:$PATH" to your shell profile so wait-for, token-spend, and leak-check resolve\n  WARN  herdr-app tc layout not written: C:/Users/Tommy/AppData/Local/Temp/claude/s/024775959392/scratchpad/home/.config/herdr-app/layouts/main.json is missing; open Herdr once and re-run\n';
   assert.ok(setsFakeMachine(freshHome));
-  const dir = mkdtempSync(join(tmpdir(), "retro-"));
+  const dir = tempFolder("retro-");
   const project = join(dir, "projects", "C--worktree");
   mkdirSync(project, { recursive: true });
   const entries = [{ type: "agent-name", agentName: "install-drive" }, bash("w1", freshHome, 1), ok("w1", warns, 1), bash("w2a", fakeRun, 1), ok("w2a", "exit 0\n", 1), bash("w2", readBack, 1), ok("w2", `116\n${warns}`, 1), bash("w3", "./install.sh", 1), ok("w3", "  WARN  hooksPath C:/x/hooks is outside the repo\n", 1), bash("w4", realRun, 1), ok("w4", "exit=0\n", 1), bash("w5", realReadBack, 1), ok("w5", "1\n  WARN  git uses a hooks folder outside this repo (C:/x/hooks)\n", 1)];
@@ -409,7 +409,7 @@ const hookFeedback = (text, hour) => ({ ...prompt(text, hour), isMeta: true });
 const CLEAN_EXIT = "C:\\Users\\Tommy\\.herdr\\worktrees\\dotfiles\\tommyxchow-clean-exit";
 
 function testDay() {
-  const dir = mkdtempSync(join(tmpdir(), "retro-"));
+  const dir = tempFolder("retro-");
   const write = (folder, id, entries) => {
     mkdirSync(join(dir, "projects", folder), { recursive: true });
     writeFileSync(join(dir, "projects", folder, `${id}.jsonl`), entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
@@ -499,7 +499,7 @@ test("flags a missing Checks: line only on a worker's last close, and not on a n
 // Three workers' review rounds: one deep review fanned out to reviewers at
 // once, three rounds one after another, and a reviewer line written twice.
 function reviewFixture() {
-  const dir = mkdtempSync(join(tmpdir(), "retro-reviews-"));
+  const dir = tempFolder("retro-reviews-");
   const project = join(dir, "projects", "C--worktree");
   mkdirSync(project, { recursive: true });
   const write = (name, entries) => {
@@ -630,7 +630,7 @@ test("skips a fake home set through a variable, but not a real home", () => {
 // subject and committer time: 0a8648c added the bare g hook at 6:23pm on 12/8
 // and f3ee8c7 reverted it twenty minutes later.
 function gitRepo() {
-  const dir = mkdtempSync(join(tmpdir(), "retro-git-"));
+  const dir = tempFolder("retro-git-");
   const git = (args, date) => {
     const env = { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
     const run = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", env });

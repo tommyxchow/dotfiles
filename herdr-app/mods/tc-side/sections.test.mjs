@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { host, loadMod, find, findAll, kids, layOut, seen as visible, style, text as drawn, theme, focus_handle } from "../../test/fake-host.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 // What is drawn, with the space that keeps a name and its words apart as a plain one.
 const text = (el) => drawn(el).replaceAll("\u00a0", " "), seen = (el) => visible(el).replaceAll("\u00a0", " ");
@@ -1006,7 +1006,7 @@ test("opening a question scrolls to it, and Inbox draws again when what it keeps
 });
 
 // A home whose activity log has these entries, each some minutes old, and the state that reads it.
-function logged(entries, home = mkdtempSync(join(tmpdir(), "side-test-"))) {
+function logged(entries, home = tempFolder("side-test-")) {
   const dir = join(home, ".local/state/activity"), two = (n) => String(n).padStart(2, "0");
   mkdirSync(dir, { recursive: true });
   for (const { minutes = 1, ...entry } of entries) {
@@ -1709,7 +1709,7 @@ test("a session's card lists what else it did today, and a click there opens tha
 });
 
 test("with nothing in the log there is no section, and its first entry brings one without a click", async () => {
-  const home = mkdtempSync(join(tmpdir(), "side-test-")), naps = [], saves = [];
+  const home = tempFolder("side-test-"), naps = [], saves = [];
   let there = false;
   const { row } = await activity([], { ...logged([], home), watchFolder: () => (there ? new Promise((resolve) => saves.push(resolve)) : Promise.reject(new Error("no folder"))) });
   assert.equal(row("section-activity"), null);
@@ -1743,7 +1743,7 @@ test("a doc's link has its folder's name too when its own is one word", async ()
 });
 
 test("the card has the whole title, who and when, the story in paragraphs, its links, and a line to paste to a session", async () => {
-  const title = "A long title that runs well past the two lines a row of the sidebar has for it, so only the card can say all of it", home = mkdtempSync(join(tmpdir(), "side-test-"));
+  const title = "A long title that runs well past the two lines a row of the sidebar has for it, so only the card can say all of it", home = tempFolder("side-test-");
   const entry = { id: "a", title, by: "nav", more: "First part.\nSecond part.", report: "2026-12-19-a.md", links: ["https://github.com/me/app/pull/12", "https://github.com/me/app/commit/abc1234def", "https://github.com/me/app/actions/runs/9", `${home.replaceAll("\\", "/")}/docs/nav/nav-plan.md`, "https://five.test/x"] };
   // From before today, with nothing today.
   const yesterday = await activity([{ id: "b", title: "Short", minutes: 30 * HOUR, more: "Why.", links: ["https://www.a.test/x"] }]), old = yesterday.rest("activity-b");
@@ -2229,7 +2229,7 @@ const answers = (doc) => {
 async function until(there) { for (let i = 0; i < 500 && !there(); i++) await new Promise((resolve) => setTimeout(resolve, 10)); assert.ok(there(), String(there)); }
 // Inbox over a log of those answers, with their doc still there unless it says `gone`, `none` where nothing was answered, and HQ's board as `board` has it.
 const inbox = ({ entries, none, gone, opened, board: said, ...state } = {}) => atNoon(async () => {
-  const home = mkdtempSync(join(tmpdir(), "side-test-")).replaceAll("\\", "/"), doc = `${home}/docs/checkout/plan.md`;
+  const home = tempFolder("side-test-").replaceAll("\\", "/"), doc = `${home}/docs/checkout/plan.md`;
   const { readTextFile } = logged(entries?.(doc) ?? answers(doc), home), files = { ...(gone ? {} : { [doc]: "# Checkout" }), ...(said ? { [`${home}/.local/state/hq/board.md`]: said } : {}) };
   const page = await sidebar(362, { terminals: [], agents: [], shared: {}, home, ...state, files, readTextFile: async (path) => files[path.replaceAll("\\", "/")] ?? readTextFile(path) }, "inbox");
   await until(() => page.side.inbox.lately.length || none);

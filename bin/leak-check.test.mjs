@@ -3,12 +3,13 @@
 // this file's added lines when it scans commits, since they are planted.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { scanText } from "./leak-check.mjs";
+import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const script = fileURLToPath(new URL("./leak-check.mjs", import.meta.url));
 
@@ -42,7 +43,7 @@ const DENYLIST = "# made-up work names\nQuillfeather\nMarisol Okafor\nBrannock\n
 const NOTE = ["UPSTREAM NOTE 2026-12-06", "Based on: 2f115d6", ...PLANTED.map(([line]) => line), "Left out: 2 work-specific ideas", ""].join("\n");
 
 function scratch(name, text) {
-  const dir = mkdtempSync(join(tmpdir(), "leak-check-"));
+  const dir = tempFolder("leak-check-");
   const file = join(dir, name);
   writeFileSync(file, text);
   return file;
@@ -121,7 +122,7 @@ test("a missing file is an error, not a clean result", () => {
 });
 
 function repo() {
-  const dir = mkdtempSync(join(tmpdir(), "leak-check-repo-"));
+  const dir = tempFolder("leak-check-repo-");
   const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
   git("init", "-q");
   git("config", "user.email", "test@example.com");
@@ -298,7 +299,7 @@ test("commits mode checks the path of a file a commit adds or changes, even an e
 });
 
 function clipboardSpy() {
-  const dir = mkdtempSync(join(tmpdir(), "leak-check-clip-"));
+  const dir = tempFolder("leak-check-clip-");
   const out = join(dir, "clipboard.txt");
   const spy = join(dir, "spy.mjs");
   writeFileSync(spy, `import fs from "node:fs"; fs.writeFileSync(${JSON.stringify(out)}, fs.readFileSync(0));\n`);

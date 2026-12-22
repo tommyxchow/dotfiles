@@ -1,10 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { host, loadMod, find, findAll, kids, text, style } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const PLANS = "/fake/home/.claude/plans", KEY = "~/.claude/plans/picks.md";
@@ -15,7 +13,7 @@ const HQ = { address: "t14", name: "hq", state: "live", report: { app: "claude-c
 async function open({ body = PICKS, terminals = [HQ], from = { address: "t14", name: "hq" }, hc, dir = PLANS, ...state } = {}) {
   const files = { "picks.md": body }, sent = [], copied = [], KEY = `${dir.replace("/fake/home", "~")}/picks.md`;
   host.reset({
-    appHome: mkdtempSync(join(tmpdir(), "docs-answers-")),
+    appHome: tempFolder("docs-answers-"),
     window: { platform: "macos", visible: true },
     exec: async () => ({ code: 0, stdout: Object.entries(files).map(([name, b]) => `${Date.now()} ${b.length} ${dir}/${name}`).join("\n"), stderr: "" }),
     readTextFile: async (path) => files[path.slice(path.lastIndexOf("/") + 1)] ?? null,
@@ -704,7 +702,7 @@ test("the sidebar's doc button waits for a fresh list when its doc isn't in the 
 test("a tab opened to wait with one doc doesn't take a request for another from a moment before", async () => {
   const files = { "picks.md": PICKS, "other.md": "# Other\n\nVerdict: needs you: look.\n" };
   host.reset({
-    appHome: mkdtempSync(join(tmpdir(), "docs-answers-")), window: { platform: "macos", visible: true },
+    appHome: tempFolder("docs-answers-"), window: { platform: "macos", visible: true },
     exec: async () => ({ code: 0, stdout: Object.entries(files).map(([name, b]) => `${Date.now()} ${b.length} ${PLANS}/${name}`).join("\n"), stderr: "" }),
     readTextFile: async (path) => files[path.slice(path.lastIndexOf("/") + 1)] ?? null, terminals: [HQ],
     shared: { "tc.docs.open": { path: `${PLANS}/other.md`, at: Date.now() - 2000 } }, props: { waiting: `${PLANS}/picks.md`, at: Date.now() },

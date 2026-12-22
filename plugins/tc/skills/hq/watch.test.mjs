@@ -1,12 +1,13 @@
 // Tests for watch.mjs. Run: node --test plugins/tc/skills/hq/watch.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { askPnpmGuard, commandBreaks, cookiesIn, emptyState, minutes, run, scan } from "./watch.mjs";
+import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const START = Date.parse("2026-12-05T20:00:00Z");
@@ -17,7 +18,7 @@ const never = () => false;
 // entry's minute, as Claude Code's writes do on the real clock.
 function transcript(name = "worker", start = START) {
   const at = (minute) => new Date(start + minute * 60000).toISOString();
-  const dir = mkdtempSync(join(tmpdir(), "watch-"));
+  const dir = tempFolder("watch-");
   const projectsDir = join(dir, "projects");
   const project = join(projectsDir, "C--work-repo");
   mkdirSync(project, { recursive: true });
@@ -347,9 +348,9 @@ test("the pnpm guard is asked only about a command that runs npm, npx, or yarn",
 
 test("the real pnpm guard blocks npm in a pnpm project and lets it run elsewhere", () => {
   const guard = join(here, "..", "..", "..", "..", ".claude", "hooks", "pnpm-guard.sh");
-  const pnpmProject = mkdtempSync(join(tmpdir(), "pnpm-"));
+  const pnpmProject = tempFolder("pnpm-");
   writeFileSync(join(pnpmProject, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
-  const npmProject = mkdtempSync(join(tmpdir(), "npm-"));
+  const npmProject = tempFolder("npm-");
   writeFileSync(join(npmProject, "package-lock.json"), "{}\n");
   assert.equal(askPnpmGuard("npm install", pnpmProject, guard), true);
   assert.equal(askPnpmGuard("npm install", npmProject, guard), false);

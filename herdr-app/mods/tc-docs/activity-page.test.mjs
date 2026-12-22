@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { host, loadMod, find, findAll, kids, layOut, seen, text, style, theme } from "../../test/fake-host.mjs";
 import { dress } from "../../shared/look.js";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 // Waits for what a click or a tick started, and for all that starts in turn. What the page starts as it
 // opens is left out, since it watches for as long as the page is open.
@@ -27,7 +27,7 @@ function write(home, entries) {
 const SOME = [{ id: "a", days: 2, by: "nav" }, { id: "b", kind: "decided", minutes: 1 }, { id: "c", minutes: 2, more: "First.\nSecond.", report: "2026-12-19-c.md", repo: "app" }];
 
 async function open(entries = SOME, { width = 1400, height = 1000, ...state } = {}) {
-  const home = mkdtempSync(join(tmpdir(), "docs-activity-")), dir = write(home, entries);
+  const home = tempFolder("docs-activity-"), dir = write(home, entries);
   writeFileSync(join(dir, "reports/2026-12-19-c.md"), "All of it, with **bold** words.\n\n## Checked\n\nYes.\n");
   host.reset({ home, appHome: home, window: { platform: "macos", visible: true }, exec: async () => ({ code: 0, stdout: "", stderr: "" }), readTextFile: async (path) => { try { return readFileSync(path, "utf8"); } catch { return null; } }, ...state });
   const { default: Docs } = await loadMod("tc-docs/main.js");
@@ -192,7 +192,7 @@ test("the sidebar's ask opens the page at an entry, whatever was filtered, and i
 });
 
 test("the sidebar row takes the commands, and opens the page where docs open", async () => {
-  const home = mkdtempSync(join(tmpdir(), "docs-activity-"));
+  const home = tempFolder("docs-activity-");
   host.reset({ home, focused: { tab: "t1" } });
   const { openActivity } = await loadMod("../shared/docs-open.js");
   openActivity("c", true);

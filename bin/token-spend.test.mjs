@@ -1,12 +1,12 @@
 // Tests for token-spend.mjs. Run: node --test bin/token-spend.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { UNITS_PER_DOLLAR, render, report } from "./token-spend.mjs";
+import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 // 3pm local on 2026-12-06, so day boundaries fall at local midnight.
@@ -31,7 +31,7 @@ function response(options) {
 }
 
 function projects() {
-  const dir = mkdtempSync(join(tmpdir(), "token-spend-"));
+  const dir = tempFolder("token-spend-");
   const project = join(dir, "C--work-repo");
   mkdirSync(project, { recursive: true });
   const write = (relative, text, mtime) => {

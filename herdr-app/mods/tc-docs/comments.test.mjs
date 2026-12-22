@@ -1,9 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { host, loadMod, find, findAll, style, text } from "../../test/fake-host.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const DIR = "/fake/home/.claude/plans", KEY = "~/.claude/plans/plan.md";
@@ -21,7 +19,7 @@ async function open({ body = PLAN, terminals = [HQ], from = { address: "t14", na
   const files = { "plan.md": body }, sent = [], copied = [];
   let saves = 0;
   host.reset({
-    appHome: mkdtempSync(join(tmpdir(), "docs-comments-")), window: { platform: "macos", visible: true }, terminals,
+    appHome: tempFolder("docs-comments-"), window: { platform: "macos", visible: true }, terminals,
     exec: async () => ({ code: 0, stdout: Object.entries(files).map(([name, b]) => `${Date.now() + saves++} ${b.length} ${DIR}/${name}`).join("\n"), stderr: "" }),
     readTextFile: async (path) => files[path.slice(path.lastIndexOf("/") + 1)] ?? null,
     hc: hc ?? (async (args) => { sent.push(args); return { code: 0, stdout: "", stderr: "" }; }),
