@@ -6,7 +6,7 @@ import { clock as spendClock } from "../../bin/token-spend.mjs";
 import { clock as watchClock } from "../../plugins/tc/skills/hq/watch.mjs";
 import { clock as retroClock } from "../../plugins/tc/skills/retro/day.mjs";
 import { compact as badgeCompact } from "../badge.mjs";
-import { clock, compact, count, day, daysAgo, duration, longDay, moment, thousands } from "./format.js";
+import { clock, compact, count, day, datesOf, dayAt, daysAgo, duration, longDay, moment, thousands } from "./format.js";
 
 const FORMATS = JSON.parse(readFileSync(new URL("../test/formats.json", import.meta.url), "utf8"));
 const at = (...when) => new Date(...when).getTime();
@@ -35,6 +35,12 @@ test("a moment in full", () => {
   assert.equal(longDay(at(2026, 11, 5)), "Saturday, December 5");
 });
 
+test("a moment at the end of a card is in full only for another day", () => {
+  const now = at(2026, 11, 19, 0, 30);
+  assert.deepEqual([at(2026, 11, 19, 0, 5), at(2026, 11, 18, 23, 59), at(2026, 11, 17, 9, 0), at(2025, 11, 5, 15, 40)].map((when) => dayAt(when, { now })),
+    ["today at 12:05am", "yesterday at 11:59pm", "Thursday, December 17 at 9:00am", "Friday, December 5, 2025 at 3:40pm"]);
+});
+
 test("a duration in a sentence is one unit spelled out", () => {
   const MIN = 60_000, says = (minutes) => duration(minutes * MIN, { words: true });
   assert.deepEqual([0.9, 1, 3, 59, 60, 150, 1439, 1440, 3000].map(says), ["under a minute", "1 minute", "3 minutes", "59 minutes", "1 hour", "2 hours", "23 hours", "1 day", "2 days"]);
@@ -46,4 +52,13 @@ test("a count has its unit's right form and a comma from four digits", () => {
   assert.equal(count(2, "match", "matches"), "2 matches");
   assert.deepEqual([999, 1000, 1234567].map(thousands), ["999", "1,000", "1,234,567"]);
   assert.equal(thousands("1204.50"), "1,204.50");
+});
+
+test("a card says when a doc changed and when you read it, each once and in full only for another day", () => {
+  const now = new Date(2026, 11, 21, 18, 20).getTime(), at = (...when) => new Date(2026, 11, ...when).getTime();
+  assert.deepEqual(datesOf(at(21, 17, 57), at(21, 17, 58), now), ["Updated today at 5:57pm", "Read at 5:58pm"]);
+  assert.deepEqual(datesOf(at(20, 22, 40), at(21, 9, 5), now), ["Updated yesterday at 10:40pm", "Read today at 9:05am"], "or it would sound like the day it changed");
+  assert.deepEqual(datesOf(at(18, 15, 40), at(20, 9, 5), now), ["Updated Friday, December 18 at 3:40pm", "Read yesterday at 9:05am"]);
+  assert.deepEqual(datesOf(at(21, 9, 0), at(18, 17, 58), now), ["Updated today at 9:00am", "Read Friday, December 18 at 5:58pm"], "a folder's row has its newest doc's time");
+  assert.deepEqual(datesOf(at(21, 17, 57), undefined, now), ["Updated today at 5:57pm"], "one not read yet says nothing of it");
 });

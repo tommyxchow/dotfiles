@@ -30,6 +30,16 @@ export function day(at, { now = Date.now(), time = false, within = false, spelle
 export const longDay = (at) => { const d = new Date(at); return `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`; };
 export const moment = (at) => `${longDay(at)}, ${new Date(at).getFullYear()} at ${clock(at)}`;
 
+// The same for a line that's read, like the end of a card: "today at 3:40pm", "yesterday at 3:40pm", and before that
+// "Friday, December 5 at 3:40pm", with its year when that isn't this one.
+export function dayAt(at, { now = Date.now() } = {}) {
+  const days = daysAgo(at, now), year = new Date(at).getFullYear();
+  return `${days <= 0 ? "today" : days === 1 ? "yesterday" : `${longDay(at)}${year === new Date(now).getFullYear() ? "" : `, ${year}`}`} at ${clock(at)}`;
+}
+// The last lines of a card on something saved, and read or not. The day is said once when both were today: "Updated today at
+// 5:57pm", "Read at 5:58pm".
+export const datesOf = (at, read, now = Date.now()) => [`Updated ${dayAt(at, { now })}`, ...(read ? [`Read ${[at, read].every((one) => daysAgo(one, now) <= 0) ? `at ${clock(read)}` : dayAt(read, { now })}`] : [])];
+
 // "1h 48m" where it's tight, its two largest units. A sentence or a tooltip has `words`, one unit spelled out: "3 minutes".
 export function duration(ms, { words = false } = {}) {
   const minutes = Math.max(0, Math.floor(ms / 60_000)), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);

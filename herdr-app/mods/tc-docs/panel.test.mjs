@@ -2485,7 +2485,7 @@ test("what a doc asks or says takes two lines on a row, and resting on it has th
   for (const doc of docs.docs) doc.at = Date.now() - 5 * 86400000;
   assert.match(find(draw(), `says-${key("ask.md")}`).tip, /^Pick one .* say why\.$/);
   const row = `row-doc-${key("says.md")}`; find(draw(), row).handlers.on_hover(true, cx);
-  assert.match(text(find(draw(), `doc-${key("says.md")}-card`).card), /say why\.[A-Z][a-z]+day, .*, 5 days ago$/);
+  assert.match(text(find(draw(), `doc-${key("says.md")}-card`).card), /say why\.Updated [A-Z][a-z]+day, [A-Z][a-z]+ \d+(, \d+)? at \d+:\d\d[ap]m$/);
 });
 
 // A task with three finished docs, one of each kind but the plan, which is two.
@@ -2578,7 +2578,7 @@ test("only the row last pointed at has a filled card, which has the next three p
   const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }), folder = `folder-${PLANS}/nav`, card = () => text(find(draw(), `${folder}-card`).card);
   assert.equal(card(), "");
   find(draw(), `row-${folder}`).handlers.on_hover(true, cx);
-  assert.match(card(), /^Plan1 min readIt's live\.It opens on hover\.It closes on Esc\.It has icons\.[A-Z][a-z]+day, .*, just now$/, "where it stands, then the points past the one the row says");
+  assert.match(card(), /^Plan1 min readIt's live\.It opens on hover\.It closes on Esc\.It has icons\.Updated today at \d+:\d\d[ap]m$/, "where it stands, then the points past the one the row says");
   find(draw(), `row-${folder}`).handlers.on_hover(false, cx);
   assert.notEqual(card(), "", "the pointer may be on the card by now");
   for (const doc of docs.docs) if (doc.title === "Menus") doc.title = "Menus and more menus ".repeat(8).trim();

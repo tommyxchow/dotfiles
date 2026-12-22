@@ -103,7 +103,7 @@ One format per kind of value, the same on every screen. A mod formats each one i
 - Thousands take a comma from four digits, except years, ids, ports, and gutter line numbers. Tight space takes `1.2K`, `12K`, `1.2M`, capital and unspaced. A percent is whole and unspaced, `82%`, and a percent used rounds down. A size is `1.2 MB`.
 - A removed or negative number takes the real minus sign, `−40`, beside `+1,204`. A range takes an en dash in a label, `Lines 41–43`, and "to" in a sentence or wherever a value can be negative.
 - The mono font is for what gets copied, typed, or compared character by character: hashes (seven characters), ids, ports, versions, and line numbers beside code. Quantities stay in the UI font.
-- A value shortens by stepping down a format, never with an ellipsis: a date drops its time, a count goes compact, a duration drops its smaller unit. A moment's full form, like `Saturday, December 19, 2026 at 3:40pm`, shows on hover.
+- A value shortens by stepping down a format, never with an ellipsis: a date drops its time, a count goes compact, a duration drops its smaller unit. A moment's full form, like `Saturday, December 19, 2026 at 3:40pm`, shows on hover, and a hover card that lists it with other facts says `today at 3:40pm`.
 
 ## Feel by default
 

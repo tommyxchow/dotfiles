@@ -97,7 +97,7 @@ import { HoverCards } from "./shared/hover-card.js";
 import { NO_FILL, PICK, Motion, more, DRIFT, entered, isStill, lit, lifted, pop, swap, checkOver, STEP_IN, fadedIn, slid } from "./shared/motion.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { clock, count, day, daysAgo, thousands } from "./shared/format.js";
+import { clock, count, datesOf, day, daysAgo, thousands } from "./shared/format.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
 import { wash, needsHue, mix } from "./shared/wash.js";
 import { needsTint, rowMark } from "./shared/work-states.js";
@@ -1536,7 +1536,7 @@ export default class Docs extends View {
         // The top of the doc in short: where it stands, then its first points.
         .when(Boolean(stands) && !said(stands), (e) => e.child(div().when(words.length > 0, (e) => e.font_medium()).child(stands)))
         .children(words.map((point) => h_flex().items_start().gap(10).when(listed, (e) => e.child(div().size(4).mt(8).flex_none().rounded(2).bg(t.dim))).child(div().flex_1().min_w(0).child(listed ? brief(point) : point))))
-        .child(v_flex().text_color(t.dim).child(inFull(at)).when(Boolean(readAt(doc)), (e) => e.child(`Read ${inFull(readAt(doc))}`)));
+        .child(v_flex().text_color(t.dim).children(datesOf(at, readAt(doc))));
     };
     // A row that slid under a still pointer opens nothing: the pointer has to come to it.
     if (this.hushed) return div().id(`row-${id}`).flex_none().child(row);
