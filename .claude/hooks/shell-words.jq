@@ -74,6 +74,8 @@ def unwrap($cap):
     .[1:] | until(length == 0 or (.[0] | test("^-") | not); if .[0] | IN("-s", "-k", "--signal", "--kill-after") then .[2:] else .[1:] end)
     | ((.[0] // "") | unquote | duration) as $d
     | .[1:] | unwrap(if $d != null and $d > 0 then [$cap, $d] | min else $cap end)
+  # `command -v npm` only asks whether npm is there.
+  elif .[0] == "command" and (.[1] // "" | test("^-p?[vV]")) then {w: ., cap: $cap}
   elif .[0] | IN("env", "command", "exec", "nohup", "time", "builtin", "sudo") then
     .[1:] | until(length == 0 or (.[0] | test("^-") | not); .[1:]) | unwrap($cap)
   else {w: ., cap: $cap} end;
