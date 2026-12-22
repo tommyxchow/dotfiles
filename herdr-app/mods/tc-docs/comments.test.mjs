@@ -191,7 +191,7 @@ test("a save keeps each comment on its part, and one whose part changed says so"
   await page.write("First", "On first."); await page.write("Second", "On second.");
   await page.save(PLAN.replace("## One\n\n", "## One\n\nA new line.\n\n").replace("Second part.", "Not that at all."));
   assert.match(under(page, page.part("First")), /First part\.On first\.Not sent yet/);
-  assert.match(under(page, page.part("Not that")), /Not that at all\.On second\.Not sent yetOn text that changed\. It said “Second part\.”/);
+  assert.match(under(page, page.part("Not that")), /Not that at all\.On second\.On text that changed\. It said “Second part\.”Not sent yet/);
   await page.click("answers-send");
   assert.match(page.sent[0][2], /on the paragraph in "One", which has changed since I wrote this\n   > Second part\.\n   On second\./);
 });
@@ -315,6 +315,15 @@ test("a very long comment shows its start and opens to all of it", async () => {
   assert.equal(text(page.at(`whole-${id}`)), "Show less");
 });
 
+test("in a narrow pane Show more has a line of its own, so how a long comment stands fits in the card", async () => {
+  const page = await open(), long = Array.from({ length: 40 }, (_, i) => `Line ${i}.`).join("\n");
+  await page.write("First", long);
+  const [id] = ids(), state = host.state.shared["tc.docs.comments"], [at] = Object.keys(state);
+  state[at] = { ...state[at], list: state[at].list.map((c) => ({ ...c, was: "Sent before." })) };
+  const shares = () => findAll(page.at(`comment-card-${id}`), (n) => style(n, "justify_between") && find(n, `whole-${id}`) && find(n, `edit-${id}`)).length;
+  assert.deepEqual([1400, 360].map((width) => { page.docs.width = width; return shares(); }), [1, 0]);
+});
+
 test("two pages writing on two parts at the same time lose nothing", async () => {
   const one = await open(), two = await one.page(), i = one.part("First"), j = one.part("Second");
   one.hover(i); await one.click(`comment-${i}`); one.type("From one, not kept yet");
@@ -425,7 +434,7 @@ test("a comment starts where its part's words do, and every one ends at the same
 });
 
 test("in a narrow pane how a comment stands goes under its words, and so do the box's buttons", async () => {
-  const page = await open(), beside = (el) => findAll(el, (n) => style(n, "self_end") || /Not sent yet/.test(text(n)) && style(n, "justify_between")).length;
+  const page = await open(), beside = (el) => findAll(el, (n) => style(n, "self_end") || /^Not sent yet/.test(text(n)) && style(n, "justify_end")).length;
   await page.write("First", "Why?");
   const [id] = ids();
   assert.match(text(page.at(`comment-card-${id}`)), /Why\?Not sent yet/);
@@ -436,6 +445,41 @@ test("in a narrow pane how a comment stands goes under its words, and so do the 
   assert.equal(beside(page.at("comment-box")), 0, "under them");
   page.docs.width = 1400;
   assert.equal(beside(page.at("comment-box")), 1, "at the end of the last line");
+});
+
+test("one short line shares its line with the buttons, and any more has the full width with them under it", async () => {
+  const page = await open(), LONG = "A comment that goes on for longer than the room there is beside the two buttons.";
+  // What's on the words' own line, and what's on the one under them.
+  const under = (el, id) => findAll(el, (n) => find(n, id) && (style(n, "pt") === 6 || (style(n, "justify_end") && /^Not sent yet/.test(text(n))))).length > 0;
+  page.hover(page.part("First")); await page.click(`comment-${page.part("First")}`);
+  const box = () => under(page.at("comment-box"), "comment-cancel");
+  for (const [words, down] of [["", false], ["Why?", false], ["Why?\n", true], [LONG, true], ["Why?", false]]) { page.type(words); assert.equal(box(), down, JSON.stringify(words)); }
+  page.type(LONG); await page.click("comment-add");
+  const [id] = ids(), card = () => page.at(`comment-card-${id}`);
+  assert.equal(under(card(), `edit-${id}`), true, "and so does the comment it becomes");
+  page.docs.comments.edit(page.docs.doc(), id); page.type("Why?"); await page.click("comment-add");
+  assert.equal(under(card(), `edit-${id}`), false);
+});
+
+test("typing draws the doc again only as the buttons move or there's something to add", async () => {
+  const page = await open(), { comments } = page.docs; let draws = 0;
+  page.hover(page.part("First")); await page.click(`comment-${page.part("First")}`); page.draw();
+  const type = (words) => { comments.input.set_value(words); comments.input.listeners.change({}, { notify: () => draws++ }); page.draw(); };
+  const drawn = (words) => { const was = draws; type(words); return draws - was; };
+  assert.deepEqual(["W", "Wh", "Wh\n", "Wh\ny", "Wh"].map(drawn), [1, 0, 1, 0, 1]);
+});
+
+test("what a changed part said shares the buttons' line, cut to fit, and has its own where too little of it would", async () => {
+  const LONG = "The second part, which said a good deal more than there is any room for on one line beside two buttons.", page = await open({ body: PLAN.replace("Second part.", LONG) });
+  await page.write("The second", "Why?"); await page.save(PLAN.replace("Second part.", "Something else now."));
+  const [id] = ids(), doc = page.docs.doc(), was = () => find(page.draw(), `was-${id}`);
+  const whole = text(was());
+  assert.match(whole, /^On text that changed\. It said “The second part, .+…”$/);
+  assert.equal(findAll(page.at(`comment-card-${id}`), (n) => style(n, "justify_between") && find(n, `was-${id}`) && find(n, `edit-${id}`)).length, 1);
+  page.docs.comments.edit(doc, id);
+  assert.ok(find(page.at("comment-box"), `was-${id}`)); assert.ok(text(was()).length < 70);
+  page.docs.width = 380;
+  assert.ok(text(was()).length > 70, "on its own line it shows more");
 });
 
 test("the button in the margin stays clear of the pane's edge, even where the margin is short", async () => {

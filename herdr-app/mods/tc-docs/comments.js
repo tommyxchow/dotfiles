@@ -7,7 +7,7 @@ import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
 import { whenIn } from "./docs.js";
 import { anchorOf, commentsOn, followParts, followed, keepComments, placeOf, saidOf } from "./comment-store.js";
 import { keyNow } from "./store.js";
-import { BETWEEN, BUBBLE, CLOSE, FILLED, LINE, PAD, PENCIL, SIDE, TUCK, WORDS, commentBox, commentId, commentRow, removedWords } from "./shared/comments.js";
+import { BETWEEN, BUBBLE, CLOSE, FILLED, LINE, PAD, PENCIL, SIDE, TUCK, WORDS, WORDS_AT, commentBox, commentId, commentRow, removedWords } from "./shared/comments.js";
 import { solidButton, textButton } from "./shared/buttons.js";
 import { tipOn } from "./shared/tip.js";
 import { ICON, TEXT, lookOf } from "./shared/look.js";
@@ -22,7 +22,10 @@ const UNDER = { head: 14, foot: 20 }, APART = 4; // From a part's words to the c
 const LINES = 8, IDLE = 500; // How many lines of a comment a card shows first, and how long typing rests before it's kept, in ms.
 const WIDEST = 640; // A page's text at its readable width. Past that a comment's buttons are too far from its words.
 const STACKED = 460; // Under this its status and buttons go under the words, which would have less than half the line.
-const SAID = 60; // How much a card shows of the words its part had.
+const SAID = 60, SAID_LEAST = 20; // How much a comment shows of the words its part had, and the least of them that still says which part.
+const FOOT_GAP = 12; // Between the two ends of the line under a comment's words.
+const CARET = 8; // Room past the last letter, so the words are never as wide as their line.
+const INPUT_END = 10; // What a text box keeps free at the right of its words.
 const CHECK = "mods/tc-docs/check.svg";
 
 // One for each page. `box` is the comment being written on the doc on screen, { key, id, on, text, kept, typed, fresh }: `kept` once
@@ -38,10 +41,11 @@ export class Comments {
     this.input.on("change", (_e, cx) => {
       const text = this.input.value(), box = this.box;
       if (!box || text === box.text) return;
-      const filled = Boolean(text.trim()) !== Boolean(box.text.trim());
+      const filled = Boolean(text.trim()) !== Boolean(box.text.trim()), turns = this.oneLine(text) !== this.oneLine(box.text);
       Object.assign(box, { text, typed: Date.now() });
-      // The box draws its own words, so a key draws the doc again only when it changes something else.
-      if (this.writing && !filled) return;
+      // The box draws its own words, so a key draws the doc again only when it changes something else: whether there's
+      // anything to add, or where the buttons go.
+      if (this.writing && !filled && !turns) return;
       this.writing = true;
       cx.notify();
     });
@@ -239,25 +243,38 @@ export class Comments {
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).map(tipOn(t, id, says)).child(svg(icon).size(thin ? THIN : ICON));
   }
 
-  // The words the part had when it was commented on, once it says something else.
-  was(t, on) {
-    const said = saidOf(on), cut = said.length > SAID ? `${said.slice(0, SAID).replace(/\s+\S*$/, "")}…` : said;
-    return div().text_size(TEXT).line_height("20px").text_color(t.muted).child(`On text that changed. It said “${cut}”`);
+  // Whether `text` fits beside the box's buttons as last drawn. Counted a little wide, so they move under the words before those would wrap.
+  oneLine(text) { return fitsBeside(text, this.beside ?? Infinity); }
+  // The words the part had when it was commented on, once it says something else. In `room` they're cut to share a line
+  // with what's at its other end, or it's null when too few of them would fit.
+  was(t, { id, on }, room = null) {
+    const said = saidOf(on), says = (most) => `On text that changed. It said “${said.length > most ? `${said.slice(0, most).replace(/\s+\S*$/, "")}…` : said}”`, least = Math.min(SAID_LEAST, said.length);
+    let most = Math.min(SAID, said.length);
+    while (room !== null && most >= least && textPx(says(most), TEXT) > room) most -= 1;
+    if (most < least) return null;
+    return div().id(`was-${id}`).min_w(0).text_size(TEXT).line_height("20px").text_color(t.muted).when(most < said.length, (e) => e.map(tipOn(t, `was-${id}`, said))).when(room !== null, (e) => e.whitespace_nowrap()).child(says(most));
   }
   card(t, doc, { c, changed }, width) {
-    const { corner, over } = lookOf(t), stacked = width < STACKED, sent = Boolean(c.sent), status = c.sent ? `${c.copied ? "Copied" : "Sent"} ${whenIn(c.sent)}` : c.was ? "Edited, not sent again" : "Not sent yet";
-    const room = width - 2 * SIDE - ICON - BETWEEN - (stacked ? 0 : textPx(status, TEXT) + (sent ? ICON + 5 : 0) + 2 * BUTTON + 18);
+    const { corner, over } = lookOf(t), sent = Boolean(c.sent), status = c.sent ? `${c.copied ? "Copied" : "Sent"} ${whenIn(c.sent)}` : c.was ? "Edited, not sent again" : "Not sent yet";
+    const inside = width - WORDS_AT - SIDE, ends = textPx(status, TEXT) + (sent ? ICON + 5 : 0) + 2 * BUTTON + 2;
+    // How it stands shares a line with words that fit there. More of them run the full width, with that on a line of its
+    // own under them, since a column beside them would be empty but for its first line.
+    const stacked = width < STACKED || changed || !fitsBeside(c.text, inside - ends - 16), room = stacked ? inside : inside - ends - 16;
     const lines = c.text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(wide(line, WORDS) / room)), 0), long = lines > LINES + 2, all = this.whole.has(c.id);
-    // What it says comes first, and how it stands is a detail at the end of its line, or under it in a narrow pane.
+    const more = long && textButton(`whole-${c.id}`, all ? "Show less" : "Show more", t, () => { if (all) this.whole.delete(c.id); else this.whole.add(c.id); }, null, true).ml(-10);
+    // In a narrow pane Show more has a line of its own too, or it would push the buttons past the card's edge.
+    const own = Boolean(more) && textPx("Show more", TEXT) + 20 - 10 + FOOT_GAP + ends > inside, beside = !own && more;
+    const was = changed && (more ? null : this.was(t, c, inside - ends - FOOT_GAP));
+    // What it says comes first, and how it stands is a detail at the end of its line, or under it.
     const stands = h_flex().h(LINE).flex_none().gap(8).items_center().text_size(TEXT).text_color(t.muted)
       .child(h_flex().gap(5).items_center().when(sent, (e) => e.child(svg(CHECK).size(ICON).flex_none().text_color(t.ansi2))).child(status))
       .child(h_flex().mr(-6).flex_none().child(this.square(t, `edit-${c.id}`, PENCIL, "Edit this comment", () => this.edit(doc, c.id))).child(this.square(t, `remove-${c.id}`, CLOSE, "Remove this comment", () => this.remove(doc, c.id))));
     return commentRow(h_flex(), sent ? BUBBLE : FILLED, sent ? t.muted : t.foreground).id(`comment-card-${c.id}`).rounded(corner).bg(over)
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().gap(16).items_start().child(div().flex_1().min_w(0).text_color(t.foreground).when(long && !all, (e) => e.max_h(LINES * LINE).overflow_hidden()).child(c.text)).when(!stacked, (e) => e.child(stands)))
-        .when(long, (e) => e.child(h_flex().ml(-10).child(textButton(`whole-${c.id}`, all ? "Show less" : "Show more", t, () => { if (all) this.whole.delete(c.id); else this.whole.add(c.id); }, null, true))))
-        .when(changed, (e) => e.child(this.was(t, c.on)))
-        .when(stacked, (e) => e.child(stands.justify_between())));
+        .when(changed && !was, (e) => e.child(this.was(t, c)))
+        .when(own, (e) => e.child(h_flex().child(more)))
+        .when(stacked, (e) => e.child(beside || was ? h_flex().gap(FOOT_GAP).items_center().justify_between().child(beside || was).child(stands) : stands.justify_end())));
   }
   // Undo comes after the words and never as far as where the x was, so a double click on that can't bring the comment back.
   gone(t, doc, c) {
@@ -265,22 +282,29 @@ export class Comments {
       .child(h_flex().h(LINE).flex_1().min_w(0).pr(BUTTON).gap(6).items_center().child(div().min_w(0).truncate().text_color(t.muted).child(removedWords(c.text)))
         .child(textButton(`undo-${c.id}`, "Undo", t, () => this.undo(doc, c.id), null, true).h(24)));
   }
-  // As tall as the comment it becomes while it holds one line, with its buttons on that line and then on the last one.
+  // As tall as the comment it becomes while it holds one line, with its buttons on that line. Any more has the full width,
+  // and the buttons go under it: beside it they'd hold a column that's empty down to its last line.
   // On the fill (`filled`) it's the page's own color, since a text box's in light is nearly the same as that fill.
   writer(t, doc, { changed }, width, filled) {
-    const { box } = this, edits = commentsOn(doc).list.some((c) => c.id === box.id), stacked = width < STACKED;
+    const { box } = this, edits = commentsOn(doc).list.some((c) => c.id === box.id), adds = edits ? "Save" : "Add comment";
+    const inside = width - WORDS_AT - SIDE, ends = textPx("Cancel", TEXT) + 20 + 2 + Math.max(72, textPx(adds, TEXT) + 30) - (SIDE - TUCK);
+    this.beside = width < STACKED || changed ? -1 : inside - BETWEEN - ends - CARET;
+    const stacked = !this.oneLine(box.text), was = changed && this.was(t, box, inside - ends - FOOT_GAP);
     const buttons = h_flex().flex_none().gap(2).items_center().justify_end()
       .child(textButton("comment-cancel", "Cancel", t, (cx) => { this.closes(t, doc, cx); this.cancel(doc); }, null, true))
-      .child(solidButton("comment-add", edits ? "Save" : "Add comment", t, (cx) => { this.add(doc); cx.notify(); }, !box.text.trim()));
+      .child(solidButton("comment-add", adds, t, (cx) => { this.add(doc); cx.notify(); }, !box.text.trim()));
     return commentRow(commentBox(h_flex().id("comment-box").relative().cursor_text(), t, this.focused, true, lookOf(t).corner, !filled), FILLED, t.foreground, 1).on_click(() => this.input.focus()).on_size_change((_size, cx) => this.grew?.(cx))
       .child(v_flex().flex_1().min_w(0)
-        .child(Textarea.new(this.input).w_full().text_size(WORDS).text_color(t.foreground))
-        .when(changed, (e) => e.child(this.was(t, box.on)))
-        .when(stacked, (e) => e.child(buttons.pt(6).mr(TUCK - SIDE).mb(TUCK - PAD))))
+        // A text box keeps this much at its right for the caret, so without it the words would wrap sooner here than once saved.
+        .child(div().mr(stacked ? -INPUT_END : 0).child(Textarea.new(this.input).w_full().text_size(WORDS).text_color(t.foreground)))
+        .when(changed && !was, (e) => e.child(this.was(t, box)))
+        .when(stacked, (e) => e.child(h_flex().pt(6).mr(TUCK - SIDE).mb(TUCK - PAD).gap(FOOT_GAP).items_center().child(h_flex().flex_1().min_w(0).children(was ? [was] : [])).child(buttons))))
       .when(!stacked, (e) => e.child(div().flex_none().self_end().my(TUCK - PAD).mr(TUCK - SIDE).child(buttons)));
   }
 }
 
+// Whether a comment is one line in `room`. Past what the narrowest letters could fit it isn't worth measuring.
+const fitsBeside = (text, room) => !text.includes("\n") && text.length * WORDS / 4 <= room && textPx(text, WORDS) <= room;
 // Opened and not typed in yet, so what it says may be old. One that's been emptied has no draft either.
 const isUntouched = (box) => !box.typed && !box.kept && Boolean(box.text.trim());
 // A comment as it is once those in `receipts` went: as sent, or to send again where it says something else by now.
