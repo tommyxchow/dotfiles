@@ -2,7 +2,8 @@
 # Claude Code end-of-turn hook for hq. Saves a named Herdr desktop agent's last
 # message to ~/.local/state/hq/closes/<name>.md, so hq reads the whole close
 # instead of a screen that cuts long ones off. A full one, with its Checks: line,
-# is also kept in closes/reports/, where a later note like "CI passed" doesn't replace it. On a turn that an API error or
+# is also kept in closes/reports/. One hq hasn't read yet is never replaced: what
+# comes after it, like "CI passed", goes below it. On a turn that an API error or
 # an interrupt ends, it saves a one-line notice instead. settings.json runs it
 # on Stop, StopFailure, and Interrupt; it must stay portable to Git Bash on
 # Windows and bash 3.2 on macOS.
@@ -96,10 +97,24 @@ trap 'rm -f "$tmp"' EXIT
 printf '%s' "$input" | jq -j '.last_assistant_message // empty' | tr -d '\r' >"$tmp" || exit 1
 [ -s "$tmp" ] || exit 0 # an empty message would overwrite a real close with nothing
 
+file="$dir/closes/$name.md"
 # finished-workers.sh files this one as the worker's report. The address keeps a
 # later worker of the same name from getting it. Losing the copy loses no close.
-if grep -qiE '^[*_ ]*checks:' "$tmp" && mkdir -p "$dir/closes/reports"; then
-  cp "$tmp" "$dir/closes/reports/$name-$HC_TERMINAL_ID.md"
+if grep -qiE '^[*_ ]*checks:' "$tmp"; then
+  mkdir -p "$dir/closes/reports" && cp "$tmp" "$dir/closes/reports/$name-$HC_TERMINAL_ID.md"
+fi
+# What hq hasn't read stays whole, whichever session wrote it, and this goes
+# below it. Only a stop notice on top comes off, since the worker has carried
+# on. The heading is the one finished-workers.sh puts over a note in a report,
+# and its close_asks reads what is above and below it.
+if [ -s "$file" ]; then
+  message=$(cat "$tmp")
+  if head -n 1 "$file" | grep -qE "$notice_line"; then
+    unread=$(sed -n '/^The close before it, still unread:$/,$p' "$file" | sed 1d)
+  else
+    unread=$(cat "$file")
+  fi
+  [ -z "$unread" ] || printf '%s\n\n## After that\n\n%s' "$unread" "$message" >"$tmp" || exit 1
 fi
 
-mv -f "$tmp" "$dir/closes/$name.md" || exit 1
+mv -f "$tmp" "$file" || exit 1

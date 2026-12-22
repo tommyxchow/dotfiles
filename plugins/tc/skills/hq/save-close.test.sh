@@ -58,8 +58,11 @@ no_checks=$'Here is the research summary.\n\nThree sources agree on the limit.'
 reset; started nav-flicker; stop "$close_plain"
 expect "a started worker's last message is saved whole" nav-flicker "$close_plain"
 [ -d "$closes/seen" ] && pass "seen/ is there for hq to move the close into" || fail "no closes/seen/ beside the saved close"
-stop "$no_checks"
-expect "a newer one replaces it, and one with no Checks: line is saved without an ask" nav-flicker "$no_checks"
+second=$'Built the other page too.\n\nChecks: local check ran.'
+stop "$second"
+expect "a second full one goes below the first" nav-flicker "$close_plain"$'\n\n## After that\n\n'"$second"
+reset; stop "$no_checks"
+expect "a message with no Checks: line is saved" nav-flicker "$no_checks"
 stop ""
 expect "an empty message leaves the saved close alone" nav-flicker "$no_checks"
 reset; picked_up talk; stop "$close_plain"
@@ -169,15 +172,29 @@ expect "a second stop replaces the notice and keeps the unread close" nav-flicke
 reset; started nav-flicker; ended "$rate_limit"; stop "$close_plain"
 expect "a real close after a stop replaces the notice" nav-flicker "$close_plain"
 
-# A full close is also kept under the worker's address, and a note after it
-# doesn't replace that copy.
-reset; started nav-flicker; full=$(printf 'It works.\n\n**Checks:** all ran.'); stop "$full"; stop "CI passed."
-expect "a note after a full close is the unread one" nav-flicker "CI passed."
+# HQ was told "CI passed" on 2026-12-21 where the worker's whole close, with its
+# questions, had been. An unread full close stays, and what comes after goes below.
+full=$'It works.\n\n## After that\n\nPick a color?\n\n**Checks:** all ran.'
+reset; started nav-flicker; stop "$full"; stop "CI is still running."; stop "CI passed."
+ask="Which color, red or blue?"
+reset; stop "$ask"; stop "CI passed."
+expect "and below a question with no Checks: line" nav-flicker "$ask"$'\n\n## After that\n\nCI passed.'
+reset; stop "$ask"; ended "$rate_limit"; stop "Carried on."
+expect "and below one a stop came after" nav-flicker "$ask"$'\n\n## After that\n\nCarried on.'
+reset; stop "$full"; stop "CI is still running."; stop "CI passed."
+noted="$full"$'\n\n## After that\n\nCI is still running.\n\n## After that\n\nCI passed.'
+expect "notes after an unread full close go below it" nav-flicker "$noted"
 if [ "$(cat "$closes"/reports/nav-flicker-*.md 2>/dev/null)" = "$full" ]; then
-  pass "the full close is kept for the report"
+  pass "the full close alone is kept for the report"
 else
   fail "the full close wasn't kept: $(ls "$closes/reports" 2>&1)"
 fi
+ended "$rate_limit"; stop "Carried on, and CI passed."
+expect "so does one after a stop in between" nav-flicker "$noted"$'\n\n## After that\n\nCarried on, and CI passed.'
+rm -rf "$closes/reports"; stop "Done."
+expect "and one with no copy kept for the report, as another session of the name has none" nav-flicker "$noted"$'\n\n## After that\n\nCarried on, and CI passed.\n\n## After that\n\nDone.'
+mv "$closes/nav-flicker.md" "$closes/seen/"; stop "CI passed again."
+expect "a note after a close hq has read stands alone" nav-flicker "CI passed again."
 
 [ "$failed" = 0 ] && echo "all save-close cases passed"
 exit "$failed"

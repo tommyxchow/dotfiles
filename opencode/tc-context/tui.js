@@ -11,7 +11,7 @@
 // as activity-said.sh does. One typed while a turn runs starts no turn of its
 // own, so it is read when the next turn starts.
 import { execFile } from "node:child_process";
-import { mkdir, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -175,9 +175,13 @@ async function saveClose(terminal, sessionID, text) {
   if (!text.trim()) return; // an empty reply would overwrite a real close with nothing
   const dir = join(HQ_STATE, "closes");
   await mkdir(join(dir, "seen"), { recursive: true }); // hq moves a read close into seen/
+  // As in save-close.sh, a full close, with its Checks: line, is also kept in reports/, and what hq hasn't read
+  // yet stays whole, with this below it. Only a Claude session writes a stop notice, so there is none to take off.
+  if (/^[*_ ]*checks:/im.test(text)) await mkdir(join(dir, "reports"), { recursive: true }).then(() => writeFile(join(dir, "reports", `${name}-${terminal}.md`), text)).catch(() => {});
+  const unread = (await readFile(join(dir, `${name}.md`), "utf8").catch(() => "")).trimEnd();
   // Written beside the close and renamed over it, so hq never reads half of one.
   const tmp = join(dir, `.${name}.${process.pid}-${sessionID}.tmp`);
-  await writeFile(tmp, text);
+  await writeFile(tmp, unread ? `${unread}\n\n## After that\n\n${text}` : text);
   await rename(tmp, join(dir, `${name}.md`));
 }
 

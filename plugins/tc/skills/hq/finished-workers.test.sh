@@ -11,6 +11,8 @@ trap 'rm -rf "$base"' EXIT
 tmp=$base
 command -v cygpath >/dev/null && tmp=$(cygpath -m "$base")
 failed=0
+# The workers a case adds that --apply leaves alone, and the ones it removes.
+kept="" gone=""
 
 export HOME="$tmp/home" HC_TERMINAL_ID=t1
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
@@ -154,6 +156,25 @@ How often a failed save retries.
   - **b.** Once, then an error.
 
 Checks: the local check ran."
+
+# One that says "my pick" for recommended, and one whose question sits above a
+# note that came after it, as save-close.sh saves them.
+worktree my-pick;   worker t907 my-pick  "$tmp/wt/my-pick"   claude-code done
+close my-pick "Pushed.
+
+- **a. Put it back as one line.** My pick; it adds about 45 words.
+- **b. Leave it out.**
+
+Checks: the local check ran."
+worktree noted;     worker t908 noted    "$tmp/wt/noted"     claude-code done
+close noted "Checks: the local check ran.
+
+Should I also drop the old page?
+
+## After that
+
+CI passed."
+kept="$kept t907 t908"
 
 # The list of picks to veto opens its lines with the same letters.
 worktree vetoable;  worker t63 vetoable  "$tmp/wt/vetoable"  claude-code done
@@ -541,6 +562,8 @@ expect end   clean      "a pushed worker whose PR merged can end"
 expect keep  ghe        "an open PR on a GitHub Enterprise host keeps it"
 expect end   oc-done    "an idle OpenCode worker with a close counts as finished, even when its line says long-standing"
 expect keep  choice     "options with one marked recommended ask, with no number or Next header"
+expect keep  my-pick    "so do options with one marked as my pick"
+expect keep  noted      "so does a question above a note that came after the close"
 expect end   vetoable   "a list of picks to veto asks nothing"
 expect keep  dotfiles-edits "the standing edit worker stays after finishing a one-liner"
 expect check oc-quiet   "an idle OpenCode worker with no close isn't finished"
@@ -657,10 +680,10 @@ for t in t23 t26 t46; do
   grep -qx "$t" "$stub/gets" && { echo "FAIL  hc get leaves $t's news for hq's wait"; failed=1; }
 done
 
-for t in t10 t30 t31 t12 t18 t24 t33 t36 t37 t38 t40 t41 t42 t54 t63 t65 t77 t78 t79 t88 t91; do
+for t in $gone t10 t30 t31 t12 t18 t24 t33 t36 t37 t38 t40 t41 t42 t54 t63 t65 t77 t78 t79 t88 t91; do
   printf '%s\n' "$log" | grep -qx "rm $t" || { echo "FAIL  --apply removes $t"; failed=1; }
 done
-for t in t903 t904 t905 t906 t892 t894 t895 t8940 t896 t897 t898 t11 t62 t13 t14 t15 t16 t17 t19 t20 t21 t22 t23 t25 t26 t27 t28 t29 t32 t35 t39 \
+for t in $kept t903 t904 t905 t906 t892 t894 t895 t8940 t896 t897 t898 t11 t62 t13 t14 t15 t16 t17 t19 t20 t21 t22 t23 t25 t26 t27 t28 t29 t32 t35 t39 \
   t43 t44 t45 t46 t47 t48 t49 t50 t51 t52 t53 t66 t67 t70 t71 t72 t73 t74 t75 t76 t80 t81 t82 t83 t84 t86 t87 t89 t90 t330 t880 t890 t891; do
   printf '%s\n' "$log" | grep -q " $t\$" && { echo "FAIL  --apply leaves $t alone"; failed=1; }
 done

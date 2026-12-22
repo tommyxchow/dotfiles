@@ -115,14 +115,16 @@ worker_lines=$(section "Workers")
 
 # Whether a close asks me something: a Next block anywhere, an option a marked
 # recommended, which is how a worker gives a choice without a number or a Next
-# header, or a question or an ask in its last paragraph. A lettered list of
-# picks to veto marks none, so it asks nothing, and neither does a status
-# report that only names another worker as blocked.
+# header, a pick it gives as "my pick" or "I'd take b", or a question or an ask
+# in its last paragraph, or in the one before a note save-close.sh put below it.
+# A lettered list of picks to veto marks none, so it asks nothing, and neither
+# does a status report that only names another worker as blocked.
 close_asks() {
   local last
   grep -qE '^[*_ ]*Next[*_]*( \(|:|[*_ ]*$)' "$1" && return 0
   grep -qiE '(^|[[:space:]])[*_`]*a[.)][*_`]*[[:space:]].*recommended' "$1" && return 0
-  last=$(tr -d '\r' <"$1" | awk 'BEGIN { RS = "" } { last = $0 } END { print last }')
+  grep -qiE "(^|[^[:alnum:]])(my pick|I('|’)d (pick|take|go with))([^[:alnum:]]|$)" "$1" && return 0
+  last=$(tr -d '\r' <"$1" | awk 'BEGIN { RS = "" } $0 == "## After that" { print last } { last = $0 } END { print last }')
   printf '%s\n' "$last" |
     grep -qiE "\?([[:space:]\"')*_]|$)|(^|[^[:alnum:]])(tell me|let me know|still open|want me to|should I|do you want|shall I)([^[:alnum:]]|$)"
 }
