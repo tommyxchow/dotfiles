@@ -118,12 +118,14 @@ export class SessionPicker {
       .children([roomy && appIcon(session?.app, ICON, t)].filter(Boolean))
       .child(div().min_w(0).truncate().text_color(t.foreground).child(name))
       // The mark the agents list has, none for one at rest. A fixed slot, so going from working to idle doesn't move what's after it.
-      .when(Boolean(session), (e) => e.child(h_flex().w(14).flex_none().items_center().justify_center().children([stateMark(t, session.status)].filter(Boolean))))
+      // It never turns: in a panel with a menu or a scroll bar in it, Herdr lays all of it out again at each step of one that does
+      // (docs/mods.md, "What a drawing costs"), and the session's tab has one that turns.
+      .when(Boolean(session), (e) => e.child(h_flex().w(14).flex_none().items_center().justify_center().children([stateMark(t, session.status, true)].filter(Boolean))))
       .when(Boolean(pinned), (e) => e.child(svg("mods/workspace-chrome/pin.svg").size(PIN).flex_none().text_color(t.dim)));
     const rows = [
       { id: "session-follow", label: "Follow the active pane", checked: !pinned, line: sessions.length > 0, action: (cx) => onPin(null, cx) },
       ...sessions.map((s) => ({
-        id: `session-${s.address}`, label: s.label, lead: appIcon(s.app, ICON, t), mark: stateMark(t, s.status), checked: pinned === s.address,
+        id: `session-${s.address}`, label: s.label, lead: appIcon(s.app, ICON, t), mark: stateMark(t, s.status, true), checked: pinned === s.address,
         note: basename(s.root) === s.label ? "" : basename(s.root), count: countOf(s) ? figures(countOf(s), TEXT) : null,
         action: (cx) => onPin(s.address, cx),
       })),

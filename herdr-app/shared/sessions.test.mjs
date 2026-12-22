@@ -22,3 +22,10 @@ test("the session button has the mark the agents list has, and none for one at r
   const marks = (status) => findAll(new SessionPicker(cx).render(theme(), [session("nav", status)], null, { target: "t1", folder: "C:/repos/shop" }, { onPin() {} }), (n) => /spinner|check\.svg/.test(n.arg ?? "") || n.calls?.some(([name]) => name === "border")).map((n) => n.arg ?? "ring");
   assert.deepEqual(["working", "done", "idle"].map(marks), [["mods/workspace-chrome/spinner.svg"], ["mods/tc-docs/check.svg"], []]);
 });
+
+test("the working mark stands still there, since a turning one lays the whole panel out at each step", () => {
+  const menu = new SessionPicker(cx); menu.menu.open = true;
+  const marks = findAll(menu.render(theme(), [session("nav", "working")], null, { target: "t1", folder: "C:/repos/shop" }, { onPin() {} }), (n) => /spinner/.test(n.arg ?? ""));
+  assert.equal(marks.length, 2, "in the button and in its menu");
+  assert.deepEqual(marks.filter((n) => n.calls.some(([call]) => call === "spin")), []);
+});
