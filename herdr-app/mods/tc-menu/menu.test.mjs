@@ -9,13 +9,13 @@ const agent = (key, installed = true) => ({ key, name: key, icon: `${key}.svg`, 
 // A menu as the popup draws it, with what it asks for answered.
 async function open(props, state = {}) {
   host.reset({ props: { overlay: "o1", ...props }, spaces: [SPACE], panes: [PANE], terminals: [{ address: "k1" }], ...state });
-  const { default: Menu } = await loadMod("tc-menu/main.js"), menu = new Menu(), work = [];
-  const cx = { focus_handle, notify() {}, stop_propagation() {}, spawn: (fn) => work.push(fn(cx)), timer: { after() {} } };
+  const { default: Menu } = await loadMod("tc-menu/main.js"), menu = new Menu(), work = [], after = [];
+  const cx = { focus_handle, notify() {}, stop_propagation() {}, spawn: (fn) => work.push(fn(cx)), timer: { after: (_ms, fn) => after.push(fn) } };
   menu.init(null, cx);
   await Promise.all(work);
   const draw = () => menu.render(cx), rows = () => findAll(draw(), (n) => /^menu-/.test(n.elementId ?? "") && !/-(shade|lift|lit|tip)$/.test(n.elementId));
   return {
-    menu, draw, names: () => rows().map((row) => text(row)), ran: () => host.ran.map(([name, args]) => [name, args]),
+    menu, draw, over: () => after.splice(0).forEach((fn) => fn(cx)), names: () => rows().map((row) => text(row)), ran: () => host.ran.map(([name, args]) => [name, args]),
     click: (id) => find(draw(), id).handlers.on_click?.({}, cx),
     keys: (...keys) => { for (const key of keys) find(draw(), "tc-menu").handlers.on_key_down({ key, modifiers: {} }, cx); },
   };
@@ -63,7 +63,9 @@ test("a space's color is picked by hand or by the arrow keys, and Escape folds t
   assert.equal(find(menu.draw(), "swatch-ansi4"), null);
   menu.click("menu-color"); menu.click("swatch-ansi4");
   assert.deepEqual(host.state.shared["space.colors"], { s2: "ansi1", s1: "ansi4" });
-  menu.keys("escape");
+  menu.over(); menu.keys("escape");
+  assert.ok(find(menu.draw(), "swatch-ansi4"), "still there while they close");
+  menu.over();
   assert.equal(find(menu.draw(), "swatch-ansi4"), null);
   menu.keys("enter", "right", "right", "enter"); // Still on Color, from the click.
   assert.equal(host.state.shared["space.colors"].s1, "ansi3");

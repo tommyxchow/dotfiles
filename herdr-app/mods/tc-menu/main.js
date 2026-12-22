@@ -14,7 +14,7 @@ import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { closeOverlay, knownAgents, props, setShared, shared, spaces, theme } from "herdr";
 import { checkoutOf, newRows, paneRows, spaceRows, tabRows } from "./items.js";
 import { FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf } from "./shared/look.js";
-import { Motion, NO_FILL, lights } from "./shared/motion.js";
+import { Motion, NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { shaded } from "./shared/open-menu.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { DEFAULT_COLOR, PALETTE, markFill } from "./shared/space-colors.js";
@@ -52,7 +52,7 @@ export default class Menu extends View {
 
   choose(row, cx) {
     if (!row || row.off) return;
-    if (row.colors) { this.colors = !this.colors; this.swatch = -1; cx.notify(); return; }
+    if (row.colors) { this.showColors(!this.colors, cx); return; }
     closeOverlay(props().overlay);
     row.go();
   }
@@ -64,7 +64,7 @@ export default class Menu extends View {
 
   key(e, rows, cx) {
     const step = { up: -1, down: 1, left: -1, right: 1 }[e.key], { control, alt, platform } = e.modifiers ?? {};
-    if (e.key === "escape") { if (this.colors) this.colors = false; else closeOverlay(props().overlay); }
+    if (e.key === "escape") { if (this.colors) this.showColors(false, cx); else closeOverlay(props().overlay); }
     else if (e.key === "up" || e.key === "down") {
       this.swatch = -1;
       if (!rows.some((row) => !row.off)) return;
@@ -80,6 +80,7 @@ export default class Menu extends View {
   }
 
   color() { return shared("space.colors")?.[props().target.id] ?? DEFAULT_COLOR; }
+  showColors(open, cx) { this.colors = open; this.swatch = -1; this.motion.fold("colors", open, cx); cx.notify(); }
   swatches(t, corner) {
     const now = this.color();
     return h_flex().h(ROW + 4).pl(4).gap(2).items_center().children(PALETTE.map(([color, name], i) => {
@@ -109,8 +110,8 @@ export default class Menu extends View {
             .when(Boolean(row.icon), (el) => el.child(h_flex().size(ICON).flex_none().when(Boolean(row.off), (slot) => slot.opacity(0.5)).child(typeof row.icon === "string" ? chrome(row.icon).text_color(t.muted) : row.icon)))
             .child(div().flex_1().min_w(0).truncate().child(row.label))
             .when(Boolean(row.hint), (el) => el.child(div().flex_none().text_color(faint).child(row.hint)))
-            .when(Boolean(row.colors), (el) => el.child(chrome(`chevron-${this.colors ? "down" : "right"}`).text_color(faint))))
-          .when(Boolean(row.colors) && this.colors, (el) => el.child(this.swatches(t, corner)));
+            .when(Boolean(row.colors), (el) => el.child(div().flex_none().text_color(faint).child(foldArrow("colors-arrow", this.colors)))))
+          .when(Boolean(row.colors), (el) => el.children(this.motion.folded("colors", this.colors, () => [this.swatches(t, corner)])));
       }))).children(scrollBar(t, "tc-menu-rows", this.scroll, { right: -FLOAT_PAD })));
     return framed ? menu : shaded(menu, () => closeOverlay(props().overlay));
   }
