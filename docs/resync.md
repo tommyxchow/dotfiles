@@ -358,7 +358,7 @@ Go to file box, search in files through `git grep`, and an "Open in VS Code"
 button. `tc-tabs` is our copy of `sheet-tabs`, the row of tabs: a dragged tab shows where it lands, the middle
 button closes one, and each says what is open with the mark its agent's row has. `tc-menu` is our copy of `menu`
 and `new-menu`, the small menus for a right-click and the + beside the tabs. `tc-search` is our copy of the
-command list, and `tc-pane` of `sheet-pane`, the strip over each terminal. `tc-ask` is our own box for a question or a name. `tc-search` also finds pages, agents, docs, spaces and tabs. Last, it copies `tc-docs`, our own page, which is Home, Agents, Docs or Activity. Docs has the plans and reports in
+command list, `tc-pane` of `sheet-pane`, the strip over each terminal, and `tc-notice` of `toast`, the notices in the corner. `tc-ask` is our own box for a question or a name. `tc-search` also finds pages, agents, docs, spaces and tabs. Last, it copies `tc-docs`, our own page, which is Home, Agents, Docs or Activity. Docs has the plans and reports in
 `~/docs`, where each task has a folder, `~/.claude/plans` and this repo's
 `docs/`, with the ones that need me first. Four buttons at the sidebar's top open them in one tab, or below or beside the
 session as Pages open says under Settings > Look, and the button at a page's top right moves it. The installer copies
@@ -372,7 +372,7 @@ when a file in its own folder changes, so rerun it after editing a mod.
 
 The installer also writes the `tc` layout that shows them, with
 `herdr-app/make-layout.mjs`: it reads the app's own `layouts/main.json` and
-swaps in `tc-files`, `tc-changes`, `tc-tabs` for the row of tabs, `tc-pane` for the strip over each terminal, `tc-menu` for a right-click in one, and `tc-side` for the
+swaps in `tc-files`, `tc-changes`, `tc-tabs` for the row of tabs, `tc-pane` for the strip over each terminal, `tc-menu` for a right-click in one, `tc-notice` for the notices, and `tc-side` for the
 sidebar's top, spaces and agents parts and adds the `tc-docs` part for the page buttons and its settings, Pages open, Docs reading font and Docs serif, so the
 layout follows Herdr's `main` after every update and the sidebar's foot
 stays Herdr's. Node ids stay the same, so sizes in `layouts/.state/` and the

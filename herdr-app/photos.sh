@@ -199,6 +199,8 @@ export default class Toast extends View {
   render() { return div(); }
 }
 JS
+  # Ours, where this code has it.
+  [ ! -d "$home/mods/tc-notice" ] || cp "$home/mods/toast/main.js" "$home/mods/tc-notice/main.js" || die "couldn't turn the notices off"
   # The sidebar asks GitHub for the pull requests that wait for you, and a photo has only made-up ones.
   [ ! -f "$home/mods/tc-side/reviews.mjs" ] || node "$here/photos-demo.mjs" reviews "$set_name" > "$home/mods/tc-side/reviews.mjs" || die "couldn't put the made-up reviews in"
   cp "$tree"/herdr-app/themes/*.json "$home/themes/" || die "couldn't copy the themes"

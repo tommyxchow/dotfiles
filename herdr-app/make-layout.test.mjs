@@ -29,6 +29,7 @@ test("the strip over each terminal is ours, and the rest of what shows a tab sta
 
 test("a right-click in a terminal opens our menu", () => {
   assert.equal(tcLayout(main(), "0.1.20").terminal_menu, "tc-menu");
+  assert.equal(tcLayout(main(), "0.1.20").toast, "tc-notice");
 });
 
 test("the part for the page buttons sits right under the sidebar's top row, then the lists, each once", () => {
