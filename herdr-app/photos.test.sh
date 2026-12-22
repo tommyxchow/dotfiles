@@ -3,7 +3,8 @@
 # Each case runs a copy of it in a throwaway checkout, with a try.sh and a
 # herdr-app that only write down what they were asked and what code was there.
 here="$(cd "$(dirname "$0")" && pwd)"
-tmp="$(mktemp -d)" || exit 1
+# In the shell's own form, since the colon of a C:/ path would split PATH.
+tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 work="/tmp/photos-photos-test-$$"
 trap 'rm -rf "$tmp" "$work" "$work".run-*' EXIT
 failed=0
@@ -74,6 +75,7 @@ exec "$real" "$@"
 S
 chmod +x "$repo/herdr-app/try.sh" "$tmp/bin"/*
 export PATH="$tmp/bin:$PATH"
+[ "$(command -v cp)" = "$tmp/bin/cp" ] || { echo "FAIL  the fake commands aren't the ones found, so nothing ran" >&2; exit 1; }
 git() { command git -C "$repo" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false -c core.autocrlf=false "$@"; }
 git init -q -b main && git add . && git commit -qm "chore: start" && git update-ref refs/remotes/origin/main HEAD
 printf 'my edit\n' > "$repo/herdr-app/mods/tc-side/main.js"

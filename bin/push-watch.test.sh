@@ -5,7 +5,8 @@
 # through the command's own --jq filter, and a stub sleep skips the 10 seconds
 # between looks. The limit on one look is never 10, or it would be skipped too.
 cmd="$(cd "$(dirname "$0")" && pwd)/push-watch"
-tmp="$(mktemp -d)" || exit 1
+# In the shell's own form, since the colon of a C:/ path would split PATH.
+tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 mkdir -p "$tmp/bin" "$tmp/home"
@@ -81,6 +82,7 @@ printf '#!/bin/bash\n[ "$1" = 10 ] || PATH=${PATH#*:} exec sleep "$1"\n' >"$tmp/
 printf '#!/bin/bash\necho "$*" >>"$FAKE/noted"\necho noise; echo noise >&2\nexit "$(cat "$FAKE/note-exit" 2>/dev/null || echo 0)"\n' >"$tmp/bin/activity"
 chmod +x "$tmp/bin/"*
 export FAKE="$tmp" PATH="$tmp/bin:$PATH" GIT_SSH="$tmp/bin/ssh" GIT_SSH_VARIANT=ssh
+[ "$(command -v gh)" = "$tmp/bin/gh" ] || { echo "FAIL  the fake gh isn't the one found, so nothing ran" >&2; exit 1; }
 export HOME="$tmp/home" USERPROFILE="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/gitconfig"
 git config --global user.email test@example.com
 git config --global user.name test
