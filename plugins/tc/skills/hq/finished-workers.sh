@@ -164,10 +164,11 @@ close_leaves_running() {
     for t in $server_list; do
       [ -n "$(lines_naming "$t" <"$file")" ] && return 0
     done
-    [ -n "$(tr -d '\r' <"$file" | tr '.!?;,:()' '\n' |
+    # Not inside "$(...)", where bash 3.2 miscounts the quotes in these patterns.
+    tr -d '\r' <"$file" | tr '.!?;,:()' '\n' |
       awk '{ gsub(/ (and|but|so|while|because|since|as) /, "\n"); gsub(/ - |—|–/, "\n"); gsub(/up to /, ""); print }' |
       grep -iE "(^|[^[:alpha:]])((is|are|[a-z]+('|’)(s|re)|still|left|leave|leaves|leaving|kept|keep|keeps|keeping|stay|stays|staying|remains?)( [^ ]+){0,4} (running|going|in progress|up|open)|still (runs|[a-z]+ing)|runs in|continues?)$end" |
-      grep -viE "(^|[^[:alnum:]])((nothing|none|no)( [^ ]+){0,5}|(not|never|longer|[a-z]+n('|’)t)( [^ ]+){0,3}) $runs$end|(^|[^[:alpha:]])(PRs?|pull requests?|drafts?|issues?|tickets?|questions?|picks?|choices?)( [^ ]+){0,6} open$end|^[^[:alnum:]]*((the|its|a|all|full|whole|windows|macos|mac|main) )*(CI|checks?|tests?|suites?)( (CI|checks?|tests?|suites?|runs?|jobs?|watch|on|for|main|the|windows|macos|is|are|now|just|keeps?|#?[0-9]+))* (still|running|going|continues?)$end")" ] && return 0
+      grep -viE "(^|[^[:alnum:]])((nothing|none|no)( [^ ]+){0,5}|(not|never|longer|[a-z]+n('|’)t)( [^ ]+){0,3}) $runs$end|(^|[^[:alpha:]])(PRs?|pull requests?|drafts?|issues?|tickets?|questions?|picks?|choices?)( [^ ]+){0,6} open$end|^[^[:alnum:]]*((the|its|a|all|full|whole|windows|macos|mac|main) )*(CI|checks?|tests?|suites?)( (CI|checks?|tests?|suites?|runs?|jobs?|watch|on|for|main|the|windows|macos|is|are|now|just|keeps?|#?[0-9]+))* (still|running|going|continues?)$end" >/dev/null && return 0
   done
   return 1
 }
