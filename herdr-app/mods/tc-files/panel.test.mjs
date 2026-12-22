@@ -1316,3 +1316,13 @@ test("what's typed in Go to file or Search goes on after a reload, in the same v
     assert.equal(InputState.focused, now[box]);
   }
 });
+
+test("a file that opens again in new colors asks for no other draw while the panel draws", async () => {
+  const panel = await panelOnRepo(), file = { path: "src/a.js" }, asked = [];
+  Object.assign(panel, { width: 1000, file }); panel.context = { key: panel.key(), cwd: "C:/repos/api" };
+  for (const folder of ["", "src"]) panel.entries.set(folder, []);
+  let drawing = true; const tasks = [], own = { ...cx, notify() { asked.push(drawing); }, spawn: (fn) => tasks.push(fn(own)) };
+  panel.reveal(file, own); drawing = false;
+  await Promise.all(tasks);
+  assert.deepEqual(asked, [false], "Herdr turns down one asked for in the middle of a draw");
+});

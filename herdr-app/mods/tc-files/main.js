@@ -779,6 +779,7 @@ export default class Files extends View {
     if (!this.columned() || file.byItself || /^([a-z]:)?\//i.test(file.path)) return;
     cx.spawn(async (cx) => {
       const still = () => this.file === file && this.current(context);
+      await null; // recolorCode opens a file in the middle of a draw, and Herdr turns down another asked for there.
       for (let depth = 0; depth <= parts.length; depth++) {
         const path = parts.slice(0, depth).join("/");
         if (path) this.folders.add(path);
