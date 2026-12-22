@@ -169,6 +169,8 @@ linked:
 ```bash
 claude plugin install typescript-lsp@claude-plugins-official --scope user
 claude plugin install frontend-design@claude-plugins-official --scope user
+claude plugin marketplace add emilkowalski/skills
+claude plugin marketplace add jakubkrehel/skills
 claude plugin install emil@emilkowalski --scope user
 claude plugin install interfaces@interfaces --scope user
 ```

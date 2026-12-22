@@ -138,6 +138,11 @@ For each plugin in `enabledPlugins` that is missing at user scope:
 claude plugin install <name> --scope user
 ```
 
+On a new machine that fails for Emil's and Jakub's until their marketplaces are
+added, since listing them in `settings.json` doesn't add them:
+`claude plugin marketplace add emilkowalski/skills`, and the same with
+`jakubkrehel/skills`.
+
 Installing enables a plugin, which matches the list, so
 `git diff .claude/settings.json` should be clean afterwards.
 
