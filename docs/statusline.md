@@ -11,9 +11,9 @@ script.
 ## Output format
 
 ```
-healthy   frosty main | Opus 5.5 1M high | 30% 120K/400K | 5h 24% · 7d 42%
-worktree  frosty:my-feature feat/add-auth | Opus 5.5 1M high | 30% 120K/400K | 5h 24% · 7d 42%
-stressed  frosty main | Opus 5.5 1M high fast | 93% 372K/400K cold | 5h out 1h 48m · 7d 88% 4d 6h | $1.42
+healthy   frosty main | Opus 5.6 1M medium | 30% 120K/400K | 5h 24% 3h 10m · 7d 42%
+worktree  frosty:my-feature feat/add-auth | Opus 5.6 1M medium | 30% 120K/400K | 5h 24% 3h 10m · 7d 42%
+stressed  frosty main | Opus 5.6 1M medium fast | 93% 372K/400K cold | 5h out 1h 48m · 7d 88% 4d 6h | $1.42
 ```
 
 **Every number is "used", so bigger is always worse.** An earlier version
@@ -97,13 +97,13 @@ something wants attention, so it's findable without reading the line.
   the next message re-caches the whole conversation. It shows only from 50K
   tokens, where that re-cache costs enough to matter, and it's the moment a
   `/clear` is worth considering when the history isn't needed.
-- **`5h 24% · 7d 42%`**: 5-hour and 7-day rate-limit windows **used**.
+- **`5h 24% 3h 10m · 7d 42%`**: 5-hour and 7-day rate-limit windows **used**.
   Uncolored below 75, orange at 75, red at 90. Pro/Max only, and only after the
   first API response of a session.
-- **Time until reset** (`1h 48m` / `4d 6h`, gray) appears only on a window at 75
-  or above, or spent, and never when missing or already past. The rest of the
-  time it's noise: the segment's own labels are already durations, so a
-  permanent countdown gives you four duration-shaped tokens to scan past.
+- **Time until reset** (`1h 48m` / `4d 6h`, gray) always follows the 5-hour
+  window, since when it resets shapes the next few hours (my pick, 2026-12-21).
+  The weekly one shows it only at 75 or above, or spent, so the line stays
+  short. Neither shows it when it is missing or already past.
 - A **spent window reads `5h out 1h 48m`** in red rather than a percentage.
   Official docs still say `used_percentage` is 0–100
   ([statusline](https://code.claude.com/docs/en/statusline)). The script clamps
@@ -137,8 +137,8 @@ under `ctx` or `ctxhigh`, clearing the one that doesn't apply. The fourth,
 spent window. The sidebar doesn't show it. It is empty on API pricing, which
 sends no rate limits, and hq skips the check then. The fifth, `limits`, has the
 same windows for the Home page's usage chart, as `5h:82:1766273400 7d:40:1766613600`:
-percent used, then when it resets in epoch seconds, which `usage` only says
-from 75%.
+percent used, then when it resets in epoch seconds, which `usage` says for the
+week only from 75%.
 The model never sees its own statusline, so this is how an `hq` session reads
 a worker's context and effort, with `hc get <terminal> --json`. The sidebar's
 agents list shows the context next to each agent, and the model and effort on

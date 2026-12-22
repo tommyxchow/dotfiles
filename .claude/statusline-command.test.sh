@@ -38,6 +38,12 @@ while IFS=$'\t' read -r seconds says; do
   check "$seconds seconds to a reset" "$(label "$spent" usage)" "5h 82% $says"
 done < <(jq -r '.duration[] | @tsv' "$here/../herdr-app/test/formats.json" | tr -d '\r')
 
+# The 5-hour window says when it resets at any use, and the weekly one only when nearly spent.
+limits() { printf ',"rate_limits":{"five_hour":{"used_percentage":%s,"resets_at":%s},"seven_day":{"used_percentage":%s,"resets_at":1766374400}}' "$1" "$2" "$3"; }
+check "a half-spent 5 hours says when it resets" "$(label "$(limits 50 1766002040 40)" usage)" "5h 50% 34m · 7d 40%"
+check "a nearly spent week does too" "$(label "$(limits 0 1766011400 75)" usage)" "5h 0% 3h 10m · 7d 75% 4d 8h"
+check "a reset already past is left out" "$(label "$(limits 50 1765999999 40)" usage)" "5h 50% · 7d 40%"
+
 # The limit is rounded the way the tokens are, not down.
 window=',"context_window":{"context_window_size":1000000,"total_input_tokens":399600}'
 check "a limit reads as its tokens do" "$(CLAUDE_CODE_AUTO_COMPACT_WINDOW=399600 label "$window" ctxhigh)" "100% 400K/400K"

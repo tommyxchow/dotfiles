@@ -243,10 +243,10 @@ win_seg() {
   else
     printf '%s%s%s %s%s%%%s' "$muted" "$label" "$reset" "$(color_used "$used" 75 90)" "$used" "$reset"
   fi
-  # The countdown only matters once a window is nearly spent. Hiding it the rest
-  # of the time keeps a second duration out of a segment whose labels are
-  # already durations.
-  if [ -n "$in" ] && { [ -n "$over" ] || [ "$used" -ge 75 ]; }; then
+  # The 5-hour window always says when it resets, since that shapes the next few
+  # hours. The weekly one says it only once it is nearly spent, which keeps the
+  # line short.
+  if [ -n "$in" ] && { [ "$label" = 5h ] || [ -n "$over" ] || [ "$used" -ge 75 ]; }; then
     printf ' %s%s%s' "$muted" "$in" "$reset"
   fi
 }
@@ -348,7 +348,7 @@ for w in "$(win_seg 5h "$five_used" "$five_over" "$five_in")" "$(win_seg 7d "$se
 done
 
 # The same windows for the Home page's usage chart (tc-docs), as "5h:82:<reset> 7d:40:<reset>" with
-# the reset in epoch seconds: the words above leave it out until a window is nearly spent.
+# the reset in epoch seconds: the words above leave the week's out until it is nearly spent.
 limits=""
 for w in "5h:$five_used:$five_reset" "7d:$seven_used:$seven_reset"; do
   case "$w" in *::*) ;; *) limits="${limits:+$limits }$w" ;; esac
