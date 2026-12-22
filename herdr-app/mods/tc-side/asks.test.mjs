@@ -64,3 +64,20 @@ test("a question's number can be bold, and a numbered line in no shape it knows 
   for (const line of ["- 7. approve the plan?", "- **7**. nav-flicker: approve it", "* 7) nav-flicker: approve it"]) assert.equal(unreadable(board(line)), true, line);
   assert.equal(unreadable(null), false);
 });
+
+test("a question HQ writes as it says it in chat is read too, and a line that only counts something isn't one", () => {
+  const read = (line) => { const [q] = questionsOn(`## Needs you\n- ${line}\n`, HOME); return q ? [q.number, q.who, q.text, ...q.options.map((o) => `${o.letter}${o.recommended ? "*" : ""} ${o.label}${o.why ? ` | ${o.why}` : ""}`)] : null; };
+  // The shapes HQ's board had on 2026-12-21, when the Inbox showed none of them and said nothing needs you.
+  assert.deepEqual(read("83 (for the summary): one hook instead of four before every command? a (pick) yes, it's quicker; all four share 45 seconds / b keep four. New hook, so it waits for you."),
+    ["83", "hq", "One hook instead of four before every command?", "a* yes | It's quicker; all four share 45 seconds", "b keep four"]);
+  assert.deepEqual(read("84 (for the summary, a deletion): 94 old copies in ~/docs, 37 beside another doc and 57 alone. a (pick) delete the 37 after checking each / b leave all."), ["84", "hq", "94 old copies in ~/docs, 37 beside another doc and 57 alone", "a* delete the 37 after checking each", "b leave all"]);
+  assert.deepEqual(read("88 (for the summary, changes a daily control): own-dialogs: stop asking before closing a space? a (pick) yes, nothing is lost / b keep asking, as today."), ["88", "own-dialogs", "Stop asking before closing a space?", "a* yes | Nothing is lost", "b keep asking | As today"]);
+  assert.deepEqual(read('68 the font list (held for the summary): while he\'s testing, a switch "New font" that gives each doc the next font? a build it (pick) / b leave it out. 1b in ~/docs/fonts/drawing.png; the page remembers.'),
+    ["68", "hq", 'The font list: while he\'s testing, a switch "New font" that gives each doc the next font?', "a* build it", "b leave it out"]);
+  assert.deepEqual(read("57 page-row, asked 7:42pm, in ~/docs/review/Tonight.md: the four buttons: a icons on the search row (pick) / b names in a shorter row / c as today. LETTERS SWAPPED."), ["57", "page-row", "The four buttons", "a* icons on the search row", "b names in a shorter row", "c as today"]);
+  assert.equal(questionsOn("## Needs you\n- 57 page-row, asked 7:42pm, in ~/docs/review/Tonight.md: the buttons: a yes (pick) / b no.\n", HOME)[0].doc, `${HOME}/docs/review/Tonight.md`);
+  assert.deepEqual(read("**12** nav: which menu (a, pick: one list / b: two)"), ["12", "nav", "Which menu", "a* one list", "b two"]);
+  assert.deepEqual(read("7. nav: which menu? a (pick) one list / b two."), ["7", "nav", "Which menu?", "a* one list", "b two"]);
+  for (const line of ["3 pull requests wait for a review", "25a DONE 5:30pm: 23,704 folders deleted", "His to do: type /steward once", "12 nav: a yes / b no", "12 nav: a yes (pick) / c no", "12 or 13 ways a (pick) could go"]) assert.equal(read(line), null, line);
+  assert.equal(unreadable("## Needs you\n- 7. approve the plan? a (pick) yes / b no.\n"), false);
+});
