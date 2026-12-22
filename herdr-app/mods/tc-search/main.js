@@ -26,7 +26,7 @@ import { Motion, NEXT, afterScroll } from "./shared/motion.js";
 import { notice, quoted } from "./shared/notice.js";
 import { row } from "./shared/row.js";
 import { stateMark, stateName } from "./shared/work-states.js";
-import { scrollBar } from "./shared/scroll-bar.js";
+import { barRoom, scrollBar } from "./shared/scroll-bar.js";
 
 // Room for a doc's title, its folder and its date on one line, and still short enough that the eye keeps the row.
 const WIDTH = 640;
@@ -206,7 +206,7 @@ export default class Search extends View {
       .child(field(t, "search-field", this.input, true, { note: this.query ? "" : "Esc", clear: this.query ? (cx) => this.clear(cx) : null }))
       .child(drawn.length
         ? v_flex().relative().min_h(0).mt(4)
-          .child(v_flex().id("search-rows").min_h(0).max_h(most).overflow_y_scroll().track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.scrolled(cx))).children(drawn)
+          .child(v_flex().id("search-rows").min_h(0).max_h(most).pr(barRoom(t, this.scroll)).overflow_y_scroll().track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.scrolled(cx))).children(drawn)
             // The list is cut at the box's edge. Its own end keeps the room the box has at its sides.
             .child(div().h(FLOAT_ENDS).flex_none()))
           // In the box's own padding, clear of what a row says at its end.

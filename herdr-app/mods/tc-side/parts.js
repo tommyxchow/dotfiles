@@ -11,7 +11,7 @@ import { textPx } from "./shared/lines.js";
 import { afterScroll, foldArrow, lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { SHELLS_ONLY } from "./shared/waiting.js";
-import { scrollBar } from "./shared/scroll-bar.js";
+import { barRoom, scrollBar } from "./shared/scroll-bar.js";
 
 // No such folder yet, or too many watches: look again this often, like the Docs page does.
 export const RETRY_MS = 60_000;
@@ -79,7 +79,7 @@ export class CardRows {
   constructor() { this.scroll = ScrollHandle.new(); }
   draw(t, id, room, rows, moved = null) {
     return div().relative().min_h(0)
-      .child(v_flex().id(id).max_h(room).overflow_y_scroll().track_scroll(this.scroll).when(Boolean(moved), (el) => el.on_scroll_wheel((_e, cx) => afterScroll(cx, moved))).children(rows).child(div().h(FLOAT_ENDS).flex_none()))
+      .child(v_flex().id(id).max_h(room).pr(barRoom(t, this.scroll)).overflow_y_scroll().track_scroll(this.scroll).when(Boolean(moved), (el) => el.on_scroll_wheel((_e, cx) => afterScroll(cx, moved))).children(rows).child(div().h(FLOAT_ENDS).flex_none()))
       // In the card's own padding, clear of what a row says at its end.
       .children(scrollBar(t, id, this.scroll, { right: -CARD_PAD }));
   }

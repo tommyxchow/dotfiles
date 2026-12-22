@@ -1158,7 +1158,7 @@ export default class Files extends View {
     return div().flex_1().min_h(0).relative()
       .child(div().absolute().inset_0()
         .child(v_virtual_list(id, count, ROW, keyOf, renderRange).size_full().p(TREE_PAD).on_item_click(onItem).track_scroll(scroll)))
-      .children(scrollBar(t, id, scroll));
+      .children(scrollBar(t, id, scroll, { right: -1 })); // Its rows end 6px in, where others end 8.
   }
 
   fileHeader(t) {

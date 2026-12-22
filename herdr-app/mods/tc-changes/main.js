@@ -2902,7 +2902,7 @@ export default class Changes extends View {
             .child(v_virtual_list("changes-list", shown.length, ROW, (i) => shown[i].path, (range) => shown.slice(range.start, range.end).map(f => this.fileRow(f, t, slots))).size_full().p(6).track_scroll(this.fileScroll)
             // A click on the open file's row does nothing; nothing in the panel closes by a second click.
             .on_item_click((path, cx) => { if (path !== this.open) this.pick(path, cx); })))
-          .children(scrollBar(t, "changes-list", this.fileScroll)))
+          .children(scrollBar(t, "changes-list", this.fileScroll, { right: -1 })))
         .when(!columned && stateLine, (e) => e.child(stateLine))
         .when(this.files.length > 0 && !shown.length, (e) => e.child(notice(`No files match ${quoted(filtered)}`, t.muted, textButton("filter-none", "Clear the filter", t, (cx) => this.clearFilter(cx))))),
       // At the column's foot it gets the line the list's own bottom border draws in the stack.

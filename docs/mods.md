@@ -54,7 +54,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **A session's name has its harness's icon before it.** `harnessIcon` in `shared/app-icon.js` draws it, faded once the
   session has closed. A running session's comes from Herdr, and a closed one's from the activity log, through `shared/harness.js`.
 - **A list that scrolls gets `scrollBar` from `shared/scroll-bar.js`**, after it in a `relative()` box, and never Herdr's
-  `overflow_y_scrollbar()`, whose square bar can't be changed. A doc's outline, its "On this page" menu and Changes' list of pending
+  `overflow_y_scrollbar()`, whose square bar can't be changed. It stands in the 8px beside the rows, so nothing that lights up reaches further: where rows end closer, move the bar with `right`, or give a menu's rows `barRoom`. A doc's outline, its "On this page" menu and Changes' list of pending
   comments have none.
 - **An empty list says which kind of empty it is, with one way on**: `notice(words, color, button)` in `shared/notice.js`, and `failed(what, error)` for one that couldn't load. The friendly line under an all clear comes from `shared/cheer.js`, where the lines for each part of the day are one list. It says nothing while an agent's work has gone wrong.
 - **Our mods look like one set, and Docs is the look I like.** Take text sizes, rows,

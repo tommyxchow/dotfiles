@@ -6,7 +6,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
 import { TEXT, ROW, FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, edge, lookOf } from "./look.js";
 import { NO_FILL, lit, pop, NEXT } from "./motion.js";
-import { scrollBar } from "./scroll-bar.js";
+import { barRoom, scrollBar } from "./scroll-bar.js";
 import { tipOn } from "./tip.js";
 
 // The most a menu shows before it scrolls: 18 rows, about half of a 1080px-tall window.
@@ -97,7 +97,7 @@ export class Menu {
       .text_size(TEXT).text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, rows, cx))
       .on_scroll_wheel((_e, cx) => cx.stop_propagation())
-      .child(div().relative().child(v_flex().id(`${this.id}-rows`).max_h(LIST_MAX + 2 * FLOAT_ENDS).overflow_y_scroll().track_scroll(this.scroll)
+      .child(div().relative().child(v_flex().id(`${this.id}-rows`).max_h(LIST_MAX + 2 * FLOAT_ENDS).pr(barRoom(t, this.scroll)).overflow_y_scroll().track_scroll(this.scroll)
         // One child a row, title and divider included, so the arrow keys scroll to the right one.
         .children(rows.map((row, i) => v_flex().flex_none().when(i === 0, (e) => e.pt(FLOAT_ENDS)).when(i === rows.length - 1, (e) => e.pb(FLOAT_ENDS))
           .when(Boolean(row.title), (e) => e.child(div().px(8).pt(4).pb(2).text_color(faint).child(row.title)))

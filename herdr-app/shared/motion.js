@@ -10,7 +10,7 @@ import { followCodeFont } from "./code-font.js";
 
 // A highlight comes at once and lets go a little slower, so a pointer moving down a list leaves a
 // soft trail and never a gap where nothing is lit.
-const LIT = { duration: 90, easing: "ease-out" }, UNLIT = { duration: 160, easing: "ease-out" };
+export const LIT = { duration: 90, easing: "ease-out" }, UNLIT = { duration: 160, easing: "ease-out" };
 // What floats: in, then out. Leaving is quicker, since the reader is done with it.
 const POP = { duration: 150, easing: "ease-out" }, GONE = { duration: 100, easing: "ease-out" };
 // A pick filling in, quick enough to feel like the press itself.

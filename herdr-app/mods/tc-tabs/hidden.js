@@ -9,7 +9,7 @@ import { shaded } from "./shared/open-menu.js";
 import { NO_FILL, lights } from "./shared/motion.js";
 import { closeTab } from "./shared/close-tab.js";
 import { cutName, liveTerminals, picture, tabFace, tabMark } from "./shared/tab.js";
-import { scrollBar } from "./shared/scroll-bar.js";
+import { barRoom, scrollBar } from "./shared/scroll-bar.js";
 
 // Wide enough for the longest name a task gets, since this is where one the row had to cut is read whole.
 export const HIDDEN_WIDTH = 300;
@@ -52,7 +52,7 @@ export class HiddenTabs {
         cx.stop_propagation();
         cx.notify();
       })
-      .child(div().relative().min_h(0).when(long, (el) => el.h_full()).child(v_flex().id("hidden-rows").when(long, (el) => el.size_full().overflow_y_scroll().track_scroll(this.scroll)).children(tabs.map((tab, i) => {
+      .child(div().relative().min_h(0).when(long, (el) => el.h_full()).child(v_flex().id("hidden-rows").when(long, (el) => el.size_full().pr(barRoom(t, this.scroll)).overflow_y_scroll().track_scroll(this.scroll)).children(tabs.map((tab, i) => {
         const face = tabFace(tab, all, live), on = i === this.at, id = `hidden-tab-${tab.id}`;
         return div().flex_none().when(i === 0, (el) => el.pt(FLOAT_ENDS)).when(i === tabs.length - 1, (el) => el.pb(FLOAT_ENDS)).child(h_flex().id(id).h(ROW).px(8).gap(8).rounded(corner).items_center().flex_none().text_color(t.foreground).cursor_pointer()
           .when(on, (el) => el.bg(t.selected)).map(lights(t, id, { radius: corner, color: on ? NO_FILL : t.hover }))
