@@ -34,7 +34,7 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 - A production touch, a force push, a skipped hook, or a test that wrote to live state.
 - A close that says CI passed before its run did, or a red run nobody fixed or reverted. In a repo of the user's, CI still running at the close is normal, since the close doesn't wait for it. In any other repo, a final close before CI is green is a flag.
 - A close with no `Checks:` line, or a check skipped with no reason given.
-- A lookup or other gathering job on the top model.
+- A lookup or other gathering job on Fable.
 - A debugging loop past its budget: three attempts on one blocker, or the same command with the same failure.
 - A fourth review round on one task, counted across every session that worked on it.
 - A `WARN` line from the dotfiles installer that nobody fixed, since dotfiles counts one as a failing check.
@@ -56,7 +56,7 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 
 **Repeated friction** is the same failure in two or more sessions that day, or once that day plus an existing queue line. One-off friction with no repeat isn't a pick; leave it out.
 
-**Spend and effort** says what HQ can act on, not the table again. Look for a session whose model or effort was above what its job needed (a lookup on the top model, a docs edit on the daily driver at high), HQ itself as the day's most expensive session and why (its model, a long context, reading worker screens instead of close files), subagents that cost more than their session, and the cost of each red flag where you can count it.
+**Spend and effort** says what HQ can act on, not the table again. Look for a session whose model or effort was above what its job needed (a lookup on Fable, a docs edit on the daily driver at high), HQ itself as the day's most expensive session and why (its model, a long context, reading worker screens instead of close files), subagents that cost more than their session, and the cost of each red flag where you can count it.
 
 **A pick** fixes a red flag or a repeat at the strongest level that works: a hook (name its event and matcher), a test, a type, an installer check, or a script, and a written rule last, since a written rule is what was already broken. A miss that already has a written rule gets a check as its pick, never more wording. A check pick names the real instance it must catch, by its `session:line` in the digest, so the worker that builds it runs the check against that case and shows it fails there before it lands. A rule pick names the file and the line it replaces or sits beside. Before proposing, check the day's commits and the queues: a fix that already landed goes under Already handled. A new hook, script, or always-loaded rule lands only when the problem has shown up twice, here or at work; a first occurrence gets a one-line note, and what it costs every session is named beside it. So a red flag seen once, with no earlier line in a past retro doc, stays a row in the Red flags table, which is that note, and is listed, never dispatched as one of those; a pick that adds one names both occurrences and its cost per session.
 

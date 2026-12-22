@@ -7,7 +7,7 @@
 //   node day.mjs 2026-12-06   that local day
 //
 // It prints the sessions, leaving out throwaway test sessions, with their time, tokens, and review rounds;
-// subagents by model, with any gathering job on the top model; tool errors
+// subagents by model, with any gathering job on Fable; tool errors
 // and hook blocks seen in more than one session or three times; every hook
 // block on its own, since one is often a miss caught in time; the user's
 // interrupts and corrections, with both counts for the trend line; pushes and posts; rule breaks the commands show; the
@@ -691,7 +691,7 @@ export function render(data) {
   };
   section("Rule breaks", data.flags, (f) => `${clock(f.ts)} ${f.label} · ${f.text}`);
   section("Subagents by model and type", [...data.subagents].sort((a, b) => b[1] - a[1]), ([key, count]) => `${count}x ${key}`);
-  section("Gathering subagents on the top model", data.topLookups, (s) => `${s.label} · ${s.type} · ${s.description}`);
+  section("Gathering subagents on Fable", data.topLookups, (s) => `${s.label} · ${s.type} · ${s.description}`);
   section("Tool errors and hook blocks in 2+ sessions or 3+ times", data.errors, (g) => `${g.count}x in ${g.sessions.size} (${[...g.sessions].slice(0, 4).join(", ")}) · ${g.key}${g.command ? ` · cmd: ${g.command}` : ""} · first ${g.where}`);
   section("Denied by a permission or safety check", data.denials, (d) => `${d.where} · ${d.command} · ${d.text}`);
   section("Hook blocks, each a miss caught or a false alarm", data.hookBlocks, (b) => `${b.where} · ${b.command} · ${b.text}`);

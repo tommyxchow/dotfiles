@@ -315,7 +315,7 @@ test("a shell command counts as reading a production env file only when it reads
   for (const command of others) assert.deepEqual(commandBreaks(command), [], command);
 });
 
-test("a lookup subagent on the top model is listed, but not a review on it or a lookup a top-model session sent to Haiku", () => {
+test("a lookup subagent on Fable is listed, but not a review on it or a lookup a Fable session sent to Haiku", () => {
   const session = transcript();
   session.call(1, 50_000);
   session.subagent(1, "a1", 1, 10_000, { description: "Find every caller of the board parser", model: "fable", pickedEffortModel: "claude-fable-5-2" });
@@ -323,7 +323,7 @@ test("a lookup subagent on the top model is listed, but not a review on it or a 
   session.subagent(1, "a3", 1, 10_000, { description: "Read Claude Code docs", model: "claude-haiku-5-5", pickedEffortModel: "claude-fable-5-2" });
   const lines = session.breaks(2);
   assert.equal(lines.length, 1);
-  assert.match(lines[0], /lookup subagent on the top model: Find every caller of the board parser/);
+  assert.match(lines[0], /lookup subagent on Fable: Find every caller of the board parser/);
 });
 
 test("only the asked hours are listed, from a session that began before them", () => {

@@ -56,7 +56,7 @@ function fixture() {
   ]);
   write(join(project, "aaaa", "subagents", "agent-x.jsonl"), [bash("s1", "ls", 2)]);
   writeFileSync(join(project, "aaaa", "subagents", "agent-x.meta.json"), JSON.stringify({ agentType: "lookup", description: "Survey the hooks", model: "claude-fable-5-2" }));
-  // A lookup on the top model that ran only the next day, and a reviewer on it today.
+  // A lookup on Fable that ran only the next day, and a reviewer on it today.
   write(join(project, "aaaa", "subagents", "agent-y.jsonl"), [bash("s2", "ls", 30)]);
   writeFileSync(join(project, "aaaa", "subagents", "agent-y.meta.json"), JSON.stringify({ agentType: "lookup", description: "Count the calls", model: "claude-fable-5-2" }));
   write(join(project, "aaaa", "subagents", "agent-z.jsonl"), [bash("s3", "ls", 2)]);
@@ -168,7 +168,7 @@ test("keeps typed corrections and interrupts, not messages from other sessions",
   assert.equal(data.interrupts.length, 1);
 });
 
-test("lists a gathering subagent on the top model", () => {
+test("lists a gathering subagent on Fable", () => {
   const data = fixture();
   assert.deepEqual(data.topLookups, [{ label: "alpha", type: "lookup", description: "Survey the hooks" }]);
 });

@@ -7,7 +7,7 @@
 // printed in a command's output, a raw browser launch that raises a keychain
 // prompt on a Mac, a bare npm, npx, or yarn in a pnpm project (the pnpm guard
 // decides), a command rerun after a permission check denied it, and a lookup
-// subagent on the top model.
+// subagent on Fable.
 //
 //   node watch.mjs --hours N  the rule breaks in the last N hours
 import { spawnSync } from "node:child_process";
@@ -16,7 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The top-model role in dispatch.md's model list.
+// Fable, the model that costs the most.
 const TOP_MODEL = /fable/i;
 const GATHERING_VERB =
   /^\s*(find|survey|count|read|summari[sz]e|list|look|search|map|measure|describe|gather|fetch|locate|scan)\b/i;
@@ -461,7 +461,7 @@ export function scan({ projectsDir, state, listSince, windowStart, askGuard = as
     };
     if (!main) {
       const description = topModelLookup(file);
-      if (description) emit(mtimeMs, `lookup subagent on the top model: ${description}`);
+      if (description) emit(mtimeMs, `lookup subagent on Fable: ${description}`);
     }
     const text = fs.readFileSync(file, "utf8");
     for (let start = 0; start < text.length; ) {
