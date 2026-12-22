@@ -440,14 +440,14 @@ function readSubagent(file, label, window, out) {
   } catch {}
 }
 
-// HQ archives a close as <name>-<date>-<time>.md, so that suffix goes to find
-// the worker it belongs to.
-const closeWorker = (name) => name.slice(0, -".md".length).replace(/-\d{4}-\d{2}-\d{2}(?:-[\w]+)?$/, "");
+// HQ archives a close as <name>-<date>-<time>.md, or as <name>-<time>.md once it
+// has read it, so that suffix goes to find the worker it belongs to.
+const closeWorker = (name) => name.slice(0, -".md".length).replace(/-(?:\d{4}-\d{2}-\d{2}(?:-[\w]+)?|(?:[01]\d|2[0-3])[0-5]\d(?:[0-5]\d)?)$/, "");
 
 // Every agent with a saved close, whenever it was written: HQ's workers, since
 // save-close.sh saves one at each of their turn ends.
 function workersWithCloses(dirs) {
-  return new Set(dirs.filter((dir) => fs.existsSync(dir)).flatMap((dir) => fs.readdirSync(dir)).filter((name) => name.endsWith(".md")).map(closeWorker));
+  return new Set(dirs.filter((dir) => fs.existsSync(dir)).flatMap((dir) => fs.readdirSync(dir)).filter((name) => name.endsWith(".md")).flatMap((name) => [closeWorker(name), name.slice(0, -".md".length)])); // Its own name too, which can end like a time.
 }
 
 export function readCloses(dirs, window) {

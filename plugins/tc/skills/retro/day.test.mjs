@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { collect, errorKey, localDay, pushesBySha, pushTarget, recentFixes, render, setsFakeMachine } from "./day.mjs";
+import { collect, errorKey, localDay, pushesBySha, pushTarget, readCloses, recentFixes, render, setsFakeMachine } from "./day.mjs";
 import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 
 const DAY = { since: Date.parse("2026-12-06T08:00:00Z"), until: Date.parse("2026-12-07T08:00:00Z") };
@@ -131,6 +131,15 @@ function fixture() {
   utimesSync(join(archive, "beta-2026-12-06-090000.md"), new Date(DAY.since + 1800e3), new Date(DAY.since + 1800e3));
   return collect({ projectsDir: join(dir, "projects"), closeDirs: [closes, archive], window: DAY, commits: false });
 }
+
+test("a close saved with only its time is an earlier one of that worker, and any other number is part of a name", () => {
+  const dir = tempFolder("retro-closes-");
+  const names = ["nav-1845.md", "nav-190751.md", "nav.md", "review-7188.md"];
+  names.forEach((name, i) => { writeFileSync(join(dir, name), "Done.\n"); utimesSync(join(dir, name), new Date(DAY.since + (i + 1) * 60e3), new Date(DAY.since + (i + 1) * 60e3)); });
+  const closes = readCloses([dir], DAY);
+  assert.deepEqual(names.map((name) => { const { worker, last } = closes.find((close) => `${close.name}.md` === name); return [worker, last]; }),
+    [["nav", false], ["nav", false], ["nav", true], ["review-7188", true]]);
+});
 
 test("groups the same hook block across sessions, ignoring paths and exit codes", () => {
   const data = fixture();
