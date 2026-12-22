@@ -56,7 +56,7 @@ export function paneState(pane, k) {
 
 // A pane's mark on its tab. A check there is news, that it finished and you haven't looked, so work that shipped keeps its
 // own only in the lists, or checks would pile up along the row.
-function markOf(pane, k) {
+export function markOf(pane, k) {
   const state = paneState(pane, k);
   return state !== "shipped" ? state : (k?.told ?? pane.status) === "done" ? "done" : null;
 }

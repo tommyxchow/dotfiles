@@ -82,3 +82,23 @@ test("the strip says how its session does with the mark it has everywhere, over 
     assert.deepEqual([marks(says.working), marks(says.done), marks(says.blocked)], [1, 1, 0], "a ring, a check, and a dot, which isn't a picture");
   }
 });
+
+test("the strip marks its session as its tab does: one that only waits doesn't spin, and one with an error needs you", async () => {
+  const drawn = async (pane, terminal = {}, more = {}) => {
+    host.reset({ props: { pane: "p" }, panes: [{ pane: "p", tab: "t", terminal: "k", cwd: "/code", ...pane }], terminals: [{ address: "k", status: pane.status, ...terminal }], ...more });
+    const { default: Pane } = await loadMod("tc-pane/main.js"), view = new Pane();
+    view.init(null, cx()); return view.render(cx());
+  };
+  const spins = (el) => findAll(el, (n) => style(n, "spin")).length, waiting = { report: { app: "claude-code", state: "done" }, records: { b1: { app: "claude-code", state: "working" } } };
+  assert.equal(spins(await drawn({ status: "working" })), 1);
+  assert.equal(spins(await drawn({ status: "working" }, waiting)), 0);
+  assert.match(text(await drawn({ status: "error" })), /Needs you/);
+  assert.equal(findAll(await drawn({ status: "idle" }, {}, { shared: { "tc.marks": { k: "wrong" } } }), (n) => style(n, "text_color") === "#wrong").length, 1);
+});
+
+test("your home folder is ~ whichever way Windows writes it, and each button says what it does", async () => {
+  const drawn = async (cwd) => { host.reset({ home: "C:/Users/Sam", props: { pane: "p" }, panes: [{ pane: "p", tab: "t", terminal: "k", cwd, branch: "main" }] }); const { default: Pane } = await loadMod("tc-pane/main.js"), pane = new Pane(); pane.init(null, cx()); pane.hovered = true; return pane.render(cx()); };
+  for (const [cwd, says] of [["C:\\Users\\Sam\\code", "~/code · main"], ["c:/users/sam", "~ · main"], ["C:\\Users\\Samuel\\code", "C:\\Users\\Samuel\\code · main"], ["D:/code", "D:/code · main"]]) assert.ok(text(await drawn(cwd)).includes(says), cwd);
+  const row = await drawn("D:/code");
+  assert.deepEqual(["r", "d", "z", "x"].map((id) => style(find(row, `ph-${id}-p`), "accessibility_label")), ["Split right", "Split down", "Zoom", "Close pane"]);
+});
