@@ -3,7 +3,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Scrollbar, ScrollHandle } from "gpui-base";
-import { agents, home, machines, run } from "herdr";
+import { home, machines } from "herdr";
 import { figures } from "./shared/figures.js";
 import { railWidth } from "./sidebar.js";
 import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
@@ -72,5 +72,4 @@ export const CARD_AS = CARD_W - 2 * (CARD_PAD + 1) + 16;
 // Three name what it is without a tooltip taller than the rail's rows.
 export const firstFew = (names) => `${names.slice(0, 3).join(", ")}${names.length > 3 ? `, and ${names.length - 3} more` : ""}`;
 
-// Shows a session: its pane, or a peek at one with none.
-export const goTo = (address) => { const pane = agents().find((a) => a.address === address)?.pane; if (pane) run("pane.focus", { pane }); else if (address) run("terminal.peek", { terminal: address }); };
+export { goToSession as goTo } from "./shared/doc-session.js";

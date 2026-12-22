@@ -2,7 +2,6 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, run } from "herdr";
 import { figures } from "./shared/figures.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights, lit } from "./shared/motion.js";
@@ -15,8 +14,7 @@ export const icon = (path, color, size = ICON) => svg(path).size(size).flex_none
 
 export const leaves = (t) => icon("mods/tc-docs/arrow-up-right.svg", t.dim, 12);
 
-// Shows a session: its pane, or a peek at one with none.
-export const goTo = (address) => { const pane = agents().find((a) => a.address === address)?.pane; if (pane) run("pane.focus", { pane }); else if (address) run("terminal.peek", { terminal: address }); };
+export { goToSession as goTo } from "./shared/doc-session.js";
 
 // A section's name, how many it has, and a way to all of them at the end.
 export function heading(t, id, name, many = null, more = null) {

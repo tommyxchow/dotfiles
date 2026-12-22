@@ -37,6 +37,7 @@ export function sessionFinder() {
 
 // Shows a session: its pane, or a peek at one with none.
 export function goToSession(address) {
+  if (!address) return;
   const pane = panes().find((p) => p.terminal === address)?.pane;
   run(pane ? "pane.focus" : "terminal.peek", pane ? { pane } : { terminal: address });
 }

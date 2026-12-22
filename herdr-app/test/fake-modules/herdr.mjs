@@ -63,7 +63,11 @@ export const agents = () => host.state.agents;
 // New objects on every call, as Herdr gives: one is told from another by its address.
 export const terminals = () => host.state.terminals.map((k) => ({ ...k }));
 export const spaces = () => host.state.spaces;
-export const panes = () => host.state.panes;
+// Herdr lists every pane in every tab, so an agent a test gives a pane is in one of them.
+export const panes = () => {
+  const { panes, agents } = host.state, more = agents.filter((a) => a.pane && !panes.some((p) => p.pane === a.pane));
+  return more.length ? [...panes, ...more.map(({ pane, address, tab = null }) => ({ pane, terminal: address, tab }))] : panes;
+};
 export const machines = () => host.state.machines;
 export const focused = () => host.state.focused;
 // A test can give the whole tree as `layout`; otherwise only the sidebar, at sidebarWidth.
