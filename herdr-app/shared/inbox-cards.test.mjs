@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, findAll, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
+import { find, findAll, kids, loadMod, style, text, theme } from "../test/fake-host.mjs";
 
-const { answeredCard, docCard, questionCard, reasonOf } = await loadMod("tc-side/inbox-cards.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme());
+const { answeredCard, docCard, questionCard, reasonOf } = await loadMod("../shared/inbox-cards.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme());
 const options = [{ letter: "a", label: "One list", why: "It's quick; drops the preview.", recommended: true }, { letter: "b", label: "two lists", why: "More room." }];
 const draw = (answer) => questionCard(t, { ask: { id: "7", title: "Which one?", options }, answer }), filled = (card) => ["a", "b"].filter((letter) => style(find(card, `card-choice-${letter}`), "bg"));
 const checks = (el) => findAll(el, (n) => n.kind === "svg" && n.arg === "mods/tc-docs/check.svg").length;

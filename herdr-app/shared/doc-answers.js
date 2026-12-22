@@ -16,6 +16,8 @@ export const ANSWERS = "tc.docs.answers";
 // And to the questions only HQ's board has, which the sidebar keeps, with `open`, the numbers on that board now.
 export const BOARD_ANSWERS = "tc.side.answers";
 export const answersTo = (doc) => ({ from: null, said: {}, ...read(ANSWERS)?.[doc.key] });
+// The ones of a doc's questions still open, from what DOC_QUESTIONS has of it: not answered yet, or sent back.
+export const stillAsked = (asked) => { const said = asked ? answersTo(asked).said : {}; return (asked?.questions ?? []).filter(({ key }) => !said[key]?.sent || said[key].returned); };
 export function keepAnswers(doc, change) { write(ANSWERS, { ...read(ANSWERS), [doc.key]: { ...answersTo(doc), ...change } }); }
 export function say(doc, question, change) {
   const { said } = answersTo(doc);

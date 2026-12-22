@@ -11,7 +11,7 @@ import { questionsOn, unreadable } from "./asks.js";
 import { Answering } from "./answering.js";
 import { listedAgents, needingYou } from "./agents.js";
 import { CARD_AS, CARD_PAD, CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, HOLDING, INDENT_PX, LINE_PX, RAIL_H, RETRY_MS, SIDES_PX, TICK_MS, besideCard, CardRows, firstFew, goTo, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
-import { answeredCard, choiceWords, docCard, questionCard } from "./inbox-cards.js";
+import { answeredCard, choiceWords, docCard, questionCard } from "./shared/inbox-cards.js";
 import { cardRoom } from "./rail.js";
 import { splitPx, tellNeed, toggleSidebar } from "./sidebar.js";
 import { openList, slash } from "./shared/docs-open.js";
@@ -25,11 +25,11 @@ import { STOPPED } from "./shared/home-data.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { answered, named } from "./shared/decision.js";
 import { choiceRow, choicesOf, idPx, letterPx, lostRow } from "./shared/decided-view.js";
-import { answersTo } from "./shared/doc-answers.js";
+import { answersTo, stillAsked } from "./shared/doc-answers.js";
 import { figures } from "./shared/figures.js";
 import { appsIn } from "./shared/harness.js";
 import { textPx, twoLines } from "./shared/lines.js";
-import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
+import { ownerOf } from "./shared/owner.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { NEXT, NO_FILL, PICK, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
@@ -526,11 +526,8 @@ export class Inbox {
   // session that asked, else a live one that calls the doc its plan, else the doc's own task folder.
   // Only a live session has an address to go to, and `app` is its harness, which the activity log knows of a closed one.
   owner(path, who, address) {
-    const live = this.sessions, same = (label) => path && label?.replaceAll("\\", "/").toLowerCase() === path.toLowerCase();
-    const said = address && live.find((k) => k.address === address);
-    const plan = !who && live.find((k) => !isRemote(k) && same(labelPath(k.labels?.[PLAN_LABEL], userHome())));
-    const name = who || (plan ? nameOf(plan) : "") || (path ? taskOf(path, userHome()) : "") || "", its = said || plan || live.find((k) => name && nameOf(k) === name);
-    return { name, address: its?.address ?? null, app: its?.program ?? this.apps.names.get(name.toLowerCase()) ?? null };
+    const its = ownerOf(path, who, address, this.sessions, userHome());
+    return { ...its, app: its.app ?? this.apps.names.get(its.name.toLowerCase()) ?? null };
   }
 
   // A row's second line: whose it is, then what it says, on `most` lines. A click on the name goes to the
@@ -663,7 +660,7 @@ export class Inbox {
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().gap(GAP).child(line(doc.title).flex_1().min_w(0)).child(line(day(doc.at, { now })).id(`saved-${doc.path}`).when(this.card.open, (el) => el.map(tipOn(t, `saved-${doc.path}`, `Saved ${moment(doc.at)}`))).flex_none().text_color(lookOf(t).faint)))
         .child(this.says(t, doc.path, owner, ask, room, { most: 1 })));
-    const el = this.card.open ? row : this.cards.card(`needs-${doc.path}`, t, row, () => docCard(t, { title: doc.title, owner, when: `Saved ${day(doc.at, { now, within: true, time: true })}`, ask, questions: asked?.questions.filter((q) => { const answer = answersTo(asked).said[q.key]; return !answer?.sent || answer.returned; }), points: doc.points }), { beside: true });
+    const el = this.card.open ? row : this.cards.card(`needs-${doc.path}`, t, row, () => docCard(t, { title: doc.title, owner, when: `Saved ${day(doc.at, { now, within: true, time: true })}`, ask, questions: stillAsked(asked), points: doc.points }), { beside: true });
     return el.when(apart, (el) => el.mt(APART));
   }
 

@@ -315,6 +315,15 @@ test("an agent on a failed run has the working color, since it's on it, and so h
   assert.deepEqual(["waiting", "blocked", "idle"].map((status) => stepState(status, true)), ["working", "blocked", "wrong"]);
 });
 
+test("the agent a tab's card wants is read only while it's wanted, and another one at the next tick", async () => {
+  const { MarkShare } = await loadMod("tc-side/home.js"), read = [];
+  let wanted = null;
+  host.reset();
+  const share = new MarkShare(() => { read.push(wanted); return [wanted]; }, "tc.side.tab-agent", () => wanted);
+  for (const [now, one] of [[1000, null], [1250, "a"], [1500, "a"], [1750, "b"], [2000, null], [2750, "b"]]) { wanted = one; share.tick(now); }
+  assert.deepEqual(read, ["a", "b", "b"]);
+});
+
 test("the marks for the tabs are shared once a second at most, and only when one changed", async () => {
   const { MarkShare } = await loadMod("tc-side/home.js"), marks = [{ a: "wrong" }, { a: "wrong" }, null, {}], heard = [];
   let reads = 0;

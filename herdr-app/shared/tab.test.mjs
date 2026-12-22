@@ -66,7 +66,7 @@ test("shipped work has a check on its tab only until you've looked", () => {
 test("a doc's tab needs you while the doc in it does", () => {
   const page = [pane({ program: null, mod: "tc-docs", name: "Invoices" })], doc = { path: "/d/plan.md", title: "Invoices", ask: "Question 41" };
   const at = (needs, more) => face(page, { panes: page, shared: { "tc.docs.shows": { t: "docs" }, "tc.docs.reads": { t: "/d/plan.md" }, "tc.docs.needs": needs, ...more } });
-  assert.deepEqual([at([doc]).state, at([doc]).says], ["blocked", "Invoices · Needs you: Question 41"]);
+  assert.deepEqual([at([doc]).state, at([doc]).says, at([doc]).about.doc], ["blocked", "Invoices · Needs you: Question 41", doc]);
   assert.equal(at([{ ...doc, path: "/d/other.md" }]).state, null);
   assert.equal(at([doc], { "tc.docs.shows": { t: "home" } }).state, null, "Home is up in its place");
 });

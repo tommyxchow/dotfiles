@@ -7,6 +7,9 @@ const clean = s => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]️?(?=\s)|(?!(?:\
 // "feat(files): show a page" reads "Show a page": the kind of change is for a repo's history.
 export const bare = (title) => { const says = title.replace(/^[a-z]+(\([^)]*\))?!?: /, ""); return says.charAt(0).toUpperCase() + says.slice(1); };
 
+// What a session is called: its own name, else HQ's for it, else what its title says it does.
+export const nameOf = (k) => k.name || k.labels?.["tc.agent"] || ownTitle(k.title, k.program, k.address);
+
 // The terminal's title when it names the work, like Claude Code's own session title;
 // null when it only repeats the program, its terminal's address, a path, or user@host.
 // An OpenCode title drops OpenCode's leading "OC | ", since its icon says so.

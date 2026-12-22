@@ -326,6 +326,21 @@ test("a tab is tinted while it needs you, and the open one has only the dot", as
   assert.deepEqual([tint("one"), tint("three")], ["#background", undefined], "the open one stays joined to its sheet");
 });
 
+test("resting on an agent's tab asks the sidebar for that agent and opens its card", async () => {
+  const r = await open({ terminals: [{ address: "k-two", name: "two", report: { msg: "Push it?" } }] });
+  host.state.panes[1].status = "blocked";
+  const rest = (on) => find(r.draw(), "row-card-two").handlers.on_hover(on, r.cx), inside = () => text(findAll(find(r.draw(), "row-card-two"), (n) => n.kind === "hover_card")[0].card);
+  assert.equal(r.tab("two").tip, undefined, "no tooltip over it");
+  assert.equal(host.state.shared["tc.tabs.asks"], undefined);
+  rest(true); r.settle(); r.draw();
+  assert.equal(host.state.shared["tc.tabs.asks"], "k-two");
+  assert.match(inside(), /Needs you.*Push it\?/, "what the tab knows, until the sidebar has said more");
+  host.state.shared["tc.side.tab-agent"] = [{ address: "k-two", name: "two", state: "blocked", says: "Push it to main?", task: "Stop the flicker", work: [], did: [] }];
+  assert.match(inside(), /Stop the flicker.*Push it to main\?/);
+  rest(false); r.settle(); r.settle(); r.draw();
+  assert.equal(host.state.shared["tc.tabs.asks"], null, "and it stops asking");
+});
+
 test("the list of tabs starts with the ones that need you, and opens on the first of them or else on the open one", async () => {
   host.reset({ spaces: spacesOf(NAMES, "one"), panes: [{ tab: "two", terminal: "k2", program: claude, status: "working" }, { tab: "three", terminal: "k3", program: claude, status: "blocked" }], props: { hidden: ["two", "three"], overlay: "o" }, settings: { zoom: 1 } });
   const { default: Tabs } = await loadMod("tc-tabs/main.js"), list = new Tabs(), cx = { focus_handle: () => ({ focus() {} }), spawn() {}, timer: { after() {} }, notify() {} };
@@ -415,4 +430,23 @@ test("the open list keeps its order when another tab starts to need you", async 
   host.state.panes[1].status = "working"; host.state.panes[2].status = "blocked";
   assert.deepEqual(rows(), ["two", "one", "three"]);
   assert.equal(findAll(find(list.render(cx), "hidden-tab-three"), (n) => style(n, "bg") === "#ansi9").length, 1, "with its dot");
+});
+
+test("a card goes when the row moves, on a middle press, and with the agent it was about", async () => {
+  const setup = async () => {
+    const r = await open({ names: MANY, terminals: MANY.map((id) => ({ address: `k-${id}`, name: id, state: "live" })) }); r.narrow();
+    find(r.draw(), "row-card-two").handlers.on_hover(true, r.cx); r.settle(); r.draw(); assert.equal(host.state.shared["tc.tabs.asks"], "k-two"); return r;
+  };
+  const gone = (r) => { r.draw(); r.draw(); assert.deepEqual([r.row.cards.on, host.state.shared["tc.tabs.asks"]], [null, null]); };
+  let r = await setup(); r.bar().on_scroll_wheel({ delta: { x: -60, y: 0 }, delta_lines: { x: -3, y: 0 }, touch_phase: "moved", modifiers: {} }, r.cx); r.draw(); r.settle(); gone(r);
+  r = await setup(); r.tab("two").handlers["on_mouse_down middle"](r.at(50), r.cx); gone(r);
+  r = await setup(); host.state.panes[1].program = { name: "pwsh", shell: true, icon: "shell.svg" }; gone(r);
+});
+
+test("a doc's card says whose it is when nothing in it is asked, as its row in the Inbox does", async () => {
+  const doc = { path: "/Users/sam/docs/nav-flicker/plan.md", title: "Plan", ask: "Read it", at: 1, points: [] };
+  const r = await open({ home: "/Users/sam", shared: { "tc.docs.shows": { two: "docs" }, "tc.docs.reads": { two: doc.path }, "tc.docs.needs": [doc] } });
+  host.state.panes[1] = { tab: "two", mod: "tc-docs" };
+  find(r.draw(), "row-card-two").handlers.on_hover(true, r.cx); r.settle();
+  assert.match(text(findAll(find(r.draw(), "row-card-two"), (n) => n.kind === "hover_card")[0].card), /nav-flicker/);
 });

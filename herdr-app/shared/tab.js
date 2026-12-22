@@ -66,7 +66,8 @@ export const worst = (states) => states.reduce((top, next) => (urgency(next) > u
 const report = (state, k) => { const says = state === "blocked" || state === "working" ? k?.report?.msg ?? k?.report : null; return typeof says === "string" && says ? `: ${says.length > 140 ? `${says.slice(0, 139)}…` : says}` : ""; };
 
 // Everything a tab draws. The pane it's named after is its first agent's, else its first. `panes` and `live`
-// (liveTerminals) are looked up once a draw for all the tabs. `says` is its tooltip.
+// (liveTerminals) are looked up once a draw for all the tabs. `says` is its tooltip, and `about` what a card on it is about:
+// the pane its mark is for, else the one it's named after, as { agent } or { doc }, or null for one with no more to say.
 export function tabFace(tab, panes, live) {
   const own = panes.filter((pane) => pane.tab === tab.id), lead = own.find((pane) => pane.program?.agent) ?? own[0], program = lead?.program;
   const nameOf = (pane) => paneName(pane, live.get(pane?.terminal));
@@ -77,6 +78,7 @@ export function tabFace(tab, panes, live) {
   const doing = stateName(state) && `${stateName(state)}${doc ? `: ${doc.ask}` : report(state, k)}`;
   return {
     name, state, others, icon: program?.icon ?? (pageOn(lead) ?? PANELS.find(({ mod }) => mod === lead?.mod))?.icon ?? null, tint: program ? Boolean(program.tint) : true,
+    about: doc ? { doc } : marked?.program?.agent && k ? { agent: { address: k.address, name: nameOf(marked), app: marked.program, says: report(state, k).slice(2) || null } } : null,
     says: [[name, ...others].join(", "), doing].filter(Boolean).join(" · "),
   };
 }

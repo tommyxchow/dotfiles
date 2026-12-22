@@ -14,8 +14,9 @@
 //   tabs beside it.
 // - Color on a tab says how it's doing and nothing else: a red tint and a dot while it or its doc needs you, a check once
 //   it finished and until you look, amber while it works (Herdr has a mark on each, and no fill).
-// - Every tooltip is ours (shared/tip.js), and a tab's says its full name and its state in words, on each tab
-//   whose name is cut or that has a mark (Herdr's is the open tab's name).
+// - Resting on an agent's tab opens the card its row in the sidebar has, and on one with a doc that needs you the card its
+//   row in the Inbox has. Every tooltip is ours (shared/tip.js), and any other tab's says its full name where that's cut
+//   (Herdr's is the open tab's name).
 // - With less room every tab gets narrower, and then the row goes sideways and rests on whole tabs (shared/tab-strip.js): a
 //   thumb wheel, a swipe or Shift with the wheel moves it, and a plain wheel still goes from tab to tab. Herdr's row fades the
 //   tab it cuts at each end, and has a count of the hidden ones there.
@@ -30,14 +31,21 @@
 
 import { View, div, svg } from "gpui-kit";
 import { Button, h_flex } from "gpui-base";
-import { spaces, panes, checking, nextCommand, run, props, theme, window, shared, setShared, layout, settings } from "herdr";
+import { spaces, panes, checking, nextCommand, run, props, theme, window, shared, setShared, layout, settings, home } from "herdr";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { aside, landing, reordered, starts, total } from "./strip.js";
+import { agentCard, cardFacts } from "./shared/agent-card.js";
+import { stillAsked } from "./shared/doc-answers.js";
+import { DOC_QUESTIONS } from "./shared/docs-page.js";
+import { STOPPED, TAB_AGENT, TAB_ASKS } from "./shared/home-data.js";
+import { HoverCards } from "./shared/hover-card.js";
+import { docCard } from "./shared/inbox-cards.js";
 import { cutName, liveTerminals, picture, tabFace, worst } from "./shared/tab.js";
 import { CLOSE_KEYS, LISTENS } from "./shared/close-keys.js";
 import { closeHere, closeTab } from "./shared/close-tab.js";
-import { count } from "./shared/format.js";
+import { count, day } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
+import { ownerOf } from "./shared/owner.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { TEXT, ROW, ICON, dress, lookOf, mix } from "./shared/look.js";
 import { Motion, NEXT, NO_FILL, PICK, isStill, lights, lit } from "./shared/motion.js";
@@ -109,6 +117,7 @@ export default class Tabs extends View {
     this.last = null; // The tab the last press was on.
     this.twice = false; // Whether the last press on a × is the second of two on its tab.
     this.middle = null; // The tab the middle button went down on.
+    this.cards = new HoverCards();
     this.strip = new TabStrip();
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
     this.shown = []; this.lap = 0;
@@ -223,6 +232,7 @@ export default class Tabs extends View {
     this.turn++;
     // Nor would it say that the pointer left one. It says so again for the one it's on now.
     for (const id of ids) for (const part of ["tab", "close"]) this.motion.over.delete(`${part}-${id}`);
+    this.cards.reset();
     this.motion.tips?.forget("tab-");
     const at = starts(ids, this.widths), by = new Map(ids.map(id => [id, (this.drawnAt.get(id) ?? at.get(id)) - at.get(id)]).filter(([, px]) => Math.abs(px) > 1));
     const slides = this.slides = by.size && !isStill() ? { by, home: false } : null;
@@ -339,6 +349,19 @@ export default class Tabs extends View {
     return el.map(tipOn(t, id, label));
   }
 
+  // What resting on a tab opens: its agent's card, or its doc's. The sidebar works out what an agent is for and how far it
+  // got, so it's asked for that one as the card is about to open, and until it says the card has what the tab knows.
+  cardFor(t, id, { state, about: { agent, doc }, others }, live) {
+    if (doc) {
+      const asked = (shared(DOC_QUESTIONS) ?? []).find((one) => one.path === doc.path), agents = [...live.values()].filter((k) => k.state === "live" && k.program?.agent);
+      return docCard(t, { title: doc.title, owner: ownerOf(doc.path, asked?.to?.name, asked?.to?.address, agents, home().replaceAll("\\", "/")), when: `Saved ${day(doc.at, { within: true, time: true })}`, ask: doc.ask.replaceAll("`", ""), questions: stillAsked(asked), points: doc.points });
+    }
+    if (this.cards.live(id) && this.cards.openingOf(id) !== null) this.wantCard(agent.address);
+    const known = [...(shared(TAB_AGENT) ?? []), ...(shared(STOPPED) ?? [])].find((one) => one.address === agent.address);
+    return agentCard(t, { ...cardFacts(t, known ?? { ...agent, state: state ?? "idle" }), note: others.length ? `Also here: ${others.join(", ")}` : null });
+  }
+  wantCard(address) { if ((shared(TAB_ASKS) ?? null) !== address) setShared(TAB_ASKS, address); }
+
   // The end of a tab, one size whatever is in it: its mark, or a × where it has none. The open one's mark gives way to the ×
   // under the pointer. A closed one's doesn't, so a press meant to open what needs you never closes it.
   ending(t, tab, { state }, { open, sheet, squeeze }, ink, lifted) {
@@ -439,6 +462,10 @@ export default class Tabs extends View {
     const lookFor = ({ active: open }) => ({ open, sheet: open && sheet, squeeze: narrowTab, compact, most, wide: fits ? null : most });
     this.strip.lay(fits ? { all: shown.length } : { all: shown.length, whole, pitch: each });
     if (!this.dragging() && !this.rest) this.strip.keep(selected, active, cx);
+    // A card goes when the row starts to move, and when its tab goes or has no more to say, like an agent's that ended.
+    // Herdr says of neither that the pointer left.
+    const off = Boolean(this.strip.moving) && !this.wasMoving; this.wasMoving = Boolean(this.strip.moving);
+    if (this.cards.on && (off || !faces.get(this.cards.on.slice("card-".length))?.about)) this.cards.reset();
     const ids = shown.map(tab => tab.id), here = new Set(ids);
     // It closed, or another space came up, mid-drag.
     if (this.press && !here.has(this.press.id)) this.press = null;
@@ -451,21 +478,22 @@ export default class Tabs extends View {
 
     const item = (tab, i) => {
       const look = lookFor(tab), face = faces.get(tab.id), id = tab.id, coming = this.slides && !this.slides.home;
-      // A name that fits and has nothing to add needs no tooltip.
-      const says = drag ? null : this.motion.has(`close-${id}`) ? "Close tab" : look.squeeze || isCut(face.name, look.most - AROUND) || face.state || face.others.length ? face.says : null;
+      // A name that fits and has nothing to add needs no tooltip, and one with a card has that.
+      const onClose = this.motion.has(`close-${id}`), says = drag ? null : onClose ? "Close tab" : face.about ? null : look.squeeze || isCut(face.name, look.most - AROUND) || face.state || face.others.length ? face.says : null;
       const el = this.tab(t, tab, face, look)
         .on_mouse_down("left", (e, cx) => {
           // Both on this one, not the first on the × of one that has closed.
           const twice = e.click_count === 2 && this.last === id;
-          this.down(cx); this.last = id; this.pressed(e, id);
+          this.cards.hide(cx); this.down(cx); this.last = id; this.pressed(e, id);
           if (twice) run("tab.rename", { id });
         })
         .on_mouse_up("left", () => { if (this.press?.id === id && !this.dragging()) run("tab.select", { id }); })
         // Pressed and let go on the same tab, as a browser has it, so a slip off it closes nothing.
-        .on_mouse_down("middle", (_e, cx) => { this.down(cx); this.middle = id; })
+        .on_mouse_down("middle", (_e, cx) => { this.cards.hide(cx); this.down(cx); this.middle = id; })
         .on_mouse_up("middle", (_e, cx) => { cx.stop_propagation(); if (this.middle === id) closeTab(id); this.middle = null; })
-        .on_mouse_down("right", (e, cx) => { this.down(cx); openMenu(e?.position, { width: 200, height: menuTall(3) }, { tab: "tab", target: { id, space: space.id } }); });
-      const inside = this.slot(t, el.map(tipOn(t, `tab-${id}`, says)), look);
+        .on_mouse_down("right", (e, cx) => { this.cards.hide(cx); this.down(cx); openMenu(e?.position, { width: 200, height: menuTall(3) }, { tab: "tab", target: { id, space: space.id } }); });
+      const card = `card-${id}`, tipped = el.map(tipOn(t, `tab-${id}`, says));
+      const inside = this.slot(t, face.about ? this.cards.card(card, t, tipped, drag || onClose || this.strip.moving ? null : () => this.cardFor(t, card, face, live), { below: true }) : tipped, look);
       return div().id(`tab-slot-${this.turn}-${id}`).relative().flex_none().when(i > 0, el => el.ml(-this.lap / 2)).when(i < shown.length - 1, el => el.mr(-this.lap / 2)).when(!this.strip.moving && !this.strip.shows(i) && up?.id !== id, el => el.invisible()).left(step?.get(id) ?? (coming ? this.slides.by.get(id) : null) ?? 0).when(!isStill(), el => el.transition("left", coming ? AT_ONCE : SLIDE))
         .on_size_change((size, cx) => {
           const wide = size.width / zoom - this.lap, want = wantOf(tab);
@@ -479,6 +507,7 @@ export default class Tabs extends View {
     // Last in the strip, so it's over the ones it passes.
     const lifted = tab => div().id("tab-lifted").absolute().bottom(0).left(up.left).when(!isStill(), el => el.transition("left", up.policy)).child(this.slot(t, this.tab(t, tab, faces.get(tab.id), lookFor(tab), true), lookFor(tab)));
 
+    if (!this.cards.live(this.cards.on)) this.wantCard(null);
     // Lists every tab, and has the mark of the worst one out of view. While that one needs you it says how many do.
     const list = () => {
       const away = shown.filter((tab, i) => !tab.active && !this.strip.shows(i)), state = worst(away.map(tab => faces.get(tab.id).state)), red = state === "blocked";

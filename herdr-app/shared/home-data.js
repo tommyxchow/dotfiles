@@ -21,6 +21,11 @@ export const laterThan = ({ since }, finished) => Boolean(finished && since) && 
 // The agents of WORK that stopped on a prompt, alone and always shared, so the Inbox's card on one says as much as the agents list's.
 export const STOPPED = "tc.side.stopped";
 
+// The address of the agent whose tab the pointer rests on, and that agent alone as WORK has it, shared only while its card
+// is wanted, so a tab's card says as much as the row's.
+export const TAB_ASKS = "tc.tabs.asks";
+export const TAB_AGENT = "tc.side.tab-agent";
+
 // { at, open, older, quiet, items }: what waits on the person, as the Inbox lists it. `older` is how many docs have
 // waited since before yesterday, and `quiet` is { kind, says } when nothing does (Inbox's own words). Each item is
 // { id, kind, title, from, doc, at, path, question, pick, why, address }, with `kind` one of agent, question and doc, `pick`

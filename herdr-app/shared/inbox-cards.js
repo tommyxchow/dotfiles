@@ -1,16 +1,16 @@
-// What resting on a row of the Inbox opens, in the agents' card's shape (shared/agent-card.js): a title, one quiet line
+// What resting on a row of the Inbox opens, and on the tab of a doc that needs you, in the agents' card's shape (shared/agent-card.js): a title, one quiet line
 // of whose it is and where it's from, then what's in it. A question's card leads with the choice that counts, on a
 // filled surface, so the answer is the first thing read and the others are there to weigh it against.
 // Plain data goes in, so a Node test draws each without the Inbox.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { cardWords } from "./shared/agent-card.js";
-import { harnessIcon } from "./shared/app-icon.js";
-import { choiceRows, idPx } from "./shared/decided-view.js";
-import { capital } from "./shared/decision.js";
-import { textPx, twoLines } from "./shared/lines.js";
-import { ICON, TEXT, lookOf } from "./shared/look.js";
+import { cardWords } from "./agent-card.js";
+import { harnessIcon } from "./app-icon.js";
+import { choiceRows, idPx } from "./decided-view.js";
+import { capital } from "./decision.js";
+import { textPx, twoLines } from "./lines.js";
+import { ICON, TEXT, lookOf } from "./look.js";
 
 export const COLUMN = ICON + 8;
 const GAP = 8, LINE = 19, DOC = "mods/tc-docs/file-text.svg", CHECK = "mods/tc-docs/check.svg", MINUS = "mods/tc-docs/minus.svg";

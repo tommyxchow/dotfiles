@@ -9,7 +9,6 @@ import { railWidth } from "./sidebar.js";
 import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
-import { ownTitle } from "./shared/titles.js";
 import { SHELLS_ONLY } from "./shared/waiting.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
@@ -31,7 +30,7 @@ export const userHome = () => home().replace(/\\/g, "/");
 export const hqDir = () => `${userHome()}/.local/state/hq`;
 // HQ while an agent runs in it. The label outlives the session, so a shell left behind there doesn't count.
 export const isHq = (k) => k?.state === "live" && k.labels?.["tc.agent"] === "hq" && Boolean(k.program?.agent);
-export const nameOf = (k) => k.name || k.labels?.["tc.agent"] || ownTitle(k.title, k.program, k.address);
+export { nameOf } from "./shared/titles.js";
 // A session's last words, not Claude Code's count of the commands it left running.
 export const sayOf = (k) => { const msg = typeof k.report === "string" ? k.report : k.report?.msg; return msg && !SHELLS_ONLY.test(msg) ? msg : null; };
 // Until when HQ starts nothing new, in its words, or null: the Inbox part reads it, and HQ's row is in the Agents part.
