@@ -1,15 +1,18 @@
 // Modified by tc from Herdr's sheet-pane (version in mod.json), under the Apache License 2.0 (herdr-app/LICENSE in the
-// dotfiles repo). The strip over each terminal in the `tc` layout. Three changes here:
+// dotfiles repo). The strip over each terminal in the `tc` layout. Four changes here:
 // - Over Home, Agents, Docs and Activity it's the page's own row (shared/page-bar.js), so a page has one and not two.
 // - Its × asks first when the session in it is still working (shared/close-tab.js). Herdr's ends it at once.
 // - Its colors are asked for by what they're for (ROLES in shared/look.js), like the rest of our mods.
+// - How its session is doing has the mark it has everywhere else (shared/work-states.js), a check once it finished and a
+//   red dot while it needs you, with the words in the strip's own color and size. Herdr's are a blue dot and a red chip.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home } from "herdr";
 import { closePane } from "./shared/close-tab.js";
-import { dress, named } from "./shared/look.js";
+import { dress } from "./shared/look.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
+import { stateMark, stateName } from "./shared/work-states.js";
 
 function icon(p, size, color) {
   if (!p?.icon) return null;
@@ -38,7 +41,7 @@ function programInk(theme, background) {
   const foreground = mix(1);
   return {
     ...theme, foreground, muted: foreground, dim: mix(0.78), hover: mix(0.12),
-    picked: foreground, working: foreground, needs: foreground, unread: foreground,
+    picked: foreground, working: foreground, needs: foreground, needs_words: foreground, finished: foreground,
   };
 }
 
@@ -65,7 +68,7 @@ export default class Pane extends View {
     const p = all.find(p => p.pane === pane);
     if (!p) return div();
     if (p.mod === "tc-docs") return this.bar.motion.drawing(cx, () => this.bar.draw(dress(this.bar.motion.on(theme(), cx)), p, barIn(p.tab), cx));
-    const base = named(theme());
+    const base = dress(theme());
     const background = p.program_background;
     const t = background ? programInk(base, background) : base;
     // A program that sets no title leaves the terminal's address ("t16"): that isn't a name.
@@ -92,9 +95,8 @@ export default class Pane extends View {
         .child(svg("mods/pane/unzoom.svg").size(12))
         .child(`Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`)))
       .child(div().flex_1().truncate().text_color(t.dim).child(p.branch ? `${folder(p.cwd)} · ${p.branch}` : folder(p.cwd)))
-      .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
-      .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.needs + "26").text_size(10.5).font_semibold().text_color(t.needs).child("Needs you")))
-      .when(st === "done", el => el.child(div().size(7).flex_none().rounded(4).bg(t.unread)))
+      .when(st === "working" || st === "done", el => el.child(stateMark(t, st)))
+      .when(st === "blocked", el => el.child(h_flex().flex_none().gap(6).items_center().font_medium().text_color(t.foreground).child(stateMark(t, st)).child(stateName(st))))
       .when(this.hovered, el => el
         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
         .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))

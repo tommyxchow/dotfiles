@@ -60,3 +60,16 @@ test("the arrow beside Aa lists every reading font, each in its own, and stays o
   assert.equal(find(pane.render(at), "fonts-button"), null, "a narrow row has only Aa");
   assert.ok(find(pane.render(at), "font"));
 });
+test("the strip says how its session does with the mark it has everywhere, over any color a program draws", async () => {
+  const drawn = async (status, program_background, zoomed = false) => {
+    host.reset({ props: { pane: "p" }, panes: [{ pane: "p", tab: "t", terminal: "k", cwd: "/code", branch: "main", status, zoomed, program_background }] });
+    const { default: Pane } = await loadMod("tc-pane/main.js"), pane = new Pane();
+    pane.init(null, cx()); return pane.render(cx()); // The stand-in for Herdr rejects a color that's missing.
+  };
+  for (const under of [null, "#1b2b34", "#fdf6e3"]) for (const zoomed of [false, true]) {
+    const says = {}; for (const status of ["working", "blocked", "done", "idle"]) says[status] = await drawn(status, under, zoomed);
+    assert.deepEqual(Object.entries(says).filter(([, el]) => /Needs you/.test(text(el))).map(([status]) => status), ["blocked"], `over ${under}`);
+    const marks = (el) => findAll(el, (n) => n.kind === "svg").length - findAll(says.idle, (n) => n.kind === "svg").length;
+    assert.deepEqual([marks(says.working), marks(says.done), marks(says.blocked)], [1, 1, 0], "a ring, a check, and a dot, which isn't a picture");
+  }
+});
