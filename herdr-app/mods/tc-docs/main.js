@@ -188,8 +188,9 @@ const WASH = 170;
 const TINT = 0.11; // How much of a verdict's color is behind it. It's mixed into the page, since over the card's gray red turns brown.
 
 // The editor's yellow behind a match, stronger for the one being looked at. Herdr can't recolor
-// the words on it, so both stay light enough to read through.
-const tint = (t, current) => t.ansi3 + (current ? "70" : "38");
+// the words on it, so both stay light enough to read through. It's solid, since over the blue of what's new a
+// see-through yellow turns gray.
+const tint = (t, current) => mix(t.background, t.ansi3, current ? 0.46 : 0.3);
 
 // A kind's color, and the one its word is in: with a tenth of the text color, amber on its own tint reads
 // at 4.5:1 in light. A quiet one is half gray, and still reads at that.
