@@ -42,6 +42,9 @@
 #                                     and stop the app process and the private
 #                                     core up started, with its terminals
 #
+# A link pressed in the window is a line in <dir>/home/try-safe/opened.log and never opens.
+# `wait` closes a window where the swap wasn't made.
+#
 # Every other window command goes to the private window through
 # `HERDR_APP_HOME=<dir>/home herdr-app ...`, which `up` prints. Delete <dir>/home
 # for a fresh copy.
@@ -61,7 +64,7 @@ poll="${TRY_POLL:-0.2}"
 here="$(cd "$(dirname "$0")" && pwd)"
 
 usage() {
-  sed -n '6,53p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '6,56p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -307,6 +310,27 @@ copy_mod() {
   printf 'copied %s, check passed\n' "$name"
 }
 
+# Keeps the window's links from the person's browser: try-safe holds what mods and terminals open. Run each time the window opens, since a check can put its own layout in.
+make_safe() {
+  local home="$1" layout
+  mkdir -p "$home/mods/try-safe" "$home/try-safe" && cp "$here"/try-safe/*.js* "$home/mods/try-safe/" || return 1
+  # Every layout, since a check can switch to another, and photos.sh builds one from main.json.
+  for layout in "$home"/layouts/*.json; do
+    [ ! -f "$layout" ] || edit_json "$layout" '
+      if any(.children[]?; .id == "try-safe") then . else .children += [{ id: "try-safe", type: "block", size: { px: 0 }, content: { mod: "try-safe" } }] end
+      | .link_handlers = (.link_handlers // []) - ["try-safe"] + ["try-safe"]' || return 1
+  done
+}
+
+# edit_json <file> <jq filter>: a file that isn't there counts as {}, and one the filter leaves as
+# it was isn't written, since the window reads a saved one again.
+edit_json() {
+  local was='{}' now
+  [ ! -f "$1" ] || was="$(jq . "$1")" || { printf 'try.sh: %s is not JSON\n' "$1" >&2; return 1; }
+  now="$(printf '%s\n' "$was" | jq "$2")" || return 1
+  [ "$now" = "$was" ] || { mkdir -p "$(dirname "$1")" && printf '%s\n' "$now" | tr -d '\r' > "$1"; }
+}
+
 cmd_up() {
   # An empty folder would put the home at /home.
   [ -n "${1:-}" ] || usage
@@ -331,6 +355,9 @@ cmd_up() {
     stop_app "$dir" && end_core "$dir" || return 1
     rm -f "$home/herdr-app.sock"
     set_size "$home" || return 1
+    # What the last window opened goes too, or a check could read it as this one's.
+    rm -f "$home/try-safe/ready" "$home/try-safe/opened.log"
+    make_safe "$home" || { printf 'try.sh: the private window could not be kept from your browser, so it was not opened\n' >&2; return 1; }
     if [ -z "${TRY_REAL_SPACES:-}" ]; then
       start_core "$dir" || return 1
       # The app finds its core the way hc does.
@@ -367,6 +394,15 @@ cmd_wait() {
     if [ $((SECONDS - start)) -ge "$seconds" ]; then
       printf 'try.sh: no window answered at %s within %ss\n' "$home" "$seconds" >&2
       [ -s "$1/app.log" ] && tail -n 5 "$1/app.log" >&2
+      return 1
+    fi
+    sleep "$poll"
+  done
+  until [ -f "$home/try-safe/ready" ]; do
+    if [ $((SECONDS - start)) -ge "$seconds" ]; then
+      printf 'try.sh: links in this window would reach your browser, so it was closed. Did a Herdr update move what try-safe/guard.js swaps?\n' >&2
+      HERDR_APP_HOME="$home" "$app" status | jq '.errors' >&2
+      cmd_down "$1" >&2
       return 1
     fi
     sleep "$poll"
