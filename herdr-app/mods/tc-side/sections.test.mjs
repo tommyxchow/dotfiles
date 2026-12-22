@@ -89,7 +89,7 @@ test("a closed question shows a button that opens its doc at that question, and 
   click(row("question-open-10"), cx);
   assert.deepEqual(host.ran, [[`tc-docs.read=${PICKS}#10`, undefined]]);
   assert.equal(stopped, 1, "or the press would open its choices too");
-  assert.equal(row("question-open-9"), null, "it names no doc");
+  assert.deepEqual([row("question-open-9"), text(row("question-9-no-doc")), row("question-10-no-doc")], [null, "No doc", null], "it names no doc, and says so");
 
   const unnumbered = asking({ questions: [{ ...asking().questions[0], id: null }] }), doc = await open({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [unnumbered] } });
   click(doc.row(`question-open-${PICKS}-k1`), doc.cx);
@@ -324,7 +324,7 @@ test("a sent answer can be changed and sent again, and stays sent after a restar
   await again.load(cx);
   latest = again;
   assert.equal(at("question-row-9"), null, "it left, and stays gone");
-  assert.equal(went("9"), "Save the rulehq · Sent 9a: yes");
+  assert.equal(went("9"), "Save the ruleNo dochq · Sent 9a: yes");
   click(at("question-row-10"), cx);
   click(at("choice-10-a"), cx);
   click(at("choice-10-b"), cx);
@@ -767,7 +767,7 @@ test("a long question takes two lines and no more, with the whole of it on hover
 
   const question = row("question-row-3"), says = row("says-3");
   const lines = (el) => findAll(el, (n) => n.calls?.some(([m, [v]]) => m === "h" && v === 18) && n.calls.some(([m]) => m === "truncate")).length;
-  assert.equal(lines(question) - lines(says), 2);
+  assert.equal(lines(question) - lines(says) - lines(row("question-3-no-doc")), 2);
   assert.ok(text(rest("question-3")).toLowerCase().startsWith(`3${long}`));
   click(question, cx);
   assert.ok(row("question-row-3").tip.toLowerCase().startsWith(long), "open too, where it has no card");
@@ -1271,18 +1271,18 @@ test("a board saved before its folder could be watched, or while it's watched, s
   files[BOARD] = "## Needs you\n- 1. hq: first (pick a: yes)\n";
   naps.shift()();
   await settle();
-  assert.equal(text(rows()[2]), "1Firsthq · Recommended 1a: yes");
+  assert.equal(text(rows()[2]), "1FirstNo dochq · Recommended 1a: yes");
 
   files[BOARD] = "## Needs you\n- 2. hq: second (pick a: yes)\n";
   saves.at(-1)();
   await settle(); naps.shift()(); await settle();
-  assert.equal(text(rows()[2]), "2Secondhq · Recommended 2a: yes");
+  assert.equal(text(rows()[2]), "2SecondNo dochq · Recommended 2a: yes");
   assert.equal(naps.length, 0, "then it waits for the next save instead of reading again");
 
   files[BOARD] = "## Needs you\n- 3. hq: third (pick a: yes)\n";
   saves.at(-1)();
   await settle(); naps.shift()(); await settle();
-  assert.equal(text(rows()[2]), "3Thirdhq · Recommended 3a: yes", "and every save after it");
+  assert.equal(text(rows()[2]), "3ThirdNo dochq · Recommended 3a: yes", "and every save after it");
 });
 
 test("while answers are on their way nothing can change or repeat them, here or in Docs, and one changed there anyway still waits", async () => {
