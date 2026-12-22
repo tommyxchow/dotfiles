@@ -131,6 +131,10 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   run exits; the next turn in any session saves what that one missed. A save
   says "by" a session only for a doc its turn wrote with an edit tool. One a
   command wrote, and every one from OpenCode, says only whose turn ended.
+  A picture replaced or deleted over a month ago is dropped once a day
+  (2026-12-21, my pick), since pictures are nearly all of its size. Dropping
+  one means writing the history again, so commit ids in it change; words, and
+  every picture still in the docs, stay.
 
 - **The Claude Code sandbox stays off.** It doesn't run on native Windows, where
   I use this setup. On macOS or Linux it would be real OS-level containment

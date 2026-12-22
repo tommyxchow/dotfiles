@@ -22,7 +22,7 @@ function home(t, files = { "nav/plan.md": "one\n" }) {
       fs.mkdirSync(path.dirname(full), { recursive: true });
       fs.writeFileSync(full, text);
     },
-    run: (command, { input = "", env = {}, cwd } = {}) => spawnSync(process.execPath, [script, command], { input, encoding: "utf8", cwd, env: { ...h.env, ...env } }),
+    run: (command, { input = "", env = {}, cwd, args = [] } = {}) => spawnSync(process.execPath, [script, command, ...args], { input, encoding: "utf8", cwd, env: { ...h.env, ...env } }),
     git: (...args) => execFileSync("git", ["-C", path.join(dir, "docs"), ...args], { encoding: "utf8", env: h.env }),
     log: (...args) => h.git("log", "--format=%s", ...args).trim().split("\n"),
     // A transcript of one turn that ran these tools, under this session name. A third item in a
@@ -503,4 +503,113 @@ test("init warns about a remote, and a plain push goes nowhere", (t) => {
   h.git("remote", "add", "origin", remote);
   assert.match(h.run("init").stdout, /WARN {2}the history of ~\/docs has a remote/);
   assert.throws(() => execFileSync("git", ["-C", path.join(h.dir, "docs"), "push"], { env: h.env, stdio: "pipe" }));
+});
+
+// Saves these files as a commit made \`days\` ago, by git itself, since the script saves only as of now.
+// A file set to null is deleted.
+function savedAgo(h, days, files) {
+  for (const [file, text] of Object.entries(files)) text === null ? fs.rmSync(h.doc(file)) : h.write(file, text);
+  const date = `${Math.floor(Date.now() / 1000 - days * 86_400)} -0800`;
+  h.env.GIT_COMMITTER_DATE = h.env.GIT_AUTHOR_DATE = date;
+  h.git("add", "--all"); h.git("commit", "--quiet", "-m", `${days} days ago\n\nM 100644 0000000000000000000000000000000000000000 shot.png\ndata 5`);
+  delete h.env.GIT_COMMITTER_DATE; delete h.env.GIT_AUTHOR_DATE;
+}
+// A history begun by git with old dates, since init saves at once: words and pictures from 60 days ago on.
+function longAgo(t) {
+  const h = home(t, {});
+  fs.mkdirSync(path.join(h.dir, "docs"), { recursive: true });
+  assert.equal(h.run("init").status, 0);
+  savedAgo(h, 60, { "nav/plan.md": "one\n", "nav/replaced.png": "picture 1", "nav/über.PNG": "picture 2", "nav/still.png": "picture 3", "nav/late.png": "picture 4", "nav/moved.png": "picture 5" });
+  savedAgo(h, 50, { "nav/plan.md": "two\n", "nav/replaced.png": "picture 6", "nav/über.PNG": null });
+  savedAgo(h, 40, { "nav/replaced.png": "picture 7", "nav/moved.png": null });
+  savedAgo(h, 20, { "nav/late.png": "picture 8", "copy/moved.png": "picture 5" });
+  savedAgo(h, 1, { "nav/plan.md": "three\n" });
+  return h;
+}
+const pictures = (h, ...args) => new Set(h.git("-c", "core.quotePath=false", "log", "--format=", "--raw", "--no-abbrev", "--no-renames", ...args).trim().split("\n").filter((line) => /\.png$/i.test(line)).map((line) => line.split(/\s/)[3]).filter((blob) => !/^0+$/.test(blob)).map((blob) => h.git("cat-file", "blob", blob)));
+const count = (n) => Array.from({ length: n }, (_, i) => `picture ${i + 1}`);
+
+test("trim drops the pictures replaced or deleted over a month ago, and no words and no other picture", (t) => {
+  const h = longAgo(t), before = h.git("rev-parse", "HEAD^{tree}"), log = h.git("log", "--format=%an %ae %ad %cd %B"), plans = h.git("log", "-p", "--format=%s", "--", "nav/plan.md");
+  const dry = h.run("trim", { args: ["--dry-run"] });
+  assert.match(dry.stdout, /nav\/replaced\.png\n[^]*Would drop 3 pictures replaced or deleted over a month ago, 0\.0 MB\.\n$/);
+  assert.deepEqual([...pictures(h)].sort(), count(8), "a dry run drops nothing");
+  const result = h.run("trim");
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^Dropped 3 pictures/);
+  // Picture 7 is still in the docs, 4 was until 20 days ago, and 5 came back elsewhere.
+  assert.deepEqual([...pictures(h)].sort(), ["picture 3", "picture 4", "picture 5", "picture 7", "picture 8"]);
+  assert.equal(h.git("rev-parse", "HEAD^{tree}"), before);
+  assert.equal(h.git("log", "--format=%an %ae %ad %cd %B"), log);
+  assert.equal(h.git("log", "-p", "--format=%s", "--", "nav/plan.md"), plans);
+  assert.equal(h.git("status", "--porcelain"), "");
+  assert.equal(h.git("fsck", "--full", "--no-dangling").trim(), "");
+  assert.match(h.run("trim").stdout, /^No picture/);
+  h.write("nav/plan.md", "four\n");
+  assert.equal(h.run("save").status, 0);
+  assert.equal(h.git("show", "HEAD~5:nav/plan.md"), "one\n");
+});
+
+test("trim keeps words where a file became a folder, where a picture had the same bytes, and in a stash", (t) => {
+  const h = home(t, {});
+  fs.mkdirSync(path.join(h.dir, "docs"), { recursive: true });
+  assert.equal(h.run("init").status, 0);
+  savedAgo(h, 60, { notes: "a file\n", "nav/shot.png": "picture 1", "nav/empty.png": "", "nav/empty.md": "", "nav/plan.md": "one\n" });
+  fs.rmSync(h.doc("notes"));
+  savedAgo(h, 50, { "notes/plan.md": "in a folder\n", "nav/shot.png": "picture 2", "nav/empty.png": null });
+  savedAgo(h, 5, { "notes/plan.md": "edited\n" });
+  h.write("nav/plan.md", "stash 1\n"); h.git("stash");
+  h.write("nav/plan.md", "stash 2\n"); h.git("stash");
+  const words = () => h.git("log", "--raw", "--no-renames", "--no-abbrev", "--format=%s", "--", ":!*.png"), before = words();
+  assert.match(h.run("trim").stdout, /^Dropped 1 picture /);
+  assert.equal(words(), before);
+  assert.equal(h.git("show", "HEAD~1:notes/plan.md"), "in a folder\n");
+  assert.equal(h.git("stash", "list").trim().split("\n").length, 2);
+});
+
+test("a save made with a wrong clock, or a merge, drops no recent picture", (t) => {
+  const h = longAgo(t);
+  savedAgo(h, 8, { "nav/late.png": "picture 9" });
+  savedAgo(h, 900, { "nav/plan.md": "a clock years back\n" });
+  assert.match(h.run("trim", { args: ["--dry-run"] }).stdout, /Would drop 3 pictures/);
+  h.git("checkout", "-q", "-b", "side", "HEAD~1"); h.git("merge", "-q", "--no-edit", "main", "--no-ff"); h.git("branch", "-f", "main"); h.git("checkout", "-q", "main");
+  assert.match(h.run("trim").stdout, /^No picture/);
+});
+
+test("trim gives their space back", (t) => {
+  const h = longAgo(t), blob = h.git("rev-parse", "HEAD~4:nav/replaced.png").trim(), has = () => spawnSync("git", ["-C", path.join(h.dir, "docs"), "cat-file", "-e", blob], { env: h.env }).status === 0;
+  assert.ok(has());
+  // Git passes over what was written within the hour, so this one was written long ago.
+  for (const file of fs.readdirSync(path.join(h.history, "objects"), { recursive: true })) {
+    const full = path.join(h.history, "objects", file), then = new Date(Date.now() - 50 * 86_400_000);
+    if (fs.statSync(full).isFile()) { fs.chmodSync(full, 0o644); fs.utimesSync(full, then, then); }
+  }
+  assert.equal(h.run("trim").status, 0);
+  assert.equal(has(), false);
+});
+
+test("a history with nothing that old is left as it is", (t) => {
+  const h = started(t, { "nav/shot.png": "one" }), head = h.git("rev-parse", "HEAD");
+  savedAgo(h, 30, { "nav/shot.png": "two" });
+  h.write("nav/shot.png", "three"); h.run("save");
+  const now = h.git("rev-parse", "HEAD");
+  assert.match(h.run("trim").stdout, /^No picture/);
+  assert.equal(h.git("rev-parse", "HEAD"), now);
+  assert.notEqual(now, head);
+});
+
+test("a turn's end trims in the background once a day", async (t) => {
+  const h = longAgo(t), stamp = path.join(h.history, "docs-history.trimmed");
+  h.turn("nav");
+  const first = fs.statSync(stamp).mtimeMs;
+  h.turn("nav");
+  assert.equal(fs.statSync(stamp).mtimeMs, first, "a second turn that day starts none");
+  const yesterday = new Date(Date.now() - 25 * 3_600_000);
+  fs.utimesSync(stamp, yesterday, yesterday);
+  h.turn("nav");
+  assert.ok(fs.statSync(stamp).mtimeMs > yesterday.getTime());
+  // Its last step packs the history, and the folder can't go until that is over.
+  const isOver = () => pictures(h).size === 5 && fs.readdirSync(path.join(h.history, "objects", "pack")).some((file) => file.endsWith(".pack")) && !fs.existsSync(path.join(h.history, "gc.pid"));
+  for (const deadline = Date.now() + 60_000; !isOver() && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.ok(isOver());
 });
