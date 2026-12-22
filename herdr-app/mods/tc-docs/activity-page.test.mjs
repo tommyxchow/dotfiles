@@ -60,7 +60,7 @@ test("Activity has each day's entries under its date, the newest first", async (
   assert.equal(lines(page).length, 5, "a second click takes the filter off");
   page.docs.showPage("docs", page.cx);
   assert.equal(page.at("activity-list"), null);
-  await page.click("back");
+  page.docs.runCommand("press=back", page.cx);
   assert.ok(page.at("activity-list"), "Back goes to it as to any page");
 });
 

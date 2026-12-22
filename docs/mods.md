@@ -9,7 +9,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **`tc-docs` is ours from scratch, so nothing in Herdr replaces it.** It is one page that changes in place, Home,
   Agents, Docs or Activity, and the line of four buttons at the sidebar's top that opens them. `shared/pages.js` lists
   the four and knows which one a tab shows, `pages-row.js` draws the line, and `docs-open.js` opens a page or a doc from
-  anywhere, moves it, and closes it.
+  anywhere, moves it, and closes it. The one row over a page is `shared/page-bar.js`: the page says what's in it (`bar()`),
+  `tc-pane` draws it in the header Herdr puts over every pane, and its buttons send the page `tc-docs.press=<command>`.
 - **Its Docs part**: `docs.js` reads a doc, and `store.js` finds the files and remembers
   what was read. What other mods use too is in `shared`: `markdown.js` splits a Markdown file
   into pieces, `page.js` draws them, and `docs-page.js` has the folders it lists, each read one folder deep, since a
@@ -22,7 +23,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   went wrong), `home-asked.js` (what you asked for, which HQ or a session keeps with `activity ask`), `home-docs.js`,
   `home-repos.js`, and `home-side.js` draw them. `SECTIONS` says
   where each section goes, so that's where one is moved or taken out: the narrow column's are in it twice, in `side`
-  and in `halves` for where they sit two abreast. The bar over all four pages is `pageSwitch` in `pages-row.js`. `commits.mjs` reads
+  and in `halves` for where they sit two abreast. `commits.mjs` reads
   your commits by day and repo, and `home-grid.js` turns them into the weeks of squares. An agent's card there says
   what it's for, what it's doing, what it finished last and its step, and no code. `home-looks.js` keeps what an agent last had
   in front of it, for the card that opens on hover, and `look.mjs` finds that with Git and GitHub only while the card is open.

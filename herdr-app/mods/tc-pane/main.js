@@ -1,11 +1,14 @@
 // Modified by tc from Herdr's sheet-pane (version in mod.json), under the Apache License 2.0 (herdr-app/LICENSE in the
-// dotfiles repo). The strip over each terminal in the `tc` layout. One change here:
+// dotfiles repo). The strip over each terminal in the `tc` layout. Two changes here:
+// - Over Home, Agents, Docs and Activity it's the page's own row (shared/page-bar.js), so a page has one and not two.
 // - Its × asks first when the session in it is still working (shared/close-tab.js). Herdr's ends it at once.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home } from "herdr";
 import { closePane } from "./shared/close-tab.js";
+import { dress } from "./shared/look.js";
+import { PageBar, barIn } from "./shared/page-bar.js";
 
 function icon(p, size, color) {
   if (!p?.icon) return null;
@@ -39,7 +42,7 @@ function programInk(theme, background) {
 }
 
 export default class Pane extends View {
-  init() { this.hovered = false; }
+  init(_e, cx) { this.hovered = false; this.bar = new PageBar(cx); }
 
   button(t, id, icon, command, args, act = run) {
     return div()
@@ -55,11 +58,12 @@ export default class Pane extends View {
       .child(svg(`mods/pane/${icon}.svg`).size(14));
   }
 
-  render() {
+  render(cx) {
     const pane = props()?.pane;
     const all = panes();
     const p = all.find(p => p.pane === pane);
     if (!p) return div();
+    if (p.mod === "tc-docs") return this.bar.motion.drawing(cx, () => this.bar.draw(dress(this.bar.motion.on(theme(), cx)), p, barIn(p.tab), cx));
     const base = theme();
     const background = p.program_background;
     const t = background ? programInk(base, background) : base;

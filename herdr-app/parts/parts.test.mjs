@@ -7,7 +7,7 @@ import { SAME, SCENES, boxesIn, colorOf, filled } from "./same.mjs";
 const at = (path) => new URL(path, import.meta.url);
 
 // What draws but is shown by a real screen instead, further up the page.
-const LEFT_OUT = { "open-menu.js": "the right-click menus", "sessions.js": "the session picker over Changes and Files", "scroll-bar.js": "any long list, with the pointer on it", "tab-strip.js": "the tabs at the top with more than fit", "inbox-cards.js": "a row of the Inbox, with the pointer on it" };
+const LEFT_OUT = { "open-menu.js": "the right-click menus", "sessions.js": "the session picker over Changes and Files", "scroll-bar.js": "any long list, with the pointer on it", "tab-strip.js": "the tabs at the top with more than fit", "inbox-cards.js": "a row of the Inbox, with the pointer on it", "page-bar.js": "the row over a page", "page-buttons.js": "the top of the sidebar" };
 
 test("every shared part that draws is on the page, or says why it isn't", () => {
   const page = readFileSync(at("./tc-parts/main.js"), "utf8");

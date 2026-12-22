@@ -67,7 +67,7 @@ export const SAME = [
   ["A list with nothing in it", [["Docs list", "docs-none", "tc-docs/docs", 420], ["Files", "files-none", "list-column", 110], ["Search", "search-none", "search"]]],
   ["What resting the pointer opens", [["An agent", "card-agent", "agent-{nav-flicker}-inside"], ["The same one, in Inbox", "card-stopped", "stopped-{nav-flicker}-inside"], ["The same one, on Home", "card-home", "home-{nav-flicker}-inside"], ["A question", "card-question", "question-41-inside"], ["A doc", "card-doc", `needs-${PLAN}-inside`], ["Something that happened", "card-activity", "activity-p2-inside"], ["A group", "card-group", "agent-section-status-idle-inside"]]],
   ["A menu", [["Sidebar, the sort", "menu-sort", "sheet-agent-sort-menu-list"], ["Changes", "menu-view", "view-menu-list"], ["Files", "menu-files", "view-menu-list"], ["Docs, its place", "menu-place", "place-list"], ["A tab, right-clicked", "menu-tab", "tc-menu"], ["A space, right-clicked", "menu-space", "tc-menu"]]],
-  ["The bar over a page", [["Docs", "doc", "tc-docs/docs", 80], ["Changes", "changes", "changes-header"], ["Files", "files", "files-header"]]],
+  ["The bar over a page", [["Docs", "doc", "page-bar"], ["Changes", "changes", "changes-header"], ["Files", "files", "files-header"]]],
   ["A changed file", [["Changes, as a page", "changes", "line-src/nav.js"], ["Changes, over its code", "changes", "band-src/nav.js"], ["Changes, as a list", "changes-list", "file-src/nav.js"]]],
 ];
 

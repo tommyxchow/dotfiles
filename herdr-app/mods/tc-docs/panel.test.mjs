@@ -25,6 +25,8 @@ const DOCS = {
   "report.md": "# The report\n\nVerdict: keep the old font.\n\nFirst line.\n\nSecond line.\n",
 };
 
+const here = { spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1" }, { id: "tab2" }] }] };
+
 // The page over these files. `files` can change between loads, as a save would, and one that did has a later time.
 async function open(files = DOCS, { width = 1400, ...state } = {}) {
   const last = new Map(), saves = (name, body) => { const was = last.get(name), n = was && was.body !== body ? was.n + 1 : was?.n ?? 0; last.set(name, { body, n }); return n; };
@@ -47,7 +49,16 @@ async function page(width = 1400) {
   docs.pieces.ahead = Infinity; // The whole doc, so a test finds any piece of it.
   await settle();
   docs.width = width;
-  return { docs, cx, files: host.state, draw: () => docs.render(cx) };
+  const { PageBar } = await loadMod("../shared/page-bar.js"), row = new PageBar(cx);
+  return { docs, cx, row, files: host.state, draw: () => withRow(docs, row, cx) };
+}
+// The page under the row that tc-pane draws in its header, whose presses the page hears at once.
+function withRow(docs, row, cx) {
+  const page = docs.render(cx);
+  if (docs.row || docs.sender) return page; // Neither has one.
+  row.width = docs.width; row.press = (command) => docs.runCommand(`press=${command}`, cx);
+  const drawn = row.draw(row.motion.on(theme(), cx), { pane: "p2", tab: docs.at }, docs.bar(), cx);
+  return { [RAW]: { children: [drawn, page] } };
 }
 const says = (node, words) => findAll(node, (n) => text(n) === words).length > 0;
 const oneNew = (tree) => /^1 change since you read it/.test(text(find(tree, "since-read") ?? {}));
@@ -323,7 +334,7 @@ test("marking a doc unread brings back what had changed in it", async () => {
 });
 
 test("each row has one mark, red when it needs you, blue when it's unread and gray once it's read", async () => {
-  const { docs, draw, cx } = await open(DOCS, here), t = theme(), dot = (name) => style(findAll(find(draw(), `doc-${key(name)}`), (n) => style(n, "size") === 8)[0], "bg");
+  const { docs, row, draw, cx } = await open(DOCS, here), t = theme(), dot = (name) => style(findAll(find(draw(), `doc-${key(name)}`), (n) => style(n, "size") === 8)[0], "bg");
   assert.deepEqual([dot("asks.md"), dot("report.md")], [t.blocked, t.accent]);
   click(find(draw(), `mark-${key("report.md")}`), cx);
   assert.equal(dot("report.md"), `${t.dim}80`);
@@ -332,14 +343,14 @@ test("each row has one mark, red when it needs you, blue when it's unread and gr
 });
 
 // Whether an open doc's tab is in the row and none of it out of view.
-function tabShows(docs, tree, key) { return Boolean(find(tree, `tab-${key}`)) && docs.strip.shows(docs.tabbed().findIndex((doc) => doc.key === key)); }
+function tabShows({ docs, row }, tree, key) { return Boolean(find(tree, `tab-${key}`)) && row.strip.shows(docs.tabbed().findIndex((doc) => doc.key === key)); }
 
 test("in a narrow pane the doc being read keeps its tab, and the width button goes since it would change nothing", async () => {
-  const { docs, draw, cx } = await open(DOCS, here);
+  const { docs, row, draw, cx } = await open(DOCS, here);
   docs.show(key("asks.md"), cx); docs.show(key("report.md"), cx);
-  const tabs = () => docs.tabbed().filter(({ key }) => tabShows(docs, draw(), key)).map(({ key }) => key), wide = () => Boolean(find(draw(), "width"));
+  const tabs = () => docs.tabbed().filter(({ key }) => tabShows({ docs, row }, draw(), key)).map(({ key }) => key), wide = () => Boolean(find(draw(), "width"));
   assert.deepEqual([tabs(), wide()], [[key("asks.md"), key("report.md")], true]);
-  docs.width = 430; docs.tabRoom = 180;
+  docs.width = 430; row.room = 180;
   assert.deepEqual([tabs(), wide()], [[key("report.md")], false]);
   docs.show(key("asks.md"), cx);
   assert.deepEqual(tabs(), [key("asks.md")]);
@@ -802,7 +813,7 @@ test("open docs and the one showing come back after a restart", async () => {
 });
 
 test("closing the doc on screen shows its neighbor, then the list", async () => {
-  const { docs, draw, cx } = await open();
+  const { docs, row, draw, cx } = await open();
   docs.show(key("asks.md"), cx); docs.show(key("report.md"), cx);
 
   click(find(draw(), `close-${key("report.md")}`), cx);
@@ -810,7 +821,7 @@ test("closing the doc on screen shows its neighbor, then the list", async () => 
   assert.equal(find(draw(), `close-${key("asks.md")}`), null, "its dot is there while it needs you");
   find(draw(), `tab-${key("asks.md")}-lit`).handlers.on_hover(true, cx);
   const close = () => find(draw(), `close-${key("asks.md")}`), twice = (click_count) => { close().handlers["on_mouse_down left"]({ click_count }, cx); click(close(), cx); };
-  docs.lastTab = key("asks.md"); twice(2);
+  row.lastTab = key("asks.md"); twice(2);
   assert.equal(docs.active, key("asks.md"), "the second press of two that opened it closes nothing");
   twice(1);
   assert.equal(docs.active, null);
@@ -830,7 +841,6 @@ test("the outline shows for a doc with three sections in a wide pane, and not in
 const later = () => new Promise((done) => setTimeout(done, 3)); // The clock has moved on, for what goes by which came first.
 const ROW = { part: "row" };
 const EDGE = 52; // The least room beside a doc: 14 to a comment's button, its 24, and the scrollbar's 12, with 2 to spare.
-const here = { spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1" }, { id: "tab2" }] }] };
 
 const UNREAD = { "tc.docs": { since: 0, seen: {}, done: {} } };
 const button = (tree, page) => find(tree, `page-${page}`);
@@ -910,17 +920,16 @@ test("a press shows the page at once, Docs is always its list, and Back goes thr
   assert.deepEqual([back(), back(), back(), back()], ["activity", "agents", "home", key("asks.md")]);
 });
 
-test("every page's own bar goes to the other three, and from a doc back to the list", async () => {
-  const { docs, cx, draw } = await open(DOCS, { ...SESSION, panes: [...SESSION.panes, { pane: "p2", mod: "tc-docs", tab: "tab1" }] });
-  const go = (page) => { click(find(draw(), `to-${page}`), cx); return docs.active; };
-  docs.show(key("asks.md"), cx);
-  assert.deepEqual(["home", "agents", "activity", "docs", "docs", "docs"].map(go), ["home", "agents", "activity", null, null, null]);
-  const words = (width) => { docs.width = width; return ["home", "agents", "docs", "activity"].map((page) => text(find(draw(), `to-${page}`))); };
-  assert.deepEqual(words(1400), ["Home", "Agents", "Docs", "Activity"]);
-  docs.show("agents", cx);
-  assert.deepEqual([words(700), words(400)], [["Home", "Agents", "Docs", "Activity"], ["", "Agents", "", ""]], "with little room only the page you're on keeps its word");
-  docs.width = 400; docs.show(key("asks.md"), cx);
-  assert.deepEqual([find(draw(), "to-home"), go("docs")], [null, null], "a doc in a narrow pane keeps only the way to the list");
+test("the row over a page names it and has no way to the other three, and Docs there goes back to the list", async () => {
+  const { docs, cx, draw } = await open(DOCS, here);
+  for (const [page, name] of [["home", "Home"], ["agents", "Agents"], ["activity", "Activity"], [null, "Docs"]]) {
+    docs.show(page, cx);
+    assert.deepEqual([text(find(draw(), "page-name")), find(draw(), "to-docs")], [name, null]);
+    assert.equal(findAll(find(draw(), "page-bar"), (n) => /^(Home|Agents|Docs|Activity)$/.test(text(n)) && n.handlers?.on_click).length, 0);
+  }
+  docs.show(key("asks.md"), cx); assert.equal(text(find(draw(), "to-docs")), "Docs");
+  docs.width = 400; assert.equal(text(find(draw(), "to-docs")), "", "a narrow half keeps only its icon");
+  click(find(draw(), "to-docs"), cx); assert.equal(docs.active, null);
 });
 
 test("only the page in the tab that was asked turns to what was asked for", async () => {
@@ -1234,7 +1243,7 @@ test("the Pages open setting puts the page beside the session, or in one tab of 
 const TWO = [{ active: true, tabs: [{ id: "tab1" }, { id: "tab2" }] }], TERM = { pane: "p1", tab: "tab1", terminal: "t1" };
 
 // The menu at the page's top right.
-const places = (page) => { page.docs.places.open = true; const tree = page.draw(); page.docs.places.open = false; return tree; };
+const places = (page) => { page.row.places.open = true; const tree = page.draw(); page.row.places.open = false; return tree; };
 const moveTo = async (page, place) => { const row = find(places(page), `place-${place}`); click(row, page.cx); await settle(); await settle(); };
 
 test("the menu at the page's top right moves it, and where it went is where pages open from then on", async () => {
@@ -1247,7 +1256,7 @@ test("the menu at the page's top right moves it, and where it went is where page
   page.docs.show("home", page.cx); host.ran.length = 0;
   await moveTo(page, "tab");
   assert.deepEqual(saved, [{ docs_open: "tab" }]);
-  assert.deepEqual(host.ran, [["saved"], ["tab.new", { mod: "tc-docs", name: "Home" }], ["pane.close", { pane: "p2" }]], "saved before the page that saves it closes");
+  assert.deepEqual(host.ran, [["page.focus"], ["saved"], ["tab.new", { mod: "tc-docs", name: "Home" }], ["pane.close", { pane: "p2" }]], "saved before the page that saves it closes");
   assert.equal(host.state.shared["tc.docs.open"].page, "home");
 });
 
@@ -1464,7 +1473,7 @@ test("the page stays put and says so while its answers are being sent", async ()
   const said = [], page = await open(DOCS, { ...SESSION, spaces: TWO, shared: { layout: "tc" }, writeTextFile: async () => said.push("saved"), panes: [TERM, { pane: "p2", mod: "tc-docs", tab: "tab1" }], notify: (note) => said.push(note.title) });
   page.docs.show(key("asks.md"), page.cx); page.docs.answers.busy++; host.ran.length = 0;
   await moveTo(page, "tab");
-  assert.deepEqual([host.ran, said], [[], ["Docs is still sending"]]);
+  assert.deepEqual([host.ran, said], [[["page.focus"]], ["Docs is still sending"]]);
 });
 
 test("the page stays put until a doc whose answers just went is marked done", async () => {
@@ -2040,11 +2049,10 @@ test("a narrow pane's tab bar drops what leaves no room for the open doc's name,
   const { docs, draw, cx } = await open(DOCS, { ...here, ...SESSION, panes: [{ pane: "p1", tab: "tab1", terminal: "t1" }, { pane: "p2", tab: "tab1", mod: "tc-docs" }], layoutOptions: { docs_font: "figtree" } });
   docs.show(key("asks.md"), cx); docs.at = "tab1";
   const bar = (width) => { docs.width = width; const page = draw(); return { list: find(page, "to-docs"), forward: Boolean(find(page, "forward")), tab: Boolean(find(page, `tab-${key("asks.md")}`)), tools: ["back", "read-mark", "find-open", "font", "place-button"].every((id) => find(page, id)) }; };
-  assert.deepEqual([1400, 609, 469, 468, 408].map(bar).map(({ forward, tab }) => [forward, tab]),
+  assert.deepEqual([1400, 609, 463, 462, 402].map(bar).map(({ forward, tab }) => [forward, tab]),
     [[true, true], [true, true], [true, true], [false, true], [false, false]]);
-  assert.deepEqual([609, 608].map((width) => (bar(width), Boolean(find(draw(), "to-home")))), [true, false], "the four buttons go as soon as the × has their room");
-  const [rest] = findAll(draw(), (n) => n[RAW]?.children?.some((one) => one?.elementId === "close-half")).map((row) => row[RAW].children[0]);
-  assert.ok(style(rest, "overflow_hidden") && find(rest, "place-button"), "what runs over in a sliver is the rest of the bar, never the ×");
+  const [rest] = findAll(find(draw(), "page-bar"), (n) => n[RAW]?.children?.some((one) => one?.elementId === "close-half")).map((row) => row[RAW].children[0]);
+  assert.ok(style(rest, "overflow_hidden") && find(rest, "place-button"), "what runs over in a sliver is the rest of the row, never the ×");
   assert.equal(bar(240).list.tip, "All docs");
   assert.ok(bar(240).tools);
   docs.show(null, cx);
@@ -2100,11 +2108,11 @@ test("a table goes wider only for columns too narrow to read, as far on both sid
 
 test("open docs that don't all fit show as whole tabs, with a button that lists every one", async () => {
   const files = Object.fromEntries(["One", "Two", "Three", "Four", "Five", "Six"].map((name) => [`${name}.md`, `# ${name} has a title that runs on well past any tab\n\nText.\n`])), names = Object.keys(files);
-  const { docs, draw, cx } = await open(files, here);
+  const { docs, row, draw, cx } = await open(files, here);
   for (const name of names) docs.show(key(name), cx);
   docs.width = 1100;
   const button = () => find(draw(), "tab-list-button"), at = (room) => { find(draw(), "tab-room").handlers.on_size_change({ width: room, height: 28 }, cx); return shown(); };
-  const shown = () => { const tree = draw(); return names.filter((name) => tabShows(docs, tree, key(name))).map((name) => name.replace(".md", "")).join(" "); };
+  const shown = () => { const tree = draw(); return names.filter((name) => tabShows({ docs, row }, tree, key(name))).map((name) => name.replace(".md", "")).join(" "); };
   assert.deepEqual([at(6 * 164 - 4), button()], ["One Two Three Four Five Six", null]);
   assert.deepEqual([at(6 * 164 - 5), text(button())], ["Two Three Four Five Six", "6"], "one that would be cut goes, and the button says how many there are");
   assert.equal(at(2 * 164 + 100), "Five Six");
@@ -2116,34 +2124,34 @@ test("open docs that don't all fit show as whole tabs, with a button that lists 
   docs.show(key("Five.md"), cx); assert.equal(shown(), "Three Four Five");
   docs.close(key("Six.md"), cx); docs.close(key("One.md"), cx); assert.equal(shown(), "Three Four Five");
 
-  docs.tabList.setOpen(true, cx);
+  row.list.setOpen(true, cx);
   assert.ok(docs.tabbed().every((doc) => find(draw(), `tab-list-${doc.key}`)));
-  docs.listFirst = [key("Five.md")];
+  row.listFirst = [key("Five.md")];
   assert.deepEqual([...new Set(findAll(draw(), (n) => /^tab-list-~.*\.md$/.test(n.elementId ?? "")).map((n) => n.elementId.split("/").at(-1)))], ["Five.md", "Two.md", "Three.md", "Four.md"], "what needed you as it opened stays first, whatever has changed since");
-  docs.tabList.choose({ action: (cx) => docs.show(key("Two.md"), cx) }, cx);
-  assert.deepEqual([docs.active, docs.tabList.open, shown()], [key("Two.md"), false, "Two Three Four"]);
+  row.list.choose({ action: (cx) => docs.show(key("Two.md"), cx) }, cx);
+  assert.deepEqual([docs.active, row.list.open, shown()], [key("Two.md"), false, "Two Three Four"]);
 });
 
 test("with too many open docs a sideways swipe moves their row and opens none, and it rests on whole tabs", async () => {
   const files = Object.fromEntries(["a", "b", "c", "d", "e"].map((name) => [`${name}.md`, `# ${name}\n\nText.\n`])), names = Object.keys(files);
-  const { docs, draw, cx } = await open(files, here), shown = () => { const tree = draw(); return names.filter((name) => tabShows(docs, tree, key(name))).map((name) => name[0]).join(""); };
+  const { docs, row, draw, cx } = await open(files, here), shown = () => { const tree = draw(); return names.filter((name) => tabShows({ docs, row }, tree, key(name))).map((name) => name[0]).join(""); };
   for (const name of names) docs.show(key(name), cx);
-  docs.width = 1100; docs.tabRoom = 2 * 164 + 100;
+  docs.width = 1100; row.room = 2 * 164 + 100;
   const turn = (x, y = 0) => find(draw(), "tab-room").handlers.on_scroll_wheel({ delta: { x: 20 * x, y: 20 * y }, delta_lines: { x, y }, touch_phase: "moved", modifiers: {} }, cx);
   assert.equal(shown(), "de"); turn(3); assert.equal(shown(), "cd"); assert.equal(docs.active, key("e.md"), "the one being read can go out of view");
-  assert.equal(style(find(draw(), "open-strip"), "left"), -2 * docs.strip.pitch); turn(0, 3); assert.equal(shown(), "cd");
+  assert.equal(style(find(draw(), "open-strip"), "left"), -2 * row.strip.pitch); turn(0, 3); assert.equal(shown(), "cd");
   docs.show(key("a.md"), cx); assert.equal(shown(), "ab");
 });
 
 test("the row of open docs never asks for more than its room, and the one being read is always in it", async () => {
   const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`${i}.md`, `# ${"Word ".repeat(1 + (i % 5) * 2)}${i}\n\nText.\n`])), names = Object.keys(files);
-  const { docs, draw, cx } = await open(files, here);
+  const { docs, row, draw, cx } = await open(files, here);
   for (const name of names) docs.show(key(name), cx);
   for (const width of [420, 700, 1100]) for (const name of ["0.md", "4.md", "11.md"]) for (let room = 100; room <= 1500; room += 7) {
-    docs.width = width; docs.tabRoom = room; docs.show(key(name), cx);
-    const tree = draw(), tabs = names.filter((one) => tabShows(docs, tree, key(one))), alone = tabs.length === 1, button = find(tree, "tab-list-button");
+    docs.width = width; row.room = room; docs.show(key(name), cx);
+    const tree = draw(), tabs = names.filter((one) => tabShows({ docs, row }, tree, key(one))), alone = tabs.length === 1, button = find(tree, "tab-list-button");
     const least = tabs.length * 164 - 4;
-    assert.ok(tabShows(docs, tree, key(name)), `${name} at ${room}`);
+    assert.ok(tabShows({ docs, row }, tree, key(name)), `${name} at ${room}`);
     assert.ok(alone || least + (button ? 62 : 0) <= room, `${tabs.length} tabs take ${least} of ${room}`);
     assert.ok(button || tabs.length === names.length || room < 230, `the rest are listed at ${room}`);
   }
@@ -2151,9 +2159,9 @@ test("the row of open docs never asks for more than its room, and the one being 
 
 test("every open doc's tab has one rule for its width, and the tools the same least room, whichever is read", async () => {
   const sections = "\n\n## B\n\nb\n\n## C\n\nc\n\n## D\n\nd\n", files = { "a.md": "# A\n\nText.\n", "b.md": `# B\n\nText.${sections}`, "asks.md": DOCS["asks.md"], "asks2.md": DOCS["asks.md"] };
-  const { docs, draw, cx } = await open(files, here), names = Object.keys(files);
+  const { docs, row, draw, cx } = await open(files, here), names = Object.keys(files);
   for (const name of names) docs.show(key(name), cx);
-  docs.width = 1100; docs.tabRoom = 5000;
+  docs.width = 1100; row.room = 5000;
   const seen = names.map((name) => { docs.show(key(name), cx); const tree = draw(); return JSON.stringify([style(find(tree, "doc-tools"), "min_w"), names.map((one) => ["min_w", "max_w", "flex_none"].map((rule) => style(find(tree, `tab-${key(one)}`), rule) ?? null))]); });
   assert.deepEqual(new Set(seen).size, 1, seen.join("\n"));
   assert.ok(style(find(draw(), "doc-tools"), "min_w") > 200, "with room for Next");
@@ -3778,6 +3786,14 @@ async function tabbed(files, tabs) {
     front: (i) => { host.state.focused = { tab: tabs[i].id, pane: `p${i + 1}` }; pages[i].page.asked = true; },
   };
 }
+
+test("a page on half the window says what its row holds once it knows its tab, though nothing draws it again", async () => {
+  const w = await tabbed(DOCS, [{ id: "tab1", name: "1" }]), [{ page, cx }] = w.pages;
+  host.state.panes.unshift({ pane: "p0", tab: "tab1" }); host.state.shared["tc.docs.bar"] = { tab1: { page: "docs", docs: [{ key: "gone.md" }] } };
+  w.tick(6); cx.soon?.(cx);
+  assert.equal(page.at, "tab1");
+  assert.deepEqual(host.state.shared["tc.docs.bar"].tab1.docs, [], "not what the last page there said");
+});
 
 test("a tab says the page in it and never the doc, each page naming only its own", async () => {
   const w = await tabbed(DOCS, [{ id: "tab1", name: "Docs", named: true }, { id: "tab2", name: "Docs", named: true }]);

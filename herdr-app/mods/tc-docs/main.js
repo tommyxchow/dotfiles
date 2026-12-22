@@ -29,7 +29,7 @@
 //   each belongs once the doc is saved again in comment-store.js).
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
-//   open=<file name or path>, folder=<name> to open or close one in the list, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
+//   open=<file name or path>, folder=<name> to open or close one in the list, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-ask for the next doc that needs you; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; comment=<over, open, add, edit, remove, undo or cancel> <part, from 1, or 0 for the verdict> <words> for a comment on it; font for the other reading font;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
@@ -64,7 +64,7 @@ import { AGENTS, HOME, HomePage } from "./home-page.js";
 import { TALL } from "./home-style.js";
 import { setBudget } from "./home-facts.js";
 import { budgetIn } from "./home-usage.js";
-import { fitPages, pageSwitch, pagesRow } from "./pages-row.js";
+import { fitPages, pagesRow } from "./pages-row.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
 import { Said } from "./said.js";
 import { pictureKind } from "./shared/doc-images.js";
@@ -78,20 +78,17 @@ import { BESIDE, BUTTON, Comments } from "./comments.js";
 import { VERDICT, anchorOf, commentsOn, placeOf } from "./comment-store.js";
 import { Pictures } from "./pictures.js";
 import { RightMenu } from "./right-menu.js";
-import { widthButton } from "./shared/width-switch.js";
+import { isZoomed, nextButton, pastContents, sayBar } from "./shared/page-bar.js";
 import { scaledTo } from "./zoom.js";
-import { HERE, PLACES, folders, slash, shownDocs, shownPlace, canOpen, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, onHalf, closeHalf, tidyTwins } from "./shared/docs-open.js";
-import { HANDOFF, PAGES, keptPage, madeFor, pageOf, sayDoc, sayPage } from "./shared/pages.js";
-import { Menu } from "./shared/menu.js";
+import { HERE, folders, slash, shownDocs, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, onHalf, tidyTwins } from "./shared/docs-open.js";
+import { HANDOFF, PAGES, keptPage, madeFor, sayDoc, sayPage } from "./shared/pages.js";
 import { listOf, codeOf, literal, plain, resolvePath, sectionAt, slugsOf, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, reading, serif, titleSize, imageBox, blockBox, freshFill, HANG, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, pieceAt, blankHeadPx, Counted, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
-import { iconButton, toggleButton, textButton, switcher } from "./shared/buttons.js";
+import { iconButton, textButton, switcher } from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
 import { field } from "./shared/field.js";
 import { cheer } from "./shared/cheer.js";
-import { findKey } from "./shared/shortcut.js";
-import { TabStrip, evenly } from "./shared/tab-strip.js";
 import { tipOn } from "./shared/tip.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { NO_FILL, PICK, Motion, more, DRIFT, entered, isStill, lit, lifted, pop, swap, checkOver, STEP_IN, fadedIn, slid } from "./shared/motion.js";
@@ -100,7 +97,6 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { clock, count, datesOf, day, daysAgo, thousands } from "./shared/format.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
 import { wash, needsHue, mix } from "./shared/wash.js";
-import { needsTint, rowMark } from "./shared/work-states.js";
 import { quoted } from "./shared/notice.js";
 import { glow, edgeRed } from "./glow.js";
 import { isNewSection, outlineOf, readingAt } from "./outline.js";
@@ -123,21 +119,12 @@ const COLUMN = 720, TEXT = TEXT_WIDTH, OUTLINE = 220, OUTLINE_GAP = 44, OUTLINE_
 const BAR = 12, EDGE = BESIDE + BUTTON + BAR + 2; // The scroll bar, and the least room beside a doc.
 // Herdr lets a pane be dragged down to a sliver, so there's no least size to lay out for. Half of
 // a 1280 by 662 window, the smallest I keep, is 455 wide or 270 tall, and these settle those two.
-// TIGHT: margins, dates and the tab bar give their room to the words. SLIM: Forward goes too, and
-// under BARE the tabs, since each would show under eight letters of a title. SHORT is under the
+// TIGHT: margins and dates give their room to the words, and under BARE the answers bar too. SHORT is under the
 // half of a 1080 window (480), so that one keeps its air: the page's top closes up and the answers
 // bar is one line. Under FLAT that bar would leave less than two lines to read, so it waits,
 // and the changes bar waits a strip earlier, since both can be there.
-// TAB_LEAST is an open doc's tab once there are too many to show in full. Of my 185 titles 134 looked like another's in a
-// tab of 90, half of them for their first word, "Report:". In one of 160 without that word, 2 do. MORE_TABS is what the
-// button that lists them all has beside its words, its gap and the dot it can have too. A pane that would leave less than TAB_ALONE for the one
-// being read has no such button.
-const TAB_LEAST = 160, TAB_ALONE = 120, TAB_GAP = 4, MORE_TABS = 56;
-// The line before a group of tools, with its gap, and how wide the bar is before the tabs give up Next's room for good.
-const TOOLS_LINE = 17, ROOMY = 1000;
-const TIGHT = 560, WORDED = 1100, WORDED_ALONE = 470, SLIM = 420, BARE = 360, CLOSE_PX = 49, SHORT = 400, FLAT = 150;
+const TIGHT = 560, BARE = 360, SHORT = 400, FLAT = 150;
 const TOP = 52, SHORT_TOP = 20; // Above a page's title.
-const TABS = 44; // The bar over every page, with the way to the others.
 // Text sizes: 13 for details, 14 for tables, code and what a row says, 16 for reading and a verdict, 18 for small
 // headings, 20 for the list's asks (16 past three), 22 for sections, and 30 for a page's title, 24 in a narrow pane.
 // A doc this short is seen whole, so an outline would only repeat it.
@@ -227,12 +214,11 @@ export default class Docs extends View {
       const active = localStorage.getItem("active");
       this.active = isPage(active) || this.open.includes(active) ? active : null;
       this.activity = new ActivityPage(); this.home = new HomePage(this.activity.log);
-      this.places = new Menu("place", cx); this.at = null; // The tab it's in, once it can tell.
+      this.at = null; // The tab it's in, once it can tell.
       // Herdr makes scroll handles only outside a render, so each is made as its doc opens.
       this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
       this.savedAt = new Map(); // Where docs saved while another was up go on from, by key.
       this.sideways = ScrollHandle.new(); this.sideAt = null; // The block of code find last went to, which may scroll sideways.
-      this.tabRoom = 0; this.strip = new TabStrip(cx); this.tabList = new Menu("tab-list", cx);
       this.sections = []; this.listed = new Map(); this.only = null; this.allFound = false; // The list's parts, how tall each is, and the one kind a search keeps.
       this.heights = new Counted(); this.images = new Counted(); this.placed = new WeakMap(); this.wides = new WeakMap(); // How tall each piece is, the pictures read so far, and what's worked out from them.
       this.width = 0; this.height = 0; this.entering = null; this.zoomed = null; this.leaving = null; this.pane = null; this.pressed = null; this.contents = false; this.listAway = null; this.laidOut = null; this.glide = new Glide(); this.drawnIn = 0; this.taken = 0; this.born = shared(HANDOFF)?.at ?? 0; this.claimed = null; this.last = null; this.settling = this.settled = false; this.noted = new Map(); this.from = null; this.query = "";
@@ -269,7 +255,7 @@ export default class Docs extends View {
     if (this.row) { this.keepUp(cx); return; }
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
-    cx.timer.every(TICK, (cx) => { saveNext(); namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); this.places.closeIfLeft(cx); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc)) cx.notify(); } });
+    cx.timer.every(TICK, (cx) => { saveNext(); namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc)) cx.notify(); } });
     cx.timer.every(1000, (cx) => { if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active); });
     cx.spawn(async (cx) => {
       for (;;) {
@@ -392,9 +378,15 @@ export default class Docs extends View {
     }
   }
 
-  runCommand(command, cx) {
-    if (command === "home") this.show(null, cx);
-    else if (command === "back" || command === "forward") this.go(command, cx);
+  // `press=<command>` is the row over the page, whose clicks slide the page as any other's do.
+  runCommand(command, cx, clicked = false) {
+    if (command.startsWith("press=")) {
+      // The header the press was on has the keyboard, and Find's box takes it by itself.
+      if (command !== "press=find") this.handle.focus();
+      this.runCommand(command.slice(6), cx, true);
+    }
+    else if (command === "home") { if (clicked) this.turn(-1, null, cx); else this.show(null, cx); }
+    else if (command === "back" || command === "forward") this.go(command, cx, clicked);
     else if (command === "close" && isPage(this.active)) this.show(null, cx);
     else if (/^agents=(cards|steps)$/.test(command)) this.home.pick(command.slice(7));
     else if (command === "close" && this.active) this.close(this.active, cx);
@@ -402,11 +394,11 @@ export default class Docs extends View {
     else if (command === "unread" && this.doc()) this.toggleRead(this.doc());
     else if (command === "highlights" && this.doc()) this.setHighlighted(this.doc(), !this.highlighted(this.doc()));
     else if (command === "font" && layoutOptions().docs_font) this.switchFont();
-    else if (/^move=(below|beside|tab)$/.test(command)) this.move(command.slice(5));
+    else if (/^move=(below|beside|tab)$/.test(command)) { if (clicked) this.moveTo(command.slice(5), cx); else this.move(command.slice(5)); }
     else if (command === "wide" && this.doc()) this.setWide(this.doc(), !this.isWide(this.doc()));
     // For looking at a state with no pointer, as in a test window.
     else if ((command === "next-change" || command === "prev-change") && this.doc()) this.stepChange(this.doc(), command === "next-change", cx);
-    else if (command === "next-ask" && this.doc()) { const { to } = this.nextAsk(this.doc()); if (to) this.goNext(this.doc(), to, cx); }
+    else if (command === "next-ask" && this.doc()) { const { to } = this.nextAsk(this.doc()); if (to) this.goNext(this.doc(), to, cx, clicked); }
     else if (command === "contents") this.contents = !this.contents;
     else if ((command === "next-image" || command === "prev-image") && this.zoomed?.set) this.stepImage(command === "next-image" ? 1 : -1, cx);
     else if (command === "image" || command.startsWith("image=")) this.enlarge(this.doc(), Number(command.slice(6)));
@@ -417,7 +409,8 @@ export default class Docs extends View {
     else if (command.startsWith("only=")) this.only = command.slice(5) || null;
     else if (command.startsWith("folder=")) { const path = byTask(this.docs).find((row) => row.name === command.slice(7))?.folder; if (path) this.fold(path); }
     else if (command.startsWith("search=")) { this.show(null, cx); this.find.set_value(command.slice(7)); this.query = command.slice(7); }
-    else if (command === "find" && this.doc()) this.openFind();
+    else if (command === "find" && this.doc()) { if (clicked && this.search.open) this.closeFind(); else this.openFind(); }
+    else if (command.startsWith("close=")) { const doc = this.named(command.slice(6)); if (doc) this.close(doc.key, cx); }
     else if (command.startsWith("find=") && this.doc()) { this.openFind(); this.search.input.set_value(command.slice(5)); this.look(command.slice(5), cx); }
     else if (command === "find-next" || command === "find-prev") this.step(command === "find-next" ? 1 : -1, cx);
     else if (command.startsWith("answer=") && this.doc()) {
@@ -551,7 +544,7 @@ export default class Docs extends View {
     if (this.here() !== to) { this.keptUnread = false; this.entering = null; }
     if (this.active && !isPage(this.active)) lookedAt(this.active);
     if (!isPage(to) || (!isPage(this.active) && !this.settling)) { this.last = (isPage(to) ? this.active : to) ?? ""; localStorage.setItem(LAST, this.last); }
-    if (to !== this.active) { this.home.leave(); this.places.open = false; }
+    if (to !== this.active) this.home.leave();
     if (this.doc()) this.answers.keepNotes(this.doc());
     this.comments.leave(); this.answers.dropped = [];
     if (key !== this.active) this.answers.told = null;
@@ -599,8 +592,6 @@ export default class Docs extends View {
 
   // A pane too narrow for more than about one doc's tab.
   tight() { return this.width < TIGHT; }
-  // The same for the bar, which has less room on half the window: its × is in it there.
-  barWidth() { return this.width - (onHalf(this.at) ? CLOSE_PX : 0); }
   short() { return this.height > 0 && this.height < SHORT; }
   top() { return this.short() ? SHORT_TOP : TOP; }
   // A list row's padding and the gap after its mark, and where they put the text.
@@ -612,16 +603,6 @@ export default class Docs extends View {
     return under === "Yesterday" && daysAgo(at, Date.now()) === 1 ? clock(at) : this.tight() ? day(at) : when(at);
   }
   tabbed() { return this.open.map((key) => this.doc(key)).filter(Boolean); }
-
-  // How the open docs' tabs share the row: as wide as they want or a little less (`each` is null), or all `each` wide and
-  // going sideways, with the one being read in view. `listed` is whether they need the button that lists them all.
-  tabRun(open, cx) {
-    const room = this.tabRoom, sizes = { least: TAB_LEAST, gap: TAB_GAP }, doc = this.doc(), button = MORE_TABS + textPx(`${open.length} of ${open.length}`, 13);
-    const fits = !room || open.length <= evenly(room, sizes).whole, listed = !fits && room - button >= TAB_ALONE, { whole, each } = fits ? { whole: open.length, each: null } : evenly(listed ? room - button : room, sizes);
-    this.strip.lay({ all: open.length, whole, pitch: fits ? 0 : each + TAB_GAP });
-    if (doc) this.strip.keep(doc.key, open.indexOf(doc), cx);
-    return { each, listed, whole };
-  }
 
   // What is on screen: the list too when the open doc was deleted.
   here() { return this.doc() || isPage(this.active) ? this.active : null; }
@@ -666,13 +647,10 @@ export default class Docs extends View {
     this.close(doc.key, cx);
     if (!known && at >= 0) { this.open.splice(this.open.indexOf(to.key), 1); this.open.splice(at, 0, to.key); this.save(); }
   }
-  // `after` is the one beside what was just sent, where your hand is by then.
-  nextButton(t, doc, after = false) {
-    const { many, to } = this.nextAsk(doc), id = after ? "next-after" : "next-ask";
-    if (!to) return null;
-    const says = (after ? this.width : this.barWidth()) < 700 ? "more" : many === 1 ? "more needs you" : "more need you";
-    return textButton(id, h_flex().gap(4).child(div().text_color(t.ansi9).child(figures(many, 13))).child(says), t, (cx) => this.goNext(doc, to, cx, true), null, !after)
-      .child(svg(`${ICON}/arrow-right.svg`).size(ICON_PX).flex_none()).accessibility_label(`${many} ${many === 1 ? "more needs you" : "more need you"}. Next: ${to.title}`).map(tipOn(t, id, `Go to ${to.title}, in this tab`));
+  // Beside what was just sent, where your hand is by then. The row over the page has another.
+  nextButton(t, doc) {
+    const { many, to } = this.nextAsk(doc);
+    return to ? nextButton(t, "next-after", { many, title: to.title }, this.width < 700, (cx) => this.goNext(doc, to, cx, true)) : null;
   }
 
   // Text keeps a readable line length unless the doc asks to be wide or the button says so.
@@ -898,7 +876,8 @@ export default class Docs extends View {
     const page = shownDocs(), shown = page ? focused().tab : null, came = shown !== this.seenIn;
     this.drawnIn = shown && !came && this.drew ? this.drawnIn + 1 : 0;
     this.seenIn = shown; this.drew = false;
-    if (this.drawnIn >= 2 && shown !== this.at) this.at = shown;
+    // Its row waited for this, and nothing else may draw it again.
+    if (this.drawnIn >= 2 && shown !== this.at) { this.at = shown; this.sayBarSoon(cx); }
     // Its tab it learns without the list, so a press still works where the docs can't be read.
     if (this.docs && !this.settled && shown && shown === this.at) { this.settled = true; this.settleIn(page.alone, cx); }
     if (this.drawnIn >= 2 && page.alone) this.tab = shown;
@@ -1166,7 +1145,6 @@ export default class Docs extends View {
     const { input, focused, words, at } = this.search, hits = this.hits(doc), some = hits.length > 0;
     const most = thousands(Math.max(99, hits.length)), says = !words.trim() || (doc && !readyToFind(doc)) ? "" : some ? `${thousands(at + 1)} of ${thousands(hits.length)}` : "No results";
     const button = (id, glyph, on, onClick, tip) => iconButton(id, `${ICON}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
-    // Its buttons sit right under the tab bar's, which are 28 wide, 4 apart and 12 from the edge.
     return h_flex().id("find-bar").absolute().top(8).right(8).w(Math.min(380, this.width - 16)).h(36).px(3).gap(4).items_center()
       .rounded(lookOf(t).corner + 4).border_1().border_color(t.border).bg(t.popover).shadow_lg().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
       .child(div().flex_1().min_w(0).child(field(t, "find-text", input, focused)))
@@ -1558,7 +1536,7 @@ export default class Docs extends View {
   }
 
   // What a right click on a doc in the list offers, so nothing it does is only under a moving pointer.
-  menus() { return [this.pictures.menu, this.rowMenu, this.tabList]; }
+  menus() { return [this.pictures.menu, this.rowMenu]; }
   askRow(doc, e, cx) {
     const asking = needsYou(doc, state()), done = doc.verdict?.kind === "needs";
     this.cards.reset();
@@ -1770,74 +1748,27 @@ export default class Docs extends View {
 
   // ---- a doc
 
-  tabs(t, cx) {
-    const tab = (id, label, on, onClick, needs) => lit(t, id, h_flex(), { color: on ? NO_FILL : t.hover }).h(ROW).px(10).gap(6).items_center().cursor_pointer().text_size(13).font_medium()
-      .text_color(on || needs ? t.foreground : t.muted).when(on, (e) => e.bg(t.selected)).when(needs && !on, (e) => e.bg(needsTint(t))).hover((s) => s.text_color(t.foreground))
-      .on_click((_e, cx) => { onClick(cx); cx.notify(); }).child(div().min_w(0).truncate().child(label));
-    const half = onHalf(this.at), width = this.barWidth(), roomy = width >= 900, doc = this.doc(), tight = width < TIGHT, open = this.tabbed();
+  // What the row over the page holds, which the pane's header draws (shared/page-bar.js).
+  bar() {
+    const doc = this.doc(), open = this.tabbed(), s = state(), next = doc && this.nextAsk(doc), { sections, widens } = this.across(doc);
     // A report's tab leaves out the word its title starts with, which would be all a short tab shows. Not when another has that name.
-    const short = ({ title }) => title.replace(/^report:\s*(?=\S)/i, ""), nameOf = (doc) => (open.some((other) => other !== doc && short(other) === short(doc)) ? doc.title : short(doc)), line = () => div().w(1).h(16).mx(6).flex_none().bg(t.border);
-    const tool = (id, glyph, tip, on, onClick, enabled = true) => {
-      const icon = typeof glyph === "string" ? `${ICON}/${glyph}.svg` : glyph, act = (cx) => { onClick(cx); cx.notify(); };
-      return on ? toggleButton(id, icon, on, tip, t, act) : iconButton(id, icon, enabled, t, act, tip);
+    const short = ({ title }) => title.replace(/^report:\s*(?=\S)/i, ""), nameOf = (doc) => (open.some((other) => other !== doc && short(other) === short(doc)) ? doc.title : short(doc));
+    return {
+      page: this.pageId(), split: this.width > this.height ? "below" : "beside", // One split off by hand never said where it is, but its shape does.
+      back: this.ahead("back") >= 0, forward: this.ahead("forward") >= 0,
+      docs: open.map((one) => ({ key: one.key, title: one.title, name: nameOf(one), on: one === doc, asks: needsYou(one, s) })),
+      // Each tool is there or not, on or not. The list of sections is off while it's beside the text.
+      tools: !doc ? null : {
+        changes: this.changesIn(doc) > 0 ? this.highlighted(doc) : null, find: this.search.open,
+        contents: sections ? this.contents && !this.outlineShows(doc) : null, beside: sections && this.outlineShows(doc),
+        wide: widens ? this.isWide(doc) : null, serif: layoutOptions().docs_font ? serif() : null, font: pageFont(),
+      },
+      next: next?.to ? { many: next.many, title: next.to.title } : null, waits: Math.max(0, ...open.map((one) => this.nextAsk(one).many)), widens,
     };
-    // "Aa" in the font being read.
-    const aa = div().text_size(14).line_height(1).font_family(pageFont()).child("Aa"), docs = this.pageId() === "docs";
-    const { sections, widens } = this.across(doc);
-    // The least room the tools take, which is that of every one some doc has: going from one open doc to another then moves
-    // no tab, whichever tools it has. A narrow pane has no room to spare for that, and up to ROOMY none for Next's.
-    const waits = width >= ROOMY ? Math.max(0, ...open.map((one) => this.nextAsk(one).many)) : 0, tools = tight || !docs || open.length < 2 ? 0
-      : TOOLS_LINE + 32 * (3 + [widens, layoutOptions().docs_font, this.canMove()].filter(Boolean).length) + (waits ? TOOLS_LINE + 48 + figuresPx(waits, 13) + textPx("more needs you", 13) : 0);
-    const cap = roomy ? 336 : 232;
-    const shown = !docs || (doc && width < BARE) ? [] : open, { each, listed, whole } = shown.length ? this.tabRun(open, cx) : {}, alone = shown.length === 1;
-    // The count of all of them turns red while one out of view needs you, and lists those first.
-    const asks = (doc) => needsYou(doc, state()), needing = open.filter((doc) => doc.key !== this.active && asks(doc)), away = needing.some((doc) => !this.strip.shows(open.indexOf(doc)));
-    if (!this.tabList.open) this.listFirst = needing.map((doc) => doc.key); // As it opened, so no row moves under the pointer.
-    const inList = [true, false].flatMap((first) => open.filter((doc) => this.listFirst.includes(doc.key) === first));
-    const bar = h_flex().flex_1().min_w(0).gap(4).items_center()
-      .child(tool("back", "arrow-left", "Back", false, (cx) => this.go("back", cx, true), this.ahead("back") >= 0))
-      .when(width >= SLIM, (e) => e.child(tool("forward", "arrow-right", "Forward", false, (cx) => this.go("forward", cx, true), this.ahead("forward") >= 0).mr(tight ? 0 : 4)))
-      // A doc in a narrow pane needs the room for its own name and tools, so only the way back to the list stays.
-      .child(doc && tight ? tool("to-docs", "file-text", "All docs", false, (cx) => this.turn(-1, null, cx))
-        : pageSwitch(t, { on: this.pageId(), words: width >= (docs && this.tabbed().length ? WORDED : WORDED_ALONE), doc: Boolean(doc), press: (id, cx) => (id === "docs" ? this.turn(-1, null, cx) : this.showPage(id, cx)) }))
-      .when(docs && !tight && this.tabbed().length > 0, (e) => e.child(line()))
-      .child(h_flex().id("tab-room").flex_1().min_w(0).gap(TAB_GAP).on_size_change((size, cx) => { this.tabRoom = size.width / (settings().zoom ?? 1); cx.notify(); })
-        .on_scroll_wheel((e, cx) => { this.strip.wheel(e, cx, settings().zoom ?? 1); })
-        .child(h_flex().id("open-docs").min_w(0).overflow_hidden().map((e) => (each ? e.flex_none().w(whole * (each + TAB_GAP) - TAB_GAP) : e.flex_1())).child(this.strip.draw(() => (each ? this.strip.place(h_flex().id("open-strip")).flex_none() : h_flex().flex_1().min_w(0)).gap(TAB_GAP).children(shown.map((doc, i) => tab(`tab-${doc.key}`, nameOf(doc), doc.key === this.active, (cx) => { this.show(doc.key, cx); this.strip.pressed(); }, asks(doc))
-          // All of them shrink alike, the one being read too, so going to another changes no width.
-          .when(alone, (e) => e.max_w_full().min_w(0)).when(!alone && !each, (e) => e.max_w(cap).min_w(TAB_LEAST)).when(Boolean(each), (e) => e.w(each).flex_none().justify_between().when(!this.strip.moving && !this.strip.shows(i), (e) => e.invisible())).pr(4).map(tipOn(t, `tab-${doc.key}`, doc.title))
-          .on_mouse_down("left", () => { this.lastTab = doc.key; }).on_mouse_down("middle", (_e, cx) => { this.close(doc.key, cx); cx.notify(); this.strip.pressed(); })
-          // Its end is one size: the dot, or else its ×. The open one's dot gives way to the × under the pointer, and a closed one's
-          // doesn't, so a press meant to open what needs you never closes it, nor does the second press of two there.
-          .child(asks(doc) && !(doc.key === this.active && this.motion.has(`tab-${doc.key}`)) ? h_flex().size(22).flex_none().items_center().justify_center().child(rowMark(t, "blocked"))
-            : lit(t, `close-${doc.key}`, div(), { radius: lookOf(t).corner - 3 }).size(22).flex_none().flex().items_center().justify_center().text_color(t.dim)
-              .hover((s) => s.text_color(t.foreground)).on_mouse_down("left", (e) => { this.twice = e?.click_count > 1 && this.lastTab === doc.key; })
-              .on_click((_e, cx) => { cx.stop_propagation(); if (this.twice) return; this.close(doc.key, cx); cx.notify(); this.strip.pressed(); })
-              .child(svg(`${ICON}/x.svg`).size(12))))))))
-        .when(listed, (e) => e.child(this.tabList.render(t, away ? h_flex().gap(6).items_center().child(rowMark(t, "blocked")).child(`${needing.length} of ${open.length}`) : String(open.length), inList.map((doc) => ({ id: `tab-list-${doc.key}`, label: nameOf(doc), mark: asks(doc) ? rowMark(t, "blocked") : null, checked: doc.key === this.active, action: (cx) => this.show(doc.key, cx) })), { width: 340, tip: [count(open.length, "open doc"), away && count(needing.length, "needs you", "need you")].filter(Boolean).join(", "), align: "right", tint: away ? needsTint(t) : null }))))
-      .child(h_flex().id("doc-tools").flex_none().gap(4).items_center().justify_end().min_w(tools)
-        .when(!tight && (Boolean(doc) || (docs && open.length > 0)), (e) => e.child(line()))
-        // First, so nothing beside it moves as it comes and goes.
-        .when(Boolean(doc) && this.changesIn(doc) > 0, (e) => { const shows = this.highlighted(doc); return e.child(tool("changes", "diff", showTip(shows), shows, () => this.setHighlighted(doc, !shows))); })
-        .when(Boolean(doc), (e) => e.child(tool("find-open", "search", `Find in this doc (${findKey()})`, this.search.open, () => (this.search.open ? this.closeFind() : this.openFind()))))
-        // Always there, so nothing beside it moves as the list beside the text comes and goes. It has nothing to open while that one shows.
-        .when(sections, (e) => { const beside = this.outlineShows(doc); return e.child(tool("contents", "list", beside ? "On this page is beside the text" : "On this page", this.contents && !beside, () => { this.contents = !this.contents; }, !beside)); })
-        .when(Boolean(doc) && widens, (e) => e.child(widthButton(t, this.isWide(doc), (wide, cx) => { this.setWide(doc, wide); cx.notify(); })))
-        .when(Boolean(doc && layoutOptions().docs_font), (e) => e.child(tool("font", aa, serif() ? "Switch to sans" : "Switch to serif", serif(), () => this.switchFont())))
-        .children([this.placeMenu(t)].filter(Boolean))
-        // Last, so it's under the pointer again on the next doc, whatever tools that one has.
-        .children([doc && this.nextButton(t, doc)].filter(Boolean).flatMap((next) => [line(), next])));
-    // The × of a half is at the end, where every × of a pane or a window is, and apart from the rest, so what runs over in
-    // a sliver never takes it along. A page in its own tab has the tab's.
-    return h_flex().h(TABS).px(12).gap(4).flex_none().items_center().border_b(1).border_color(t.border).child(half ? bar.overflow_hidden() : bar)
-      .when(half, (e) => e.child(line()).child(tool("close-half", "x", `Close ${pageOf(this.pageId()).name}`, false, () => closeHalf())));
   }
-  // Where the page is, and the other places it could be. In a space with no terminal there's only the one.
-  canMove() { return canOpen("beside"); }
-  placeMenu(t) {
-    if (!this.canMove()) return null;
-    const at = shownPlace() ?? (this.width > this.height ? "below" : "beside"); // One split off by hand never said, but its shape does.
-    return this.places.render(t, svg(`${ICON}/${PLACES[at][0]}.svg`).size(ICON_PX), Object.entries(PLACES).map(([place, [icon, label]], i) => ({ id: `place-${place}`, label, lead: svg(`${ICON}/${icon}.svg`).size(ICON_PX), checked: place === at, title: i === 0 ? "Where pages open" : null, action: (cx) => this.moveTo(place, cx) })), { width: 210, tip: "Where pages open", align: "right", icon: true });
+  // Said once a draw is over, since every page is drawn again when it changes.
+  sayBarSoon(cx) {
+    if (this.at) this.saying ??= cx.timer.after(0, () => { this.saying = null; oneRead(() => sayBar(this.at, this.bar())); });
   }
 
   header(t, doc, width) {
@@ -2081,9 +2012,9 @@ export default class Docs extends View {
     const zoom = settings().zoom ?? 1, copy = this.copies.at(`quote-${doc.key}`, quoteLink(doc.title, [...parts].sort(([a], [b]) => a - b).map(([, words]) => words).join("\n\n"), doc.path, this.sectionOf(doc, Math.min(...parts.keys()) - 1)));
     const done = copy.done && picked.copied; // Not when what was copied is the selection before this one.
     if (picked.gone && !(picked.copied ? done : picked.over)) return [];
-    const wide = textPx("Copy with path", TEXT_PX) + 2 * ICON_PX + 26, left = (at.x - this.pane.x) / zoom + 6, top = (at.y - this.pane.y) / zoom - TABS + 14 - (this.scrolls.get(doc.key).offset().y - y);
+    const wide = textPx("Copy with path", TEXT_PX) + 2 * ICON_PX + 26, left = (at.x - this.pane.x) / zoom + 6, top = (at.y - this.pane.y) / zoom + 14 - (this.scrolls.get(doc.key).offset().y - y);
     // Scrolled off the page it isn't under the pointer any more, which Herdr doesn't say.
-    if (top < 0 || top > this.height - TABS - ROW) { picked.over = false; return []; }
+    if (top < 0 || top > this.height - ROW) { picked.over = false; return []; }
     return [div().id("quote").absolute().top(top).left(Math.max(8, Math.min(left, this.width - wide - 8)))
       .on_hover((over, cx) => { picked.over = over; cx.notify(); }).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(pop(div(), this.motion.here("quote"), { top: 4 }).id("quote-in").rounded(lookOf(t).corner + 1).border_1().border_color(t.border).bg(t.popover).shadow_lg()
@@ -2141,11 +2072,10 @@ export default class Docs extends View {
   contentsMenu(t, doc) {
     const open = this.contents && !this.outlineShows(doc), put = this.motion.aside("contents", open, doc.key, (el, up) => pop(el, up, { top: -4 }));
     if (!put) return [];
-    // It ends under its own button while there's room to its left: 32 for each tool after that one.
-    const after = 12 + 32 * [this.across(doc).widens, layoutOptions().docs_font, this.canMove()].filter(Boolean).length;
+    const after = pastContents(this.bar(), onHalf(this.at), this.width, isZoomed(this.at));
     // On its way out it holds nothing up.
     return [(open ? this.layer("contents-back", () => { this.contents = false; }) : div().id("contents-back").absolute().top(0).left(0).size_full())
-      .child(div().id("contents-at").absolute().top(48).right(Math.max(12, Math.min(after, this.width - 292))).w(Math.min(280, this.width - 24)).child(put(v_flex()).id("contents-menu").w_full().max_h(Math.max(60, this.height - 72)).p(FLOAT_PAD).gap(2).overflow_y_scroll()
+      .child(div().id("contents-at").absolute().top(4).right(Math.max(12, Math.min(after, this.width - 292))).w(Math.min(280, this.width - 24)).child(put(v_flex()).id("contents-menu").w_full().max_h(Math.max(60, this.height - 72)).p(FLOAT_PAD).gap(2).overflow_y_scroll()
         .rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).shadow_lg()
         .children(this.sectionLinks(t, doc, open ? (i, cx) => { this.contents = false; this.jump(doc, i, cx); } : null))))];
   }
@@ -2354,6 +2284,7 @@ export default class Docs extends View {
     this.sized.drawn = [];
     const el = this.motion.drawing(cx, () => this.draw(cx));
     for (const i of this.sized.drawn.splice(0)) this.sized.pieces.add(i);
+    if (!this.row && !this.sender) this.sayBarSoon(cx);
     return el;
   }
   draw(cx) {
@@ -2370,7 +2301,7 @@ export default class Docs extends View {
     if (this.zoomed?.set) this.readImage(this.zoomed, cx);
     if (this.here() !== null || this.query.trim()) this.motion.forget("needs"); // Only one seen going folds away.
     if (this.here() !== null) { this.marked.clear(); this.cleared = null; }
-    const doc = this.doc(), bar = doc && this.width > 0 && !covered && !(this.height > 0 && this.height < FLAT) && this.answers.bar(t, doc, { ...this.across(doc), short: this.short(), slim: this.width < BARE, next: () => this.nextButton(t, doc, true) }, (id, label, onClick) => this.button(t, id, label, onClick));
+    const doc = this.doc(), bar = doc && this.width > 0 && !covered && !(this.height > 0 && this.height < FLAT) && this.answers.bar(t, doc, { ...this.across(doc), short: this.short(), slim: this.width < BARE, next: () => this.nextButton(t, doc) }, (id, label, onClick) => this.button(t, id, label, onClick));
     const menu = () => this.menus().find((one) => one.open);
     return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (e) => {
       // A press that gets here isn't on the button by a selection. Herdr doesn't say so when that scrolled away from under the pointer.
@@ -2391,8 +2322,7 @@ export default class Docs extends View {
       .on_mouse_move(() => { if (this.glance) this.glance.idle = 0; })
       // Heard wherever it's let go of, over another pane too.
       .child(div().id("press").absolute().size(0).on_window_mouse_up("left", () => { this.sweeping = null; }))
-      .child(this.tabs(t, cx))
-      .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height - TABS, top: this.top(), motion: this.motion, docs: this.docs, chip: (t, doc) => this.chip(t, doc), show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); }, follow: (link, cx) => this.openLink(link, NOWHERE)(cx) }, cx))))
+      .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height, top: this.top(), motion: this.motion, docs: this.docs, chip: (t, doc) => this.chip(t, doc), show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); }, follow: (link, cx) => this.openLink(link, NOWHERE)(cx) }, cx))))
       .when(this.width > 0 && ![HOME, AGENTS].includes(this.here()), (e) => e.child(doc ? (covered ? div() : this.page(t, doc, cx)) : this.comes(div()).flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx))))
       .child(this.code.ruler(cx))
       .when(Boolean(bar), (e) => e.child(bar))
