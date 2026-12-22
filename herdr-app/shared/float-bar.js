@@ -14,13 +14,14 @@ export const floatCorner = (t) => lookOf(t).box - FLOAT_PAD - 1;
 // The line between two things in one row, or between two rows.
 export const floatRule = (t, flat = false) => (flat ? div().h(1).mx(4).my(FLOAT_PAD) : div().w(1).h(16).mx(4).flex_none()).bg(lookOf(t).line);
 
-// A row that steps through things, in Find's order, so it's the same in every bar that has one: the words, the two arrows
-// together, then a line and what ends the row. `slot` is the width of the longest thing the words say, so the arrows stay
-// under a pointer that presses one over and over. STEPS_ROOM is what the row takes besides that and `ends`.
+// A row that steps through changes, the same in every bar that has one: the two arrows together at its left, the words, then
+// a line and what ends the row. So the words are always between an arrow, pressed over and over, and what a slip mustn't hit.
+// `slot` is the width of the longest thing they say, and they're in the middle of it, so nothing moves as they change and
+// what's left over is even on both sides. STEPS_ROOM is what the row takes besides that and `ends`.
 export const STEPS_ROOM = 2 * FLOAT_WORDS + 2 * ROW + 9 + 4 * 2;
-export const floatSteps = (t, words, slot, back, next, ends) => h_flex().gap(2).items_center()
-  .child(words.flex_1().min_w(slot + 2 * FLOAT_WORDS).px(FLOAT_WORDS).whitespace_nowrap().font_medium().text_color(t.foreground))
-  .child(back).child(next).child(floatRule(t)).child(ends);
+export const floatSteps = (t, words, slot, back, next, ends) => h_flex().gap(2).items_center().child(back).child(next)
+  .child(words.flex_1().min_w(slot + 2 * FLOAT_WORDS).px(FLOAT_WORDS).justify_center().whitespace_nowrap().font_medium().text_color(t.foreground))
+  .child(floatRule(t)).child(ends);
 
 // `rows` go over each other in it. `left` and `width` are what it's centered on, or the whole page. `put` is how it comes
 // and goes. A press on it isn't one on the page under it, unless `through` says so.
