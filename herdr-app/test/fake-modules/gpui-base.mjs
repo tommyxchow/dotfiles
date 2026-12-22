@@ -48,6 +48,7 @@ export class EditorState {
   static new(options = {}) { return new EditorState(options); }
   constructor(options) { this.options = options; }
   set_soft_wrap(wrap) { this.options.soft_wrap = wrap; }
+  set_value(value) { this.options.value = value; this.range = undefined; }
   set_selected_range(range) { this.range = range; }
   selected_range() { return this.range ?? { start: 0, end: 0 }; }
   release() { this.released = true; }

@@ -35,6 +35,8 @@
 //   tinted on the page, or opens as code when the page leaves its words out, like ones in a comment.
 //   A page follows its file as it changes, and says so when the file goes away. Pictures on the web are links,
 //   so opening a file fetches nothing. A file over PAGE_LIMIT characters or PAGE_BLOCKS pieces opens as Code.
+// - Code whose file changes keeps its words, under a "Reload changed file" button that brings in the new ones at
+//   the same place. It never reloads by itself, since an editor can't be asked how far it's scrolled.
 // - Wrap lines: a switch in View wraps lines too long for the preview instead of
 //   scrolling sideways, through the editor's own soft wrap, so line numbers and selection follow
 //   it. One setting with tc-changes' diff and every copy of either panel, kept in Herdr's shared
@@ -68,7 +70,7 @@
 //   show-page, show-code, next-session, prev-session; and debug-delay=<ms>, a test tool that holds each
 //   folder listing and file read that long so the loading state can be shot (send it
 //   while the panel shows: a hidden one drops it).
-//   The external-link icon and the file kinds' are Lucide's (ISC), like Herdr's own.
+//   The external-link and refresh icons and the file kinds' are Lucide's (ISC), like Herdr's own.
 // - A file's icon says what kind it is, in the tree, Go to file and Search (KINDS in files.js), and an
 //   open folder's is drawn open.
 // - The file header reads name first, then its folder, dim, as tc-changes' does. A long name cuts in
@@ -82,7 +84,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Scrollbar, v_virtual_list, ScrollHandle, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared, props, run, checking } from "herdr";
-import { kindOf, rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, hitText, lineRange, editorCommand, LIMITS } from "./files.js";
+import { kindOf, rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, hitText, lineNow, lineRange, editorCommand, LIMITS } from "./files.js";
 import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, SessionPicker, PICKER_FLOOR } from "./shared/sessions.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, thousands } from "./shared/format.js";
@@ -98,7 +100,7 @@ import { imageCopier } from "./shared/doc-images.js";
 import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, dress, lookOf, mix } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
-import { Motion, lights } from "./shared/motion.js";
+import { Motion, NEXT, lights, pop } from "./shared/motion.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { tipOn } from "./shared/tip.js";
 
@@ -766,19 +768,59 @@ export default class Files extends View {
   async followPage(cx) {
     const { file, page, context, fileError } = this;
     const long = !page && !fileError && isMarkdown(file?.path ?? "") && file.long;
-    if (!page && !fileError && !long) return;
+    if (!page && !fileError && !long) { await this.checkCode(cx); return; }
     let text = null, error;
-    try { text = await readTextFile(file.abs, { on: this.on }); error = whyNot(text); } catch { error = UNREADABLE; }
+    try { text = await readTextFile(file.abs, { on: this.on }); error = whyNot(text); } catch { if (long) return; error = UNREADABLE; } // Code keeps its words then, as in checkCode.
     if (this.file !== file || this.page !== page || this.fileError !== fileError || !this.current(context)) return;
-    if (error ? error === fileError : text === (long ? this.codeText : page?.text)) return;
+    if (error ? error === fileError : text === (long ? this.codeText : page?.text)) { await this.offer(file, false, cx); return; }
     file.mark = false; // The line a search found may be another one now.
     const next = error ? null : this.pageFrom(file, text);
-    // Still too long, it keeps the words it has: new ones would put the editor back at its top, and its scroll can't be read.
-    if (long && !error && !next) { cx.notify(); return; }
+    // Still too long, it keeps the words it has and offers the new ones, as any code does (checkCode).
+    if (long && !error && !next) { await this.offer(file, true, cx); return; }
     if (long && error) file.line = this.selectedLine() ?? file.line; // For when it can be read again.
     if (error) { this.code?.release(); this.code = null; this.page = null; this.fileError = error; }
     else if (next && !long) { this.fileError = null; this.showPage(file, text, next); }
     else this.show({ ...file, line: page ? null : file.line, scroll: null }, cx);
+    cx.notify();
+  }
+
+  // Code whose file changed keeps the words it has, with a button for the new ones: an editor's scroll can't be read, so
+  // new words put in by themselves could move what's being read.
+  async checkCode(cx) {
+    const { file, code, context } = this;
+    if (!code) return;
+    let text;
+    try { text = await readTextFile(file.abs, { on: this.on }); } catch { return; } // Couldn't look, so nothing is known to have changed.
+    if (this.file !== file || this.code !== code || !this.current(context)) return;
+    await this.offer(file, text !== this.codeText, cx); // Put back as it was, there's nothing to load.
+  }
+
+  // Shows or takes away the button for a file's new words. It's drawn a step away first, then rises into place.
+  async offer(file, changed, cx) {
+    if (changed === Boolean(file.changed)) return;
+    file.changed = changed; file.offered = false;
+    cx.notify();
+    if (!changed) return;
+    await cx.sleep(NEXT);
+    file.offered = true;
+    cx.notify();
+  }
+
+  // The new words, at the same place. An editor given new words goes back to its top and never says how far down it was,
+  // but the press on the button reaches it too, so by now it has selected the line under the button (reloadBar). Picking
+  // that line again in the new words brings it back into view from below, which is where the button is.
+  async reloadCode(cx) {
+    const { file, code, context, codeText: before } = this;
+    let text;
+    try { text = await readTextFile(file.abs, { on: this.on }); } catch { return; } // The words stay, and so does the button, to try again.
+    // A second press on a slow read finds the first one's words in already.
+    if (this.file !== file || this.code !== code || this.codeText !== before || !this.current(context)) return;
+    const line = this.selectedLine();
+    if (whyNot(text) || (text.length > HIGHLIGHT_LIMIT) !== (before.length > HIGHLIGHT_LIMIT)) { this.show({ ...file, line, scroll: null }, cx); return; }
+    file.changed = false; this.codeText = text;
+    this.pageFrom(file, text); // Whether it's too long for a page may have changed too.
+    code.set_value(text);
+    if (line) { file.line = file.line && lineNow(before, text, file.line); code.set_selected_range(lineRange(text, lineNow(before, text, line))); }
     cx.notify();
   }
 
@@ -1088,6 +1130,15 @@ export default class Files extends View {
         .child(svg("mods/tc-files/external-link.svg").size(ICON)).when(!iconOnly, (e) => e.child("VS Code")));
   }
 
+  // Over the code, so nothing under it moves when it comes or goes. It lets its press through to the code on purpose, and
+  // sits at the foot, for reloadCode.
+  reloadBar(t) {
+    const { corner } = lookOf(t);
+    return h_flex().absolute().bottom(14).left(0).right(0).justify_center()
+      .child(pop(h_flex(), this.file.offered).id("file-changed").rounded(corner).bg(t.popover).shadow_lg()
+        .child(textButton("reload-file", "Reload changed file", t, (cx) => cx.spawn((cx) => this.reloadCode(cx)), "mods/tc-files/refresh-cw.svg")));
+  }
+
   preview(t, cx) {
     const font = settings();
     // The setting may have changed in tc-changes or another copy since the editor was made.
@@ -1098,7 +1149,9 @@ export default class Files extends View {
       .child(this.page ? (this.width ? this.pageView(t, cx) : div()) : this.code
         // The inset keeps four-digit line numbers off the panel's edge and starts them
         // where tc-changes' diff numbers start.
-        ? Editor.new(this.code).map(codeFont()).text_size(font.font_size).line_height(`${codePitch()}px`).flex_1().min_h(0).pl(10).pt(6)
+        ? v_flex().flex_1().min_h(0).relative()
+          .child(Editor.new(this.code).map(codeFont()).text_size(font.font_size).line_height(`${codePitch()}px`).flex_1().min_h(0).pl(10).pt(6))
+          .when(Boolean(this.file.changed), (e) => e.child(this.reloadBar(t)))
         : notice(this.fileError || "Loading file…", this.fileError ? t.muted : t.dim));
   }
 

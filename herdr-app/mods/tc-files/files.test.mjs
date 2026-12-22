@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { KINDS, kindOf, rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, hitText, lineRange, editorCommand } from "./files.js";
+import { KINDS, kindOf, rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, hitText, lineNow, lineRange, editorCommand } from "./files.js";
 
 const REPO = [
   "README.md",
@@ -157,4 +157,14 @@ test("each kind has its icon in this folder, and no name or ending is in two kin
     const all = KINDS.flatMap((kind) => kind[list]?.split(" ") ?? []);
     assert.deepEqual(all.filter((one, i) => all.indexOf(one) !== i), []);
   }
+});
+
+test("a line is found again after its file changed above it, below it, on both sides and right on it", () => {
+  const old = ["a", "b", "same", "c", "same", "d", "e"], at = (now, line) => lineNow(old.join("\n"), now.join("\n"), line);
+  assert.equal(at(["new", ...old], 4), 5);
+  assert.equal(at([...old, "new"], 4), 4);
+  assert.equal(at(["new", ...old.slice(1), "end"], 4), 4, "one replaced above, one added below");
+  assert.equal(at(["x", "y", ...old, "end"], 5), 7, "a line that is in there twice goes by its neighbor");
+  assert.equal(at(["a", "b", "same", "d", "e", "end"], 4), 4, "its own line gone, it's where that was");
+  assert.equal(at(["z"], 6), 1, "never past the end");
 });

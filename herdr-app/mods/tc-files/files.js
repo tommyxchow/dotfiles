@@ -252,3 +252,26 @@ export function editorCommand(file, line, windows) {
   const at = line ? `${file}:${line}` : file;
   return { cmd: windows ? "code.cmd" : "code", args: ["-g", at] };
 }
+
+// Where line `line` of `before` is in `after`: the same number above the first change and as far from the end below the
+// last one. Between two changes it goes by the nearest line that is in each just once, so two edits don't lose the place.
+export function lineNow(before, after, line) {
+  const [old, now] = [before, after].map((text) => text.split("\n")), least = Math.min(old.length, now.length);
+  let top = 0, foot = 0;
+  while (top < least && old[top] === now[top]) top++;
+  while (foot < least - top && old.at(-1 - foot) === now.at(-1 - foot)) foot++;
+  if (line <= top) return line;
+  if (line > old.length - foot) return line + now.length - old.length;
+  const once = (lines) => {
+    const at = new Map();
+    lines.forEach((text, i) => at.set(text, at.has(text) ? -1 : i));
+    return at;
+  };
+  const was = once(old), is = once(now), inside = (n) => Math.max(1, Math.min(n, now.length));
+  for (let away = 0; away < old.length; away++) {
+    for (const i of [line - 1 - away, line - 1 + away]) {
+      if (was.get(old[i]) === i && is.get(old[i]) >= 0) return inside(is.get(old[i]) + line - i);
+    }
+  }
+  return inside(line);
+}

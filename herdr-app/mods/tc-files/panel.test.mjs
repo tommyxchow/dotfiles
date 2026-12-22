@@ -935,8 +935,13 @@ test("a doc with more pieces than a draw has time for opens as code, and follows
   files[path] = list(900);
   await run((cx) => cx.spawn((cx) => panel.followPage(cx)));
   assert.equal(panel.code, code, "still too long, so the code keeps its place");
+  await run((cx) => find(draw(), "reload-file").handlers.on_click({}, cx));
+  assert.deepEqual([panel.code, panel.codeText], [code, files[path]]);
 
-  const long = files[path], follow = () => run((cx) => cx.spawn((cx) => panel.followPage(cx)));
+  const long = files[path], follow = () => run((cx) => cx.spawn((cx) => panel.followPage(cx))), { readTextFile } = host.state;
+  host.state.readTextFile = async () => { throw new Error("timed out"); }; await follow();
+  assert.deepEqual([panel.code, panel.codeText], [code, long], "a read that failed keeps the words");
+  host.state.readTextFile = readTextFile;
   for (const [gone, says] of [["a\0b", "Binary file, no text to show"], [null, "This file is no longer available"]]) {
     panel.code.set_selected_range({ start: long.indexOf("- item 700"), end: long.indexOf("- item 700") });
     files[path] = gone; await follow();
@@ -950,6 +955,40 @@ test("a doc with more pieces than a draw has time for opens as code, and follows
   await run((cx) => cx.spawn((cx) => panel.followPage(cx)));
   assert.equal(panel.page?.blocks.length, 10);
   assert.equal(find(draw(), "as-page").tip, undefined);
+});
+
+test("code whose file changed keeps its words until the button brings the new ones in, at the same line", async () => {
+  const path = "C:/repos/api/a.js", lines = Array.from({ length: 200 }, (_, i) => `let a${i + 1};`), old = lines.join("\n"), files = { [path]: old };
+  const { panel, run, draw } = await docPanel(files), follow = () => run((cx) => cx.spawn((cx) => panel.followPage(cx)));
+  await run((cx) => panel.show({ path: "a.js" }, cx));
+  await follow();
+  assert.ok(!find(draw(), "reload-file"));
+
+  files[path] = ["// new", ...lines, "// end"].join("\n"); await follow();
+  assert.equal(panel.codeText, old);
+  assert.ok(text(find(draw(), "reload-file")).includes("Reload changed file"));
+  files[path] = old; await follow();
+  assert.ok(!find(draw(), "reload-file"), "put back as it was");
+
+  files[path] = ["// new", ...lines, "// end"].join("\n"); await follow();
+  const { code } = panel;
+  code.set_selected_range({ start: old.indexOf("let a150;"), end: old.indexOf("let a150;") });
+  const { readTextFile } = host.state;
+  host.state.readTextFile = async () => { throw new Error("timed out"); };
+  await run((cx) => find(draw(), "reload-file").handlers.on_click({}, cx));
+  assert.deepEqual([panel.code, panel.codeText, Boolean(find(draw(), "reload-file"))], [code, old, true], "a press whose read failed keeps the words and the button");
+  host.state.readTextFile = readTextFile;
+  await run((cx) => { const { on_click } = find(draw(), "reload-file").handlers; on_click({}, cx); on_click({}, cx); });
+  assert.deepEqual([panel.code, code.options.value, panel.selectedLine()], [code, files[path], 151], "pressed twice, it still moves the place once");
+  assert.ok(!find(draw(), "reload-file"));
+
+  host.state.readTextFile = async () => { throw new Error("timed out"); }; await follow();
+  assert.ok(!find(draw(), "reload-file"), "a read that failed says nothing about the file");
+  host.state.readTextFile = readTextFile;
+
+  files[path] = null; await follow();
+  await run((cx) => find(draw(), "reload-file").handlers.on_click({}, cx));
+  assert.equal(panel.fileError, "This file is no longer available");
 });
 
 test("a doc kept as code has Page greyed out once it's too long for one", async () => {
