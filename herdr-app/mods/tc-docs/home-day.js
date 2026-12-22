@@ -59,8 +59,14 @@ export function shipped(t, view) {
 // Reading every answer back out of the log takes a few milliseconds, so it's done once for each reading of the log. The
 // last answer to a question counts, so they're read oldest first.
 const known = new WeakMap();
+// "Push it" over "Hold it" is a yes to the one thing asked and says nothing on its own, so Activity has those. It's the
+// first of two choices, in no words but the yes and a verb, and the other is a no. A no is told, also when it was the first
+// choice, like "Keep them" over "Delete them", and so is a yes with more to it.
+const YES = /^(?:yes\b[,:]? ?)?(?:\S+ (?:it|them|this|that))?$/i, NO = /^(?:no|not|don['’]t|hold|keep|leave|skip|wait)\b/i;
+const isApproval = ({ pick, says, over }) => pick === "a" && over.length === 1 && Boolean(says) && YES.test(flat(says)) && NO.test(flat(over[0].says));
+const tagOf = ({ id, pick }) => (id ? `${id}${pick ?? ""}` : "");
 function answersIn(entries) {
-  if (!known.has(entries)) known.set(entries, answered(entries.filter((entry) => entry.kind === "decided").reverse()));
+  if (!known.has(entries)) known.set(entries, answered(entries.filter((entry) => entry.kind === "decided").reverse()).filter((one) => !isApproval(one)));
   return known.get(entries);
 }
 // What was picked, over what was asked, since the pick is what you come back for.
@@ -68,11 +74,11 @@ export function decided(t, view) {
   const shown = answersIn(view.log.entries).slice(0, view.at.rows.decided);
   if (!shown.length) return null;
   // No count: Today's is of the times you answered, and one of those can hold twenty answers.
-  const wideId = Math.max(...shown.map((one) => idPx(one.id))), room = view.at.side - wideId - 10;
+  const wideId = Math.max(...shown.map((one) => idPx(tagOf(one)))), room = view.at.side - wideId - 10;
   return section("decided", heading(t, "decided", "You decided", null, { says: "See all", go: () => openActivity("decided") }), rows(6, ...shown.map((one) => {
     const id = `decided-${one.row}`, says = capital(flat(one.says || one.note)), cut = Math.max(wide(says, TEXT), wide(one.title, TEXT)) > room;
     return pressable(t, id, h_flex().py(6).gap(10).items_start(), () => openActivity(one.entry)).map(tipOn(t, id, cut ? `${one.title} ${says}` : null))
-      .child(div().w(wideId).flex_none().whitespace_nowrap().text_color(t.dim).child(one.id ?? "")).child(v_flex().flex_1().min_w(0).child(div().truncate().text_color(t.foreground).child(says || one.title)).when(Boolean(says), (e) => e.child(div().truncate().text_color(t.dim).child(one.title))));
+      .child(div().w(wideId).flex_none().whitespace_nowrap().text_color(t.dim).child(tagOf(one))).child(v_flex().flex_1().min_w(0).child(div().truncate().text_color(t.foreground).child(says || one.title)).when(Boolean(says), (e) => e.child(div().truncate().text_color(t.dim).child(one.title))));
   })));
 }
 

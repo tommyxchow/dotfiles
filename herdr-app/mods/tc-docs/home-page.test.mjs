@@ -238,15 +238,27 @@ test("a quiet day goes on into the ones before it, under their names", async () 
 test("what you decided leads with the pick, and a note alone stands for one", async () => {
   const answers = [{ id: "4", key: "k4", title: "Which font?", pick: "a", says: "keep the serif", doc: "~/docs/f.md" }, { id: "5", key: "k5", title: "Which color?", pick: "", note: "something\nwarmer", doc: "~/docs/f.md" }];
   const page = await mod({ ...shared(CLEAR, work()), entries: [{ id: "d", at: Date.now(), kind: "decided", title: "4a and 5", more: "", by: "hq", repo: "", links: [], answers }] });
-  assert.equal(text(page.at("section-decided")), "You decidedSee all4Keep the serifWhich font?5Something warmerWhich color?");
+  assert.equal(text(page.at("section-decided")), "You decidedSee all4aKeep the serifWhich font?5Something warmerWhich color?");
   page.click("decided-~/docs/f.md#4");
   assert.equal(host.state.shared["tc.docs.open"].activity.id, "d");
+});
+
+test("a plain yes isn't among what you decided, and older choices take its place", async () => {
+  const say = (n, pick, choices, note) => { const over = choices.filter(([letter]) => letter !== pick), [, says] = choices.find(([letter]) => letter === pick); return { id: `d${n}`, at: Date.now() - n * 1000, kind: "decided", title: `${n}`, by: "hq", repo: "", links: [],
+    more: `${n}. Do ${n}? Picked ${pick}, ${says}. Over ${over.map((one) => one.join(", ")).join("; ")}.${note ? ` Your note: ${note}.` : ""}`, answers: [{ id: String(n), key: `k${n}`, title: `Do ${n}?`, pick, says, doc: "~/docs/f.md", ...(note && { note }) }] }; };
+  const push = [["a", "Push it"], ["b", "Hold it"]], entries = [say(1, "a", push), say(2, "a", [["a", "Yes, build it"], ["b", "No, keep today's card"]]), say(3, "b", push), say(4, "a", push, "ty"),
+    say(5, "a", [["a", "Add it"], ["b", "Only half"], ["c", "Skip it"]]), say(6, "a", [["a", "Build it as drawn"], ["b", "Build it, but calmer"]])];
+  const page = await mod({ ...shared(CLEAR, work()), entries });
+  assert.equal(text(page.at("section-decided")), "You decidedSee all3bHold itDo 3?5aAdd itDo 5?6aBuild it as drawnDo 6?");
+  // A no that was the first choice is one worth seeing.
+  const nos = await mod({ ...shared(CLEAR, work()), entries: [say(7, "a", [["a", "Keep them"], ["b", "Delete them"]]), say(8, "a", [["a", "Hold it"], ["b", "Push it"]])] });
+  assert.equal(text(nos.at("section-decided")), "You decidedSee all7aKeep themDo 7?8aHold itDo 8?");
 });
 
 test("a question answered twice shows the last answer, and one sent back since isn't decided", async () => {
   const day = (id, ago, one) => ({ id, at: Date.now() - ago, kind: "decided", title: "4", more: "", by: "hq", repo: "", links: [], answers: [{ id: "4", key: "k4", title: "Which font?", doc: "~/docs/f.md", ...one }] });
   const first = day("d1", 9000, { pick: "a", says: "keep the serif" }), later = async (one) => mod({ ...shared(CLEAR, work()), entries: [day("d2", 1000, one), first] });
-  assert.match(text((await later({ pick: "b", says: "use the sans" })).at("section-decided")), /4Use the sansWhich font\?$/);
+  assert.match(text((await later({ pick: "b", says: "use the sans" })).at("section-decided")), /4bUse the sansWhich font\?$/);
   assert.equal((await later({ pick: "", note: "show me more", back: true })).at("section-decided"), null);
 });
 
