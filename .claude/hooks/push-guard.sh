@@ -114,6 +114,8 @@ for push in "${pushes[@]}"; do
   [ -n "$how" ] || continue
   # A remote the guard can't know, like one from mktemp, gets the benefit of the doubt.
   url=$(git -C "$dir" remote get-url --push "$remote" 2>/dev/null) || url="$remote"
+  # An address can hold a token, and the advice below goes into the transcript.
+  case "$remote" in *:*) remote="<remote>" ;; esac
   case "$url" in /* | [A-Za-z]:[/\\]* | '~'* | .* | file:* | *'$'* | *'`'*) continue ;; esac
 
   if [ "$how" = all ]; then

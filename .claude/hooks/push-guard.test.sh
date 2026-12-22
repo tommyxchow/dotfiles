@@ -190,6 +190,15 @@ expect_pass "S=$tmp; cd \$S/scratch && git push origin HEAD:main" "a throwaway r
 expect_pass "to=$tmp/repo.git; git push \"\$to\" main"     "a folder to push to in a variable"
 expect_pass 'to=$(mktemp -d); git push "$to" main'            "a remote the guard can't know"
 expect_pass 'git push ~/repo.git main'                        "a push to a folder in the home folder"
+# An address can hold a token, and what the guard says lands in the transcript. This one is
+# made up, and in parts, since the leak check would take it for an email.
+who=x-access-token:FAKE-TOKEN host=github.com
+export GUARD_TEST_URL="https://$who@$host/o/repo.git"
+for address in '"$GUARD_TEST_URL"' "$GUARD_TEST_URL"; do
+  expect_block "git push $address main"                       "a push to an address" "" 'git push <remote> <sha>:main'
+  expect_block "git push --all $address"                      "every branch to an address" "" 'git push <remote> <sha>:main'
+  case "$(run "git push $address main")$(run "git push --all $address")" in *FAKE-TOKEN*) echo "FAIL  the guard repeats an address with a token in it"; failed=1 ;; esac
+done
 expect_block 'to=origin; git push $to main'                   "origin named through a variable"
 expect_pass "git push $tmp/repo.git main"                    "a push to a folder by its path"
 expect_pass 'git push origin main' "the user's own session, whose parent isn't hq" "" t-split
