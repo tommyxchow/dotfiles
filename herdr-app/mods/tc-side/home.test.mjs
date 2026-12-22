@@ -111,10 +111,21 @@ test("Home gets what Inbox lists: the stopped agent, HQ's question with its doc,
   assert.deepEqual([items[0].app?.icon, items[0].runs], [claude.icon, true], "with its harness, for the icon beside its name");
 });
 
+test("Home is told what was dealt with: a question that's answered, and an agent that goes on", async () => {
+  const board = "## Needs you\n- 10. nav: menu look (a, pick: sections / b: list).\n", at = Date.now();
+  const { side, tick } = await part("inbox", { workers: [worker("docs", { status: "working" })], files: { "board.md": board }, shared: { "tc.docs.shows": { t9: "home" } } });
+  tick();
+  assert.deepEqual(host.state.shared[NEEDS].went, host.state.terminals.map(({ address }) => `agent ${address}`));
+  const [ask] = side.inbox.answers().waiting, [item] = host.state.shared[NEEDS].items;
+  side.inbox.answering.keep(ask, { pick: "a", sent: at }); tick();
+  assert.deepEqual([host.state.shared[NEEDS].items, host.state.shared[NEEDS].went.at(-1)], [[], item.id]);
+});
+
 test("with nothing open Home gets Inbox's own words, which don't call an HQ it can't read clear", async () => {
   const clear = await part("inbox", { files: { "board.md": "## Needs you\n\n## Workers\n" } });
   clear.tick();
-  assert.deepEqual({ ...host.state.shared[NEEDS], at: 0 }, { at: 0, open: 0, older: 0, quiet: { kind: "clear", says: "Nothing needs you" }, items: [] });
+  const { at: _at, went: _went, ...says } = host.state.shared[NEEDS];
+  assert.deepEqual(says, { open: 0, older: 0, quiet: { kind: "clear", says: "Nothing needs you" }, items: [] });
   const none = await part("inbox");
   none.tick();
   assert.equal(host.state.shared[NEEDS].quiet.kind, "unknown");

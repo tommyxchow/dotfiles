@@ -3,7 +3,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { run } from "herdr";
+import { run, shared } from "herdr";
 import { glow, edgeRed } from "./glow.js";
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { textButton } from "./shared/buttons.js";
@@ -20,6 +20,7 @@ import { count, day } from "./shared/format.js";
 import { CHECK, HIDDEN, goTo } from "./home-parts.js";
 import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, SMALL } from "./home-style.js";
 import { questionsIn } from "./questions.js";
+import { NEEDS_DOCS } from "./shared/docs-page.js";
 import { flat, named } from "./shared/decision.js";
 import { answersTo } from "./shared/doc-answers.js";
 
@@ -141,7 +142,9 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends) {
 export function needs(t, view, cx) {
   const { needs, work, motion, at } = view, { headline, main: room, short } = at, said = headlineOf(needs), stands = needs?.stale ? HIDDEN : standsIn(work, view.reviews);
   const items = (needs?.items ?? []).map((item) => ({ key: item.id, ...item })), { shown, more } = cardsIn(items, at, view.allNeeds);
-  const cards = motion.leaving(LEAVING, shown, cx), here = new Set(items.map((item) => item.key));
+  // Only what was dealt with shows a check. One that was taken back, or that the cards have no more room for, just goes.
+  const here = new Set(items.map((item) => item.key)), waits = new Set((shared(NEEDS_DOCS) ?? []).map((doc) => doc.path));
+  const cards = motion.leaving(LEAVING, shown, cx, { done: (item) => !here.has(item.key) && (item.kind === "doc" ? !waits.has(item.path) : Boolean(needs?.went?.includes(item.id))) });
   // One on HQ's board has a card of its own.
   const carded = new Set(items.filter((item) => item.kind === "question").map((item) => `${item.path}#${item.question}`));
   const asked = shown.map((item) => { const doc = item.kind === "doc" && view.docs?.find((one) => one.path === item.path); return doc ? asksIn(doc).filter((q) => !carded.has(`${item.path}#${q.id}`)) : []; });
@@ -165,6 +168,6 @@ export function needs(t, view, cx) {
       .children([said.clear && cheer()].filter(Boolean).map((line) => div().text_size(ASK).text_color(t.muted).child(line)))
       .when(Boolean(said.older), (e) => e.child(h_flex().pt(6).child(textButton("older-docs", "Open Docs", t, () => openList())))))
     .child(motion.room(LEAVING, short ? 6 : 10))
-    .children(cards.flatMap(({ item, going }) => motion.folded(`needs-${item.key}`, !going, () => [card(t, item, room, short, going && !here.has(item.key), !at.tall && !at.two && cards.length > 1, view.actionOn, asksOf.get(item.id), item.key === shown[0]?.key, ends)], 8)))
+    .children(cards.flatMap(({ item, open, done }) => motion.folded(`needs-${item.key}`, open, () => [card(t, item, room, short, done, !at.tall && !at.two && cards.length > 1, view.actionOn, asksOf.get(item.id), item.key === shown[0]?.key, ends)], 8)))
     .when(Boolean(more), (e) => e.child(h_flex().pt(8).child(textButton("needs-more", more, t, () => view.showAll(!view.allNeeds), null, true).ml(-10).mb(-4))));
 }

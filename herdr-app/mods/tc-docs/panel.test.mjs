@@ -129,7 +129,7 @@ test("the list names what needs you, and marking it done clears it until the ask
   const { docs, draw, cx } = await open(files);
 
   assert.ok(says(draw(), "1 doc needs you"));
-  hurry(cx); markDone(draw, key("asks.md"), cx);
+  hurry(cx); markDone(draw, key("asks.md"), cx); over(draw);
 
   assert.ok(says(draw(), "Nothing needs you"));
 
@@ -652,12 +652,18 @@ test("a doc that was mostly rewritten opens with no highlights, and the button b
   assert.equal(filled(draw()).length, 2, "the heading and the line");
 });
 
-// What takes a moment, like a card folding away, is over at once.
-const hurry = (cx) => { cx.timer.after = (_ms, then) => then(cx); };
+// What takes a moment, like a card folding away, is over at once: each wait is skipped on the clock too, and `over` draws until it is.
+let skipped = 0;
+const { now } = Date;
+Date.now = () => now() + skipped;
+const hurry = (cx) => { cx.timer.after = (ms, then) => { skipped += ms; then(cx); }; }, over = (draw) => { for (let i = 0; i < 4; i++) draw(); };
+// The same a step at a time: `waits` keeps what is due, and `runs` goes through it, drawing as it goes.
+const keeps = (cx) => { const waits = []; cx.timer.after = (ms, then) => waits.push((cx) => { skipped += ms; then(cx); }); return waits; };
+const runs = (waits, draw, cx) => { for (let i = 0; waits.length && i < 50; i++) { waits.shift()(cx); draw(); } };
 test("a doc marked read from the list and never opened doesn't show as changed", async () => {
   for (const [name, button] of [["unopened-done.md", "done"], ["unopened-dot.md", "mark"]]) {
     const files = { [name]: DOCS[button === "done" ? "asks.md" : "report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
-    hurry(cx); if (button === "done") markDone(draw, key(name), cx); else click(find(draw(), `${button}-${key(name)}`), cx);
+    hurry(cx); if (button === "done") { markDone(draw, key(name), cx); over(draw); } else click(find(draw(), `${button}-${key(name)}`), cx);
     files[name] += "\nA new line.\n"; await docs.load(cx);
     assert.match(find(draw(), `mark-${key(name)}`).tip, /New\./);
     docs.show(key(name), cx); pass(1, page);
@@ -2444,7 +2450,7 @@ test("without room for the bar, or with one kind of doc only, it's gone and the 
   assert.ok(find(draw(), "day"));
   hurry(cx); host.state.shared["tc.docs"].seen[key("d.md")] = null;
   host.state.shared["tc.docs"].done[key("ask.md")] = docs.doc(key("ask.md")).verdict.text;
-  host.state.shared["tc.docs"].seen[key("ask.md")] = null;
+  host.state.shared["tc.docs"].seen[key("ask.md")] = null; over(draw);
   assert.equal(unreadHeading(gone("all unread")), "4");
 });
 
@@ -2634,7 +2640,7 @@ test("whatever a row's line leaves out is on its card: the opening, where the do
   const card = (id) => { find(draw(), `row-${id}`).handlers.on_hover(true, cx); return text(findAll(find(draw(), `row-${id}`), (n) => n.kind === "hover_card")[0].card); }, of = (name) => card(`doc-${key(name)}`);
   assert.match(of("kept.md"), /Ten menus were tried/); assert.doesNotMatch(of("kept.md"), /old menu/, "its row has that");
   assert.match(of("live.md"), /All live but the Mac build/); assert.doesNotMatch(of("live.md"), /opens on hover/);
-  hurry(cx); markDone(draw, key("asked.md"), cx);
+  hurry(cx); markDone(draw, key("asked.md"), cx); over(draw); find(draw(), "docs-list").handlers.on_mouse_move({}, cx); // Cards wait for that after a fold.
   assert.doesNotMatch(of("asked.md"), /pick a menu/i, "an ask that's done is over"); assert.match(of("asked.md"), /There are two/);
   const { wide } = await loadMod("../shared/lines.js"), line = docs.across.bind(docs);
   click(find(draw(), `folder-${PLANS}/nav`), cx);
@@ -2871,24 +2877,24 @@ test("a card starts with what it asks, and a row ends with its session unless th
 
 test("a card marked done shows a check, folds away in its place, and only then joins the list below", async () => {
   const files = Object.fromEntries(["a", "b", "c"].map((name) => [`${name}.md`, `# Doc ${name}\n\nVerdict: needs you: pick ${name}.\n`]));
-  const { docs, draw, cx } = await open(files, here), waits = [], id = `doc-${key("b.md")}`;
+  const { docs, draw, cx } = await open(files, here), id = `doc-${key("b.md")}`;
   docs.docs.forEach((doc, i) => { doc.at = Date.now() - i; });
-  cx.timer.after = (_ms, then) => waits.push(then);
+  const waits = keeps(cx);
   const asks = () => (text(find(draw(), "docs-list")).match(/Pick [abc]/g) ?? []).join(), checked = () => findAll(find(draw(), id), (n) => n.kind === "svg" && /check/.test(n.arg)).length;
   const before = asks();
   markDone(draw, key("b.md"), cx);
   assert.deepEqual([asks(), checked(), says(draw(), "2 docs need you")], [before, 1, true], "in its place, with its check, and out of the count");
   assert.equal(findAll(draw(), (n) => n.elementId === id).length, 1, "once on the page");
-  while (waits.length) waits.shift()(cx);
+  runs(waits, draw, cx);
   assert.ok(!asks().includes("Pick b") && find(draw(), id), "then it's a row below");
 });
 
 test("the all clear waits for the last card to go, whose buttons do nothing meanwhile, and no hover card opens until the pointer moves", async () => {
-  const name = key("a.md"), { docs, draw, cx } = await open({ "a.md": "# Doc a\n\nVerdict: needs you: pick a.\n", "b.md": "# Doc b\n\nText.\n" }, here), waits = [];
+  const name = key("a.md"), { docs, draw, cx } = await open({ "a.md": "# Doc a\n\nVerdict: needs you: pick a.\n", "b.md": "# Doc b\n\nText.\n" }, here);
   for (const doc of docs.docs) doc.at = Date.now();
   const cards = () => findAll(draw(), (n) => n.kind === "hover_card").length;
   assert.ok(cards() > 0);
-  cx.timer.after = (_ms, then) => waits.push(then);
+  const waits = keeps(cx);
   markDone(draw, name, cx);
   assert.ok(says(draw(), "1 doc needs you"), "still going");
   assert.equal(style(find(draw(), `acts-${name}`), "opacity"), 0);
@@ -2896,21 +2902,21 @@ test("the all clear waits for the last card to go, whose buttons do nothing mean
   assert.ok(!docs.doc(), "its button is over");
   find(draw(), "docs-list").handlers.on_mouse_move({}, cx);
   assert.equal(cards(), 0, "a move while it folds");
-  for (let i = 0; waits.length && i < 50; i++) waits.shift()(cx);
+  runs(waits, draw, cx);
   assert.deepEqual([says(draw(), "Nothing needs you"), cards()], [true, 0], "the pointer is still");
   find(draw(), "docs-list").handlers.on_mouse_move({}, cx);
   assert.ok(cards() > 0);
 });
 
 test("a doc whose ask ends on its own, or grows old, is on the page once while its card folds away", async () => {
-  const files = { "a.md": "# Doc a\n\nVerdict: needs you: pick a.\n", "b.md": "# Doc b\n\nVerdict: needs you: pick b.\n" }, { docs, draw, cx } = await open(files, here), waits = [];
+  const files = { "a.md": "# Doc a\n\nVerdict: needs you: pick a.\n", "b.md": "# Doc b\n\nVerdict: needs you: pick b.\n" }, { docs, draw, cx } = await open(files, here);
   const times = (name) => findAll(draw(), (n) => n.elementId === `doc-${key(name)}`).length;
   for (const doc of docs.docs) doc.at = Date.now();
-  draw(); cx.timer.after = (_ms, then) => waits.push(then);
+  draw(); const waits = keeps(cx);
   files["b.md"] = "# Doc b\n\nVerdict: live, all of it built.\n"; await docs.load(cx);
   for (const doc of docs.docs) doc.at = doc.key === key("a.md") ? Date.now() - 5 * 86400000 : Date.now();
   assert.deepEqual([times("a.md"), times("b.md")], [1, 1], "folding");
-  for (let i = 0; waits.length && i < 50; i++) waits.shift()(cx);
+  runs(waits, draw, cx);
   assert.deepEqual([times("a.md"), times("b.md")], [1, 1], "in the sections they moved to");
 });
 
@@ -2924,7 +2930,7 @@ test("the strip a lifted red card rises off opens its doc too", async () => {
 test("an ask marked done no longer says itself in the list", async () => {
   const { draw, cx } = await open({ "asks.md": "# Pick a font\n\nVerdict: needs you: pick one of the two.\n" }, here), list = () => text(find(draw(), "docs-list"));
   assert.ok(list().includes("Pick one of the two."));
-  hurry(cx); markDone(draw, key("asks.md"), cx);
+  hurry(cx); markDone(draw, key("asks.md"), cx); over(draw);
   assert.ok(!list().includes("Pick one of the two.") && find(draw(), `doc-${key("asks.md")}`), "its row is still there");
 });
 
@@ -2932,7 +2938,7 @@ test("a worker's report has its session's name on a card and in a row", async ()
   const name = key("docs-sizes/report-docs-sizes.md"), { docs, draw, cx } = await open({ "docs-sizes/report-docs-sizes.md": "# Report: docs-sizes\n\nVerdict: needs you: pick a size.\n" }, here), says = () => text(find(draw(), `doc-${name}`));
   for (const doc of docs.docs) doc.at = Date.now();
   assert.equal(says().match(/docs-sizes/g).length, 1, "its title already says it");
-  hurry(cx); markDone(draw, name, cx);
+  hurry(cx); markDone(draw, name, cx); over(draw);
   assert.match(says(), /^docs-sizesReport/, "its chip has the word");
   docs.width = 420;
   assert.match(says(), /^docs-sizes.*Report/, "there too");
@@ -3093,7 +3099,7 @@ test("a short pane still shows the line a search found", async () => {
 test("the list's title is red while a doc needs you and green once none does", async () => {
   const { docs, draw, cx } = await open(DOCS, here), colors = () => findAll(find(draw(), "docs-list"), (n) => ["ansi9", "ansi2"].some((c) => style(n, "text_color") === theme()[c])).map((n) => style(n, "text_color"));
   assert.ok(colors().includes(theme().ansi9));
-  hurry(cx); docs.docs = docs.docs.filter((doc) => doc.key !== key("asks.md"));
+  hurry(cx); docs.docs = docs.docs.filter((doc) => doc.key !== key("asks.md")); over(draw);
   assert.ok(colors().includes(theme().ansi2) && !colors().includes(theme().ansi9));
 });
 
@@ -4204,7 +4210,7 @@ test("a red dot says why it isn't a button, and goes blue or gray with one that 
   const mark = () => find(draw(), `mark-${key("asks.md")}`);
   assert.equal(mark().tip, "Needs you until you answer it or mark it as done");
   assert.equal(mark().handlers.on_click, undefined);
-  hurry(cx); markDone(draw, key("asks.md"), cx);
+  hurry(cx); markDone(draw, key("asks.md"), cx); over(draw);
   assert.ok(mark().handlers.on_click);
 });
 

@@ -328,6 +328,14 @@ test("with no room for the table's columns, a row says its step in words over th
   assert.deepEqual(["a", "b", "c"].map((id) => text(page.at(`status-block-${id}`))), ["Build2 of 6", "Idle", "Working12m"]);
 });
 
+test("a card shows a check only for what was dealt with, never for a question that was taken back", async () => {
+  const ask = (id) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true }), page = await mod(shared(asks([ask("1"), ask("2"), ask("3")]), work()));
+  page.at("section-needs");
+  host.state.shared[NEEDS] = { at: Date.now(), ...asks([ask("3")], { went: ["question 1"] }) };
+  const checked = (id) => { const mark = page.at(`needs-question ${id}-mark-check`); return mark ? style(mark, "w") > 0 : false; };
+  assert.deepEqual(["1", "2", "3"].map(checked), [true, false, false]);
+});
+
 test("work a helper has, or agents that share a folder, says whose it could be, with what isn't pushed under a heading of its own", async () => {
   const here = { ...PR, id: "app", name: "app", number: null, url: null, address: "nav", says: "not committed", counts: { added: "+3", removed: "−1" }, by: ["nav", "menu", "docs", "side"] };
   const page = await mod({ page: "home", ...shared(CLEAR, work([agent("nav", "working")], [{ ...PR, by: ["fix"] }, here])) });

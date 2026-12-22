@@ -20,13 +20,22 @@ const needs = [{ path: PICKS, title: "Picks", ask: "Pick a look.", at: Date.now(
 
 // As if the pointer had been on a row long enough for its card to open.
 const rested = (...parts) => { for (const { cards } of parts.filter(Boolean)) cards.warm = Boolean(cards.on); };
+// The panel opened last. An answered question leaves the list, so `went` is what its row says on its way out, or "" for one
+// that still waits, and `reopen` is a press on it there.
+let latest;
+function asked(id) {
+  const { inbox } = latest; inbox.rows(theme(), 362);
+  return inbox.answers().groups.flatMap((group) => group.asks.map((ask) => ({ inbox, group, ask, answer: inbox.answering.answer(ask) }))).find(({ ask }) => [ask.id, `${ask.path}-${ask.key}`].includes(id));
+}
+const went = (id) => { const { inbox, group, ask, answer } = asked(id) ?? {}; return answer?.sent ? seen(inbox.question(theme(), group, ask, 308, answer)) : ""; };
+const reopen = (id, cx) => { const { inbox, group, ask, answer } = asked(id); find(inbox.question(theme(), group, ask, 308, answer), `question-row-${id}`).handlers.on_click({}, cx); };
 async function open({ files = { [BOARD]: board, [PICKS]: "# Picks" }, ...state } = {}) {
   host.reset({
     terminals: [hq], agents: [{ address: "t1", pane: "p1" }], shared: { "tc.docs.needs": needs },
     readTextFile: async (path) => files[path] ?? null, ...state,
   });
   const ticks = [], cx = { focus_handle, redraws: 0, after: [], timer: { every: (_ms, fn) => ticks.push(fn), after: (_ms, fn) => cx.after.push(fn) }, notify() { cx.redraws++; }, stop_propagation() {}, sleep: () => new Promise(() => {}), spawn: (fn) => fn(cx) };
-  const sections = await panel(cx, true);
+  const sections = latest = await panel(cx, true);
   await sections.load(cx);
   const rows = () => sections.rows(theme(), 362);
   const row = (id) => find({ children: rows() }, id), rest = (id) => { row(`row-${id}`).handlers.on_hover(true, cx); rested(sections.inbox, sections.under); return row(`${id}-inside`); };
@@ -157,7 +166,7 @@ test("the tag goes over a name it would squeeze, and is never shortened", async 
 });
 
 test("a question with a pick goes quiet, so red marks only what is left", async () => {
-  const { row, cx } = await open(), color = (id) => style(findAll(row(`question-row-${id}`), (n) => n.kind === "div" && text(n) === id)[0], "text_color");
+  const { row, cx } = await open(), color = (id) => style(findAll(row(`question-row-${id}`), (n) => n.kind === "div" && text(n) === id).at(-1), "text_color");
   for (const id of ["question-row-10", "choice-10-b"]) click(row(id), cx);
   assert.deepEqual([color("9"), color("10")], [theme().ansi9, theme().dim]);
 });
@@ -196,7 +205,7 @@ test("a question opens in place to its choices, one question at a time, and its 
 const answerHQ = (more = {}) => { const sent = []; return open({ hc: async (args) => { sent.push(args); return { code: 0, stdout: "", stderr: "" }; }, ...more }).then((page) => ({ ...page, sent })); };
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-test("picks go to HQ as one message, then the questions say what was sent and stop counting", async () => {
+test("picks go to HQ as one message, then the questions leave the list and stop counting", async () => {
   const { row, cx, sent } = await answerHQ();
   assert.equal(row("send-bar-hq"), null, "nothing is picked beforehand");
 
@@ -211,9 +220,76 @@ test("picks go to HQ as one message, then the questions say what was sent and st
   await settle();
 
   assert.deepEqual(sent, [["send", "t1", "9a 10b\n\nAnswered in the sidebar."]]);
-  assert.equal(text(row("question-row-10")), "Menu looknav-menu · Sent 10b: one list");
+  assert.deepEqual([row("question-row-9"), row("question-row-10")], [null, null]);
+  assert.equal(went("10"), "Menu looknav-menu · Sent 10b: one list");
   assert.equal(row("send-bar-hq"), null);
   assert.equal(text(row("section-answer")), "Inbox1", "the doc is what's left");
+});
+
+// The Inbox as it moves, on a clock of its own: `later` passes some of it, and `says` is each row in the list, with "+" where it shows its check.
+async function moving(t, more = {}, width = 362) {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const page = await sidebar(width, { hc: async () => ({ code: 0, stdout: "", stderr: "" }), shared: { "tc.docs.needs": needs, "tc.side.split.px": 900 }, ...more }, "inbox"), { cx, draw } = page, row = (id) => find(draw(), id);
+  const later = (ms) => { t.mock.timers.tick(ms); cx.after.splice(0).forEach((fn) => fn(cx)); };
+  const says = () => kids(row("inbox-list")).map(seen).filter(Boolean), checked = (id) => style(row(`went-${id}-check`), "w") > 0;
+  return { ...page, row, later, says, checked, press: (...ids) => ids.forEach((id) => click(row(id), cx)) };
+}
+
+test("an answered question drops off the count at once, shows its check, then leaves, and the ones around it stay", async (t) => {
+  const { row, later, checked, press } = await moving(t);
+  press("question-row-10", "choice-10-b", "send-hq"); await settle();
+  assert.match(text(row("section-answer")), /^Inbox2/);
+  assert.equal(seen(row("question-row-10")), "Menu looknav-menu · Sent 10b: one list");
+  assert.deepEqual([checked("10"), checked("9")], [true, false]);
+  later(1000);
+  assert.ok(row("question-row-10"));
+  later(600); row("question-row-10"); later(600);
+  assert.deepEqual([row("question-row-10"), Boolean(row("question-row-9")), Boolean(row(`needs-${needs[1].path}`))], [null, true, true]);
+});
+
+test("a press on an answered question before it has gone opens it again, to change what was sent", async (t) => {
+  const { row, later, press } = await moving(t);
+  press("question-row-10", "choice-10-b", "send-hq"); await settle();
+  press("question-row-10"); later(5000);
+  assert.ok(row("choice-10-a"), "it stays while it's open");
+  press("choice-10-a");
+  assert.match(text(row("send-hq")), /Send 10a/);
+});
+
+test("a question that's taken back, or a send that fails, never shows a check", async (t) => {
+  const files = { [BOARD]: board, [PICKS]: "# Picks" }, page = await moving(t, { files, readTextFile: async (path) => files[path] ?? null, hc: async () => ({ code: 1, stdout: "", stderr: "no" }) }), { row, checked, press, side, cx } = page;
+  press("question-row-10", "choice-10-b", "send-hq"); await settle();
+  assert.equal(checked("10"), false);
+  assert.match(text(row("send-failed-hq")), /Couldn't send/);
+  assert.match(text(row("section-answer")), /^Inbox3/);
+  files[BOARD] = board.replace(/- 9.*\n/, ""); row("question-row-9");
+  await side.inbox.load(cx);
+  assert.ok(!row("question-row-9") || !checked("9"));
+  page.later(300);
+  assert.equal(row("question-row-9"), null, "and it doesn't wait");
+});
+
+test("nothing closes up while the pointer is still on its way over the Inbox", async (t) => {
+  const { row, later, press, cx } = await moving(t), part = () => row("sheet-inbox-part").handlers;
+  press("question-row-10", "choice-10-b", "send-hq"); await settle();
+  row("question-row-10"); part().on_hover(true, cx); later(1400); part().on_mouse_move({}, cx); later(200);
+  row("question-row-10"); later(200);
+  assert.ok(row("question-row-10"));
+  later(500); row("question-row-10"); later(500); row("question-row-10"); later(500);
+  assert.equal(row("question-row-10"), null, "once it rests, it does");
+});
+
+test("an agent you answered and a doc that's settled leave with a check too, and one whose terminal died without", async (t) => {
+  const agent = (address, status) => ({ address, state: "live", name: `at-${address}`, program: claude, status, report: { msg: "Run it?" } });
+  const all = (...agents) => ({ terminals: [hq, ...agents], agents: [{ address: "t1", pane: "p1" }, ...agents] });
+  const { row, checked, later } = await moving(t, all(agent("t2", "blocked"), agent("t3", "blocked")));
+  assert.ok(row("stopped-t2") && row("stopped-t3"));
+  Object.assign(host.state, all(agent("t2", "working")));
+  host.state.shared["tc.docs.needs"] = [needs[0]];
+  assert.deepEqual([checked("stopped-t2"), checked(needs[1].path)], [true, true]);
+  assert.ok(!row("stopped-t3") || !checked("stopped-t3"));
+  later(1600); row("stopped-t2"); later(500);
+  assert.deepEqual([row("stopped-t2"), row("stopped-t3"), row(`needs-${needs[1].path}`)], [null, null, null]);
 });
 
 test("sent answers go in the activity log as one decision, and answers that didn't go don't", async () => {
@@ -246,13 +322,15 @@ test("a sent answer can be changed and sent again, and stays sent after a restar
 
   const again = await panel(cx, false), at = (id) => find({ children: again.rows(theme(), 362) }, id);
   await again.load(cx);
-  assert.equal(text(at("question-row-9")), "Save the rulehq · Sent 9a: yes");
+  latest = again;
+  assert.equal(at("question-row-9"), null, "it left, and stays gone");
+  assert.equal(went("9"), "Save the rulehq · Sent 9a: yes");
   click(at("question-row-10"), cx);
   click(at("choice-10-a"), cx);
   click(at("choice-10-b"), cx);
   click(at("choice-10-b"), cx);
   assert.equal(at("send-hq"), null, "a second click takes a pick back");
-  click(at("question-row-9"), cx);
+  reopen("9", cx);
   click(at("choice-9-a"), cx);
   assert.match(text(at("question-row-9")), /Sent \d+:\d\d[ap]m$/, "the same choice again changes nothing");
   assert.equal(sent.length, 1);
@@ -420,20 +498,20 @@ test("a board question its doc also asks has the doc's choices and the note writ
   await settle();
   assert.deepEqual(sent, [["send", "t1", "10b (Home)\n10: for now\n\nAnswered in the sidebar."]]);
 
-  click(row("question-row-10"), cx);
+  reopen("10", cx);
   page.tick();
   host.state.shared["tc.docs.questions"] = [];
   assert.ok(row("choice-10-b"), "it stays open as the doc changes");
   assert.match(text(row("question-row-10")), /looknav-menu · Sent \d+:\d\d[ap]m$/, "open, its choices show which");
   assert.equal(text(row("choice-10-b")), "bHomeYour note: for now");
   click(row("question-row-10"), cx);
-  assert.match(text(row("question-row-10")), /looknav-menu · Sent 10b: Home. for now$/);
+  assert.match(went("10"), /looknav-menu · Sent 10b: Home. for now$/);
 });
 
 test("a sent answer its doc words differently still says what it was once it's opened, and its day once that has passed", async () => {
   const doc = asking({ questions: [{ ...asking().questions[0], id: "10" }] }), said = { pick: null, words: "one list", sent: Date.now() - 3 * 86400000 };
   const { row, cx } = await answerHQ({ shared: { "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: { k1: said } } } } });
-  click(row("question-row-10"), cx);
+  reopen("10", cx);
   assert.match(text(row("question-row-10")), / · Sent (?:Sun|Mon|Tue|Wed|Thu|Fri|Sat): one list$/);
 });
 
@@ -506,7 +584,7 @@ test("Send's line is there from when a question is opened, as tall, so a pick mo
   assert.equal(tall(), before);
   click(row("send-hq"), cx); await settle();
   assert.equal(sent.length, 1);
-  if (!row("choice-10-a")) click(row("question-row-10"), cx);
+  reopen("10", cx);
   assert.match(text(row("send-bar-hq")), /Pick another$/);
 });
 
@@ -829,7 +907,8 @@ async function tray({ part = 400, agents = 400, room = 300, zoom = 1, tall = {},
     side.inbox.scroll.y = at.y ?? 0;
     const root = draw();
     find(root, "inbox-room").handlers.on_size_change({ height: (at.room ?? room) * zoom }, cx);
-    for (const row of kids(find(root, "inbox-list"))) row.handlers.on_size_change({ height: (tall[row.elementId] ?? 28) * zoom }, cx);
+    // Each is in a fold of its own, which has the space over it too.
+    for (const row of kids(find(root, "inbox-list"))) { const own = kids(kids(row)[0])[0]; row.handlers.on_size_change({ height: ((tall[own?.elementId] ?? 28) + (style(own, "mt") ?? 0)) * zoom }, cx); }
     side.inbox.fit();
     return draw();
   };
@@ -935,7 +1014,11 @@ test("rows that grow in one draw are one request, one that goes is noticed on it
   cx.after.splice(0).forEach((fn) => fn(cx));
   assert.deepEqual(asked(), [198]);
   host.state.shared["tc.docs.needs"] = shared["tc.docs.needs"].slice(0, 2);
+  // Its check first, then its fold, and then its room is given back.
+  const later = (ms) => { const { now } = Date; Date.now = () => now() + ms; try { draw(); tick(); } finally { Date.now = now; } };
   draw(); tick();
+  assert.deepEqual(asked(), [198]);
+  later(2000); cx.after.splice(0).forEach((fn) => fn(cx)); later(2000);
   assert.deepEqual(asked(), [198, 148]);
 
   const check = await sidebar(362, { files: {}, shared, checking: true }, "inbox");
@@ -1239,10 +1322,10 @@ test("a board question answered on the Docs page, or changed since, still says s
   tick();
   const shared = host.state.shared["tc.docs.questions"];
   host.state.shared["tc.docs.questions"] = [];
-  assert.match(text(row("question-row-10")), /looknav-menu · Sent 10b: Home/, "the doc's words, which the letter was picked by");
+  assert.match(went("10"), /looknav-menu · Sent 10b: Home/, "the doc's words, which the letter was picked by");
 
   host.state.shared["tc.docs.questions"] = shared;
-  click(row("question-row-10"), cx);
+  reopen("10", cx);
   click(row("choice-10-a"), cx);
   host.state.shared["tc.docs.questions"] = [];
   click(row("question-row-10"), cx);
@@ -1275,7 +1358,7 @@ test("two questions with one number don't share a row, and a finished send leave
   for (const id of ["question-row-9", "choice-9-a", "send-hq", "question-row-/other.md-k1"]) click(row(id), cx);
   finish({ code: 0, stdout: "", stderr: "" });
   await settle();
-  assert.match(text(row("question-row-9")), /Sent 9a/);
+  assert.match(went("9"), /Sent 9a/);
   assert.ok(row("choice-/other.md-k1-a"));
 });
 
@@ -1300,13 +1383,13 @@ test("a board question's answer is the one Docs keeps, whichever place changed i
   for (const id of ["question-row-10", "choice-10-a", "send-hq"]) click(row(id), cx);
   await settle();
   host.state.shared["tc.docs.questions"] = [];
-  for (const id of ["question-row-10", "choice-10-b"]) click(row(id), cx);
+  reopen("10", cx); click(row("choice-10-b"), cx);
   assert.equal(docsAnswer().pick, "b", "changed here after the doc stopped asking");
   click(row("send-hq"), cx);
   await settle();
   host.state.shared["tc.docs.questions"] = asks;
   tick();
-  assert.match(text(row("question-row-10")), /Sent 10b/);
+  assert.match(went("10"), /Sent 10b/);
 
   host.state.shared["tc.docs.answers"] = { [asking().key]: { said: { k1: { pick: null, note: null, sent: null, was: { pick: "b", sent: 1 } } } } };
   assert.match(text(row("question-row-10")), /Recommended 10a/, "taken back on the Docs page");
@@ -1359,9 +1442,9 @@ test("a question already answered stays answered when the session rewords it in 
   reword("k8");
   finish({ code: 0, stdout: "", stderr: "" });
   await settle();
-  assert.match(text(row("question-row-10")), /Sent 10b/);
+  assert.match(went("10"), /Sent 10b/);
   reword("k9");
-  assert.match(text(row("question-row-10")), /Sent 10b/);
+  assert.match(went("10"), /Sent 10b/);
   assert.ok(!ids().includes(`row-needs-${PICKS}`), "its new words aren't a second question");
   const [group] = sections.inbox.answers().groups, other = { ...group.asks.find((ask) => ask.id === "10"), id: "11", key: "k2" };
   assert.equal(sections.answering.asksMore(PICKS, [{ ...group, asks: [...group.asks, other] }]), false, "nor with the doc's other question on the board too");
@@ -1375,7 +1458,7 @@ test("a pick on its way as Docs first reads its doc is marked sent", async () =>
   tick();
   finish({ code: 0, stdout: "", stderr: "" });
   await settle();
-  assert.match(text(row("question-row-10")), /Sent 10b/);
+  assert.match(went("10"), /Sent 10b/);
   assert.equal(row("send-bar-hq"), null);
   tick();
   assert.ok(docsAnswer().sent);
@@ -1409,7 +1492,7 @@ test("an answer HQ got before Docs had read the doc is there as soon as Docs rea
 // Question 10 answered b and sent, with each send waiting for its turn in `arrive`.
 async function sentEarly() {
   const waits = [], page = await open({ shared: { "tc.docs.needs": [] }, hc: () => new Promise((resolve) => waits.push(() => resolve({ code: 0, stdout: "", stderr: "" }))) });
-  const picks = (letter, ...more) => { for (const id of ["question-row-10", `choice-10-${letter}`, ...more]) click(page.row(id), page.cx); };
+  const picks = (letter, ...more) => { reopen("10", page.cx); for (const id of [`choice-10-${letter}`, ...more]) click(page.row(id), page.cx); };
   const arrive = async () => { waits.shift()(); await settle(); };
   picks("b", "send-hq");
   return { ...page, picks, arrive };
@@ -1432,7 +1515,7 @@ test("an answer changed and sent again is the one that stands, though Docs took 
   assert.equal(answer().pick, "b");
   await arrive(); await docsReads("One list"); tick();
   assert.deepEqual([answer().pick, Boolean(answer().sent)], ["a", true]);
-  assert.match(text(row("question-row-10")), /Sent 10a/);
+  assert.match(went("10"), /Sent 10a/);
 });
 
 test("an answer changed here before Docs read the doc opens the doc again there", async () => {
@@ -1481,8 +1564,8 @@ test("an answer sent before Docs had read the doc never becomes the doc's choice
   const { answer } = await docsReads("Publish now");
   tick();
   assert.deepEqual([answer().pick, answer().words, Boolean(answer().sent)], [null, "do not publish", true]);
-  assert.match(text(row("question-row-10")), /Sent do not publish/);
-  for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(row(id), cx);
+  assert.match(went("10"), /Sent do not publish/);
+  reopen("10", cx); for (const id of ["choice-10-b", "send-hq"]) click(row(id), cx);
   await settle();
   assert.match(sent[1][2], /^10b \(Publish now\)\n\nAnswered/, "changed since, it says only the new choice");
 });
@@ -1547,7 +1630,7 @@ test("an answer kept before a board line's worker and doc were known stays with 
   host.state.shared["tc.side.answers"] = { ...rest, said: { "10|Menu look|athree sections|bone list": { ...answer, asked } } };
   files[BOARD] = board.replace("save the rule", "save it");
   await sections.load(cx);
-  assert.match(text(row("question-row-10")), /Sent 10b/);
+  assert.match(went("10"), /Sent 10b/);
 });
 
 test("an answer sent for a choice with no words keeps its letter as the words", async () => {
@@ -1703,7 +1786,7 @@ test("an answer changed after it was sent stays with its question when the doc i
   const { row, cx } = await answerHQ({ shared: { "tc.docs.needs": needs, "tc.docs.questions": [asking({ questions: [q] })] } });
   for (const id of ["question-row-10", "choice-10-a", "send-hq"]) click(row(id), cx);
   await settle();
-  click(row("question-row-10"), cx);
+  reopen("10", cx);
   click(row("choice-10-b"), cx);
   host.state.shared["tc.docs.questions"] = [asking({ questions: [{ ...q, key: "k9", title: "Menu look, reworded" }] })];
   click(row("question-row-10"), cx);
@@ -1848,10 +1931,10 @@ const typedAt = (at, more) => ({ id: "10", key: "board-10", title: "Menu look", 
 test("an answer typed in chat to HQ's board shows as sent and stops counting, and is taken once", async () => {
   const { sections, row, cx } = await answerHQ(), hear = (list) => sections.answering.hear(list, sections.inbox.answers().groups), open = sections.inbox.answers().open;
   hear([typedAt(5000)]);
-  assert.match(text(row("question-row-10")), /Sent 10b: one list/);
+  assert.match(went("10"), /Sent 10b: one list/);
   assert.equal(sections.inbox.answers().open, open - 1);
   // Changed here since, so reading the log again must not undo that.
-  click(row("question-row-10"), cx);
+  reopen("10", cx);
   click(row("choice-10-a"), cx);
   click(row("question-row-10"), cx);
   hear([typedAt(5000)]);
@@ -1882,7 +1965,7 @@ test("a letter typed before HQ changed its question's choices isn't taken for th
   hear({ pick: "a", says: "one list" });
   assert.match(text(row("question-row-10")), /Recommended 10a: three sections/, "still open");
   hear({ pick: "a", says: "Three sections.", at: 6000 });
-  assert.match(text(row("question-row-10")), /Sent 10a: three sections/);
+  assert.match(went("10"), /Sent 10a: three sections/);
 });
 
 test("an answer typed for the question that had this number before leaves the new one open", async () => {
@@ -1897,9 +1980,9 @@ test("an answer typed while HQ isn't there is taken once it is, and only once", 
   sections.inbox.hear();
   host.state.terminals = [hq];
   tick();
-  assert.match(text(row("question-row-10")), /Sent 10b: one list/);
-  assert.match(text(row("question-row-9")), /Sent 9a/);
-  for (const id of ["question-row-10", "choice-10-a", "question-row-10"]) click(row(id), cx);
+  assert.match(went("10"), /Sent 10b: one list/);
+  assert.match(went("9"), /Sent 9a/);
+  reopen("10", cx); for (const id of ["choice-10-a", "question-row-10"]) click(row(id), cx);
   tick(); sections.inbox.hear();
   assert.match(text(row("question-row-10")), /10a: three sections/, "changed here since");
 });
@@ -1910,7 +1993,7 @@ test("an answer that waited for its question gives way to a newer one", async ()
   sections.inbox.heard = [...sections.inbox.heard, typedAt(6000, { pick: "a", title: "Menu look", says: "three sections" })]; sections.inbox.hear();
   host.state.terminals = [hq];
   tick(); tick();
-  assert.match(text(row("question-row-10")), /Sent 10a: three sections/);
+  assert.match(went("10"), /Sent 10a: three sections/);
 });
 
 test("an answer typed as HQ writes its question is taken once the board is read, and one to a question long gone never is", async () => {
@@ -1921,7 +2004,7 @@ test("an answer typed as HQ writes its question is taken once the board is read,
     files[BOARD] = board;
     await sections.load(cx);
     tick();
-    assert.equal(/Sent 10b/.test(text(row("question-row-10"))), takes, `${ago}`);
+    assert.equal(/Sent 10b/.test(went("10")), takes, `${ago}`);
   }
 });
 
@@ -1954,7 +2037,7 @@ test("the newest answer stands here too: one sent from Docs for the question in 
   host.state.shared["tc.docs.questions"] = [{ ...doc, questions: [{ ...doc.questions[0], key: "k9", title: "The menu look?" }] }];
   host.state.shared["tc.docs.answers"] = { [doc.key]: { said: { k1: was, k9: { ...was, pick: "b", sent: was.sent + 500 } } } };
   page.tick(); page.tick();
-  assert.match(text(page.row("question-row-10")), /Sent 10b/);
+  assert.match(went("10"), /Sent 10b/);
 
   [page, was, doc] = await start();
   host.state.shared["tc.docs.answers"] = { [doc.key]: { said: { k1: { pick: "b", note: "", corrects: { sent: was.sent, note: "" }, asked: was.asked } } } };
@@ -1970,7 +2053,7 @@ test("an answer waiting for HQ outlives a read of the log that misses it, and an
   hear(other); // Another window's, a moment older.
   files[BOARD] = board; await sections.load(page.cx);
   hear(other, typedAt(now - 1000));
-  assert.match(text(page.row("question-row-10")), /Sent 10b/);
+  assert.match(went("10"), /Sent 10b/);
 
   const old = typedAt(now - 5 * 86_400_000, { id: "1", key: "k1", pick: "a", title: "Q", doc: PICKS, to: "t5", typed: "t5" });
   hear(old); hear();
@@ -2050,7 +2133,7 @@ test("a second answer typed in chat leaves no words of the first beside it", asy
 test("a question of only common words is answered from chat too", async () => {
   const { sections, row } = await answerHQ({ files: { [BOARD]: board.replace("menu look", "should we go?"), [PICKS]: "# Picks" } });
   sections.answering.hear([typedAt(5000, { title: "Should we go?" })], sections.inbox.answers().groups);
-  assert.match(text(row("question-row-10")), /Sent 10b/);
+  assert.match(went("10"), /Sent 10b/);
 });
 
 test("answers sent from Docs or here aren't taken a second time from the log", async () => {
@@ -2086,7 +2169,7 @@ test("a question HQ words another way keeps what was sent, and one with other ch
   await settle();
   files[BOARD] = board.replace("menu look", "the *menu* look");
   await sections.load(cx);
-  assert.match(text(row("question-row-10")), /The \*menu\* look.*Sent 10b/);
+  assert.match(went("10"), /The \*menu\* look.*Sent 10b/);
   files[BOARD] = files[BOARD].replace("one list", "two lists");
   await sections.load(cx);
   assert.doesNotMatch(text(row("question-row-10")), /Sent/);
@@ -2101,7 +2184,7 @@ test("a question HQ turns into its opposite is asked again, on its board alone o
     sections.answering.link(sections.inbox.answers().groups);
     files[BOARD] = says("enable the public file sharing");
     await sections.load(cx);
-    assert.match(text(row("question-row-10")), /Sent 10a/, "the same question");
+    assert.match(went("10"), /Sent 10a/, "the same question");
     sections.answering.link(sections.inbox.answers().groups);
     files[BOARD] = says("disable public file sharing");
     await sections.load(cx);
@@ -2110,7 +2193,7 @@ test("a question HQ turns into its opposite is asked again, on its board alone o
     const kept = () => host.state.shared["tc.docs.answers"]?.[asking().key], old = shared["tc.docs.questions"] && docsAnswer();
     for (const id of ["question-row-10", "choice-10-b", "send-hq"]) if (id !== "question-row-10" || !row("choice-10-b")) click(row(id), cx);
     await settle();
-    assert.match(text(row("question-row-10")), /Sent 10b/);
+    assert.match(went("10"), /Sent 10b/);
     if (old) assert.deepEqual([docsAnswer(), kept().early], [old, undefined], "the doc's old question keeps its own answer");
   }
 });
@@ -2121,7 +2204,7 @@ test("a question HQ turned around stays asked, whatever HQ or the doc does to it
     const files = { [BOARD]: line("enable public file sharing"), [PICKS]: "# Picks" }, page = await answerHQ({ files, shared });
     for (const id of ["question-row-10", "choice-10-a", "send-hq"]) click(page.row(id), page.cx);
     await settle(); page.tick();
-    const save = async (words) => { files[BOARD] = words; await page.sections.load(page.cx); page.tick(); return page.row("question-row-10") && /Sent/.test(text(page.row("question-row-10"))); };
+    const save = async (words) => { files[BOARD] = words; await page.sections.load(page.cx); page.tick(); return page.row("question-row-10") ? /Sent/.test(text(page.row("question-row-10"))) : Boolean(went("10")); };
     return { ...page, save };
   };
   const edited = await start();
@@ -2168,7 +2251,7 @@ test("a doc's question that says something else since its answer went to HQ gets
   const says = (title) => { host.state.shared["tc.docs.questions"] = [{ ...doc, questions: [{ ...doc.questions[0], key: "k9", title }] }]; tick(); return ids().includes(`row-needs-${PICKS}`); };
   assert.equal(says("**Where** does sign-in go"), false, "the same question");
   assert.equal(says("Where does sign-out go?"), true);
-  click(row("question-row-10"), cx); click(row("choice-10-a"), cx);
+  reopen("10", cx); click(row("choice-10-a"), cx);
   assert.equal(says("Where does sign-out go?"), true, "nor is a change to the old answer about it");
 });
 
@@ -2178,7 +2261,7 @@ test("a correction started on the Docs page shows here, though the doc has worde
   await settle(); tick();
   const was = docsAnswer();
   host.state.shared["tc.docs.questions"] = [{ ...doc, questions: [{ ...doc.questions[0], key: "k9", title: "The menu look?" }] }];
-  const now = (more) => { host.state.shared["tc.docs.answers"] = { [doc.key]: { said: { k1: was, k9: { pick: "b", note: "", asked: was.asked, ...more } } } }; tick(); return text(row("question-row-10")); };
+  const now = (more) => { host.state.shared["tc.docs.answers"] = { [doc.key]: { said: { k1: was, k9: { pick: "b", note: "", asked: was.asked, ...more } } } }; tick(); return went("10") || text(row("question-row-10")); };
   assert.match(now({ corrects: { sent: was.sent - 1 } }), /Sent 10a/, "one from before that answer is no correction of it");
   assert.match(now({ corrects: { sent: was.sent } }), /Your pick 10b/);
 });
@@ -2187,7 +2270,7 @@ test("a pick on a question that was sent back, taken back, leaves it sent back",
   const at = Date.now(), { sections, row, cx } = await answerHQ(), groups = () => sections.inbox.answers().groups, ten = () => sections.answering.answer(groups()[0].asks.find((ask) => ask.id === "10"));
   sections.answering.hear([typedAt(at, { pick: "", note: "Show more", back: true })], groups());
   const before = ten();
-  click(row("question-row-10"), cx); click(row("choice-10-a"), cx);
+  reopen("10", cx); click(row("choice-10-a"), cx);
   assert.deepEqual([ten().pick, ten().note, ten().told.text], ["a", "", "Show more"], "the old note went already");
   click(row("choice-10-a"), cx);
   assert.deepEqual([ten().back, ten().sent, ten().note, ten().asked], [true, at, "Show more", before.asked]);

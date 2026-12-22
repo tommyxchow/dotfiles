@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod, find, style, text } from "../test/fake-host.mjs";
 import { div } from "../test/fake-modules/gpui-kit.mjs";
 
-const { Motion, NO_FILL, lit } = await loadMod("../shared/motion.js");
+const { Motion, NO_FILL, SEEN, lit } = await loadMod("../shared/motion.js");
 const theme = { hover: "#111", selected: "#222" };
 
 const pressed = (node) => { let bg; for (const [name, args] of node.calls) if (name === "active") args[0]({ bg: (color) => { bg = color; } }); return bg; };
@@ -53,19 +53,28 @@ test("parts that open as one all start from shut, one of them as tall as it stay
   assert.deepEqual([box("a", 60), m.motion.part("q", "a", false)], [undefined, null]);
 });
 
-test("an item that leaves a list folds away in its place, unless it comes back or the list wasn't on screen", () => {
-  const m = moving(), a = { key: "a" }, b = { key: "b" }, c = { key: "c" };
-  const list = (...items) => m.motion.leaving("l", items, m.cx).map(({ item, going }) => item.key + (going ? "-" : "")).join("");
+test("an item that leaves a list shows its check, then folds away in its place, unless it comes back or the list wasn't on screen", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const m = moving(), on = {}, a = { key: "a" }, b = { key: "b" }, c = { key: "c" };
+  // "+" shows its check, "-" is closing up.
+  const list = (...items) => m.motion.leaving("l", items, m.cx, on).map(({ item, open, done }) => item.key + (done && open ? "+" : open ? "" : "-")).join("");
   list(a, b, c);
-  assert.equal(list(a, c), "ab-c");
+  assert.equal(list(a, c), "ab+c");
   assert.equal(list(a, b, c), "abc", "undone");
-  assert.equal(list(b, c), "a-bc");
-  assert.equal(list(c), "a-b-c", "two on their way at once");
+  assert.equal(list(b, c), "a+bc");
+  t.mock.timers.tick(SEEN / 2);
+  assert.equal(list(c), "a+b+c", "two on their way at once");
+  t.mock.timers.tick(SEEN / 2);
+  assert.equal(list(c), "a-b+c", "each by itself");
   m.motion.folds.delete("l-a");
-  assert.equal(list(c), "b-c", "the first gone, the second where it was");
-  m.motion.forget("l"); list(a, b, c, { key: "d" }); list(a, c, { key: "d" }); list(a, { key: "d" });
-  m.motion.folds.delete("l-b");
-  assert.equal(list(a, { key: "d" }), "ac-d");
+  assert.equal(list(c), "b+c", "the first gone, the second where it was");
+  t.mock.timers.tick(SEEN);
+  let rest = 300; on.held = () => rest;
+  assert.equal(list(c), "b+c", "a pointer on its way somewhere finds nothing moving");
+  rest = 0; t.mock.timers.tick(300);
+  assert.equal(list(c), "b-c");
+  m.motion.forget("l"); on.done = ({ key }) => key !== "b"; list(a, b, c);
+  assert.equal(list(a, c), "ab-c", "one nobody dealt with has no check and doesn't wait");
   m.motion.forget("l"); list(b, c); m.motion.forget("l");
   assert.equal(list(b), "b", "gone while nobody was looking");
 });

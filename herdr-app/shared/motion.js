@@ -21,8 +21,8 @@ const FOLD = { duration: 200, easing: "ease-out" }, SHUT = { duration: 140, easi
 const DRAW = { duration: 260, easing: "ease-out" };
 // What only follows along behind something else, like the page's tint and the bar of today's docs.
 export const DRIFT = { duration: 400, easing: "ease-out" };
-// How long something finished shows its check before it folds away.
-const SEEN = 480;
+// How long something finished shows its check before it folds away: long enough to read what was sent.
+export const SEEN = 1500;
 export const GONE_MS = GONE.duration;
 // A page someone came to by a link, a row or Back, from the side it's on. Drawn once, so what moves is small.
 // It starts part way in: a page that blinks out on every step tires, and one whose next draw is cut off can still be read.
@@ -185,8 +185,8 @@ export class Motion {
   arrive(id, cx) { this.coming.add(id); cx.notify(); cx.timer.after(NEXT, (cx) => { this.coming.delete(id); cx.notify(); }); }
   arrived(id) { return !this.coming.has(id); }
 
-  // Call it as a section opens or closes, then draw its rows with `folded`. `wait` holds it open first.
-  fold(id, open, cx, wait = 0) {
+  // Call it as a section opens or closes, then draw its rows with `folded`.
+  fold(id, open, cx) {
     if (still || !cx) { this.folds.delete(id); return; }
     const turn = ++this.turn, held = this.folds.get(id), tall = this.sizes.get(id) ?? 0;
     const later = (ms, then) => cx.timer.after(ms, (cx) => { if (this.folds.get(id)?.turn === turn) { then(); cx.notify(); } });
@@ -198,41 +198,51 @@ export class Motion {
       return;
     }
     // From its own height, which it has to be given before it can change.
-    const until = Date.now() + wait + SHUT.duration + 2 * NEXT;
+    const until = Date.now() + SHUT.duration + 2 * NEXT;
     this.folds.set(id, { turn, open, tall, up: true, until });
-    later(wait + (held ? 0 : NEXT), () => this.folds.set(id, { turn, open, tall: 0, up: false, until }));
-    later(wait + SHUT.duration + 2 * NEXT, () => this.folds.delete(id));
+    later(held ? 0 : NEXT, () => this.folds.set(id, { turn, open, tall: 0, up: false, until }));
+    later(SHUT.duration + 2 * NEXT, () => this.folds.delete(id));
   }
 
-  // A list whose items fold away as they leave it, like a card marked done: what to draw, each as
-  // { item, going }, in the order `items` come in. Draw each with `folded` under `${name}-${key}`.
-  // `items` have a `key`. Call `forget` where the list isn't drawn, or it would fold what left meanwhile.
-  leaving(name, items, cx) {
-    const { was, going } = this.lists.get(name) ?? { was: [], going: new Set() }, here = new Set(items.map((item) => item.key));
-    for (const { key } of was) if (!here.has(key) && !going.has(key)) { this.fold(`${name}-${key}`, false, cx, SEEN); going.add(key); }
-    for (const key of going) {
-      if (here.has(key)) this.fold(`${name}-${key}`, true, cx); // Back before it had gone.
-      if (here.has(key) || !this.folds.has(`${name}-${key}`)) going.delete(key);
+  // A list whose items fold away as they leave it, like a card marked done: what to draw, each as { item, going, open, done },
+  // in the order `items` come in. Draw each with `folded` under `${name}-${key}` while it's `open`. `items` have a `key`. Call
+  // `forget` where the list isn't drawn, or it would fold what left meanwhile.
+  // One that `done` says was dealt with is kept for a moment to show its check. Any other goes at once, so it never looks
+  // answered when it wasn't. `held` is how many ms longer nothing may move, like while a pointer is on its way to a row.
+  leaving(name, items, cx, { done = () => true, held = () => 0 } = {}) {
+    const { was, going } = this.lists.get(name) ?? { was: [], going: new Map() }, here = new Set(items.map((item) => item.key)), now = Date.now();
+    const look = (one, ms) => { one.until = now + ms; cx?.timer.after(ms, (cx) => cx.notify()); };
+    for (const item of was) if (!here.has(item.key) && !going.has(item.key)) {
+      const one = { done: Boolean(done(item)), open: true, until: now };
+      if (one.done) look(one, SEEN);
+      going.set(item.key, one);
     }
-    const drawn = items.map((item) => ({ item, going: false }));
+    for (const [key, one] of going) {
+      const id = `${name}-${key}`;
+      if (here.has(key)) { if (!one.open) this.fold(id, true, cx); going.delete(key); } // Back before it had gone.
+      else if (!one.open) { if (!this.folds.has(id)) going.delete(key); }
+      else if (now >= one.until) { const more = one.done ? held() : 0; if (more > 0) look(one, more); else { one.open = false; this.fold(id, false, cx); } }
+    }
+    const drawn = items.map((item) => ({ item, going: false, open: true, done: false }));
     // Each after what was drawn right above it, so one that finishes leaving never moves another that hasn't.
     was.forEach((item, i) => {
-      if (!going.has(item.key)) return;
+      const one = going.get(item.key);
+      if (!one) return;
       const above = was.slice(0, i).reverse().map((w) => drawn.findIndex((d) => d.item.key === w.key)).find((at) => at >= 0) ?? -1;
-      drawn.splice(above + 1, 0, { item, going: true });
+      drawn.splice(above + 1, 0, { item, going: true, open: one.open, done: one.done });
     });
     this.lists.set(name, { was: drawn.map((d) => d.item), going });
     return drawn;
   }
   // The room above such a list, which closes as the last of it does.
   room(name, px) {
-    const { was, going } = this.lists.get(name) ?? { was: [], going: new Set() }, open = was.length > going.size;
+    const { was, going } = this.lists.get(name) ?? { was: [], going: new Map() }, open = was.some(({ key }) => going.get(key)?.open !== false);
     return div().id(`${name}-room`).flex_none().h(open ? px : 0)
       // A policy while it's open too: Herdr moves only what had one before it changed.
-      .when(!still, (e) => e.transition("height", open ? { duration: 1 } : { ...SHUT, delay: SEEN }));
+      .when(!still, (e) => e.transition("height", open ? { duration: 1 } : SHUT));
   }
   forget(name) {
-    for (const key of this.lists.get(name)?.going ?? []) this.folds.delete(`${name}-${key}`);
+    for (const key of this.lists.get(name)?.going.keys() ?? []) this.folds.delete(`${name}-${key}`);
     this.lists.delete(name);
   }
 
