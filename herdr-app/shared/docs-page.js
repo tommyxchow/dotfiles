@@ -20,7 +20,7 @@ export function taskOf(path, home) {
 }
 
 // Herdr's shared state under this key lists the docs that need the person, newest first, as
-// { path, title, ask, at, points }, where `points` start its summary. The Docs sidebar row keeps it current.
+// { path, title, ask, why, at, points }, where `why` is why they have it and `points` start its summary. The Docs sidebar row keeps it current.
 export const NEEDS_DOCS = "tc.docs.needs";
 // Every doc the page lists, newest first, as { path, title, at }, for the search over the whole window.
 export const DOC_LIST = "tc.docs.list";

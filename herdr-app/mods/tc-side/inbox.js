@@ -660,7 +660,7 @@ export class Inbox {
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().gap(GAP).child(line(doc.title).flex_1().min_w(0)).child(line(day(doc.at, { now })).id(`saved-${doc.path}`).when(this.card.open, (el) => el.map(tipOn(t, `saved-${doc.path}`, `Saved ${moment(doc.at)}`))).flex_none().text_color(lookOf(t).faint)))
         .child(this.says(t, doc.path, owner, ask, room, { most: 1 })));
-    const el = this.card.open ? row : this.cards.card(`needs-${doc.path}`, t, row, () => docCard(t, { title: doc.title, owner, when: `Saved ${day(doc.at, { now, within: true, time: true })}`, ask, questions: stillAsked(asked), points: doc.points }), { beside: true });
+    const el = this.card.open ? row : this.cards.card(`needs-${doc.path}`, t, row, () => docCard(t, { title: doc.title, owner, when: `Saved ${day(doc.at, { now, within: true, time: true })}`, why: doc.why, ask, questions: stillAsked(asked), points: doc.points }), { beside: true });
     return el.when(apart, (el) => el.mt(APART));
   }
 

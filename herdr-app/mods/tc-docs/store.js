@@ -3,6 +3,8 @@
 import { exec, home, readTextFile, shared, setShared, window, appHome } from "herdr";
 import * as fs from "fs/promises";
 import { aboutOf } from "./about.js";
+import { capital } from "./shared/decision.js";
+import { plain } from "./shared/markdown.js";
 import { brief, readingDoc, parseListing, lineKeys, changedLines, changedPieces, needsYou, isReport, findRepeats } from "./docs.js";
 import { askOf, questionsIn } from "./questions.js";
 import { ANSWERS, answersTo, keepAnswers } from "./shared/doc-answers.js";
@@ -172,12 +174,12 @@ export function askAgain(doc) {
   publishNeeds();
 }
 
-// The sidebar lists the docs that need you, so a load or a doc marked done tells it. `points` are the first of its
-// summary, for the card on its row.
+// The sidebar lists the docs that need you, so a load or a doc marked done tells it. `why` is why they have it, or "",
+// and `points` are the first of its summary, both for the card on its row.
 const POINTS = 3;
 function publishNeeds() {
   const s = state(), needs = (latest ?? []).filter((d) => needsYou(d, s)).sort((a, b) => b.at - a.at)
-    .map((doc) => ({ path: doc.path, title: doc.title, ask: askOf(doc), at: doc.at, points: aboutOf(doc).points.slice(0, POINTS).map((point) => brief(point)) }));
+    .map((doc) => ({ path: doc.path, title: doc.title, ask: askOf(doc), why: capital(brief(plain(doc.why))), at: doc.at, points: aboutOf(doc).points.slice(0, POINTS).map((point) => brief(point)) }));
   if (JSON.stringify(needs) !== JSON.stringify(shared(NEEDS_DOCS) ?? [])) setShared(NEEDS_DOCS, needs);
 }
 

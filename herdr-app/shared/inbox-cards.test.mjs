@@ -61,6 +61,8 @@ test("a doc's name goes beside whose it is when both fit, and on a line of its o
 test("a doc's card has its questions, or its first points when it has none", () => {
   const card = (more) => text(docCard(t, { title: "Export", when: "", ask: "Read it.", points: ["Six failed."], ...more }));
   assert.match(card({}), /In shortSix failed\.$/);
+  assert.match(card({ why: "You asked which exports fail." }), /Why you have thisYou asked which exports fail\.Needs youRead it\./);
+  assert.doesNotMatch(card({ why: "" }), /Why you/);
   const asked = { questions: [{ id: "7", title: "Which one?", options }] };
   assert.match(card(asked), /Needs youRead it\..*7Which one\?Recommended a: One list$/);
   assert.doesNotMatch(card({ ...asked, ask: "7. Which one?" }), /Needs you/, "said once, with what it recommends");
