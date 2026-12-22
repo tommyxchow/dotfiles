@@ -61,6 +61,10 @@ const parts = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16
 export const mix = (under, over, part) => { const top = parts(over); return `#${parts(under).map((a, i) => Math.round(a + (top[i] - a) * part).toString(16).padStart(2, "0")).join("")}`; };
 const isDark = (t) => { const [page, words] = [t.background, t.foreground].map((c) => parts(c).reduce((sum, part) => sum + part)); return page < words; };
 
+// What's new since you last read it: one blue behind the words, the same on the page and on any card.
+// Dark takes the deep blue light has for its accent, since its own over near-black turns gray.
+const freshOf = (t) => (isDark(t) ? mix(t.background, "#205ea6", 0.32) : mix(t.background, t.accent, 0.16));
+
 // Picked as 185a, with flat buttons since 43b. Fills and lines lean toward the theme's own yellow and the page stays
 // neutral. What you press is a quiet fill, and what you type in is sunk into the page.
 const approved = (t) => {
@@ -76,6 +80,7 @@ const approved = (t) => {
     // The line a timeline's icons sit on: a detail this thin needs more than a rule across the page does.
     thread: step(dark ? 0.34 : 0.36),
     card: step(0.07), cardOver: step(0.11), cardPress: step(0.15),
+    fresh: freshOf(t),
     // The second button at rest, and what the pointer and a press lay over it. See-through, so it's as clear on a card as on the page.
     key: `${tint}${dark ? "20" : "1f"}`, keyOver: `${tint}12`, keyPress: `${tint}1c`,
     // The same two for the solid one.
@@ -102,6 +107,7 @@ const approved = (t) => {
 // and a text box that is only an outline. Every shared piece asks for it, so nothing here is worked out.
 const NONE = "#00000000";
 const today = (t) => ({
+  get fresh() { return freshOf(t); }, // Only when asked for.
   over: t.hover, on: t.selected, picked: t.raised, faint: t.dim, line: t.border, rule: t.border, thread: `${t.dim}80`, card: t.hover, cardOver: t.selected, cardPress: t.selected,
   key: NONE, keyOver: t.hover, keyPress: t.selected, solidOver: `${t.background}24`, solidPress: `${t.background}42`, field: NONE, fieldOver: NONE, fieldLine: edge(t), fieldLineOver: edge(t),
   corner: RADIUS, box: CARD_RADIUS, apart: 0, drop: 8, steps: { done: t.dim, ahead: `${t.dim}59`, next: `${t.dim}a6`, skipped: `${t.dim}66` },

@@ -14,7 +14,7 @@
 // - Reader, the view it opens in, and List, the shipped one (reader-view.js draws Reader, reader.js
 //   works out what it shows): a summary taken from the pull request, the commit messages or what the
 //   session last said, then a line for each file, then each file's changes to read on one page. A
-//   doc shows as its page with a bar beside what changed, the new words tinted and the old ones struck above, code only
+//   doc shows as its page with blue behind what's new and the old words struck above, code only
 //   its changed parts. A line per file has its counts at the right, under the totals that add them up. Past 22
 //   files it shows the 20 with the biggest changes, biggest first, until it's opened. Both views
 //   keep the place in the other, and a session keeps the view last used for it. Comments, find, wrapping and side by side are List's, so a comment opens there.

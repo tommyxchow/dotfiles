@@ -306,21 +306,20 @@ export const lineKeys = (body) => [...new Set([CUT, ...body.split("\n").map((l) 
   return [hash(l), ...words.flatMap((w) => sentences(w).map(([from, to]) => said(w.slice(from, to)))), ...(pictures.length ? [...words, ...pictures].map(pieceKey) : [])];
 })])].join(" ");
 
-// Of the new lines with a picture in them, the words that are new, and the pieces that stayed. A line that only lost
-// something has nothing new in it, so all of it counts.
+// Of the new lines with a picture in them, the words that are new, and the pieces that stayed.
 function cutLines(lines, known) {
   const fresh = new Set(), stayed = new Set();
   if (known.has(CUT)) for (const line of lines) {
     const { words, pictures } = cutAtPictures(line), all = [...words, ...pictures], kept = all.filter((piece) => known.has(pieceKey(piece)));
     if (!pictures.length) continue;
-    if (kept.length < all.length) for (const piece of kept) stayed.add(piece);
+    for (const piece of kept) stayed.add(piece);
     for (const piece of words) if (!stayed.has(piece)) fresh.add(piece);
   }
   return { fresh, stayed };
 }
 
 // Where each piece of the page changed since `before`: null when it didn't, and an empty list when all of
-// it is new or it only lost something. Otherwise [from, to] in its text for each new sentence, or each new
+// it is new, or it only lost something, which leaves nothing in it to mark. Otherwise [from, to] in its text for each new sentence, or each new
 // line of code or of a table. `before` from a doc read before sentences were kept can't say which are new.
 export function changedPieces(blocks, lines, before) {
   if (!lines.size) return [];
@@ -345,7 +344,8 @@ function changedIn(block, lines, known, sentencesKept, cut) {
     }
     at += line.length + 1;
   }
-  return changed ? (kept && (!prose || sentencesKept) ? fresh : []) : null;
+  if (!changed || (kept && !fresh.length && (!prose || sentencesKept))) return null;
+  return kept && (!prose || sentencesKept) ? fresh : [];
 }
 
 // With more than this share of a doc's text new, marking it all says nothing about where to look.

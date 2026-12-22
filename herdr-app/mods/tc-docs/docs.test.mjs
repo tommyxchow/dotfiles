@@ -162,8 +162,8 @@ test("a line with a picture in it marks only what changed: the words before it, 
   assert.deepEqual(marked(was.replace("Not seen", "Now seen")), [null, null, "Now seen on a Mac.", null]);
   assert.deepEqual(marked(was.replace("(`226`)", "(`227`)")), ["all", null, null, null]);
   assert.deepEqual(marked(was.replace("open.png", "shut.png")), [null, "all", null, null]);
-  assert.deepEqual(marked(was.replace(" Not seen on a Mac.", "")), [null, null, "all", null], "words that went leave the bar where they were");
-  assert.deepEqual(marked(was.replace(" It draws right. Not seen on a Mac.", "")), ["all", "all", null], "with nothing left there, on the rest of the line");
+  assert.deepEqual(marked(was.replace(" Not seen on a Mac.", "")), [null, null, null, null], "words that went leave nothing new");
+  assert.deepEqual(marked(was.replace(" It draws right. Not seen on a Mac.", "")), [null, null, null], "with nothing left there either");
   assert.deepEqual(marked(was.replace("Not seen", "Now seen"), lineKeys(parseDoc("a.md", was).body).split(" ").filter((key) => key !== "!").join(" ")), [null, "all", null, null], "read before that was kept, on the picture");
 });
 

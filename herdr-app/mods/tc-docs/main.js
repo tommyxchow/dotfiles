@@ -1,7 +1,7 @@
 // One page in Herdr that changes in place: Home, Agents, Docs or Activity (shared/pages.js), in a tab of its own or in a
 // split beside a session. This file is what holds them, and Docs itself: the plans and reports agents write. The list opens with the docs that need you, each with what it asks, then what is
 // worth reading, then the rest by day, each task a row that opens on its docs, or by kind (about.js). A doc opens as a page
-// of its own, with a bar beside what changed since you read it
+// of its own, with blue behind what's new since you read it
 // and a small one at the bottom that steps through those (changes.js).
 //
 // - `{ part: "row" }` is the line of four buttons at the sidebar's top (pages-row.js). Anything else is the page.
@@ -84,7 +84,7 @@ import { HERE, PLACES, folders, slash, shownDocs, shownPlace, canOpen, cameFrom,
 import { HANDOFF, PAGES, keptPage, madeFor, pageOf, sayDoc, sayPage } from "./shared/pages.js";
 import { Menu } from "./shared/menu.js";
 import { listOf, codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
-import { TEXT_WIDTH, pageFont, reading, serif, titleSize, imageBox, blockBox, changeBar, BAR_OFF, CHANGED, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, pieceAt, blankHeadPx, Counted, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
+import { TEXT_WIDTH, pageFont, reading, serif, titleSize, imageBox, blockBox, freshFill, HANG, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, pieceAt, blankHeadPx, Counted, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { iconButton, toggleButton, textButton, switcher } from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
@@ -1906,18 +1906,19 @@ export default class Docs extends View {
       .when(Boolean(v || doc.tldr), (e) => e.child(v_flex().id("top-card").rounded(box).bg(card).when(Boolean(v), (e) => e.child(this.comments.part(t, doc, VERDICT, verdict(), { right: width, top: room.pad, line: 24, edge: MARGIN, beside: this.besideParts(this.across(doc), width), inset: CARD_SIDE, width, tint: false }))).when(Boolean(doc.tldr), (e) => e.child(this.tldr(t, doc, !v, width, room.under)))));
   }
   // The doc's TL;DR, as the second part of its top card: smaller than the page, each point its own piece, with
-  // the bar and the tint of what changed. With no verdict over it, it says what it is.
+  // the blue of what's new. With no verdict over it, it says what it is.
   tldr(t, doc, named, width, above) {
     const { at, to, skip, lead: open } = doc.tldr;
     const beside = CARD_SIDE + this.besideParts(this.across(doc), width);
+    const from = doc.blocks[at].text.slice(skip).trim() ? at : at + 1; // A label with its words under it isn't drawn.
     const row = (i) => {
       const source = doc.blocks[i].text, id = `${doc.key}|${i + 1}`, words = i === at ? source.slice(skip) : source;
-      if (!words.trim()) return []; // A label with its words under it.
+      if (i < from || !words.trim()) return [];
       // On its label's line it starts small, and it gets back the stars its label opened.
       const lead = i === at ? open : "", text = lead + (i === at ? words.replace(/^[a-z](?=[a-z']*(?:\s|$))/, (c) => c.toUpperCase()) : words), moved = i === at ? skip - lead.length : 0;
-      const parts = this.tinted[i], fresh = parts ? { above: i > at && Boolean(this.tinted[i - 1]), below: i + 1 < to && Boolean(this.tinted[i + 1]) } : null;
-      const marks = [...(parts ?? []).map(([from, to]) => [from, to, `${t.accent}${CHANGED}`]), ...this.found(t, doc, i + 1)].map(([from, to, color]) => [Math.max(lead.length, from - moved), to - moved, color]).filter(([from, to]) => from < to);
-      const row = div().id(`tldr-${id}`).map(reading).py(3).when(Boolean(fresh), (e) => changeBar(t, fresh, 3, 3)(e))
+      const parts = this.tinted[i], fresh = this.isNew(i) ? { above: i > from && this.isNew(i - 1), below: i + 1 < to && this.isNew(i + 1), lit: this.comments.marks(t, i) } : null;
+      const marks = [...(parts ?? []).map(([from, to]) => [from, to, lookOf(t).fresh]), ...this.found(t, doc, i + 1)].map(([from, to, color]) => [Math.max(lead.length, from - moved), to - moved, color]).filter(([from, to]) => from < to);
+      const row = div().id(`tldr-${id}`).map(reading).py(3).when(Boolean(fresh), (e) => freshFill(t, fresh, 0, 0, { column: width - 2 * CARD_SIDE })(e))
         .child(marks.reduce((el, mark) => el.highlight_range(...mark), TextView.markdown(id, text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, HEAD.tldr(i)))));
       return [div().on_size_change((size) => { this.heights.set(`${doc.key}|tldr|${i}`, size.height / (settings().zoom ?? 1)); })
         .child(this.comments.part(t, doc, i, row, { right: width - 2 * CARD_SIDE, top: 3, line: 21, edge: CARD_SIDE + MARGIN, beside, width: width - 2 * CARD_SIDE, indent: itemAt(doc.blocks[i], 14) }))];
@@ -2026,18 +2027,20 @@ export default class Docs extends View {
     const { y, tall } = { y: this.scrolls.get(doc.key).offset().y, tall: this.scrolls.get(doc.key).viewport_size().height || this.height }, tops = this.tops(doc);
     this.answers.foldChanged(doc, this.asks, this.motion, (at) => !this.search.open && tops[at + 2] > y && tops[at + 1] < y + tall, cx); // Find keeps them all open.
   }
-  piece(t, doc, block, index, across, cx) { // A bar says it changed; only new words among old ones get a tint.
+  // Whether all of a piece is new, and not only words among old ones.
+  isNew(index) { return this.tinted[index]?.length === 0; }
+  piece(t, doc, block, index, across, cx) {
     const inCard = (i) => i >= doc.tldr?.at && i < doc.tldr.to;
     if (inCard(index)) return div(); // At the top, with the verdict.
-    const id = `${doc.key}|${index + 1}`, width = across.column, pieces = this.tinted, parts = pieces[index];
-    const beside = (i) => Boolean(pieces[i]) && !inCard(i), fresh = parts ? { above: beside(index - 1), below: beside(index + 1) } : null;
-    const changed = (parts ?? []).map(([from, to]) => [from, to, `${t.accent}${CHANGED}`]);
+    const id = `${doc.key}|${index + 1}`, width = across.column, parts = this.tinted[index];
+    const runs = (i) => this.isNew(i - 1) && !inCard(i - 1) && this.isNew(i) && !inCard(i) && !breaksIn(doc).has(i), fresh = this.isNew(index) ? { above: runs(index), below: runs(index + 1), lit: this.comments.marks(t, index) } : null;
+    const changed = (parts ?? []).map(([from, to]) => [from, to, lookOf(t).fresh]);
     const found = this.found(t, doc, index + 1), onLink = (url, cx) => this.openLink(url, doc)(cx);
     const asked = this.answers.at(doc, index, this.asks), within = asked ? null : this.asks.find((q) => index > q.options[0].at && index < q.options.at(-1).at);
     const question = asked?.question ?? within, open = !question || this.search.open || !this.answers.folded(doc, question);
-    // What hangs out past the text, like a wide picture or the bar of a change, isn't cut as it folds.
+    // What hangs out past the text, like a wide picture or the blue of what's new, isn't cut as it folds.
     const { wide, out } = within && block.kind === "image" ? imageBox(this.images.get(`${doc.key}|${block.src}`)?.size, { ...across, height: this.height }) : { wide: width, out: 0 };
-    const folds = (rows) => this.motion.folded(choiceAt(doc, index), open, rows, 0, { left: Math.max(out, BAR_OFF), right: Math.max(0, wide - out - width), width });
+    const folds = (rows) => this.motion.folded(choiceAt(doc, index), open, rows, 0, { left: Math.max(out, HANG), right: Math.max(HANG, wide - out - width), width });
     if (asked) return this.choice(t, doc, asked, { id, index, open, width, fresh, marks: [...changed, ...found.map((hit) => [...hit, true])], onLink });
     const drawn = () => drawPiece(t, id, doc.blocks, index, { ...across, height: this.height }, { onLink, onSelect: this.selects(doc, index + 1), fresh, marks: changed, found, copy: this.links.at(id, { doc, block }), code: block.kind === "code" ? this.codeAt(doc, index) : null,
       picture: (b) => ({ ...this.imageOf(b, doc, cx), came: this.motion.arrived(`picture-${doc.key}|${b.src}`) }), openPicture: (image, cx) => this.openImage(image, cx, { doc, blocks: doc.blocks, index }), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away() === id, framed: (el, picture) => this.framed(t, el, picture, doc) });
@@ -2052,9 +2055,9 @@ export default class Docs extends View {
     const top = nth ? 4 : 8, bottom = last ? 12 : 4, note = last && (!answer.sent || (moving && just)) ? motion.part(all, `note-${all}`, open) : null;
     return div().w(width).text_size(16).when(line, (e) => e.pt(8).child((bar ? bar.fades(div()) : div()).id(`line-${all}`).child(answers.line(t, doc, q, width, bar))))
       .when(!part && last, (e) => e.child(div().h(bottom)))
-      .when(Boolean(part), (e) => e.child(div().w_full().when(Boolean(fresh), changeBar(t, fresh ?? {}, top, bottom))
+      .when(Boolean(part), (e) => e.child(div().w_full().when(Boolean(fresh?.above || fresh?.below), (e) => freshFill(t, fresh, top, bottom, { column: width })(e))
         // The space over the first and under the last is there when they're shut too.
-        .child(!nth && !line ? div().h(top) : part.gap(top)).child(answers.card(t, doc, { question: q, nth }, id, marks, onLink, part, width))
+        .child(!nth && !line ? div().h(top) : part.gap(top)).child(answers.card(t, doc, { question: q, nth, fresh: Boolean(fresh) }, id, marks, onLink, part, width))
         .when(Boolean(note), (e) => e.child(note.fades(note.box(div().id(`note-in-${all}`).w_full())).when(!answer.sent, (e) => e.child(note.inside(div().w_full().flex_none()).pt(8).child(answers.note(t, doc, q))))))
         .child(last ? div().h(bottom) : part.gap(bottom, 1))));
   }

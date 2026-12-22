@@ -199,6 +199,9 @@ export class Comments {
     return placeOf(doc, box.on).index;
   }
 
+  // Whether a part shows that a comment is on it, or would be.
+  marks(t, index) { return Boolean(this.now.get(index)?.some((entry) => entry.box) || (this.pointed === index && t.motion?.has(`comment-${index}`))); }
+
   // `el`, a part of the doc, with its button and what's under it. `left` and `right` are where the part starts and ends,
   // `top` and `bottom` the space around it, and `line` how tall its first line is, which the button centers on. `covers`
   // is a button that sits over the part, not beside it. For one inside the top card, `edge` is how far past it the
@@ -208,7 +211,7 @@ export class Comments {
     const under = this.now.get(index), id = `comment-${index}`, writes = under?.some((entry) => entry.box), on = this.pointed === index, over = (on, cx) => this.point(on, index, cx);
     // Which part a comment would be on shows once the pointer is on the button, and not at every one it passes. While one
     // is written the fill holds the box too, as far past it as past the text, so the two are one thing.
-    const marked = tint && (writes || (on && t.motion?.has(id))), foot = under ? UNDER.foot - ROOM : bottom - Math.min(ROOM - 4, bottom + 2);
+    const marked = tint && this.marks(t, index), foot = under ? UNDER.foot - ROOM : bottom - Math.min(ROOM - 4, bottom + 2);
     const row = div().id(`part-${doc.key}|${index}`).relative().when(button && !edge, (e) => e.on_hover(over)).when(button && edge > 0, (e) => e.child(div().id(`near-${doc.key}|${index}`).absolute().top(0).bottom(0).left(0).right(-edge).on_hover(over)))
       .child(el).when(on && button, (e) => e.child(div().absolute().top(top + (line - BUTTON) / 2).left(right + beside).child(this.square(t, id, BUBBLE, "Comment on this", (cx) => this.open(doc, index), covers, this.thin))));
     const fill = (e) => e.child(div().absolute().top(top - Math.min(ROOM - 4, top + 2)).bottom(foot).left(left - ROOM).w(right - left + 2 * ROOM).rounded(lookOf(t).box).bg(lookOf(t).over));

@@ -309,7 +309,7 @@ test("changes past a page's cap are counted even where they sit together, with n
   const many = (word, every = 1) => doc(...Array.from({ length: 400 }, (_, i) => `Paragraph ${i} says ${i % every ? "the same" : word} here, ${"at some length ".repeat(18)}.`));
   for (const every of [1, 5]) {
     const { page } = readSection({ path: "a.md", status: "M", add: 1, del: 1 }, hunksOf(many("old", every), many("new", every)), many("new", every)), items = pageItems(page);
-    const more = items.at(-1), shown = items.filter((item) => item.kind === "piece" && item.changed).length;
+    const more = items.at(-1), shown = items.filter((item) => item.isNew || item.marks?.length).length;
     assert.equal(more.kind, "more");
     assert.equal(shown + more.changes, 400 / every);
     assert.notEqual(items.at(-2).kind, "fold");
@@ -329,10 +329,10 @@ test("a link that only goes somewhere else shows no old wording, since it reads 
   assert.deepEqual(items.map((item) => [item.kind, Boolean(item.change)]), [["piece", false], ["piece", true]]);
 });
 
-test("a run of changed pieces shares one bar, its old words included, and only new words among old get a tint", () => {
-  const was = doc("# A", "One stays the same here.", "Run it once a day.", "Last one."), now = doc("# A", "One stays the same here.", "Run it twice a day.", "A whole new paragraph.", "Last one.");
+test("new pieces in a row share one blue, and an edited one only marks its new words", () => {
+  const was = doc("# A", "One stays the same here.", "Run it once a day.", "Last one."), now = doc("# A", "One stays the same here.", "Run it twice a day.", "A whole new paragraph.", "And another.", "Last one.");
   const items = pageItems(readSection({ path: "a.md", status: "M" }, hunksOf(was, now), now).page).filter((item) => item.fresh);
-  assert.deepEqual(items.map((item) => [item.kind, item.fresh.above, item.fresh.below, item.marks?.length ?? 0]), [["old", false, true, 0], ["piece", true, true, 1], ["piece", true, false, 0]]);
+  assert.deepEqual(items.map((item) => [item.kind, item.fresh.above, item.fresh.below, item.marks?.length ?? 0]), [["piece", false, true, 0], ["piece", true, false, 0]]);
 });
 
 test("sentences lost from different places in a paragraph say something sat between them", () => {

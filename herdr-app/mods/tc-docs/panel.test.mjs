@@ -374,12 +374,13 @@ test("a change stays marked while it is being read, and is gone when the doc is 
   assert.ok(!oneNew(draw()));
 });
 
-// The pieces of the open doc with a bar beside them, as their words.
-const isBar = (n) => style(n, "bg") === theme().accent && style(n, "w") === 2;
-const barred = (node) => findAll(node, (n) => kids(n).some(isBar));
-// The words tinted as new inside them.
+// The pieces of the open doc that are all new, with the blue behind them, and the lines of its TL;DR that are.
+const { dress, lookOf } = await loadMod("../shared/look.js"), FRESH = lookOf(dress(theme())).fresh;
+const isFill = (n) => style(n, "bg") === FRESH;
+const filled = (node) => findAll(node, (n) => /^(?:piece|tldr)-.*\|[1-9]\d*$/.test(String(n.elementId ?? "")) && findAll(n, isFill).length > 0);
+// The new words among old ones, with it behind them.
 const tinted = (node) => findAll(node, (n) => n.arg?.text)
-  .flatMap((n) => n.calls.filter(([name, args]) => name === "highlight_range" && args[2].startsWith(theme().accent)).map(([, [from, to]]) => n.arg.text.slice(from, to)));
+  .flatMap((n) => n.calls.filter(([name, args]) => name === "highlight_range" && args[2] === FRESH).map(([, [from, to]]) => n.arg.text.slice(from, to)));
 
 test("the highlights on what changed go off and on from the button beside the count, until the doc is closed", async () => {
   const name = "toggled.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
@@ -387,19 +388,19 @@ test("the highlights on what changed go off and on from the button beside the co
   assert.equal(find(draw(), "highlights"), null, "nothing changed, so no button");
   files[name] = files[name].replace("Second line.", "Third line.");
   await docs.load(cx);
-  assert.equal(barred(draw()).length, 1);
+  assert.equal(filled(draw()).length, 1);
 
   click(find(draw(), "highlights"), cx);
-  assert.equal(barred(draw()).length, 0);
+  assert.equal(filled(draw()).length, 0);
   assert.ok(oneNew(draw()), "the line stays");
   docs.show(null, cx); docs.show(key(name), cx);
-  assert.equal(barred(draw()).length, 0, "back from the list");
+  assert.equal(filled(draw()).length, 0, "back from the list");
   click(find(draw(), "highlights"), cx);
-  assert.equal(barred(draw()).length, 1);
+  assert.equal(filled(draw()).length, 1);
 
   click(find(draw(), "highlights"), cx);
   docs.close(key(name), cx); docs.show(key(name), cx);
-  assert.equal(barred(draw()).length, 1, "opened again");
+  assert.equal(filled(draw()).length, 1, "opened again");
 });
 
 test("the card on what changed names each section once, and goes to its first change", async () => {
@@ -536,7 +537,7 @@ test("the bar keeps its place, and stays closed, as another tab opens the doc an
 });
 
 test("closing the bar hides what changed, and the toolbar and the words at the top each bring it back", async () => {
-  const { docs, draw, cx, files, measure, bar, press } = await reread("long.md", LONG, LONGER), marked = () => barred(draw()).length, now = () => { docs.motion.asides.clear(); return bar(); };
+  const { docs, draw, cx, files, measure, bar, press } = await reread("long.md", LONG, LONGER), marked = () => filled(draw()).length, now = () => { docs.motion.asides.clear(); return bar(); };
   assert.equal(marked(), 3);
   for (const back of ["changes", "highlights"]) {
     press("changes-close");
@@ -627,9 +628,9 @@ test("a doc that was mostly rewritten opens with no highlights, and the button b
   await docs.load(cx); docs.show(key(name), cx);
 
   assert.match(text(find(draw(), "since-read")), /^Mostly new to you/);
-  assert.equal(barred(draw()).length, 0);
+  assert.equal(filled(draw()).length, 0);
   click(find(draw(), "highlights"), cx);
-  assert.equal(barred(draw()).length, 2, "the heading and the line");
+  assert.equal(filled(draw()).length, 2, "the heading and the line");
 });
 
 // What takes a moment, like a card folding away, is over at once.
@@ -682,7 +683,7 @@ test("hiding the highlights covers pictures and question cards, and holds when t
   files[name] += "\n## 1. Which one?\n\n- **a. First.** Recommended: it's nicest.\n- **b. Second.** It's cheaper.\n";
   await docs.load(cx); draw();
   for (let i = 0; i < 100 && ![...docs.images.values()].some((image) => image.path); i++) await new Promise((resolve) => setTimeout(resolve, 10)); // The copy is real file work.
-  const marked = () => barred(draw()).length;
+  const marked = () => filled(draw()).length;
   assert.equal(marked(), 4, "the picture, the heading and both options");
   docs.runCommand("highlights", cx);
   assert.equal(marked(), 0);
@@ -699,15 +700,17 @@ test("a changed paragraph keeps its text plain but for the sentences that are ne
   files[name] = files[name].replace("This one goes.", 'Now "v2.1 is out." Really.').replace("| 3 | 4 |", "| 3 | 5 |") + "\nA whole new paragraph. With two sentences.\n";
   await docs.load(cx);
   assert.deepEqual(tinted(draw()), ['Now "v2.1 is out."', "Really.", "| 3 | 5 |"], "nothing in the paragraph that's all new");
-  const bars = findAll(draw(), isBar);
-  assert.deepEqual(bars.map((bar) => [style(bar, "top") > 0, style(bar, "bottom") > 0]), [[true, true], [true, false], [false, true]], "two changes in a row share one bar");
+  const fills = () => findAll(draw(), isFill).map((n) => [style(n, "rounded_t") > 0, style(n, "rounded_b") > 0]);
+  assert.deepEqual(fills(), [[true, true]], "only behind the paragraph that's all new");
+  files[name] += "\nAnd one after it.\n"; await docs.load(cx);
+  assert.deepEqual(fills(), [[true, false], [false, true]], "two in a row are one block");
 });
 
-test("a paragraph that only lost a sentence gets the bar and no tint, and so does one read before sentences were kept", async () => {
+test("a paragraph that only lost a sentence has nothing new in it, and one read before sentences were kept is marked whole", async () => {
   const name = "shorter.md", files = { [name]: "# Shorter\n\nStays. Goes.\n\nThe same.\n" }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key(name), cx); pass(31, page);
   files[name] = files[name].replace(" Goes.", ""); await docs.load(cx);
-  assert.deepEqual([barred(draw()).length, tinted(draw())], [1, []]);
+  assert.deepEqual([filled(draw()).length, tinted(draw())], [0, []]);
 
   const { changedPieces, changedLines, lineKeys } = await import("./docs.js");
   const inPiece = (kind, text, before) => changedPieces([{ kind, text }], changedLines(text, before).lines, before)[0];
@@ -721,21 +724,21 @@ test("a paragraph that only lost a sentence gets the bar and no tint, and so doe
   assert.deepEqual(inPiece("code", "```js\nsame();\nnew();\n```", lineKeys("```js\nsame();\nold();\n```")), [[14, 20]]);
 });
 
-test("a changed picture has the bar before it loads, and a wide table's scrolls with its rows", async () => {
+test("a new picture has the blue before it loads, and a wide table's scrolls with its rows", async () => {
   const name = "bars.md", files = { [name]: `# Bars\n\n${"Long enough to keep this an edit. ".repeat(20)}\n` }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key(name), cx); pass(31, page);
   files[name] += "\n![](gone.png)\n\nBetween.\n\n| Aaaaaaaaaa | Bbbbbbbbbb | Cccccccccc | Dddddddddd |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |\n"; await docs.load(cx);
   docs.width = 320;
-  const bars = (i) => findAll(find(draw(), `piece-${key(name)}|${i}`), isBar).length;
-  assert.deepEqual([1, 2, 3, 4].map(bars), [0, 1, 1, 1]);
-  assert.equal(findAll(find(draw(), `table-${key(name)}|4`), isBar).length, 1, "inside what scrolls");
+  const fills = (i) => findAll(find(draw(), `piece-${key(name)}|${i}`), isFill).length;
+  assert.deepEqual([1, 2, 3, 4].map((i) => fills(i) > 0 ? 1 : 0), [0, 1, 1, 1]);
+  assert.ok(findAll(find(draw(), `table-${key(name)}|4`), isFill).length > 0, "inside what scrolls");
 });
 
-test("the bar stays with its paragraph when a header block is added above it", async () => {
+test("the blue stays with its paragraph when a header block is added above it", async () => {
   const name = "header.md", files = { [name]: `# Header\n\nFirst, and it's long enough to keep this an edit.\n\nSecond one here too.\n\nThird.\n` }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key(name), cx); pass(31, page);
   files[name] = files[name].replace("Third.", "Third, edited."); await docs.load(cx);
-  const on = () => barred(draw()).map((n) => findAll(n, (m) => m.arg?.text).map((m) => m.arg.text).join());
+  const on = () => filled(draw()).map((n) => findAll(n, (m) => m.arg?.text).map((m) => m.arg.text).join());
   assert.deepEqual(on(), ["Third, edited."]);
   files[name] = `---\nstatus: draft\n---\n${files[name]}`; await docs.load(cx);
   assert.deepEqual(on(), ["Third, edited."]);
@@ -4819,13 +4822,13 @@ test("a link to a doc's own TL;DR goes to the top, where its card is", async () 
   assert.deepEqual(went, [0, "a section"], "and a doc without one goes nowhere");
 });
 
-test("what's new in the TL;DR has its bar and its tint in the card", async () => {
+test("what's new in the TL;DR is blue in the card", async () => {
   const files = { "a.md": `# Menus\n\nVerdict: good, nothing for you${SUMMED}` }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key("a.md"), cx); pass(31, page);
   files["a.md"] = files["a.md"].replace("on Esc.", "on Esc. A click outside closes it too.");
   await docs.load(cx);
   const card = find(draw(), "tldr");
-  assert.deepEqual([barred(card).length, tinted(card)], [1, ["A click outside closes it too."]]);
+  assert.deepEqual([filled(card).length, tinted(card)], [0, ["A click outside closes it too."]]);
 });
 
 test("a question right under a TL;DR's heading can still be answered", async () => {
@@ -4836,13 +4839,13 @@ test("a question right under a TL;DR's heading can still be answered", async () 
   assert.ok(find(draw(), `choice-${q.key}-a`) && find(draw(), `choice-${q.key}-b`));
 });
 
-test("a bar beside the first new words under the card starts there, not at the TL;DR's old place", async () => {
+test("the blue behind the first new words under the card starts there, not at the TL;DR's old place", async () => {
   const files = { "a.md": `# Menus\n\nVerdict: good, nothing for you${SUMMED}` }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key("a.md"), cx); pass(31, page);
   files["a.md"] = files["a.md"].replace("on Esc.", "on Esc and on a click outside.").replace("## How", "## How it closes");
   await docs.load(cx);
-  const bar = findAll(find(draw(), `piece-${key("a.md")}|4`), isBar)[0];
-  assert.deepEqual([barred(find(draw(), "tldr")).length, style(bar, "top")], [1, 36]);
+  const fill = findAll(find(draw(), `piece-${key("a.md")}|4`), isFill)[0];
+  assert.deepEqual([filled(find(draw(), "tldr")).length, style(fill, "rounded_t") > 0], [1, true]);
 });
 
 // A doc in a real folder, so what it links to can be there or not. `press` follows a link, and `said` is what it says it did.

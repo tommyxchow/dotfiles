@@ -10,7 +10,7 @@ import { exec, hc, home, readTextFile, settings, terminals } from "herdr";
 import { biggestFirst, CAPS, COMMIT_FORMAT, DIFF_FORMAT, lastSaid, oneLine, pageItems, parseCommits, piecesOf, readSteps, shortNames, shownHere, splitDiff, summaryOf, UNREAD } from "./reader.js";
 import { charWidth, diffFlags, displayColumns, nextUnviewed, rowPitch, syntaxFor, tokenize, wrapBreaks } from "./diff.js";
 import { rowText, rowTint } from "./row-text.js";
-import { changeBar, CHANGED, Counted, drawPiece, pageFont, reading, titleSize, topsOf } from "./shared/page.js";
+import { Counted, drawPiece, pageFont, reading, titleSize, topsOf } from "./shared/page.js";
 import { hash, resolvePath, sectionAt } from "./shared/markdown.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -531,13 +531,13 @@ export class Reader {
     if (kind === "code") return this.code(item, t, column);
     if (kind === "gone") return this.gone(item, t, column);
     if (kind === "piece") {
-      const block = item.blocks[item.index], marks = item.marks.map(([from, to]) => [from, to, `${t.accent}${CHANGED}`]), head = block.kind === "h2" || block.kind === "h3";
+      const block = item.blocks[item.index], marks = item.marks.map(([from, to]) => [from, to, lookOf(t).fresh]), head = block.kind === "h2" || block.kind === "h3";
       return drawPiece(t, `${this.page.id}|${item.key}`, item.blocks, item.index, across, {
         onLink: (url, cx) => this.openLink(url, item.path, cx), picture: (b) => this.picture(b, item.path, cx),
         fresh: item.fresh, marks: head || block.kind === "front" ? [] : marks, found: head ? marks : [], freshNames: item.names,
       });
     }
-    if (kind === "old") return box().when(Boolean(item.fresh), (e) => changeBar(t, item.fresh, 9, 0)(e)).pt(9).map((e) => (["code", "table", "front"].includes(item.like) ? e.text_size(14) : e.text_size(16).map(reading))).line_height(1.6).text_color(t.dim).child(div().pl(item.inset ? LIST_INSET : 0).line_through().child(item.text));
+    if (kind === "old") return box().pt(9).map((e) => (["code", "table", "front"].includes(item.like) ? e.text_size(14) : e.text_size(16).map(reading))).line_height(1.6).text_color(t.dim).child(div().pl(item.inset ? LIST_INSET : 0).line_through().child(item.text));
     if (kind === "fold") return box().py(10).child(this.band(`fold-${item.key}`, `${item.open ? "Hide" : "Show"} ${count(item.count, "line", "lines")}`, item, t));
     if (kind === "rest") return box().pt(8).child(this.band("rest", item.open ? "Show less" : "Show the rest", item, t));
     const button = (id, label, onClick, top) => box().pt(top).child(h_flex().child(quiet(id, label, t, onClick)));

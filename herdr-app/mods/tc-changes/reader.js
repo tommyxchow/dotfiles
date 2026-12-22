@@ -321,7 +321,7 @@ function cutTable(text, marks) {
 // A Markdown file's part of the page: the changed pieces, the heading over each and a short piece on
 // each side, with what's between them folded. Each item is { kind, line } and one of:
 // - "piece": `blocks` and the `index` in them to draw, with `marks`, and `change` on the first of a change
-// - "old": the `text` a piece lost, above it. Both have `fresh` when a bar goes beside them.
+// - "old": the `text` a piece lost, above it. A piece that is new as a whole has `fresh`.
 // - "gone": pieces removed with nothing in their place, as `title` and the `text` they had
 // - "fold": `count` unchanged lines, `open` when they show, and its `key`
 // - "more": how many `changes` are past what's shown here
@@ -384,12 +384,11 @@ export function pageItems({ pieces, rewritten, total, isNew }, { opened = new Se
     if (old && !same) out.push({ kind: "old", id: hash(old), line: entry.line, text: old, like: entry.block.kind, inset: Boolean(listOf(said(entry.block))), change: starts });
     const marks = tinted && entry.state === "edited" ? entry.marks : [], cut = entry.block.kind === "table" ? cutTable(entry.block.text, marks) : null;
     const key = `${path}|table|${hash(entry.block.text)}`, whole = !cut || opened.has(key);
-    out.push({ kind: "piece", line: entry.line, blocks: whole ? blocks : blocks.map((block, k) => (k === index ? { ...block, text: cut.text } : block)), index, marks: whole ? marks : cut.marks, names: tinted ? entry.names ?? [] : [], changed: changed && tinted, change: starts && (!old || same) && !(isNew && changes > 1) });
+    out.push({ kind: "piece", line: entry.line, blocks: whole ? blocks : blocks.map((block, k) => (k === index ? { ...block, text: cut.text } : block)), index, marks: whole ? marks : cut.marks, names: tinted ? entry.names ?? [] : [], isNew: tinted && entry.state === "new", change: starts && (!old || same) && !(isNew && changes > 1) });
     if (cut) out.push({ kind: "fold", line: entry.line, count: cut.hidden, key, open: whole });
   }
-  // The bar beside what changed runs on from a piece to the next one that did.
-  const barred = (item) => item?.kind === "old" || Boolean(item?.changed);
-  out.forEach((item, k) => { if (barred(item)) item.fresh = { above: barred(out[k - 1]), below: barred(out[k + 1]) }; });
+  // The blue behind a new piece runs on to the next one that is.
+  out.forEach((item, k) => { if (item.isNew) item.fresh = { above: Boolean(out[k - 1]?.isNew), below: Boolean(out[k + 1]?.isNew) }; });
   if (hidden) out.push({ kind: "more", line: out.findLast((item) => item.line)?.line ?? 1, changes: hidden });
   return out;
 }

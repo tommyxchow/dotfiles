@@ -552,8 +552,8 @@ export class Answers {
 
   // On the same line as the choice's words, at their size, so the two share a baseline. A ring
   // around it drew soft. Picking it only brightens it, since a change of weight nudges the letter.
-  letter(t, letter, on) {
-    return div().w(14).flex_none().line_height(1.5).font_medium().text_color(on ? t.foreground : t.dim).child(letter);
+  letter(t, letter, on, fresh = false) {
+    return div().w(14).flex_none().line_height(1.5).font_medium().text_color(on ? t.foreground : fresh ? t.muted : t.dim).child(letter);
   }
 
   // Its choices fold away as it's sent, and open and close with a click on its line. `near(i)` says whether a block is
@@ -573,7 +573,7 @@ export class Answers {
 
   // A choice as a card. `marks` are [from, to, color] in the block's own source.
   // `part` is how it's moving, from Motion.
-  card(t, doc, { question: q, nth }, id, marks, onLink, part, width) {
+  card(t, doc, { question: q, nth, fresh = false }, id, marks, onLink, part, width) {
     const answer = this.said(doc)[q.key] ?? {}, option = q.options[nth], on = answer.pick === option.letter, open = !answer.sent && !this.sending(doc), last = nth === q.options.length - 1;
     const words = (part, name) => marks.reduce((el, [from, to, color]) => { const at = part.range(from, to), end = at && Math.min(at[1], part.text.length); return at && at[0] < end ? el.highlight_range(at[0], end, color) : el; },
       TextView.markdown(`${id}-${name}`, part.text).on_link_click(onLink));
@@ -586,12 +586,12 @@ export class Answers {
     const tagged = option.recommended && (!(on && answer.sent) || Boolean(hit)), over = tagged && textPx(plain((named ? name : option.body).text), 16) > width - 2 * 14 - 14 - 12 - 10 - textPx("Recommended", 13);
     // The picked one's fill and edge fade in over the plain card, since a color can't change slowly.
     // A fine line says a choice can be pressed, where the plain fill of the TL;DR's card can't. Herdr draws it over what's inside, so it goes once picked.
-    const spot = `choice-${q.key}-${option.letter}`, { box, card: face, line } = lookOf(t), fill = pickedFill(t, answer.sent);
+    const spot = `choice-${q.key}-${option.letter}`, { box, card: own, fresh: blue, line } = lookOf(t), face = fresh ? blue : own, fill = pickedFill(t, answer.sent);
     const card = part.box((open ? lit(t, spot, h_flex().bg(face), { radius: box, color: on ? NO_FILL : fill, press: t.hover }) : h_flex().id(spot).relative().bg(on && answer.sent ? NO_FILL : face)).w_full().items_start().rounded(box).child(edge(box, on ? NO_FILL : line)))
       .child(div().id(`${spot}-picked`).absolute().inset_0().rounded(box).border_1().border_color(`${t.foreground}90`).bg(fill).opacity(on ? 1 : 0).transition("opacity", PICK))
       .when(Boolean(answer.sent) && !on, (e) => e.opacity(0.6))
       .when(open, (e) => e.cursor_pointer().on_click((_e, cx) => { this.pick(doc, q, option.letter); cx.notify(); }))
-      .child(part.inside(h_flex()).flex_1().min_w(0).px(14).py(12).gap(12).items_start().child(this.letter(t, option.letter, on))
+      .child(part.inside(h_flex()).flex_1().min_w(0).px(14).py(12).gap(12).items_start().child(this.letter(t, option.letter, on, fresh))
       .child(v_flex().flex_1().min_w(0).gap(2).line_height(1.5)
         .when(on && Boolean(answer.sent), (e) => e.child(this.went(t, answer, "Picked")))
         .when(over, (e) => e.child(h_flex().child(tag())))
