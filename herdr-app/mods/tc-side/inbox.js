@@ -620,13 +620,13 @@ export class Inbox {
   // `along` is one sent together with the one above, which has said when and from where for both.
   decision(t, one, now, room, along) {
     const { row: key, id, title, doc } = one, timed = room >= TIME_FROM && !along, time = day(one.at, { now }), faint = lookOf(t).faint, at = { wide: this.lead, high: LINE_PX, gap: 6 };
-    const { first, rest } = titleLines(title, room, (doc ? ICON : NO_DOC_PX) + GAP + (timed ? textPx(time, TEXT) + GAP : 0));
+    const { first, rest } = titleLines(title, room, ICON + GAP + (timed ? textPx(time, TEXT) + GAP : 0));
     const cut = (words) => this.card.open && textPx(words, TEXT) > (room - letterPx() - at.gap) * MEDIUM, told = (words) => line(words).when(cut(words), (el) => el.id(`decided-${key}-${words}`).map(tipOn(t, `decided-${key}-${words}`, words)));
     const row = v_flex().id(`decided-${key}`).px(8).py(6).rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `decided-${key}`)).on_click((_e, cx) => this.revisit(one, cx))
       .child(h_flex().mb(2).gap(6).items_start().child(number(t, id ?? "?", faint).w(this.lead))
         // The time and the button end the first line, and the second has their room too.
         .child(v_flex().flex_1().min_w(0).text_color(t.muted).child(h_flex().gap(8).child(line(first).flex_1().min_w(0)).child(h_flex().h(LINE_PX).gap(GAP).flex_none().items_center().text_color(faint).children(timed ? [line(time)] : [])
-            .children(doc ? [this.docButton(t, `decided-open-${key}`, "Open its doc at this question", (cx) => this.revisit(one, cx))] : [noDoc(t, `decided-${key}`)])))
+            .children(doc ? [this.docButton(t, `decided-open-${key}`, "Open its doc at this question", (cx) => this.revisit(one, cx))] : [NO_DOC()])))
           .when(Boolean(rest), (el) => el.child(line(rest)))))
       .children(choiceRows(t, one, at, told));
     const owner = this.owner(doc && slash(doc), one.by, null), card = () => answeredCard(t, one, { owner, doc: this.docTitle(doc && slash(doc)), when: `Answered ${day(one.at, { now, within: true })}` });
@@ -694,7 +694,7 @@ export class Inbox {
     const room = wide - (this.lead - ICON - 2); // What a third digit leaves its words.
     const { answering } = this, id = idOf(group, ask), name = nameOfAsk(group, ask), answer = went || answering.answer(ask), can = ask.options.length > 0, open = can && answering.opened === id;
     if (open) this.drawnOpen = id; else if (this.drawnOpen === id) this.drawnOpen = null;
-    const { first, rest, cut } = titleLines(ask.title, room, (can ? ICON + GAP : 0) + (ask.path ? ICON : NO_DOC_PX) + GAP), chosen = answer.pick ?? ask.options.find((o) => o.recommended)?.letter, option = ask.options.find((o) => o.letter === chosen);
+    const { first, rest, cut } = titleLines(ask.title, room, (can ? ICON + GAP : 0) + ICON + GAP), chosen = answer.pick ?? ask.options.find((o) => o.recommended)?.letter, option = ask.options.find((o) => o.letter === chosen);
     // Its choices as they go with a send: they fade, then close up under it, as a doc's do, while the check draws over its number.
     const folds = `choices-question-${name}`, moves = motionOf(t);
     if (open && answering.sending(group) && answering.waiting(group).includes(ask)) moves?.ready(folds);
@@ -725,7 +725,7 @@ export class Inbox {
         .child(v_flex().flex_1().min_w(0).when(Boolean(answer.sent) || (done && !open) || gone, (el) => el.text_color(t.muted))
           .child(h_flex().items_start().gap(GAP).child(line(first).flex_1().min_w(0))
             .when(can, (el) => el.child(h_flex().h(LINE_PX).flex_none().items_center().opacity(gone && !open ? 0 : 1).text_color(lookOf(t).faint).child(foldArrow(t, `question-arrow-${name}`, open))))
-            .child(ask.path ? this.docButton(t, `question-open-${name}`, "Open its doc at this question", () => openDoc(ask.path, ask)) : noDoc(t, `question-${name}`))).when(Boolean(rest), (el) => el.child(line(rest)))
+            .child(ask.path ? this.docButton(t, `question-open-${name}`, "Open its doc at this question", () => openDoc(ask.path, ask)) : NO_DOC())).when(Boolean(rest), (el) => el.child(line(rest)))
           .child(this.says(t, name, owner, says, room, { color: state && !gone && (done || answer.sent) ? t.foreground : t.muted })));
     const body = () => [this.choices(t, group, ask, name, answer, room, wide, gone)];
     return v_flex().id(`question-${name}`).flex_none().child(open || this.card.open ? row : this.cards.card(`question-${name}`, t, row, () => questionCard(t, { ask, answer, owner, task: owner.goal, doc: this.docTitle(ask.path), last: this.lastNote(ask, answer) ?? "" }), { beside: true, lights: `question-row-${name}` }))
@@ -889,8 +889,8 @@ export function numbersOf(ids) {
 }
 // What its rows move with, which a test's bare theme has none of.
 const motionOf = (t) => (t.motion instanceof Motion ? t.motion : null);
-// Where the doc button goes on a question that has none, which is a small one asked in chat, so nobody looks for a doc to come.
-const NO_DOC = "No doc", NO_DOC_PX = Math.ceil(textPx(NO_DOC, TEXT)), noDoc = (t, id) => line(NO_DOC).id(`${id}-no-doc`).flex_none().text_color(lookOf(t).faint);
+// Where the doc button goes on a question that has none, so the arrows and times beside it stay in one column.
+const NO_DOC = () => div().w(ICON).flex_none();
 // Its row in the list, named as the row's element is, which its words aren't in.
 const homeId = (ask) => `question ${ask.boardKey ?? `${ask.path}#${ask.key}`}`;
 const rowOf = (group, ask) => `question ${nameOfAsk(group, ask)}`;
