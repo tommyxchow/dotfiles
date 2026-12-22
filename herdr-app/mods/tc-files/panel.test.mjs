@@ -4,6 +4,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { host, loadMod, style, kids, find, findAll, fontOf, text, theme } from "../../test/fake-host.mjs";
+import { InputState } from "../../test/fake-modules/gpui-base.mjs";
 import { ROW, BAR, BESIDE_AT, dress, mix } from "../../shared/look.js";
 
 const cx = { timer: { every() {}, after() {} }, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
@@ -1300,4 +1301,18 @@ test("a file in a merge conflict is in Go to file once, though git lists it for 
   host.state.exec = async (cmd, args, options) => (args.includes("-co") ? { code: 0, stdout: "a.js\0a.js\0a.js\0b.js\0", stderr: "" } : exec(cmd, args, options));
   await run((cx) => panel.setQuick("js", cx));
   assert.deepEqual(panel.matches().map((match) => match.path), ["a.js", "b.js"]);
+});
+
+test("what's typed in Go to file or Search goes on after a reload, in the same view and session", async () => {
+  const api = agentsIn({ address: "t2", title: "Api", started: 1 }), live = (waits) => ({ ...cx, timer: { every() {}, after: (_ms, fn) => waits.push(fn) } });
+  for (const [view, box] of [["files", "quickInput"], ["search", "searchInput"]]) {
+    const was = await panelWith(api);
+    was.pinned = "t2"; was.setView(view); was[box].listeners.focus({}, cx); was[box].set_value("nav"); was[box].set_selected_range({ start: 1, end: 1 }); was[box].listeners.change({}, cx);
+
+    const now = await panelWith(api), waits = [];
+    for (let i = 0; i < 3; i++) { now.render(live(waits)); for (const fn of waits.splice(0)) fn(cx); }
+    assert.deepEqual([now.view, now.pinned, now[box].value(), now[box].selected_range()], [view, "t2", "nav", { start: 1, end: 1 }]);
+    assert.equal(view === "files" ? now.quick : now.query, "nav");
+    assert.equal(InputState.focused, now[box]);
+  }
 });

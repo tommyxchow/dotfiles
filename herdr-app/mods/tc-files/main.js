@@ -101,6 +101,7 @@ import { floatBar } from "./shared/float-bar.js";
 import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, UI_FONT, dress, lookOf, mix } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
+import { KeepTyping } from "./shared/keep-typing.js";
 import { Motion, NEXT, foldArrow, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -250,6 +251,8 @@ function leavesOut({ line, mark }, { title, titleLine, blocks, body, above }) {
   return !shown.toLowerCase().includes(mark.toLowerCase());
 }
 
+const keeps = new KeepTyping("tc-files"); // What's typed stays through a reload.
+
 export default class Files extends View {
   init(_props, cx) {
     this.motion = new Motion();
@@ -265,16 +268,18 @@ export default class Files extends View {
     this.quickInput = InputState.new({ placeholder: "Go to file" });
     this.quickInput.on("change", (_e, cx) => { this.setQuick(this.quickInput.value(), cx); cx.notify(); });
     this.quickInput.on("submit", (_e, cx) => { const m = this.matches()[this.quickAt]; if (m) this.show({ path: m.path }, cx); cx.notify(); });
-    this.quickInput.on("focus", (_e, cx) => { this.quickFocused = true; this.loadList(cx); cx.notify(); });
-    this.quickInput.on("blur", (_e, cx) => { this.quickFocused = false; cx.notify(); });
+    const typing = (input, view) => keeps.on(input, () => ({ view, pinned: this.pinned, lastFocus: this.lastFocus, searched: this.results?.query === this.query }));
+    this.quickInput.on("focus", (_e, cx) => { this.quickFocused = true; typing(this.quickInput, "files"); this.loadList(cx); cx.notify(); });
+    this.quickInput.on("blur", (_e, cx) => { this.quickFocused = false; keeps.off(this.quickInput); cx.notify(); });
     this.searchInput = InputState.new({ placeholder: "Search in files, Enter to search" });
     this.searchInput.on("change", (_e, cx) => { this.query = this.searchInput.value(); cx.notify(); });
     this.searchInput.on("submit", (_e, cx) => this.search(cx));
-    this.searchInput.on("focus", (_e, cx) => { this.searchFocused = true; cx.notify(); });
-    this.searchInput.on("blur", (_e, cx) => { this.searchFocused = false; cx.notify(); });
+    this.searchInput.on("focus", (_e, cx) => { this.searchFocused = true; typing(this.searchInput, "search"); cx.notify(); });
+    this.searchInput.on("blur", (_e, cx) => { this.searchFocused = false; keeps.off(this.searchInput); cx.notify(); });
     if (props()?.bare !== true) this.lastFocus = openedOn("tc-files");
     this.takeHandoff();
-    this.refresh(cx);
+    this.wasTyping = checking() ? null : keeps.back();
+    if (this.wasTyping && keeps.mine(this.wasTyping)) this.typeOn(cx); else this.refresh(cx);
     // herdr-app check tears the view down after its first render and reports a timer or
     // command loop still waiting as stranded, so a check renders the first load only.
     if (checking()) return;
@@ -308,6 +313,20 @@ export default class Files extends View {
     else if (command === "back") this.goBack(cx);
     else if (command === "open-editor") this.openInEditor(cx);
     else if (command.startsWith("debug-delay=")) localStorage.setItem("tc.debug.delay", String(Number(command.slice(12)) || 0));
+  }
+
+  // What was being typed as the panel was reloaded goes on, in the same session's folder.
+  typeOn(cx) {
+    const typed = this.wasTyping;
+    if (!typed || typed.to) return;
+    if (!keeps.claim(typed)) { this.wasTyping = null; return; } // It was in another tab.
+    const { view, pinned, lastFocus, searched } = typed.was;
+    Object.assign(this, { view, pinned, lastFocus });
+    if (view === "search" && searched) this.query = typed.input.value(); // Its results were up, so the folder is searched again.
+    this.refresh(cx);
+    if (view === "search") keeps.give(typed, this.searchInput, (words) => { this.query = words; });
+    else keeps.give(typed, this.quickInput, (words) => { if (words !== this.quick) this.setQuick(words, cx); });
+    cx.notify();
   }
 
   // Wide enough, the tree or a search stays in a column beside the open file; else the file takes its place.
@@ -1263,6 +1282,7 @@ export default class Files extends View {
   render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
   draw(cx) {
     if (shared(HANDOFF)) this.takeHandoff(cx);
+    if (this.wasTyping && !this.wasTyping.to) cx.timer.after(0, (cx) => this.typeOn(cx));
     if (this.key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
     // A query typed before the folder was known to be a checkout still gets its file list.
@@ -1272,6 +1292,7 @@ export default class Files extends View {
     // Bare in the layout's sheet, as Herdr's own panels are; anywhere else, on a filled background.
     const bare = props()?.bare === true;
     return v_flex().id("files").size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(TEXT).track_focus(this.handle)
+      .children(this.wasTyping ? [keeps.stand(this.wasTyping, cx, () => { this.wasTyping = null; })] : [])
       // Go to file splits a long name for its cut from this width; 0 until the first layout.
       .on_size_change((size, cx) => {
         const zoom = settings().zoom ?? 1, width = size.width / zoom, height = size.height / zoom;
