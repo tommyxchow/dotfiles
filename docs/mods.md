@@ -25,8 +25,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   and in `halves` for where they sit two abreast. The bar over all four pages is `pageSwitch` in `pages-row.js`. `commits.mjs` reads
   your commits by day and repo, and `home-grid.js` turns them into the weeks of squares. An agent's card there says
   what it's for, what it's doing, what it finished last and its step, and no code. `home-looks.js` keeps what an agent last had
-  in front of it, for the card that opens on hover, and `look.mjs` finds that with Git and GitHub only while the card is open. They
-  work out no agent or Inbox facts themselves: `tc-side` shares what its lists show under the two keys in
+  in front of it, for the card that opens on hover, and `look.mjs` finds that with Git and GitHub only while the card is open.
+  `home-pictures.js` finds the picture an agent saved for its card, in `card/` in a folder of its own, which `picture.mjs`
+  writes from a `card` line in its list. They work out no agent or Inbox facts themselves: `tc-side` shares what its lists show under the two keys in
   `shared/home-data.js`, so Home and the sidebar can't disagree. The usage bars read each
   session's `limits` label. On a plan with no such windows,
   `herdr-app do "tc-docs.budget=250"` sets the week's dollars, `tc-docs.budget=0` clears it,

@@ -142,6 +142,7 @@ function card(t, agent, view, width, { over, inFolder, title, lines }, tall) {
       .child(div().flex_1().min_w(0).truncate().text_color(color).child(words))
       .when(Boolean(at), (e) => e.child(stateMark(t, "shipped")).child(div().flex_none().ml(-2).text_color(lookOf(t).faint).child(day(at, { now })))))))
     .child(walk(t, agent, room));
+  // The card that opens on it.
   const more = () => agentCard(t, { ...cardFacts(t, agent, view.looks.said(agent, view.cards.openingOf(own))), shows: look(t, address, view.looks.of(agent), wide - CARD_SIDES), room: wide - CARD_SIDES });
   return lifted(t, id, lit(t, `${id}-card`, v_flex().w(width).flex_none().bg(fill), { radius: box, color: cardOver, press: cardPress, layer: id }).rounded(box).cursor_pointer()
     .on_click((_e, cx) => { go(); cx.notify(); })
@@ -156,6 +157,7 @@ const busy = (agent) => agent.state !== "idle" || agent.steps;
 const acrossOf = ({ main }) => { const fit = (least) => Math.floor((main + AGENT_GAP) / (least + AGENT_GAP)); return Math.max(1, fit(AGENT_LEAST), Math.min(2, fit(AGENT_LEAST_TWO))); };
 function grid(t, view, shown) {
   const { at, work } = view, across = Math.min(acrossOf(at), shown.length || 1), width = Math.floor((at.main - AGENT_GAP * (across - 1)) / across);
+  view.pictures.want(shown, view.looks.cx);
   view.looks.want(shown, work.agents, ({ address }) => view.cards.live(`home-${address}`));
   // One agent, or two where three fit, still fill the row. A row is as high as its fullest card, so its steps stay level.
   const said = shown.map((agent) => saysOf(t, agent)), high = said.map((one) => highOf(one, width - 2 * AGENT_X)), rowOf = (i) => { const from = i - (i % across); return Math.max(...high.slice(from, from + across)); };

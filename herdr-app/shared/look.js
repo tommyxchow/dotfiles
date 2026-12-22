@@ -59,7 +59,7 @@ export const RAIL_W = 40;
 // `over` laid on `under` at `part` of its strength, as a solid color.
 const parts = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
 export const mix = (under, over, part) => { const top = parts(over); return `#${parts(under).map((a, i) => Math.round(a + (top[i] - a) * part).toString(16).padStart(2, "0")).join("")}`; };
-const isDark = (t) => { const [page, words] = [t.background, t.foreground].map((c) => parts(c).reduce((sum, part) => sum + part)); return page < words; };
+export const isDark = (t) => { const [page, words] = [t.background, t.foreground].map((c) => parts(c).reduce((sum, part) => sum + part)); return page < words; };
 
 // What's new since you last read it: one blue behind the words, the same on the page and on any card.
 // Dark takes the deep blue light has for its accent, since its own over near-black turns gray.

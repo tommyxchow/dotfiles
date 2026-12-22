@@ -70,6 +70,10 @@ export const CARD_X = 13, CARD_Y = 10, CARD_Y_SHORT = 7, BESIDE_AT = 480;
 // abreast, since half a screen has room for two beside the charts. Then the gap between them, the room inside one, and the
 // size of what it's for.
 export const AGENT_LEAST = 320, AGENT_LEAST_TWO = 255, AGENT_GAP = 12, AGENT_X = 16, AGENT_Y = 12, GOAL = 15;
+// Every one is this tall, room for the most it has to say, so a page of them is one shape and their steps are level. The picture its agent saved is inside its right end,
+// `PICTURE_IN` from the edges, on a card at least `PICTURE_AT` wide: under that it's too small to make out and the words have no room.
+// It's one size too, half of what picture.mjs in the uat skill saves (CARD.small).
+export const AGENT_HIGH = 164, PICTURE_AT = 400, PICTURE_IN = 6, PICTURE = { wide: 192, high: 152 };
 // What the agent has in front of it, on the card that opens on its own: how tall it is at most, with its name under it in a strip,
 // and the room beside its words.
 export const LOOK = 126, LOOK_NAME = 26, LOOK_X = 9;

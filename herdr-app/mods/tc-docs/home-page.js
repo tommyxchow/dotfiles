@@ -14,6 +14,7 @@ import { decided, shipped, wrong } from "./home-day.js";
 import { docs } from "./home-docs.js";
 import { HomeData } from "./home-facts.js";
 import { Looks } from "./home-looks.js";
+import { Pictures } from "./home-pictures.js";
 import { LEAVING, agentsLine, needs, headlineOf } from "./home-needs.js";
 import { HIDDEN } from "./home-parts.js";
 import { repos } from "./home-repos.js";
@@ -72,7 +73,7 @@ const HOLD_MOST = 30_000;
 export class HomePage {
   // `log` is the activity log, which the Activity page reads too.
   constructor(log) {
-    this.log = log; this.data = new HomeData(); this.looks = new Looks(); this.cards = new HoverCards(); this.clicks = new Clicks();
+    this.log = log; this.data = new HomeData(); this.looks = new Looks(); this.pictures = new Pictures(); this.cards = new HoverCards(); this.clicks = new Clicks();
     this.looked = new LastLook(); this.held = new HeldList(); this.heldReviews = new HeldList(); this.allNeeds = this.allAsked = false; this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
     this.awake = this.ticked = Date.now();
   }
@@ -83,7 +84,7 @@ export class HomePage {
     if (id === HOME) this.looked.tick();
     if ([this.held, this.heldReviews].filter((list) => list.tick()).length) cx.notify();
     this.data.tick(cx);
-    this.looks.tick(cx);
+    this.looks.tick(cx); this.pictures.tick(cx);
     // Times to go and the day's strip move on by the minute.
     const minute = Math.floor(Date.now() / 60_000);
     if (minute !== this.minute || this.isStale() !== this.staleDrawn) { this.minute = minute; cx.notify(); }
@@ -141,9 +142,9 @@ export class HomePage {
     if (window()?.visible) this.look();
     this.staleDrawn = this.isStale();
     const at = layoutOf(width, height), now = Date.now(), { data } = this, scroll = this.scrolls.get(id);
-    this.looks.want([]); this.looks.cx = cx; // For this draw only.
+    this.looks.want([]); this.looks.cx = cx; this.pictures.want([]); // For this draw only.
     const work = this.fresh(WORK, now), reviews = work && !work.stale ? this.heldReviews.asks ?? work.reviews ?? [] : [];
-    const view = { at, motion, looks: this.looks, needs: this.fresh(NEEDS, now), work, reviews, log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, looked: this.looked, held: this.held, allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
+    const view = { at, motion, looks: this.looks, pictures: this.pictures, needs: this.fresh(NEEDS, now), work, reviews, log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, looked: this.looked, held: this.held, allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
     const said = headlineOf(view.needs), tinted = id === HOME && (said.needs || said.clear);
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) motion.forget(LEAVING);
