@@ -388,7 +388,8 @@ export function splitBlocks(body) {
       continue;
     }
     if (mark) { push(); kind = "code"; fence = mark; buf.push(line); continue; }
-    const heading = /^(#{1,6})\s+(.+?)\s*#*$/.exec(line);
+    // Marks at the end close a heading only after a space, so "Learn C#" keeps its own.
+    const heading = /^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/.exec(line);
     if (heading) { push(); blocks.push({ kind: heading[1].length <= 2 ? "h2" : "h3", text: plain(heading[2]), line }); continue; }
     if (line.startsWith("|")) { if (kind !== "table") { push(); kind = "table"; } buf.push(line); continue; }
     if (kind === "table") push();

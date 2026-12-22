@@ -1,7 +1,7 @@
 // node --test herdr-app/shared/markdown.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codeOf, frontBlock, headless, splitFront, pageOf, pieceLines } from "./markdown.js";
+import { codeOf, frontBlock, headless, splitFront, pageOf, pieceLines, sectionAt } from "./markdown.js";
 
 const pieceAt = (page, line) => pieceLines(page).findLastIndex((start) => start <= line);
 const rows = (yaml) => frontBlock(`---\n${yaml}\n---\n`)[0]?.rows;
@@ -23,6 +23,11 @@ test("a file's first heading is its title, and one after other text stays where 
   const late = pageOf("Some text\n\n# Later\n");
   assert.deepEqual([late.title, late.blocks.map((b) => b.kind)], [null, ["text", "h2"]]);
   assert.equal(pageOf("```sh\n# not a title\n```\n").title, null);
+});
+
+test("a heading keeps a hash of its own, and loses the ones that close it", () => {
+  assert.deepEqual(pageOf("Text\n\n## Learn C#\n\n### F# and C# ##\n\n## Closed ##  \n").blocks.map((b) => b.text), ["Text", "Learn C#", "F# and C#", "Closed"]);
+  assert.equal(sectionAt(pageOf("Text\n\n## C#\n").blocks, "#c"), 1);
 });
 
 test("code set in under a list item is a piece of its own, however deep, and the item goes on after it", () => {
