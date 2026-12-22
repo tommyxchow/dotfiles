@@ -159,6 +159,15 @@ const logSaid = (sessionID) => (saying = saying.then(async () => {
   }
 }).catch(() => {}));
 
+// A turn that failed, or that someone stopped, leaves no close, so a one-line notice in the shape save-close.sh gives it says
+// why. None for one another turn took over from, or that ended with the program.
+const NOTICE = /^Turn (stopped on [a-z_]+|interrupted \([a-z_]+, [a-z_]+\)), with no close/;
+const BEFORE = "\n\nThe close before it, still unread:\n";
+function noticeOf({ type, data }) {
+  if (type === "session.execution.failed") return `Turn stopped on ${data.error?.type?.match(/^[a-z_]+$/)?.[0] ?? "unknown"}, with no close: ${data.error?.message?.replace(/\s+/g, " ").slice(0, 300) || "no error text"}`;
+  return { user: "Turn interrupted (user, stop), with no close.", inactivity: "Turn interrupted (system, inactivity), with no close." }[data.reason];
+}
+
 async function saveClose(terminal, sessionID, text) {
   // A session in a private test window (herdr-app/try.sh) is nobody's worker, whatever its name.
   if (process.env.HC_SESSION?.startsWith("try-")) return;
@@ -176,12 +185,13 @@ async function saveClose(terminal, sessionID, text) {
   const dir = join(HQ_STATE, "closes");
   await mkdir(join(dir, "seen"), { recursive: true }); // hq moves a read close into seen/
   // As in save-close.sh, a full close, with its Checks: line, is also kept in reports/, and what hq hasn't read
-  // yet stays whole, with this below it. Only a Claude session writes a stop notice, so there is none to take off.
+  // yet stays whole, with this below it. A stop notice goes on top instead, and comes off once the worker carries on.
   if (/^[*_ ]*checks:/im.test(text)) await mkdir(join(dir, "reports"), { recursive: true }).then(() => writeFile(join(dir, "reports", `${name}-${terminal}.md`), text)).catch(() => {});
-  const unread = (await readFile(join(dir, `${name}.md`), "utf8").catch(() => "")).trimEnd();
+  const there = (await readFile(join(dir, `${name}.md`), "utf8").catch(() => "")).trimEnd();
+  const unread = NOTICE.test(there) ? there.split(BEFORE).slice(1).join(BEFORE) : there;
   // Written beside the close and renamed over it, so hq never reads half of one.
   const tmp = join(dir, `.${name}.${process.pid}-${sessionID}.tmp`);
-  await writeFile(tmp, unread ? `${unread}\n\n## After that\n\n${text}` : text);
+  await writeFile(tmp, !unread ? text : NOTICE.test(text) ? `${text}${BEFORE}${unread}` : `${unread}\n\n## After that\n\n${text}`);
   await rename(tmp, join(dir, `${name}.md`));
 }
 
@@ -214,11 +224,11 @@ function setup(api) {
   // that one a moment after this runs, and with `-c` only that says which it is. They stay its own when another
   // is on screen, where a subagent that ends can wake one for one more turn. A subagent's reply is no close.
   const own = new Set([askedFor(process.argv)].filter(Boolean)), startedFor = process.argv.some((arg) => /^(-s|--session|-c|--continue)(=|$)/.test(arg));
-  const finished = async (sessionID) => {
+  const ended = async (sessionID, notice) => {
     // Before one is on screen, only the server knows whose subagent it is.
     if (!api.data.session.get(sessionID) && (await server("session.get", "--param", `sessionID=${sessionID}`))?.parentID) return;
-    const text = await lastReply(sessionID);
-    logClose(sessionID, text);
+    const text = notice ?? await lastReply(sessionID);
+    if (!notice) logClose(sessionID, text);
     if (terminal) await saveClose(terminal, sessionID, text);
   };
   const stopSaving = api.data.listen(({ details: event }) => {
@@ -232,7 +242,8 @@ function setup(api) {
     saveDocs(sessionID).catch(() => {});
     // Only a turn that finished leaves a close; an interrupted or failed one
     // may end mid-sentence.
-    if (event.type === "session.execution.succeeded" && !isSubagent) finished(sessionID).catch(() => {});
+    const notice = event.type === "session.execution.succeeded" ? undefined : noticeOf(event);
+    if ((notice || event.type === "session.execution.succeeded") && !isSubagent) ended(sessionID, notice).catch(() => {});
   });
 
   if (!terminal) return stopSaving;

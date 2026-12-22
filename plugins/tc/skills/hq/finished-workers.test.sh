@@ -511,6 +511,11 @@ worktree oc-failed; worker t917 oc-failed "$tmp/wt/oc-failed" opencode idle
 old_close oc-failed "Done, and pushed."
 turn_ended t917 "$(date +%s)"
 kept="$kept t917"
+# Or with a notice of its own, which hq has read, as fresh as the close was.
+worktree oc-stopped; worker t928 oc-stopped "$tmp/wt/oc-stopped" opencode idle
+close oc-stopped "Turn stopped on rate_limit, with no close: Slow down"
+turn_ended t928 "$(date +%s)"
+kept="$kept t928"
 # One whose close was saved as its turn ended still ends.
 worktree turn-ok;   worker t91 turn-ok   "$tmp/wt/turn-ok"   claude-code done
 close turn-ok "Done, and pushed."
@@ -698,6 +703,7 @@ expect keep  shared-try "a shared-checkout close that leaves up a server its age
 expect keep  queued     "an OpenCode worker with a queued message stays"
 expect end   queued-jobs "a worker whose name holds queued still ends"
 expect check oc-failed  "an OpenCode worker whose last turn failed isn't judged by an older close"
+expect check oc-stopped "nor by the notice it left"
 expect check limit      "a close older than its last turn, like one a usage limit stopped, isn't judged"
 expect end   turn-ok    "a close saved as its last turn ended is"
 expect check stopped    "a read notice that its turn stopped on an error isn't judged as a close"

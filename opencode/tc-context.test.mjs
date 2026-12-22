@@ -163,7 +163,7 @@ function records(t, steps, ...args) {
     let shown;
     const listeners = new Set();
     const stop = plugin.setup({ ui: { router: { current: () => (shown ? { type: "session", sessionID: shown } : { type: "home" }) } }, data: { listen: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, session: { get: (id) => (shown ? { id, parentID: id === "sub" ? "a" : undefined } : undefined) } } }); // It knows none until one is on screen.
-    for (const [on, how, sessionID] of ${JSON.stringify(steps)}) { shown = on; for (const fn of listeners) fn({ details: { type: "session." + how, data: { sessionID } } }); }
+    for (const [on, how, sessionID, more] of ${JSON.stringify(steps)}) { shown = on; for (const fn of listeners) fn({ details: { type: "session." + how, data: { sessionID, ...more } } }); }
     stop();`;
   const result = spawnSync(process.execPath, ["--input-type=module", "--eval", drive, new URL("./tc-context/tui.js", import.meta.url).href, ...args], { cwd: home, env, encoding: "utf8", timeout: 60_000 });
   assert.equal(result.status, 0, result.stderr);
@@ -207,4 +207,18 @@ test("a message after a close HQ hasn't read goes below it, and one after a read
   const seen = {};
   records(t, [["a", started, "a"], ["a", succeeded, "a"]], { seen });
   assert.equal(seen["reports/nav-t1.md"], "a is done.\n\nChecks: ran.", "a full one is kept for the report");
+});
+
+test("a turn that failed or was stopped leaves HQ a notice over what it hasn't read, which comes off once the worker carries on", (t) => {
+  const saved = (step, there = {}) => { const seen = {}; records(t, [["note", started, "note"], ["note", ...step]], { ...there, seen }); return seen["nav.md"]; };
+  const failed = ["execution.failed", "note", { error: { type: "rate_limit", message: "Slow\n down" } }], notice = "Turn stopped on rate_limit, with no close: Slow down";
+  assert.equal(saved(failed, { "seen/nav.md": "Pushed." }), notice, "though it has read the close before it");
+  const both = `${notice}\n\nThe close before it, still unread:\nPushed.`;
+  assert.equal(saved(failed, { "nav.md": "Pushed." }), both);
+  assert.equal(saved(failed, { "nav.md": both }), both, "one notice at a time");
+  assert.equal(saved([succeeded, "note"], { "nav.md": both }), "Pushed.\n\n## After that\n\nCI passed.");
+  assert.equal(saved([succeeded, "note"], { "nav.md": notice }), "CI passed.");
+  assert.equal(saved(["execution.failed", "note", { error: { type: "Provider.Error" } }]), "Turn stopped on unknown, with no close: no error text");
+  assert.equal(saved(["execution.interrupted", "note", { reason: "user" }]), "Turn interrupted (user, stop), with no close.");
+  for (const reason of ["superseded", "shutdown"]) assert.equal(saved(["execution.interrupted", "note", { reason }]), undefined, reason);
 });

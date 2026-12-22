@@ -406,9 +406,9 @@ close_predates_turn() {
   [ $((changed / 1000 - saved)) -gt 60 ]
 }
 
-# is_stop_notice <file>: whether a close is the one-line notice save-close.sh
-# writes for such a turn, matching its notice_line, so it says what stopped
-# the worker and never that the work is finished.
+# is_stop_notice <file>: whether a close is the one-line notice save-close.sh,
+# or tc-context for OpenCode, writes for such a turn, matching its notice_line,
+# so it says what stopped the worker and never that the work is finished.
 is_stop_notice() {
   head -n 1 "$1" | grep -qE '^Turn (stopped on [a-z_]+|interrupted \([a-z_]+, [a-z_]+\)), with no close'
 }
@@ -618,11 +618,13 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
     fi
   elif [ "$agent" = opencode ] && [ -f "$close" ] && ! board_says_waiting; then
     finished=1
-    # A failed or interrupted turn reads idle too, and leaves the close of an
-    # earlier one. One hq hasn't read isn't read through hc get, as above.
+    # A failed or interrupted turn reads idle too, and leaves a notice, or with
+    # an older tc-context the close of an earlier turn. One hq hasn't read isn't
+    # read through hc get, as above.
     if [ -z "$unread" ]; then
       look_closer
       if close_predates_turn; then finished="" stale=1; fi
+      if is_stop_notice "$close"; then finished="" stale=notice; fi
     fi
   fi
 
