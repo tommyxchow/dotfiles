@@ -48,6 +48,10 @@ export function agentsLine(work, all = false) {
   return all ? said.join(", ") : said.join(", ").replace(/^(\d+) /, (_all, n) => `${n} ${n === "1" ? "agent" : "agents"} `);
 }
 
+// The same beside the headline, and how many pull requests wait for your review: that isn't in its number, since no work
+// of yours is stuck on them, and without it Home would say all is clear over a list of them.
+const standsIn = (work, reviews) => [agentsLine(work), reviews.length > 0 && `${reviews.length} to review`].filter(Boolean).join(", ");
+
 // What pressing a card opens, and its button's action. That's the one the doc's own card has in Docs, on a doc's card and on
 // one for a doc's only question. Any other answer goes where the question is asked in full, and so does one to a doc that was
 // saved since the sidebar listed it, so a button never answers what its card doesn't ask, or sends another pick than it says.
@@ -135,7 +139,7 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends) {
 }
 
 export function needs(t, view, cx) {
-  const { needs, work, motion, at } = view, { headline, main: room, short } = at, said = headlineOf(needs), stands = needs?.stale ? HIDDEN : agentsLine(work);
+  const { needs, work, motion, at } = view, { headline, main: room, short } = at, said = headlineOf(needs), stands = needs?.stale ? HIDDEN : standsIn(work, view.reviews);
   const items = (needs?.items ?? []).map((item) => ({ key: item.id, ...item })), { shown, more } = cardsIn(items, at, view.allNeeds);
   const cards = motion.leaving(LEAVING, shown, cx), here = new Set(items.map((item) => item.key));
   // One on HQ's board has a card of its own.

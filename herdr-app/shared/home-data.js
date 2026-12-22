@@ -6,7 +6,7 @@
 // minute, so one older than this is from a sidebar that stopped, like one hidden since Herdr started.
 export const STALE_MS = 3 * 60_000;
 
-// { at, agents, loose }, worst first. Each agent is { address, name, app, state, since, says, task, steps, wrong },
+// { at, agents, loose, reviews }, worst first. `reviews` are teammates' pull requests that wait for you, as review-card.js takes them. Each agent is { address, name, app, state, since, says, task, steps, wrong },
 // where `state` is one of the six (work-states.js), "done" for a finished turn whose work isn't pushed, or "idle", `app` is { icon, tint }, `since` when it came to
 // that state, `task` what it's on, and `steps` the six (steps.js), or null while nothing is known of its work. HQ
 // isn't one of them: it has no work of its own. An agent also has what its card needs (tc-docs/home-cards.js): `folder` it runs in, `born`

@@ -339,6 +339,66 @@ test("work no agent has is a line under the agents, on Home and on Agents, and o
   }
 });
 
+test("pull requests that wait for your review come over your own on Home, say what the sidebar's do, and aren't there with none", async () => {
+  const review = (n, more = {}) => ({ id: `review-${n}`, title: `feat: part ${n}`, name: `Part ${n}`, number: n, url: `https://x/pull/${n}`, repo: "shop", by: "Ada", added: 3, removed: 1, files: 2, mine: true, team: null, asked: Date.now() - 50 * 3_600_000, ci: { icon: "check.svg", hue: "ansi2", says: "CI passed" }, ...more });
+  const on = (reviews, more = {}) => mod({ page: "home", ...shared(CLEAR, { ...work([agent("nav", "working")], [PR]), reviews }), ...more });
+  for (const none of [[], undefined]) {
+    const page = await on(none);
+    assert.equal(page.at("section-reviews"), null);
+    assert.doesNotMatch(text(page.at("page-home")), /to review/);
+  }
+  const page = await on([review(1)]), whole = text(page.at("page-home"));
+  assert.equal(text(page.at("section-reviews")), "Waiting for your review1Part 12 days");
+  assert.ok(whole.indexOf("Waiting for your review") < whole.indexOf("Your pull requests"));
+  assert.match(whole, /1 agent working, 1 to review/, "or Home says all is clear over them");
+  page.click("review-1");
+  assert.deepEqual(page.opened, ["https://x/pull/1"]);
+  assert.match(text(page.at("review-1")), /Opening…/);
+  page.show("agents");
+  assert.equal(page.at("section-reviews"), null, "none of them is an agent's work");
+
+  const many = await on(Array.from({ length: 12 }, (_, i) => review(i))), listed = () => findAll(many.draw(), (n) => /^review-\d+$/.test(n.elementId ?? "")).length;
+  assert.deepEqual([listed(), text(many.at("reviews-more"))], [5, "Show 7 more"]);
+  many.click("reviews-more");
+  assert.deepEqual([listed(), text(many.at("reviews-more"))], [12, "Show fewer"]);
+});
+
+test("the reviews stay as they were while the pointer moves over Home, but never old ones, or none, for long", async () => {
+  const review = (n) => ({ id: `review-${n}`, title: `Part ${n}`, name: `Part ${n}`, number: n, url: `https://x/pull/${n}`, repo: "shop", by: "Ada", added: 3, removed: 1, files: 2, mine: true, team: null, asked: Date.now() - 50 * 3_600_000, ci: null });
+  const says = (reviews, at = Date.now()) => { host.state.shared["tc.home.work"] = { ...work([], [PR]), at, reviews }; };
+  // Home as it is after `first` was shared, and what it lists under a pointer that has moved every second for a while.
+  const from = async (first, awake = 0) => {
+    const page = await mod({ page: "home", ...shared(CLEAR, {}) });
+    first(); if (awake !== null) page.it.awake = awake;
+    const listed = () => [findAll(page.draw(), (n) => /^review-\d+$/.test(n.elementId ?? "")).map((n) => n.elementId).join(" "), text(page.at("page-home")).match(/\d+ to review/)?.[0]];
+    const keep = () => { for (const it of Object.values(host.state.shared)) if (it?.at) it.at = Date.now(); page.it.ticked = Date.now(); };
+    const move = (s) => later(s * 1000, () => { keep(); page.at("page-rows").handlers.on_mouse_move({}, page.cx); page.tick(); return listed(); });
+    return { page, listed, move, rest: (s) => later(s * 1000, () => { keep(); page.tick(); return listed(); }) };
+  };
+  const both = ["review-6 review-7", "2 to review"];
+
+  const one = await from(() => says([review(7)]));
+  one.move(0); says([review(6), review(7)]);
+  for (const s of [1, 10, 20, 29]) assert.deepEqual(one.move(s), ["review-7", "1 to review"], `after ${s} seconds, and the headline says the same`);
+  assert.deepEqual(one.move(31), both, "not for as long as it keeps moving");
+
+  const rested = await from(() => says([review(7)]));
+  rested.move(0); says([review(6), review(7)]);
+  assert.deepEqual(rested.rest(6), both, "a pointer left lying there lets go");
+
+  const left = await from(() => says([review(7)]));
+  left.move(0); says([review(6), review(7)]);
+  left.page.at("page-rows").handlers.on_hover(false, left.page.cx);
+  assert.deepEqual(left.listed(), both);
+
+  // What Home shows as it comes back on screen can be an hour old, or nothing yet, and isn't what it holds on to.
+  for (const first of [() => { delete host.state.shared["tc.home.work"]; }, () => says([review(9)], Date.now() - 3_600_000)]) {
+    const back = await from(first, null);
+    back.move(0); says([review(6), review(7)]);
+    assert.deepEqual(back.move(1), both);
+  }
+});
+
 test("one row of other work has its heading beside it, and more or a narrow page put the heading over them", async () => {
   const heads = async (rows, width) => { const page = await mod({ page: "home", width, ...shared(CLEAR, work([agent("nav", "working")], rows)) }); return kids(page.at("section-prs") ?? page.at("section-loose")).length; };
   assert.equal(await heads([PR], 740), 1);

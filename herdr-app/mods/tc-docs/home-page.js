@@ -17,6 +17,7 @@ import { Looks } from "./home-looks.js";
 import { LEAVING, agentsLine, needs, headlineOf } from "./home-needs.js";
 import { HIDDEN } from "./home-parts.js";
 import { repos } from "./home-repos.js";
+import { reviews } from "./home-reviews.js";
 import { loose, steps } from "./home-steps.js";
 import { commits, today, usage } from "./home-side.js";
 import { LEAD, SECTION, SECTION_SHORT, WASH, layoutOf } from "./home-style.js";
@@ -39,6 +40,7 @@ const SECTIONS = {
     needs,
     asked,
     agents,
+    reviews,
     loose,
   ],
   // Under those where there are two columns, and at the end where there's one, which keeps Today in sight.
@@ -64,12 +66,14 @@ const VIEW = "agents.view", viewOf = (id) => VIEWS.find((view) => view.id === id
 // How long the sidebar gets to share after the page comes on screen, which it does within a second, before what it
 // last said counts as old.
 const AWAKE_MS = 3000;
+// The longest the reviews stay as they were under a pointer that keeps moving. The sidebar's rows have the same limit.
+const HOLD_MOST = 30_000;
 
 export class HomePage {
   // `log` is the activity log, which the Activity page reads too.
   constructor(log) {
     this.log = log; this.data = new HomeData(); this.looks = new Looks(); this.cards = new HoverCards(); this.clicks = new Clicks();
-    this.looked = new LastLook(); this.held = new HeldList(); this.allNeeds = this.allAsked = false; this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
+    this.looked = new LastLook(); this.held = new HeldList(); this.heldReviews = new HeldList(); this.allNeeds = this.allAsked = false; this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
     this.awake = this.ticked = Date.now();
   }
 
@@ -77,26 +81,36 @@ export class HomePage {
   tick(cx, id) {
     this.look();
     if (id === HOME) this.looked.tick();
-    if (this.held.tick()) cx.notify();
+    if ([this.held, this.heldReviews].filter((list) => list.tick()).length) cx.notify();
     this.data.tick(cx);
     this.looks.tick(cx);
     // Times to go and the day's strip move on by the minute.
     const minute = Math.floor(Date.now() / 60_000);
     if (minute !== this.minute || this.isStale() !== this.staleDrawn) { this.minute = minute; cx.notify(); }
   }
-  leave() { this.held.drop(); this.cards.reset(); }
+  leave() { this.held.drop(); this.heldReviews.drop(); this.cards.reset(); }
+  // A new review moves every row under it, so while the pointer moves over Home the list stays as it was. Never from old or
+  // missing facts, which would then stay up.
+  holdReviews(cx, now = Date.now()) {
+    const work = this.fresh(WORK, now), held = this.heldReviews;
+    if (!work || work.stale || now - this.awake < AWAKE_MS) return;
+    if (!held.asks) { this.holdFrom = now; held.hold(work.reviews ?? [], now); }
+    else if (now - this.holdFrom < HOLD_MOST) held.hold(held.asks, now);
+    else this.freeReviews(cx);
+  }
+  freeReviews(cx) { if (this.heldReviews.asks) { this.heldReviews.drop(); cx.notify(); } }
   pick(id) { localStorage.setItem(VIEW, id); this.cards.reset(); this.scrolls.get(AGENTS).scroll_to_item(0); }
 
   // Notes that the page is on screen, and since when: nothing asks for it while it isn't, and it can be drawn meanwhile.
   look(now = Date.now()) {
-    if (now - this.ticked > AWAKE_MS) { this.awake = now; this.held.drop(); this.cards.reset(); } // The pointer left while it was away.
+    if (now - this.ticked > AWAKE_MS) { this.awake = now; this.held.drop(); this.heldReviews.drop(); this.cards.reset(); } // The pointer left while it was away.
     this.ticked = now;
   }
   // What the sidebar shared, or { stale } when it plainly stopped. Just back on screen, the last of it stays up until the
   // sidebar has had its moment to say it again.
   fresh(key, now = Date.now()) {
     const it = shared(key) ?? null;
-    return (it && now - it.at < STALE_MS) || now - this.awake < AWAKE_MS ? it : { stale: true, items: [], agents: [], loose: [] };
+    return (it && now - it.at < STALE_MS) || now - this.awake < AWAKE_MS ? it : { stale: true, items: [], agents: [], loose: [], reviews: [] };
   }
   isStale() { return [NEEDS, WORK].some((key) => this.fresh(key)?.stale); }
 
@@ -128,14 +142,17 @@ export class HomePage {
     this.staleDrawn = this.isStale();
     const at = layoutOf(width, height), now = Date.now(), { data } = this, scroll = this.scrolls.get(id);
     this.looks.want([]); this.looks.cx = cx; // For this draw only.
-    const view = { at, motion, looks: this.looks, needs: this.fresh(NEEDS, now), work: this.fresh(WORK, now), log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, looked: this.looked, held: this.held, allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
+    const work = this.fresh(WORK, now), reviews = work && !work.stale ? this.heldReviews.asks ?? work.reviews ?? [] : [];
+    const view = { at, motion, looks: this.looks, needs: this.fresh(NEEDS, now), work, reviews, log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, looked: this.looked, held: this.held, allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
     const said = headlineOf(view.needs), tinted = id === HOME && (said.needs || said.clear);
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) motion.forget(LEAVING);
     return div().relative().size_full().text_size(TEXT).text_color(t.foreground).child(div().id(`page-${id}`).size_full().overflow_y_scroll().track_scroll(scroll)
       .child(div().relative().w_full().flex_none()
         .children(tinted ? [true, false].map((red) => wash(needsHue(t, red), WASH).id(red ? "tint-red" : "tint-green").opacity(red === said.needs ? 1 : 0).transition("opacity", DRIFT)) : [])
-        .child(div().pl(at.left).pt(top).pb(64).child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx)))))
+        .child(div().id("page-rows").pl(at.left).pt(top).pb(64)
+          .when(id === HOME, (e) => e.on_mouse_move((_e, cx) => this.holdReviews(cx)).on_hover((over, cx) => (over ? this.holdReviews(cx) : this.freeReviews(cx))))
+          .child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx)))))
       .children(scrollBar(t, `page-${id}`, scroll));
   }
 }

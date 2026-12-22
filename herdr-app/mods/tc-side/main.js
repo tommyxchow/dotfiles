@@ -69,7 +69,7 @@ export default class SheetSide extends View {
     else if (this.part === "agents") { this.agents = new AgentList(cx, persist); this.sections = new Sections(cx, persist); this.agents.work = this.sections.work; this.rail = new Rail(); this.sortMenu = new Menu("sheet-agent-sort-menu", cx); }
     if (this.part === "spaces" || this.part === "agents") {
       this.scroll = ScrollHandle.new();
-      const home = this.agents && new HomeShare(WORK, () => { if (loading()) return null; const agents = this.agents.forHome(); return { agents, loose: this.sections.forHome(agents) }; });
+      const home = this.agents && new HomeShare(WORK, () => { if (loading()) return null; const agents = this.agents.forHome(); return { agents, loose: this.sections.forHome(agents), reviews: this.sections.reviews.rows }; });
       const marks = this.agents ? [new MarkShare(() => (loading() ? null : this.agents.tabMarks())), new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED), new MarkShare(() => (loading() ? null : this.agents.forHome(({ address }) => address === shared(TAB_ASKS))), TAB_AGENT, () => shared(TAB_ASKS))] : [];
       if (persist) cx.timer.every(250, cx => {
         if (!window()?.visible) return;

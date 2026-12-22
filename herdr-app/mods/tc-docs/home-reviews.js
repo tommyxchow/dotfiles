@@ -1,0 +1,27 @@
+// The pull requests that wait for your review, over your own, as the sidebar lists them: what each is and how long it has
+// waited. Resting on one opens the same card there, with who wrote it, its size and its CI. With none waiting the section
+// isn't there.
+
+import { div } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { textButton } from "./shared/buttons.js";
+import { ROW } from "./shared/look.js";
+import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
+import { heading, icon, leaves, pressable, rows, section } from "./home-parts.js";
+import { LEAD } from "./home-style.js";
+
+// Whether they all show, kept on this computer.
+const ALL = "reviews.all";
+export function reviews(t, { reviews: list, at, cards, clicks }) {
+  if (!list.length) return null;
+  // The button takes a row's room, so it never holds back just one.
+  const most = at.rows.reviews, over = list.length > most + 1, all = over && localStorage.getItem(ALL) === "true", shown = over && !all ? list.slice(0, most) : list;
+  const row = (review) => cards.card(review.id, t, pressable(t, review.id, h_flex(), (cx) => clicks.press(review, cx)).h(ROW).gap(8).items_center()
+    .child(icon(REVIEW_ICON, t.muted))
+    // The name is larger than the words after it, so they share a baseline. The waits are compared, so they end on one line.
+    .child(h_flex().flex_1().min_w(0).gap(12).items_baseline().child(div().flex_1().min_w(0).truncate().text_size(LEAD).font_medium().text_color(t.foreground).child(review.name))
+      .child(div().flex_none().text_color(t.muted).child(clicks.says(review.id) ?? waitSays(review))))
+    .child(leaves(t)), () => reviewCard(t, review));
+  return section(REVIEWS.id, heading(t, REVIEWS.id, REVIEWS.name, list.length), rows((ROW - 20) / 2, ...shown.map(row)))
+    .when(over, (e) => e.child(h_flex().child(textButton("reviews-more", all ? "Show fewer" : `Show ${list.length - most} more`, t, () => localStorage.setItem(ALL, String(!all)), null, true).ml(-10).mb(-4))));
+}

@@ -25,9 +25,11 @@ export const SECTION = 32, SECTION_SHORT = 24;
 // window has the room to read down, and on a usual one the last list still starts in sight.
 //   asks: the questions listed inside the docs that need you, all of them together.
 //   asked: what you asked for.
+//   reviews: a team can be asked for dozens, and your own work comes under them.
 const ROWS = {
   asks: [0, 5, 10],
   asked: [2, 5, 10],
+  reviews: [2, 5, 8],
   shipped: [3, 12, 18],
   docs: [2, 3, 8],
   decided: [2, 3, 8],
