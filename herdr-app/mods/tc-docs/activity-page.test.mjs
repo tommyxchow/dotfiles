@@ -36,7 +36,7 @@ async function open(entries = SOME, { width = 1400, height = 1000, ...state } = 
     cx.spawn = (fn) => { fn(cx); };
     started.clear();
     const docs = new Docs(), draw = () => docs.render(cx), at = (id) => find(draw(), id);
-    docs.init(null, cx); docs.born = Infinity; // As if made for whatever a test asks it.
+    docs.init(null, cx); docs.born = Infinity; docs.activity.pieces.ahead = Infinity; // As if made for whatever a test asks it.
     while (!docs.activity.log.ready || !docs.docs) await turn();
     cx.spawn = (fn) => { started.add(Promise.resolve(fn(cx))); };
     Object.assign(docs, { width, height });
@@ -47,13 +47,13 @@ async function open(entries = SOME, { width = 1400, height = 1000, ...state } = 
 // The report's words, which are drawn as Markdown.
 const report = (page) => findAll(page.at("entry-c-box"), (n) => n.arg?.text && !n.arg.id.endsWith("-words")).map((n) => n.arg.text);
 // What the page lists, from the top: days and titles.
-const lines = (page) => kids(page.at("activity-list")).slice(1, -1).map((line) => text(line).trim());
+const lines = (page) => kids(page.at("activity-list")).slice(2, -1).map((line) => text(line).trim());
 
 test("Activity has each day's entries under its date, the newest first", async () => {
   const page = await open(), day = (days) => (days === 1 ? "Yesterday" : "") + noon(days).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }).replace(", ", days === 1 ? ", " : "");
   page.docs.showPage("activity", page.cx);
   assert.deepEqual(lines(page), [day(1), "Work cin app12:02pm", "Work b12:01pm", day(2), "Work anav12:00pm"]);
-  assert.equal(text(kids(page.at("activity-list"))[0]), "ActivityAll3Shipped2Decided1", "a kind with nothing in it has no chip");
+  assert.equal(text(kids(page.at("activity-list"))[1]), "ActivityAll3Shipped2Decided1", "a kind with nothing in it has no chip");
   await page.click("activity-kind-decided");
   assert.deepEqual(lines(page), [day(1), "Work b12:01pm"]);
   await page.click("activity-kind-decided");
@@ -180,11 +180,12 @@ test("the sidebar's ask opens the page at an entry, whatever was filtered, and i
   const page = await open(), ask = (activity) => { host.state.shared["tc.docs.open"] = { activity, at: Date.now() + (ask.n = (ask.n ?? 0) + 1) }; return page.tick(); };
   await ask({ id: null });
   assert.ok(page.at("activity-list"));
+  page.docs.activity.heights.set("head", 200).set("foot", 3000);
   await page.click("activity-kind-decided");
   await ask({ id: "c", report: true });
   assert.equal(report(page).length, 2);
   page.after.splice(0).forEach((fn) => fn(page.cx));
-  assert.equal(page.docs.scrolls.get("activity").scrolledTo.at(-1), 1, "with its day's heading, since it's the first under it");
+  assert.equal(page.docs.activity.anchor.top, 200, "with its day's heading, since it's the first under it");
   await ask({ id: "c", report: true });
   assert.equal(report(page).length, 2, "asked again, it stays open");
   await ask({ id: "nothing" });
@@ -309,4 +310,25 @@ test("a session's closing line gives its name an icon, though it adds no entry",
   write(page.home, [{ id: "z", by: "nav", kind: undefined, closed: true, session: "ses_1", ahead: 1, sha: "f", branch: "x" }]);
   await page.docs.activity.log.load(page.cx);
   assert.deepEqual([page.docs.activity.log.entries.length, known()], [1, "OpenCode"]);
+});
+
+test("a long page draws only the rows near the view, and says where the rest are", async () => {
+  const page = await open([...Array(300)].map((_, i) => ({ id: `n${i}`, minutes: i % 60, days: 1 + Math.floor(i / 60) }))), { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  activity.pieces.ahead = 0.5; activity.pieces.enough = 0; activity.pieces.movedAt = 0;
+  const scroll = page.docs.scrolls.get("activity"), rows = (at) => findAll(at, (n) => /^entry-n\d+-box$/.test(n.elementId ?? "")).length;
+  // Drawn a few at a time until each has been measured once.
+  for (let i = 0; i < 80; i++) { for (const line of findAll(page.draw(), (n) => /^line-/.test(n.elementId ?? ""))) line.handlers.on_size_change({ height: 32 }, page.cx); }
+  activity.pieces.movedAt = 0;
+  assert.ok(rows(page.draw()) <= 400 / 32 + 2, "no more than fill the view, with no time left to draw ahead");
+  assert.equal(activity.stood.tops.at(-1), 32 * (300 + 5 + 2));
+  scroll.y = 5000;
+  assert.ok(rows(page.draw()) > 5 && !page.at("entry-n59-box"), "and those further down once it's there");
+  // The search box keeps the keyboard only while it's drawn.
+  assert.equal(page.at("activity-find"), null);
+  activity.finding = true; assert.ok(page.at("activity-find")); activity.finding = false;
+  // One above that comes out taller takes the page along with it.
+  activity.heights.set("head", 132);
+  page.draw();
+  assert.equal(activity.anchor.top, 5100);
 });

@@ -5,14 +5,15 @@
 
 import { div } from "gpui-kit";
 import { InputState, h_flex, v_flex } from "gpui-base";
-import { home, readTextFile } from "herdr";
+import { home, readTextFile, settings } from "herdr";
 import { KEEP_DAYS, KINDS, dayOf, kindOf } from "./shared/activity.js";
 import { textPx } from "./shared/lines.js";
 import { ActivityLog, ChatCopy, NAME_GAP, appOf, follow, joints, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story, whose } from "./shared/activity-view.js";
 import { harnessIcon } from "./shared/app-icon.js";
+import { codeFont } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { pageOf } from "./shared/markdown.js";
-import { BESIDE_WORDS, drawPiece, pageFont } from "./shared/page.js";
+import { BESIDE_WORDS, Counted, Pieces, drawPiece, pageFont, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
 import { textButton } from "./shared/buttons.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { quoted } from "./shared/notice.js";
@@ -24,9 +25,9 @@ import { field } from "./shared/field.js";
 
 // What the page shows instead of a doc's key. Those are paths, so none can be this.
 export const ACTIVITY = "activity";
-// A week at a time, and fewer of its days once they come to this many entries: Herdr stopped a draw
-// of 1,100, and 570 took 40ms.
+// A week at a time, and fewer of its days once they come to this many entries.
 const DAYS = 7, MOST = 400;
+const LOADED = Date.now(); // In each row's id, as in a doc's page: Herdr doesn't say the size of one it knew before a reload.
 const BATCH = 200; // Entries a search goes through at once.
 // What a row says, a step under a doc's own text, as the list's rows have it.
 const ROW_TEXT = 14, LINE = 20;
@@ -51,6 +52,9 @@ export class ActivityPage {
     this.wanted = null; // The entry to open once the log is read.
     this.before = null; // Midnight after the newest day shown, or null for the latest.
     this.query = ""; this.hits = null; this.turn = 0; this.finding = false;
+    // Only the rows near the view are drawn. How tall each came out, and as what; the place the page was sent to; and
+    // where each row stood in the last draw.
+    this.pieces = new Pieces(); this.heights = new Counted(); this.drawnAs = new Map(); this.anchor = null; this.stood = null; this.list = null;
     this.box = InputState.new({ placeholder: "Search activity" });
     this.box.on("change", (_e, cx) => this.search(this.box.value(), cx));
     for (const [event, on] of [["focus", true], ["blur", false]]) this.box.on(event, (_e, cx) => { this.finding = on; cx.notify(); });
@@ -152,36 +156,73 @@ export class ActivityPage {
 
   // ---- drawing
 
+  // What the page lists, worked out again only once something it's from has changed, since a page being scrolled is drawn often.
+  listed() {
+    const from = [this.log.entries, this.log.more, this.hits, this.before, this.kind];
+    if (this.list?.from.every((one, i) => one === from[i])) return this.list;
+    const { shown: all, more } = this.week(), kinds = KINDS.map((kind) => [kind, all.filter((entry) => entry.kind === kind.id).length]).filter(([, count]) => count);
+    const kind = kinds.some(([one]) => one.id === this.kind) ? this.kind : null, shown = kind ? all.filter((entry) => entry.kind === kind) : all;
+    const rows = [...Map.groupBy(shown, (entry) => dayOf(entry.at)).values()].flatMap((entries) => [{ day: entries[0].at }, ...entries]);
+    // As wide as the longest name on the page, so the icons before them are one column.
+    const namesPx = Math.min(NAME_MAX, Math.max(0, ...shown.map((entry) => textPx(whose(entry) ?? "", TEXT) + 2)));
+    return this.list = { from, all, more, kinds, kind, rows, namesPx };
+  }
+
   // `layout` is { left, column, tight, top, height } and `docs` has what the page does for a doc's
   // pictures: { picture(block, doc, cx), openPicture(image), framed(t, el, picture, doc) }.
   render(t, scroll, layout, docs, cx) {
-    const { left, column, tight, top } = layout, { shown: all, more } = this.week(), searching = Boolean(this.hits), kinds = KINDS.map((kind) => [kind, all.filter((entry) => entry.kind === kind.id).length]).filter(([, count]) => count);
-    const kind = kinds.some(([one]) => one.id === this.kind) ? this.kind : null, shown = kind ? all.filter((entry) => entry.kind === kind) : all;
-    const rows = [...Map.groupBy(shown, (entry) => dayOf(entry.at)).values()].flatMap((entries) => [{ day: entries[0].at }, ...entries]);
+    const { left, column, tight, top, height } = layout, { all, more, kinds, kind, rows, namesPx } = this.listed(), searching = Boolean(this.hits);
     this.live = running();
-    // As wide as the longest name on the page, so the icons before them are one column.
-    this.namesPx = Math.min(NAME_MAX, Math.max(0, ...shown.map((entry) => textPx(whose(entry) ?? "", TEXT) + 2)));
+    this.namesPx = namesPx;
     const ends = (i) => ({ first: Boolean(rows[i - 1]?.day), last: !rows[i + 1] || Boolean(rows[i + 1].day) });
-    const line = (el) => div().pl(left).w_full().flex_none().child(el);
-    if (this.scrollTo) {
-      const at = rows.findIndex((row) => row.id === this.scrollTo);
-      this.scrollTo = null;
-      // Twice: a request made as the page is first drawn has no layout to go by yet. The day's heading
-      // comes along where the entry is its first.
-      if (at >= 0) for (const ms of [0, 60]) cx.timer.after(ms, (cx) => { scroll.scroll_to_item(rows.length + 1); scroll.scroll_to_item(rows[at - 1].day ? at : at + 1); cx.notify(); });
-    }
-    if (this.toTop) { this.toTop = false; cx.timer.after(0, (cx) => { scroll.scroll_to_item(0); cx.notify(); }); }
-    return v_flex().id("activity-list").size_full().overflow_y_scrollbar().mode("hover").track_scroll(scroll)
-      .child(line(v_flex().w(column).pt(top).gap(tight ? 12 : 18)
+    const head = () => v_flex().w(column).pt(top).gap(tight ? 12 : 18)
         .child(h_flex().flex_wrap().gap(tight ? 12 : 24).items_center().justify_between()
           .child(div().text_size(tight ? 24 : 30).line_height(1.15).font_semibold().text_color(t.foreground).child("Activity"))
           .when(this.log.entries.length > 0, (el) => el.child(field(t, "activity-find", this.box, this.finding, searching && this.hits ? { note: this.hits.length ? String(this.hits.length) : "", clear: (cx) => this.clear(cx) } : {}).w(tight ? column : 210))))
         .when(this.log.ready && !this.log.entries.length, (el) => el.child(div().text_size(16).line_height(1.45).text_color(t.muted).child("What your agents ship, what you decide and what goes wrong shows up here.")))
         .when(kinds.length > 1, (el) => el.child(h_flex().flex_wrap().gap(6).child(this.chip(t, null, "All", all.length, !kind)).children(kinds.map(([one, count]) => this.chip(t, one.id, one.says, count, one.id === kind)))))
         .when(searching && !all.length, (el) => el.child(div().pt(tight ? 4 : 12).child(div().text_size(ROW_TEXT).text_color(t.muted).child(`Nothing matches ${quoted(this.query)}`)).child(h_flex().pt(12).child(textButton("activity-none", "Clear the search", t, (cx) => this.clear(cx))))))
-        .when(this.before !== null, (el) => el.child(h_flex().child(textButton("activity-latest", "Back to the latest", t, (cx) => this.goTo(null, cx)))))))
-      .children(rows.map((row, i) => line(row.day ? this.day(t, row.day, column) : this.entry(t, row, ends(i), layout, docs, cx))))
-      .child(line(h_flex().w(column).pt(20).pb(64).when(more, (el) => el.child(textButton("activity-earlier", searching ? "Show earlier ones" : "Show the week before", t, (cx) => this.earlier(cx))))));
+        .when(this.before !== null, (el) => el.child(h_flex().child(textButton("activity-latest", "Back to the latest", t, (cx) => this.goTo(null, cx)))));
+    const foot = () => h_flex().w(column).pt(20).pb(64).when(more, (el) => el.child(textButton("activity-earlier", searching ? "Show earlier ones" : "Show the week before", t, (cx) => this.earlier(cx))));
+    const parts = [{ key: "head", make: head }, ...rows.map((row, i) => (row.day
+      ? { key: `day-${dayOf(row.day)}`, make: () => this.day(t, row.day, column) }
+      : { key: `entry-${row.id}`, as: `${ends(i).first}|${this.opened === row.id}|${this.reading === row.id}|${row.title}`, make: () => this.entry(t, row, ends(i), layout, docs, cx) })), { key: "foot", make: foot }];
+    const list = this.near(t, scroll, parts, left, docs.shows, [left, column, tight, this.namesPx, height, settings().zoom, codeFont()].join("|"), height, cx);
+    if (this.scrollTo) {
+      const at = parts.findIndex((part) => part.key === `entry-${this.scrollTo}`);
+      this.scrollTo = null;
+      // Twice: a request made as the page is first drawn has no layout to go by yet. The day's heading
+      // comes along where the entry is its first.
+      if (at >= 0) for (const ms of [0, 60]) cx.timer.after(ms, (cx) => { this.goTop(scroll, this.stood.tops[rows[at - 2].day ? at - 1 : at], height); cx.notify(); });
+    }
+    if (this.toTop) { this.toTop = false; cx.timer.after(0, (cx) => { this.goTop(scroll, 0, height); cx.notify(); }); }
+    return v_flex().id("activity-list").size_full().overflow_y_scrollbar().mode("hover").track_scroll(scroll)
+      .on_scroll_wheel((_e, cx) => { this.anchor = null; this.pieces.movedAt = Date.now(); if (this.pieces.near(scroll.offset().y)) cx.notify(); })
+      .child(this.anchor ? scrollAnchor(this.anchor) : div().absolute().size(0)) // What the page scrolls to.
+      .children(list);
+  }
+  goTop(scroll, top, height) { this.anchor = { top: Math.round(top), tall: scroll.viewport_size().height || height }; this.pieces.goes(this.anchor.top); scroll.scroll_to_item(0); }
+  // The parts near the view, and a space as tall as the rest. One nobody has drawn yet counts as a row of one line, and
+  // is measured while the page holds still. `size` is what decides how tall all of them are.
+  near(t, scroll, parts, left, shows, size, height, cx) {
+    const { heights, drawnAs } = this, zoom = settings().zoom ?? 1, y = scroll.offset().y, was = this.stood;
+    const tall = (part) => heights.get(part.key) ?? (part.key.startsWith("entry-") ? LINE + 2 * ROW_PAD : 0);
+    let tops = null, turn = null;
+    const now = () => { if (turn !== heights.turn) { tops = topsOf(parts.map(tall)); turn = heights.turn; } return tops; };
+    const as = (part) => `${size}|${part.as ?? ""}`, known = (i) => drawnAs.get(parts[i].key) === as(parts[i]) && heights.has(parts[i].key);
+    // One above the view that came out another height would move what's being read, so the page goes along with it.
+    const at = was && y > 0 ? pieceAt(was.tops, y) : 0, first = was?.keys[at];
+    if (at > 0 && first === parts[at]?.key && Math.abs(now()[at] - was.tops[at]) >= 1) this.goTop(scroll, now()[at] + y - was.tops[at], height);
+    this.stood = { keys: parts.map((part) => part.key), tops: now() };
+    // A shorter list than the one it was sent into would keep room for the old place.
+    if (this.anchor) this.anchor.top = Math.max(0, Math.min(this.anchor.top, now().at(-1) - this.anchor.tall));
+    const drawn = [], { rows, unseen } = this.pieces.draw(cx, t.motion, { now, known, rest: parts.some((_part, i) => !known(i)), views: [y, ...(this.anchor ? [this.anchor.top] : [])], keep: this.finding ? [0] : [], tall: scroll.viewport_size().height || height, where: () => (shows() ? scroll.offset().y : null), bottom: () => scroll.content_size().height - scroll.viewport_size().height }, (i) => {
+      const part = parts[i];
+      drawn.push(part);
+      return div().id(`line-${LOADED}-${part.key}`).pl(left).w_full().flex_none().on_size_change((size) => { heights.set(part.key, size.height / zoom); }).child(part.make());
+    });
+    for (const part of drawn) drawnAs.set(part.key, as(part));
+    return [...rows.map(({ el, from, to }) => el ?? div().id(`gap-${parts[from].key}`).w_full().flex_none().h(now()[to] - now()[from])), ...(unseen.length ? [div().id("unseen").absolute().top(0).left(0).w_full().h(0).overflow_hidden().child(v_flex().absolute().top(0).left(0).w_full().children(unseen))] : [])];
   }
 
   chip(t, kind, label, count, on) {

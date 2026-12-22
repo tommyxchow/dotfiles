@@ -213,6 +213,7 @@ export default class Docs extends View {
     this.row = props()?.part === "row";
     this.motion = new Motion();
     this.pieces = new Pieces(); this.pieces.strayed = () => { if (this.glide.goal === null) this.letGo(); }; this.sized = { pieces: new Set(), drawn: [] };
+    this.motion.scrolling = () => (this.here() === ACTIVITY ? this.activity.pieces : this.pieces).moving();
     if (props()?.part === "send") { if (!checking()) this.sender = new SendBar(cx); return; }
     this.docs = lastDocs(); this.error = null;
     if (!this.row) {
@@ -1758,7 +1759,7 @@ export default class Docs extends View {
 
   logPage(t, cx) {
     return this.activity.render(t, this.scrolls.get(ACTIVITY), { ...this.across(), tight: this.tight() || this.short(), top: this.top(), height: this.height },
-      { picture: (block, doc, cx) => this.imageOf(block, doc, cx), openPicture: (image, cx, set) => this.openImage(image, cx, set), openFile: (url, cx) => this.openFile(url, null, cx), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away(), framed: (t, el, picture, doc) => this.framed(t, el, picture, doc) }, cx);
+      { picture: (block, doc, cx) => this.imageOf(block, doc, cx), openPicture: (image, cx, set) => this.openImage(image, cx, set), openFile: (url, cx) => this.openFile(url, null, cx), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away(), shows: () => this.here() === ACTIVITY, framed: (t, el, picture, doc) => this.framed(t, el, picture, doc) }, cx);
   }
 
   // ---- a doc
