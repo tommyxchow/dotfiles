@@ -447,6 +447,11 @@ turn_ended() {
 worktree limit;     worker t90 limit     "$tmp/wt/limit"     claude-code done
 old_close limit "Done, and pushed."
 turn_ended t90 "$(date +%s)"
+# OpenCode reads idle after a turn that failed, with the close of the one before.
+worktree oc-failed; worker t917 oc-failed "$tmp/wt/oc-failed" opencode idle
+old_close oc-failed "Done, and pushed."
+turn_ended t917 "$(date +%s)"
+kept="$kept t917"
 # One whose close was saved as its turn ended still ends.
 worktree turn-ok;   worker t91 turn-ok   "$tmp/wt/turn-ok"   claude-code done
 close turn-ok "Done, and pushed."
@@ -626,6 +631,7 @@ expect end   ci-words   "one that says only CI still runs doesn't"
 expect keep  shared-try "a shared-checkout close that leaves up a server its agent started keeps it"
 expect keep  queued     "an OpenCode worker with a queued message stays"
 expect end   queued-jobs "a worker whose name holds queued still ends"
+expect check oc-failed  "an OpenCode worker whose last turn failed isn't judged by an older close"
 expect check limit      "a close older than its last turn, like one a usage limit stopped, isn't judged"
 expect end   turn-ok    "a close saved as its last turn ended is"
 expect check stopped    "a read notice that its turn stopped on an error isn't judged as a close"

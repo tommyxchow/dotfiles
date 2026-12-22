@@ -564,6 +564,13 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
     fi
   elif [ "$agent" = opencode ] && [ -f "$close" ] && ! board_says_waiting; then
     finished=1
+    # A failed or interrupted turn reads idle too, and leaves the close of an
+    # earlier one. One hq hasn't read isn't read through hc get, as above.
+    if [ -z "$unread" ]; then
+      info=$(hc get "$address" --json)
+      pid=$(printf '%s' "$info" | jq -r '.pid // empty' | tr -d '\r')
+      if close_predates_turn; then finished="" stale=1; fi
+    fi
   fi
 
   # The default branch is skipped, since a fork's PR can also come from a
@@ -649,7 +656,7 @@ EOF
   elif [ "$stale" = notice ]; then
     hint=check why="its last turn left a notice, not a close: $(head -n 1 "$close" | sed 's/, with no close.*//')"
   elif [ -n "$stale" ]; then
-    hint=check why="its last turn left no close, like one a usage limit stopped, so its close is from an earlier turn"
+    hint=check why="its last turn left no close, like one that failed or a usage limit stopped, so its close is from an earlier turn"
   elif [ -z "$finished" ] && [ "$status" = done ]; then
     hint=check why="its turn is over, but ${busy:-some} background job(s) still run"
   elif [ -z "$finished" ] && [ "$agent" = opencode ]; then
