@@ -8,7 +8,7 @@ fails=0
 
 # An hc that writes down what it was asked, one argument a line.
 mkdir "$S/bin"
-printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$@" > "%s/part" && mv "%s/part" "%s/said"\n' "$S" "$S" "$S" > "$S/bin/hc"
+printf '#!/bin/bash\nprintf "%%s\\n" "$@" > "%s/part" && mv "%s/part" "%s/said"\n' "$S" "$S" "$S" > "$S/bin/hc"
 chmod +x "$S/bin/hc"
 
 # The value of label $2 after a statusline drawn with rate limits $1.

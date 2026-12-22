@@ -37,7 +37,7 @@ printf 'not json' | bash "$guard" 2>/dev/null || { echo "FAIL  input that isn't 
 # A stand-in zsh that calls every non-empty script broken, so the shell check
 # runs on a machine without zsh too: under zsh it blocks, under bash it doesn't.
 mkdir -p "$tmp/fake-zsh"
-printf '%s\n' '#!/usr/bin/env bash' 'script=$(cat | tr -d "\n")' \
+printf '%s\n' '#!/bin/bash' 'script=$(cat | tr -d "\n")' \
   '[ -n "$script" ] && echo "zsh: parse error near x" >&2' 'exit 0' >"$tmp/fake-zsh/zsh"
 chmod +x "$tmp/fake-zsh/zsh"
 fake() {

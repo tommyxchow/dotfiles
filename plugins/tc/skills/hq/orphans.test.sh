@@ -96,31 +96,31 @@ printf '%s\n' \
   "821|820|01:00:00|/usr/local/bin/node|$tmp/main|node scratch.js" >>"$stub/table"
 
 cat >"$stub/bin/uname" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 echo Darwin
 EOF
 # ps: the comm listing when asked for comm, otherwise args.
 cat >"$stub/bin/ps" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 case "$*" in
   *comm=*) awk -F'|' '{ printf "%5s %5s %11s %s\n", $1, $2, $3, $4 }' "$STUB/table" ;;
   *) awk -F'|' '{ printf "%5s %s\n", $1, $6 }' "$STUB/table" ;;
 esac
 EOF
 cat >"$stub/bin/lsof" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 awk -F'|' '{ printf "p%s\nfcwd\nn%s\n", $1, $5 }' "$STUB/table"
 EOF
 # kill: logs what it is asked to stop; every process is already gone when
 # checked with -0, so nothing gets a KILL.
 cat >"$stub/bin/kill" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 [ "$1" = -0 ] && exit 1
 shift
 printf '%s\n' "$@" >>"$STUB/killed"
 EOF
 cat >"$stub/bin/hc" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 [ "$1" = ls ] && cat "$STUB/ls.json"
 EOF
 chmod +x "$stub/bin/"*
@@ -345,26 +345,26 @@ printf '%s\n' \
   "704	0	7200	node.exe	$upper\	node node_modules/.bin/vite" \
   "705	0	7200	node.exe	$win\	node stuck.js" >"$stub/wintable"
 cat >"$stub/bin/uname" <<'EOF2'
-#!/usr/bin/env bash
+#!/bin/bash
 echo MINGW64_NT-10.0-26300
 EOF2
 cat >"$stub/bin/powershell.exe" <<'EOF2'
-#!/usr/bin/env bash
+#!/bin/bash
 cat "$STUB/wintable"
 EOF2
 cat >"$stub/bin/cygpath" <<'EOF2'
-#!/usr/bin/env bash
+#!/bin/bash
 shift
 printf '%s\n' "$@"
 EOF2
 cat >"$stub/bin/taskkill" <<'EOF2'
-#!/usr/bin/env bash
+#!/bin/bash
 for pid; do :; done
 echo "$pid" >>"$STUB/killed"
 [ "$pid" != 702 ] && [ "$pid" != 705 ]
 EOF2
 cat >"$stub/bin/tasklist" <<'EOF2'
-#!/usr/bin/env bash
+#!/bin/bash
 case "$*" in *"PID eq 705"*) echo '"node.exe","705","Console","1","40,000 K"' ;; esac
 EOF2
 chmod +x "$stub/bin/"*

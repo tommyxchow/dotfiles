@@ -16,14 +16,14 @@ cp "$here/wait-guard.sh" "$here/session-start.sh" "$here/hq-waits.sh" "$here/rem
 echo 'cat "$STUB/procs"' >"$hq/process-table.sh"
 echo 'cat "$STUB/finished"' >"$hq/finished-workers.sh"
 cat >"$stub/bin/hc" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 case "$1" in
   get) cat "$STUB/me.json" ;;
   ls) if [ "$2" = --label ]; then cat "$STUB/label-${3#tc.agent=}.json" 2>/dev/null || echo '{"terminals":[]}'; else cat "$STUB/ls.json"; fi ;;
 esac
 EOF
 cat >"$stub/bin/claude" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 [ "$1" = agents ] && cat "$STUB/agents.json"
 EOF
 chmod +x "$stub/bin/hc" "$stub/bin/claude"

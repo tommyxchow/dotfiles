@@ -36,7 +36,7 @@ printf '{ "old": true }\n' > "$mod/jsconfig.json"
 # writes jsconfig.json only when the folder has none.
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/herdr-app" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 case "$1" in
   --version) echo "herdr-app 0.1.21" ;;
   check)

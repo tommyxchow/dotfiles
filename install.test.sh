@@ -110,9 +110,9 @@ panel="$home/herdr-app/mods/demo"
 repo_git() { GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$tmp/plain.gitconfig" git -C "$1" -c user.name=x -c user.email=x@example.test -c core.autocrlf=false "${@:2}" 2>&1; }
 mkdir -p "$bin" "$repo/herdr-app/mods/demo" "$repo/fonts/demo"
 printf 'font\n' > "$repo/fonts/demo/demo.ttf"
-printf '#!/usr/bin/env bash\n[ "$1" != --version ] || echo "herdr-app 0.1.21"\n' > "$bin/herdr-app"
+printf '#!/bin/bash\n[ "$1" != --version ] || echo "herdr-app 0.1.21"\n' > "$bin/herdr-app"
 cat > "$bin/cp" <<STUB
-#!/usr/bin/env bash
+#!/bin/bash
 case "\$2" in */demo/about.js) # Put aside there first.
   [ ! -e "$tmp/pull" ] || { rm "$tmp/pull"; GIT_CONFIG_GLOBAL="$tmp/plain.gitconfig" git -C "$repo" pull -q --ff-only "$tmp/next" HEAD > "$tmp/pulled" 2>&1 && echo pulled >> "$tmp/pulled"; } ;;
 esac
@@ -142,7 +142,7 @@ out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "an install wi
 printf '%s\n' "$out" | grep -q "WARN .*aren't committed" || fail "an uncommitted edit is warned about" "$out"
 
 # With no snapshot to copy from, the folder itself is used, and the install says that too.
-printf '#!/usr/bin/env bash\necho "tar: disk full" >&2\nexit 1\n' > "$bin/tar"
+printf '#!/bin/bash\necho "tar: disk full" >&2\nexit 1\n' > "$bin/tar"
 chmod +x "$bin/tar"
 out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "an install with no snapshot succeeds" "$out"
 [ "$(cat "$panel/said.js")" = 'export const said = 2;' ] || fail "with no snapshot the panels come from the folder" "$(cat "$panel/said.js")"

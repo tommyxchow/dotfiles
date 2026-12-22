@@ -18,7 +18,7 @@ cp "$here/hq-wait.sh" "$hq/"
 # hc ls with $STUB/ls, or one working child when there is none, or fails when
 # $STUB/ls-fails exists. $STUB/on-ls runs first, for what happens just then.
 cat >"$stub/bin/hc" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 if [ "$1" = ls ]; then
   [ -f "$STUB/ls-fails" ] && exit 1
   [ -f "$STUB/on-ls" ] && . "$STUB/on-ls"
@@ -53,12 +53,12 @@ EOF
 # How long the computer has gone untouched, on either system: $STUB/untouched
 # seconds, or none when that file is missing. Each look is counted.
 cat >"$stub/bin/powershell.exe" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 echo look >>"$STUB/looks"
 cat "$STUB/untouched" 2>/dev/null
 EOF
 cat >"$stub/bin/ioreg" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 echo look >>"$STUB/looks"
 [ -f "$STUB/untouched" ] && echo "    | | |   \"HIDIdleTime\" = $(cat "$STUB/untouched")000000000"
 EOF

@@ -11,7 +11,7 @@ failed=0
 stub="$tmp/stub"
 mkdir -p "$stub/bin" "$tmp/home/.local/state/hq"
 cat >"$stub/bin/hc" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 [ "$1" = get ] && cat "$STUB/me.json"
 EOF
 chmod +x "$stub/bin/hc"
@@ -86,7 +86,7 @@ expect "outside the desktop app nothing happens" research none
 real_jq=$(command -v jq)
 mkdir -p "$stub/crlf"
 cat >"$stub/crlf/jq" <<EOF
-#!/usr/bin/env bash
+#!/bin/bash
 "$real_jq" "\$@" | awk '{ printf "%s\r\n", \$0 }'
 EOF
 chmod +x "$stub/crlf/jq"

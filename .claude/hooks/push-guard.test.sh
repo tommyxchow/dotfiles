@@ -8,23 +8,21 @@ tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 
-# The stub answers `hc ls --json [--label k=v]` from terminals.json, without
-# the labels, as hc does. It logs any `hc get`, which the guard must never
+# The stub answers `hc ls --json [--label tc.agent=<role>]` from <role>.json or
+# all.json, made below from terminals.json without the labels, as hc does. It logs any `hc get`, which the guard must never
 # call, since that marks a worker's news seen. HC_FAIL makes it fail.
 mkdir -p "$tmp/bin"
 cat >"$tmp/bin/hc" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 [ -z "$HC_FAIL" ] || exit 1
 case "$1" in
   get) echo "get $*" >>"$FAKE_HC.log"; exit 1 ;;
   ls) ;;
   *) exit 1 ;;
 esac
-if [ "$2" = --label ]; then
-  jq --arg k "${3%%=*}" --arg v "${3#*=}" '{terminals: [.terminals[] | select(.labels[$k] == $v) | del(.labels)]}' "$FAKE_HC"
-else
-  jq '{terminals: [.terminals[] | del(.labels)]}' "$FAKE_HC"
-fi
+role=all
+[ "$2" != --label ] || role=${3#tc.agent=}
+exec cat "${FAKE_HC%/*}/$role.json"
 EOF
 chmod +x "$tmp/bin/hc"
 export FAKE_HC="$tmp/terminals.json" PATH="$tmp/bin:$PATH"
@@ -43,6 +41,10 @@ cat >"$tmp/terminals.json" <<'EOF'
   {"address": "t-loop2", "agent": "claude", "parent": "t-loop1", "labels": {}}
 ]}
 EOF
+for role in hq hq-retired; do
+  jq --arg role "$role" '{terminals: [.terminals[] | select(.labels["tc.agent"] == $role) | del(.labels)]}' "$FAKE_HC" >"$tmp/$role.json"
+done
+jq '{terminals: [.terminals[] | del(.labels)]}' "$FAKE_HC" >"$tmp/all.json"
 
 # A clone on main with a worktree on a task branch and one detached at a
 # commit, plus a clone whose default branch is trunk.

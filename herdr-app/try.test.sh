@@ -36,7 +36,7 @@ printf 'export {};\n' > "$repo/shared/unused.js"
 # The stub's window is open while $tmp/open exists; status prints $tmp/status.json.
 stub="$tmp/herdr-app"
 cat > "$stub" <<EOF
-#!/usr/bin/env bash
+#!/bin/bash
 case "\${1:-}" in
   "") printf '%s\n' "\$HERDR_APP_HOME" >> "$tmp/opened"
       printf '%s|%s\n' "\${HC_SESSION:-}" "\${HC_TERMINAL_SOCKET:-}" > "$tmp/app-core"; touch "$tmp/open"
@@ -56,7 +56,7 @@ printf '{ "layout": "tc", "errors": [] }\n' > "$tmp/status.json"
 hc_stub="$tmp/hc"
 mkdir -p "$tmp/cores"
 cat > "$hc_stub" <<EOF
-#!/usr/bin/env bash
+#!/bin/bash
 printf '%s|%s|%s\n' "\${HC_SESSION:-}" "\${HC_SOCKET:-}\${HC_TERMINAL_SOCKET:-}\${HC_TERMINAL_ID:-}" "\$*" >> "$tmp/hc.log"
 core="$tmp/cores/\${HC_SESSION:-person}"
 state="\${XDG_STATE_HOME:-$tmp/state}/herdr-core/\${HC_SESSION:-default}"

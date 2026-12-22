@@ -15,7 +15,7 @@ unset GH_HOST
 # arguments and folder.
 mkdir -p "$tmp/bin" "$tmp/bodies" "$tmp/repo/sub" "$tmp/repo/other"
 cat >"$tmp/bin/gh" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "$PWD :: $* :: host=$GH_HOST" >>"$FAKE_GH/log"
 pr=current
 [ "$3" != "--json" ] && [ "$3" != "--repo" ] && pr="$3"

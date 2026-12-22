@@ -18,16 +18,16 @@ cp "$here/pickup.sh" "$here/hq-waits.sh" "$here/inbox-check.sh" "$here/board.sh"
 
 # hc get gives a terminal's label from $STUB/label-<address>, hq by default.
 cat >"$stub/bin/hc" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 case "$1" in
   get) printf '{"labels":{"tc.agent":"%s"}}\n' "$(cat "$STUB/label-$2" 2>/dev/null || echo hq)" ;;
   ls) if [ "$2" = --label ]; then echo '{"terminals":[]}'; else cat "$STUB/ls.json"; fi ;;
 esac
 EOF
-printf '#!/usr/bin/env bash\nexit 0\n' >"$stub/bin/gh"
+printf '#!/bin/bash\nexit 0\n' >"$stub/bin/gh"
 # Node on Windows needs a drive path, both for the script and for home.
 native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
-printf '#!/usr/bin/env bash\nexec node "%s" "$@"\n' "$(native "$here/../../../../bin/activity.mjs")" >"$stub/bin/activity"
+printf '#!/bin/bash\nexec node "%s" "$@"\n' "$(native "$here/../../../../bin/activity.mjs")" >"$stub/bin/activity"
 chmod +x "$stub/bin/hc" "$stub/bin/gh" "$stub/bin/activity"
 echo '{"terminals":[]}' >"$stub/ls.json"
 
