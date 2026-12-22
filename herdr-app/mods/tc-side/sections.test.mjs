@@ -2482,6 +2482,15 @@ test("the folded sidebar's check opens the same answers in a card, open there wh
   assert.ok(never.row("answer-clear").handlers.on_click, "with none, it unfolds the sidebar as before");
 });
 
+test("a question that's back with no answer says it was asked before, and what you picked then", async () => {
+  const at = async (line) => { const page = await inbox({ board: `## Needs you\n- ${line}\n`, terminals: [hq], agents: [{ address: "t1", pane: "p1" }] }); await until(() => page.side.inbox.questions.length); return page; };
+  const again = await at("7. gone: the question seven, with a third way (a, pick: keep it / b: drop it / c: wait).");
+  assert.match(text(again.row("question-row-7")), /gone · Asked again after you picked 7a: keep it$/);
+  click(again.row("question-row-7"), again.cx); click(again.row("choice-7-b"), again.cx); click(again.row("question-row-7"), again.cx);
+  assert.match(text(again.row("question-row-7")), /Your pick 7b: drop it$/, "until you pick now");
+  assert.doesNotMatch(text((await at("8. gone: question 7 (a, pick: keep it / b: drop it).")).row("question-row-8")), /Asked again/, "another number is another question");
+});
+
 test("in the folded sidebar's card, words cut for room are in full on hover", async () => {
   const long = "a side list that stays open while you read and closes again once the pointer leaves it";
   const page = await inbox({ entries: (doc) => [{ id: "e", kind: "decided", minutes: 5, ...answered("7", "a", long, "b, drop it", doc) }] });

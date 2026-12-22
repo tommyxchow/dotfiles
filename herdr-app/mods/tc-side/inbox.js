@@ -20,6 +20,7 @@ import { asksNow, taskOf, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.j
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { LogReader, NAME_GAP } from "./shared/activity-view.js";
 import { answersOf, dayOf } from "./shared/activity.js";
+import { sameQuestion } from "./shared/answer-text.js";
 import { count, day, moment } from "./shared/format.js";
 import { STOPPED } from "./shared/home-data.js";
 import { harnessIcon } from "./shared/app-icon.js";
@@ -93,8 +94,8 @@ export class Inbox {
     this.cards = new HoverCards();
     this.questions = [];
     this.lately = []; // The last few answered (shared/decision.js).
-    this.answeredAt = []; // When each of the last days' was.
-    this.past = { rows: [], laid: [], scroll: ScrollHandle.new() }; // What the last draw had under Decided, null for its rows while it's closed.
+    this.answered = []; // Every one of the last days.
+    this.past = { rows: [], laid: [], scroll: ScrollHandle.new() }; // What the last draw had under Decided: none while it's closed, and null for `rows` with nothing in it at all.
     this.apps = appsIn([]);
     this.said = JSON.stringify([[], [], []]);
     this.leaves = []; // What the last draw had on its way out.
@@ -117,12 +118,12 @@ export class Inbox {
     }));
     const log = new LogReader(LATELY_DAYS);
     cx.spawn((cx) => log.watch(cx, async (cx) => {
-      const lines = await log.lines(), from = log.from(), all = answered(lines.filter((one) => !from || one.at >= from)), lately = all.slice(0, LATELY), answeredAt = all.map(({ at }) => at);
+      const lines = await log.lines(), from = log.from(), all = answered(lines.filter((one) => !from || one.at >= from)), lately = all.slice(0, LATELY), rows = all.map(({ at, row }) => [at, row]);
       // A doc that's gone since leaves the entry in Activity to open.
       for (const one of lately) if (one.doc && !(await this.onDocsPage(slash(one.doc)))) one.doc = null;
-      const apps = appsIn(lines), said = JSON.stringify([lately, [...apps.names], answeredAt]);
+      const apps = appsIn(lines), said = JSON.stringify([lately, [...apps.names], rows]);
       if (said === this.said) return;
-      Object.assign(this, { apps, lately, answeredAt, said });
+      Object.assign(this, { apps, lately, answered: all, said });
       cx.notify();
     }));
   }
@@ -380,7 +381,7 @@ export class Inbox {
   pastHeading(t, width, inCard = false) {
     const today = dayOf(Date.now()), { card } = this, open = inCard ? card.look : this.looking();
     const flip = (cx) => { if (inCard) card.look = !open; else { this.look = open ? null : ""; this.past.scroll = ScrollHandle.new(); } this.cards.reset(); cx.notify(); };
-    return dayHeading(t, "decided", DECIDED, { today: this.answeredAt.filter((at) => dayOf(at) === today).length, width, closed: !open, turns: true, onClick: flip, all: (cx) => this.leave(cx, () => run("tc-docs.activity=decided")) });
+    return dayHeading(t, "decided", DECIDED, { today: this.answered.filter(({ at }) => dayOf(at) === today).length, width, closed: !open, turns: true, onClick: flip, all: (cx) => this.leave(cx, () => run("tc-docs.activity=decided")) });
   }
 
   // The folded sidebar's: how many wait on you, which opens them beside it to answer there, or a check once nothing
@@ -640,10 +641,11 @@ export class Inbox {
     const tag = `${ask.id ?? ""}${chosen}`, named = option?.label ? `${tag}: ${option.label}` : tag, note = answer.note?.trim();
     const why = !option?.why ? "" : option.label ? `${/[.!?]$/.test(option.label) ? "" : "."} ${option.why}` : `: ${option.why}`;
     const words = answer.pick ? named : answer.words || note, done = Boolean(words) && !answer.sent && !answer.returned;
+    const again = !answer.pick && !note && !answer.was && this.before(ask);
     // Its choices say the rest while they show.
     // Shorter on a sidebar where the lead would leave the choice no room on its line.
     const [picked, advised] = twoLines(`Recommended ${tag}: abcdef`, TEXT, room).rest ? ["Pick", "Rec"] : ["Your pick", "Recommended"];
-    const says = answer.sent ? (open ? `Sent ${day(answer.sent, { within: true })}${!answer.pick && answer.words ? `: ${answer.words}` : ""}` : `Sent ${answer.pick || answer.words ? `${words}${note ? `. ${note}` : ""}` : `your note: ${note}`}`) : open ? "" : answer.returned ? "Stopped with the same choices" : answer.pick ? `${picked} ${named}${note ? `. ${note}` : ""}` : note ? `Your note: ${note}` : chosen ? `${advised} ${named}${why}` : "";
+    const says = answer.sent ? (open ? `Sent ${day(answer.sent, { within: true })}${!answer.pick && answer.words ? `: ${answer.words}` : ""}` : `Sent ${answer.pick || answer.words ? `${words}${note ? `. ${note}` : ""}` : `your note: ${note}`}`) : open ? "" : answer.returned ? "Stopped with the same choices" : again ? `Asked again after you picked ${again.id}${again.pick}${again.says ? `: ${again.says}` : ""}` : answer.pick ? `${picked} ${named}${note ? `. ${note}` : ""}` : note ? `Your note: ${note}` : chosen ? `${advised} ${named}${why}` : "";
     const under = twoLines(owner.name && says ? `${owner.name} · ${says}` : says, TEXT, room, owner.name && owner.app?.icon ? APP_PX : 0);
     const click = (cx) => {
       if (can) { answering.opened = open ? null : id; this.cards.reset(); if (!open) this.reveal = rowOf(group, ask); cx.notify(); return; }
@@ -686,6 +688,12 @@ export class Inbox {
     return h_flex().id(id).h(LINE_PX + 4).my(-2).px(4).mx(-4).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.muted).map(tipOn(t, id, tip))
       .map(lights(t, id, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.leave(cx, () => go(cx)); })
       .child(svg("mods/tc-docs/file-text.svg").size(ICON));
+  }
+
+  // What was picked the last time this was asked, for one that's back with no answer, so it doesn't look like one that never went.
+  // On HQ's board a number is one question's, however it's worded by now. A doc's is only that while its words are the same.
+  before(ask) {
+    return this.answered.find((one) => one.pick && ask.id && String(one.id) === String(ask.id) && (sameQuestion(one.title, ask.title) || (ask.boardKey && (one.doc ? slash(one.doc) : null) === (ask.path ?? null)))) ?? null;
   }
 
   // What was said to the round before this one, which went, so it's no answer to this one.
