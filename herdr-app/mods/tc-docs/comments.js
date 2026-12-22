@@ -157,8 +157,12 @@ export class Comments {
     const { list, drafts } = commentsOn(doc), box = this.box?.key === doc.key ? this.box : null;
     return [...without(drafts, box?.id), ...(box && !isUntouched(box) ? [box] : [])].reduce(into, list);
   }
-  // The last one on a part, or undefined. One whose own part is gone can be shown there, and isn't on it.
-  lastOn(doc, index) { return this.all(doc).findLast(({ on }) => on.kind === doc.blocks[index].kind && placeOf(doc, on).index === index); }
+  // The last one on a picture, or undefined. One whose own picture was taken out is shown under a part near it, and isn't
+  // on that. One with a new caption is still the same file.
+  lastOn(doc, index) {
+    const { src } = doc.blocks[index], has = ({ kind, text }) => kind === "image" && text.includes(`(${src}`);
+    return this.all(doc).findLast(({ on }) => { const at = placeOf(doc, on); return at.index === index && (!at.changed || has(on)); });
+  }
   // The ones that haven't gone. Send takes the one being written too.
   waiting(doc) { return this.all(doc).filter((c) => !c.sent); }
   take(doc) {

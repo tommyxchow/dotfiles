@@ -528,6 +528,17 @@ test("a comment written on an enlarged picture is the page's own, and leaves the
   assert.match(page.sent.at(-1)[2], /on the image in "One"\n   > .*First.*\n   Too dark here$/);
 });
 
+test("a comment whose picture was taken out isn't on the one beside it, and one with a new caption still is", async () => {
+  const three = "# Plan\n\nVerdict: good, nothing for you.\n\n## One\n\n![First](one.png)\n\n![Mid](mid.png)\n\n![Second](two.png)\n", page = await enlarged(three), { docs, cx } = page;
+  docs.closeImage(); docs.comments.open(docs.doc(), page.part("Mid")); page.type("About mid"); docs.comments.add(docs.doc());
+  await page.save(three.replace("![Mid](mid.png)\n\n", "")); page.enlarge();
+  assert.equal(page.icon(), "message-square.svg");
+  await page.say("About first"); await page.click("comment-add");
+  assert.deepEqual(kept().list.map((c) => [c.text, c.on.text]), [["About mid", "![Mid](mid.png)"], ["About first", "![First](one.png)"]]);
+  await page.save(three.replace("![Mid](mid.png)\n\n", "").replace("![First]", "![The first one]")); page.enlarge();
+  await page.click("zoomed-comment"); assert.equal(docs.comments.input.value(), "About first");
+});
+
 test("keys typed in the box over a picture never move it, and those pressed on the picture still do", async () => {
   const page = await enlarged(), was = page.sits();
   await page.say("a");
