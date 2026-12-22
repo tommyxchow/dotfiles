@@ -2275,19 +2275,33 @@ test("a card's Undo goes away with another file, and every Undo with another ses
 });
 
 test("a card's buttons are where its line says they are, beside its words or under them", async () => {
-  for (const width of [600, 300]) {
-    const panel = await withComments([1, "why is this a constant and not a setting somebody can change from the page itself, like the rest of them are?"]), { id } = panel.pending()[0];
+  for (const [width, words] of [[600, "why a constant?"], [600, "why is this a constant and not a setting somebody can change from the page itself, like the rest of them are?"], [600, "why?\nit could be a setting"], [300, "why a constant and not a setting?"]]) {
+    const panel = await withComments([1, words]), { id } = panel.pending()[0];
     panel.inlineBox = () => ({ left: 10, width }); panel.render(cx);
     const [entry] = panel.inline.cards.get(1), item = panel.withInline(panel.diffRow(panel.rows[1], 1, theme(), 14, new Set()), 1, theme(), 14), strip = find(item, `comment-card-${id}`);
-    assert.ok(entry.lines.length > 1); assert.equal(entry.stacked, width === 300);
+    assert.equal(entry.stacked, words !== "why a constant?", words);
     const first = 17, last = 17 + 22 * entry.lines.length, [at, not] = entry.stacked ? [last, first] : [first, last], press = (dx, dy) => panel.cardButtonAt(1, dy, { local_position: { x: 10 + width + dx } })?.action;
-    assert.deepEqual([press(-20, at), press(-44, at), press(-20, not), press(-60, at)], ["remove", "edit", undefined, undefined], `${width}px wide`);
+    assert.deepEqual([press(-20, at), press(-44, at), press(-20, not), press(-60, at)], ["remove", "edit", undefined, undefined], `${width}px wide, ${words}`);
     assert.equal(style(strip, "h"), panel.entryHeight(entry) - 10);
   }
 });
 
+test("a narrow card gives Show more a line of its own, so Edit and Remove stay where a press looks for them", async () => {
+  for (const [width, own] of [[160, true], [600, false]]) {
+    const panel = await withComments([1, "why?\n".repeat(30)]), { id } = panel.pending()[0];
+    panel.inlineBox = () => ({ left: 10, width }); panel.render(cx);
+    const [entry] = panel.inline.cards.get(1), item = panel.withInline(panel.diffRow(panel.rows[1], 1, theme(), 14, new Set()), 1, theme(), 14);
+    const under = 17 + 22 * entry.lines.length, last = under + (own ? 22 : 0), press = (dx, dy) => panel.cardButtonAt(1, dy, { local_position: { x: 10 + width + dx } })?.action;
+    assert.equal(entry.own, own);
+    assert.deepEqual([press(-20, last), press(-44, last), press(40 - width, under)], ["remove", "edit", "whole"], `${width}px wide`);
+    const row = findAll(item, (n) => find(n, `card-edit-${id}`) && text(n).includes("Line")).at(-1);
+    assert.equal(text(row).includes("Show more"), !own);
+    assert.equal(style(find(item, `comment-card-${id}`), "h"), 22 * (entry.lines.length + (own ? 2 : 1)) + 18);
+  }
+});
+
 test("a card's lines go under its words once they'd leave those less than half of it, so none is cut for its label", async () => {
-  const panel = await withComments([1, "why is this a constant and not a setting somebody can change from the page itself, like the rest of them are?"]);
+  const panel = await withComments([1, "why a constant?"]);
   const at = (lines, width) => { panel.setPending(panel.pending().map((c) => ({ ...c, lines }))); panel.inlineBox = () => ({ left: 10, width }); panel.render(cx); return panel.inline.cards.get(1)[0]; };
   assert.deepEqual([at("7", 370).stacked, at("41-43 (old numbering, removed)", 370).stacked, at("41-43 (old numbering, removed)", 600).stacked], [false, true, false]);
   for (const width of [300, 370, 440, 600]) assert.ok(at("141-143 (old numbering, removed)", width).lines.every((line) => !line.endsWith("…")), `${width}px wide`);

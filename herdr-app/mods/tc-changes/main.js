@@ -345,11 +345,12 @@ const CARD_LINES = 12, INLINE_GAP = 10, INLINE_TOP = INLINE_GAP / 2, BOX_HEIGHT 
 const BOX_MIN_WIDTH = 300;
 // A card's two buttons, side by side at the end of its line, the last one this far from its edge, as on a doc.
 const CARD_BUTTON = 24, CARD_END = SIDE - 6;
-// How wide a card's words can be, `width` being its own, and whether its lines and buttons go under them: beside them, they'd
-// leave the words less than half of it.
+// How wide a card's words can be, `width` being its own: beside its lines and buttons, and with those on a line under them. They
+// go there once they'd leave the words less than half of it, or the words are more than one line, since a column beside
+// those would be empty but for its first line.
 const cardRoom = (label, width) => {
-  const whole = width - WORDS_AT - SIDE, beside = whole - 16 - Math.ceil(textPx(label, TEXT)) - 8 - 2 * CARD_BUTTON - CARD_END + SIDE, stacked = beside < width / 2;
-  return { stacked, room: stacked ? whole : beside };
+  const whole = width - WORDS_AT - SIDE, beside = whole - 16 - Math.ceil(textPx(label, TEXT)) - 8 - 2 * CARD_BUTTON - CARD_END + SIDE;
+  return { whole, beside: beside < width / 2 ? 0 : beside };
 };
 // What the box's first line of buttons takes, a quiet button being 10px wider than its words on each side.
 const COPY = "Copy lines", KEPT = "Your new comment is kept", px = (words) => Math.ceil(textPx(words, TEXT)), copiedWords = (n) => `Copied ${count(n, "line", "lines")}`;
@@ -361,7 +362,9 @@ const REMOVED_HEIGHT = 2 * PAD + LINE, UNDO_GAP = 8, UNDO_PX = Math.ceil(textPx(
 const removedPx = (c, width) => Math.max(0, Math.min(Math.ceil(textPx(removedWords(c.text), WORDS)) + 4, width - WORDS_AT - UNDO_GAP - UNDO_PX - CARD_BUTTON - CARD_END));
 // The line under a comment too long to show whole, as on a doc.
 const wholeWords = (whole) => (whole ? "Show less" : "Show more");
-const cardHeight = ({ lines, long, stacked }) => INLINE_GAP + 2 * PAD + (lines.length + (long ? 1 : 0) + (stacked ? 1 : 0)) * LINE;
+// Whether that button needs a line of its own: in a narrow card it would push Edit and Remove past the card's edge.
+const ownLine = (label, width) => px(wholeWords(false)) + 8 + textPx(label, TEXT) + 8 + 2 * CARD_BUTTON > width - WORDS_AT - CARD_END;
+const cardHeight = ({ lines, stacked, own }) => INLINE_GAP + 2 * PAD + (lines.length + (own ? 1 : 0) + (stacked ? 1 : 0)) * LINE;
 // What a card and the box call their lines: "Line 41", "Lines 41–43", "Old lines 3–5". The label
 // sent to the agent keeps its own wording; this is only how the panel shows it.
 const linesText = (label) => {
@@ -2221,9 +2224,10 @@ export default class Changes extends View {
         continue;
       }
       // Measured letter by letter, in em, since a line that ran past its card would lose its last words.
-      const { stacked, room } = cardRoom(linesText(c.lines), this.inlineBox(side, size).width), every = this.wrappedComment(c, room / WORDS);
+      const wide = this.inlineBox(side, size).width;
+      const { whole: room, beside } = cardRoom(linesText(c.lines), wide), every = this.wrappedComment(c, room / WORDS), stacked = every.length > 1 || textEm(every[0]) * WORDS > beside;
       // A line or two more just shows, since the button takes a line itself.
-      const long = every.length > CARD_LINES + 2, whole = long && this.whole.has(c.id), entry = { c, side, stacked, long, whole, lines: long && !whole ? cutLines(every, room / WORDS, CARD_LINES, textEm) : every };
+      const long = every.length > CARD_LINES + 2, whole = long && this.whole.has(c.id), entry = { c, side, stacked, long, whole, own: long && ownLine(linesText(c.lines), wide), lines: long && !whole ? cutLines(every, room / WORDS, CARD_LINES, textEm) : every };
       cards.set(index, [...(cards.get(index) ?? []), entry]);
       add(index, cardHeight(entry));
     }
@@ -2324,7 +2328,7 @@ export default class Changes extends View {
       const height = this.entryHeight(entry);
       if (y < height) {
         // The buttons are centered on the card's first line, or on the one under its words, as withInline draws them.
-        const top = INLINE_TOP + PAD - (CARD_BUTTON - LINE) / 2 + (entry.stacked ? (entry.lines.length + (entry.long ? 1 : 0)) * LINE : 0);
+        const top = INLINE_TOP + PAD - (CARD_BUTTON - LINE) / 2 + (entry.stacked ? (entry.lines.length + (entry.own ? 1 : 0)) * LINE : 0);
         if (entry.long) {
           const under = INLINE_TOP + PAD + entry.lines.length * LINE, from = this.inlineBox(entry.side, settings().font_size).left + WORDS_AT;
           if (y >= under && y < under + LINE && x >= from && x < from + px(wholeWords(entry.whole))) return { id: entry.c.id, action: "whole" };
@@ -2354,15 +2358,16 @@ export default class Changes extends View {
   }
 
   // A pending comment under its lines, as one on a doc is drawn: its words first, and at the end of their line which lines
-  // it's on, Edit and remove. Every card is unsent, so none says so. Drawn inside the
+  // it's on, Edit and remove, or those on a line under more words than that. Every card is unsent, so none says so. Drawn inside the
   // list, so it holds no handlers: pressInline finds the buttons by where they sit.
   commentCard(entry, t, size) {
-    const { c, side, lines, long, whole, stacked } = entry, { left, width } = this.inlineBox(side, size), { corner, over, box } = lookOf(t);
+    const { c, side, lines, long, whole, stacked, own } = entry, { left, width } = this.inlineBox(side, size), { corner, over, box } = lookOf(t);
     const button = (action, icon, tip) => div().id(`card-${action}-${c.id}`).tooltip(tip).size(CARD_BUTTON).flex_none().flex().items_center().justify_center().rounded(box - 5).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).child(svg(icon).size(ICON));
-    const ends = h_flex().h(LINE).flex_none().gap(8).items_center().mr(CARD_END - SIDE).text_size(TEXT).text_color(t.muted).child(div().when(stacked, (e) => e.flex_1().min_w(0).truncate()).child(linesText(c.lines)))
+    const more = long && div().id(`card-whole-${c.id}`).flex_none().text_size(TEXT).font_medium().text_color(t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground)).child(wholeWords(whole));
+    const ends = h_flex().h(LINE).flex_none().gap(8).items_center().mr(CARD_END - SIDE).text_size(TEXT).text_color(t.muted).when(long && !own, (e) => e.child(more)).child(div().when(stacked, (e) => e.flex_1().min_w(0).truncate().text_right()).child(linesText(c.lines)))
       .child(h_flex().flex_none().child(button("edit", PENCIL, "Edit this comment")).child(button("remove", CLOSE, "Remove this comment")));
     const words = v_flex().flex_1().min_w(0).child(div().h(lines.length * LINE).flex_none().overflow_hidden().whitespace_nowrap().text_color(t.foreground).child(lines.join("\n")))
-      .when(long, (e) => e.child(h_flex().h(LINE).flex_none().child(div().id(`card-whole-${c.id}`).flex_none().text_size(TEXT).font_medium().text_color(t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground)).child(wholeWords(whole)))));
+      .when(own, (e) => e.child(h_flex().h(LINE).flex_none().child(more)));
     return div().w_full().h(cardHeight(entry)).flex_none().pt(INLINE_TOP).pl(left)
       .child(commentRow(h_flex().id(`comment-card-${c.id}`), FILLED, t.foreground).w(width).h(cardHeight(entry) - INLINE_GAP).rounded(corner).bg(over)
         .child(stacked ? words.child(ends) : h_flex().flex_1().min_w(0).gap(16).items_start().child(words).child(ends)));
