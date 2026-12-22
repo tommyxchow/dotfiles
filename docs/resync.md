@@ -24,8 +24,9 @@ the linked one and say so.
 
 With neither link, or a link whose checkout is gone, take the current workspace if
 it is this repo (root `install.sh` plus `.claude/CLAUDE.md`), then
-`~/dev/dotfiles`. Clone `https://github.com/tommyxchow/dotfiles.git` to
-`~/dev/dotfiles` only when none of those exists. Do not search the whole disk.
+`~/Developer/dotfiles` or the older `~/dev/dotfiles`. Clone
+`https://github.com/tommyxchow/dotfiles.git` to `~/Developer/dotfiles`, where the
+Docs page looks for this repo's docs, only when none of those exists. Do not search the whole disk.
 
 Install from the main checkout, never from a linked worktree. The installer stops
 in one and names the checkout to use, since its links would break once the
@@ -196,7 +197,7 @@ restore any `enabledPlugins` key it removed by editing the JSON, not with
 `--scope user` if it vanished.
 
 Candidate repos are the sibling project folders of wherever "Find the repo"
-found this repo, for example everything next to `~/dev/dotfiles`. Other repos
+found this repo, for example everything next to `~/Developer/dotfiles`. Other repos
 may still **enable** uninstalled plugins in their own `.claude/settings.json`.
 In a repo of mine, by the global file's test, remove those leftover
 `enabledPlugins` keys (or the whole object if it is only leftovers). In any other,
@@ -392,11 +393,11 @@ stays as it is. When `herdr-app --version` is newer than it was at the last resy
 `~/.config/herdr-app/keys.json` with `defaults/keys.json` in `herdrdev/herdr-app`
 (`defaults/keys.macos.json` on a Mac) and add the keys that are new there.
 
-Every mod but `tc-docs` is a frozen copy of Herdr's own, so an app update doesn't reach
+Every mod but `tc-docs` and `tc-ask` is a frozen copy of Herdr's own, so an app update doesn't reach
 them. When `herdr-app --version` is newer than `cloned_from.version` in a mod's
 `mod.json`, which the installer reports as a `NOTE`, diff the repo copy against
 Herdr's shipped `mods/sheet-side/` (`main.js`, `agents.js`, `spaces.js`,
-`menus.js`, `sidebar.js`), `mods/sheet-tabs/main.js`, `mods/menu/main.js`, `mods/new-menu/main.js`, `mods/changes/main.js`, `mods/files/main.js`, or, for `tc-search`, `frame/palette/main.js`.
+`menus.js`, `sidebar.js`), `mods/sheet-tabs/main.js`, `mods/sheet-pane/main.js` for `tc-pane`, `mods/toast/main.js` for `tc-notice`, `mods/menu/main.js`, `mods/new-menu/main.js`, `mods/changes/main.js`, `mods/files/main.js`, or, for `tc-search`, `frame/palette/main.js`.
 The session picker, header menus, title rules and sidebar widths moved out of those copies
 into `herdr-app/shared/`, so read those files beside them.
 Each copy's header lists what tc changed, so anything else that differs is
@@ -443,4 +444,5 @@ What changed, anything still broken, and what the user must do.
 - Claude Code: `/reload-plugins` if marketplace plugins changed.
 - If the installer warned that `~/.local/bin` is not on PATH, you added the export line it prints to the shell profile: say which file, and that `wait-for` resolves from the next shell on.
 
-Do not commit. Do not push.
+Commit nothing but an update of Herdr's ported into our mods, as above, and
+do not push.

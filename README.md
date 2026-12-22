@@ -8,8 +8,8 @@ sessions may need a reload or restart to use revised instructions.
 ## Install
 
 ```bash
-git clone https://github.com/tommyxchow/dotfiles.git ~/dev/dotfiles
-cd ~/dev/dotfiles
+git clone https://github.com/tommyxchow/dotfiles.git ~/Developer/dotfiles
+cd ~/Developer/dotfiles
 ./install.sh
 ```
 
