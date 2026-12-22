@@ -185,7 +185,13 @@ test("resting on an agent shows its task, steps, last words, what it did today a
   assert.deepEqual(page.asked.filter(([verb]) => verb === "read"), [], "no terminal is read until someone looks");
   page.rest("nav"); await page.settle();
   const words = text(page.rest("nav"));
-  for (const says of ["A calmer nav", "3 lines added", "NowWriting the nav's test", "Last saidThe nav waits now. Next is its test.", "LatelyThe nav has a test", "39% of 400K", "Opus · high"]) assert.ok(words.includes(says), `${says} in ${words}`);
+  for (const says of [
+    "A calmer nav",
+    "3 lines added",
+    "NowWriting the nav's test", "Last saidThe nav waits now. Next is its test.", "LatelyThe nav has a test",
+    "39% of 400K",
+    "Opus · high",
+  ]) assert.ok(words.includes(says), `${says} in ${words}`);
   assert.ok(!words.includes("Someone else's"));
   page.rest("nav");
   assert.equal(page.asked.filter(([verb]) => verb === "read").length, 1, "read once while it's up");

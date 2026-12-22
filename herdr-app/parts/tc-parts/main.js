@@ -99,7 +99,12 @@ const STEPS = [
 ];
 const AGENT = {
   id: "full", name: LONG, icon: null, state: "blocked", says: "Needs you", age: "3 minutes", task: "Stop the nav flicker on sign-in", steps: STEPS[2][1], doing: "Push it to main?", said: SENTENCE,
-  model: "Opus 5.6, high", context: { percent: 91, says: "91% of 200K", high: true }, work: [{ icon: "mods/tc-docs/check.svg", color: "#66800b", says: "3 commits to push" }], did: [{ id: 1, kind: "shipped", title: "The banner asks customers to check their email", at: "3:40pm" }],
+  context: { percent: 91, says: "91% of 200K", high: true },
+  model: "Opus 5.6, high",
+  work: [
+    { icon: "mods/tc-docs/check.svg", color: "#66800b", says: "3 commits to push" },
+  ],
+  did: [{ id: 1, kind: "shipped", title: "The banner asks customers to check their email", at: "3:40pm" }],
 };
 
 export default class Parts extends View {
