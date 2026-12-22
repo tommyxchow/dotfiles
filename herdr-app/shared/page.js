@@ -168,10 +168,13 @@ export function withButton(id, text, found, { width, size, onSelect, fixed = fal
 // - `wrap` is { on, click }, and drawn only for a block with a line too long for it. Off, the block
 //   scrolls sideways, with a bar under it that always shows. `char` is how wide one letter of code draws.
 // - `act`, { label, tip, click }, is what else its code is for, like typing it into a session.
+// - `side`, { handle, from, to }, is the part of the piece's text to show where it scrolls, like a match far along a line.
+//   The handle's `scroll_to_item(1)` goes to it.
 const CODE_PAD = 13, STRIP = ROW + 8, NAME_LEAST = 56; // Enough of a name to know it by, before a long button takes the rest.
+const AROUND_MATCH = 40; // About five letters on each side, so a match isn't against the edge.
 const SCROLLS = 6; // Under the last line of one that scrolls, so its bar isn't on the words.
 const codeWidth = (block, char) => Math.ceil(codeOf(block).longest * char) + 2 * CODE_PAD;
-function codeBox(t, id, block, width, { copy = null, wrap = { on: true }, act = null, char = CHAR }, marks, onLink, onSelect) {
+function codeBox(t, id, block, width, { copy = null, wrap = { on: true }, act = null, side = null, char = CHAR }, marks, onLink, onSelect) {
   // A block still being written can be its first line only.
   const { language, file, named } = codeOf(block), fence = (block.text.includes("\n") ? block.text.indexOf("\n") : block.text.length) - named, starts = fence + named;
   // What the first line names isn't drawn with the code, so a mark over it covers only the lines below.
@@ -183,7 +186,12 @@ function codeBox(t, id, block, width, { copy = null, wrap = { on: true }, act = 
   // Both ways are its own to scroll, as a wide table's are. It ends inside the box's line, which is see-through, so
   // letters passing under that would show in it.
   const under = () => div().absolute().top(0).bottom(0).w(1).bg(fill);
-  const code = !sideways ? body : div().relative().px(1).child(under().left(0)).child(under().right(0)).child(div().id(`code-${id}`).w_full().overflow_scroll().child(div().ml(-1).w(longest).child(body).child(div().h(SCROLLS).bg(fill)))).child(Scrollbar.horizontal(`code-${id}`).mode("always").absolute().inset_0());
+  const spot = (el) => {
+    const line = block.text.lastIndexOf("\n", side.from - 1) + 1, before = cells(block.text.slice(line, side.from)) * char, wide = cells(block.text.slice(side.from, side.to).split("\n")[0]) * char, left = Math.max(0, CODE_PAD + before - AROUND_MATCH);
+    // Never past the code's own end, since that would make the block wider than its code.
+    return el.track_scroll(side.handle).child(div().absolute().top(0).h(1).left(left).w(Math.min(longest - 1, CODE_PAD + before + wide + AROUND_MATCH) - left));
+  };
+  const code = !sideways ? body : div().relative().px(1).child(under().left(0)).child(under().right(0)).child(div().id(`code-${id}`).relative().w_full().overflow_scroll().child(div().ml(-1).w(longest).child(body).child(div().h(SCROLLS).bg(fill))).when(Boolean(side), spot)).child(Scrollbar.horizontal(`code-${id}`).mode("always").absolute().inset_0());
   const name = file || language || "Text", acts = act ? textPx(act.label, TEXT) + 22 + 4 : 0, room = width - 2 - CODE_PAD - 4 - (copy ? ROW + 4 : 0) - (copy && long ? ROW + 4 : 0) - acts, fits = Math.max(NAME_LEAST, room);
   const strip = h_flex().h(STRIP).pl(CODE_PAD).pr(4).gap(4).items_center().bg(fill).text_size(TEXT).font_family(UI_FONT)
     // A long path loses its first folders, and then its file's name its middle, since that's what tells two apart.
@@ -315,19 +323,21 @@ export class SectionLinks {
   }
 }
 
-// The buttons on a page's code blocks: Copy, and one that stops a block's long lines from wrapping, which
-// is kept for each block by its text. `copies` is a SectionLinks of plain words, and `hold` is what keeps
+// The buttons on a page's code blocks: Copy, and one that wraps a block's long lines or lets them run on.
+// Code scrolls sideways until it's asked to wrap, as in an editor, since a broken line of it is harder to read, and a
+// block that reads as words wraps. Only one set the other way is kept, by its text: words that run on in
+// `unwrapped`, code that wraps in `wrapped`. `copies` is a SectionLinks of plain words, and `hold` is what keeps
 // the reader's place as a block changes height.
 const RULER = "0".repeat(50), CHAR = 7.8; // Near enough for the first frame.
-const readUnwrapped = () => JSON.parse(localStorage.getItem("unwrapped") ?? "[]");
+const keptAs = (list) => JSON.parse(localStorage.getItem(list) ?? "[]");
 export class CodeButtons {
-  constructor(copies, hold = () => {}) { this.copies = copies; this.hold = hold; this.char = CHAR; this.unwrapped = readUnwrapped(); }
+  constructor(copies, hold = () => {}) { this.copies = copies; this.hold = hold; this.char = CHAR; this.other = { unwrapped: keptAs("unwrapped"), wrapped: keptAs("wrapped") }; }
   at(key, block) {
-    const { code, id: text } = codeOf(block), id = `${key}|${text}`, on = !this.unwrapped.includes(id);
+    const { code, reads, id: text } = codeOf(block), id = `${key}|${text}`, list = reads ? "unwrapped" : "wrapped", turned = this.other[list].includes(id);
     return {
       char: this.char, copy: this.copies.at(id, code),
       // The newest hundred are kept, far more than anyone would set by hand.
-      wrap: { on, click: () => { this.hold(); const kept = readUnwrapped(); this.unwrapped = on ? [...kept, id].slice(-100) : kept.filter((l) => l !== id); localStorage.setItem("unwrapped", JSON.stringify(this.unwrapped)); } },
+      wrap: { on: reads !== turned, click: () => { this.hold(); const kept = keptAs(list); this.other[list] = turned ? kept.filter((l) => l !== id) : [...kept, id].slice(-100); localStorage.setItem(list, JSON.stringify(this.other[list])); } },
     };
   }
   // How wide a letter of code is, which only drawing some says. It's out of sight.

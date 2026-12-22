@@ -4154,20 +4154,47 @@ test("a file's name too long for its row is whole in a tooltip, and one that fit
   assert.deepEqual([0, 1].map((n) => find(draw(), `name-${blockId(docs, n)}`).tip ?? null), [long, null]);
 });
 
-test("only a block with a line too long for it can stop wrapping, and it stays that way after a reload", async () => {
-  const { docs, draw, cx } = await open({ "a.md": CODE.replace("page at all.", "page at all.\nThen stop.") }, { width: 640 });
+test("words wrap and code scrolls until its button is pressed, and each stays as it was set after a reload", async () => {
+  const long = "a word and another ".repeat(12).trim(), blocks = [`\`\`\`\n${long}\n\`\`\``, `\`\`\`md\n${long}\n\`\`\``, `\`\`\`js\n${long}\n\`\`\``, "```js\nshort()\n```"];
+  const { docs, draw, cx } = await open({ "a.md": codeDoc(...blocks) }, { width: 640 });
   docs.show(key("a.md"), cx);
-  const wrap = (page = { docs, draw }) => find(page.draw(), `wrap-${blockId(page.docs, 1)}`), wide = (page = { docs, draw }) => find(page.draw(), `code-${blockId(page.docs, 1)}`);
-  assert.equal(find(draw(), `wrap-${blockId(docs, 0)}`), null);
-  assert.equal(wide(), null);
-  click(wrap(), cx);
-  assert.equal(wrap().tip, "Wrap long lines");
-  assert.ok(wide(), "it scrolls sideways instead");
+  const now = { docs, draw, cx }, wrap = (n, page = now) => find(page.draw(), `wrap-${blockId(page.docs, n)}`), scrolls = (page = now) => [0, 1, 2, 3].map((n) => Boolean(find(page.draw(), `code-${blockId(page.docs, n)}`)));
+  assert.deepEqual(scrolls(), [false, false, true, false]);
+  assert.equal(wrap(3), null, "nothing in it is too long");
+  assert.deepEqual([wrap(0).tip, wrap(2).tip], ["Don't wrap long lines", "Wrap long lines"]);
+  click(wrap(0), cx); click(wrap(2), cx);
+  assert.deepEqual(scrolls(), [true, false, false, false]);
   const again = await page(640);
   again.docs.show(key("a.md"), again.cx);
-  assert.ok(wide(again));
-  click(wrap(again), again.cx);
-  assert.equal(wide(again), null);
+  assert.deepEqual(scrolls(again), [true, false, false, false]);
+  click(wrap(0, again), again.cx); click(wrap(2, again), again.cx);
+  assert.deepEqual(scrolls(again), [false, false, true, false]);
+});
+
+test("find shows a match far along a line of code that scrolls, and leaves other blocks where they are", async () => {
+  const { docs, draw, cx } = await open({ "a.md": codeDoc(`\`\`\`js nav.js\nshort()\n${"call(); ".repeat(40)}needle()\n\`\`\``, `\`\`\`js\n${"call(); ".repeat(40)}\n\`\`\``) }, { width: 640 });
+  docs.show(key("a.md"), cx);
+  const area = (n) => find(draw(), `code-${blockId(docs, n)}`), tracks = (n) => style(area(n), "track_scroll") ?? null, asked = [];
+  assert.deepEqual([tracks(0), tracks(1)], [null, null]);
+  docs.sideways.scroll_to_item = (at) => asked.push(at);
+  docs.openFind(); docs.look("needle", cx);
+  assert.deepEqual([tracks(0), tracks(1), asked], [docs.sideways, null, [1]]);
+  const spot = kids(area(0))[1], from = style(spot, "left"), to = from + style(spot, "w"), at = 13 + 320 * docs.code.char;
+  assert.ok(from < at && from > at - 100 && to > at + 6 * docs.code.char, `${from} to ${to} holds ${at}`);
+  assert.ok(to <= style(kids(area(0))[0], "w") - 1, "and it ends with the code, which it would stretch");
+});
+
+test("a block set not to wrap before code stopped wrapping by itself still doesn't, and code set so can wrap", async () => {
+  const long = "a word and another ".repeat(12).trim();
+  const { docs, draw, cx } = await open({ "a.md": codeDoc(`\`\`\`\n${long}\n\`\`\``, `\`\`\`js\n${long}\n\`\`\``) }, { width: 640 });
+  docs.show(key("a.md"), cx);
+  const { codeOf } = await import("../../shared/markdown.js"), blocks = docs.doc().blocks.filter((b) => b.kind === "code");
+  globalThis.localStorage.setItem("unwrapped", JSON.stringify(blocks.map((b) => `${docs.doc().key}|${codeOf(b).id}`)));
+  const again = await page(640), scrolls = () => [0, 1].map((n) => Boolean(find(again.draw(), `code-${blockId(again.docs, n)}`)));
+  again.docs.show(key("a.md"), again.cx);
+  assert.deepEqual(scrolls(), [true, true]);
+  click(find(again.draw(), `wrap-${blockId(again.docs, 1)}`), again.cx);
+  assert.deepEqual(scrolls(), [true, false]);
 });
 
 // ---- the one thing a doc asks for

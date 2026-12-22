@@ -210,6 +210,7 @@ export default class Docs extends View {
       this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
       this.savedAt = new Map(); // Where docs saved while another was up go on from, by key.
       this.strip = ScrollHandle.new(); // The tabs.
+      this.sideways = ScrollHandle.new(); this.sideAt = null; // The block of code find last went to, which may scroll sideways.
       this.sections = []; this.listed = new Map(); this.only = null; this.allFound = false; // The list's parts, how tall each is, and the one kind a search keeps.
       this.heights = new Map(); this.images = new Map();
       this.width = 0; this.height = 0; this.entering = null; this.zoomed = null; this.leaving = null; this.pane = null; this.pressed = null; this.contents = false; this.outlineTall = 0; this.laidOut = null; this.glide = new Glide(); this.drawnIn = 0; this.taken = 0; this.born = shared(HANDOFF)?.at ?? 0; this.claimed = null; this.last = null; this.settling = this.settled = false; this.noted = new Map(); this.from = null; this.query = "";
@@ -1061,6 +1062,7 @@ export default class Docs extends View {
     if (!hit) return false;
     const scroll = this.scrolls.get(doc.key), view = scroll.viewport_size().height, from = scroll.offset().y, y = this.place(doc, hit);
     this.jumpedTo = null; this.held = null; this.glide.stop();
+    if (doc.blocks[hit.piece - 1]?.kind === "code") { this.sideAt = { id: `${doc.key}|${hit.piece}`, handle: this.sideways, from: hit.from, to: hit.to }; this.sideways.scroll_to_item(1); }
     if (y >= from + (from > 0 ? 70 : 0) && y <= from + view - 50) return false;
     const tall = Math.round(view * 0.8);
     this.search.anchor = { top: Math.max(0, Math.min(Math.round(y - tall / 2), scroll.content_size().height - tall)), tall };
@@ -1293,7 +1295,7 @@ export default class Docs extends View {
     const to = hands && (hands.session === null ? this.ownOf(doc) : this.sessions.named(hands.session));
     const own = doc.step?.at === index ? doc.step : null, file = !hands?.sure && !to && /[\\/]|^[.~]|\.\w+$/.test(hands?.session ?? "");
     return {
-      ...this.code.at(doc.key, doc.blocks[index]), step: Boolean(hands || own), command: own?.kind === "run" || file,
+      ...this.code.at(doc.key, doc.blocks[index]), step: Boolean(hands || own), command: own?.kind === "run" || file, side: this.sideAt?.id === `${doc.key}|${index + 1}` ? this.sideAt : null,
       act: to?.address && code.trim() ? { label: `Type into ${to.name}`, tip: "Types this in there, and you send it", click: (cx) => cx.spawn((cx) => typeInto(to, code.trimEnd(), null, cx, this.press)) } : null,
     };
   }
