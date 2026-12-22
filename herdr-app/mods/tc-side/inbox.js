@@ -24,7 +24,7 @@ import { count, day, moment } from "./shared/format.js";
 import { STOPPED } from "./shared/home-data.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { answered, named } from "./shared/decision.js";
-import { choiceRow, choicesOf, idPx, letterPx, lostRow } from "./shared/decided-view.js";
+import { choiceRows, idPx, letterPx } from "./shared/decided-view.js";
 import { answersTo, stillAsked } from "./shared/doc-answers.js";
 import { figures } from "./shared/figures.js";
 import { appsIn } from "./shared/harness.js";
@@ -558,19 +558,20 @@ export class Inbox {
       .child(div().min_w(0).truncate().text_color(clear ? t.muted : kind === "agent" ? t.ansi9 : t.dim).child(words));
   }
 
-  // One you answered: its question, what you picked behind a check, and what that beat on one line under it. A click opens its doc at that
-  // question, or its entry in Activity when it was asked in no doc, and the icon at its end says which. Resting on it shows all of it.
+  // One you answered: its question, then its choices, what you picked behind a check. A click opens its doc at that
+  // question, or its entry in Activity when it was asked in no doc, and the icon at its end says which. Resting on it shows all of it,
+  // which in the folded sidebar's card is a tooltip on the words that are cut.
   // `along` is one sent together with the one above, which has said when and from where for both.
   decision(t, one, now, room, along) {
-    const { row: key, id, title, pick, note, doc } = one, timed = room >= TIME_FROM && !along, time = day(one.at, { now }), icon = doc ? "file-text" : "history", faint = lookOf(t).faint, choices = choicesOf(one), won = choices.find((o) => o.won), lost = choices.filter((o) => !o.won), at = { wide: this.lead, high: LINE_PX, gap: 6 };
+    const { row: key, id, title, doc } = one, timed = room >= TIME_FROM && !along, time = day(one.at, { now }), icon = doc ? "file-text" : "history", faint = lookOf(t).faint, at = { wide: this.lead, high: LINE_PX, gap: 6 };
     const { first, rest } = titleLines(title, room, (along ? 0 : ICON + GAP) + (timed ? textPx(time, TEXT) + GAP : 0));
+    const cut = (words) => this.card.open && textPx(words, TEXT) > (room - letterPx() - at.gap) * MEDIUM, told = (words) => line(words).when(cut(words), (el) => el.id(`decided-${key}-${words}`).map(tipOn(t, `decided-${key}-${words}`, words)));
     const row = v_flex().id(`decided-${key}`).px(8).py(6).rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `decided-${key}`)).on_click((_e, cx) => this.revisit(one, cx))
       .child(h_flex().mb(2).gap(6).items_start().child(number(t, id ?? "", faint).w(this.lead))
         // The time and the icon end the first line, and the second has their room too.
         .child(v_flex().flex_1().min_w(0).text_color(t.muted).child(h_flex().gap(8).child(line(first).flex_1().min_w(0)).when(!along, (el) => el.child(h_flex().h(LINE_PX).gap(GAP).flex_none().items_center().text_color(faint).children(timed ? [line(time)] : []).child(svg(`mods/tc-docs/${icon}.svg`).size(ICON)))))
           .when(Boolean(rest), (el) => el.child(line(rest)))))
-      .when(Boolean(won), (el) => el.child(choiceRow(t, won, at, (words) => { const two = twoLines(words, TEXT, (room - (won.letter ? letterPx() + 6 : 0)) * MEDIUM); return v_flex().child(line(two.first)).when(Boolean(two.rest), (el) => el.child(line(two.rest))); })))
-      .when(lost.length > 0, (el) => el.child(lostRow(t, lost, at, room, line)));
+      .children(choiceRows(t, one, at, told));
     const owner = this.owner(doc && slash(doc), one.by, null), card = () => answeredCard(t, one, { owner, doc: this.docTitle(doc && slash(doc)), when: `Answered ${day(one.at, { now, within: true })}` });
     return div().id(`decided-row-${key}`).flex_none().child(this.card.open ? row : this.cards.card(`decided-${key}`, t, row, card, { beside: true }));
   }

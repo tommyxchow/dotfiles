@@ -2385,14 +2385,14 @@ const inbox = ({ entries, none, gone, opened, board: said, ...state } = {}) => a
 });
 const OPENED = { opened: true };
 
-test("Decided opens what you last answered, with what you picked checked and what it beat under it", async () => {
+test("Decided opens what you last answered, with every choice on its own line and what you picked checked", async () => {
   const { doc, row, rows, cx } = await inbox(), arrows = () => findAll(row("section-decided"), (el) => el.kind === "svg").map((el) => el.arg.split("/").at(-1));
   assert.deepEqual([rows(), arrows()], [[], ["chevron-right.svg"]], "closed until you ask");
   click(row("section-decided"), cx);
   assert.deepEqual(arrows(), ["chevron-down.svg"], "and there to close it by");
   assert.deepEqual(rows(), [`${doc}#10`, `${doc}#11`, "#7"]);
   const ten = row(`decided-${doc}#10`);
-  assert.match(text(ten), /^10Question 10\d+:\d\d[ap]mbOne listaThreecNone$/, "yours first, and the rest in the order they were asked");
+  assert.match(text(ten), /^10Question 10\d+:\d\d[ap]maThreebOne listcNone$/, "in the order they were asked");
   assert.equal(findAll(ten, (el) => el.kind === "svg" && el.arg === "mods/tc-docs/check.svg").length, 1);
   assert.equal(text(row(`decided-${doc}#11`)), "11Question 11aBluebRed", "sent along with the one above, which has the time for both");
   assert.match(text(row("decided-#7")), /^7Question 7\d+:\d\d[ap]m/);
@@ -2467,6 +2467,15 @@ test("the folded sidebar's check opens the same answers in a card, open there wh
   host.state.sidebarWidth = 44;
   assert.equal(never.row("answer-card"), null);
   assert.ok(never.row("answer-clear").handlers.on_click, "with none, it unfolds the sidebar as before");
+});
+
+test("in the folded sidebar's card, words cut for room are in full on hover", async () => {
+  const long = "a side list that stays open while you read and closes again once the pointer leaves it";
+  const page = await inbox({ entries: (doc) => [{ id: "e", kind: "decided", minutes: 5, ...answered("7", "a", long, "b, drop it", doc) }] });
+  host.state.sidebarWidth = 44;
+  page.row("answer-card").handlers.on_open_change(true, page.cx);
+  const tips = findAll(page.row(`decided-${page.doc}#7`), (el) => el.tip).map((el) => el.tip);
+  assert.deepEqual(tips, [`${long[0].toUpperCase()}${long.slice(1)}`]);
 });
 
 test("a longer number in Decided doesn't move what waits as it opens", async () => {

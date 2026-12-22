@@ -1,11 +1,10 @@
 // How a question you answered is drawn, in the Inbox's list, its card, and Activity: the question, then its choices
 // behind their letters, the one you picked bright with a green check and the rest quiet. The marks say which won, so no
-// row has to spell it out. The list has what you picked first and the rest on one line; the others have them as asked. decision.js reads the answers out of the log.
+// row has to spell it out. Each has a line of its own, in the order asked. decision.js reads the answers out of the log.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { capital, listOf, toldIn } from "./decision.js";
-import { textPx } from "./lines.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 
 // The one that also says a sent answer went, here and in Docs.
@@ -34,18 +33,11 @@ export const checkMark = (t, won, wide, high, letter = "") => h_flex().w(wide).h
 // A choice on a line of its own, its words from `draw`.
 export const choiceRow = (t, { letter, words, won }, { wide, high, gap, size = TEXT }, draw) => h_flex().gap(gap).items_start().child(checkMark(t, won, wide, high, letter)).when(Boolean(letter), (el) => el.child(letterOf(t, letter, size, high)))
   .child(draw(words).flex_1().min_w(0).text_color(won ? t.foreground : lookOf(t).faint).when(won, (el) => el.font_medium()));
-// The ones that lost, side by side on one line under the one that won. One that fits its share of the line stays
-// whole, so only the long ones are cut short, and where a share is too little to read, they go on as many lines as they need.
-const LOST_MIN = 96, LOST_GAP = 18;
-export function lostRow(t, lost, { wide, high, gap }, room, draw) {
-  const share = (room - LOST_GAP * (lost.length - 1)) / lost.length, fits = ({ letter, words }) => (letter ? letterPx() + gap : 0) + textPx(words, TEXT) <= share;
-  return h_flex().pl(wide + gap).gap_x(LOST_GAP).when(share < LOST_MIN, (el) => el.flex_wrap()).children(lost.map((one) => h_flex().gap(gap).items_start().map((el) => (fits(one) ? el.flex_none() : el.min_w(0).max_w_full()))
-    .when(Boolean(one.letter), (el) => el.child(letterOf(t, one.letter, TEXT, high))).child(draw(one.words).min_w(0).text_color(lookOf(t).faint))));
-}
 
-// All of one answer's choices, a line each in the order asked, and its note under the choice it came with.
-export function choiceRows(t, one, at) {
-  const { wide, high, gap, size = TEXT } = at, words = (text) => div().line_height(`${high}px`).child(text);
+// All of one answer's choices, a line each in the order asked, and its note under the choice it came with. A list hands over how it
+// draws the words, to keep each on its line.
+export function choiceRows(t, one, at, words = (text) => div().line_height(`${at.high}px`).child(text)) {
+  const { wide, gap, size = TEXT } = at;
   const note = (letter = "") => words(`Your note: ${one.note}`).mb(4).pl(wide + gap + (letter ? letterPx(size) + gap : 0)).text_color(t.muted);
   return [...choicesOf(one).flatMap((choice) => [choiceRow(t, choice, at, words), ...(choice.won && one.pick && one.note ? [note(choice.letter)] : [])]), ...(one.back && one.note ? [note()] : [])];
 }

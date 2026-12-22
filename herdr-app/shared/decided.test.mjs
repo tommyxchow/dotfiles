@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { answersIn, entriesOf, linesIn } from "./activity.js";
 import { answered, decision, recorded, toldIn } from "./decision.js";
-import { findAll, host, kids, loadMod, style, text, theme } from "../test/fake-host.mjs";
+import { findAll, host, loadMod, style, text, theme } from "../test/fake-host.mjs";
 
 const { logDecision } = await loadMod("../shared/decided.js");
 const { div } = await import("../test/fake-modules/gpui-kit.mjs");
-const { answersStory, checkMark, choiceRow, choicesOf, idPx, lostRow } = await loadMod("../shared/decided-view.js");
+const { answersStory, checkMark, choiceRow, choiceRows, choicesOf, idPx } = await loadMod("../shared/decided-view.js");
 const menu = { id: 41, key: "m", title: "Should the menu stay open after a pick?", options: [{ letter: "a", label: "stay open", why: "Less clicking." }, { letter: "b", label: "close at once" }] };
 // As Docs reads one from a doc, its words with Markdown in them.
 const tax = { id: "42", key: "t", title: "Which tax line goes **first**", options: [{ letter: "a", label: { text: "" }, body: { text: "The state's, as `now`." } }, { letter: "b", label: { text: "The county's." }, body: { text: "It changes more often." } }] };
@@ -115,7 +115,6 @@ test("a choice whose words the log never got is never a letter alone: it says it
   const bare = { ...menu, options: ["a", "b", "c"].map((letter) => ({ letter, label: "" })) }, entry = (pick, note) => ({ ...decision([bare], { m: { pick, note } }), answers: recorded([bare], { m: { pick, note } }, {}) });
   assert.match(text(answersStory(theme(), entry("b", "for now"))), /Picked bYour note: for nowOver a and c$/);
   assert.deepEqual(choicesOf({ pick: "b", says: "two", over: [{ letter: "a", says: "" }, { letter: "c", says: "three" }] }).map((one) => [one.letter, one.words]), [["b", "Two"], ["c", "Three"], ["", "Over a"]]);
-  assert.equal(text(lostRow(theme(), [{ letter: "", words: "Over a and c" }], { wide: 16, high: 19, gap: 6 }, 300, (words) => div().child(words))), "Over a and c");
 });
 
 test("one answer's question isn't said again under a title that has it, and is where the title was cut or has several", () => {
@@ -131,8 +130,9 @@ test("the check is beside its letter and level with it, whatever room the number
   assert.ok(style(check({ letter: "a", words: "Yes", won: true }), "top") > style(check({ letter: "", words: "Picked a", won: true }), "top"), "a small letter sits lower than a capital");
 });
 
-test("of the ones that lost, a short one keeps its words beside a long one", () => {
-  const draw = (words) => div().child(words), at = { wide: 16, high: 18, gap: 6 }, whole = (el) => style(el, "flex_none") !== undefined;
-  const row = lostRow(theme(), [{ letter: "a", words: "No" }, { letter: "c", words: "Yes, with a link that works for an hour and only from the same device" }], at, 220, draw);
-  assert.deepEqual(kids(row).flat().map(whole), [true, false]);
+test("every choice has a line of its own, in the order asked, with the note under the one it came with", () => {
+  const one = { pick: "b", says: "two", over: ["e", "a", "d", "c"].map((letter) => ({ letter, says: letter })), note: "for now" };
+  const rows = choiceRows(theme(), one, { wide: 16, high: 18, gap: 6 }, (words) => div().truncate().child(words));
+  assert.deepEqual(rows.map(text), ["aA", "bTwo", "Your note: for now", "cC", "dD", "eE"]);
+  assert.ok(rows.every((row) => findAll(row, (el) => style(el, "truncate") !== undefined).length === 1), "each as the list draws its words");
 });

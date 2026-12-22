@@ -8,7 +8,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Textarea, TextareaState } from "gpui-base";
 import { nextCommand, theme } from "herdr";
-import { answersStory, choiceRow, lostRow } from "./shared/decided-view.js";
+import { answersStory, choiceRow } from "./shared/decided-view.js";
 import { agentCard } from "./shared/agent-card.js";
 import { reviewCard } from "./shared/review-card.js";
 import { harnessIcon } from "./shared/app-icon.js";
@@ -182,7 +182,7 @@ export default class Parts extends View {
   boxes(t) {
     const surface = (el) => v_flex().w(340).px(14).py(12).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).line_height(1.45).child(el);
     const facts = { ...AGENT, icon: picture(CLAUDE), did: AGENT.did.map((one) => ({ ...one, icon: kindIcon(t, one.kind) })) }, bare = { id: "bare", name: "nav-flicker" };
-    const said = (text) => div().line_height("19px").child(text), at = { wide: 16, high: 19, gap: 6 }, pick = { letter: "a", words: "The day it was first sent", won: true }, lost = [{ letter: "b", words: "The day it was sent again" }, { letter: "c", words: "None" }];
+    const said = (text) => div().line_height("19px").child(text), at = { wide: 16, high: 19, gap: 6 }, pick = { letter: "a", words: "The day it was first sent", won: true }, lost = { letter: "b", words: "The day it was sent again", won: false };
     const entry = { more: "20. What shows while it waits? Picked a, the nav's own shape. Over b, an empty bar; c, the old links.", answers: [{ id: "20", key: "20", title: "What shows while it waits?", pick: "a", says: "the nav's own shape", note: "" }] };
     const ask = (words) => v_flex().w(340).children(askIn(t, words, 340).lines);
     const tint = (hue) => div().relative().w(200).h(60).child(wash(hue, 60)).child(div().p(8).child("Words on it")), color = (fill) => div().w(120).h(40).rounded(lookOf(t).box).bg(fill);
@@ -192,7 +192,7 @@ export default class Parts extends View {
       this.part(t, "Hover card", [["Held open, under its row", this.cards.card("hovered", t, h_flex().h(28).child("A row"), div().child("What the row has no room for."), { below: true })]]),
       div().h(60),
       this.part(t, "What a red card asks", [["Short", ask("Push it to main?")], ["Two lines, then cut", ask("Should the export stop at the first invoice it can't read, or skip it, write its number down and go on to the next one until it has been through all 1,204?")]]),
-      this.part(t, "What you picked", [["One that won", div().w(300).child(choiceRow(t, pick, at, said))], ["One that lost", div().w(300).child(choiceRow(t, { ...lost[0], won: false }, at, said))], ["The rest, on a line", div().w(300).child(lostRow(t, lost, at, 300, said))]]),
+      this.part(t, "What you picked", [["One that won", div().w(300).child(choiceRow(t, pick, at, said))], ["One that lost", div().w(300).child(choiceRow(t, lost, at, said))]]),
       this.part(t, "Its story", [["In Activity", div().w(340).child(answersStory(t, entry))]]),
       this.part(t, "Comment", [["One you wrote", commentRow(h_flex(), FILLED, t.accent).w(340).child(div().flex_1().min_w(0).text_color(t.foreground).child(SENTENCE))], ["Removed", commentRow(h_flex(), BUBBLE, t.dim).w(340).child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(removedWords(SENTENCE)))]]),
       this.part(t, "Tint", [["Needs you", tint(needsHue(t, true))], ["Nothing does", tint(needsHue(t, false))]]),
