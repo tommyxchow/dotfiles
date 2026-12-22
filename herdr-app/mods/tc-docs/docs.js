@@ -99,7 +99,6 @@ const paragraphEnd = (lines, i) => { let end = i + 1; while (end < lines.length 
 // The verdict sits under the title, so a later line that starts with the word is prose.
 const VERDICT_WITHIN = 12;
 
-const whole = (top, body) => { const blocks = [...top, ...splitBlocks(body)]; return { body, blocks, tldr: tldrOf(blocks) }; };
 // The doc with a TL;DR written inside a quote taken out of it, or null without one.
 function outOfQuote(top, lines) {
   const quote = quotedIn(lines, outsideCode(lines));
@@ -112,9 +111,10 @@ export function parseDoc(...args) {
   const work = readingDoc(...args);
   for (;;) { const { done, value } = work.next(); if (done) return value; }
 }
-// The same in three parts, so a very long doc can be read over a few steps (store.js).
+// The same in parts, so a very long doc can be read over a few steps (store.js).
 export function* readingDoc(file, text, year) {
   const { front, source } = splitFront(text), lines = withoutComments(source.split("\n"));
+  yield;
   let title = null, verdict = null, early = true;
   const says = {};
   for (const i of outsideCode(lines)) {
@@ -134,7 +134,11 @@ export function* readingDoc(file, text, year) {
     lines.fill("", i, end);
   }
   yield;
-  const top = frontBlock(front, ["wide", "cssclasses"]), { body, blocks, tldr } = outOfQuote(top, lines) ?? whole(top, lines.join("\n"));
+  const top = frontBlock(front, ["wide", "cssclasses"]), quoted = outOfQuote(top, lines);
+  yield;
+  const body = quoted?.body ?? lines.join("\n"), blocks = quoted?.blocks ?? [...top, ...splitBlocks(body)];
+  yield;
+  const tldr = quoted?.tldr ?? tldrOf(blocks);
   yield;
   const words = wordCount(body);
   // It's drawn in the card at the top, so its heading is no section of the page.

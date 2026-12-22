@@ -106,7 +106,7 @@ async function loads(t, ms = 50) {
 test("a doc is read over a few steps with a pause between", async (t) => {
   await open({ "long.md": "# Long\n\n## One\n\na\n" });
   const { load, finish } = await loads(t);
-  assert.equal(await finish(load()), 4);
+  assert.equal(await finish(load()), 7);
 });
 
 test("docs are read one after another, with a pause only once they've taken a while, so the window can draw", async (t) => {
@@ -120,7 +120,7 @@ test("docs are read one after another, with a pause only once they've taken a wh
 test("a pause starts the count again, so the next few steps go on without one", async (t) => {
   await open(Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`d${i}.md`, `# Doc ${i}\n\na\n`])));
   const every = await loads(t), often = await every.finish(every.load());
-  const some = await loads(t, 15), pauses = await some.finish(some.load());
+  const some = await loads(t, 3), pauses = await some.finish(some.load());
   assert.ok(pauses > 2 && pauses < often / 2, `${pauses} pauses, and ${often} with one after every step`);
 });
 
@@ -161,7 +161,7 @@ test("pages that load at once read each doc once between them, also when one of 
   const { load, finish } = await loads(t), one = load(), two = load(), three = load();
   await settle(); await settle();
   one.waits.length = 0; // It closed, so its wait never ends.
-  assert.ok(await finish(two, three) <= 5); // Each reading it whole takes 8.
+  assert.ok(await finish(two, three) <= 8); // Each reading it whole takes 14.
   const [[a], [b]] = await Promise.all([two.done, three.done]);
   assert.equal(a, b); assert.equal(a.title, "Long");
 });

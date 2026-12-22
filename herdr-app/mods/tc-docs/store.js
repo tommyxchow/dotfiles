@@ -79,7 +79,7 @@ async function whole(one, rest) {
 // The window can't draw while docs are read, so they're read one after another, and once this much time has gone into it
 // there's a wait. One after every step would take far longer in all, since a wait can last a whole frame. The sidebar row and
 // each page load at once, so one whose wait ends right as another stops waits again, or they'd take turns with no gap.
-const BUSY = 40, GAP = 10;
+const BUSY = 8, GAP = 10;
 let stopped = 0; // When the last of them stopped.
 function paced(wait) {
   let since = Date.now();

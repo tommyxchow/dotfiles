@@ -114,6 +114,7 @@ const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, 
 const HOUR = 3_600_000; // How often tabs that have grown old are looked for.
 const SLOW = 400; // How long the first read of the docs takes before the list shows that it's coming.
 const DROPPED = 8000; // A first read that takes this long isn't coming. On a full PC a good one took 4.9 seconds.
+const SCROLLED = 30; // How long reading the docs waits between two steps while the page is on its way, in ms.
 const BETWEEN = 14; // The space before what sits at the far end of a row.
 const ICON = "mods/tc-docs", NAME = 180; // The most room a session's name takes in a row.
 const TWICE = 500; // A second press this soon is a double click, as Windows counts one, and doesn't take the first one back.
@@ -361,7 +362,7 @@ export default class Docs extends View {
     // A save in the middle of an answer closing up waits for it, since the page it brings would cut that short.
     try {
       if (playing()) await cx.sleep(playing());
-      const docs = await loadDocs(() => cx.sleep(1));
+      const docs = await loadDocs(() => cx.sleep(this.motion.scrolling() ? SCROLLED : 1));
       if (playing()) await cx.sleep(playing());
       if (!this.row) this.holdOver(docs);
       // The bar that's up in the open doc stays up through the save, even one that rewrites the doc after it was read.
