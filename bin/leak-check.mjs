@@ -25,6 +25,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { SECRET_NAME } from "../herdr-app/mods/tc-docs/secrets.mjs";
 
 // Hosts that are public and say nothing about an employer. A host matches an
 // entry or any subdomain of it. Add a host here, with its reason, only when
@@ -105,7 +106,7 @@ const SECRETS = [
   ["JWT", /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g],
   ["private key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/g],
   // Any name with one of these words in it, like OPENAI_API_KEY or clientSecret, and its value.
-  ["assigned secret", /(?<![\w-])([\w-]*(?:(?:api|access|secret|private|account)key|[_-]key|secret|token|password|passwd|credential)s?(?:[_-][\w-]*)?)["']?\s*[:=]\s*["']?([A-Za-z0-9_\-\/+=]{20,})/gi],
+  ["assigned secret", new RegExp(String.raw`(${SECRET_NAME})["']?\s*[:=]\s*["']?([A-Za-z0-9_\-\/+=]{20,})`, "gi")],
 ];
 
 // A file named like the denylist. Committing one would publish it.
@@ -118,7 +119,7 @@ const SELF_TEST_PATHS = new Set(["bin/leak-check.test.mjs", "git/hooks/pre-push.
 // Plain words with a short number in them, like a storage key's "panel-state-v2".
 const PLAIN_NAME = /^[a-z]+(?:[-_](?:[a-z]+|v?\d{1,3}))+$/;
 // Names whose value is a secret even when it is plain words, like a passphrase.
-const SECRET_NAME = /(?:api|access|secret|private|account)[_-]?key|secret|token|passw|credential/i;
+const SURELY_SECRET = /(?:api|access|secret|private|account)[_-]?key|secret|token|passw|passphrase|pwd|[_-]pass|credential/i;
 
 const HOST = String.raw`(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]`;
 const URL_RE = new RegExp(String.raw`\b[a-z][a-z0-9+.-]*://(?:[^\s/@]+@)?(${HOST})(?::\d+)?(/[\w.~%-]*[\w~%-])?`, "gi");
@@ -250,7 +251,7 @@ export function scanLine(line, matchers = []) {
       // A real secret mixes letters and digits; a config key set to a word doesn't.
       if (kind === "assigned secret" && !/\d/.test(value)) continue;
       // Any other _KEY often names a storage slot rather than a secret.
-      if (kind === "assigned secret" && !SECRET_NAME.test(m[1]) && PLAIN_NAME.test(value)) continue;
+      if (kind === "assigned secret" && !SURELY_SECRET.test(m[1]) && PLAIN_NAME.test(value)) continue;
       add(kind, m[0]);
     }
   }

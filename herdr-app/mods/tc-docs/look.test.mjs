@@ -185,6 +185,21 @@ test("the tokens and logins of more services hide a file", () => {
   assert.deepEqual(["vault.yml", "group_vars/vault.yaml", "config/keys.json"].filter((path) => !dull(path)), []);
 });
 
+test("a password or key hides its file by the name it's given, and code that only passes one along shows", async () => {
+  const V = "FAKE-not-a-real-secret", shows = (...lines) => drawable({ lines: lines.map((text) => ["+", text]) });
+  for (const text of [`API_KEY=${V}`, `export DB_PASSWORD=${V}`, `  "apiKey": "${V}",`, `{"clientSecret":"${V}"}`, `const API_KEY: string = '${V}';`, `db_password: ${V}`, `password: fake words with spaces`, `DB_PASS = ${V}`, `curl "https://api.example.test/v1?api_key=${V}"`, `mysql --password=${V}`, `-H "Authorization: Bearer ${V}"`,
+    `pass: "${V}",`, `PASS=${V}`, `dbPass: "${V}"`, `encryptionKey = "${V}"`, `signingKey: "${V}"`, `authKey: "${V}"`, `passwordHash: "${V}"`, `API_KEY2=${V}`, `PASSWORD1=${V}`, `PASSWORD="$2b$10$${V}"`, "password: fake;with(marks", `{ user: root, password: ${V} }`, `mysql --password ${V}`]) assert.equal(shows(text), false, text);
+  assert.equal(shows("const API_KEY =", `  "${V}";`), false, "on the line after its name");
+  const began = performance.now(); shows(`password: a${" ".repeat(40_000)}{`); assert.ok(performance.now() - began < 1000, "a very long line doesn't hold up the cards");
+  for (const text of ["const apiKey = process.env.API_KEY;", "  password: string;", "  password: string", "<Login token={token} />", "API_KEY=$DEPLOY_KEY", 'API_KEY=""', "API_KEY=", "if (token === other.token) return;", "headers.set(name, `Bearer ${token}`)", "return tokens.map((token) => token.id);", "the password goes in the vault",
+    "  pass: number;", "const pass = tests.filter((one) => one.ok);", "bypass: true", "--pass-through", 'PASSWORD="$DB_PASSWORD"', 'PASSWORD="${DB_PASSWORD}"', "const token = readToken();", "const token = await readToken()", "function login(user: string, password: string) {", "type Login = { password: string }"]) assert.equal(shows(text), true, text);
+
+  const folder = repo("named"), before = `{\n  "apiKey":\n    "old",\n${"  \"a\": 1,\n".repeat(20)}  "b": 1\n}\n`;
+  put(join(folder, "b.js"), "one\n", 90); put(join(folder, "config.json"), before, 90); git(folder, "add", "."); git(folder, "commit", "-q", "-m", "feat: config");
+  put(join(folder, "b.js"), "two\n", 160); put(join(folder, "config.json"), before.replace("old", V), 170);
+  assert.equal((await one({ folder })).name, "b.js", "a value whose name is a line that didn't change");
+});
+
 test("every kind of private key hides its file", () => {
   for (const kind of ["", "RSA ", "OPENSSH ", "PGP "]) assert.equal(drawable({ lines: [["+", `-----BEGIN ${kind}PRIVATE KEY${kind === "PGP " ? " BLOCK" : ""}-----`]] }), false, kind);
   assert.equal(drawable({ lines: [["+", "the private key goes in the vault"]] }), true);
