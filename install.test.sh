@@ -68,6 +68,29 @@ done
 [ "$(cat "$config/cli.json.bak")" = third ] || fail "the newest backup is .bak" "$(ls -la "$config")"
 [ "$(cat "$config"/cli.json.*.bak | sort | tr '\n' ' ')" = "first second " ] || fail "older backups are kept beside it" "$(ls -la "$config")"
 
+# On Windows, PowerShell opens a "Pick an app" box for a command with no extension, so each one has a
+# .ps1 or .cmd beside it. The box must never open here, so these run by their full .ps1 name.
+if command -v cygpath > /dev/null; then
+  cp -R "$here/bin" "$repo/"
+  out="$(install "$tmp/plain.gitconfig")" || fail "an install with the commands succeeds" "$out"
+  bin="$home/.local/bin"
+  for command in "$bin"/*; do
+    case "${command##*/}" in *.*) continue ;; esac
+    [ -e "$command.ps1" ] || [ -e "$command.cmd" ] || fail "PowerShell can run ${command##*/}" "$(ls "$bin")"
+  done
+  # powershell <script line>: what it prints, then its exit code.
+  powershell() { pwsh -NoProfile -NonInteractive -Command "$1; exit \$LASTEXITCODE" 2>&1 < /dev/null | tr -d '\r'; echo "exit ${PIPESTATUS[0]}"; }
+  dir="$(cygpath -w "$bin")"
+  got="$(powershell "& '$dir\\wait-for.ps1' 'http://127.0.0.1:1/?a=1&b=2' 1")"
+  [ "$got" = "$(printf 'not up after 1s\nexit 1')" ] || fail "wait-for takes a URL with an & in PowerShell and passes on its exit code" "$got"
+  got="$(powershell "'nothing private here' | & '$dir\\leak-check.ps1'")"
+  case "$got" in "leak-check: clean"*"exit 0") ;; *) fail "leak-check reads what PowerShell pipes to it" "$got" ;; esac
+  # A made-up host, in two parts so the leak check doesn't stop a push of this file over it.
+  host="github.quillfeather-corp"
+  got="$(powershell "'clone https://$host.com/x' | & '$dir\\leak-check.ps1'")"
+  case "$got" in *quillfeather*"exit 1") ;; *) fail "leak-check flags what PowerShell pipes to it" "$got" ;; esac
+fi
+
 # The same for a folder, which mv would put inside the older one.
 mkdir -p "$repo/plugins/tc/skills/demo" "$home/.claude/skills"
 printf 'from the repo\n' > "$repo/plugins/tc/skills/demo/notes.md"
