@@ -1007,6 +1007,31 @@ test("a long Inbox settles at half at once, and follows the window's height with
   }
 });
 
+test("Decided's heading holds still as it's opened, and what it opens has the rest of two thirds", async () => {
+  // What waits has 48 and its rows, Decided 47 and its rows, and the two share 900 with the agents.
+  const shares = async (waits, decided) => {
+    const { lay, inbox } = await tray({ part: 450, agents: 450, tall: { "question-9": waits, "question-10": 0 }, shared: { "tc.docs.needs": [] } }), own = () => inbox.heightNow() - inbox.pastRoom;
+    inbox.lately = [{ id: "1", key: "k1", row: "#1", entry: "e", title: "Which?", pick: "a", says: "this", over: [], by: "hq", at: Date.now() }];
+    lay(); const closed = own();
+    inbox.look = ""; lay(); inbox.past.laid.forEach(({ id }) => inbox.heights.set(id, decided));
+    assert.equal(own(), closed);
+    return [closed, inbox.pastRoom];
+  };
+  assert.deepEqual(await shares(50, 50), [98, 97], "no more than they need");
+  assert.deepEqual(await shares(50, 900), [98, 502]);
+  assert.deepEqual(await shares(900, 900), [403, 197]);
+});
+
+test("Decided gives up room to what waits even where the whole Inbox stays as tall", async () => {
+  const { lay, inbox } = await tray({ part: 450, agents: 450, tall: { "question-9": 50, "question-10": 0 }, shared: { "tc.docs.needs": [] } });
+  inbox.lately = [{ id: "1", key: "k1", row: "#1", entry: "e", title: "Which?", pick: "a", says: "this", over: [], by: "hq", at: Date.now() }];
+  inbox.look = ""; lay(); inbox.past.laid.forEach(({ id }) => inbox.heights.set(id, 900)); lay();
+  const was = inbox.past.room, waits = [], cx = { notify: () => waits.push("draw"), timer: { after: (_ms, fn) => fn(cx) } };
+  inbox.fit(); inbox.fitting = false; inbox.heights.set("question 9", 150); inbox.fitSoon(cx);
+  assert.ok(inbox.pastRoom < was);
+  assert.deepEqual(waits, ["draw"]);
+});
+
 test("rows that grow in one draw are one request, one that goes is noticed on its own, and a check asks for nothing", async () => {
   const asked = () => host.ran.filter(([, args]) => args?.id === "inbox").map(([, { px }]) => px), shared = { "tc.docs.needs": [1, 2, 3].map((i) => ({ path: `${HOME}/docs/d${i}.md`, title: `Doc ${i}`, ask: "Choose.", at: Date.now() })), "tc.side.split.px": 900 };
   const { cx, draw, tick } = await sidebar(362, { files: {}, shared }, "inbox");
@@ -2360,22 +2385,23 @@ const inbox = ({ entries, none, gone, opened, board: said, ...state } = {}) => a
 });
 const OPENED = { opened: true };
 
-test("with nothing waiting, Decided opens what you last answered, with what you picked checked and what it beat under it", async () => {
-  const { doc, row, rows, cx } = await inbox();
-  assert.deepEqual(rows(), [], "closed until you ask");
-  click(row("section-answer"), cx);
+test("Decided opens what you last answered, with what you picked checked and what it beat under it", async () => {
+  const { doc, row, rows, cx } = await inbox(), arrows = () => findAll(row("section-decided"), (el) => el.kind === "svg").map((el) => el.arg.split("/").at(-1));
+  assert.deepEqual([rows(), arrows()], [[], ["chevron-right.svg"]], "closed until you ask");
+  click(row("section-decided"), cx);
+  assert.deepEqual(arrows(), ["chevron-down.svg"], "and there to close it by");
   assert.deepEqual(rows(), [`${doc}#10`, `${doc}#11`, "#7"]);
   const ten = row(`decided-${doc}#10`);
   assert.match(text(ten), /^10Question 10\d+:\d\d[ap]mbOne listaThreecNone$/, "yours first, and the rest in the order they were asked");
   assert.equal(findAll(ten, (el) => el.kind === "svg" && el.arg === "mods/tc-docs/check.svg").length, 1);
   assert.equal(text(row(`decided-${doc}#11`)), "11Question 11aBluebRed", "sent along with the one above, which has the time for both");
   assert.match(text(row("decided-#7")), /^7Question 7\d+:\d\d[ap]m/);
-  click(row("section-answer"), cx);
+  click(row("section-decided"), cx);
   assert.deepEqual([rows(), host.ran], [[], []]);
 });
 
-test("Decided closes by itself once you've gone elsewhere and the pointer has left, never while you read it, and starts closed again after a question", async () => {
-  const page = await inbox(), { row, rows, cx } = page, open = () => click(row("section-answer"), cx), go = (tab) => { host.state.focused = { space: "s", tab, pane: "p", terminal: null }; }, over = (on) => find(page.draw(), "sheet-inbox-part").handlers.on_hover(on, cx), tick = () => page.side.inbox.closeIfLeft(cx);
+test("Decided closes by itself once you've gone elsewhere and the pointer has left, never while you read it", async () => {
+  const page = await inbox(), { row, rows, cx } = page, open = () => click(row("section-decided"), cx), go = (tab) => { host.state.focused = { space: "s", tab, pane: "p", terminal: null }; }, over = (on) => find(page.draw(), "sheet-inbox-part").handlers.on_hover(on, cx), tick = () => page.side.inbox.closeIfLeft(cx);
   go("one"); over(true); open(); tick();
   over(false); tick();
   assert.equal(rows().length, 3, "read with the pointer elsewhere, on the tab you were on");
@@ -2385,14 +2411,6 @@ test("Decided closes by itself once you've gone elsewhere and the pointer has le
   assert.equal(rows().length, 3, "on its way to a row's card");
   page.side.inbox.cards.warm = false; tick();
   assert.deepEqual(rows(), []);
-  open();
-  assert.equal(rows().length, 3);
-  page.files[`${page.home}/.local/state/hq/board.md`] = "## Needs you\n- 9. hq: save the rule (pick a: yes).\n";
-  page.side.inbox.board = page.files[`${page.home}/.local/state/hq/board.md`]; page.side.inbox.questions = [{ number: "9", who: "hq", text: "Save the rule", pick: "9a: yes", options: [{ letter: "a", label: "yes", why: "", recommended: true }], doc: null }];
-  host.state.terminals = [hq]; host.state.agents = [{ address: "t1", pane: "p1" }]; tick();
-  assert.deepEqual(rows(), []);
-  page.side.inbox.questions = []; host.state.terminals = []; tick();
-  assert.deepEqual(rows(), [], "closed when the question is gone, too");
 });
 
 test("a decided question opens its doc there, one asked in no doc or in one that's gone opens its Activity entry, and See all opens every one", async () => {
@@ -2410,26 +2428,53 @@ test("a decided question opens its doc there, one asked in no doc or in one that
   assert.deepEqual(host.ran, [["tc-docs.activity=e2", undefined]]);
 });
 
-test("while a question waits there is no Decided, and with nothing ever answered there is none either", async () => {
-  const waiting = await inbox({ ...OPENED, board: "## Needs you\n- 9. hq: save the rule (pick a: yes).\n", terminals: [hq], agents: [{ address: "t1", pane: "p1" }] });
+test("Decided is there whatever else waits, in no color, with today's count, and never with nothing ever answered", async () => {
+  const board = "## Needs you\n- 9. hq: save the rule (pick a: yes).\n", agents = [{ address: "t1", pane: "p1" }];
+  const waiting = await inbox({ board, terminals: [hq], agents });
   assert.match(text(waiting.row("section-answer")), /^Inbox1/);
-  assert.deepEqual([waiting.rows(), waiting.row("inbox-decided")], [[], null]);
-  const closed = await inbox({ ...OPENED, board: "## Needs you\n- 9. hq: save the rule (pick a: yes).\n" });
-  assert.match(text(closed.row("section-answer")), /HQ closed with 1 question open$/);
-  assert.equal(closed.row("inbox-decided"), null);
+  assert.equal(text(waiting.row("section-decided")), "Decided3 today");
+  assert.equal(kids(waiting.row("rule-decided")).length, 0, "the red stays over what waits");
+  click(waiting.row("section-decided"), waiting.cx);
+  assert.equal(waiting.rows().length, 3);
+  waiting.side.inbox.closeIfLeft(waiting.cx);
+  assert.equal(waiting.rows().length, 3, "and what waits doesn't close it");
+  const unread = await inbox({ ...OPENED, board });
+  assert.match(text(unread.row("section-answer")), /HQ closed with 1 question open$/);
+  assert.equal(unread.rows().length, 3);
+  const before = await inbox({ entries: (doc) => [{ id: "e", kind: "decided", minutes: 24 * HOUR, ...answered("7", "a", "keep it", "b, drop it", doc) }] });
+  assert.equal(text(before.row("section-decided")), "Decided", "none today");
   const never = await inbox({ ...OPENED, none: true, entries: () => [{ id: "s" }] });
-  assert.deepEqual([never.rows(), never.row("inbox-decided")], [[], null]);
+  assert.deepEqual([never.rows(), never.row("decided-part")], [[], null]);
+});
+
+test("a decided question the board still asks in no doc opens again in the list, to change what was sent", async () => {
+  const board = "## Needs you\n- 7. gone: question 7 (a, pick: keep it / b: drop it).\n", page = await inbox({ ...OPENED, board, terminals: [hq], agents: [{ address: "t1", pane: "p1" }] }), { row, rows, cx, side } = page;
+  await until(() => side.inbox.questions.length);
+  const [group] = side.inbox.answers().groups;
+  side.inbox.answering.keep(group.asks[0], { pick: "a", sent: Date.now() });
+  assert.deepEqual([rows().includes("#7"), row("question-row-7")], [true, null]);
+  click(row("decided-#7"), cx);
+  assert.ok(row("choice-7-b"));
+  assert.ok(!rows().includes("#7"), "it isn't there twice");
 });
 
 test("the folded sidebar's check opens the same answers in a card, open there whatever the fold says", async () => {
   const page = await inbox();
   host.state.sidebarWidth = 44;
   page.row("answer-card").handlers.on_open_change(true, page.cx);
-  assert.match(text(page.row("answer-card-inside")), /Decided.*Question 10.*One list.*Question 7.*See all/);
+  assert.match(text(page.row("answer-card-inside")), /Decided.*See all.*Question 10.*One list.*Question 7/);
   const never = await inbox({ none: true, entries: () => [{ id: "s" }] });
   host.state.sidebarWidth = 44;
   assert.equal(never.row("answer-card"), null);
   assert.ok(never.row("answer-clear").handlers.on_click, "with none, it unfolds the sidebar as before");
+});
+
+test("a longer number in Decided doesn't move what waits as it opens", async () => {
+  const { row, cx } = await inbox({ board: "## Needs you\n- 9. hq: save the rule (pick a: yes).\n", terminals: [hq], agents: [{ address: "t1", pane: "p1" }], entries: (doc) => [{ id: "e", kind: "decided", minutes: 5, ...answered("101", "a", "keep it", "b, drop it", doc) }] });
+  const column = () => style(findAll(row("question-row-9"), (el) => typeof style(el, "w") === "number" && findAll(el, (n) => n.elementId === "start-9").length).at(-1), "w"), before = column();
+  assert.ok(before > 0);
+  click(row("section-decided"), cx);
+  assert.equal(column(), before);
 });
 
 test("the folded sidebar's card, opened to answer a question, doesn't fill up with what you decided once you have", async () => {
@@ -2438,8 +2483,9 @@ test("the folded sidebar's card, opened to answer a question, doesn't fill up wi
   host.state.sidebarWidth = 44;
   page.row("answer-card").handlers.on_open_change(true, page.cx);
   assert.ok(side.card.open);
+  assert.match(text(page.row("answer-card-inside")), /Decided3 today$/, "closed, under what waits");
   side.questions = [];
-  page.draw();
+  for (let i = 0; i < 4; i++) { page.draw(); page.cx.after.splice(0).forEach((fn) => fn(page.cx)); } // Its row folds first.
   assert.equal(side.card.open, false);
   page.row("answer-card").handlers.on_open_change(true, page.cx);
   assert.match(text(page.row("answer-card-inside")), /Decided.*Question 10/, "and has them when that's what you open");

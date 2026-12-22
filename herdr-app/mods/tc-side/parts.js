@@ -7,6 +7,7 @@ import { home, machines } from "herdr";
 import { figures } from "./shared/figures.js";
 import { railWidth } from "./sidebar.js";
 import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
+import { textPx } from "./shared/lines.js";
 import { lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { SHELLS_ONLY } from "./shared/waiting.js";
@@ -49,6 +50,16 @@ export function heading(t, id, title, { count = 0, label = t.dim, color = t.dim,
     .child(div().min_w(0).truncate().text_color(label).child(title)).when(count > 0, (el) => el.child(div().flex_none().text_color(color).child(figures(count, TEXT))))
     .when(Boolean(extra), (el) => el.child(extra)).child(div().flex_1()).children(end.filter(Boolean))
     .when(closed, (el) => el.child(svg(`${CHROME}/chevron-right.svg`).size(ICON).flex_none()));
+}
+// One whose count is today's, which says so where there's room, with the way to all of them at its end while it's open.
+// `turns` keeps its arrow then too, for one that starts closed, so what opened it is still there to close it.
+export const SEE_ALL = "See all";
+export function dayHeading(t, id, title, { today, width, closed, onClick, kept, all, turns = false }) {
+  const says = `${today} today`, whole = textPx(`${title} ${says} ${SEE_ALL}`, TEXT) + 2 * GAP + (turns ? 6 + ICON : 0) <= width - SIDES_PX;
+  const seeAll = () => h_flex().id(`${id}-all`).h(ROW - 4).px(6).mx(-6).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().font_normal().text_color(t.muted)
+    .map(lights(t, `${id}-all`, { color: t.selected })).hover((s) => s.text_color(t.foreground))
+    .on_click((_e, cx) => { cx.stop_propagation(); all(cx); }).child(SEE_ALL);
+  return heading(t, id, title, { label: t.muted, count: whole ? 0 : today, closed, onClick, kept, extra: whole && today > 0 && div().id(`${id}-today`).font_normal().child(says), end: closed ? [] : [seeAll(), turns && svg(`${CHROME}/chevron-down.svg`).size(ICON).flex_none()] });
 }
 // One thing on the folded sidebar.
 export const RAIL_H = 36;

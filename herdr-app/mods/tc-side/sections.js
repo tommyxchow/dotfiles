@@ -6,7 +6,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { run, settings } from "herdr";
-import { GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, goTo, heading, line, nameOf } from "./parts.js";
+import { GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, dayHeading, goTo, heading, line, nameOf } from "./parts.js";
 import { COLUMN, answeredCard, cardIcon, cardTop, columnOf } from "./shared/inbox-cards.js";
 import { Pipeline, countsOf, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
 import { Reviews } from "./reviews.js";
@@ -33,7 +33,6 @@ const RULE_TOP = 10;
 const ACTIVITY = "Activity";
 // How many from before today a day with nothing yet shows, and how many of a session's earlier ones its card lists.
 const BEFORE = 3, EARLIER = 6;
-const SEE_ALL = "See all";
 // From this much room on, each entry says when.
 const TIMES_FROM = 200;
 // A section's rows say how they stand while the longest of that leaves a name this much, about a dozen letters.
@@ -188,15 +187,7 @@ export class Sections {
       const { name, tip } = this.groups().find((group) => group.id === id);
       return heading(t, id, name, { label: t.muted, count, closed, onClick, kept }).map(tipOn(t, `section-${id}${kept ? "-kept" : ""}`, tip)); // It can be in the list too.
     }
-    // Its count says what it's of, where there's room.
-    const says = `${count} today`, whole = textPx(`${ACTIVITY} ${says} ${SEE_ALL}`, TEXT) + 2 * GAP <= this.width - SIDES_PX;
-    return heading(t, id, ACTIVITY, { label: t.muted, count: whole ? 0 : count, closed, onClick, kept, extra: whole && count > 0 && div().id("activity-today").font_normal().child(says), end: [!closed && this.seeAll(t)] });
-  }
-
-  seeAll(t) {
-    return h_flex().id("activity-all").h(ROW - 4).px(6).mx(-6).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().font_normal().text_color(t.muted)
-      .map(lights(t, "activity-all", { color: t.selected })).hover((s) => s.text_color(t.foreground))
-      .on_click((_e, cx) => { cx.stop_propagation(); run("tc-docs.activity"); }).child(SEE_ALL);
+    return dayHeading(t, id, ACTIVITY, { today: count, width: this.width, closed, onClick, kept, all: () => run("tc-docs.activity") });
   }
 
   // ---- a short window
