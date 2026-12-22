@@ -40,8 +40,9 @@ export function statusWords(t, id, { state, steps }, { width = STATUS_PX } = {})
   const end = count;
   return h_flex().id(`status-words-${id}`).w(width).flex_none().gap(4).items_center().whitespace_nowrap()
     .child(h_flex().w(14).flex_none().justify_center().children([stateMark(t, state)].filter(Boolean)))
-    .child(div().flex_1().min_w(0).truncate().text_color(loud ? stateColor(t, state) : state === "idle" ? t.muted : t.foreground).child(name))
-    .when(Boolean(end), (el) => el.child(figures(end, TEXT).text_color(t.muted)));
+    // Quieter than the agent's name, so a list reads down its names.
+    .child(div().flex_1().min_w(0).truncate().text_color(loud ? stateColor(t, state) : state === "idle" || state === "shipped" ? lookOf(t).faint : t.muted).child(name))
+    .when(Boolean(end), (el) => el.child(figures(end, TEXT).text_color(lookOf(t).faint)));
 }
 
 // Both, one over the other, `line` high each, where a row has them to itself. Without steps it's the words alone.

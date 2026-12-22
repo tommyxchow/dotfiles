@@ -86,6 +86,12 @@ test("a table's names sit over their marks", async () => {
   assert.deepEqual(names.map(text), STEPS.map(({ name }) => name));
 });
 
+test("an agent at rest has a fainter step's name, since its own name is quieter too", async () => {
+  const { statusWords } = await loadMod("../shared/steps-view.js"), { dress, lookOf } = await loadMod("../shared/look.js"), t = dress(theme());
+  const color = (state) => style(findAll(statusWords(t, "nav", { state, steps: stepsOf({ now: "review" }) }), (n) => style(n, "truncate"))[0], "text_color");
+  assert.deepEqual(["working", "idle", "shipped"].map(color), [t.muted, lookOf(t).faint, lookOf(t).faint]);
+});
+
 test("shipped work is one green line with nothing on the way, and work at its first step has none filled", async () => {
   const { t, marks, pieces } = await drawing({ now: null, done: ["plan", "build", "ci", "review", "uat"] }, null);
   assert.deepEqual([...new Set(Object.values(marks).map(({ color }) => color))], [t.ansi2]);
