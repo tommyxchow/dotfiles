@@ -2,15 +2,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { append, entriesOn, leaves, storyIn } from "./activity.mjs";
 import { KEEP_DAYS, answersIn, asksOf, dayIn, dayOf, entriesIn, firstDay, linesIn, pushesIn } from "../herdr-app/shared/activity.js";
+import { nodeAs } from "../herdr-app/test/node-as.mjs";
 
 const SCRIPT = fileURLToPath(new URL("activity.mjs", import.meta.url));
-const temp = () => mkdtempSync(join(tmpdir(), "activity-"));
+const made = [];
+const temp = () => { const dir = mkdtempSync(join(tmpdir(), "activity-")); made.push(dir); return dir; };
+process.on("exit", () => { for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); });
 const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
 const line = (fields) => JSON.stringify({ id: "a", at: new Date(at(19, 15)).toISOString(), kind: "shipped", title: "A title", ...fields });
 const only = (...lines) => entriesIn([lines.join("\n")]);
@@ -105,7 +108,7 @@ test("a folder with a day's name is no day, and a log that can't be read says so
 function inHerdr(terminal) {
   const home = temp(), bin = join(home, "bin"), answer = JSON.stringify(terminal);
   mkdirSync(bin);
-  if (process.platform === "win32") copyFileSync(process.execPath, join(bin, "hc.exe"));
+  if (process.platform === "win32") nodeAs(join(bin, "hc"));
   else writeFileSync(join(bin, "hc"), `#!/bin/sh\ncat <<'EOF'\n${answer}\nEOF\n`, { mode: 0o755 });
   writeFileSync(join(home, "get"), `console.log(${JSON.stringify(answer)})`);
   return { home, env: { HC_TERMINAL_ID: "t1", PATH: `${bin}${delimiter}${process.env.PATH}` } };

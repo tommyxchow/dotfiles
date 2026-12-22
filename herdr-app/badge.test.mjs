@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { folderState, formatBadge, pushesFrom, runsBadge, standingChecks } from "./badge.mjs";
+import { nodeAs } from "./test/node-as.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "badge-test-"));
 process.on("exit", () => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
@@ -136,9 +137,9 @@ test("run as a program, it answers for each folder, and for a repo that isn't on
 // A `gh` that is node under another name, so it starts on Windows too, where only a real program
 // does. It notes what it was asked and gives the answer kept for it.
 function withGh(name, answers) {
-  const bin = join(root, `${name}-bin`), log = join(bin, "log"), fake = join(bin, "fake.cjs"), win = process.platform === "win32";
+  const bin = join(root, `${name}-bin`), log = join(bin, "log"), fake = join(bin, "fake.cjs");
   mkdirSync(bin);
-  if (win) copyFileSync(process.execPath, join(bin, "gh.exe")); else symlinkSync(process.execPath, join(bin, "gh"));
+  nodeAs(join(bin, "gh"));
   writeFileSync(log, "");
   writeFileSync(fake, `if (/(^|[\\\\/])gh(\\.exe)?$/.test(process.argv0)) {
     const args = process.execArgv.concat(process.argv.slice(1)).map((a, i) => (i ? a : require("path").basename(a)));

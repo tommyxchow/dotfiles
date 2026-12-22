@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { nodeAs } from "../herdr-app/test/node-as.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const script = path.join(root, "bin", "docs-history.mjs");
@@ -150,7 +151,7 @@ function records(t, steps, ...args) {
     console.log(JSON.stringify({ data: list ? reply : { title: id, location: { directory: "/moved/" + id }, parentID: id === "sub" ? "a" : undefined } }));`);
   const named = JSON.stringify({ name: "nav" });
   fs.writeFileSync(path.join(home, "get"), `console.log(${JSON.stringify(named)})`);
-  if (process.platform === "win32") fs.copyFileSync(process.execPath, path.join(programs, "hc.exe"));
+  if (process.platform === "win32") nodeAs(path.join(programs, "hc"));
   else fs.writeFileSync(path.join(programs, "hc"), `#!/bin/sh\necho '${named}'\n`, { mode: 0o755 });
   const env = { ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "t1", HC_SESSION: "", PATH: `${programs}${path.delimiter}${process.env.PATH}` };
   const drive = `
