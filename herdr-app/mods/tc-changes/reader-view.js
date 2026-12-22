@@ -10,7 +10,7 @@ import { exec, hc, home, readTextFile, settings, terminals } from "herdr";
 import { biggestFirst, CAPS, COMMIT_FORMAT, DIFF_FORMAT, lastSaid, oneLine, pageItems, parseCommits, piecesOf, readSteps, shortNames, shownHere, splitDiff, summaryOf, UNREAD } from "./reader.js";
 import { charWidth, diffFlags, displayColumns, nextUnviewed, rowPitch, syntaxFor, tokenize, wrapBreaks } from "./diff.js";
 import { rowText, rowTint } from "./row-text.js";
-import { changeBar, CHANGED, drawPiece, pageFont, titleSize, topsOf } from "./shared/page.js";
+import { changeBar, CHANGED, Counted, drawPiece, pageFont, titleSize, topsOf } from "./shared/page.js";
 import { hash, resolvePath, sectionAt } from "./shared/markdown.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -37,6 +37,8 @@ const TAIL = 400000; // The end of a session's transcript: its last message, pas
 const COMMAND_MOST = 8000; // Characters of paths in one git command. Windows stops at 32,767.
 const FAILS = 20; // Failed answers split before giving up. One bad file among a hundred takes seven.
 const SLICE = 12; // Milliseconds of work between letting Herdr draw.
+const RESTS = 150; // How long after the last turn of the wheel the page holds still.
+const isShort = ({ count, text }) => count <= 2 && text.length < 240; // Taken-out text that shows as it was, with nothing to open.
 const BATCH = 10; // Milliseconds of a draw spent on items out of sight, to learn their heights. Herdr stops a draw near 100.
 const SUMMARY_PIECES = 8; // A commit's or a pull request's text shown before the rest folds, about a screen.
 
@@ -55,7 +57,7 @@ let pagesMade = 0;
 export class Reader {
   // `panel` is the Changes view: it has the files and the options, and does what reaches past this page.
   constructor(panel) {
-    this.panel = panel; this.page = null; this.want = null; this.held = null; this.landed = null; this.turn = 0;
+    this.panel = panel; this.page = null; this.want = null; this.held = null; this.landed = null; this.turn = 0; this.scrolledAt = 0; this.learning = false;
     this.pulls = new Map(); this.tokens = new WeakSet(); this.height = 0;
   }
 
@@ -78,7 +80,7 @@ export class Reader {
     } while (this.quotesAnother(summary));
     this.askedOf = null; // Answered, by whichever session was the one shown by then.
     // Herdr reports a size only when it isn't what that id's last was, so a new page needs ids of its own.
-    if (!page) page = this.page = { id: pagesMade++, scroll: ScrollHandle.new(), heights: new Map(), measured: new Set(), opened: new Set(), sections: new Map(), images: new Map(), items: [] };
+    if (!page) page = this.page = { id: pagesMade++, scroll: ScrollHandle.new(), heights: new Counted(), measured: new Set(), opened: new Set(), sections: new Map(), images: new Map(), items: [] };
     for (const picture of page.images.values()) picture.old = true;
     // A new file's size is only known once it's read, so until then it's what it was.
     for (const file of files) if (file.fresh) file.add ||= page.files?.find((each) => each.path === file.path)?.add ?? 0;
@@ -274,12 +276,18 @@ export class Reader {
 
   // ---- where the page is scrolled to
 
-  tops() { return topsOf(this.page.items.map((item) => this.heightOf(item))); }
+  // Asked for several times a draw, so it's added up again only once a height or the items have changed.
+  tops() {
+    const { page } = this, { items, heights: { turn } } = page;
+    if (page.placed?.items !== items || page.placed.turn !== turn) page.placed = { items, turn, tops: topsOf(items.map((item) => this.heightOf(item))) };
+    return page.placed.tops;
+  }
   // What an item measured, or about what it will before its first draw.
   heightOf(item) {
     const known = this.page.heights.get(item.key);
     if (known !== undefined) return known;
     if (item.kind === "code") return 52 + item.rows.length * 18;
+    if (item.kind === "gone" && !item.open && !isShort(item)) return ROW + 20;
     const text = item.kind === "piece" ? item.blocks[item.index].text : item.text;
     return 18 + 26 * Math.ceil((text?.length ?? 1) / 75);
   }
@@ -402,7 +410,7 @@ export class Reader {
   }
 
   scrolled(cx) {
-    this.held = null;
+    this.held = null; this.scrolledAt = Date.now();
     if (this.landed) this.landed.y ??= this.page.scroll.offset().y;
     if (this.watching) return;
     this.watching = true;
@@ -481,10 +489,12 @@ export class Reader {
     this.drawnBar = this.barState();
     // Neighbors that aren't drawn share one empty child, since even that many empty ones take too long.
     const children = [], leave = () => { if (space) children.push(div().h(space).flex_none()); space = 0; };
+    // Learning heights waits until the page holds still, since each step of a scroll needs the time.
+    const tops = this.tops(), still = Date.now() - this.scrolledAt >= RESTS;
     let spent = 0, waiting = false, space = 0;
     page.items.forEach((item, i) => {
       const known = page.measured.has(item.key);
-      if (!near[i] && (known || spent > BATCH)) { waiting ||= !known; space += this.heightOf(item); return; }
+      if (!near[i] && (known || !still || spent > BATCH)) { waiting ||= !known; space += this.heightOf(item); return; }
       leave();
       const began = performance.now(), drawn = this.draw(item, t, across, cx);
       if (!near[i]) spent += performance.now() - began;
@@ -494,13 +504,13 @@ export class Reader {
           const height = size.height / zoom;
           if (height === page.heights.get(item.key)) return;
           // One above the view that wasn't the height it was taken for would push the words down.
-          if (!this.held && this.tops()[i] < page.scroll.offset().y) this.holdPlace();
+          if (!this.held && tops[i] < page.scroll.offset().y) this.holdPlace();
           page.heights.set(item.key, height);
           if (this.held) { this.held.moved = true; cx.notify(); }
         }).child(drawn));
     });
     leave();
-    if (waiting) cx.spawn(async (cx) => { await cx.sleep(16); cx.notify(); });
+    if (waiting && !this.learning) { this.learning = true; cx.spawn(async (cx) => { await cx.sleep(still ? 16 : RESTS); this.learning = false; cx.notify(); }); }
     return div().id("reader").flex_1().min_h(0).w_full().relative()
       .on_size_change((size, cx) => { if (size.height / zoom !== this.height) { this.height = size.height / zoom; cx.notify(); } })
       .on_window_mouse_move((_e, cx) => this.follow(cx)) // A drag of the scrollbar.
@@ -631,7 +641,7 @@ export class Reader {
   // Text taken out with nothing in its place: a line or two as it was, more as one line to open.
   gone(item, t, column) {
     const words = div().pt(6).text_size(16).line_height(1.6).text_color(t.dim).line_through().child(item.text);
-    if (item.count <= 2 && item.text.length < 240) return div().w(column).pt(3).pb(9).child(words);
+    if (isShort(item)) return div().w(column).pt(3).pb(9).child(words);
     return div().w(column).py(10)
       .child(h_flex().id(`gone-${item.key}`).font_family(UI_FONT).h(ROW).px(10).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().bg(`${t.ansi1}14`).text_size(TEXT).text_color(t.muted)
         .map(lights(t, `gone-${item.key}`, { color: `${t.ansi1}18`, press: `${t.ansi1}2c` })).on_click((_e, cx) => this.toggle(item.foldKey, cx))
