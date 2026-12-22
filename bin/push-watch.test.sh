@@ -13,7 +13,7 @@ mkdir -p "$tmp/bin" "$tmp/home"
 cat >"$tmp/bin/ssh" <<'STUB'
 #!/usr/bin/env bash
 # `ssh -G alias` resolves a host alias; anything else runs git's own side here.
-if [ "$1" = -G ]; then echo "hostname github.com"; exit 0; fi
+if [ "$1" = -G ]; then case "$2" in *443 | ssh.*) echo "hostname ssh.github.com" ;; *) echo "hostname github.com" ;; esac; exit 0; fi
 for last in "$@"; do :; done
 [ ! -e "$FAKE/offline" ] || { echo "ssh: no route" >&2; exit 255; }
 service=${last%% *}
@@ -442,6 +442,12 @@ remote_at v2 "$sha"; remote_at heads/v2 ""
 for host in github-personal github.com-work; do
   fresh; git remote set-url origin "$host:o/r.git"; look 1 "[$passed]"; jobs 1 "$mac"
   expect 0 'GREEN: *' "the ssh alias $host still finds the repo on GitHub"
+done
+
+for url in ssh://git@ssh.github.com:443/o/r.git github-443:o/r.git; do
+  fresh; git remote set-url origin "$url"; look 1 "[$passed]"; jobs 1 "$mac"
+  expect 0 'GREEN: *' "$url, GitHub's SSH on port 443, still finds the repo"
+  grep -q -- '-R github.com/o/r ' "$FAKE/gh.log" || fail "gh was asked about another host"
 done
 
 fresh; git remote set-url --push origin git@github.com:o/r.git; git remote set-url origin git@github.com:other/parent.git

@@ -137,6 +137,8 @@ if [ -n "$host" ]; then
     *) real=$(ssh -G "$host" 2>/dev/null | awk '$1 == "hostname" { print $2; exit }')
        host=${real:-$host} ;;
   esac
+  # GitHub's address for SSH over port 443, for networks that block port 22.
+  [ "$host" != ssh.github.com ] || host=github.com
   path=${path%/}
   repo="$host/${path%.git}"
 fi
