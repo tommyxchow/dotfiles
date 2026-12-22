@@ -58,7 +58,7 @@ test("Inbox lists HQ's questions with who asked and the pick, then the docs no q
 
   assert.deepEqual(ids(), ["rule-answer", "section-answer", "question-9", "question-10", `row-needs-${needs[1].path}`]);
   assert.equal(text(row("section-answer")), "Inbox3Use all recommended");
-  assert.equal(text(row("question-10")), "10Menu looknav-menu · Recommended 10a: three sections");
+  assert.equal(text(row("question-10")), "10Menu looknav-menu · Picks");
 });
 
 test("a question with no choices to read opens its doc, or goes to HQ when it names none the Docs page has", async () => {
@@ -96,19 +96,19 @@ test("a closed question shows a button that opens its doc at that question, and 
   assert.deepEqual(host.ran, [[`tc-docs.read=${PICKS}#k1`, undefined]]);
 });
 
-test("the line under a question is a sentence on up to two lines, and resting on it shows every choice whole", async () => {
+test("the line under a question is one line, and resting on it shows every choice whole", async () => {
   const why = "It keeps one list to scan, and the counts stay in sight while the rest of the sidebar scrolls under them all day.";
   const doc = asking({ questions: [{ ...asking().questions[0], options: [{ letter: "a", label: "One list", why, more: `${why} It costs a row.`, recommended: true }, { letter: "b", label: "Two", why: "More room.", recommended: false }] }] });
   const id = `${PICKS}-k1`, { row, cx, rest } = await open({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } }), says = () => row(`says-${id}`);
-  assert.match(text(says()), /^fix-sign-in · Recommended 1a: One list\. It keeps ?one list/);
-  assert.equal(kids(says()).length, 2);
+  assert.equal(text(says()), "fix-sign-in · Picks");
+  assert.equal(style(says(), "h"), 18);
   assert.equal(row(`question-row-${id}`).tip, undefined, "a tooltip would open over the card");
   const card = () => text(rest(`question-${id}`));
   assert.match(card(), /^1Where does sign-in go\?fix-sign-in.*aOne listRecommended/);
   assert.ok(card().includes(`${why} It costs a row.`) && card().endsWith("bTwoMore room."));
 
   for (const at of [`question-row-${id}`, `choice-${id}-b`]) click(row(at), cx);
-  assert.equal(text(says()), "fix-sign-in", "its open choices say the rest");
+  assert.equal(text(says()), "fix-sign-in · Picks", "its open choices say the rest");
   assert.equal(row(`row-question-${id}`), null);
   click(row(`question-row-${id}`), cx);
   assert.equal(text(says()), "fix-sign-in · Your pick 1b: Two");
@@ -126,6 +126,17 @@ test("one press takes every recommended pick, sends nothing, and leaves a pick a
   assert.deepEqual([text(row("send-hq")), text(row("send-/other.md"))], ["Send 9a 10b to hq", "Send 1a to other"]);
   assert.deepEqual(sent, []);
   assert.equal(row("recommend-all"), null, "nothing is left to take");
+});
+
+test("one press leaves a question with nothing recommended to you, on the board or in a doc", async () => {
+  const none = asking({ key: "~/other.md", path: "/other.md", to: { address: "t7", name: "other" }, questions: [{ ...asking().questions[0], options: [{ letter: "a", label: "Delete them", why: "", recommended: false }, { letter: "b", label: "Keep them", why: "", recommended: false }] }] });
+  const { row, cx, sent } = await answerHQ({ files: { [BOARD]: `${board}- 11. hq: delete the old copies? (a: yes / b: no)\n- 12 (old copies): delete them? a yes / b no.\n`, [PICKS]: "# Picks" }, shared: { "tc.docs.needs": [], "tc.docs.questions": [none] } });
+  assert.equal(row("recommend-all").tip, "Pick 9a 10a. Nothing goes out until you press Send.");
+  click(row("recommend-all"), cx);
+  assert.deepEqual([text(row("send-hq")), row("send-/other.md"), sent], ["Send 9a 10a to hq", null, []]);
+  // Each can be taken back before it goes.
+  click(row("question-row-10"), cx); click(row("choice-10-a"), cx);
+  assert.equal(text(row("send-hq")), "Send 9a to hq");
 });
 
 test("while one session's answers are on their way, one press takes the picks of the others only", async () => {
@@ -171,6 +182,24 @@ test("a question with a pick goes quiet, so what is left stands out", async () =
   assert.deepEqual([color("9"), color("10")], [theme().muted, theme().dim]);
 });
 
+test("a row says what its session is for, else the doc it's in, and one with neither says what is recommended", async () => {
+  const menu = { address: "t2", state: "live", name: "nav-menu", program: claude, status: "idle", labels: { "tc.goal": "The menu fits on a laptop" } };
+  const { row, rest } = await open({ terminals: [hq, menu] });
+  assert.equal(text(row("says-10")), "nav-menu · The menu fits on a laptop");
+  assert.equal(text(row("says-9")), "hq · Recommended 9a: yes");
+  assert.match(text(rest("question-10")), /The menu fits on a laptop/);
+  host.state.terminals = [hq];
+  assert.match(text(row("says-10")), /^nav-menu · The menu fits on a laptop/, "once it has closed too, or the row would get shorter under a pointer");
+  host.state.terminals = [hq, { ...menu, labels: {} }];
+  assert.match(text(row("says-10")), /^nav-menu · Picks/, "a new session of that name is for something else");
+});
+
+test("an agent stopped on a prompt says what it's for too", async () => {
+  const wk = { address: "t9", state: "live", name: "csv", program: claude, status: "blocked", labels: { "tc.goal": "Orders export as a file" } };
+  const { row } = await open({ terminals: [hq, wk], agents: [{ address: "t9", pane: "p9", status: "blocked", program: claude }] });
+  assert.match(text(row("stopped-t9")), /^csv· Orders export as a file/);
+});
+
 test("a doc's row starts with the first number it still asks, and says them all under its title", async () => {
   const drawn = async (ids, sent = []) => {
     const doc = asking({ questions: ids.map((id) => ({ ...asking().questions[0], id, key: `k${id}` })), to: { ...asking().to, guessed: true } });
@@ -185,8 +214,8 @@ test("a doc's row starts with the first number it still asks, and says them all 
 });
 
 test("on the narrowest sidebar a question's line still says which choice, recommended or picked", async () => {
-  const { sections, row, cx } = await open(), says = (width) => text(find({ children: sections.rows(theme(), width) }, "says-10")), bunched = (words) => words.replaceAll(" ", "");
-  assert.deepEqual([says(268), says(160)].map(bunched), ["nav-menu·Recommended10a:threesections", "nav-menu·Rec10a:threesections"]);
+  const { sections, row, cx } = await open(), says = (width, id = 10) => text(find({ children: sections.rows(theme(), width) }, `says-${id}`)), bunched = (words) => words.replaceAll(" ", "");
+  assert.deepEqual([says(268, 9), says(160, 9)].map(bunched), ["hq·Recommended9a:yes", "hq·Rec9a:yes"]);
   for (const id of ["question-row-10", "choice-10-b", "question-row-10"]) click(row(id), cx);
   assert.deepEqual([says(268), says(160)].map(bunched), ["nav-menu·Yourpick10b:onelist", "nav-menu·Pick10b:onelist"]);
 });
@@ -741,12 +770,12 @@ test("a doc row names the session that asked its questions, live or closed", asy
   assert.equal(text(closed.row(`owner-${PICKS}`)), "fix-sign-in");
 });
 
-test("a name too long to share a line has one to itself, and an open question keeps its name", async () => {
+test("a long name leaves the words half the line, and an open question keeps its name whole", async () => {
   const who = "a-session-with-a-very-long-name-that-someone-typed-by-hand";
   const { row, cx } = await open({ files: { [BOARD]: `## Needs you\n- 3. ${who}: menu look (a, pick: three sections / b: one)\n` }, shared: {} });
   assert.equal(text(row("owner-3")), who);
   assert.match(text(row("says-3")), /Recommended 3a: three sections$/);
-  assert.ok(!text(row("says-3")).includes("·"));
+  assert.equal(style(row("owner-3"), "max_w"), 154);
   click(row("question-row-3"), cx);
   assert.equal(text(row("says-3")), who);
 });
@@ -799,7 +828,7 @@ test("a sent answer its doc words differently still says what it was once it's o
   const doc = asking({ questions: [{ ...asking().questions[0], id: "10" }] }), said = { pick: null, words: "one list", sent: Date.now() - 3 * 86400000 };
   const { row, cx } = await answerHQ({ shared: { "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: { k1: said } } } } });
   reopen("10", cx);
-  assert.match(text(row("question-row-10")), / · Sent (?:Sun|Mon|Tue|Wed|Thu|Fri|Sat): one list$/);
+  assert.match(text(row("question-row-10")), /Sent (?:Sun|Mon|Tue|Wed|Thu|Fri|Sat): one list$/);
 });
 
 test("with no HQ running an old board asks nothing, and the docs still show", async () => {
@@ -1868,7 +1897,7 @@ test("a board question's answer is the one Docs keeps, whichever place changed i
   assert.match(went("10"), /Sent 10b/);
 
   host.state.shared["tc.docs.answers"] = { [asking().key]: { said: { k1: { pick: null, note: null, sent: null, was: { pick: "b", sent: 1 } } } } };
-  assert.match(text(row("question-row-10")), /Recommended 10a/, "taken back on the Docs page");
+  assert.match(text(row("question-row-10")), /nav-menu · Picks$/, "taken back on the Docs page");
 });
 
 test("a pick made before Docs had read the doc moves to it", async () => {
@@ -2466,7 +2495,7 @@ test("a letter typed to HQ is kept as the choice it named, when the doc has anot
 test("a letter typed before HQ changed its question's choices isn't taken for the new choice", async () => {
   const { sections, row } = await answerHQ(), hear = (more) => sections.answering.hear([typedAt(5000, { title: "Menu look", ...more })], sections.inbox.answers().groups);
   hear({ pick: "a", says: "one list" });
-  assert.match(text(row("question-row-10")), /Recommended 10a: three sections/, "still open");
+  assert.match(text(row("question-row-10")), /nav-menu · Picks$/, "still open");
   hear({ pick: "a", says: "Three sections.", at: 6000 });
   assert.match(went("10"), /Sent 10a: three sections/);
 });

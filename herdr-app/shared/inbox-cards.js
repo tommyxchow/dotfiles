@@ -39,6 +39,9 @@ function from(t, { name, address, app }, { doc, when } = {}, room = ROOM - COLUM
   return v_flex().id("card-from").text_color(t.muted).child(h_flex().gap(14).items_center().children(first).when(Boolean(end), (el) => el.child(div().flex_1()).child(end))).when(!beside, (el) => el.child(its));
 }
 
+// The same with what the session is for under it, in plain words, where the caller knows.
+const forWhat = (t, task, its) => (task ? v_flex().children(its ? [its] : []).child(div().text_color(t.muted).child(task)) : its);
+
 // The two lines at the top of a card. `lead` stands in the column before the title, `column` wide, which is where the
 // rest of the card's words start too.
 export const cardTop = (t, lead, title, under, column = COLUMN) => h_flex().items_start().child(div().w(column).flex_none().child(lead))
@@ -70,7 +73,7 @@ export function choiceWords(t, { label, why: whole, recommended }, { on, picked,
 
 // A question: `ask` as { id, title, options }, `answer` as { pick, note, sent, own }, `last` a note that went with the
 // round before. `own` is an answer in your own words, in quotes, and `under` replaces the line of whose it is.
-export function questionCard(t, { ask, answer = {}, owner = {}, doc = "", when = "", last = "", under = null }) {
+export function questionCard(t, { ask, answer = {}, owner = {}, doc = "", when = "", last = "", under = null, task = "" }) {
   const { faint, corner } = lookOf(t), sent = Boolean(answer.sent), column = columnOf(ask.id), note = answer.note?.trim();
   // What went in your own words, or as a note alone, picks none of them.
   const own = answer.own?.words ?? (!answer.pick && answer.words ? `\u201c${answer.words}\u201d` : ""), counts = answer.pick ?? (sent || own ? null : ask.options.find((option) => option.recommended)?.letter);
@@ -81,7 +84,7 @@ export function questionCard(t, { ask, answer = {}, owner = {}, doc = "", when =
       .child(div().w(column).flex_none().text_color(on ? t.foreground : faint).when(on, (el) => el.font_medium()).child(letter))
       .child(choiceWords(t, { ...option, why: option.more ?? option.why }, { on, picked: answer.pick === letter, sent, note, room: ROOM - column }));
   };
-  return v_flex().gap(8).child(cardTop(t, div().whitespace_nowrap().font_semibold().text_color(sent ? faint : t.foreground).child(ask.id ? String(ask.id) : "?"), ask.title, under ?? from(t, owner, { doc, when }, ROOM - column), column))
+  return v_flex().gap(8).child(cardTop(t, div().whitespace_nowrap().font_semibold().text_color(sent ? faint : t.foreground).child(ask.id ? String(ask.id) : "?"), ask.title, under ?? forWhat(t, task, from(t, owner, { doc, when }, ROOM - column)), column))
     .children(ask.options.map(row))
     .when(Boolean(own), (el) => el.child(surface(h_flex(), true).id("card-own").items_start().child(div().w(column).flex_none()).child(h_flex().flex_1().min_w(0).gap(GAP).items_start().children(sent ? checked(t, div().font_medium().child(own)) : [div().flex_1().min_w(0).font_medium().child(own)]))))
     .when(Boolean(note) && !answer.own && !answer.pick, (el) => el.child(div().pl(column).text_color(t.muted).child(`Your note: ${note}`)))
@@ -101,11 +104,11 @@ const saysMore = (ask, questions) => /[\p{L}\p{N}]/u.test(questions.reduce((left
 
 // A doc that needs you: why you have it, what it asks, its questions with what each recommends, or else its first points.
 const ASKED = 3;
-export function docCard(t, { title, owner = {}, when, why, ask, questions = [], points = [] }) {
+export function docCard(t, { title, owner = {}, task = "", when, why, ask, questions = [], points = [] }) {
   const { faint } = lookOf(t), more = questions.length - ASKED, dot = () => cardIcon(div().size(4).ml((ICON - 4) / 2).rounded(2).bg(faint));
   const line = (lead, column, words) => h_flex().items_start().child(div().w(column).flex_none().child(lead)).child(v_flex().flex_1().min_w(0).children(words)), inset = (el) => div().pl(COLUMN).child(el);
   const shown = questions.slice(0, ASKED), column = Math.max(COLUMN, ...shown.map(({ id }) => columnOf(id))); // Their titles start in one line.
-  return v_flex().gap(10).child(cardTop(t, cardIcon(svg(DOC).size(ICON).text_color(t.muted)), title, from(t, owner, { when })))
+  return v_flex().gap(10).child(cardTop(t, cardIcon(svg(DOC).size(ICON).text_color(t.muted)), title, forWhat(t, task, from(t, owner, { when }))))
     .when(Boolean(why), (el) => el.child(inset(cardWords(t, "Why you have this", why, t.muted))))
     // Not when that's only its questions, which say it again with what each recommends.
     .when(saysMore(ask, questions), (el) => el.child(inset(cardWords(t, "Needs you", ask))))

@@ -31,6 +31,7 @@ import { figures } from "./shared/figures.js";
 import { appsIn } from "./shared/harness.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
+import { goalOf } from "./work.js";
 import { TEXT, ROW, ICON, FLOAT_ENDS, lookOf } from "./shared/look.js";
 import { AIMS, Motion, NEXT, NO_FILL, PICK, afterScroll, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
@@ -104,6 +105,7 @@ export class Inbox {
     this.past = { rows: [], laid: [], scroll: ScrollHandle.new() }; // What the last draw had under Decided: none while it's closed, and null for `rows` with nothing in it at all.
     this.apps = appsIn([]);
     this.said = JSON.stringify([[], [], []]);
+    this.goals = new Map(); // What each session a row names is for, by its name.
     this.leaves = []; // What the last draw had on its way out.
     this.inSight = new Set(); // And every row it had, by key.
     this.bars = new Set(); // The Send lines it had, by the name each folds under.
@@ -654,10 +656,12 @@ export class Inbox {
   }
   // An agent stopped on a prompt, with what it asks. Its answer goes in its own terminal.
   stoppedRow(t, { address, name, says, app }, done = false) {
+    const goal = goalOf(this.sessions.find((k) => k.address === address));
     const row = h_flex().id(`stopped-${address}`).px(8).py(6).gap(6).flex_none().items_start().rounded(lookOf(t).corner).cursor_pointer()
       .map(lights(t, `stopped-${address}`)).when(this.card.open, (el) => el.map(tipOn(t, `stopped-${address}`, `${says ? `${says} ` : ""}Go to ${name}`))).on_click((_e, cx) => this.leave(cx, () => goTo(address)))
       .child(this.start(t, `stopped-${address}`, svg("mods/tc-docs/message-square.svg").size(ICON).text_color(t.muted), done))
-      .child(v_flex().flex_1().min_w(0).child(h_flex().gap(NAME_GAP).items_center().children(harnessIcon(t, `stopped-${address}`, app, true)).child(line(name).min_w(0))).child(line(says ?? "Needs you").mt(2).text_color(t.muted)));
+      .child(v_flex().flex_1().min_w(0).child(h_flex().gap(NAME_GAP).items_center().children(harnessIcon(t, `stopped-${address}`, app, true)).child(line(name).min_w(0))
+          .when(Boolean(goal), (el) => el.child(line(`· ${goal}`).flex_1().min_w(0).text_color(lookOf(t).faint)))).child(line(says ?? "Needs you").mt(2).text_color(t.muted)));
     // The agents list knows its work (home.js), and until it has said so its card has what Herdr says of it.
     const facts = () => ({ address, name, app, state: "blocked", ...shared(STOPPED)?.find((one) => one.address === address), says });
     return this.card.open ? row : this.cards.card(`stopped-${address}`, t, row, () => agentCard(t, cardFacts(t, facts())), { beside: true });
@@ -669,22 +673,20 @@ export class Inbox {
   // Only a live session has an address to go to, and `app` is its harness, which the activity log knows of a closed one.
   owner(path, who, address) {
     const its = ownerOf(path, who, address, this.sessions, userHome());
-    return { ...its, app: its.app ?? this.apps.names.get(its.name.toLowerCase()) ?? null };
+    // One that has closed was still for what it was for, and its rows would get shorter as it went.
+    if (its.address) this.goals.set(its.name, goalOf(this.sessions.find((k) => k.address === its.address)));
+    return { ...its, app: its.app ?? this.apps.names.get(its.name.toLowerCase()) ?? null, goal: this.goals.get(its.name) ?? "" };
   }
 
-  // A row's second line: whose it is, then what it says, on `most` lines. A click on the name goes to the
-  // session. `color` is the words', and the name is always quieter or the same.
-  says(t, id, { name, address, app }, words, room, { most = 2, color = t.muted } = {}) {
-    const icon = name ? harnessIcon(t, `owner-${id}`, app, Boolean(address)) : [], lead = words && name ? `${name} · ` : name, split = twoLines(`${lead}${words}`, TEXT, room, icon.length && APP_PX);
-    // A name too long to share the first line has it to itself.
-    const [first, rest] = split.first.startsWith(lead.trim()) ? [split.first.slice(lead.length), split.rest] : ["", words];
-    const label = name && div().id(`owner-${id}`).min_w(0).truncate().text_color(lookOf(t).faint).child(name).map(tipOn(t, `owner-${id}`, address ? `Go to ${name}` : name))
+  // The one line under a row's title: whose it is, then what it says. A click on the name goes to the session. `color` is the
+  // words', and the name is always quieter or the same, and takes no more than half where there are words.
+  says(t, id, { name, address, app }, words, room, { color = t.muted } = {}) {
+    const icon = name ? harnessIcon(t, `owner-${id}`, app, Boolean(address)) : [];
+    const label = name && div().id(`owner-${id}`).min_w(0).truncate().when(Boolean(words), (el) => el.max_w(Math.round(room / 2))).text_color(lookOf(t).faint).child(name).map(tipOn(t, `owner-${id}`, address ? `Go to ${name}` : name))
       .when(Boolean(address), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.leave(cx, () => goTo(address)); }));
-    return v_flex().id(`says-${id}`).mt(2).text_color(color)
-      .child(h_flex().h(LINE_PX).line_height(`${LINE_PX}px`).children(icon.map((el) => el.mr(NAME_GAP))).when(Boolean(label), (el) => el.child(label))
-        .when(Boolean(label && words && (first || most === 1)), (el) => el.child(div().flex_none().whitespace_nowrap().text_color(lookOf(t).faint).child("\u00a0· ")))
-        .when(Boolean(first || (most === 1 && words)), (el) => el.child(div().flex_1().min_w(0).truncate().child(most === 1 ? words : first))))
-      .when(most > 1 && Boolean(rest), (el) => el.child(line(rest)));
+    return h_flex().id(`says-${id}`).mt(2).h(LINE_PX).line_height(`${LINE_PX}px`).text_color(color).children(icon.map((el) => el.mr(NAME_GAP))).when(Boolean(label), (el) => el.child(label))
+      .when(Boolean(label && words), (el) => el.child(div().flex_none().whitespace_nowrap().text_color(lookOf(t).faint).child("\u00a0· ")))
+      .when(Boolean(words), (el) => el.child(div().flex_1().min_w(0).truncate().child(words)));
   }
 
   // `went` is the answer of one on its way out. One that's `gone` was taken back and only keeps its place, so nothing in it answers.
@@ -699,24 +701,24 @@ export class Inbox {
     else if (open) moves?.folds.delete(folds); // Opened again on its way, or it didn't go.
     else moves?.stays(folds); // Closed before it went.
     const owner = this.owner(ask.path, ask.who, ask.boardKey ? null : group.to.address);
+    const task = owner.goal || this.titleOf(ask.path) || "";
     const tag = `${ask.id ?? ""}${chosen}`, named = option?.label ? `${tag}: ${option.label}` : tag, note = answer.note?.trim();
-    const why = !option?.why ? "" : option.label ? `${/[.!?]$/.test(option.label) ? "" : "."} ${option.why}` : `: ${option.why}`;
     const words = answer.pick ? named : answer.words || note, done = Boolean(words) && !answer.sent && !answer.returned;
     const again = !answer.pick && !note && !answer.was && this.before(ask);
-    // Its choices say the rest while they show.
     // Shorter on a sidebar where the lead would leave the choice no room on its line.
     const [picked, advised] = twoLines(`Recommended ${tag}: abcdef`, TEXT, room).rest ? ["Pick", "Rec"] : ["Your pick", "Recommended"];
-    const said = answer.sent ? (open ? `Sent ${day(answer.sent, { within: true })}${!answer.pick && answer.words ? `: ${answer.words}` : ""}` : `Sent ${answer.pick || answer.words ? `${words}${note ? `. ${note}` : ""}` : `your note: ${note}`}`) : open ? "" : answer.returned ? "Stopped with the same choices" : again ? `Asked again after you picked ${again.id}${again.pick}${again.says ? `: ${again.says}` : ""}` : answer.pick ? `${picked} ${named}${note ? `. ${note}` : ""}` : note ? `Your note: ${note}` : chosen ? `${advised} ${named}${why}` : "";
-    const under = twoLines(owner.name && said ? `${owner.name} · ${said}` : said, TEXT, room, owner.name && owner.app?.icon ? APP_PX : 0);
-    // It stays as tall as it was. A press of your own closes a Send line at once, with no room left for it.
-    const says = gone && (said || open) ? "No longer asked" : said, short = gone && under.rest ? LINE_PX : 0;
+    // One line, always as tall: what you said or what became of it, else what the task is for, and what's recommended only
+    // where nothing says that. Its choices and its card have the reasons.
+    const state = answer.sent ? (open ? `Sent ${day(answer.sent, { within: true })}${!answer.pick && answer.words ? `: ${answer.words}` : ""}` : `Sent ${answer.pick || answer.words ? `${words}${note ? `. ${note}` : ""}` : `your note: ${note}`}`) : open ? "" : answer.returned ? "Stopped with the same choices" : again ? `Asked again after you picked ${again.id}${again.pick}${again.says ? `: ${again.says}` : ""}` : answer.pick ? `${picked} ${named}${note ? `. ${note}` : ""}` : note ? `Your note: ${note}` : "";
+    const says = gone ? "No longer asked" : state || task || (open || !chosen ? "" : `${advised} ${named}`), long = textPx(`${owner.name ? `${owner.name} · ` : ""}${says}`, TEXT) > room - (owner.name && owner.app?.icon ? APP_PX : 0);
+    // A press of your own closes a Send line at once, with no room left for it.
     const click = (cx) => {
       if (gone && can && !open) return;
       if (can) { this.bars.clear(); answering.opened = open ? null : id; this.cards.reset(); if (!open) this.reveal = rowOf(group, ask); cx.notify(); return; }
       this.leave(cx, () => (ask.path ? openDoc(ask.path, ask) : goTo(group.to.address)));
     };
-    const row = h_flex().id(`question-row-${name}`).px(8).pt(6).pb((open ? 4 : 6) + short).gap(6).items_start().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `question-row-${name}`))
-        .when(open || (!can && this.card.open), (el) => el.map(tipOn(t, `question-row-${name}`, open ? `${cut ? `${ask.title}. ` : ""}Hide the choices` : `${cut ? `${ask.title}. ` : ""}${under.cut ? `${says} ` : ""}${ask.path ? "Open its doc" : "Go to HQ"}`)))
+    const row = h_flex().id(`question-row-${name}`).px(8).pt(6).pb(open ? 4 : 6).gap(6).items_start().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `question-row-${name}`))
+        .when(open || (!can && this.card.open), (el) => el.map(tipOn(t, `question-row-${name}`, open ? `${cut ? `${ask.title}. ` : ""}Hide the choices` : `${cut ? `${ask.title}. ` : ""}${long ? `${says} ` : ""}${ask.path ? "Open its doc" : "Go to HQ"}`)))
         .on_click((_e, cx) => click(cx))
         .child(this.start(t, name, number(t, ask.id ?? "?", done || gone ? lookOf(t).faint : t.muted), Boolean(answer.sent)))
         // Once answered its question is quiet, so what's left to answer stands out.
@@ -724,9 +726,9 @@ export class Inbox {
           .child(h_flex().items_start().gap(GAP).child(line(first).flex_1().min_w(0))
             .when(can, (el) => el.child(h_flex().h(LINE_PX).flex_none().items_center().opacity(gone && !open ? 0 : 1).text_color(lookOf(t).faint).child(foldArrow(t, `question-arrow-${name}`, open))))
             .child(ask.path ? this.docButton(t, `question-open-${name}`, "Open its doc at this question", () => openDoc(ask.path, ask)) : noDoc(t, `question-${name}`))).when(Boolean(rest), (el) => el.child(line(rest)))
-          .child(this.says(t, name, owner, says, room, { color: done || answer.sent ? t.foreground : t.muted })));
+          .child(this.says(t, name, owner, says, room, { color: state && !gone && (done || answer.sent) ? t.foreground : t.muted })));
     const body = () => [this.choices(t, group, ask, name, answer, room, wide, gone)];
-    return v_flex().id(`question-${name}`).flex_none().child(open || this.card.open ? row : this.cards.card(`question-${name}`, t, row, () => questionCard(t, { ask, answer, owner, doc: this.docTitle(ask.path), last: this.lastNote(ask, answer) ?? "" }), { beside: true, lights: `question-row-${name}` }))
+    return v_flex().id(`question-${name}`).flex_none().child(open || this.card.open ? row : this.cards.card(`question-${name}`, t, row, () => questionCard(t, { ask, answer, owner, task: owner.goal, doc: this.docTitle(ask.path), last: this.lastNote(ask, answer) ?? "" }), { beside: true, lights: `question-row-${name}` }))
       .children((moves?.folded(folds, open, body) ?? (open ? body() : [])));
   }
 
@@ -763,7 +765,8 @@ export class Inbox {
   lastNote(ask, answer) { const told = !answer.sent && this.answering.told(ask); return told ? `Your last note, sent ${day(told.at, { within: true })}: ${told.text}` : null; }
 
   // What the Docs page calls it, or its folder and file for one it hasn't told us of.
-  docTitle(path) { return path ? [...(shared(DOC_QUESTIONS) ?? []), ...(shared(NEEDS_DOCS) ?? [])].find((doc) => doc.path === path)?.title ?? path.split("/").slice(-2).join("/") : ""; }
+  titleOf(path) { return path ? [...(shared(DOC_QUESTIONS) ?? []), ...(shared(NEEDS_DOCS) ?? [])].find((doc) => doc.path === path)?.title : null; }
+  docTitle(path) { return this.titleOf(path) ?? path?.split("/").slice(-2).join("/") ?? ""; }
 
   // One of an open question's choices, saying what its card says (inbox-cards.js), and nothing in it cut, since this is
   // where you choose. The recommended one has the fill until you pick, and your pick is outlined too, as Docs outlines it.
@@ -835,8 +838,8 @@ export class Inbox {
       .child(this.start(t, doc.path, ids.length ? number(t, ids[0]) : docMark(t), done))
       .child(v_flex().flex_1().min_w(0).when(done, (el) => el.text_color(t.muted))
         .child(h_flex().gap(GAP).child(line(doc.title).flex_1().min_w(0)).child(line(day(doc.at, { now })).id(`saved-${doc.path}`).when(this.card.open, (el) => el.map(tipOn(t, `saved-${doc.path}`, `Saved ${moment(doc.at)}`))).flex_none().text_color(lookOf(t).faint)).child(this.docButton(t, `needs-open-${doc.path}`, "Open it", () => openDoc(doc.path))))
-        .child(this.says(t, doc.path, owner, words, room, { most: 1 })));
-    const el = this.card.open ? row : this.cards.card(`needs-${doc.path}`, t, row, () => docCard(t, { title: doc.title, owner, when: `Saved ${day(doc.at, { now, within: true, time: true })}`, why: doc.why, ask, questions: stillAsked(asked), points: doc.points }), { beside: true });
+        .child(this.says(t, doc.path, owner, words, room)));
+    const el = this.card.open ? row : this.cards.card(`needs-${doc.path}`, t, row, () => docCard(t, { title: doc.title, owner, task: owner.goal, when: `Saved ${day(doc.at, { now, within: true, time: true })}`, why: doc.why, ask, questions: stillAsked(asked), points: doc.points }), { beside: true });
     return el.when(apart, (el) => el.mt(APART));
   }
 

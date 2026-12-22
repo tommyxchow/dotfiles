@@ -28,6 +28,7 @@ const LATELY = 3;
 // The terminal label that says what a session's work is for, in a sentence. HQ gives its workers one, and a session can
 // set its own.
 const GOAL_LABEL = "tc.goal";
+export const goalOf = (k) => oneLine(k?.labels?.[GOAL_LABEL]);
 // What counts as something it finished, of what the log has.
 const FINISHED = new Set(["shipped", "read"]);
 // When each agent's step label last changed, kept for the next copy of the sidebar. More than run in a day.
@@ -109,7 +110,7 @@ export class Work {
     const anew = ["plan", "build"].includes(labelled(label)?.now) && this.labels.get(k.address)?.at > last?.at;
     // Its turn is over and its commits only wait to be pushed. One that never had a turn made none of them.
     const ready = ["idle", "done"].includes(k.status) && k.turn > 0 && readyToPush(row);
-    return { row, plan, did, ready, goal: oneLine(k.labels?.[GOAL_LABEL]), wrong: Boolean(row && stateOf(row.state).loud), steps: stepsFor(row, { plan: Boolean(plan), label, ready, shipped: last?.kind === "shipped" && !anew ? last : null }) };
+    return { row, plan, did, ready, goal: goalOf(k), wrong: Boolean(row && stateOf(row.state).loud), steps: stepsFor(row, { plan: Boolean(plan), label, ready, shipped: last?.kind === "shipped" && !anew ? last : null }) };
   }
 
   // What it's for, by its label, else its plan's title, else its change's.
