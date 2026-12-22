@@ -2951,7 +2951,7 @@ test("a doc's page names its session first under the title, and a click goes the
   const { docs, draw, cx } = await open({ [BUILTINS]: ASKS }, { ...here, terminals: [session("t9", "builtins-audit")], panes: [{ pane: "p4", terminal: "t9", tab: "x" }] });
   docs.show(key(BUILTINS), cx);
   const link = find(draw(), "session");
-  assert.equal(text(link).trim(), "builtins-audit"); assert.equal(link.tip, "Go to this session");
+  assert.equal(text(link).trim(), "builtins-audit"); assert.equal(link.tip, undefined, "its name is right there");
   assert.match(text(draw()), /What Claude Code ships ?builtins-audit ?Updated \d/, "after the title, before when it was saved");
   click(link, cx);
   assert.deepEqual(host.ran.at(-1), ["pane.focus", { pane: "p4" }]);
@@ -4489,10 +4489,10 @@ test("a doc's title, its row on the list and words selected in it each copy wher
   assert.equal(find(draw(), "copy-quote"), null);
 });
 
-test("a red dot says why it isn't a button, and goes blue or gray with one that is", async () => {
+test("a red dot isn't a button and says nothing of its own, and goes blue or gray with one that is", async () => {
   const { draw, cx } = await open();
   const mark = () => find(draw(), `mark-${key("asks.md")}`);
-  assert.equal(mark().tip, "Needs you until you answer it or mark it as done");
+  assert.equal(mark().tip, undefined);
   assert.equal(mark().handlers.on_click, undefined);
   hurry(cx); markDone(draw, key("asks.md"), cx); over(draw);
   assert.ok(mark().handlers.on_click);

@@ -1349,7 +1349,7 @@ export default class Docs extends View {
     // Larger than the dot, so it's easy to hit, without moving the row.
     const spot = (asks ? div().id(`mark-${id}`) : lit(t, `mark-${id}`, div(), { radius: 7, color: t.selected, press: t.selected })).size(24).m(-8).flex_none().flex().items_center().justify_center();
     // One that needs you stays red until then, so its mark isn't a button, and a click on it opens the doc.
-    if (asks) { const done = !needsYou(doc, state()); return spot.map(tipOn(t, `mark-${id}`, done ? "Marked as done" : "Needs you until you answer it or mark it as done")).child(checkOver(t, `mark-${id}`, dot(t.needs), done, `${ICON}/check.svg`)); }
+    if (asks) return spot.child(checkOver(t, `mark-${id}`, dot(t.needs), !needsYou(doc, state()), `${ICON}/check.svg`));
     const read = status === "read";
     return spot.cursor_pointer()
       .map(tipOn(t, `mark-${id}`, markTip(status)))
@@ -1380,7 +1380,7 @@ export default class Docs extends View {
       .when(!tight, (e) => e.px(pad - 1)).when(tight, (e) => e.ml(text - 14).px(13))
       .on_click((_e, cx) => open(cx)).map(tipOn(t, `doc-${doc.key}`, tip)).when(!done, (e) => e.on_mouse_down("right", (e, cx) => this.askRow(doc, e, cx)))
       .child(glow(t, box - 1))
-      .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `mark-${doc.key}`, div().size(8).rounded(4).bg(t.needs), done, `${ICON}/check.svg`).mx(-3).id(`mark-${doc.key}`).when(!done, (e) => e.map(tipOn(t, `mark-${doc.key}`, "Needs you until you answer it or mark it as done")))))
+      .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `mark-${doc.key}`, div().size(8).rounded(4).bg(t.needs), done, `${ICON}/check.svg`).mx(-3).id(`mark-${doc.key}`)))
       .child(v_flex().flex_1().min_w(0)
         .children(lines)
         .child(h_flex().h(20).gap(10).items_center()
@@ -1495,7 +1495,7 @@ export default class Docs extends View {
     const tight = this.tight(), width = this.across().column - less, icon = harnessIcon(t, id, app, Boolean(address)), small = (el) => el.flex_none().text_size(13).text_color(t.dim);
     // Its session, as a way to it while it runs, and only its quiet name once it has closed.
     const from = h_flex().id(`from-${id}`).flex_none().gap(6).items_center().children(icon).children(name ? [small(div()).max_w(NAME).truncate().when(Boolean(address), (e) => e.text_color(t.muted)).child(name)] : [])
-      .when(Boolean(address), (e) => e.cursor_pointer().hover((s) => s.opacity(0.75)).map(tipOn(t, `from-${id}`, "Go to this session")).on_click((_e, cx) => { cx.stop_propagation(); goToSession(address); }));
+      .when(Boolean(address), (e) => e.cursor_pointer().hover((s) => s.opacity(0.75)).on_click((_e, cx) => { cx.stop_propagation(); goToSession(address); }));
     const whose = icon.length || name ? [from] : [], room = tight ? 0 : this.whosePx({ name, app });
     const { first, rest, cut } = twoLines(words, 14, width, room), one = this.short() || carded, lines = (one ? [words] : [first, rest]).filter((line, i) => line || (!i && room));
     // A tight pane gives what kind of doc it is and whose a line of their own, so its words keep theirs.
@@ -1977,9 +1977,9 @@ export default class Docs extends View {
   sessionLink(t, doc, room) {
     const own = this.sessionOf(doc), { name, address } = own, app = this.harnesses.of(doc, own), row = (address ? lit(t, "session", h_flex()) : h_flex().id("session")).flex_none().gap(6).items_center().line_height(20 / 13).text_color(address ? t.foreground : t.dim);
     const icon = harnessIcon(t, "header", app, Boolean(address)), most = Math.max(40, room - (icon.length ? 20 : 0)), cut = factPx(name) > most;
-    const named = row.children(icon).child(div().max_w(most).truncate().child(name));
-    if (!address) return cut ? named.map(tipOn(t, "session", name)) : named;
-    return named.px(8).py(3).mx(-8).my(-3).cursor_pointer().map(tipOn(t, "session", cut ? `Go to ${name}` : "Go to this session")).on_click(() => goToSession(address));
+    const named = row.children(icon).child(div().max_w(most).truncate().child(name)).map(tipOn(t, "session", cut && name));
+    if (!address) return named;
+    return named.px(8).py(3).mx(-8).my(-3).cursor_pointer().on_click(() => goToSession(address));
   }
   // The button that settles whether it's been read. It says what a press does, since "Unread" beside the plain facts read
   // as one more of them, and its dot is the one the list has: blue until it's read.
@@ -2154,7 +2154,7 @@ export default class Docs extends View {
         .child(div().flex_1().min_w(0).child(doc.blocks[at].text))
         // A question's check has its room from the start, or answering would wrap the heading again.
         .when(asks && !answered, (e) => e.child(div().w(12).flex_none()))
-        .when(answered, (e) => e.child(div().id(`answered-${at}`).w(12).h(18).flex_none().flex().items_center().justify_center().map(tipOn(t, `answered-${at}`, "You answered it")).child(svg(`${ICON}/check.svg`).size(12).text_color(t.dim))));
+        .when(answered, (e) => e.child(div().id(`answered-${at}`).w(12).h(18).flex_none().flex().items_center().justify_center().child(svg(`${ICON}/check.svg`).size(12).text_color(t.dim))));
     };
     const under = Map.groupBy(rows.filter(({ sub }) => sub), (one) => one.under);
     // What folds brings its own space, so none is between them here.
