@@ -1,7 +1,7 @@
 // What the sidebar's Inbox (inbox.js) and the sections under the agents (sections.js) are both drawn
 // with, so their headings and rows line up.
 
-import { div, svg } from "gpui-kit";
+import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { home, machines } from "herdr";
 import { figures } from "./shared/figures.js";

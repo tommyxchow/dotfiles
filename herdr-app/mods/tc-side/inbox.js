@@ -10,7 +10,7 @@ import { focused, machines, readTextFile, run, setShared, settings, shared, term
 import { questionsOn, unreadable } from "./asks.js";
 import { Answering, idOf } from "./answering.js";
 import { listedAgents, needingYou } from "./agents.js";
-import { ARROW_PX, CARD_AS, CARD_PAD, CHROME, DOT_PX, GAP, HEADING_BOTTOM, HEADING_TOP, HOLDING, INDENT_PX, LINE_PX, RAIL_H, RETRY_MS, SIDES_PX, TICK_MS, besideCard, CardRows, dayHeading, firstFew, goTo, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
+import { ARROW_PX, CARD_AS, CARD_PAD, DOT_PX, GAP, HEADING_BOTTOM, HEADING_TOP, HOLDING, INDENT_PX, LINE_PX, RAIL_H, RETRY_MS, SIDES_PX, TICK_MS, besideCard, CardRows, dayHeading, firstFew, goTo, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
 import { answeredCard, choiceWords, docCard, questionCard } from "./shared/inbox-cards.js";
 import { cardRoom } from "./rail.js";
 import { Split, toggleSidebar } from "./sidebar.js";
@@ -32,7 +32,7 @@ import { appsIn } from "./shared/harness.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
-import { AIMS, Motion, NEXT, NO_FILL, PICK, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
+import { AIMS, Motion, NEXT, NO_FILL, PICK, afterScroll, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { needsHue, wash } from "./shared/wash.js";
 import { scrollBar } from "./shared/scroll-bar.js";

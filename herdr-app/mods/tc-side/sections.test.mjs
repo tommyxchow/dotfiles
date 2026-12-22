@@ -1192,6 +1192,11 @@ test("in a long Inbox the Send button stays in reach once something is picked, u
   assert.equal(findAll(find(lay(), "inbox-room"), (n) => n.elementId === "question-doc-10").length, 1, "and the one at the edge, away from the question, has no link");
   // Two questions and the button end at 84, and the list at 118.
   assert.deepEqual(kept(lay({ y: 12 })), ["send-bar-hq"], "its own place is still cut");
+  assert.deepEqual(kept(lay({ y: 12 })), ["send-bar-hq"]);
+  // Turning the wheel is what draws it again, once the list has moved.
+  cx.after.length = 0; find(draw(), "inbox-list").handlers.on_scroll_wheel({}, cx);
+  assert.equal(cx.after.length, 1);
+  const before = cx.redraws; cx.after.splice(0).forEach((fn) => fn(cx)); assert.equal(cx.redraws, before, "not while the same one is kept");
   assert.deepEqual(kept(lay({ y: 13 })), [], "its own place is in sight");
 
   const roomy = await tray({ room: 70 });
