@@ -2797,6 +2797,23 @@ test("a comment changed while Send is out stays, since only its old words went",
   assert.deepEqual([panel.editing, panel.draft], [two.id, "two, still typing"], "the open edit is still open");
 });
 
+test("what came of a send is said only in the checkout it was sent from, and one that failed says so wherever you are", async () => {
+  const { panel, goTo, live, settle } = await followingPanel(), said = []; let answer;
+  const send = () => { panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft("one"); panel.addComment(cx); panel.target = () => ({ address: "api", label: "api" }); panel.send(live); };
+  host.state.hc = () => new Promise((resolve) => { answer = resolve; }); host.state.notify = (note) => said.push(note);
+
+  send(); answer({ code: 0, stdout: "", stderr: "" }); await settle();
+  assert.equal(panel.sent, "Sent 1 comment to api");
+  await goTo("web");
+  assert.equal(panel.sent, null, "gone with the session it was for");
+
+  await goTo("api"); send(); await goTo("web"); answer({ code: 0, stdout: "", stderr: "" }); await settle();
+  assert.deepEqual([panel.sent, said], [null, []]);
+
+  await goTo("api"); send(); await goTo("web"); answer({ code: 1, stdout: "", stderr: "offline" }); await settle();
+  assert.deepEqual([panel.sendError, said.map((note) => note.title)], [null, ["Couldn't send to api"]]);
+});
+
 test("a comment that went while you were editing it goes once you cancel, and stays once you reword it", async () => {
   for (const [end, left] of [["cancelBox", []], ["saveEdit", ["one, hmm"]]]) {
     const { panel, live, settle } = await followingPanel(); let answer;

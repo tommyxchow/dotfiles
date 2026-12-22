@@ -198,7 +198,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, TextareaState, Textarea, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout, checking } from "herdr";
+import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout, notify, checking } from "herdr";
 import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, readWrap, WRAP_KEY, wrapText, cutLines, lineLabel, quoteRows, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, lineView, followMarks, readsAs } from "./diff.js";
 import { Reader } from "./reader-view.js";
 import { DIFF_FORMAT, isLink, shortNames, splitDiff } from "./reader.js";
@@ -1312,6 +1312,7 @@ export default class Changes extends View {
     if (list.length < all.length) { this.setPending(list); cx.notify(); }
     if (!list.length) return;
     this.sending = true; this.sent = null; this.sendError = null;
+    const here = () => this.root === root && this.on === on; // What came of it is said only where it was sent from.
     cx.spawn(async cx => {
       try {
         const r = await hc(["send", target.address, reviewMessage(list, root)]);
@@ -1320,9 +1321,11 @@ export default class Changes extends View {
         const sent = new Map(list.map(c => [c.id, c.text]));
         this.setPending(this.pending(root, on).flatMap(c => sent.get(c.id) !== c.text ? [c] : c.id === this.editing && this.draft.trim() !== c.text ? [{ ...c, went: c.text }] : []), root, on);
         this.removed = this.removed.filter(r => r.key !== this.commentsKey(root, on));
-        this.sent = `Sent ${count(list.length, "comment", "comments")} to ${target.label}`;
+        if (here()) this.sent = `Sent ${count(list.length, "comment", "comments")} to ${target.label}`;
       } catch (e) {
-        this.sendError = `Couldn't send to ${target.label}: ${e?.message ?? e}. Your comments are still here.`;
+        const failed = `Couldn't send to ${target.label}`;
+        if (here()) this.sendError = `${failed}: ${e?.message ?? e}. Your comments are still here.`;
+        else notify({ title: failed, body: `${e?.message ?? e}. Your comments are still in Changes.`, level: "error" });
       } finally {
         this.sending = false;
         cx.notify();
@@ -1858,7 +1861,7 @@ export default class Changes extends View {
       this.context?.watch?.pending?.cancel();
       this.keepTyped();
       this.context = { key: next, on, dirtyAt: 0 }; this.root = null; this.files = []; this.open = null; this.base = null; this.hidden = null; this.truncated = false;
-      this.setLines([]); this.error = null; this.note = null; this.limited = false;
+      this.setLines([]); this.error = null; this.note = null; this.limited = false; this.sent = null; this.sendError = null;
       this.sel = null; this.editing = null; this.stash = null; this.draft = ""; this.comment.set_value(""); this.filter = ""; this.filterInput.set_value(""); this.revealed = new Set(); this.gaps = closedGaps(); this.jump = null;
       this.loading = false; this.reader.clear(); this.wantLine = null; this.loose = 0;
     }
