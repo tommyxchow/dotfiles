@@ -1754,19 +1754,19 @@ export default class Docs extends View {
     // One dealt with shows its check, then folds away once nothing under the pointer would move by it.
     const settled = { done: (doc) => listed.some((d) => d.key === doc.key && !needsYou(d, state())), held: () => this.movedAt + AIMS - Date.now() };
     // What was asked today or yesterday is large; older asks take a line each, so today's work stays
-    // in view. Until the last card has folded away the page still counts it, so the all clear comes after it.
-    const fresh = needs.filter((d) => asksNow(askedAt(d))), { shown: first, more: folds } = cardsIn(fresh, { short: this.short(), tall: this.height >= TALL }, this.allNeeds), cards = searching ? [] : this.motion.leaving("needs", first, cx, settled), all = now.needs.length || !cards.length ? now : { ...now, needs: [cards.at(-1).item] };
+    // in view, and the title counts them only when nothing newer asks, as Home does. Until the last card has folded away the page still counts it, so the all clear comes after it.
+    const recent = now.needs.filter((d) => asksNow(askedAt(d))), olds = now.needs.length - recent.length, fresh = searching ? [] : recent, { shown: first, more: folds } = cardsIn(fresh, { short: this.short(), tall: this.height >= TALL }, this.allNeeds), cards = searching ? [] : this.motion.leaving("needs", first, cx, settled), all = { ...now, needs: recent.length || !cards.length ? recent : [cards.at(-1).item] };
     const { left, column } = this.across(), { pad, text: edge } = this.rowEdge(), short = this.short();
     const title = this.error ? "Couldn't read your docs" : !this.docs ? "" : !this.docs.length ? "No docs yet"
-      : all.needs.length ? count(all.needs.length, "doc needs you", "docs need you") : "Nothing needs you";
+      : all.needs.length ? count(all.needs.length, "doc needs you", "docs need you") : olds ? count(olds, "older doc is waiting", "older docs are waiting") : "Nothing needs you";
     const says = this.error ?? (!this.docs ? "" : !this.docs.length ? "Plans and reports your agents write show up here."
-      : all.needs.length ? "" : cheer() || (all.updated.length ? "" : "You're all caught up.")); // The bar or Worth reading's heading has the count.
+      : all.needs.length || olds ? "" : cheer() || (all.updated.length ? "" : "You're all caught up.")); // The bar or Worth reading's heading has the count.
     // Green once nothing needs you. While something does, its card has the red, and that's enough.
-    const asked = all.needs.length, known = !this.error && this.docs?.length > 0, big = column < 560 || short ? 24 : 30, { clear } = lookOf(dress(t)), tick = Math.round(big * clear.of);
+    const asked = all.needs.length + olds, known = !this.error && this.docs?.length > 0, big = column < 560 || short ? 24 : 30, { clear } = lookOf(dress(t)), tick = Math.round(big * clear.of);
     // The search box sits beside the title while both fit, and under it in a pane too narrow for that.
-    // The longest title and line there are about 210 wide. The bar hangs under it only where it
+    // The longest title and line there are about 210 wide, but for the one about older docs, whose weight is a little wider than textPx says. The bar hangs under it only where it
     // has its full width and the pane the height.
-    const waits = this.slow && !this.docs && !this.error, some = Boolean(this.docs?.length), room = Math.min(SEARCH, column - 24 - 210), beside = room >= 130, counts = some && !this.error && room === SEARCH && !searching && !short ? tally(all) : null;
+    const waits = this.slow && !this.docs && !this.error, some = Boolean(this.docs?.length), room = Math.min(SEARCH, column - 24 - Math.max(210, olds ? Math.ceil(textPx(title, big) * 1.06) : 0)), beside = room >= 130, counts = some && !this.error && room === SEARCH && !searching && !short ? tally(all) : null;
     // Each doc shows once, so one whose card is still folding away waits to join another section.
     const folding = new Set(cards.filter(({ going }) => going).map(({ item }) => item.key).concat(this.motion.folds.has("waiting") ? this.cleared?.rows.map((d) => d.key) ?? [] : [])), still = (d) => !folding.has(d.key), older = needs.filter((d) => !asksNow(askedAt(d)) && still(d));
     // A row under Still waiting leaves the same way, but not while the pointer is on one, whose Undo is right there. The last takes the heading with it.

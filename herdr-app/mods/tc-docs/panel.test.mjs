@@ -3085,6 +3085,21 @@ async function waiting(files = { "old.md": "# Old\n\nVerdict: needs you: pick on
   return { ...page, row, point, leave, button: (name) => find(draw(), `done-${key(name)}`), list: () => text(find(draw(), "docs-list")) };
 }
 
+test("the title and the bar count only what was asked today or yesterday, and older asks alone are said in Home's words", async () => {
+  const files = { "old.md": "# Old\n\nVerdict: needs you: pick one.\n", "older.md": "# Older\n\nVerdict: needs you: pick two.\n", "new.md": "# New\n\nVerdict: needs you: pick now.\n", "read.md": "# Read\n" };
+  const { docs, draw, cx } = await waiting(files), green = () => style(find(draw(), "tint-green"), "opacity");
+  docs.doc(key("new.md")).at = docs.doc(key("read.md")).at = Date.now(); askedThen(docs);
+  assert.ok(says(draw(), "1 doc needs you"));
+  assert.equal(find(draw(), "day-needs").tip, "1 doc needs you");
+  hurry(cx); markDone(draw, key("new.md"), cx); over(draw);
+  assert.ok(says(draw(), "2 older docs are waiting")); assert.equal(green(), 0);
+  const box = () => style(find(draw(), "find-box"), "w"), at = (width) => { docs.width = width; return box(); };
+  assert.deepEqual([1400, 640, 500].map(at), [210, 168, undefined], "the search goes under a title that long sooner");
+  docs.width = 1400;
+  for (const name of ["old.md", "older.md"]) docs.docs = docs.docs.filter((doc) => doc.key !== key(name));
+  assert.ok(says(draw(), "Nothing needs you")); assert.equal(green(), 1);
+});
+
 test("Mark all as done clears what still waits into one line, whose Undo brings back just those", async () => {
   const files = { "old.md": "# Old\n\nVerdict: needs you: pick one.\n", "older.md": "# Older\n\nVerdict: needs you: pick two.\n", "oldest.md": "# Oldest\n\nVerdict: needs you: pick three.\n", "new.md": "# New\n\nVerdict: needs you: pick now.\n" };
   const { docs, draw, cx, point, button, list } = await waiting(files), needs = () => host.state.shared["tc.docs.needs"].map((d) => d.title).sort();
@@ -3167,7 +3182,7 @@ test("an older ask reads like any other row until the pointer is on it, at every
 test("an older ask marked done shows a check with Undo while the pointer is on it, then joins the rest of the list", async () => {
   const { docs, draw, cx, point, leave, button, list } = await waiting(), needs = () => host.state.shared["tc.docs.needs"].map((d) => d.title);
   point("old.md"); click(button("old.md"), cx);
-  assert.match(list(), /^1 doc needs you.*Still waiting1.*Old.*Older/s, "in its place, and no longer counted");
+  assert.match(list(), /^1 older doc is waiting.*Still waiting1.*Old.*Older/s, "in its place, and no longer counted");
   assert.equal(button("old.md").tip, "Undo");
 
   click(button("old.md"), cx);
