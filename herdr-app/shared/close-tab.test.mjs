@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod } from "../test/fake-host.mjs";
 
-const { closing, closeTab, closePane, closeSpace, closeHere } = await loadMod("../shared/close-tab.js");
+const { closing, closeTab, closePane, closeSpace, closeHere, removeWorktree } = await loadMod("../shared/close-tab.js");
 const claude = { name: "Claude Code", agent: true };
 // Each space is { id: { tab: "k0 k1" } }, the terminals in each of its tabs. The first one of the first space is in front, and `at` are the agents at work.
 const setUp = (spaces, at = "") => {
@@ -35,6 +35,17 @@ test("whatever closes a whole space asks in our own box, or Herdr would in its o
   assert.match(closing("tab", "t1").says, /last tab in shop, so the space closes too/);
   // Confirmed, or Herdr asks again.
   assert.deepEqual([closing("space", "shop").command, closing("tab", "t1").command], [{ name: "space.close", args: { id: "shop", confirmed: true } }, { name: "tab.close", args: { id: "t1", confirmed: true } }]);
+});
+
+test("removing a worktree names the agents it would end before Herdr's own box, and goes straight there with none", () => {
+  const herdrs = { space: "shop", action: "remove" };
+  setUp(two, "k1");
+  assert.deepEqual(did(() => removeWorktree("shop")), [{ close: "worktree", id: "shop" }]);
+  const { title, says, action, agents, command } = closing("worktree", "shop");
+  assert.deepEqual([title, says, action, agents.map(({ name }) => name), command.overlay.props], ["Remove worktree “shop”?", "This ends 3 terminals, and one agent is still working.", "Remove worktree…", ["k1"], herdrs]);
+  setUp(two);
+  assert.deepEqual(did(() => removeWorktree("shop")), [herdrs]);
+  assert.equal(closing("worktree", "gone"), null);
 });
 
 test("it says what ends, as a person would", () => {

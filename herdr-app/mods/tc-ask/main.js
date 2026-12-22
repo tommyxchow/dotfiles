@@ -1,5 +1,5 @@
 // What we ask in the middle of the window (shared/dialog.js), by the props it's opened with:
-// - { close: "tab" | "pane" | "space", id } asks before closing one (shared/close-tab.js). It lists the agents still at work
+// - { close: "tab" | "pane" | "space" | "worktree", id } asks before closing one (shared/close-tab.js). It lists the agents still at work
 //   in it and what each is doing, and a press on one goes there instead. All of it stays true while it's open. One that finishes
 //   gets a check and keeps its row, so nothing moves under the pointer, and after the last the button is no longer red.
 // - { title, action, command } and maybe { name, own, placeholder, needed } asks for a name (shared/rename.js), which
@@ -8,7 +8,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { InputState, ScrollHandle, h_flex, v_flex } from "gpui-base";
-import { checking, props, run, theme } from "herdr";
+import { checking, openOverlay, props, run, theme } from "herdr";
 import { appIcon } from "./shared/app-icon.js";
 import { solidButton, textButton } from "./shared/buttons.js";
 import { closing } from "./shared/close-tab.js";
@@ -70,7 +70,7 @@ export default class Ask extends View {
     // It closed by itself, or by another key.
     if (!it) { if (!this.over) { this.over = true; cx.timer.after(0, shut); } return div(); }
     for (const one of it.agents) this.agents.set(one.pane, one);
-    const busy = it.agents.length > 0, rows = [...this.agents.values()].filter(({ pane }) => it.panes.includes(pane)).map((one) => ({ ...one, done: !it.agents.some(({ pane }) => pane === one.pane) })), go = () => this.once(() => run(it.command.name, it.command.args));
+    const busy = it.agents.length > 0, rows = [...this.agents.values()].filter(({ pane }) => it.panes.includes(pane)).map((one) => ({ ...one, done: !it.agents.some(({ pane }) => pane === one.pane) })), go = () => this.once(() => (it.command.overlay ? openOverlay(it.command.overlay) : run(it.command.name, it.command.args)));
     const stops = [...rows.map(({ pane }) => pane), "cancel", "close"];
     // Enter closes it, except where that ends work, also work that starts while it's open. It never goes back to closing by
     // itself, or an Enter meant for Cancel would close it, and once you've moved the ring it stays where you put it.

@@ -49,6 +49,12 @@ test("a space's menu has the worktree rows its checkout calls for", async () => 
   assert.equal((await names({})).includes("New worktree"), false, "nor does git");
 });
 
+test("Remove worktree asks about an agent at work there before Herdr's own box opens", async () => {
+  const pressed = async (status) => { const menu = await open({ tab: "space", target: { id: "s1", git: "linked" } }, { spaces: [{ ...SPACE, name: "shop" }], panes: [{ ...PANE, program: { name: "Claude Code", agent: true }, status }] }); menu.click("menu-worktree-remove"); return menu.ran().map(([, spec]) => [spec.mod, spec.props]); };
+  assert.deepEqual(await pressed("working"), [["tc-ask", { close: "worktree", id: "s1" }]]);
+  assert.deepEqual(await pressed("done"), [["worktree", { space: "s1", action: "remove" }]]);
+});
+
 test("a press in the room its shadow takes closes it, and one on the menu doesn't", async () => {
   const menu = await open({ tab: "tab", target: { id: "t1", space: "s1" } });
   let stopped = 0;

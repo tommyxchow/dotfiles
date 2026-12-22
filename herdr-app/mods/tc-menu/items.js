@@ -4,7 +4,7 @@
 
 import { image, svg } from "gpui-kit";
 import { exec, openOverlay, panes, run, spaces, terminals } from "herdr";
-import { closePane, closeSpace, closeTab } from "./shared/close-tab.js";
+import { closePane, closeSpace, closeTab, removeWorktree } from "./shared/close-tab.js";
 import { openPageTab } from "./shared/docs-open.js";
 import { PAGES } from "./shared/pages.js";
 import { PANELS, openPanelTab } from "./shared/panel-tab.js";
@@ -44,7 +44,7 @@ export const spaceRows = ({ id }, git) => [
   command("Rename", "square-pen", "space.rename", { id }, { go: () => rename("space", id) }),
   git && worktree("New worktree", "new", { space: id }, { width: 440, height: 260 }),
   git && worktree("Open worktree", "open", { space: id }, OPENING),
-  git === "linked" && worktree("Remove worktree", "remove", { space: id }, { width: 440, height: 260 }),
+  git === "linked" && worktree("Remove worktree", "remove", null, null, { go: () => removeWorktree(id) }),
   { id: "color", label: "Color", colors: true },
   command("Close space", "x", "space.close", { id }, { line: true, go: () => closeSpace(id) }),
 ].filter(Boolean);

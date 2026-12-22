@@ -2,7 +2,7 @@
 // so does one that takes its space along. The shortcuts come here too, through tc-tabs (own-keys.js). A command from a shell
 // or an agent never asks. The question is ours (tc-ask), and stays true while it's open, so it's worked out here on each draw.
 
-import { panes, run, spaces } from "herdr";
+import { openOverlay, panes, run, spaces } from "herdr";
 import { openDialog } from "./dialog.js";
 import { count } from "./format.js";
 import { liveTerminals, paneName, tabFace } from "./tab.js";
@@ -17,6 +17,7 @@ const agentIn = (pane, k, state) => { const says = k?.report?.msg ?? k?.report; 
 // What closing it would come to, as { title, says, name, action, asks, panes, agents, command }, or null once it's gone. `agents` is
 // each one it would end in the middle of something, at work or waiting on you. Only one at work makes a tab or a pane ask.
 export function closing(what, id) {
+  if (what === "worktree") { const it = closing("space", id); return it && { ...it, title: `Remove worktree “${short(it.name)}”?`, action: "Remove worktree…", asks: it.agents.length > 0, command: { overlay: removal(id) } }; }
   const all = panes(), live = liveTerminals(), pane = what === "pane" ? all.find((one) => one.pane === id) : null;
   const space = spaces().find((one) => (what === "space" ? one.id === id : one.tabs?.some((tab) => tab.id === (pane?.tab ?? id)))), tabs = space?.tabs ?? [];
   if (!(what === "pane" ? pane : space)) return null;
@@ -39,10 +40,15 @@ export function closing(what, id) {
 const close = (what, id) => {
   const it = closing(what, id);
   if (it?.asks) openDialog({ close: what, id });
+  else if (what === "worktree") openOverlay(removal(id));
   else run(`${what}.close`, what === "pane" ? { pane: id } : { id });
 };
 export const closeTab = (id) => close("tab", id);
 export const closeSpace = (id) => close("space", id);
+// Herdr's own box asks before it removes a worktree, and says nothing of the agents that ends. So ours comes first where there
+// are any, and leads on to that one, which still warns of changes that would be lost.
+const removal = (id) => ({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: { space: id, action: "remove" } });
+export const removeWorktree = (id) => close("worktree", id);
 // Alone in its tab, a pane takes the tab with it, so that's what is asked about.
 export function closePane(id) {
   const all = panes(), pane = all.find((one) => one.pane === id), alone = pane && all.filter((one) => one.tab === pane.tab).length < 2;

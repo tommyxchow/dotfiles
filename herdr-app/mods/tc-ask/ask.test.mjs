@@ -45,6 +45,15 @@ test("while an agent is at work the keyboard starts on Cancel, the button is red
   assert.deepEqual(sure.ran(), [CLOSE]);
 });
 
+test("removing a worktree names who is at work, and goes on to Herdr's own box only from its button", async () => {
+  const REMOVE = { close: "worktree", id: "s1" }, at = await open(REMOVE, ["nav"]);
+  assert.match(at.says(), /Remove worktree “shop”\?.*one agent is still working.*navBusy with nav/);
+  at.keys("enter");
+  assert.deepEqual([at.ran(), at.closed()], [[], "o1"]);
+  const sure = await open(REMOVE, ["nav"]); sure.click("ask-close");
+  assert.deepEqual(sure.ran().map(([what, spec]) => [what, spec.mod, spec.props]), [["openOverlay", "worktree", { space: "s1", action: "remove" }]]);
+});
+
 test("one that waits on you is in it too, with what it asks", async () => {
   const at = await open(SPACE); agents(["hq"], ["nav"]);
   assert.match(at.says(), /This ends 3 terminals\. One agent is still working, and one needs you\..*hqBusy with hq.*navPush nav\?/);
