@@ -2290,6 +2290,14 @@ test("the row of open docs never asks for more than its room, and the one being 
   }
 });
 
+test("a short title's tab has its × at its end, also while every tab has room", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# Day\n", "b.md": "# Week\n" }, here);
+  Object.assign(docs, { width: 1400, height: 800 });
+  for (const name of ["a.md", "b.md"]) { docs.show(key(name), cx); draw(); }
+  const tabs = ["a.md", "b.md"].map((name) => find(draw(), `tab-${key(name)}`));
+  assert.deepEqual(tabs.map((tab) => [style(tab, "min_w"), Boolean(style(tab, "justify_between"))]), [[160, true], [160, true]]);
+});
+
 test("every open doc's tab has one rule for its width, and the tools the same least room, whichever is read", async () => {
   const sections = "\n\n## B\n\nb\n\n## C\n\nc\n\n## D\n\nd\n", files = { "a.md": "# A\n\nText.\n", "b.md": `# B\n\nText.${sections}`, "asks.md": DOCS["asks.md"], "asks2.md": DOCS["asks.md"] };
   const { docs, row, draw, cx } = await open(files, here), names = Object.keys(files);

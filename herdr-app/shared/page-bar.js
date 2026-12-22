@@ -132,7 +132,7 @@ export class PageBar {
     const inList = [true, false].flatMap((first) => open.filter((doc) => this.listFirst.includes(doc.key) === first));
     const tabOf = (doc, i) => lit(t, `tab-${doc.key}`, h_flex(), { color: doc.on ? NO_FILL : t.hover }).h(ROW - 2).pl(10).pr(3).gap(6).items_center().cursor_pointer().text_size(TEXT).font_medium()
       .text_color(doc.on || doc.asks ? t.foreground : t.muted).when(doc.on, (e) => e.bg(t.selected)).when(doc.asks && !doc.on, (e) => e.bg(needsTint(t))).hover((s) => s.text_color(t.foreground))
-      .when(alone, (e) => e.max_w_full().min_w(0)).when(!alone && !each, (e) => e.max_w(cap).min_w(LEAST)).when(Boolean(each), (e) => e.w(each).flex_none().justify_between().when(!strip.moving && !strip.shows(i), (e) => e.invisible()))
+      .when(alone, (e) => e.max_w_full().min_w(0)).when(!alone && !each, (e) => e.max_w(cap).min_w(LEAST).justify_between()).when(Boolean(each), (e) => e.w(each).flex_none().justify_between().when(!strip.moving && !strip.shows(i), (e) => e.invisible()))
       .map(tipOn(t, `tab-${doc.key}`, doc.title))
       .on_click(() => go("open", doc)).on_mouse_down("left", () => { this.lastTab = doc.key; }).on_mouse_down("middle", () => go("close", doc))
       .child(div().min_w(0).truncate().child(doc.name))
