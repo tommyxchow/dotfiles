@@ -170,7 +170,8 @@ export default class Search extends View {
     if (item.keys) return [says(item.keys)];
     if (item.at) return [says(day(item.at))];
     if (item.kind !== "agent") return [];
-    return [says(stateName(item.state ?? "idle")), h_flex().w(ICON).flex_none().justify_center().children([stateMark(t, item.state)].filter(Boolean))].filter(Boolean);
+    // Its mark before the words, so they end where a doc's date and a command's keys do.
+    return [h_flex().w(ICON).flex_none().justify_center().children([stateMark(t, item.state)].filter(Boolean)), says(stateName(item.state ?? "idle"))];
   }
   line(t, item, on) {
     const { faint } = lookOf(t), more = item.kind === "more";

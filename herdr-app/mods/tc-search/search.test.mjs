@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { find, findAll, focus_handle, host, loadMod, text } from "../../test/fake-host.mjs";
+import { find, findAll, focus_handle, host, kids, loadMod, text } from "../../test/fake-host.mjs";
 
 const arg = (name, required = false) => ({ name, required });
 const COMMANDS = [
@@ -211,6 +211,11 @@ test("when what's lit goes away, the one in its place is lit, not the first of t
   assert.equal(search.picked(), "bills");
   host.state.terminals = host.state.terminals.filter((k) => k.address !== "k1");
   search.draw(); assert.equal(search.picked(), "Stop the nav flicker");
+});
+
+test("an agent's state ends its row, where a doc's date and a command's keys do", async () => {
+  const search = await open(), last = (id) => text(kids(find(search.draw(), `search-${id}`)).at(-1));
+  assert.deepEqual([last("agent:k2"), last("agent:k1")], ["Needs you", "Idle"]);
 });
 
 test("finished helpers with no pane don't push a working agent out", async () => {
