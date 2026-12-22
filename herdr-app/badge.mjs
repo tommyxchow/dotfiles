@@ -77,10 +77,19 @@ function defaultBranch(checkout) {
   return result.stdout.trim().replace(/^origin\//, "");
 }
 
+// Where a folder's checkout is and what it has checked out, asked in one git, since the sidebar runs
+// this for every folder. `branch` is null on a detached HEAD. Null for a folder outside git, or in a
+// repo with no commits yet.
+function placeAt(folder) {
+  const found = spawnSync("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "HEAD", "--symbolic-full-name", "HEAD"], { encoding: "utf8" });
+  if (found.status !== 0) return null;
+  const [checkout, gitFolder, sha, ref] = found.stdout.trim().split(/\r?\n/);
+  return { checkout, gitFolder, sha, branch: ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null };
+}
+
 // The default branch has no pull request, so its badge is the CI of the checked-out
 // commit. Nothing shows before that commit is pushed or in a repo without CI.
-async function defaultBranchBadge(checkout) {
-  const sha = run("git", ["-C", checkout, "rev-parse", "HEAD"]);
+async function defaultBranchBadge(checkout, sha) {
   // 100 so Dependabot and scheduled runs on the same commit can't push the real
   // CI out of the list.
   const found = await ask(["run", "list", "--commit", sha, "--limit", "100", "--json", "status,conclusion,workflowName,startedAt,url"], checkout);
@@ -88,10 +97,9 @@ async function defaultBranchBadge(checkout) {
 }
 
 // Returns the badge text, or null for a detached HEAD or a branch with no pull request.
-async function prBadge(checkout) {
-  const branch = run("git", ["-C", checkout, "branch", "--show-current"]);
-  if (!branch) return null;
-  if (branch === "main" || branch === "master" || branch === defaultBranch(checkout)) return defaultBranchBadge(checkout);
+async function prBadge({ checkout, branch, sha }) {
+  if (!branch || !sha) return null; // A detached HEAD, or no commits yet.
+  if (branch === "main" || branch === "master" || branch === defaultBranch(checkout)) return defaultBranchBadge(checkout, sha);
   const fields = "number,state,isDraft,reviewDecision,statusCheckRollup";
   // gh reads the repository from its working directory, so run it in the checkout.
   const found = await ask(["pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", fields], checkout);
@@ -120,10 +128,9 @@ export function compact(count) {
 // Lines added and removed across all uncommitted work: staged and unstaged
 // edits against the last commit, plus new files git doesn't track yet, which
 // count as added the way a pull request shows them.
-function diffCounts(checkout) {
+function diffCounts({ checkout, sha }) {
   // A repo with no commits yet has no HEAD, so there only staged files count.
-  const hasHead = spawnSync("git", ["-C", checkout, "rev-parse", "--verify", "--quiet", "HEAD"]).status === 0;
-  const numstat = run("git", ["-C", checkout, "diff", "--numstat", hasHead ? "HEAD" : "--cached"]);
+  const numstat = run("git", ["-C", checkout, "diff", "--numstat", sha ? "HEAD" : "--cached"]);
   let added = 0;
   let removed = 0;
   const changed = numstat.split("\n").filter(Boolean);
@@ -166,6 +173,14 @@ function diffCounts(checkout) {
   };
 }
 
+// A repo with no commits yet, which has a branch but nothing on it.
+function emptyRepo(folder) {
+  const top = spawnSync("git", ["-C", folder, "rev-parse", "--show-toplevel"], { encoding: "utf8" });
+  if (top.status !== 0) return null;
+  const checkout = top.stdout.trim();
+  return { checkout, sha: null, branch: run("git", ["-C", checkout, "branch", "--show-current"]) || null };
+}
+
 // A folder outside git prints all nulls. A failed PR lookup (gh missing, signed
 // out, offline, or not a GitHub repo) still prints the counts, with the reason
 // in `error` so the caller can log it.
@@ -173,15 +188,14 @@ async function printJson(folder) {
   // The app's spaces mod watches .git and reruns this on a change, so its git
   // calls must not write there (an index refresh would wake the watch again).
   process.env.GIT_OPTIONAL_LOCKS = "0";
-  const top = spawnSync("git", ["-C", folder, "rev-parse", "--show-toplevel"], { encoding: "utf8" });
-  if (top.status !== 0) {
+  const at = placeAt(folder) ?? emptyRepo(folder);
+  if (!at) {
     console.log(JSON.stringify({ branch: null, pr: null, added: null, removed: null }));
     return;
   }
-  const checkout = top.stdout.trim();
-  const values = { branch: run("git", ["-C", checkout, "branch", "--show-current"]) || null, ...diffCounts(checkout), pr: null };
+  const values = { branch: at.branch, ...diffCounts(at), pr: null };
   try {
-    values.pr = await prBadge(checkout);
+    values.pr = await prBadge(at);
   } catch (error) {
     values.error = error.message;
   }
@@ -211,10 +225,11 @@ function madeHere(checkout) {
 // Commits no remote has. None in a repo with no remote, where every commit would count, or on a
 // branch whose own remote branch is gone, as it is once a squash merge has cleaned up. Git only
 // remembers that branch for one pushed with -u, and not for a detached HEAD, so those still count.
-function toPush(checkout, branch) {
-  if (!run("git", ["-C", checkout, "remote"])) return 0;
-  if (branch && run("git", ["-C", checkout, "for-each-ref", "--format=%(upstream:track)", `refs/heads/${branch}`]) === "[gone]") return 0;
-  return Number(run("git", ["-C", checkout, "rev-list", "--count", "HEAD", "--not", "--remotes"]));
+function toPush(checkout, branch, hasRemote) {
+  if (!hasRemote) return 0;
+  const ahead = Number(run("git", ["-C", checkout, "rev-list", "--count", "HEAD", "--not", "--remotes"]));
+  if (ahead && branch && run("git", ["-C", checkout, "for-each-ref", "--format=%(upstream:track)", `refs/heads/${branch}`]) === "[gone]") return 0;
+  return ahead;
 }
 
 // Where a repo is on its server, so two clones of one are one repo, however each was cloned, and
@@ -233,14 +248,16 @@ const runsIn = (push) => placeOf(push.url.replace(/\/actions\/runs\/.*/, ""));
 // Its owner and name alone, since an SSH alias hides the server's name.
 const ownerAndName = (place) => place.replace(/^[^/]+\//, "");
 
-// Null for a folder outside git, or in a repo with no commits yet.
-export function folderState(folder) {
-  const found = spawnSync("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--verify", "HEAD"], { encoding: "utf8" });
-  if (found.status !== 0) return null;
-  const [checkout, gitFolder] = found.stdout.trim().split(/\r?\n/);
-  const branch = run("git", ["-C", checkout, "branch", "--show-current"]) || null;
-  const ahead = toPush(checkout, branch), joined = ahead ? joinedInto(checkout, run("git", ["-C", checkout, "rev-parse", "HEAD"]), branch) : null;
-  return { checkout, repo: repoOf(checkout, gitFolder), branch, ...diffCounts(checkout), ahead, joined, made: madeHere(checkout) };
+// Null for a folder outside git, or in a repo with no commits yet. `repos` holds what one look has
+// found out about each repo, so its worktrees don't each ask again.
+export function folderState(folder, repos = new Map()) {
+  const at = placeAt(folder);
+  if (!at) return null;
+  const { checkout, gitFolder, branch, sha } = at;
+  if (!repos.has(gitFolder)) repos.set(gitFolder, { repo: repoOf(checkout, gitFolder), hasRemote: run("git", ["-C", checkout, "remote"]) !== "" });
+  const { repo, hasRemote } = repos.get(gitFolder);
+  const ahead = toPush(checkout, branch, hasRemote), joined = ahead ? joinedInto(checkout, sha, branch) : null;
+  return { checkout, repo, branch, ...diffCounts(at), ahead, joined, made: madeHere(checkout) };
 }
 
 // A network that drops packets can hold a call for minutes, and the line counts wait with it, as do
@@ -356,9 +373,9 @@ export function standingChecks(checks) {
 // in `error`, so the caller keeps what it knew.
 async function printPipeline(folders) {
   process.env.GIT_OPTIONAL_LOCKS = "0";
-  const out = { folders: {}, repos: {} }, byCheckout = new Map();
+  const out = { folders: {}, repos: {} }, byCheckout = new Map(), known = new Map();
   for (const folder of folders) {
-    try { out.folders[folder] = folderState(folder); } catch (error) { out.folders[folder] = { error: error.message }; }
+    try { out.folders[folder] = folderState(folder, known); } catch (error) { out.folders[folder] = { error: error.message }; }
     const at = out.folders[folder];
     if (at?.repo) byCheckout.set(at.repo, at.checkout);
   }
