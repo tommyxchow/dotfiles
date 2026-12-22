@@ -34,6 +34,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **"Close finished" on the sidebar's Idle heading is `finished.js` and `finish.mjs` in `tc-side`.** The script judges and closes, and
   the other draws. The reasons a session stays open are `WHY` in `finished.js`, and what counts as finished is in the header of `finish.mjs`,
   which asks as `finished-workers.sh` in the `hq` skill does, so a change to one is worth making in both. Try it on sessions you start in a private window.
+- **"Waiting for your review" is the pull requests that ask for you or your team**, in the sidebar and on Home, from
+  every GitHub `gh` is signed in to. `reviews.mjs` in `tc-side` asks, once every two minutes and only to read, `reviews.js`
+  there keeps the answer, and `shared/review-card.js` has the row's words and the card for both places. A GitHub Enterprise
+  Server can be behind github.com, so check a new field against the schema `reviews.mjs` names. To try it, put a stand-in for that
+  script in the private window's copy: `node herdr-app/photos-demo.mjs reviews heavy > <dir>/home/mods/tc-side/reviews.mjs`.
 - **`tc-tabs` is the row of tabs over the sheet**, our copy of Herdr's `sheet-tabs`. `shared/tab.js` says what a tab is called
   and which mark it has, there and in the search, `strip.js` works out where a dragged one lands, and `hidden.js` lists them all when they
   don't fit. `shared/tab-strip.js` shares out the room and goes sideways, there and for the open docs in `tc-docs`. An agent's name and mark come from the same shared files as its row in `tc-side`, which also shares the marks only it

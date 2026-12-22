@@ -237,12 +237,13 @@ build_home() {
   # Shared state holds the chosen layout and the welcome card's "finished", so
   # the window opens like the person's. What they haven't sent stays out: draft comments in
   # Changes and Docs, answers that never went, and changes to ones that did. So does the list
-  # of Docs tabs to close when done, since the tabs in it are the person's own.
+  # of Docs tabs to close when done, since the tabs in it are the person's own, and what the
+  # sidebar last told Home, which names teammates' pull requests and is told again in seconds.
   if [ -f "$source_home/shared.json" ]; then
     tr -d '\r' < "$source_home/shared.json" |
       jq 'def went: if type == "object" and (.said | type) == "object" then
           .said |= (map_values(if type != "object" then empty elif .sent then . elif .was.sent? then .was else empty end)) else . end;
-        with_entries(select(.key | (startswith("comments::") or IN("tc.docs.comments", "tc.docs.waiting")) | not)
+        with_entries(select(.key | (startswith("comments::") or IN("tc.docs.comments", "tc.docs.waiting", "tc.home.work")) | not)
           | if .key == "tc.docs.answers" then .value[]? |= went
             elif .key == "tc.side.answers" then .value |= went else . end)' > "$home/shared.json"
   fi

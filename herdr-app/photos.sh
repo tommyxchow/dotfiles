@@ -174,6 +174,9 @@ case "$set_name" in parts | heavy | few) node "$here/photos-demo.mjs" "$set_name
 # The mods read docs from the home folder, so the window gets the made-up one.
 export TRY_FOLDER="$work/home/Developer/shop"
 export HOME="$work/home" USERPROFILE="$work/home"
+# On Windows gh keeps its sign-in outside the home folder. With none, no pull request of mine gets into a photo.
+export GH_CONFIG_DIR="$work/home/.config/gh"
+unset GH_TOKEN GITHUB_TOKEN GH_HOST
 
 # agent <name> <state> <line> [hc label...]: a stand-in session in a tab.
 agent() {
@@ -196,6 +199,8 @@ export default class Toast extends View {
   render() { return div(); }
 }
 JS
+  # The sidebar asks GitHub for the pull requests that wait for you, and a photo has only made-up ones.
+  [ ! -f "$home/mods/tc-side/reviews.mjs" ] || node "$here/photos-demo.mjs" reviews "$set_name" > "$home/mods/tc-side/reviews.mjs" || die "couldn't put the made-up reviews in"
   cp "$tree"/herdr-app/themes/*.json "$home/themes/" || die "couldn't copy the themes"
   cp "$tree"/fonts/*/*.ttf "$home/fonts/" || die "couldn't copy the fonts"
   version="$(herdr-app --version | tr -d '\r' | awk '{print $NF}')"

@@ -4,7 +4,8 @@
 // It holds docs of each kind, and a repo with a change of each kind in it. With
 // `parts`, `heavy` or `few` and the same folder it adds what those sets of photos.sh need. With
 // `agent <state> <title> <line>` it stands in for a session instead: it reports
-// that state to Herdr, prints the line, and waits.
+// that state to Herdr, prints the line, and waits. With `reviews <set>` it prints a stand-in for tc-side/reviews.mjs, whose
+// answer is made up, so your own pull requests are never asked for or in a photo.
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -132,12 +133,21 @@ function addFew(home) {
   rmSync(join(home, "Developer/shop/src/skeleton.js"));
 }
 
+const HOUR = 3_600_000, review = (number, title, by, hours, more = {}) => ({ number, title, url: `https://example.com/shop/pull/${number}`, repo: "shop", by, added: 310, removed: 41, files: 12, ci: "passed", mine: true, team: null, asked: Date.now() - hours * HOUR - 60_000, ...more });
+function reviews(set) {
+  const few = [review(228, "feat(orders): show tax on the order page", "Ada Lovelace", 50), review(233, "fix(uploads): cap retries on the upload queue", "Sam Rivera", 3, { added: 84, removed: 12, files: 6, ci: "running" }), review(230, "refactor(billing): rename the billing address fields", "Lin Chen", 27, { added: 22, removed: 22, files: 9, ci: "failed", mine: false, team: "Payments" })];
+  const heavy = Array.from({ length: 50 }, (_, i) => review(1204 + i, i % 3 ? `feat(checkout): move saved card ${i} to the new checkout tables` : "fix(customer-email-address-verification): keep the banner's place in the list when a customer changes their email address twice before the first message has arrived", i % 4 ? "Aleksandra Wiśniewska-Kowalczyk" : null, 1 + i * 31, { added: i % 5 ? 12_345 : 0, removed: i % 5 ? 1_204 : 0, files: i % 7 ? 318 : 1, ci: [null, "failed", "running", "passed"][i % 4], mine: i < 7, team: i % 2 ? "Customer Communications and Notifications Platform" : null }));
+  const list = { few: [], heavy }[set] ?? few;
+  console.log(`console.log(${JSON.stringify(JSON.stringify({ hosts: { "github.com": { total: set === "heavy" ? 74 : list.length, reviews: list } } }))});`);
+}
+
 const [first, state, title, line] = process.argv.slice(2);
 if (first === "agent") {
   const said = Buffer.from(line).toString("base64");
   process.stdout.write(`\x1b]7501;state=${state}:app=claude-code:msg=${said}\x1b\\\x1b]0;${title}\x07\x1b[2J\x1b[H\x1b[?25l● ${line}\n`);
   setInterval(() => {}, 1e6);
-} else if (first === "parts") addParts(state);
+} else if (first === "reviews") reviews(state);
+else if (first === "parts") addParts(state);
 else if (first === "heavy") addHeavy(state);
 else if (first === "few") addFew(state);
 else build(first);

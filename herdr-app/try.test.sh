@@ -20,7 +20,7 @@ printf 'old\n' > "$src/mods/tc-changes/main.js"
 printf '{}\n' > "$src/mods/agents/mod.json"
 printf '{}\n' > "$src/layouts/tc.json"
 printf '{ "font_size": 14 }\n' > "$src/settings.json"
-printf '{\r\n  "layout": "tc",\r\n  "frame.welcomed": "finished",\r\n  "tc.docs.waiting": [{ "tab": "tb1" }],\r\n  "comments::C:/work/api": [{ "text": "a draft" }],\r\n' > "$src/shared.json"
+printf '{\r\n  "layout": "tc",\r\n  "frame.welcomed": "finished",\r\n  "tc.docs.waiting": [{ "tab": "tb1" }],\r\n  "tc.home.work": { "reviews": [{ "title": "a real pull request" }] },\r\n  "comments::C:/work/api": [{ "text": "a draft" }],\r\n' > "$src/shared.json"
 printf '  "tc.docs.comments": { "A": { "list": [], "drafts": [{ "text": "a docs draft" }] } },\r\n  "tc.docs.answers": { "A": { "from": null, "said": { "20": { "pick": "a", "sent": 5 }, "21": { "note": "an unsent note" }, "22": { "pick": "b", "note": "an unsent change", "sent": null, "was": { "pick": "a", "sent": 4 } }, "23": "odd" } }, "B": { "held": true }, "C": "odd", "D": { "said": [1] } },\r\n  "tc.side.answers": { "open": ["7"], "said": { "7": { "pick": "b", "note": "an unsent board note" } } }\r\n}\r\n' >> "$src/shared.json"
 printf '{ "spaces": ["the person'"'"'s"] }\n' > "$src/view.json"
 
@@ -127,6 +127,7 @@ case "$shared" in
   *'"frame.welcomed": "finished"'*'"layout": "tc"'* | *'"layout": "tc"'*'"frame.welcomed": "finished"'*)
     case "$shared" in
       *tc.docs.waiting*) fail "the Docs tabs waiting in the person's window stay out of the private home: $shared" ;;
+      *tc.home.work*) fail "the pull requests that wait for the person stay out of the private home: $shared" ;;
       *comments::*) fail "the person's draft review comments stay out of the private home: $shared" ;;
       *) pass "up keeps the person's layout and finished welcome, and leaves their draft comments out" ;;
     esac ;;
