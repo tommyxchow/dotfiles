@@ -187,7 +187,8 @@ const CARD = 400, POINTS = 3; // A row's card: wide enough for a point to take t
 
 const tone = (t, kind) => (kind === "needs" ? t.blocked : kind === "good" ? t.ansi2 : t.muted);
 const updatedAt = (doc) => `Updated ${whenIn(doc.at)}`;
-const markTip = (status) => (status === "read" ? "Mark as unread" : `${{ new: "New. ", changed: "Changed since you read it. " }[status] ?? ""}Mark as read`);
+const TO_READ = "Mark as read", TO_UNREAD = "Mark as unread";
+const markTip = (status) => (status === "read" ? TO_UNREAD : `${{ new: "New. ", changed: "Changed since you read it. " }[status] ?? ""}${TO_READ}`);
 // What isn't a doc or their list: a page of its own, which `active` names.
 const isPage = (key) => [HOME, AGENTS, ACTIVITY].includes(key);
 const LAST = "docs.last"; // The doc Docs was left on, for coming back from another page after a reload. Until then each copy knows its own.
@@ -1805,7 +1806,7 @@ export default class Docs extends View {
   // on another day. Resting on the day says it in full.
   about(t, doc, width, says, stops) {
     const own = this.sessionOf(doc), px = factPx, length = `${doc.minutes} min read`, named = own ? px(own.name) + 20 : 0;
-    const read = px("Unread") + PILL + 1.5 * APART, rest = width - read - (Math.max(px("88 changes"), px("Mostly new")) + PILL);
+    const read = px(TO_UNREAD) + PILL + 1.5 * APART, rest = width - read - (Math.max(px("88 changes"), px("Mostly new")) + PILL);
     const fits = (words, name) => rest - px(words) - APART >= Math.min(named, name);
     const said = fits(updatedAt(doc), OWNER) ? updatedAt(doc) : fits(when(doc.at), NAMED) ? when(doc.at) : day(doc.at), saved = px(said) + (own ? APART : 0), long = rest - saved - px(length) - APART >= Math.min(named, OWNER) && said === updatedAt(doc);
     const room = rest - saved - (long ? px(length) + APART : 0), left = Math.min(named, room) + saved + (long ? px(length) + APART : 0);
@@ -1826,13 +1827,14 @@ export default class Docs extends View {
     if (!address) return cut ? named.map(tipOn(t, "session", name)) : named;
     return named.px(8).py(3).mx(-8).my(-3).cursor_pointer().map(tipOn(t, "session", cut ? `Go to ${name}` : "Go to this session")).on_click(() => goToSession(address));
   }
-  // Whether it's been read, and the button for that.
+  // The button that settles whether it's been read. It says what a press does, since "Unread" beside the plain facts read
+  // as one more of them, and its dot is the one the list has: blue until it's read.
   readMark(t, doc) {
-    const status = statusOf(doc, state()), read = status === "read";
+    const read = statusOf(doc, state()) === "read";
     return lit(t, "read-mark", h_flex(), more(t)).flex_none().gap(7).items_center().px(8).py(4).my(-4).line_height(20 / 13).cursor_pointer().bg(t.hover)
-      .text_color(read ? t.muted : t.foreground).hover((s) => s.text_color(t.foreground)).map(tipOn(t, "read-mark", markTip(status)))
+      .text_color(read ? t.muted : t.foreground).hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => { this.toggleRead(doc); cx.notify(); })
-      .child(div().size(8).rounded(4).flex_none().bg(read ? `${t.dim}80` : t.accent)).child(div().child(read ? "Read" : "Unread"));
+      .child(div().size(8).rounded(4).flex_none().bg(read ? `${t.dim}80` : t.accent)).child(div().child(read ? TO_UNREAD : TO_READ));
   }
 
   // What changed since it was read, as the switch for showing it. The square is the color of what's tinted, filled

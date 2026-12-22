@@ -214,14 +214,13 @@ test("a doc marked unread by hand stays unread until it's left and read again", 
 });
 
 test("whether a doc is read is said and changed under its title, not among the toolbar's view tools", async () => {
-  const { docs, draw, cx } = await open(DOCS, here), t = theme(), mark = () => find(draw(), "read-mark"), look = () => [text(mark()).trim(), mark().tip, style(findAll(mark(), (n) => style(n, "size") === 8)[0], "bg")];
+  const { docs, draw, cx } = await open(DOCS, here), t = theme(), mark = () => find(draw(), "read-mark"), look = () => [text(mark()).trim(), style(mark(), "w"), style(findAll(mark(), (n) => style(n, "size") === 8)[0], "bg")];
   docs.show(key("report.md"), cx);
   for (const width of [1400, 420]) {
     docs.width = width;
-    for (const [word, tip, color] of [["Unread", /Mark as read$/, t.accent], ["Read", /^Mark as unread$/, `${t.dim}80`]]) {
-      const [says, over, dot] = look();
-      assert.deepEqual([says, dot], [word, color], `${width}`);
-      assert.match(over, tip);
+    const [, wide] = look();
+    for (const [says, color] of [["Mark as read", t.accent], ["Mark as unread", `${t.dim}80`]]) {
+      assert.deepEqual(look(), [says, wide, color], `${width}`);
       click(mark(), cx);
     }
   }
@@ -238,7 +237,7 @@ test("switching a doc to unread shows what changed after the switch, so the swit
   click(find(draw(), "read-mark"), cx);
   // Nothing before it is about what changed, so nothing pushes it.
   const [line] = findAll(draw(), (n) => n[RAW].children.some((c) => c?.elementId === "read-mark")).slice(-1), said = kids(line).map((n) => text(n));
-  assert.match(said.join("|"), /^Updated [^|,]+min read\|Unread\|1 change since you read it(\||$)/);
+  assert.match(said.join("|"), /^Updated [^|,]+min read\|Mark as read\|1 change since you read it(\||$)/);
 });
 
 test("a doc marked unread in one page isn't read by another page that had read it", async () => {
@@ -595,7 +594,7 @@ test("a doc marked read from the list and never opened doesn't show as changed",
     files[name] += "\nA new line.\n"; await docs.load(cx);
     assert.match(find(draw(), `mark-${key(name)}`).tip, /New\./);
     docs.show(key(name), cx); pass(1, page);
-    assert.match(find(draw(), "read-mark").tip, /^New/, "a glance doesn't make it changed");
+    assert.equal(text(find(draw(), "read-mark")).trim(), "Mark as read", "a glance doesn't make it read");
     pass(31, page);
     assert.equal(find(draw(), "highlights"), null, button);
 
@@ -2523,7 +2522,7 @@ test("as the line under a title narrows, its length goes and then the end of the
   for (const width of [640, 560, 480, 420, 380, 340]) {
     news = null; const without = line(width); news = "3 changes since you read it"; const { rest, ...with_ } = line(width);
     assert.deepEqual(with_, { facts: without.facts, most: without.most }, `the same before the button at ${width}`);
-    assert.equal(/min read/.test(with_.facts), width > 500, `${width}`);
+    assert.equal(/min read/.test(with_.facts), width > 600, `${width}`);
     assert.equal(rest[1], "3 changes");
   }
   assert.ok(line(340).most < line(480).most);
@@ -2538,7 +2537,7 @@ test("the line under a title fits on one row down to a narrow pane, whatever fon
     for (const news of ["Mostly new to you", "3 changes since you read it"]) for (let width = 400; width <= 640; width += 7) {
       const [facts, read, since] = kids(docs.about(t, doc, width, news, 3)), own = find(facts, "session");
       const cut = own ? Math.min(px(own), style(kids(own).at(-1), "max_w")) + (kids(own).length > 1 ? 20 : 0) : 0, said = kids(facts).slice(own ? 1 : 0);
-      const all = cut + said.reduce((sum, n) => sum + px(n), 0) + 16 * (kids(facts).length - 1) + 16 + px(read) + 31 + 8 + px(since) + 33;
+      const all = cut + said.reduce((sum, n) => sum + px(n), 0) + 16 * (kids(facts).length - 1) + 16 + textEm("Mark as unread") * 13 * serif + 31 + 8 + px(since) + 33;
       assert.ok(all <= width + 1, `${file} ${news} ${serif}: ${Math.round(all)} in ${width}`);
     }
   }
