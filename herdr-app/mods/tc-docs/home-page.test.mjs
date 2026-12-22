@@ -723,6 +723,10 @@ test("one being worked on opens its session, and one with nothing to open isn't 
   page.click("asked-1");
   assert.deepEqual(said().at(-1), ["terminal.peek", { terminal: "t7" }]);
   for (const n of [2, 3]) assert.equal(page.at(`asked-${n}`).handlers.on_click, undefined);
+  // HQ keeps the list, so what no one is on yet opens it. One that's finished has nothing left to ask.
+  const hq = { address: "t9", title: "hq", state: "live", labels: { "tc.agent": "hq" }, program: { agent: true }, status: { app: "claude-code" } }, under = await mod({ ...shared(CLEAR, work()), terminals: [nav, hq], asked: [want(1, "working", 2 * HOUR, { by: "nav" }), want(2, "working", 2 * HOUR, { by: "gone" }), want(3, "next"), want(4, "answered")] });
+  for (const [n, to] of [[1, "t7"], [2, "t9"], [3, "t9"]]) { under.click(`asked-${n}`); assert.deepEqual(said().at(-1), ["terminal.peek", { terminal: to }]); }
+  assert.equal(under.at("asked-4").handlers.on_click, undefined);
 });
 
 test("what's new counts from when you last left Home, and a short trip away is the same look", async () => {

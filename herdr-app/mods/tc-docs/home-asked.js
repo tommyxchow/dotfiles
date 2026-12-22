@@ -85,13 +85,13 @@ const nameOf = (link) => (/^https?:/i.test(link) ? link.replace(/^https?:\/\/(?:
 const MARK = 14, NEW = 8, TIME = 62, END = 20;
 export function asked(t, view) {
   const asks = view.held.asks ?? view.log.asks, { rows: { asked: most } } = view.at, room = view.at.main;
-  const sessions = running();
+  const sessions = running(), keeper = [...sessions.values()].find((k) => k.labels?.["tc.agent"] === "hq");
   const { shown, open, every } = askedIn(asks, (ask) => view.looked.isNews(ask), most, view.allAsked), news = asks.filter((ask) => view.looked.isNew(ask)).length;
   if (!every) return null;
   const row = (ask) => {
     const id = `asked-${ask.number}`, { mark, says } = STANDS.get(ask.stands), isNew = view.looked.isNew(ask), links = ask.links.slice(0, ASK_LINKS_MOST);
-    // One being worked on with nothing to show yet opens the session that has it.
-    const session = !links.length && ask.stands === "working" && sessions.get(ask.by)?.address, follow = (go) => (cx) => { view.looked.open(ask); go(cx); };
+    // An open one with nothing to show yet opens the session that has it, or HQ, which keeps the list, to ask about it there.
+    const session = !links.length && STANDS.get(ask.stands).open && (sessions.get(ask.by) ?? keeper)?.address, follow = (go) => (cx) => { view.looked.open(ask); go(cx); };
     const go = links.length ? follow((cx) => view.follow(links[0], cx)) : session ? follow(() => goTo(session)) : null, ends = links.length ? links.map(opens) : session ? ["arrow-right"] : [];
     const stands = ask.stands === "working" && ask.by ? `${says} in ${ask.by}` : says, words = room - MARK - 10 - TIME - 10, cut = wide(ask.title, LEAD) > words || textPx(stands, TEXT) > (words + TIME + 10) / 2 || textPx(stands, TEXT) + 12 + wide(ask.more, TEXT) > words + TIME + 10 - ends.length * END;
     const el = h_flex().py(6).gap(10).items_start(), own = go ? pressable(t, id, el, go) : el.id(id).mx(-REACH).px(REACH);
