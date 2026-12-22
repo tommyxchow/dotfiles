@@ -53,12 +53,14 @@
 //   extend; Copy puts the selected lines on the clipboard, as does Ctrl/Cmd+C
 //   while the panel has the keyboard. On release the comment box opens right under the
 //   selected lines, as GitHub's does, with Copy lines, Cancel and Add comment, and Escape
-//   clears the selection. Its field takes several lines: Enter starts a new one, Ctrl/Cmd+Enter
+//   closes it, leaving any words with Undo as a removed comment's are. Its field takes several lines: Enter starts a new one, Ctrl/Cmd+Enter
 //   adds, and it grows to 10 lines before it scrolls. Each pending comment then shows as a card
 //   under the last of its lines (under its own side's half side by side), with Edit and remove
 //   buttons, and a commented line's number is bold blue. A picked line is filled blue. Edit opens the comment's text in the box in
 //   place of its card, with Cancel and Save; a comment being written meanwhile is set aside and
-//   comes back after. An open box stays on its lines through a switch to side by side and back. List rows can't hold handlers or a text field, so the cards are
+//   comes back after. An open box stays on its lines through a switch to side by side and back, and
+//   through a save. What's half-written is kept in Herdr's shared state too (<comments key>#drafts), so it outlasts a
+//   reload and a closed tab. List rows can't hold handlers or a text field, so the cards are
 //   extra height on their line's row with the buttons found by where they sit, and the box
 //   floats over its place there, moved with each scroll and measured as it grows. Removing a
 //   comment, on its card or in the list at the foot, leaves its words with Undo in its
@@ -67,7 +69,8 @@
 //   and a Changes tab list the same ones, open their line
 //   when clicked, follow their lines when the agent edits around them (the bar shows only
 //   where a line still reads as quoted), and go as one `hc send` message to the shown session's agent
-//   (the pinned one, or the focused pane's agent when following focus). In the shown
+//   (the pinned one, or the focused pane's agent when following focus). A send under way is noted there as well
+//   (tc.changes.sending), so no copy sends the same ones again. In the shown
 //   folder only that session's row in the picker carries the count; Send's tooltip has its full
 //   name, and each comment's remove button is a 28px target. The list starts folded to its
 //   header row ("3 comments", Send) and opens on a click, so it doesn't take the diff's height;
