@@ -386,9 +386,9 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
 
 ## Herdr, editor, and themes
 
-- **Keep the Herdr desktop app near its defaults.** Don't add config or a mod
-  for something I can toggle in the UI. Propose one only when it shows
-  information I can't get otherwise, like CI in the sidebar badge.
+- **Herdr's own look is a starting point, not a limit (reworded 2026-12-22).**
+  Replace a default when ours would be better, as `docs/mods.md` says. Don't add
+  config or a mod for something I can toggle in the UI.
 
 - **Tabs leave 120px of their row to grab the window by (2026-12-21).** With
   15 tabs open there were about 17px left, so the window was hard to move. A
