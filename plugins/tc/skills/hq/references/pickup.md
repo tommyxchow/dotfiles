@@ -23,4 +23,4 @@ In Claude Code, the fresh HQ is this same session after `/clear`, which keeps th
 
 Hand off this way unasked before you go quiet for over an hour, like when the 5-hour window is nearly spent, when your context label, `ctx` or `ctxhigh`, shows past 100K tokens. The prompt cache lasts an hour, so the first message after that re-reads the whole conversation at full price, while a fresh start from the board costs a small fraction of that.
 
-The fallback, and the path in OpenCode, is a successor session: relabel yourself `tc.agent=hq-retired`, start it in a split of your pane with `--name hq`, on your own model and effort, with `/hq` and the board's path as its first prompt (from Git Bash, set `MSYS_NO_PATHCONV=1`, or `/hq` becomes a Windows path), and stop acting on workers.
+The fallback, and the path in OpenCode, is a successor session: relabel yourself `tc.agent=hq-retired`, start it in a tab behind mine, as `herdr.md` says, with `--name hq`, on your own model and effort, with `/hq` and the board's path as its first prompt (from Git Bash, set `MSYS_NO_PATHCONV=1`, or `/hq` becomes a Windows path), and stop acting on workers.

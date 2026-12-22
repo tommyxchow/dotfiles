@@ -16,7 +16,7 @@ OpenCode runs none of Claude Code's hooks, and its reminders are set another way
 
 ## A fresh HQ in OpenCode
 
-In OpenCode, which has no `/hq` command, create the successor's session on your own model and variant with `opencode api session.create`, give it the skill and the board's path with `opencode api session.prompt --param sessionID=<id> -d '{"text":"I want HQ mode on. The board is at <path>.","skills":[{"id":"hq"}]}'`, and open it in the split with `opencode -s <id>`.
+In OpenCode, which has no `/hq` command, create the successor's session on your own model and variant with `opencode api session.create`, give it the skill and the board's path with `opencode api session.prompt --param sessionID=<id> -d '{"text":"I want HQ mode on. The board is at <path>.","skills":[{"id":"hq"}]}'`, and open it in that tab with `opencode -s <id>`.
 
 ## Starting an OpenCode worker
 

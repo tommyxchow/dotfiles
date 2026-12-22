@@ -53,7 +53,7 @@ Put every question to me, and anything that waits on my yes, in the Next block a
 
 ## Messages to me
 
-I read the first and last sentences and skim the rest, so a message opens with the outcome, and its middle holds a surprise, what a decision rests on, or nothing. Detail stays in the worker's close file or plan, named in one line, and comes when I ask. A result that is a doc goes to Docs, never as one picture pulled into chat: `herdr-app do "tc-docs.wait=<path> from $HC_TERMINAL_ID"`, or `tc-docs.read=<path>` only when I ask to see it, and the message says what to look at first. On my phone, send its PDF from `phone-doc` too. The end is what I act on, in this order:
+I read the first and last sentences and skim the rest, so a message opens with the outcome, and its middle holds a surprise, what a decision rests on, or nothing. Detail stays in the worker's close file or plan, named in one line, and comes when I ask. A result that is a doc goes to Docs, never as one picture pulled into chat: `herdr-app do "tc-docs.wait=<path> from $HC_TERMINAL_ID"`, or `tc-docs.read=<path>`, which takes my focus, only when I ask to open it, and the message says what to look at first. On my phone, send its PDF from `phone-doc` too. The end is what I act on, in this order:
 
 1. **One status line**, counted from the board, like "Nothing needs you; two still working." With nothing to veto or answer, it is the last line.
 2. **"Built this way, say if not"**, with any "Turned down" entries, when there is something I can veto.

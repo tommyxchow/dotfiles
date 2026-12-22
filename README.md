@@ -238,7 +238,7 @@ plugins, so Emil's and Jakub's skills reach it only where that machine's own
 The Herdr desktop app runs terminals in herdr-core (`hc`) and sets
 `HC_TERMINAL_ID`. A session-start hook says so, and `.claude/CLAUDE.md` then
 tells the agent to read `.claude/references/herdr.md` on its first turn. That
-file has the agents start dev servers in a split with the
+file has the agents start dev servers in a tab behind mine with the
 port in the command, and make worktrees under `~/.herdr/worktrees/<repo>/`
 themselves, copying the gitignored env files over by hand. Dependencies get
 installed on first need.
