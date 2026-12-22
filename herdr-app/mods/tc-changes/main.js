@@ -517,7 +517,7 @@ export default class Changes extends View {
     this.editing = null; this.stash = null; this.boxHeight = null;
     // What's typed here is kept as a draft beside the finished comments (keepDraft): its id there, when it was last typed in
     // since it was kept, the lines it's on, and whether it still has to be put back on them.
-    this.typedId = null; this.typedAt = 0; this.wordsOn = null; this.comesBack = false;
+    this.typedId = null; this.typedAt = 0; this.wordsOn = null; this.comesBack = false; this.kept = null; this.mine = false; this.restored = false;
     this.outgoing = new Set(); // The sends this copy waits on, by their comments' key.
     this.filter = ""; this.revealed = new Set(); this.whole = new Set(); this.commentLines = new Map(); this.gaps = closedGaps(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.options = readOptions(localStorage.getItem("options"));
@@ -581,7 +581,7 @@ export default class Changes extends View {
     // herdr-app check tears the view down after its first render and reports a timer or
     // command loop still waiting as stranded, so a check renders the first load only.
     if (checking()) return;
-    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); this.nameTabPane(); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); this.fileMenu.closeIfLeft(cx); this.followDraft(cx); this.renewSends(); if (this.boxMoved() || this.sending !== this.drawnSending || (this.view() === "reader" && this.reader.moved())) cx.notify(); });
+    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); this.nameTabPane(); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); this.fileMenu.closeIfLeft(cx); if (this.followDraft()) cx.notify(); this.renewSends(); if (this.boxMoved() || this.sending !== this.drawnSending || (this.view() === "reader" && this.reader.moved())) cx.notify(); });
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-changes\./, "");
@@ -969,6 +969,7 @@ export default class Changes extends View {
     if (!this.dragging) return;
     this.dragging = false; this.heldBox = null; this.heldEdit = null;
     if (this.selectedRows().length) {
+      if (this.kept) this.mine = true; // Its words are on these lines now.
       this.comment.focus();
       // A selection ending at the view's bottom edge would open the box below it, out of sight.
       // The row's item now holds the box, so bringing the item into view shows it whole.
@@ -1054,6 +1055,7 @@ export default class Changes extends View {
   cancelBox(cx) {
     if (!this.editing) {
       const c = this.written(); // Its words leave Undo in its place, as a removed comment's do.
+      if (!c && this.draft.trim()) { this.comment.blur(); cx.notify(); return; } // Its lines went, so the words wait for the next box.
       if (c) this.removed.push({ c, before: this.withRemoved(this.pending()).map((item) => item.c.id), key: this.commentsKey(), from: "card" });
       this.clearSelection(cx); this.settleDraft(); return;
     }
@@ -1073,9 +1075,9 @@ export default class Changes extends View {
   editComment(id, cx) {
     const c = this.pending().find(c => c.id === id);
     if (!c || id === this.editing) return;
-    if (this.editing) this.keepEdit();
+    if (this.editing) { if (this.keepEdit()) this.typedAt = 1; }
     else this.stash = { sel: this.sel, draft: this.draft };
-    this.editing = id; this.sel = null; this.copied = null;
+    this.editing = id; this.editedWas = c.text; this.sel = null; this.copied = null;
     this.setDraft(c.text);
     this.comment.focus();
     const { box } = this.layoutInline();
@@ -1147,6 +1149,7 @@ export default class Changes extends View {
     const text = this.draft.trim();
     if (!text) return false;
     this.setPending(this.pending().map(c => c.id === this.editing ? { ...c, text } : c));
+    this.editedWas = text;
     return true;
   }
 
@@ -1154,10 +1157,13 @@ export default class Changes extends View {
   // new comment's words come back in the box on the way back.
   keepTyped() {
     if (this.root) {
-      if (this.editing) this.keepEdit();
-      if (this.typedAt || this.typedNow()) this.settleDraft();
+      this.followDraft(); // Another copy may have gone on with it, or added it, since the last tick.
+      this.followEdit();
+      // One only shown here goes on in the copy it's typed in.
+      if (this.editing && (this.typedAt || this.mine) && this.keepEdit()) this.typedAt = 1;
+      if (this.typedAt) this.settleDraft();
     }
-    Object.assign(this, { typedId: null, typedAt: 0, wordsOn: null, comesBack: false });
+    Object.assign(this, { typedId: null, typedAt: 0, wordsOn: null, comesBack: false, kept: null, mine: false });
   }
 
   // The drafts of a checkout, { id, words, on, edit }, one for each panel something is typed in. They're in Herdr's shared state,
@@ -1166,54 +1172,68 @@ export default class Changes extends View {
   setDrafts(list, root = this.root, on = this.on) { setShared(`${this.commentsKey(root, on)}#drafts`, list.length ? list : null); }
   // What's typed here and nowhere else yet: a new comment's words with the lines they're on, and an open edit's. Or null.
   typedNow() {
-    const { sel, draft: words } = this.editing ? this.stash ?? { sel: null, draft: "" } : this, text = this.draft.trim();
+    const { sel, draft: words } = this.editing ? this.stash ?? { sel: null, draft: "" } : this, text = this.draft.trim(), on = this.draftLines(sel);
     const edit = this.editing && text && text !== this.pending().find((c) => c.id === this.editing)?.text ? { id: this.editing, text: this.draft } : null;
     if (!words.trim() && !edit) return null;
-    if (sel && sel.path === this.open) this.wordsOn = { path: sel.path, ...this.quotedLines(sel) };
+    if (on) Object.assign(this, { wordsOn: on, comesBack: false });
     return { id: this.typedId ??= commentId(), words, on: words.trim() ? this.wordsOn : null, edit };
   }
+  // The picked lines of the open file as a draft keeps them, or null.
+  draftLines(sel) { const lines = sel?.path === this.open ? this.quotedLines(sel) : null; return lines?.marks.length ? { path: sel.path, ...lines } : null; }
   // Every mod draws again when shared state changes, so it's kept once the typing has rested for `rested` ms.
   keepDraft(rested = 0) {
     if (!this.root || !this.typedAt || Date.now() - this.typedAt < rested) return;
     this.typedAt = 0;
     const typed = this.typedNow(), list = this.drafts(), others = list.filter((d) => d.id !== this.typedId);
     if (typed || others.length < list.length) this.setDrafts(typed ? [...others, typed] : others);
-    if (!typed) { this.typedId = null; this.wordsOn = null; }
+    if (typed) Object.assign(this, { kept: typed, mine: true });
+    else Object.assign(this, { typedId: null, wordsOn: null, comesBack: false, kept: null, mine: false });
   }
   settleDraft() { this.typedAt = 1; this.keepDraft(); }
-  // Another copy of the panel can go on with the same draft, or add it, and this one goes by that.
-  followDraft(cx) {
+  // Another copy of the panel can show the same draft. Only the one it was last typed in writes it (`mine`), and the others go
+  // by what's kept (`kept`, as this copy last wrote or took it). One that came back (`restored`) has no such copy yet, so its
+  // lines are kept from here too. Says whether this one took something new.
+  followDraft() {
     this.keepDraft(DRAFT_RESTS);
-    if (!this.root || this.typedAt || !this.typedId) return;
-    const kept = this.drafts().find((d) => d.id === this.typedId), says = (d) => JSON.stringify(d ? [d.words, d.edit?.id, d.edit?.text] : null);
-    if (says(kept) === says(this.typedNow())) return;
-    this.takeDraft(kept);
-    cx.notify();
+    if (!this.root || this.typedAt || !this.kept) return false;
+    const kept = this.drafts().find((d) => d.id === this.typedId);
+    if (JSON.stringify(kept) !== JSON.stringify(this.kept)) {
+      // An edit opened here stays open when only the lines of the words set aside for it moved.
+      if (this.editing && kept && !kept.edit && !this.kept.edit && kept.words === this.kept.words) { Object.assign(this, { kept, wordsOn: kept.on, mine: false, restored: false }); return false; }
+      this.takeDraft(kept); return true;
+    }
+    // On other lines now: picked, or moved by a save.
+    const { mine } = this, on = (mine || this.restored) && !this.dragging && this.draftLines(this.editing ? this.stash?.sel : this.sel);
+    if (on && this.kept.words.trim() && JSON.stringify(on) !== JSON.stringify(this.kept.on)) { this.settleDraft(); this.mine = mine; }
+    return false;
   }
+  // Whether an edit says anything its comment doesn't.
+  rewords({ id, text }) { return text.trim() !== this.pending().find((c) => c.id === id)?.text; }
 
   restoreTyped() {
-    if (this.editing || this.draft || this.typedId) return;
+    if (this.editing || this.draft || this.typedId || this.sel || this.dragging) return; // Lines just picked keep their box.
     const kept = this.drafts().at(-1);
-    if (kept) this.takeDraft(kept);
+    if (kept) { this.takeDraft(kept); this.restored = true; }
   }
-  takeDraft({ id = null, words = "", on = null, edit = null } = {}) {
-    // With its comment sent or removed meanwhile, an edit's words wait with the new ones.
-    const edits = this.pending().some((c) => c.id === edit?.id);
-    Object.assign(this, { typedId: id, wordsOn: on, comesBack: Boolean(on), sel: null, editing: edits ? edit.id : null, stash: edits ? { sel: null, draft: words } : null });
-    this.setDraft(edits ? edit.text : [words, edit?.text].filter(Boolean).join("\n\n"));
+  takeDraft(kept) {
+    const { id = null, words = "", on = null, edit = null } = kept ?? {};
+    // With its comment sent or removed meanwhile, an edit's words wait with the new ones. One its comment says already is done.
+    const there = this.pending().find((c) => c.id === edit?.id), edits = there && this.rewords(edit);
+    Object.assign(this, { kept: kept ?? null, mine: false, restored: false, editedWas: there?.text, typedId: id, wordsOn: on, comesBack: Boolean(on), sel: null, editing: edits ? edit.id : null, stash: edits ? { sel: null, draft: words } : null });
+    this.setDraft(edits ? edit.text : [words, !there && edit?.text].filter(Boolean).join("\n\n"));
     if (edit && !edits) this.typedAt = 1; // Kept that way from here on.
     this.placeDraft();
   }
-  // Opens the box on the lines its words are on, once, when their file is on screen. With none of those left, the words
-  // wait in the next box.
+  // Opens the box on the lines its words are on, once, when their file is on screen. With none of those there, the words
+  // wait in the next box, or for a load that has them.
   placeDraft() {
     const on = this.wordsOn;
     if (!this.comesBack || !this.rows.length || this.commentFile(on) !== this.open) return;
-    this.comesBack = false;
     const { marks, lines } = followMarks(on.marks, on.quote, lineView(this.diffLines, this.viewLines)), found = marks.filter((_, i) => lines[i]);
     const put = () => this.selectionOn({ marks: new Set(found), side: on.side });
     let sel = put();
     if (!sel && this.openGapAt(found[0])) sel = put();
+    if (sel) this.comesBack = false;
     if (this.editing) this.stash.sel ??= sel; else this.sel ??= sel;
   }
 
@@ -1221,6 +1241,23 @@ export default class Changes extends View {
   // are renumbered: a reload that changed the diff, or an opened gap.
   dropStashedSelection() {
     if (this.stash) this.stash.sel = null;
+  }
+
+  // Another copy can reword, send or remove the comment being edited. A box nothing was changed in shows the new words, and
+  // with the comment gone, what the edit said anew waits with the comment set aside.
+  followEdit() {
+    const find = () => this.pending().find((c) => c.id === this.editing);
+    if (this.editing && !find()) this.followDraft(); // It may have been this edit that ended.
+    if (!this.editing) return;
+    const c = find(), same = this.draft.trim() === this.editedWas;
+    if (c) {
+      if (c.text !== this.editedWas && same) this.setDraft(c.text);
+      this.editedWas = c.text;
+      return;
+    }
+    const { sel = null, draft = "" } = this.stash ?? {};
+    this.stash = { sel, draft: [draft, same ? "" : this.draft].filter((part) => part.trim()).join("\n\n") };
+    this.endEdit();
   }
 
   endEdit() {
@@ -1254,7 +1291,7 @@ export default class Changes extends View {
   // copy never brings back a removed one.
   removeComment(id, from, cx) {
     // With its edit open, what was typed goes with it, so Undo brings that back too.
-    if (this.editing === id) { this.keepEdit(); this.endEdit(); }
+    if (this.editing === id) { this.keepEdit(); this.endEdit(); this.settleDraft(); }
     const list = this.pending(), c = list.find(c => c.id === id);
     if (!c) return;
     const order = this.withRemoved(list).map(item => item.c.id);
@@ -1312,7 +1349,7 @@ export default class Changes extends View {
     // The comments belong to the folder on screen; a send before a refresh caught up would reach another repo's agent.
     if (this.context?.key !== this.key()) return;
     // An open edit goes out as typed, so it's saved first; an emptied one holds the send back.
-    if (this.editing && !this.keepEdit()) return;
+    if (this.editing) { if (!this.keepEdit()) return; this.settleDraft(); }
     const target = this.target(), root = this.root, on = this.on;
     if (!target || this.sending) return;
     // One whose words went while it was being edited, and that says them again, has nothing left to send.
@@ -1587,7 +1624,8 @@ export default class Changes extends View {
   toggleTab() {
     if (!firstCopy(tabToggle)) return;
     const tab = this.reviewTab();
-    if (tab && this.sending) { notify({ title: "Changes is still sending", body: "Close it once that's done.", level: "info" }); return; }
+    // Whichever checkout that is, since this copy can show another one than the tab does.
+    if (tab && Object.values(shared(SENDING) ?? {}).some((at) => Date.now() - at < SEND_LIMIT)) { notify({ title: "Changes is still sending", body: "Close it once that's done.", level: "info" }); return; }
     if (tab) { closeTab(tab.id); return; }
     // Following focus, the new tab's own pane takes focus, so it starts from what's on screen now.
     const view = this.view(), place = view === "reader" ? this.reader.place() : null, open = view === "reader" ? place?.path ?? null : this.open;
@@ -2863,8 +2901,7 @@ export default class Changes extends View {
     const reading = this.view() === "reader", t = dress(this.motion.on(theme(), cx)), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
     const sessions = this.sessions(), comments = this.pending(), target = this.target(), shown = this.shownFiles();
     const marked = this.commentedMarks(comments);
-    // A comment removed or sent from another copy of the panel while open here ends its edit.
-    if (this.editing && !comments.some(c => c.id === this.editing)) this.endEdit();
+    this.followEdit();
     const selRows = this.selectedRows(), viewedCount = this.files.filter(f => f.viewed).length;
     this.codeFont = codeFont();
     // Wrapping turned on or off, here or in another copy, or a new width while wrapping, changes
