@@ -122,15 +122,15 @@ export function wordsOf(row) {
   if (row.state === "push") return `${thousands(row.count)} ${stateOf("push").says}`;
   return row.number ? `#${row.number} ${stateOf(row.state).says}` : stateOf(row.state).says;
 }
-// "12,345 lines added, 40 removed", from what the badge script said of a checkout. The short counts have to do for
-// one kept since before it gave the exact ones.
-export function changedLines({ added, removed, lines }) {
-  const [more, less] = lines ?? [added, removed].map((short) => (short ? Number(short.slice(1)) || short.slice(1) : 0));
-  return [more && `${count(more, "line")} added`, less && `${more ? thousands(less) : count(less, "line")} removed`].filter(Boolean).join(", ");
+// How many lines a checkout changed, whole, { added: "+12,345", removed: "−40" }, from what the badge script said of it, for
+// shared/figures.js to draw. The short counts have to do for one kept since before it gave the exact ones.
+export function countsOf({ added, removed, lines }) {
+  const [more, less] = lines ?? [];
+  return lines ? { added: more ? `+${thousands(more)}` : null, removed: less ? `−${thousands(less)}` : null } : { added, removed };
 }
-// The same for the row's hover card, which has room to say what the numbers are.
+// The same for the row's hover card, which has room to say what the numbers are, and has changed lines as counts before it.
 export function spelled(row) {
-  if (row.state === "lines") return `${changedLines(row)}, not committed`;
+  if (row.state === "lines") return stateOf("lines").says;
   if (row.state === "push") return `${count(row.count, "commit")} to push`;
   return wordsOf(row);
 }

@@ -103,6 +103,7 @@ const AGENT = {
   model: "Opus 5.6, high",
   work: [
     { icon: "mods/tc-docs/check.svg", color: "#66800b", says: "3 commits to push" },
+    { icon: "mods/workspace-chrome/square-pen.svg", color: "#878580", says: "not committed", counts: { added: "+1,204", removed: "−40" } },
   ],
   did: [{ id: 1, kind: "shipped", title: "The banner asks customers to check their email", at: "3:40pm" }],
 };

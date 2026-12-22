@@ -11,7 +11,7 @@ const made = (...shas) => shas.map((sha) => [sha, (NOW - HOUR) / 1000]);
 const push = (sha, state, minutes, more = {}) => ({ sha, branch: "main", title: `feat(app): add ${sha}`, state, from: "github.com/me/app", url: `https://ci/${sha}`, pushed: NOW - minutes * MIN, at: NOW - minutes * MIN, ...more });
 const pr = (number, review, more = {}) => ({ number, title: `Title ${number}`, branch: `pr-${number}`, review, ci: "passed", url: `https://pr/${number}`, at: NOW - number * MIN, ...more });
 
-const { STATES, newsOf, pipelineRows, stepsFor, wordsOf, spelled } = await loadMod("tc-side/pipeline.js");
+const { STATES, newsOf, pipelineRows, stepsFor, wordsOf, countsOf, spelled } = await loadMod("tc-side/pipeline.js");
 // Each row as "whose: words", or by what it is when it's no session's. With no folders given, one session sits in the repo with nothing to show.
 const told = ({ folders = { "/code/idle": folder("/code/idle") }, sessions = Object.keys(folders).map((f) => session(f.split("/").at(-1), f)), pushes = [], prs = [], repos = { [REPO]: { pushes, prs } } }) =>
   pipelineRows({ folders, repos }, sessions, NOW);
@@ -60,17 +60,17 @@ test("one session's work is one row, its worst state, with the rest on hover", (
   const [row, ...more] = told({ folders: { "/code/nav": folder("/code/nav", { made: made("a"), ahead: 1, added: "+3" }) }, pushes: [push("a", "failed", 5)] });
   assert.equal(more.length, 0);
   assert.equal(`${whoOf(row)}: ${wordsOf(row)}`, "nav: CI failed");
-  assert.deepEqual([row, ...row.also].map(spelled), ["CI failed", "1 commit to push", "3 lines added, not committed"]);
+  assert.deepEqual([row, ...row.also].map(spelled), ["CI failed", "1 commit to push", "not committed"]);
   // Passed is the one state that says less than work still here.
   assert.deepEqual(rows({ folders: { "/code/nav": folder("/code/nav", { made: made("a"), added: "+3" }) }, pushes: [push("a", "passed", 5)] }), ["nav: +3"]);
 });
 
 test("a checkout's lines read in full where there's room, and short in its row", () => {
-  const says = (more) => { const [row] = told({ folders: { "/code/nav": folder("/code/nav", more) } }); return [wordsOf(row), spelled(row)]; };
-  assert.deepEqual(says({ added: "+12K", removed: "−40", lines: [12345, 40] }), ["+12K −40", "12,345 lines added, 40 removed, not committed"]);
-  assert.deepEqual(says({ added: "+1", lines: [1, 0] }), ["+1", "1 line added, not committed"]);
-  assert.deepEqual(says({ removed: "−1.2K", lines: [0, 1204] }), ["−1.2K", "1,204 lines removed, not committed"]);
-  assert.deepEqual(says({ added: "+12.3k", removed: "−1" }), ["+12.3k −1", "12.3k lines added, 1 removed, not committed"], "one kept from before the exact counts");
+  const says = (more) => { const [row] = told({ folders: { "/code/nav": folder("/code/nav", more) } }); const { added, removed } = countsOf(row); return [wordsOf(row), row.state === "lines" ? [added, removed].filter(Boolean).join(" ") : spelled(row)]; };
+  assert.deepEqual(says({ added: "+12K", removed: "−40", lines: [12345, 40] }), ["+12K −40", "+12,345 −40"]);
+  assert.deepEqual(says({ added: "+1", lines: [1, 0] }), ["+1", "+1"]);
+  assert.deepEqual(says({ removed: "−1.2K", lines: [0, 1204] }), ["−1.2K", "−1,204"]);
+  assert.deepEqual(says({ added: "+12.3k", removed: "−1" }), ["+12.3k −1", "+12.3k −1"], "one kept from before the exact counts");
   assert.deepEqual(says({ ahead: 1204 }), ["1,204 to push", "1,204 commits to push"]);
 });
 
@@ -210,7 +210,7 @@ const { stateColor } = await loadMod("../shared/work-states.js");
 test("resting on a row shows whose work it could be, its whole title, its steps, and every state it is in", async () => {
   const page = await sidebar(() => answer([fresh("a", "failed")], { added: "+3" }));
   assert.equal(page.row("work-push-/code/app/.git-main-a").tip, undefined, "a tooltip would open over the card");
-  assert.equal(text(rest(page, "work-push-/code/app/.git-main-a")), `Add aby nav${STEPS_SAY}CI failed3 lines added, not committed`);
+  assert.equal(text(rest(page, "work-push-/code/app/.git-main-a")), `Add aby nav${STEPS_SAY}CI failed+3not committed`);
 
   // No session's here.
   const other = await sidebar(() => answer([fresh("b", "failed")]));
@@ -256,7 +256,7 @@ test("while GitHub can't be asked, what it said last stays beside the new counts
   says = answer(null, { added: "+9" });
   minute(); await settle();
   assert.equal(text(row("work-push-/code/app/.git-main-a")), "Add aCI failed");
-  assert.match(text(rest(page, "work-push-/code/app/.git-main-a")), /9 lines added/);
+  assert.match(text(rest(page, "work-push-/code/app/.git-main-a")), /\+9not committed/);
 });
 
 test("it looks again when a session stops or starts waiting on CI, and at a new folder, but not on every draw", async () => {
@@ -359,5 +359,5 @@ test("a folder git can't read this time keeps its counts and its repo's rows", a
   const page = await sidebar(() => says), { minute, settle } = page;
   says = { code: 0, stderr: "", stdout: JSON.stringify({ folders: { "/code/nav": { error: "index.lock" } }, repos: {} }) };
   minute(); await settle();
-  assert.match(text(rest(page, "work-push-/code/app/.git-main-a")), /3 lines added/);
+  assert.match(text(rest(page, "work-push-/code/app/.git-main-a")), /\+3not committed/);
 });

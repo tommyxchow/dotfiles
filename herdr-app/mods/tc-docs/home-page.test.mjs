@@ -321,10 +321,10 @@ test("with no room for the table's columns, a row says its step in words over th
 });
 
 test("work a helper has, or agents that share a folder, says whose it could be, with what isn't pushed under a heading of its own", async () => {
-  const here = { ...PR, id: "app", name: "app", number: null, url: null, address: "nav", says: "3 lines added, not committed", by: ["nav", "menu", "docs", "side"] };
+  const here = { ...PR, id: "app", name: "app", number: null, url: null, address: "nav", says: "not committed", counts: { added: "+3", removed: "−1" }, by: ["nav", "menu", "docs", "side"] };
   const page = await mod({ page: "home", ...shared(CLEAR, work([agent("nav", "working")], [{ ...PR, by: ["fix"] }, here])) });
   assert.equal(text(page.at("section-prs")), "Your pull requests1Fix uploads#3 in review, by fix");
-  assert.equal(text(page.at("section-folder")), "Not pushed yet1app3 lines added, not committed, shared by nav, menu and 2 more");
+  assert.equal(text(page.at("section-folder")), "Not pushed yet1app+3−1not committed, shared by nav, menu and 2 more");
   page.click("loose-app");
   assert.deepEqual(said().at(-1), ["terminal.peek", { terminal: "nav" }]);
 });

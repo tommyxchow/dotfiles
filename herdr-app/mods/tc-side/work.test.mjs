@@ -187,7 +187,7 @@ test("resting on an agent shows its task, steps, last words, what it did today a
   const words = text(page.rest("nav"));
   for (const says of [
     "A calmer nav",
-    "3 lines added",
+    "+3not committed",
     "NowWriting the nav's test", "Last saidThe nav waits now. Next is its test.", "LatelyThe nav has a test",
     "Context 39% full",
     "Opus · high",

@@ -3,9 +3,11 @@
 // tabular digits as the plain ones (fonts/allo-tt/build-allo-tt.py). Its 1 has a foot, which fills the width: a plain 1
 // spread out to it leaves a gap, and "16" reads as "1 6". A number inside a sentence draws as plain text instead.
 
+import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { fonts } from "herdr";
 import { textEm } from "./lines.js";
+import { greenText } from "./status.js";
 
 export const TABULAR = "Allo TT Tabular";
 
@@ -31,3 +33,8 @@ function installed() {
 
 // `text` in tabular digits, at `size`. Its weight and color are the ones around it.
 export const figures = (text, size) => h_flex().flex_none().text_size(size).when(installed(), (e) => e.font_family(TABULAR)).child(String(text));
+
+// Changed lines as every row and card has them, "+16" in green and "−4" in red: a count and its color are read faster
+// than a sentence. Either can be missing.
+export const lineCounts = (t, { added, removed }, size) => h_flex().flex_none().gap(5)
+  .children([added && div().text_color(greenText(t)).child(figures(added, size)), removed && div().text_color(t.ansi1).child(figures(removed, size))].filter(Boolean));

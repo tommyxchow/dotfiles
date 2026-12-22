@@ -1,16 +1,17 @@
 // What a card about one agent says, in the order it's asked: what it's for, what it's doing now, how far it got, then
 // what it said last, what it did lately and how full it is. The sidebar's rows open it on hover, and the Home
 // page's cards are made of the same parts. `facts` is plain data, so any view can fill it in:
-// { id, name, icon, state, says, age, task, note, steps, now, work: [{ icon, color, says, url }], doing, said, model, context: { percent, says, high },
+// { id, name, icon, state, says, age, task, note, steps, now, work: [{ icon, color, says, counts, url }], doing, said, model, context: { percent, says, high },
 //   did: [{ id, icon, title, at }] }, and every one but `id` and `name` can be missing.
-// `task` is what it's for, `note` a quiet line under the name, like whose work it is, and `shows` an element of the view's own.
+// `counts` are the lines a change has, drawn before what `says` of them. `task` is what it's for, `note` a quiet line under the name, like whose work it is, and `shows` an element of the view's own.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { kindIcon } from "./activity-view.js";
 import { appIcon } from "./app-icon.js";
+import { lineCounts } from "./figures.js";
 import { duration } from "./format.js";
-import { ICON } from "./look.js";
+import { ICON, TEXT } from "./look.js";
 import { amberText } from "./status.js";
 import { namedSteps } from "./steps-view.js";
 import { stateColor, stateMark, stateName, workColor } from "./work-states.js";
@@ -58,7 +59,7 @@ export function agentCard(t, facts) {
     cardHead(t, facts),
     doing && cardWords(t, DOING[state] ?? "Status", doing, state === "blocked" ? stateColor(t, state) : t.foreground),
     steps && namedSteps(t, id, steps, now ?? stateColor(t, state) ?? t.foreground),
-    work.length > 0 && v_flex().gap(2).children(work.map((one, i) => h_flex().id(`fact-${id}-${i}`).gap(GAP).items_center().when(Boolean(one.url), (el) => el.cursor_pointer().hover((s) => s.underline()).on_click((_e, cx) => cx.open_url(one.url))).child(svg(one.icon).size(ICON).flex_none().text_color(one.color)).child(div().flex_1().min_w(0).child(one.says)))),
+    work.length > 0 && v_flex().gap(2).children(work.map((one, i) => h_flex().id(`fact-${id}-${i}`).gap(GAP).items_center().when(Boolean(one.url), (el) => el.cursor_pointer().hover((s) => s.underline()).on_click((_e, cx) => cx.open_url(one.url))).child(svg(one.icon).size(ICON).flex_none().text_color(one.color)).when(Boolean(one.counts), (el) => el.child(lineCounts(t, one.counts, TEXT))).child(div().flex_1().min_w(0).when(Boolean(one.counts), (el) => el.text_color(t.muted)).child(one.says)))),
     said && said !== doing && cardWords(t, "Last said", said),
     did.length > 0 && v_flex().gap(2).child(label(t, "Lately")).children(did.map((one) => h_flex().id(`did-${id}-${one.id}`).gap(GAP).items_center().child(one.icon).child(div().flex_1().min_w(0).truncate().child(one.title)).child(div().flex_none().text_color(t.dim).child(one.at)))),
     shows,

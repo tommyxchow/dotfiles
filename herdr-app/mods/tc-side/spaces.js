@@ -39,7 +39,7 @@ import { lights } from "./shared/motion.js";
 import { DEFAULT_COLOR, PALETTE, STRONG, lettersOn, markFill } from "./shared/space-colors.js";
 import { tipOn } from "./shared/tip.js";
 import { RAIL_H } from "./parts.js";
-import { changedLines } from "./pipeline.js";
+import { countsOf } from "./pipeline.js";
 import { popupSpot } from "./popup-spot.js";
 
 // The space menu's height (tc-menu), so a flipped menu ends 4px above its row: its rows, the
@@ -59,6 +59,12 @@ const LINES_MIN_PX = 230;
 const AHEAD_BEHIND_MIN_PX = 195;
 // The least a name gets beside its marks (or its own width, if less): below it a name reads as nothing.
 const NAME_FLOOR_PX = 40;
+
+// What a row's counts are, and in full where the row has them short, like "+12K".
+function notCommitted(b) {
+  const { added, removed } = countsOf(b), full = [added, removed].filter(Boolean).join(" ");
+  return full === [b.added, b.removed].filter(Boolean).join(" ") ? "Not committed yet" : `Not committed yet: ${full}`;
+}
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -668,7 +674,7 @@ export class SpaceList {
       .when(aheadBehind && g.behind > 0, (el) => el.child(div().id(`behind-${id}`).flex_none()
         .map(tipOn(t, `behind-${id}`, `${count(g.behind, "commit")} to pull`)).child(figures(`\u2193${thousands(g.behind)}`, TEXT))))
       .when(Boolean(b?.pr), (el) => el.child(div().id(`badge-${id}`).flex_none().text_color(badgeColor(t, b.pr)).map(tipOn(t, `badge-${id}`, badgeTip(b.pr))).child(b.pr)))
-      .when(lines, (el) => el.child(h_flex().id(`lines-${id}`).flex_none().gap(5).map(tipOn(t, `lines-${id}`, `Not committed yet: ${changedLines(b)}`))
+      .when(lines, (el) => el.child(h_flex().id(`lines-${id}`).flex_none().gap(5).map(tipOn(t, `lines-${id}`, notCommitted(b)))
         .when(Boolean(b.added), (el) => el.child(div().text_color(greenText(t)).child(figures(b.added, TEXT))))
         .when(Boolean(b.removed), (el) => el.child(div().text_color(t.ansi1).child(figures(b.removed, TEXT))))));
     return [where && whereText, hasMarks && marks].filter(Boolean);

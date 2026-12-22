@@ -3,7 +3,7 @@
 
 import { hc, shared, terminals } from "herdr";
 import { isHq, loading, nameOf, sayOf } from "./parts.js";
-import { spelled, stateOf, stepsFor } from "./pipeline.js";
+import { countsOf, spelled, stateOf, stepsFor } from "./pipeline.js";
 import { dayOf, oneLine } from "./shared/activity.js";
 import { day } from "./shared/format.js";
 import { drawn, hueIn } from "./shared/agent-card.js";
@@ -21,7 +21,7 @@ export const hueName = (row) => { const { color, loud } = stateOf(row.state); re
 export const hueOf = (t, row) => hueIn(t, hueName(row));
 
 // A row and the rest of its checkout's work, a line each, for a card.
-const plainLines = (row) => [row, ...row.also].map((one) => ({ icon: stateOf(one.state).icon, hue: hueName(one), says: spelled(one), url: one.url }));
+const plainLines = (row) => [row, ...row.also].map((one) => ({ icon: stateOf(one.state).icon, hue: hueName(one), says: spelled(one), counts: one.state === "lines" ? countsOf(one) : null, url: one.url }));
 export const linesOf = (t, row) => drawn(t, { work: plainLines(row) }).work;
 
 const LATELY = 3;

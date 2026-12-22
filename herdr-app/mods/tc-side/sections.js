@@ -8,7 +8,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { run, settings } from "herdr";
 import { GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, goTo, heading, line, nameOf } from "./parts.js";
 import { COLUMN, answeredCard, cardIcon, cardTop, columnOf } from "./inbox-cards.js";
-import { Pipeline, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
+import { Pipeline, countsOf, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
 import { Work, hueName, hueOf, linesOf } from "./work.js";
 import { dayOf } from "./shared/activity.js";
 import { toldIn } from "./shared/decision.js";
@@ -17,7 +17,7 @@ import { ActivityLog, ChatCopy, appOf, credit, joints, kindIcon, linkRow, linkTo
 import { CARD_SIDE, HoverCards } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
 import { stateColor } from "./shared/work-states.js";
-import { figures } from "./shared/figures.js";
+import { figures, lineCounts } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
@@ -71,7 +71,7 @@ export class Sections {
   // a helper's, which has no card there. `agents` is what the agents' own forHome gave, which also says whose is whose.
   forHome(agents) {
     return this.work.besides(new Set(agents.map(({ address }) => address))).map(({ row, by }) => {
-      return { id: row.id, name: row.name, number: row.number ?? null, icon: stateOf(row.state).icon, hue: hueName(row), state: standing(row), says: spelled(row), url: row.url ?? null, address: row.address ?? null, by };
+      return { id: row.id, name: row.name, number: row.number ?? null, icon: stateOf(row.state).icon, hue: hueName(row), state: standing(row), says: spelled(row), counts: row.state === "lines" ? countsOf(row) : null, url: row.url ?? null, address: row.address ?? null, by };
     });
   }
 
@@ -110,7 +110,7 @@ export class Sections {
       .on_click((_e, cx) => { this.clicks.press(row, cx, goTo); if (!row.url && !this.clicks.says(row.id)) this.within?.hide(cx); })
       .child(svg(icon).size(ICON).flex_none().text_color(hueOf(t, row))).child(line(row.name).flex_1().min_w(0))
       // Where there's no room for it, the mark's color and the card say it, and only what a click did takes the name's.
-      .when(fits || clicked, (e) => e.child(line(clicked ?? standsOf(row)).flex_none().text_color(loud && !clicked ? stateColor(t, "wrong") : lookOf(t).faint)))
+      .when(fits || clicked, (e) => e.child(row.state === "lines" && !clicked ? lineCounts(t, row, TEXT) : line(clicked ?? standsOf(row)).flex_none().text_color(loud && !clicked ? stateColor(t, "wrong") : lookOf(t).faint)))
       .child(h_flex().w(ICON).flex_none().justify_center().child(svg(`mods/tc-docs/arrow-${row.url ? "up-right" : "right"}.svg`).size(12).text_color(t.dim)));
     return div().id(`work-row-${row.id}`).flex_none().child(this.within ? el : this.cards.card(`work-${row.id}`, t, el, () => this.workCard(t, row, stepsFor(row)), { beside: true }));
   }
