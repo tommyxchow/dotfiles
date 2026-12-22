@@ -38,6 +38,7 @@ const TAIL = 400000; // The end of a session's transcript: its last message, pas
 const COMMAND_MOST = 8000; // Characters of paths in one git command. Windows stops at 32,767.
 const FAILS = 20; // Failed answers split before giving up. One bad file among a hundred takes seven.
 const SLICE = 12; // Milliseconds of work between letting Herdr draw.
+const AHEAD = 0.5; // How much of a screen is drawn past each end of the one in view, as in Docs (shared/page.js).
 const RESTS = 150; // How long after the last turn of the wheel the page holds still.
 const isShort = ({ count, text }) => count <= 2 && text.length < 240; // Taken-out text that shows as it was, with nothing to open.
 const BATCH = 10; // Milliseconds of a draw spent on items out of sight, to learn their heights. Herdr stops a draw near 100.
@@ -441,7 +442,7 @@ export class Reader {
   // Whether the page was scrolled past what's drawn, or the floating bar is out of date.
   moved() {
     if (!this.page?.files.length) return false; // Nothing of it is drawn.
-    return Math.abs(this.page.scroll.offset().y - this.drawnAt) > this.height / 2 || this.barState() !== this.drawnBar;
+    return Math.abs(this.page.scroll.offset().y - this.drawnAt) > (this.height * AHEAD) / 2 || this.barState() !== this.drawnBar;
   }
   barState() {
     const at = this.changeAt(), path = this.place()?.path;
@@ -494,7 +495,7 @@ export class Reader {
     return { left, column, reach: left - pad, past: left - pad, height: this.height };
   }
 
-  // Only what's in view or a screen from it is drawn, as a line of code takes 0.2ms and a page can
+  // Only what's in view or half a screen from it is drawn, as a line of code takes 0.2ms and a page can
   // have thousands. The rest keep their place by height, and the ones never drawn at this width and font
   // take turns until each has been, so a jump lands where it should.
   nearby(column, at) {
@@ -506,7 +507,7 @@ export class Reader {
     return page.items.map((item, i) => {
       const inside = this.moving?.keys.has(item.key);
       if (inside) shut += tops[i + 1] - tops[i];
-      return (inside ? [0] : [0, shut]).some((less) => tops[i + 1] - less >= at - tall && tops[i] - less <= at + 2 * tall);
+      return (inside ? [0] : [0, shut]).some((less) => tops[i + 1] - less >= at - AHEAD * tall && tops[i] - less <= at + (1 + AHEAD) * tall);
     });
   }
 
