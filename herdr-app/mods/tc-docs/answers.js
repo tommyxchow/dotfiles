@@ -7,7 +7,7 @@ import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
 import { hc, run, shared, setShared, terminals } from "herdr";
 import { needsYou, taskName, whenIn } from "./docs.js";
 import { questionsIn, missedSome, isAnswered, answerText } from "./questions.js";
-import { commentsText } from "./comment-store.js";
+import { commentsOn, commentsText } from "./comment-store.js";
 import { state, setDone, askAgain, keyNow } from "./store.js";
 import { plain } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
@@ -48,6 +48,14 @@ export function asker(doc, sessions = null) {
   if (!from) { const own = (sessions ?? sessionFinder()).of(doc, taskName(doc)); return own?.address ? own : { address: null, name: null }; }
   const found = terminals().find((t) => t.address === from.address && isAgent(t));
   return found ? { address: found.address, name: nameOf(found) } : { address: null, name: from.name };
+}
+
+// Whether something you wrote for a doc hasn't gone yet, or is on its way: a comment or a note, with one still being typed,
+// or a bare pick while the doc still asks. No tab with such a doc closes by itself.
+export function holdsWords(doc) {
+  if (sendUnderWay(doc)) return true;
+  const { list, drafts } = commentsOn(doc), asks = needsYou(doc, state());
+  return drafts.length > 0 || list.some((comment) => !comment.sent) || Object.values(answersTo(doc).said).some((answer) => isUnsent(answer) && (asks || answer.note?.trim()));
 }
 
 // The sidebar's row marks a doc done after reading it again, in case this page is closed first or can't.

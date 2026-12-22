@@ -748,6 +748,27 @@ test("no waiting tab closes while another doc read in it is being sent", async (
   assert.equal(closed(), 1, "and does once that's gone, since the newer one has its place");
 });
 
+test("a waiting tab with words that haven't gone stays for a newer doc or once its doc is done, and goes after them", async () => {
+  const { waitWith, tidyWaiting } = await loadMod("../shared/docs-open.js"), { holdsWords } = await loadMod("tc-docs/answers.js");
+  const pick = (page) => page.click(page.choice(0, "b")), note = async (page) => { page.type(1, "Only if it's quick"); page.docs.answers.keepNotes(page.docs.doc()); };
+  const comment = (kept) => async () => { host.state.shared["tc.docs.comments"] = { [KEY]: { list: [], drafts: [], gone: [], ...kept } }; }, one = { id: "c1", on: { text: "Picks" }, text: "Not this" };
+  for (const [write, byItself] of [[pick, false], [note, true], [comment({ list: [one] }), true], [comment({ drafts: [one] }), true]]) {
+    const page = await open(waitingTab), holds = (key) => key === KEY && holdsWords(page.docs.doc());
+    host.state.shared["tc.docs.waiting"] = [{ key: KEY, name: "Picks", tab: "w1" }];
+    assert.equal(holds(KEY), false);
+    await write(page);
+    waitWith({ key: "~/newer.md", path: "/newer.md", title: "Newer" }, holds);
+    tidyWaiting(() => false, false, holds);
+    assert.equal(closed(), 0, "for a newer one");
+    // A bare pick for a doc that's done has nowhere to go any more. What was typed stays yours to read.
+    page.docs.runCommand("done", page.cx);
+    assert.equal(holds(KEY), byItself);
+    host.state.shared["tc.docs.comments"] = host.state.shared["tc.docs.answers"] = {};
+    tidyWaiting(() => false, false, holds);
+    assert.equal(closed(), 1, "it goes once they have, since the newer one has its place");
+  }
+});
+
 test("a waiting tab a newer doc was to replace stays once it's been read, or asked for again", async () => {
   const { waitWith, tidyWaiting } = await loadMod("../shared/docs-open.js");
   for (const again of [() => { host.state.focused = { tab: "w1", pane: "p9" }; tidyWaiting(() => false); host.state.focused = { tab: "tab1", pane: "p1" }; }, () => waitWith({ key: KEY, path: "/picks.md", title: "Picks" })]) {

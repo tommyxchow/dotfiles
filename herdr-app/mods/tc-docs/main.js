@@ -65,7 +65,7 @@ import { fitPages, pagesRow } from "./pages-row.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
 import { Said } from "./said.js";
 import { pictureKind } from "./shared/doc-images.js";
-import { Answers, askNow, askedBy, asker, follow, publishPlans, publishQuestions, settle, settleNamed } from "./answers.js";
+import { Answers, askNow, holdsWords, askedBy, asker, follow, publishPlans, publishQuestions, settle, settleNamed } from "./answers.js";
 import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { oneRead } from "./shared/one-read.js";
 import { askIn, besideAsk, cardsIn, tipFor } from "./shared/red-card.js";
@@ -259,7 +259,8 @@ export default class Docs extends View {
   // The row is always on screen, so it opens and closes the tabs that wait.
   keepWaiting(cx) {
     const finished = (key) => { const doc = this.doc(key); return !doc || !needsYou(doc, state()); };
-    cx.timer.every(1000, () => { saveNext(); retireHome(); if (this.width) fitPages(this.narrow()); if (this.docs) oneRead(() => { tidyWaiting(finished); follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); });
+    const holds = this.holds = (key) => { const doc = this.doc(key); return Boolean(doc) && holdsWords(doc); };
+    cx.timer.every(1000, () => { saveNext(); retireHome(); if (this.width) fitPages(this.narrow()); if (this.docs) oneRead(() => { tidyWaiting(finished, false, holds); follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -288,10 +289,15 @@ export default class Docs extends View {
     const { path, from } = splitAsk(words);
     await this.load(cx); // It was likely saved a moment ago.
     const doc = this.named(path);
-    if (doc && from) askedBy(doc, from);
-    if (doc) askNow(doc);
-    if (doc && needsYou(doc, state())) waitWith(doc);
-    else console.log(`tc-docs: ${path} ${doc ? "doesn't need anyone" : "isn't one of the docs"}, so no tab waits with it`);
+    if (!doc) { console.log(`tc-docs: ${path} isn't one of the docs, so nothing says it's finished`); return; }
+    if (from) askedBy(doc, from);
+    askNow(doc);
+    // What a doc asks is all that opens a tab by itself, whichever session sent it.
+    if (needsYou(doc, state())) {
+      waitWith(doc, this.holds);
+      return;
+    }
+    console.log(`tc-docs: ${path} doesn't need anyone, so no tab waits with it`);
   }
 
   // Marks a doc done once every question in it is answered, or lets it ask again when an answer that
@@ -480,7 +486,7 @@ export default class Docs extends View {
     this.waiting = null;
     if (doc) { this.show(doc.key, cx); this.glance = null; } // Nobody may be looking at this tab yet.
     if (this.doc()) this.resume(this.doc());
-    const s = state(), finished = (d) => d.key !== this.active && statusOf(d, s) === "read" && !needsYou(d, s);
+    const s = state(), finished = (d) => d.key !== this.active && statusOf(d, s) === "read" && !needsYou(d, s) && !holdsWords(d);
     for (const key of staleDocs(this.docs, finished)) this.close(key, cx);
   }
 

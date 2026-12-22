@@ -230,8 +230,9 @@ function found(wait) {
 // or something from a page are going, since that page would stop before it notes that they went: another doc can
 // have been opened in the tab, and nothing says which page is sending. Closing a tab ends its
 // terminals, so one the person renamed or put something in is theirs from then on. `newer` is for a doc that takes the
-// place of those: one kept for another doc's send is `replaced`, and goes after it unless it's read meanwhile.
-export function tidyWaiting(over, newer = false) {
+// place of those: one kept for another doc's send, or for words of its own that haven't gone, is `replaced`, and goes after
+// them unless it's read meanwhile. `holds` says whether a doc has such words.
+export function tidyWaiting(over, newer = false, holds = () => false) {
   const tabs = allTabs(), all = shared(WAITING) ?? [];
   // Herdr has no tabs, or not all of them, while it starts.
   if (!all.length || !tabs.length || loadingTabs()) return;
@@ -245,7 +246,7 @@ export function tidyWaiting(over, newer = false) {
     if (!held.length || !(replaced || over(wait.key))) return [wait];
     // Its own send can still fail, and only its page says so.
     if (sendUnderWay(wait)) return [wait];
-    if (sending) return [newer ? { ...wait, replaced: true } : wait];
+    if (sending || holds(wait.key)) return [newer ? { ...wait, replaced: true } : wait];
     // One Herdr won't close now is tried again, and holds nothing else up meanwhile.
     try { run("tab.close", { id: wait.tab }); } catch { return [wait]; }
     return [];
@@ -259,9 +260,9 @@ export function waitsOffScreen(path) {
   return Boolean(wait?.tab) && wait.tab !== focused()?.tab;
 }
 
-export function waitWith(doc) {
+export function waitWith(doc, holds) {
   const name = tabName(doc.title);
-  tidyWaiting((key) => key !== doc.key, true);
+  tidyWaiting((key) => key !== doc.key, true, holds);
   const all = shared(WAITING) ?? [], at = Date.now();
   const waits = all.find((wait) => wait.key === doc.key);
   if (waits) { if (waits.replaced) setShared(WAITING, all.map((wait) => (wait === waits ? { ...wait, replaced: false } : wait))); return; }
