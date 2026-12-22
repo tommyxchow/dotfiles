@@ -23,9 +23,9 @@
 #          close asks something or leaves a still-running server up to try,
 #          or its board line says a message is queued, or that it is a
 #          repo's standing edit worker
-#   pause  would be end but for an open PR: done two hours or more by its
-#          close's age, its board line's last " · <who>" waits on someone
-#          other than the worker, nobody, or HQ, Needs you names neither it
+#   pause  would be end but for an open PR: its close is read, its board
+#          line's last " · <who>" waits on someone other than the worker,
+#          nobody, or HQ, Needs you names neither it
 #          nor its line's ticket or PR, and nothing is uncommitted, even in a
 #          shared checkout. --apply ends it like end, and hq restarts it from
 #          its archived close when the wait ends.
@@ -242,7 +242,6 @@ has_uncommitted() {
 # Whether a finished worker that only an open PR keeps can end for now, as the
 # pause hint above says. The loop has already kept one whose close is unread.
 can_pause() {
-  [ -n "$(find "$close" -mmin +119 2>/dev/null)" ] || return 1
   waits_on_someone_else || return 1
   needs_you_names_its_work && return 1
   close_still_asks && return 1
@@ -635,7 +634,7 @@ EOF
   elif [ -n "$unread" ]; then
     quiet=until hint=keep why="its close is unread: read it, then move it to closes/seen/"
   elif [ -n "$open" ] && can_pause; then
-    hint=pause why="done two hours or more and waiting on $who with PR $open open, and nothing is uncommitted or unpushed"
+    hint=pause why="done and waiting on $who with PR $open open, and nothing is uncommitted or unpushed"
   elif [ -n "$open" ]; then
     hint=keep why="PR $open is still open"
   elif [ -n "$named_now" ]; then

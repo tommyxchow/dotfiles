@@ -240,8 +240,9 @@ close queued-jobs "Done."
 worktree mentioned; worker t54 mentioned "$tmp/wt/mentioned" opencode idle
 close mentioned "Done."
 
-# Pause: done two hours or more with its PR open, waiting on someone else.
-# paused meets every condition; each pause-* worker fails exactly one.
+# Pause: done with its close read and its PR open, waiting on someone else.
+# paused meets every condition, and so does pause-fresh, whose close was saved a
+# moment ago; each other pause-* worker fails exactly one.
 # old_close <name> <text>: a read close saved long ago.
 old_close() { close "$1" "$2"; touch -t 202001010000 "$state/closes/seen/$1.md"; }
 # open_pr <worker> <number>: its close links an open PR.
@@ -579,8 +580,8 @@ expect end   pair-b     "nor the other way round"
 expect end   shared-ok  "a shared checkout is judged by the commits its close names"
 expect check shared-bad "a commit the close names that no remote has is unpushed"
 expect end   mentioned  "another worker's board line that mentions it isn't its own"
-expect pause paused     "done two hours with its PR open, waiting on someone else, can pause"
-expect keep  pause-fresh  "a close saved under two hours ago keeps it"
+expect pause paused     "done with its PR open, waiting on someone else, can pause"
+expect pause pause-fresh  "a close saved a moment ago pauses too, once it is read"
 expect keep  pause-worker "waiting on the worker keeps it"
 expect keep  pause-nobody "waiting on nobody keeps it"
 expect keep  pause-hq     "waiting on HQ keeps it"
@@ -649,11 +650,11 @@ for t in t23 t26 t46; do
   grep -qx "$t" "$stub/gets" && { echo "FAIL  hc get leaves $t's news for hq's wait"; failed=1; }
 done
 
-for t in t10 t30 t31 t12 t18 t24 t33 t36 t37 t38 t40 t41 t54 t63 t65 t77 t78 t79 t88 t91; do
+for t in t10 t30 t31 t12 t18 t24 t33 t36 t37 t38 t40 t41 t42 t54 t63 t65 t77 t78 t79 t88 t91; do
   printf '%s\n' "$log" | grep -qx "rm $t" || { echo "FAIL  --apply removes $t"; failed=1; }
 done
 for t in t892 t894 t895 t8940 t896 t897 t898 t11 t62 t13 t14 t15 t16 t17 t19 t20 t21 t22 t23 t25 t26 t27 t28 t29 t32 t35 t39 \
-  t42 t43 t44 t45 t46 t47 t48 t49 t50 t51 t52 t53 t66 t67 t70 t71 t72 t73 t74 t75 t76 t80 t81 t82 t83 t84 t86 t87 t89 t90 t330 t880 t890 t891; do
+  t43 t44 t45 t46 t47 t48 t49 t50 t51 t52 t53 t66 t67 t70 t71 t72 t73 t74 t75 t76 t80 t81 t82 t83 t84 t86 t87 t89 t90 t330 t880 t890 t891; do
   printf '%s\n' "$log" | grep -q " $t\$" && { echo "FAIL  --apply leaves $t alone"; failed=1; }
 done
 # A Claude Code worker gets /exit and is killed only when it doesn't quit, so
