@@ -4,7 +4,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeOverlay, panes, props, run, spaces } from "herdr";
-import { TEXT, ROW, ICON, FLOAT_PAD, lookOf } from "./shared/look.js";
+import { TEXT, ROW, ICON, FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, lookOf } from "./shared/look.js";
 import { shaded } from "./shared/open-menu.js";
 import { NO_FILL, lights } from "./shared/motion.js";
 import { closeTab } from "./shared/close-tab.js";
@@ -39,7 +39,7 @@ export class HiddenTabs {
     const pick = (tab) => { close(); run("tab.select", { id: tab.id }); };
     // The shape of the menus our panels open (shared/menu.js), its rows' corners level with its own.
     const { box, line } = lookOf(t), corner = box - FLOAT_PAD - 1;
-    return shaded(v_flex().id("hidden-tabs").track_focus(this.focus).w_full().min_h(0).p(FLOAT_PAD).rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT)
+    return shaded(v_flex().id("hidden-tabs").track_focus(this.focus).w_full().min_h(0).px(FLOAT_PAD).py(FLOAT_CLEAR).rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT)
       .when(long, (el) => el.h(hiddenHeight(tabs.length)))
       .on_key_down((e, cx) => {
         if (e.key === "escape") close();
@@ -54,7 +54,7 @@ export class HiddenTabs {
       })
       .child(div().relative().min_h(0).when(long, (el) => el.h_full()).child(v_flex().id("hidden-rows").when(long, (el) => el.size_full().overflow_y_scroll().track_scroll(this.scroll)).children(tabs.map((tab, i) => {
         const face = tabFace(tab, all, live), on = i === this.at, id = `hidden-tab-${tab.id}`;
-        return h_flex().id(id).h(ROW).px(8).gap(8).rounded(corner).items_center().flex_none().text_color(t.foreground).cursor_pointer()
+        return div().flex_none().when(i === 0, (el) => el.pt(FLOAT_ENDS)).when(i === tabs.length - 1, (el) => el.pb(FLOAT_ENDS)).child(h_flex().id(id).h(ROW).px(8).gap(8).rounded(corner).items_center().flex_none().text_color(t.foreground).cursor_pointer()
           .when(on, (el) => el.bg(t.selected)).map(lights(t, id, { radius: corner, color: on ? NO_FILL : t.hover }))
           .on_click(() => pick(tab))
           // The middle button closes a tab here as it does in the strip, and the list stays for the next one.
@@ -64,7 +64,7 @@ export class HiddenTabs {
           .child(cutName(div().flex_1().min_w(0), face.name).child(face.name))
           // In words, as a check here is finished work.
           .when(tab.active, (el) => el.child(div().flex_none().text_color(lookOf(t).faint).child("Current")))
-          .child(h_flex().w(ICON).flex_none().justify_center().children([tabMark(t, face)].filter(Boolean)));
+          .child(h_flex().w(ICON).flex_none().justify_center().children([tabMark(t, face)].filter(Boolean))));
       }))).children(long ? scrollBar(t, "hidden-rows", this.scroll, { right: -FLOAT_PAD }) : [])), close);
   }
 }

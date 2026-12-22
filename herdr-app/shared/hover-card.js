@@ -69,12 +69,12 @@ export class HoverCards {
 
   // What a card says, which scrolls once it's taller than a card gets.
   within(id, t, inside, over) {
-    // Cut a menu's padding inside the edge, so words never run into the card's line.
-    return div().relative().py(FLOAT_PAD).child(v_flex().id(`${id}-says`).max_h(tallest(over) - 2 - 2 * FLOAT_PAD).overflow_y_scroll().track_scroll(this.scroll)
+    // It runs to the card's own line, so a row that's cut is cut there and nothing blank is under it.
+    return div().relative().child(v_flex().id(`${id}-says`).max_h(tallest(over) - 2).overflow_y_scroll().track_scroll(this.scroll)
       // Kept at its own height, or it's squeezed to the card's and there's nothing to scroll.
-      // The rest of the padding is on what scrolls: on the list itself, in a card, some of it counts twice and the end is blank.
-      .child(v_flex().flex_none().px(PAD_X).py(PAD_Y - FLOAT_PAD).child(inside)))
-      .children(scrollBar(t, `${id}-says`, this.scroll, { top: FLOAT_PAD, bottom: FLOAT_PAD }));
+      // The padding is on what scrolls: on the list itself, in a card, some of it counts twice and the end is blank.
+      .child(v_flex().flex_none().px(PAD_X).py(PAD_Y).child(inside)))
+      .children(scrollBar(t, `${id}-says`, this.scroll, { ends: FLOAT_PAD }));
   }
 
   // `anchor` is the part of what opens that's held to the trigger, and `draw` makes it from its hover handler, or is

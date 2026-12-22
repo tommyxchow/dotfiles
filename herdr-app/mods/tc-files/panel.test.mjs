@@ -204,7 +204,7 @@ test("many sessions scroll inside the menu, and it stays inside a narrow panel",
   const root = openMenu(panel, panel.picker.menu);
 
   assert.equal(rowIds(root, "session-menu").length, 31);
-  assert.equal(style(find(root, "session-menu-rows"), "max_h"), 18 * ROW);
+  assert.equal(style(find(root, "session-menu-rows"), "max_h"), 18 * ROW + 4, "18 rows, and the room over the first and under the last");
   assert.equal(style(find(root, "session-menu-rows"), "overflow_y_scroll"), true);
   assert.equal(style(find(root, "session-menu-list"), "w"), 268, "6px in from each side");
 });

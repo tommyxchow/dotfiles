@@ -31,7 +31,7 @@ import { figures } from "./shared/figures.js";
 import { appsIn } from "./shared/harness.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
-import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
+import { TEXT, ROW, ICON, FLOAT_ENDS, lookOf } from "./shared/look.js";
 import { AIMS, Motion, NEXT, NO_FILL, PICK, afterScroll, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { needsHue, wash } from "./shared/wash.js";
@@ -464,7 +464,7 @@ export class Inbox {
     this.kept = group?.id;
     return besideCard(t, pop(v_flex(), card.up, { left: -6 }).id("answer-card-inside").track_focus(card.handle).on_hover((over) => { this.over = over; }).on_mouse_move(() => { this.moving = Date.now(); }), RAIL_H)
       .child(this.heading(t, CARD_AS, true)).child(card.rows.draw(t, "answer-card-list", most - (group ? KEPT_PX : 0), rows, (cx) => this.moved(cx)))
-      .when(Boolean(group), (el) => el.child(this.sendBar(t, group, CARD_AS - SIDES_PX - INDENT_PX, true).pt(6).border_t(1).border_color(t.border)));
+      .when(Boolean(group), (el) => el.child(this.sendBar(t, group, CARD_AS - SIDES_PX - INDENT_PX, true).pt(6).pb(8 + FLOAT_ENDS).border_t(1).border_color(t.border)));
   }
 
   folded() { return listed(this.answers()) && localStorage.getItem(FOLDED) === "true"; }

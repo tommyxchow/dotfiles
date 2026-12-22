@@ -4,7 +4,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
-import { TEXT, ROW, FLOAT_PAD, ICON, edge, lookOf } from "./look.js";
+import { TEXT, ROW, FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, edge, lookOf } from "./look.js";
 import { NO_FILL, lit, pop, NEXT } from "./motion.js";
 import { scrollBar } from "./scroll-bar.js";
 import { tipOn } from "./tip.js";
@@ -93,13 +93,13 @@ export class Menu {
     const led = rows.some((row) => row.lead), picks = rows.some((row) => row.checked !== undefined);
     const { box, line, faint, drop } = lookOf(t), corner = box - FLOAT_PAD - 1; // Its padding and its own line in from the edge.
     // It holds the focus the popover hands over on opening, so the arrow keys reach it.
-    return pop(v_flex(), this.up, { top: -4 }).id(`${this.id}-list`).track_focus(this.handle).w(width).mt(drop).p(FLOAT_PAD).rounded(box).border_1().border_color(line).bg(t.popover).shadow_lg()
+    return pop(v_flex(), this.up, { top: -4 }).id(`${this.id}-list`).track_focus(this.handle).w(width).mt(drop).px(FLOAT_PAD).py(FLOAT_CLEAR).rounded(box).border_1().border_color(line).bg(t.popover).shadow_lg()
       .text_size(TEXT).text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, rows, cx))
       .on_scroll_wheel((_e, cx) => cx.stop_propagation())
-      .child(div().relative().child(v_flex().id(`${this.id}-rows`).max_h(LIST_MAX).overflow_y_scroll().track_scroll(this.scroll)
+      .child(div().relative().child(v_flex().id(`${this.id}-rows`).max_h(LIST_MAX + 2 * FLOAT_ENDS).overflow_y_scroll().track_scroll(this.scroll)
         // One child a row, title and divider included, so the arrow keys scroll to the right one.
-        .children(rows.map((row, i) => v_flex().flex_none()
+        .children(rows.map((row, i) => v_flex().flex_none().when(i === 0, (e) => e.pt(FLOAT_ENDS)).when(i === rows.length - 1, (e) => e.pb(FLOAT_ENDS))
           .when(Boolean(row.title), (e) => e.child(div().px(8).pt(4).pb(2).text_color(faint).child(row.title)))
           .child((row.action ? lit(t, row.id, h_flex(), { radius: corner, color: i === this.at ? NO_FILL : t.hover }) : h_flex().id(row.id)).h(ROW).px(8).gap(8).items_center().rounded(corner).when(i === this.at, (e) => e.bg(t.selected))
             .when(Boolean(row.action), (e) => e.cursor_pointer()

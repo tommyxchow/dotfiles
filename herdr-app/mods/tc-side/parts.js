@@ -6,7 +6,7 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { home, machines } from "herdr";
 import { figures } from "./shared/figures.js";
 import { railWidth } from "./sidebar.js";
-import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
+import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, lookOf } from "./shared/look.js";
 import { textPx } from "./shared/lines.js";
 import { afterScroll, foldArrow, lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
@@ -73,13 +73,13 @@ export const railCell = (t, id, tip, child) => h_flex().id(id).w(RAIL_W).h(RAIL_
 // What opens beside the folded sidebar, a gap past its edge: how wide it is, and its padding. It hangs
 // under what opened it, `high` px tall, and moves back up by that, so its top holds still as what's in it comes and goes. The kit leaves 4px of the gap itself.
 export const CARD_W = 372, CARD_PAD = 4;
-export const besideCard = (t, el, high) => el.w(CARD_W).mt(-high).ml((railWidth() + RAIL_W + GAP) / 2).p(CARD_PAD).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).shadow_lg().text_size(TEXT).text_color(t.foreground).on_scroll_wheel((_e, cx) => cx.stop_propagation());
-// Its rows, which scroll past `room`, like the sidebar's own.
+export const besideCard = (t, el, high) => el.w(CARD_W).mt(-high).ml((railWidth() + RAIL_W + GAP) / 2).px(CARD_PAD).pt(CARD_PAD).pb(FLOAT_CLEAR).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).shadow_lg().text_size(TEXT).text_color(t.foreground).on_scroll_wheel((_e, cx) => cx.stop_propagation());
+// Its rows, which scroll past `room`, like the sidebar's own. They run on to the card's end, with the last of its padding under them.
 export class CardRows {
   constructor() { this.scroll = ScrollHandle.new(); }
   draw(t, id, room, rows, moved = null) {
     return div().relative().min_h(0)
-      .child(v_flex().id(id).max_h(room).overflow_y_scroll().track_scroll(this.scroll).when(Boolean(moved), (el) => el.on_scroll_wheel((_e, cx) => afterScroll(cx, moved))).children(rows))
+      .child(v_flex().id(id).max_h(room).overflow_y_scroll().track_scroll(this.scroll).when(Boolean(moved), (el) => el.on_scroll_wheel((_e, cx) => afterScroll(cx, moved))).children(rows).child(div().h(FLOAT_ENDS).flex_none()))
       // In the card's own padding, clear of what a row says at its end.
       .children(scrollBar(t, id, this.scroll, { right: -CARD_PAD }));
   }

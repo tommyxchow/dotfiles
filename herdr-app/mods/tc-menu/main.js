@@ -13,7 +13,7 @@ import { View, div, svg } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { closeOverlay, knownAgents, props, setShared, shared, spaces, theme } from "herdr";
 import { checkoutOf, newRows, paneRows, spaceRows, tabRows } from "./items.js";
-import { FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf } from "./shared/look.js";
+import { FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf } from "./shared/look.js";
 import { Motion, NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { shaded } from "./shared/open-menu.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -95,12 +95,12 @@ export default class Menu extends View {
   draw(cx) {
     const t = dress(this.motion.on(theme(), cx)), rows = this.rows(t), { box, line, faint } = lookOf(t), framed = !["tab", "space", "new"].includes(props()?.tab);
     const corner = (framed ? HERDRS : box) - FLOAT_PAD - 1; // Its padding and the line around it in from the edge.
-    const menu = v_flex().id("tc-menu").track_focus(this.handle).w_full().min_h(0).max_h(MOST).p(FLOAT_PAD).when(!framed, (el) => el.rounded(box).border_1().border_color(line)).bg(t.popover).text_size(TEXT).text_color(t.foreground)
+    const menu = v_flex().id("tc-menu").track_focus(this.handle).w_full().min_h(0).max_h(MOST).px(FLOAT_PAD).py(FLOAT_CLEAR).when(!framed, (el) => el.rounded(box).border_1().border_color(line)).bg(t.popover).text_size(TEXT).text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, rows, cx))
-      .child(v_flex().relative().min_h(0).child(v_flex().id("tc-menu-rows").min_h(0).overflow_y_scroll().track_scroll(this.scroll).children(rows.map((row) => {
+      .child(v_flex().relative().min_h(0).child(v_flex().id("tc-menu-rows").min_h(0).overflow_y_scroll().track_scroll(this.scroll).children(rows.map((row, i) => {
         const on = row.id === this.on, id = `menu-${row.id}`;
         // One child a row, its heading and divider included, so the arrow keys scroll to the right one.
-        return v_flex().flex_none()
+        return v_flex().flex_none().when(i === 0, (el) => el.pt(FLOAT_ENDS)).when(i === rows.length - 1, (el) => el.pb(FLOAT_ENDS))
           .when(Boolean(row.line), (el) => el.child(div().mx(8).my(5).h(1).bg(line)))
           .when(Boolean(row.title), (el) => el.child(div().px(8).pt(8).pb(4).text_color(faint).child(row.title)))
           .child(h_flex().id(id).h(ROW).px(8).gap(8).items_center().rounded(corner).when(on, (el) => el.bg(t.selected))

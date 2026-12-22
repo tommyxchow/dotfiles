@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, findAll, loadMod } from "../test/fake-host.mjs";
+import { find, findAll, loadMod, style } from "../test/fake-host.mjs";
 
 const { scrollBar, thumbAt } = await loadMod("../shared/scroll-bar.js");
 const { div } = await import("gpui-kit");
@@ -21,6 +21,12 @@ test("a very long list keeps a bar long enough to press, and one that fits has n
   assert.equal(thumbAt(at(89700, 90000)).top, 256);
   assert.deepEqual([thumbAt(at(0, 300)), thumbAt(at(0, 0))], [null, null]);
   assert.ok(thumbAt(at(900)).top + thumbAt(at(900)).height <= 296, "a list that just got shorter doesn't push it out");
+});
+
+test("in a list that runs to a box's round corners, the bar keeps in from both ends", () => {
+  const ends = 4, from = thumbAt(at(0), ends), to = thumbAt(at(500), ends);
+  assert.deepEqual([ends + from.top, 300 - ends - (to.top + to.height)], [8, 8]);
+  assert.deepEqual(["top", "bottom"].map((edge) => style(find(div().children(scrollBar(theme(), "rows", at(0), { ends })), "rows-bar"), edge)), [ends, ends]);
 });
 
 test("Herdr's own bar stays under ours to take the drags, and carries the list's name", () => {

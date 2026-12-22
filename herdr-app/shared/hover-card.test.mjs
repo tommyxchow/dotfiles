@@ -84,9 +84,9 @@ test("a card beside its row starts level with it, and is up from the pointer's r
 test("a card with too much to say stops at its height and scrolls, from the top each time", () => {
   const cards = new HoverCards(), cx = { notify() {}, timer: { after() {} } }, says = () => findAll(cards.card("a", t, "row", "words", { beside: true }), (n) => n.elementId === "a-says")[0];
   cards.on = "a"; cards.warm = true;
-  assert.equal(style(says(), "max_h"), 470);
+  assert.equal(style(says(), "max_h"), 478, "all of it but the card's line, so a cut row is cut there");
   assert.equal(style(kids(says())[0], "flex_none"), true, "squeezed to the card, there would be nothing to scroll");
-  assert.deepEqual([style(says(), "py"), style(kids(says())[0], "py")], [undefined, 8], "padding on what scrolls, or the card ends in empty space");
+  assert.deepEqual([style(says(), "py"), style(kids(says())[0], "py")], [undefined, 12], "padding on what scrolls, or the card ends in empty space");
   const first = cards.scroll;
   cards.enter("b", "row", cx);
   assert.notEqual(cards.scroll, first);

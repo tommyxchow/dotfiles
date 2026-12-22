@@ -8,22 +8,22 @@ const WIDE = 6, IN = 4, LEAST = 48;
 // Herdr skips what has no opacity at all, presses too.
 const UNSEEN = 0.001;
 
-// Where the bar is in a list `room` tall, `at` px down from its top, or null for a list that fits.
-export function thumbAt(scroll) {
+// Where the bar is, from the top of what it runs in, which is `ends` shorter than the list at both. Null for a list that fits.
+export function thumbAt(scroll, ends = 0) {
   const room = scroll.viewport_size().height, all = scroll.content_size().height, most = all - room;
   if (most < 1) return null;
-  const long = Math.min(room, Math.max(LEAST, (room * room) / all));
-  return { top: (room - long) * Math.min(1, scroll.offset().y / most) + IN, height: long - 2 * IN };
+  const run = room - 2 * ends, long = Math.min(run, Math.max(LEAST, (run * room) / all));
+  return { top: (run - long) * Math.min(1, scroll.offset().y / most) + IN, height: long - 2 * IN };
 }
 
 // Goes after the list in a `relative()` box of its size: `id` and `scroll` are the list's own, and the list scrolls with
-// `overflow_y_scroll()`. `edges` are how far the list is from the box's edges, where it isn't as big, less than 0 for a
-// bar past the list's side. It shows while the pointer is on the list or drags the bar, and takes no room.
-export function scrollBar(t, id, scroll, edges = {}) {
-  const { top = 0, bottom = 0, right = 0 } = edges, over = () => div().absolute().top(top).bottom(bottom).left(0).right(right);
+// `overflow_y_scroll()`. `right` is less than 0 for a bar past the list's side, and `ends` is
+// how far it keeps from the list's own top and bottom, for a list that runs to a box's round corners. It shows while the pointer is on the list or drags the bar, and takes no room.
+export function scrollBar(t, id, scroll, { ends = 0, right = 0 } = {}) {
+  const over = () => div().absolute().top(ends).bottom(ends).left(0).right(right);
   // One row in a list of its own: Herdr asks for it on each frame, once the list has its place, so it's never a step behind.
   const thumb = (color, held = false) => v_virtual_list(`${id}-${held ? "held" : "thumb"}`, 1, 1, () => "thumb", () => {
-    const at = thumbAt(scroll);
+    const at = thumbAt(scroll, ends);
     return [div().relative().h(1).children(at ? [div().absolute().top(at.top).right(IN).w(WIDE).h(at.height).rounded(WIDE / 2).bg(color)] : [])];
   }).size_full();
   const strip = () => div().absolute().top(0).bottom(0).right(0).w(WIDE + 2 * IN);

@@ -21,7 +21,7 @@ import { textButton } from "./shared/buttons.js";
 import { field } from "./shared/field.js";
 import { KeepTyping } from "./shared/keep-typing.js";
 import { day, thousands } from "./shared/format.js";
-import { FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf } from "./shared/look.js";
+import { FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf } from "./shared/look.js";
 import { Motion, NEXT, afterScroll } from "./shared/motion.js";
 import { notice, quoted } from "./shared/notice.js";
 import { row } from "./shared/row.js";
@@ -37,7 +37,6 @@ const TOP = "14%";
 const LIST_MAX = 18 * ROW;
 // A heading: near the rows it names, and further from the ones above it. The first has the text box over it.
 const HEAD = 38, FIRST_HEAD = 30;
-const CLEAR = 2; // The list ends this far inside the box, where the square end of it is clear of the round corners.
 const NOTICE_IN = 6; // The room a notice leaves for a list's own padding, which this one hasn't.
 const PAGE = 10; // How far Page Up and Page Down go.
 
@@ -201,7 +200,7 @@ export default class Search extends View {
         .when(i === 0, (e) => e.child(h_flex().h(head).px(8).pb(4).gap(6).items_end().text_color(faint).child(name)))
         .child(near(this.tops.at(-1)) ? this.line(t, item, item === now) : div().h(ROW)));
     });
-    const card = v_flex().id("search").track_focus(this.handle).w_full().max_w(WIDTH).max_h_full().min_h(0).relative().p(FLOAT_PAD).when(drawn.length > 0, (e) => e.pb(CLEAR)).rounded(box).border_1().border_color(`${t.popover}00`).bg(t.popover).shadow_lg().text_size(TEXT).text_color(t.foreground)
+    const card = v_flex().id("search").track_focus(this.handle).w_full().max_w(WIDTH).max_h_full().min_h(0).relative().p(FLOAT_PAD).when(drawn.length > 0, (e) => e.pb(FLOAT_CLEAR)).rounded(box).border_1().border_color(`${t.popover}00`).bg(t.popover).shadow_lg().text_size(TEXT).text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_down("right", (_e, cx) => cx.stop_propagation())
       .children(this.wasTyping ? [keeps.stand(this.wasTyping, cx, () => { this.wasTyping = null; })] : [])
       .child(field(t, "search-field", this.input, true, { note: this.query ? "" : "Esc", clear: this.query ? (cx) => this.clear(cx) : null }))
@@ -209,7 +208,7 @@ export default class Search extends View {
         ? v_flex().relative().min_h(0).mt(4)
           .child(v_flex().id("search-rows").min_h(0).max_h(most).overflow_y_scroll().track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.scrolled(cx))).children(drawn)
             // The list is cut at the box's edge. Its own end keeps the room the box has at its sides.
-            .child(div().h(FLOAT_PAD - CLEAR).flex_none()))
+            .child(div().h(FLOAT_ENDS).flex_none()))
           // In the box's own padding, clear of what a row says at its end.
           .children(scrollBar(t, "search-rows", this.scroll, { right: -FLOAT_PAD }))
         : div().mx(-NOTICE_IN).child(notice(`Nothing matches ${quoted(typed)}`, t.muted, textButton("search-clear", "Clear the search", t, (cx) => this.clear(cx)))))

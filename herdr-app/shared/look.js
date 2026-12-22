@@ -17,6 +17,9 @@ export const RADIUS = 7, CARD_RADIUS = 10;
 // An inner corner is the outer one less the gap between them, its border included, so the two curves
 // run level. What floats pads its rows and buttons by FLOAT_PAD inside a 1px line.
 export const FLOAT_PAD = 4, FLOAT_RADIUS = CARD_RADIUS - FLOAT_PAD - 1;
+// A list that scrolls in one runs on to this far from its top and bottom, where the square end of a cut row is still
+// clear of the round corners. The rest of FLOAT_PAD is inside it, over its first row and under its last.
+export const FLOAT_CLEAR = 2, FLOAT_ENDS = FLOAT_PAD - FLOAT_CLEAR;
 // The line around a text box or a button with words, which have no fill of their own: clear
 // enough to find on either theme, where the theme's separator color all but vanishes.
 export const edge = (t) => `${t.dim}cc`;
