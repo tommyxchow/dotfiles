@@ -369,8 +369,12 @@ ci_passes no-ci; others 1 fail
 expect 0 "NO CI: *couldn't be read*" "with no workflow, unreadable checks still say NO CI"
 noted ''  # An earlier failure in the log would read as fixed.
 mkdir "$tmp/no-gh"; cp "$tmp/bin/"{ssh,sleep,activity} "$tmp/no-gh/"
+# This PATH without the folders that have a gh, since where git is differs by machine.
+no_gh=$tmp/no-gh
+while IFS= read -r -d : dir; do [ -x "$dir/gh" ] || [ -x "$dir/gh.exe" ] || no_gh=$no_gh:$dir; done <<<"$PATH:"
+(PATH=$no_gh; command -v git && ! command -v gh) >/dev/null || fail "couldn't hide gh and keep git"
 fresh no-ci
-PATH="$tmp/no-gh:/mingw64/bin:/usr/bin:/bin" expect 0 "NO CI: *couldn't be read*" "nor does it take a missing gh for a pass"
+PATH="$no_gh" expect 0 "NO CI: *couldn't be read*" "nor does it take a missing gh for a pass"
 remote_at main "$sha"; noted ''
 fresh no-ci; git remote set-url origin "$FAKE/remote.git"
 expect 0 "NO CI: *couldn't be read*" "a remote that isn't on GitHub has no checks to read"
