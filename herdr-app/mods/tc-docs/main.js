@@ -39,8 +39,9 @@
 //   `wait=<path> from <terminal>` is how a session says a doc is finished. One that needs you opens in a tab behind the
 //   one on screen, which closes once the doc is done and you've moved on, and its answers go to that terminal's session.
 //   Any other opens nothing and is unread in the list. `read=<path>` opens a doc right away where Settings > Look says,
-//   for a click elsewhere or when you ask a session to see it, and `read=<path>#<question>` at that question. `activity` opens
-//   Activity there, `activity=<id>` with that entry open or `activity=<kind>` with only those, like decided, and `report=<id>` with its whole report.
+//   for a click elsewhere or when you ask a session to see it, and `read=<path>#<question or section>` at that place.
+//   `activity` opens Activity there, `activity=<id>` with that entry open or `activity=<kind>` with only those, like
+//   decided, and `report=<id>` with its whole report.
 //   `mark-read=<path>` and `mark-done=<path>` mark a doc without showing it, several at once with a |
 //   between them; Herdr's log says which paths aren't docs, or fit more than one.
 // - Icons are Lucide's (ISC).
@@ -505,6 +506,7 @@ export default class Docs extends View {
     if (section) { this.toSection(doc, section, cx); return; }
     const asked = questionsIn(doc).find((q) => q.id === question || q.key === question);
     if (asked) this.jump(doc, asked.at, cx, startOf(doc, asked));
+    else this.toSection(doc, `#${question}`, cx);
   }
 
   // The doc at a path, written whole or from any folder down. A short one that fits several, like `plan.md`, is none

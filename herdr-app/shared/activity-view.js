@@ -122,9 +122,9 @@ export function linkName(link) {
 }
 // The kit opens web addresses only, so a file that isn't a doc is copied by its path, unless whoever asks has its own way.
 export function follow(link, cx, other = () => cx.write_to_clipboard(link)) {
-  const file = link.replace(/^file:\/\/\/?(?=[A-Z]:|\/)/i, "").replace(/(\.md)#.*$/i, "$1").replace(/^~(?=[\\/])/, home()).replaceAll("\\", "/");
+  const file = link.replace(/^file:\/\/\/?(?=[A-Z]:|\/)/i, "").replace(/^~(?=[\\/])/, home()).replaceAll("\\", "/"), [, doc = file, section = ""] = /^(.+\.md)(#.*)$/i.exec(file) ?? [];
   if (/^https?:/i.test(link)) cx.open_url(link);
-  else if (inDocs(file)) run(`tc-docs.read=${file}`);
+  else if (inDocs(doc)) run(`tc-docs.read=${doc}${section.length > 1 ? section : ""}`);
   else other();
 }
 export function linkTo(t, id, label, tip, onClick) {

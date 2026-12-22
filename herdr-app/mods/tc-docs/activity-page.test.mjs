@@ -103,14 +103,14 @@ test("a link in a report opens only a web address or a doc, and does what a doc'
     said.push([link.replace(own, "~"), page.went.map(([, what]) => what.replace(own, "~")).join(), page.docs.said.now?.words ?? null]);
   };
   writeFileSync(join(page.home, "rows.csv"), "a,b\n");
-  for (const link of ["https://a.test/x", doc, "~/docs/a/plan.md", "#checked", "javascript:alert(1)", "//host/share/x", "src/nav.js", `${own}/rows.csv`, `${own}/gone.csv`]) await follow(link);
+  for (const link of ["https://a.test/x", doc, "~/docs/a/plan.md", "~/docs/a/plan.md#two", "#checked", "javascript:alert(1)", "//host/share/x", "src/nav.js", `${own}/rows.csv`, `${own}/gone.csv`]) await follow(link);
   assert.deepEqual(said, [
-    ["https://a.test/x", "https://a.test/x", null], ["~/docs/a/plan.md", "", null], ["~/docs/a/plan.md", "", null], ["#checked", "", null],
+    ["https://a.test/x", "https://a.test/x", null], ["~/docs/a/plan.md", "", null], ["~/docs/a/plan.md", "", null], ["~/docs/a/plan.md#two", "", null], ["#checked", "", null],
     ["javascript:alert(1)", "javascript:alert(1)", "Copied the address"], ["//host/share/x", "//host/share/x", "Copied the path to x"],
     ["src/nav.js", "src/nav.js", "Copied the path to nav.js"], // Where that is, a report doesn't say.
     ["~/rows.csv", "~/rows.csv", "Copied the path to rows.csv"], ["~/gone.csv", "", "Couldn't find gone.csv"],
   ]);
-  assert.deepEqual(host.ran, [[`tc-docs.read=${doc}`, undefined], [`tc-docs.read=${doc}`, undefined]]);
+  assert.deepEqual(host.ran, [[`tc-docs.read=${doc}`, undefined], [`tc-docs.read=${doc}`, undefined], [`tc-docs.read=${doc}#two`, undefined]]);
 });
 
 test("a report that is open follows its entry to a newer one", async () => {

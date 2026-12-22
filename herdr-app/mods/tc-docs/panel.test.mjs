@@ -711,10 +711,12 @@ test("a link to another doc opens it here, and a website goes to the browser", a
 
 test("a link to a section of another doc opens it there once it's drawn, and one it doesn't have opens it at the top", async () => {
   const files = { "from.md": "# From\n\n[the end](to.md#two) and [gone](to.md#nope)\n", "to.md": "# To\n\n## One\n\na\n\n## Two\n\nb\n" };
-  const follow = async (url) => {
+  const { openDoc } = await loadMod("../shared/docs-open.js");
+  const follow = async (url, how = "link") => {
     const { docs, draw, cx } = await open(files);
     docs.show(key("from.md"), cx);
-    findAll(draw(), (n) => n.kind === "text_view" && /the end/.test(n.arg.text))[0].handlers.on_link_click(url, cx);
+    if (how === "outside") { openDoc(`${PLANS}/to.md`, url); docs.takeHandoff(cx); }
+    else     findAll(draw(), (n) => n.kind === "text_view" && /the end/.test(n.arg.text))[0].handlers.on_link_click(url, cx);
     assert.equal(docs.active, key("to.md"));
     for (const tick of cx.ticks) tick(cx);
     assert.equal(docs.jumpedTo, null, "not before it's known where that is");
@@ -723,7 +725,7 @@ test("a link to a section of another doc opens it there once it's drawn, and one
     for (const tick of cx.ticks) tick(cx);
     return docs.jumpedTo === null ? null : docs.doc().blocks[docs.jumpedTo].text;
   };
-  assert.deepEqual([await follow("to.md#two"), await follow("to.md#nope"), await follow("to.md")], ["Two", null, null]);
+  assert.deepEqual([await follow("to.md#two"), await follow("to.md#nope"), await follow("to.md"), await follow("two", "outside")], ["Two", null, null, "Two"]);
 });
 
 test("open docs and the one showing come back after a restart", async () => {
