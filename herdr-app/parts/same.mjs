@@ -54,7 +54,7 @@ export const SAME = [
     ["Sidebar, a section", "home", "section-answer"], ["Sidebar, Agents", "home", "tc-side/section-agents", 36], ["Sidebar, a group", "home", "agent-section-status-working"], ["Sidebar, Activity", "home", "section-activity"],
     ["Home", "home", "tc-docs/section-agents", 30], ["Home, at the side", "home", "section-today", 30], ["Activity", "activity", "tc-docs/docs", 300], ["Search", "search", "search", 90], ["Agents, as steps", "steps", "section-steps", 90], ["Docs list", "docs", "day:Today-fold"],
   ]],
-  ["The six steps", [["Sidebar", "home", "tc-side/steps-{nav-flicker}"], ["Home", "home", "foot-{nav-flicker}"], ["Agents, as steps", "steps", "tc-docs/steps-{nav-flicker}"]]],
+  ["The six steps", [["Sidebar", "home", "tc-side/steps-{nav-flicker}"], ["Home", "home", "tc-docs/steps-{nav-flicker}"], ["Agents, as steps", "steps", "tc-docs/steps-{nav-flicker}"]]],
   ["The mark for its state", [["Sidebar", "home", "status-{nav-flicker}"], ["Its tab", "home", "mark-adopt:tb:{nav-flicker}"], ["Docs list", "docs", `mark-${KEY}`], ["Sidebar, at work", "home", "status-{export-retry}"], ["Its tab, at work", "home", "mark-adopt:tb:{export-retry}"]]],
   ["A row that's selected", [["Sidebar, a page", "doc", "page-docs"], ["Sidebar, a space", "home", "space-try"], ["Sidebar, HQ", "home", "agent-{hq}"], ["Search", "search", "search-page:home"], ["A tab", "home", "tab-adopt:tb:{hq}"], ["Docs, a tab", "doc", `tab-${KEY}`], ["A panel's button", "changes", "panel-changes"]]],
   ["A box to type in", [

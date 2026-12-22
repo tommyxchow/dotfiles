@@ -26,7 +26,7 @@ if (!state.on) {
   element.id = function (id) {
     const el = name.call(this, id), color = colorFor(id);
     el.probed = id;
-    state.drawn.set(id, { mod: state.mod });
+    state.drawn.set(id, { mod: state.mod, view: state.view });
     for (const [wear, ends] of el.worn ?? []) if (ends.test(id)) wear(el);
     // The first child, so what's inside it, which can be marked too, shows over it.
     return color ? el.relative().child(div().absolute().inset_0().bg(color)) : el;
@@ -47,19 +47,41 @@ if (!state.on) {
 const menu = Popover.new;
 Popover.new = (id) => {
   const el = menu.call(Popover, id), on = el.on_open_change;
-  el.on_open_change = function (handler) { state.drawn.set(id, { mod: state.mod, on_open_change: handler }); return on.call(this, handler); };
+  el.on_open_change = function (handler) { state.drawn.set(id, { mod: state.mod, view: state.view, on_open_change: handler }); return on.call(this, handler); };
   return el;
 };
 
-// Draws a view, saying whose it is while it does.
+// Draws a view, saying whose it is while it does. A list draws its rows inside its own draw until they have views.
 export function drawnBy(mod, draw) {
+  const before = state.mod;
   state.mod = mod;
-  try { return draw(); } finally { state.mod = null; }
+  try { return draw(); } finally { state.mod = before; }
+}
+
+// The same for the view, since the sidebar is several of one mod, and Herdr lets none of them redraw another's rows.
+function drawnIn(view, draw) {
+  const before = state.view;
+  state.view = view;
+  try { return draw(); } finally { state.view = before; }
+}
+
+// A row that's a view of its own (row-views.js) draws after its list has, so it says whose it is itself. One that looks the
+// same isn't drawn again, so what's asked is part of its look.
+const { RowViews } = await import("./row-views.js").catch(() => ({}));
+function rowsBy(mod) {
+  if (!RowViews || RowViews.probed) return;
+  RowViews.probed = true;
+  const { row, part } = RowViews.prototype, own = (draw) => { const { view } = state; return (t) => drawnBy(mod, () => drawnIn(view, () => draw(t))); };
+  RowViews.prototype.row = function (t, id, draw, { look = null, ...more } = {}) { return row.call(this, t, id, own(draw), { look: look === null ? null : `${state.asked.n} ${look}`, ...more }); };
+  RowViews.prototype.part = function (t, id, draw, box) { return part.call(this, t, id, own(draw), box); };
 }
 
 // Called by each view as it's made, with the name of its mod.
 export function probe(view, cx, mod) {
   if (checking()) return;
+  rowsBy(mod);
+  const { render } = view;
+  view.render = (cx) => drawnIn(view, () => render.call(view, cx));
   let n = 0;
   cx.timer.every(100, (cx) => cx.spawn(async (cx) => {
     let next;
@@ -72,7 +94,7 @@ export function probe(view, cx, mod) {
       for (const [id, handler] of state.left) if (!state.drawn.get(id)?.[handler]) console.log(`PROBE nothing to ${handler} on ${id}`);
       if (next.ids) { state.drawn.clear(); cx.timer.after(600, () => console.log(`PROBE ids ${JSON.stringify([...state.drawn.keys()])}`)); }
     }
-    const mine = ([id]) => (state.drawn.get(id)?.mod ?? mod) === mod, now = state.left.filter(mine);
+    const mine = ([id]) => { const its = state.drawn.get(id); return its?.view ? its.view === view : (its?.mod ?? mod) === mod; }, now = state.left.filter(mine);
     state.left = state.left.filter((one) => !mine(one));
     for (const [id, handler, event] of now) state.drawn.get(id)?.[handler]?.(event, cx);
     for (const [path, ...args] of next.call ?? []) {
