@@ -595,7 +595,8 @@ test("only what's near the view is drawn once every item has been measured", asy
   assert.equal(empty.reduce((sum, n) => sum + (style(n, "h") ?? 0), 0) - 96, (panel.reader.page.items.length - drawn.length) * 1000, "as tall as they were");
 });
 
-test("a step of a scroll draws only what's near it, and what's out of sight is measured once the page holds still", async () => {
+test("a step of a scroll draws only what's near it, and what's out of sight is measured once the page holds still", async (ctx) => {
+  ctx.mock.method(performance, "now", () => 0); // A busy PC runs out the time for one draw, which then leaves pieces out.
   const { panel: { reader }, cx, draw, measure } = await open(), drawn = () => findAll(draw(), (n) => String(n.elementId ?? "").startsWith("item-")).length;
   measure(); reader.height = 100; reader.page.heights.forEach((_h, key, map) => map.set(key, 1000)); reader.page.measured.clear();
   reader.scrolled(cx);
@@ -616,7 +617,8 @@ test("folded taken-out text is taken for the one row it shows, so a fast scroll 
   assert.ok(gone({ count: 2, text: "Two lines." }) < 48, "a line or two shows as it is");
 });
 
-test("another serif picked in Settings measures the whole page again", async () => {
+test("another serif picked in Settings measures the whole page again", async (ctx) => {
+  ctx.mock.method(performance, "now", () => 0); // A busy PC runs out the time for one draw, which then leaves pieces out.
   const { panel, draw, measure } = await open({ layoutOptions: { docs_font: "libron" } });
   measure(); panel.reader.height = 100; panel.reader.page.heights.forEach((_h, key, map) => map.set(key, 1000));
   const drawn = () => findAll(draw(), (n) => String(n.elementId ?? "").startsWith("item-")).length, near = drawn();
