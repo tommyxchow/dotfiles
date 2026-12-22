@@ -1965,12 +1965,12 @@ test("open docs that don't all fit show as whole tabs, with a button that lists 
   docs.width = 1100;
   const button = () => find(draw(), "tab-list-button"), at = (room) => { find(draw(), "tab-room").handlers.on_size_change({ width: room, height: 28 }, cx); return shown(); };
   const shown = () => { const tree = draw(); return names.filter((name) => find(tree, `tab-${key(name)}`)).map((name) => name.replace(".md", "")).join(" "); };
-  assert.deepEqual([at(336 + 5 * 164), button()], ["One Two Three Four Five Six", null]);
-  assert.deepEqual([at(336 + 5 * 164 - 1), text(button())], ["Two Three Four Five Six", "6"], "one that would be cut goes, and the button says how many there are");
-  assert.equal(at(336 + 164 + 60), "Five Six");
+  assert.deepEqual([at(6 * 164 - 4), button()], ["One Two Three Four Five Six", null]);
+  assert.deepEqual([at(6 * 164 - 5), text(button())], ["Two Three Four Five Six", "6"], "one that would be cut goes, and the button says how many there are");
+  assert.equal(at(2 * 164 + 60), "Five Six");
   for (const name of names) assert.ok(find(draw(), `tab-${key(name)}`) === null || find(draw(), `close-${key(name)}`), "a tab that shows has its ×");
 
-  assert.equal(at(336 + 2 * 164 + 60), "Four Five Six");
+  assert.equal(at(3 * 164 + 60), "Four Five Six");
   docs.show(key("Four.md"), cx); assert.equal(shown(), "Four Five Six", "going to a tab in the row moves none");
   docs.show(key("Two.md"), cx); assert.equal(shown(), "Two Three Four", "and one from the list comes in with the least move");
   docs.show(key("Five.md"), cx); assert.equal(shown(), "Three Four Five");
@@ -1984,16 +1984,30 @@ test("open docs that don't all fit show as whole tabs, with a button that lists 
 
 test("the row of open docs never asks for more than its room, and the one being read is always in it", async () => {
   const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`${i}.md`, `# ${"Word ".repeat(1 + (i % 5) * 2)}${i}\n\nText.\n`])), names = Object.keys(files);
-  const { docs, draw, cx } = await open(files, here), { textPx } = await loadMod("../shared/lines.js");
+  const { docs, draw, cx } = await open(files, here);
   for (const name of names) docs.show(key(name), cx);
   for (const width of [420, 700, 1100]) for (const name of ["0.md", "4.md", "11.md"]) for (let room = 100; room <= 1500; room += 7) {
     docs.width = width; docs.tabRoom = room; docs.show(key(name), cx);
     const tree = draw(), tabs = names.map((one) => find(tree, `tab-${key(one)}`)).filter(Boolean), alone = tabs.length === 1, button = find(tree, "tab-list-button");
-    const least = tabs.reduce((sum, tab) => sum + (tab.elementId === `tab-${key(name)}` ? Math.min(width >= 900 ? 336 : 232, Math.max(160, textPx(text(tab), 13) + 42)) : 160) + 4, -4);
+    const least = tabs.length * 164 - 4;
     assert.ok(find(tree, `tab-${key(name)}`), `${name} at ${room}`);
     assert.ok(alone || least + (button ? 46 : 0) <= room, `${tabs.length} tabs take ${least} of ${room}`);
     assert.ok(button || tabs.length === names.length || room < 180, `the rest are listed at ${room}`);
   }
+});
+
+test("every open doc's tab has one rule for its width, and the tools the same least room, whichever is read", async () => {
+  const sections = "\n\n## B\n\nb\n\n## C\n\nc\n\n## D\n\nd\n", files = { "a.md": "# A\n\nText.\n", "b.md": `# B\n\nText.${sections}`, "asks.md": DOCS["asks.md"], "asks2.md": DOCS["asks.md"] };
+  const { docs, draw, cx } = await open(files, here), names = Object.keys(files);
+  for (const name of names) docs.show(key(name), cx);
+  docs.width = 1100; docs.tabRoom = 5000;
+  const seen = names.map((name) => { docs.show(key(name), cx); const tree = draw(); return JSON.stringify([style(find(tree, "doc-tools"), "min_w"), names.map((one) => ["min_w", "max_w", "flex_none"].map((rule) => style(find(tree, `tab-${key(one)}`), rule) ?? null))]); });
+  assert.deepEqual(new Set(seen).size, 1, seen.join("\n"));
+  assert.ok(style(find(draw(), "doc-tools"), "min_w") > 200, "with room for Next");
+  const roomy = style(find(draw(), "doc-tools"), "min_w");
+  docs.width = 780; assert.ok(style(find(draw(), "doc-tools"), "min_w") < roomy - 100, "on half a window the names need Next's room more");
+  for (const name of names.slice(1)) docs.close(key(name), cx);
+  docs.width = 1100; assert.equal(style(find(draw(), "doc-tools"), "min_w"), 0, "and one alone has none to keep still for");
 });
 
 test("a report's tab leaves out the word Report, unless another open doc then has the same name", async () => {

@@ -126,10 +126,12 @@ const COLUMN = 720, TEXT = TEXT_WIDTH, OUTLINE = 220, OUTLINE_GAP = 44;
 // bar is one line. Under FLAT that bar would leave less than two lines to read, so it waits,
 // and the changes bar waits a strip earlier, since both can be there.
 // TAB_LEAST is an open doc's tab once there are too many to show in full. Of my 185 titles 134 looked like another's in a
-// tab of 90, half of them for their first word, "Report:". In one of 160 without that word, 2 do. TAB_AROUND is what a tab
-// has beside its name, and MORE_TABS what the button that lists them all has beside its number, its gap too. A pane that
-// would leave less than TAB_ALONE for the one being read has no such button.
-const TAB_LEAST = 160, TAB_ALONE = 120, TAB_GAP = 4, TAB_AROUND = 44, MORE_TABS = 40;
+// tab of 90, half of them for their first word, "Report:". In one of 160 without that word, 2 do. MORE_TABS is what the
+// button that lists them all has beside its number, its gap too. A pane that would leave less than TAB_ALONE for the one
+// being read has no such button.
+const TAB_LEAST = 160, TAB_ALONE = 120, TAB_GAP = 4, MORE_TABS = 40;
+// The line before a group of tools, with its gap, and how wide the bar is before the tabs give up Next's room for good.
+const TOOLS_LINE = 17, ROOMY = 1000;
 const TIGHT = 560, WORDED = 1100, WORDED_ALONE = 470, SLIM = 420, BARE = 360, CLOSE_PX = 49, SHORT = 400, FLAT = 150;
 const TOP = 52, SHORT_TOP = 20; // Above a page's title.
 const TABS = 44; // The bar over every page, with the way to the others.
@@ -632,10 +634,9 @@ export default class Docs extends View {
   tabbed() { return this.open.map((key) => this.doc(key)).filter(Boolean); }
 
   // The tabs the row shows, all whole: every one, or a run of them with the one being read in it, which moves no further
-  // than it has to. `most` is the widest any gets while it's read, so going to another never changes how many show, and
-  // `listed` is whether the rest need the button that lists them all.
-  tabRun(open, most) {
-    const room = this.tabRoom, fits = (room) => Math.max(1, 1 + Math.floor((room - most) / (TAB_LEAST + TAB_GAP)));
+  // than it has to. `listed` is whether the rest need the button that lists them all.
+  tabRun(open) {
+    const room = this.tabRoom, fits = (room) => Math.max(1, Math.floor((room + TAB_GAP) / (TAB_LEAST + TAB_GAP)));
     if (!room || open.length <= fits(room)) return { shown: open, listed: false };
     const button = MORE_TABS + textPx(String(open.length), 13), listed = room - button >= TAB_ALONE, many = fits(listed ? room - button : room), at = open.indexOf(this.doc());
     const from = at < 0 ? this.tabsFrom : Math.min(at, Math.max(this.tabsFrom, at - many + 1));
@@ -1780,8 +1781,12 @@ export default class Docs extends View {
     // "Aa" in the font being read.
     const aa = div().text_size(14).line_height(1).font_family(pageFont()).child("Aa"), docs = this.pageId() === "docs";
     const { sections, widens } = this.across(doc);
-    const cap = roomy ? 336 : 232, most = doc ? Math.max(...open.map((one) => Math.min(cap, Math.max(TAB_LEAST, textPx(nameOf(one), 13) + TAB_AROUND)))) : TAB_LEAST;
-    const { shown, listed } = !docs || (doc && width < BARE) ? { shown: [], listed: false } : this.tabRun(open, most), alone = shown.length === 1;
+    // The least room the tools take, which is that of every one some doc has: going from one open doc to another then moves
+    // no tab, whichever tools it has. A narrow pane has no room to spare for that, and up to ROOMY none for Next's.
+    const waits = width >= ROOMY ? Math.max(0, ...open.map((one) => this.nextAsk(one).many)) : 0, tools = tight || !docs || open.length < 2 ? 0
+      : TOOLS_LINE + 32 * (3 + [widens, layoutOptions().docs_font, this.canMove()].filter(Boolean).length) + (waits ? TOOLS_LINE + 48 + figuresPx(waits, 13) + textPx("more needs you", 13) : 0);
+    const cap = roomy ? 336 : 232;
+    const { shown, listed } = !docs || (doc && width < BARE) ? { shown: [], listed: false } : this.tabRun(open), alone = shown.length === 1;
     const bar = h_flex().flex_1().min_w(0).gap(4).items_center()
       .child(tool("back", "arrow-left", "Back", false, (cx) => this.go("back", cx, true), this.ahead("back") >= 0))
       .when(width >= SLIM, (e) => e.child(tool("forward", "arrow-right", "Forward", false, (cx) => this.go("forward", cx, true), this.ahead("forward") >= 0).mr(tight ? 0 : 4)))
@@ -1791,24 +1796,26 @@ export default class Docs extends View {
       .when(docs && !tight && this.tabbed().length > 0, (e) => e.child(line()))
       .child(h_flex().id("tab-room").flex_1().min_w(0).gap(TAB_GAP).on_size_change((size, cx) => { this.tabRoom = size.width / (settings().zoom ?? 1); cx.notify(); })
         .child(h_flex().id("open-docs").flex_1().min_w(0).gap(TAB_GAP).overflow_hidden().children(shown.map((doc) => tab(`tab-${doc.key}`, nameOf(doc), doc.key === this.active, (cx) => this.show(doc.key, cx))
-          // The doc being read keeps its whole name while the others shrink, and gives way only once it's alone.
-          .when(alone, (e) => e.max_w_full().min_w(0)).when(!alone, (e) => e.max_w(cap).min_w(TAB_LEAST)).when(!alone && doc.key === this.active, (e) => e.flex_none()).pr(4).map(tipOn(t, `tab-${doc.key}`, doc.title))
+          // All of them shrink alike, the one being read too, so going to another changes no width. A run of them, which can be
+          // any of the open docs, shares the row out evenly.
+          .when(alone, (e) => e.max_w_full().min_w(0)).when(!alone, (e) => e.max_w(cap).min_w(TAB_LEAST).when(listed, (e) => e.flex_1())).pr(4).map(tipOn(t, `tab-${doc.key}`, doc.title))
           .on_mouse_down("middle", (_e, cx) => { this.close(doc.key, cx); cx.notify(); })
           .child(lit(t, `close-${doc.key}`, div(), { radius: lookOf(t).corner - 3 }).size(22).flex_none().flex().items_center().justify_center().text_color(t.dim)
             .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.close(doc.key, cx); cx.notify(); })
             .child(svg(`${ICON}/x.svg`).size(12))))))
         .when(listed, (e) => e.child(this.tabList.render(t, String(open.length), open.map((doc) => ({ id: `tab-list-${doc.key}`, label: nameOf(doc), checked: doc.key === this.active, action: (cx) => this.show(doc.key, cx) })), { width: 340, tip: `${open.length} open docs`, align: "right" }))))
-      .when(!tight && (Boolean(doc) || (docs && open.length > 0)), (e) => e.child(line()))
-      // First, so nothing beside it moves as it comes and goes.
-      .when(Boolean(doc) && this.changesIn(doc) > 0, (e) => { const shows = this.highlighted(doc); return e.child(tool("changes", "diff", showTip(shows), shows, () => this.setHighlighted(doc, !shows))); })
-      .when(Boolean(doc), (e) => e.child(tool("find-open", "search", `Find in this doc (${findKey()})`, this.search.open, () => (this.search.open ? this.closeFind() : this.openFind()))))
-      // Always there, so nothing beside it moves as the list beside the text comes and goes. It has nothing to open while that one shows.
-      .when(sections, (e) => { const beside = this.outlineShows(doc); return e.child(tool("contents", "list", beside ? "On this page is beside the text" : "On this page", this.contents && !beside, () => { this.contents = !this.contents; }, !beside)); })
-      .when(Boolean(doc) && widens, (e) => e.child(widthButton(t, this.isWide(doc), (wide, cx) => { this.setWide(doc, wide); cx.notify(); })))
-      .when(Boolean(doc && layoutOptions().docs_font), (e) => e.child(tool("font", aa, serif() ? "Switch to sans" : "Switch to serif", serif(), () => this.switchFont())))
-      .children([this.placeMenu(t)].filter(Boolean))
-      // Last, so it's under the pointer again on the next doc, whatever tools that one has.
-      .children([doc && this.nextButton(t, doc)].filter(Boolean).flatMap((next) => [line(), next]));
+      .child(h_flex().id("doc-tools").flex_none().gap(4).items_center().justify_end().min_w(tools)
+        .when(!tight && (Boolean(doc) || (docs && open.length > 0)), (e) => e.child(line()))
+        // First, so nothing beside it moves as it comes and goes.
+        .when(Boolean(doc) && this.changesIn(doc) > 0, (e) => { const shows = this.highlighted(doc); return e.child(tool("changes", "diff", showTip(shows), shows, () => this.setHighlighted(doc, !shows))); })
+        .when(Boolean(doc), (e) => e.child(tool("find-open", "search", `Find in this doc (${findKey()})`, this.search.open, () => (this.search.open ? this.closeFind() : this.openFind()))))
+        // Always there, so nothing beside it moves as the list beside the text comes and goes. It has nothing to open while that one shows.
+        .when(sections, (e) => { const beside = this.outlineShows(doc); return e.child(tool("contents", "list", beside ? "On this page is beside the text" : "On this page", this.contents && !beside, () => { this.contents = !this.contents; }, !beside)); })
+        .when(Boolean(doc) && widens, (e) => e.child(widthButton(t, this.isWide(doc), (wide, cx) => { this.setWide(doc, wide); cx.notify(); })))
+        .when(Boolean(doc && layoutOptions().docs_font), (e) => e.child(tool("font", aa, serif() ? "Switch to sans" : "Switch to serif", serif(), () => this.switchFont())))
+        .children([this.placeMenu(t)].filter(Boolean))
+        // Last, so it's under the pointer again on the next doc, whatever tools that one has.
+        .children([doc && this.nextButton(t, doc)].filter(Boolean).flatMap((next) => [line(), next])));
     // The × of a half is at the end, where every × of a pane or a window is, and apart from the rest, so what runs over in
     // a sliver never takes it along. A page in its own tab has the tab's.
     return h_flex().h(TABS).px(12).gap(4).flex_none().items_center().border_b(1).border_color(t.border).child(half ? bar.overflow_hidden() : bar)
