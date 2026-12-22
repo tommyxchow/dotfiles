@@ -126,4 +126,4 @@ Picks go worst first, weighing each pattern by what it took to recover as well a
 
 End with a short close for HQ: the doc's path, the day in one sentence, then the picks as one line each with their number, route, and few words, `dispatch` ones first, and what you couldn't read (OpenCode sessions, a transcript too big). End with the `Checks:` line the global rules ask for; this skill runs no tests, so it names what you read and what you skipped.
 
-The retro runs when the user asks for one and starts from that day's evidence, searching wider only for where else a lesson applies. The dotfiles audit looks across weeks of memory feedback and PRs, and it can take recent retro docs as a source for mistakes that keep happening rather than finding them again.
+The retro runs when the user asks for one, or when HQ starts it after a busy day, and starts from that day's evidence, searching wider only for where else a lesson applies. The dotfiles audit looks across weeks of memory feedback and PRs, and it can take recent retro docs as a source for mistakes that keep happening rather than finding them again.

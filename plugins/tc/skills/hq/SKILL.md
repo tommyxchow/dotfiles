@@ -26,7 +26,7 @@ The references sit in `references/` in this skill's folder, and the board is `~/
 | I say I'm leaving, or `~/.local/state/hq/autopilot` exists | `autopilot.md` |
 | I ask for status or to see a worker | `status.md` |
 | A worker's job is over, a PR merges, or I say yes to marking ready, merging, a deletion, or a post | `finishing.md` |
-| I ask for a retro | `dispatch.md`, to start a worker named `retro` in the dotfiles main checkout with the brief "run the `retro` skill for <date>", on the daily driver at `medium`; relay its picks and dispatch only the ones I choose |
+| A busy day's work has landed, or I ask for a retro | "The day's retro" in `finishing.md` |
 | You run in OpenCode, or start, reach, or read an OpenCode worker | `opencode.md` |
 
 ## Stay hands-off

@@ -21,6 +21,18 @@ To end one by hand, or when I say to close a session, which covers the session a
 3. Note its address, like `t7n`, never its name, so your wait doesn't wake for its exit: `echo "<address> $(date +%s)" >>~/.local/state/hq/ended`.
 4. Run `quit.sh <t>` from this skill's folder, which types `/exit` so the session leaves my claude.ai list and falls back to `hc kill`, then `hc rm <t>`, and delete its close file.
 
+## The day's retro
+
+Start the retro yourself once a busy day's work has landed, so all I see is its short list of proposed fixes. **A day is busy when eight or more things shipped**, which this counts:
+
+```sh
+activity --json <date> | jq -s 'map(select(.kind == "shipped")) | length'
+```
+
+Start it when nothing from that day is still building or landing, for the day the work began, even past midnight. Unless I ask, never start a second one for a day that has a `Retro <date>.md` in `~/docs/retro/` or a `retro` line on the board.
+
+It is a worker named `retro` in the dotfiles main checkout, started as `dispatch.md` says, on the daily driver at `medium`, with the brief "run the `retro` skill for <date>". Relay its picks and dispatch only the ones I choose, since it only proposes. Every other manual skill waits for me to ask, `learn debrief` included.
+
 ## Leftovers and deletions
 
 An `orphan` line names a process a worker started outside `hc` and left running where no live terminal works. Tell me each one with its folder and age, and stop it only on my yes, with `taskkill //F //T //PID <pid>` on Windows or `kill <pid>` elsewhere.
