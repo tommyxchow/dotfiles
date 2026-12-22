@@ -307,6 +307,8 @@ test("failed pushes to main are one entry until it passes again", () => {
   assert.equal(only(first, push("3", "passed", 12, 9), push("4", "failed", 13, 0)).length, 2, "a later one is its own");
   assert.equal(only(first, push("3", "passed", 12, 9, { repo: "docs" }))[0].more, "feat: 1\nIt hasn't passed since.", "another repo's pass says nothing");
   assert.deepEqual(only(push("2", "passed", 12, 9), push("1", "failed", 12, 10, { since: iso(12, 1) })), [], "an older push whose CI ended later is fixed already");
+  const overnight = only(push("1", "failed", 23, 50), push("2", "passed", 0, 0, { at: new Date(at(20, 6, 5)).toISOString(), since: new Date(at(20, 6)).toISOString() }))[0].more;
+  assert.match(overnight, /Passed again on Sunday, December 20 at 6:05am\.$/, "with its day when that's another one");
   const older = push("0", "passed", 12, 20, { since: iso(11, 50) });
   assert.match(only(first, older)[0].more, /It hasn't passed since/, "an older push that passes later fixes nothing");
   assert.match(only(first, older, push("3", "passed", 12, 30))[0].more, /Passed again at 12:30pm/);

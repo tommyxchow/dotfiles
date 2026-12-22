@@ -5,7 +5,7 @@
 // To tune it, as a work fork would, change what is above the line below: the kinds, in their order,
 // with their icons and colors, how long a day is kept, and the repos to leave out.
 
-import { clock } from "./format.js";
+import { clock, daysAgo, longDay } from "./format.js";
 
 // `color` is a role in look.js. Red is only for what needs you, so what went wrong has its own.
 export const KINDS = [
@@ -252,7 +252,7 @@ function failures(lines) {
       id: `failed-${[first.repo, first.branch, first.id].filter(Boolean).join("-")}`, at, kind: "wrong", repo: first.repo, by: pushes.at(-1).by, links: [...new Set(pushes.flatMap((push) => push.links ?? []))],
       title: `CI failed on ${count === 1 ? "a push" : `${count} pushes`} to ${first.branch || "main"}${first.repo ? ` in ${first.repo}` : ""}`,
       ...(passed && { fixed: passed }),
-      more: [...names, passed ? `Passed again at ${clock(passed)}.` : "It hasn't passed since."].join("\n"),
+      more: [...names, passed ? `Passed again ${daysAgo(at, passed) ? `on ${longDay(passed)} ` : ""}at ${clock(passed)}.` : "It hasn't passed since."].join("\n"),
     };
   });
 }
