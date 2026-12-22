@@ -19,7 +19,11 @@ import { LIVE, stateColor, stateMark, stateName, stateWords } from "./work-state
 // How wide each mark is, in even px so none is blurred: `box` holds the largest, `edge` is the ring's own line, and `icon` the
 // × of a small one, or what's inside a large one.
 const SMALL = { box: 10, done: 6, now: 10, next: 4, skipped: 6, edge: 2, icon: 16 };
-const LARGE = { box: 16, done: 16, now: 16, next: 6, skipped: 10, edge: 2, icon: 11 };
+const LARGE = {
+  icon: 11,
+  box: 16, done: 16, now: 16, next: 6, edge: 2,
+  skipped: 10,
+};
 const LINE = 2;
 // The ring's slide and the line behind it, together, and slow enough to catch from the corner of an eye.
 const MOVES = { duration: 260, easing: "ease-out" };
