@@ -55,11 +55,13 @@ touch "$tmp/bodies/8.fail" "$tmp/bodies/9.slow"
 body 9 '## Migration'
 
 # run <command> [folder]: prints the guard's stdout, and its exit code last.
-# TOOL names the tool, Bash unless it says PowerShell.
+# TOOL names the tool, Bash unless it says PowerShell. LIMIT is how long gh gets,
+# the hook's own ten seconds unless a case is about that: a busy runner can take
+# more than one to start the stub.
 run() {
   jq -n --arg cwd "${2:-$tmp/repo}" --arg command "$1" --arg tool "${TOOL:-Bash}" \
     '{tool_name: $tool, cwd: $cwd, tool_input: {command: $command}}' |
-    MERGE_GUARD_TIMEOUT=1 bash "$guard" 2>/dev/null
+    MERGE_GUARD_TIMEOUT="${LIMIT:-10}" bash "$guard" 2>/dev/null
   echo "exit=$?"
 }
 
@@ -166,7 +168,7 @@ expect_quiet 'gh pr view 1'                                  "other gh pr comman
 
 # A gh that stalls is left to finish, since it may be renewing the sign-in, and neither it nor a second one is waited for.
 started=$SECONDS
-expect_refusal 'gh pr merge 9 --squash; gh pr merge 9'           'more than 1 seconds'      "a gh that stalls past the limit asks"
+LIMIT=1 expect_refusal 'gh pr merge 9 --squash; gh pr merge 9'           'more than 1 seconds'      "a gh that stalls past the limit asks"
 [ $((SECONDS - started)) -lt 4 ] || { echo "FAIL  the guard waits only up to the limit, not $((SECONDS - started))s"; failed=1; }
 until grep -q 'finished 9' "$tmp/log" || [ $((SECONDS - started)) -gt 30 ]; do sleep 0.2; done
 grep -q 'finished 9' "$tmp/log" || { echo "FAIL  a stalled gh is left to finish"; failed=1; }
