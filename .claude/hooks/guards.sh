@@ -34,6 +34,10 @@ guard() {
 #
 # shell-parse-guard reads every Bash command, but only where Claude Code runs zsh.
 case "${CLAUDE_CODE_SHELL:-$SHELL}" in *zsh*) guard shell-parse-guard ;; esac
+# `rm` is in many words, so its gate is a pattern, in a variable since bash 3.2
+# reads a quoted one as plain text. A new line is \n in the input.
+deletes='(^|\\n|\\t|[^A-Za-z0-9_.-])rm(dir)? [^|;&]*[$*]'
+[[ $input =~ $deletes ]] && guard rm-guard
 case "$input" in *npm* | *npx* | *yarn*) guard pnpm-guard ;; esac
 case "$input" in *git*push*) guard push-guard ;; esac
 [ "$code" = 2 ] || case "$input" in *gh*merge*) guard merge-guard ;; esac

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# A Claude Code PreToolUse hook for the Bash tool. Claude Code stops some deletes
+# at a permission prompt even in auto mode, and the person had to get up and
+# answer it, or it ran out of time. This stops the same ones first and says how to
+# write them, so the agent fixes it alone. rm-guard.jq lists them. PowerShell's
+# deletes are refused there without a prompt, so they aren't this hook's.
+#
+# Exit 2 blocks the command and shows stderr to the agent; exit 0 lets it run, as
+# every doubt does. It must stay portable to Git Bash on Windows and bash 3.2 on
+# macOS.
+
+input=$(cat)
+case "$input" in *rm*[\$\*]*) ;; *) exit 0 ;; esac
+command -v jq >/dev/null 2>&1 || exit 0
+here="${BASH_SOURCE[0]%/*}"
+found=$(jq -r -L "$here" -f "$here/rm-guard.jq" <<<"$input" 2>/dev/null | tr -d '\r') || exit 0
+[ -n "$found" ] || exit 0
+echo "Blocked, and nothing ran: Claude Code would stop this delete at a permission prompt, since \`${found%%$'\n'*}\` could mean far more than you intend if a variable is empty. Write the folder's full path, or guard every variable in it, like \`\"\${DIR:?}/\${name:?}\"\` or \`\"\${DIR:?}\"/*\`." >&2
+exit 2

@@ -143,6 +143,12 @@ for (const tool of ["Bash", "PowerShell"]) {
   }
 }
 
+test("settings: a delete Claude Code would ask about is blocked, at the start of a line too", () => {
+  const result = feed("settings", 'cd /tmp\nrm -rf "$S"/*');
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /permission prompt/);
+});
+
 test("settings: a Bash command that doesn't parse is blocked", () => {
   const result = feed("settings", "echo BROKEN");
   assert.equal(result.status, 2, result.stderr);
