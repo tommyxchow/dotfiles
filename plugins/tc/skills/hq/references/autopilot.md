@@ -31,7 +31,7 @@ Check what would stop while I'm gone, say it in one message, then carry on witho
 
 ## When the work is done
 
-When everything is done and nothing is left that needs me, sleep the computer right away, never leaving it to the idle timer. Done means no worker is working, what was pushed is installed with its CI finished, private windows are closed, the board is current, the keep-awake command is stopped, and this message is sent.
+When everything you can do without my input is done, sleep the computer right away, open questions or not, never leaving it to the idle timer. Done means no worker is working, what was pushed is installed with its CI finished, private windows are closed, the board is current, the keep-awake command is stopped, and this message is sent.
 
 Stay awake instead while I'm on my phone or at work, since a sleeping computer cuts me off from HQ, until I say goodnight or that I'm done. Otherwise sleep only when `untouched` in `hq-wait.sh` reads 600 seconds or more, which means no key or mouse for ten minutes.
 
