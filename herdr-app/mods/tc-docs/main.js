@@ -1872,9 +1872,10 @@ export default class Docs extends View {
             .child(h_flex().relative().min_h(title ? 0 : 35).text_size(big).line_height(1.15).font_semibold().text_color(t.foreground)
               .child(title)
               // In the column the list's marks hang in.
-              .when(known, (e) => e.child(div().absolute().left(pad + 4 - edge - tick / 2).top(0).bottom(0).flex().items_center().child(checkOver(t, "all-clear", null, !asked, clear.icon, tick)))))
-            .when(Boolean(says), (e) => e.child(div().min_h(22).text_size(16).line_height(1.45).text_color(t.muted).child(says))))
+              .when(known, (e) => e.child(div().absolute().left(pad + 4 - edge - tick / 2).top(0).bottom(0).flex().items_center().child(checkOver(t, "all-clear", null, !asked, clear.icon, tick))))))
           .when(some && beside, (e) => e.child(v_flex().flex_none().pt(4).child(search().w(room)).when(Boolean(counts), (b) => b.child(this.dayBar(t, counts, room)))))))
+        // It has the whole column, so a line about the day isn't cut short by the search box.
+        .when(!waits && Boolean(says), (e) => e.child(div().ml(edge).mr(pad).mt(8).min_h(22).text_size(16).line_height(1.45).text_color(t.muted).child(says)))
         .when(some && !beside, (e) => e.child(div().pl(edge).pr(pad).pt(14).child(search().w_full())))
         .when(Boolean(this.error), (e) => e.child(h_flex().pl(edge).pt(16).child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx))))))
         .when(!searching, (e) => e.child(this.motion.room("needs", 12))).when(cards.length > 0, (e) => e.child(v_flex().when(this.tight(), (e) => e.mr(pad - 14)).children(cards.flatMap(({ item, open, done }) => this.motion.folded(`needs-${item.key}`, open, () => [this.needsCard(t, item, done)], 8)))))
