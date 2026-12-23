@@ -62,8 +62,8 @@ export function asker(doc, sessions = null, all = terminals()) {
   return found ? { address: found.address, name: nameOf(found) } : { address: null, name: from.name };
 }
 
-// Who gets what you send from a doc: whoever its answers go to, or HQ when that one has closed or was never known, since HQ
-// can pass them on. `instead` says it's HQ for that reason. With no HQ here they're copied.
+// Who gets what you send from a doc: whoever its answers go to, which is the one its page names, or HQ when that one has closed
+// or was never known, since HQ can pass them on. `instead` says it's HQ for that reason. With no HQ here they're copied.
 export function sendsTo(doc, sessions = null, all = terminals()) {
   const to = asker(doc, sessions, all), hq = to.address ? null : all.find((t) => isAgent(t) && !t.address.includes("/") && t.labels?.["tc.agent"] === "hq");
   return hq ? { address: hq.address, name: nameOf(hq), instead: true } : to;
@@ -714,7 +714,7 @@ export class Answers {
     }
     const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), picked = asks && this.waiting(doc).length > 0, ready = !sending && (picked || comments > 0);
     const asked = asker(doc), to = sendsTo(doc), who = called(to.name, to.address), failed = this.failed?.key === doc.key ? this.failed.text : null;
-    const gone = asked.address ? (to.guessed ? "Check it's the right session." : null) : asked.name ? `${called(asked.name)} has closed${to.instead ? `, so ${who} gets these` : ready ? ", so copy these instead" : ""}.` : `Can't tell which session ${asks ? "asked" : "wrote this"}${to.instead ? `, so ${who} gets these` : ready ? ", so copy these and paste them there" : ""}.`;
+    const gone = asked.address ? null : asked.name ? `${called(asked.name)} has closed${to.instead ? `, so ${who} gets these` : ready ? ", so copy these instead" : ""}.` : `Can't tell which session ${asks ? "asked" : "wrote this"}${to.instead ? `, so ${who} gets these` : ready ? ", so copy these and paste them there" : ""}.`;
     // Not once it has closed: whoever gets these next isn't the one that stopped.
     const back = asked.address ? questions.filter((q) => said[q.key]?.returned) : [];
     const stopped = back.length ? `${who} stopped with the same choices${back.every((q) => q.id) ? ` for ${back.map((q) => q.id).join(" and ")}` : ""}.` : null;

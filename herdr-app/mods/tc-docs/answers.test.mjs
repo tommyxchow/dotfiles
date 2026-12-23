@@ -754,13 +754,15 @@ test("a session that closes and asks again keeps the name it had", async () => {
   assert.deepEqual(host.state.shared["tc.docs.answers"][KEY].from, { address: "t14", name: "hq" });
 });
 
-test("a session found only by its name gets no one-click answer, and the bar says how it was found", async () => {
+test("a session named like its doc's folder gets the answers, as the page says it's its doc, but no one-click one", async () => {
   const body = PICKS.replace(/\n## 21[\s\S]*$/, "\n");
   const page = await open({ body, from: null, dir: "/fake/home/docs/nav", terminals: [{ ...HQ, address: "t3", name: "nav" }] });
   const { asker } = await loadMod("tc-docs/answers.js");
   assert.deepEqual(asker(page.docs.doc()), { name: "nav", address: "t3", guessed: true });
-  assert.match(bar(page), /Check it's the right session/);
+  assert.match(bar(page), /answered.*Send to nav$/, "the button says who gets it, and nothing asks you to check");
   assert.equal(page.docs.nextOf(page.docs.doc()), null);
+  const kept = await open({ body, from: null, dir: "/fake/home/docs/nav", terminals: [{ ...HQ, address: "t3", name: "nav", labels: {} }, { ...HQ, address: "t1", name: "hq", labels: { "tc.agent": "hq" } }] });
+  assert.match(bar(kept), /answered.*Send to nav$/, "with HQ here too");
 });
 
 test("with its session gone, or never known, a doc's answers go to HQ while that's here", async () => {
