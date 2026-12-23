@@ -39,6 +39,19 @@ Start it when nothing from that day is still building or landing, for the day th
 
 It is a worker named `retro` in the dotfiles main checkout, started as `dispatch.md` says, on the daily driver at `medium`, with the brief "run the `retro` skill for <date>". Relay its picks and dispatch only the ones I choose, since it only proposes. Every other manual skill waits for me to ask, `learn debrief` included.
 
+**Keep one Activity entry for it, so I can see what the setup learned without opening the doc.** The retro's close has made one already, so change that one, by the id the first command prints, or `retro-<date>` when it prints nothing. Write it when you relay the picks, and again as each fix goes live or I turn one down:
+
+```sh
+jq -r 'select(.by == "retro" and any(.links[]?; endswith("/Retro 2026-12-21.md"))) | .id' ~/.local/state/activity/*.jsonl | head -1
+activity add read "Retro for 12/21: agents learned 4 things" --id <id> --link ~/docs/retro/"Retro 2026-12-21.md" --more - <<'EOF'
+HQ starts every worker with one script, since starting them by hand slipped three ways.
+Left alone: the CI notices stay on, as you chose.
+EOF
+```
+
+- **The title counts only what is live**, pushed and installed, never a pick I only said yes to. It starts as "Retro for 12/21: found 7 things, 5 waiting on you", then says "agents learned 2 things, 3 waiting on you", and ends as above. Keep the words "agents learned N things", since Home's line under an all clear reads them.
+- **The text has at most five lines, one for each thing that changed and why**, in plain words with no R numbers, then one `Left alone:` line for what was found and not changed.
+
 ## Leftovers and deletions
 
 An `orphan` line names a process a worker started outside `hc` and left running where no live terminal works. Tell me each one with its folder and age, and stop it only on my yes, with `taskkill //F //T //PID <pid>` on Windows or `kill <pid>` elsewhere.

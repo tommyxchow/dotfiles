@@ -143,3 +143,10 @@ test("the plan's limits pick between a full start and saving up", () => {
   assert.deepEqual([says("max-ammo", f(30, 83)), says("eco", f(30, 83))], [null, "Eco round."]);
   assert.equal(says("limit", f(30, 83)), "83% of the week's limit is gone. The agents say it was like that when they got here.");
 });
+
+test("what the agents learned is said the day after, and only once some of it is live", () => {
+  const retro = (title) => says("learned", facts({ entries: [entry("read", at(22, 9), { title })] }));
+  assert.equal(retro("Retro for 12/21: agents learned 4 things"), "The agents learned 4 things from yesterday. You were there.");
+  assert.equal(retro("Retro for 12/21: agents learned 1 thing, 3 waiting on you"), "The agents learned 1 thing from yesterday. You were there.");
+  for (const other of ["Retro for 12/21: found 7 things, 5 waiting on you", "Retro for 12/20: agents learned 4 things", "Retro for 12/2: agents learned 4 things"]) assert.equal(retro(other), null, other);
+});

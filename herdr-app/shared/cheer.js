@@ -39,6 +39,7 @@ export const LINES = [
   { id: "no-question", fits: (f) => f.working >= 3 && f.blocked === 0, says: (f) => `${agents(f.working)} working and none of them has a question. Give it a minute.` },
   { id: "christmas", fits: (f) => f.date === "12-25" && f.working >= 1, says: (f) => `It's Christmas and ${agents(f.working)} working. Nobody told ${f.working === 1 ? "it" : "them"}.` },
   { id: "limit", fits: (f) => f.weekUsed >= 60, says: (f) => `${f.weekUsed}% of the week's limit is gone. The agents say it was like that when they got here.` },
+  { id: "learned", fits: (f) => f.learned >= 1, says: (f) => `The agents learned ${things(f.learned)} from yesterday. You were there.` },
   // From games
   { id: "max-ammo", about: "game", fits: (f) => f.leastUsed <= 5 && f.mostUsed <= 50, says: () => "Max ammo." },
   { id: "eco", about: "game", fits: (f) => f.mostUsed >= 80, says: () => "Eco round." },

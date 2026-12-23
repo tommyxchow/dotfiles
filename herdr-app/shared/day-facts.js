@@ -30,6 +30,8 @@ function commitFacts({ days, since }, now) {
 }
 
 const SUBJECT = /^([a-z]+)(?:\(([^)]+)\))?!?: /;
+// HQ's entry for a day's retro, as finishing.md has it write the title. It counts only what is live by then.
+const LEARNED = /^Retro for (\d+\/\d+): agents learned (\d+) things?\b/;
 const isPush = ({ id }) => id.startsWith("failed-");
 function logFacts(entries, now) {
   const on = (n, until = Infinity) => entries.filter(({ at }) => at >= midnight(now, n) && at < midnight(now, n - 1) && at <= until);
@@ -40,6 +42,7 @@ function logFacts(entries, now) {
   const timed = shipped.filter(({ took }) => took?.live.at >= midnight(now)).map(({ took, change = "", title }) => ({ ms: lengthOf(took), type: bare(change) === title ? SUBJECT.exec(change)?.[1] : null })).sort((a, b) => b.ms - a.ms);
   const styled = shipped.map(({ change }) => SUBJECT.exec(change ?? "")).find((said) => said?.[1] === "style" && said[2]);
   // Yesterday counts only when the log goes back to before it.
+  const yesterday = new Date(midnight(now, 1)), retro = entries.map(({ title }) => LEARNED.exec(title)).find((said) => said?.[1] === `${yesterday.getMonth() + 1}/${yesterday.getDate()}`);
   const whole = entries.some(({ at }) => at < midnight(now, 1));
   return {
     shipped: shipped.length, docs: new Set(kind(today, "read").map(({ id, links }) => links?.find((link) => /\.md$/i.test(link)) ?? id)).size, answers: answers.length, pickedA: answers.filter(({ pick }) => pick.toLowerCase() === "a").length,
@@ -47,6 +50,7 @@ function logFacts(entries, now) {
     // Only what CI failed, since nothing says the end of anything else that went wrong.
     broke: failed.length, fixed: failed.filter((one) => isPush(one) && one.fixed).length, red: entries.some((one) => isPush(one) && !one.fixed),
     jobHours: Math.floor(sum(timed.map(({ ms }) => ms)) / HOUR), longJob: timed.length ? { hours: Math.floor(timed[0].ms / HOUR), type: timed[0].type } : null, styled: styled?.[2],
+    learned: Number(retro?.[2] ?? 0),
   };
 }
 
