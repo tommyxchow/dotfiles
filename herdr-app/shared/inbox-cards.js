@@ -1,4 +1,4 @@
-// What resting on a row of the Inbox opens, and on the tab of a doc that needs you, in the agents' card's shape (shared/agent-card.js): a title, one quiet line
+// What resting on a row of the Inbox opens, in the agents' card's shape (shared/agent-card.js): a title, one quiet line
 // of whose it is and where it's from, then what's in it. A question's card leads with the choice that counts, on a
 // filled surface, so the answer is the first thing read and the others are there to weigh it against.
 // Plain data goes in, so a Node test draws each without the Inbox.
@@ -108,17 +108,23 @@ const saysMore = (ask, questions) => /[\p{L}\p{N}]/u.test(questions.reduce((left
 
 // A doc that needs you: why you have it, what it asks, its questions with what each recommends, or else its first points.
 const ASKED = 3;
+const point = (t) => cardIcon(div().size(4).ml((ICON - 4) / 2).rounded(2).bg(lookOf(t).faint));
+// One question with what it recommends under it, beside its number, here and in the list under a doc's tab (tab-asks.js).
+// `words(part, said, color)` draws each. `asksColumn` is where the words of all of them start, so they line up.
+export const asksColumn = (questions) => Math.max(COLUMN, ...questions.map(({ id }) => columnOf(id)));
+export function askLine(t, { id, title, options = [] }, column, words) {
+  const pick = options.find((option) => option.recommended), number = id && div().whitespace_nowrap().font_semibold().text_color(t.foreground).child(String(id));
+  return h_flex().items_start().child(div().w(column).flex_none().child(number || point(t)))
+    .child(v_flex().flex_1().min_w(0).children([words("question", title), pick?.label && words("pick", `Recommended ${shownLetter(pick.letter)}: ${pick.label}`, t.muted)].filter(Boolean)));
+}
 export function docCard(t, { title, owner = {}, task = "", when, why, ask, questions = [], points = [] }) {
-  const { faint } = lookOf(t), more = questions.length - ASKED, dot = () => cardIcon(div().size(4).ml((ICON - 4) / 2).rounded(2).bg(faint));
+  const { faint } = lookOf(t), more = questions.length - ASKED;
   const line = (lead, column, words) => h_flex().items_start().child(div().w(column).flex_none().child(lead)).child(v_flex().flex_1().min_w(0).children(words)), inset = (el) => div().pl(COLUMN).child(el);
-  const shown = questions.slice(0, ASKED), column = Math.max(COLUMN, ...shown.map(({ id }) => columnOf(id))); // Their titles start in one line.
+  const shown = questions.slice(0, ASKED), column = asksColumn(shown);
   return v_flex().gap(10).child(cardTop(t, cardIcon(svg(DOC).size(ICON).text_color(t.muted)), title, forWhat(t, task, from(t, owner, { when }))))
     .when(Boolean(why), (el) => el.child(inset(cardWords(t, "card-why", "Why you have this", why, { color: t.muted }))))
     // Not when that's only its questions, which say it again with what each recommends.
     .when(saysMore(ask, questions), (el) => el.child(inset(cardWords(t, "card-ask", "Needs you", ask))))
-    .when(questions.length > 0, (el) => el.child(v_flex().gap(6).children(shown.map(({ id, title: words, options }, i) => {
-      const pick = options.find((option) => option.recommended), number = id && div().whitespace_nowrap().font_semibold().text_color(t.foreground).child(String(id));
-      return line(number || dot(), column, [selectable(`card-question-${i}`, words), pick?.label && selectable(`card-pick-${i}`, `Recommended ${shownLetter(pick.letter)}: ${pick.label}`, t.muted)].filter(Boolean));
-    })).when(more > 0, (list) => list.child(inset(div().text_color(faint).child(`and ${more} more`))))))
-    .when(!questions.length && points.length > 0, (el) => el.child(v_flex().gap(5).child(inset(div().text_color(t.dim).child("In short"))).children(points.map((point) => line(dot(), COLUMN, [selectable(`card-point-${points.indexOf(point)}`, point)])))));
+    .when(questions.length > 0, (el) => el.child(v_flex().gap(6).children(shown.map((one, i) => askLine(t, one, column, (part, said, color) => selectable(`card-${part}-${i}`, said, color)))).when(more > 0, (list) => list.child(inset(div().text_color(faint).child(`and ${more} more`))))))
+    .when(!questions.length && points.length > 0, (el) => el.child(v_flex().gap(5).child(inset(div().text_color(t.dim).child("In short"))).children(points.map((said, i) => line(point(t), COLUMN, [selectable(`card-point-${i}`, said)])))));
 }

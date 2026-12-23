@@ -410,15 +410,25 @@ test("each row has one mark, red when it needs you, blue when it's unread and gr
 // Whether an open doc's tab is in the row and none of it out of view.
 function tabShows({ docs, row }, tree, key) { return Boolean(find(tree, `tab-${key}`)) && row.strip.shows(docs.tabbed().findIndex((doc) => doc.key === key)); }
 
-test("in a narrow pane the doc being read keeps its tab, and the width button goes since it would change nothing", async () => {
-  const { docs, row, draw, cx } = await open(DOCS, here);
+// Holds the list of an open doc's tab open, as a press on the tab you're on does, and has its rows' ids in order.
+function listUnder({ row, draw, cx }, name) {
+  draw(); row.asks.held = null; row.asks.press(`tab-${key(name)}`, cx);
+  const tree = draw();
+  return { tree, ids: findAll(tree, (n) => /^(ask|also)-/.test(n.elementId ?? "")).map((n) => n.elementId).filter((id) => !id.endsWith("-lit")) };
+}
+test("in a narrow pane the doc being read is a title, whose list has the others, and full width says what it needs", async () => {
+  const page = await open(DOCS, here), { docs, row, draw, cx } = page;
   docs.show(key("asks.md"), cx); docs.show(key("report.md"), cx);
-  const tabs = () => docs.tabbed().filter(({ key }) => tabShows({ docs, row }, draw(), key)).map(({ key }) => key), wide = () => Boolean(find(draw(), "width"));
-  assert.deepEqual([tabs(), wide()], [[key("asks.md"), key("report.md")], true]);
+  const tabs = () => { const tree = draw(); return docs.tabbed().filter(({ key }) => find(tree, `tab-${key}`)).map(({ key }) => key); };
+  const wide = () => { row.look.open = true; const said = text(find(draw(), "full-width")); row.look.open = false; return said; };
+  assert.deepEqual([tabs(), wide()], [[key("asks.md"), key("report.md")], "Full width"]);
   docs.width = 430; row.room = 180;
-  assert.deepEqual([tabs(), wide()], [[key("report.md")], false]);
-  docs.show(key("asks.md"), cx);
-  assert.deepEqual(tabs(), [key("asks.md")]);
+  assert.deepEqual([tabs(), wide()], [[key("report.md")], "Full widthNeeds a wider pane"]);
+  const { tree, ids } = listUnder(page, "report.md");
+  assert.deepEqual(ids, [`also-${key("asks.md")}`]);
+  assert.ok(says(tree, "Also open"));
+  click(find(tree, ids[0]), cx);
+  assert.deepEqual([docs.active, tabs(), row.asks.held], [key("asks.md"), [key("asks.md")], null]);
 });
 
 test("a doc opened for the first time marks no changes, and one saved while open shows them", async () => {
@@ -614,10 +624,10 @@ test("a note being typed in, and a choice as it's picked, scroll clear of the ba
 });
 
 test("the bar and the marks follow the page's width, and the change being read stays where it is", async () => {
-  const { docs, draw, bar, press, scroll } = await reread("long.md", LONG, LONGER), at = () => { const el = find(draw(), `float-${key("long.md")}`); return [style(el, "left"), style(el, "w")]; };
+  const { docs, draw, bar, press, scroll, cx } = await reread("long.md", LONG, LONGER), at = () => { const el = find(draw(), `float-${key("long.md")}`); return [style(el, "left"), style(el, "w")]; };
   const { left, column } = docs.across(docs.doc());
   assert.deepEqual(at(), [left, column]);
-  press("changes-next"); scroll.y = 700; docs.glide.stop(); docs.held = null; press("width");
+  press("changes-next"); scroll.y = 700; docs.glide.stop(); docs.held = null; draw(); docs.runCommand("press=wide", cx);
   const wide = docs.across(docs.doc());
   assert.ok(wide.column > column);
   assert.deepEqual([at(), bar(), docs.held.piece], [[wide.left, wide.column], "1 of 3", 4]);
@@ -1257,13 +1267,13 @@ test("a new tab leaves someone where they went before it settled", async () => {
   assert.equal(one.page.pageId(), "home", "nor does one that came back after a reload turn them away");
 });
 
-test("an open doc's tab says it needs you", async () => {
+test("an open doc's tab has the red dot while it needs you, and only the one you're on has the arrow of its list", async () => {
   const { docs, draw, cx } = await open(DOCS, here);
   docs.show(key("asks.md"), cx); docs.show(key("report.md"), cx);
-  const look = (name) => { const tab = find(draw(), `tab-${key(name)}`); return [style(tab, "bg") === `${theme().needs_words}29`, findAll(tab, (n) => style(n, "bg") === theme().needs_words).length]; };
-  assert.deepEqual([look("asks.md"), look("report.md")], [[true, 1], [false, 0]]);
+  const look = (name) => { const tab = find(draw(), `tab-${key(name)}`), draws = (icon) => findAll(tab, (n) => String(n[RAW]?.arg).includes(icon)).length; return [findAll(tab, (n) => style(n, "bg") === theme().needs_words).length, draws("chevron-down")]; };
+  assert.deepEqual([look("asks.md"), look("report.md")], [[1, 0], [0, 0]]);
   docs.show(key("asks.md"), cx);
-  assert.deepEqual(look("asks.md"), [false, 1], "the one on screen has only the dot");
+  assert.deepEqual([look("asks.md"), look("report.md")], [[1, 1], [0, 0]]);
 });
 
 test("a page our own button made stays, though the space has another", async () => {
@@ -1377,7 +1387,7 @@ test("the Pages open setting puts the page beside the session, or in one tab of 
 const TWO = [{ active: true, tabs: [{ id: "tab1" }, { id: "tab2" }] }], TERM = { pane: "p1", tab: "tab1", terminal: "t1" };
 
 // The menu at the page's top right.
-const places = (page) => { page.row.places.open = true; const tree = page.draw(); page.row.places.open = false; return tree; };
+const places = ({ docs, row, draw }) => { const menu = docs.doc() ? row.look : row.places; menu.open = true; const tree = draw(); menu.open = false; return tree; }; // Over a doc it's in Aa.
 const moveTo = async (page, place) => { const row = find(places(page), `place-${place}`); click(row, page.cx); await settle(); await settle(); };
 
 test("the menu at the page's top right moves it, and where it went is where pages open from then on", async () => {
@@ -1603,6 +1613,18 @@ test("a page moves to a tab of its own even when another tab has one beside a te
   assert.deepEqual(host.ran, [["tab.new", { mod: "tc-docs", name: "Docs" }], ["pane.close", { pane: "p2" }]]);
 });
 
+test("where pages open is saved beside every other choice, and one that can't be saved says so", async () => {
+  const said = [], was = JSON.stringify({ theme: "x", layouts: { tc: { font: "a" }, other: { docs_open: "below" } } }), wrote = [];
+  let settings = was, fail = false;
+  const page = await open(DOCS, { ...SESSION, spaces: TWO, shared: { layout: "tc" }, panes: [TERM, { pane: "p2", mod: "tc-docs", tab: "tab1" }], notify: (note) => said.push(note.title),
+    readTextFile: async (path) => DOCS[path.slice(PLANS.length + 1)] ?? settings, writeTextFile: async (path, body, expected) => { wrote.push([path.endsWith("/settings.json"), JSON.parse(body), expected]); if (fail) throw new Error("changed meanwhile"); } });
+  await moveTo(page, "tab");
+  assert.deepEqual(wrote, [[true, { theme: "x", layouts: { tc: { font: "a", docs_open: "tab" }, other: { docs_open: "below" } } }, was]], "a change made meanwhile isn't overwritten");
+  assert.deepEqual(said, []);
+  settings = "{ not json"; await moveTo(page, "tab"); assert.deepEqual([said, wrote.length], [["Couldn't change the place pages open"], 1]);
+  settings = "{}"; fail = true; await moveTo(page, "tab"); assert.equal(said.length, 2, "and one that fails to save");
+});
+
 test("the page stays put and says so while its answers are being sent", async () => {
   const said = [], page = await open(DOCS, { ...SESSION, spaces: TWO, shared: { layout: "tc" }, writeTextFile: async () => said.push("saved"), panes: [TERM, { pane: "p2", mod: "tc-docs", tab: "tab1" }], notify: (note) => said.push(note.title) });
   page.docs.show(key("asks.md"), page.cx); page.docs.answers.busy++; host.ran.length = 0;
@@ -1623,20 +1645,14 @@ test("the page stays put until a doc whose answers just went is marked done", as
 });
 
 test("Aa on the page sets the font docs are read in, and it's kept with everything else that is", async () => {
-  const { docs, draw, cx } = await open(DOCS, { ...here, shared: { layout: "tc" } });
+  const { docs, row, draw, cx } = await open(DOCS, { ...here, shared: { layout: "tc" } });
   docs.show(key("asks.md"), cx);
-  const button = () => { const el = find(draw(), "font"); return [el.tip, style(findAll(el, (n) => text(n) === "Aa").at(-1), "font_family"), style(el, "bg") !== undefined]; };
-  assert.deepEqual(button(), ["Switch to serif", "Allo TT", false]);
-
-  click(find(draw(), "font"), cx);
-  assert.deepEqual(host.state.shared[FONT], { font: "libron" });
-  assert.deepEqual(button(), ["Switch to sans", "Literata", true], "lit while the page is in serif");
-  host.state.shared[FONT] = { font: "libron", serif: "plex" };
-  assert.deepEqual(button(), ["Switch to sans", "IBM Plex Serif", true]);
-  click(find(draw(), "font"), cx);
-  assert.deepEqual(host.state.shared[FONT], { font: "allo", serif: "plex" }, "Sans keeps which serif was picked");
+  const face = () => style(findAll(find(draw(), "aa-button"), (n) => text(n) === "Aa").at(-1), "font_family"), pick = (font) => { row.look.open = true; const tree = draw(); row.look.open = false; click(find(tree, `font-${font}`), cx); return [host.state.shared[FONT], face()]; };
+  assert.equal(face(), "Allo TT");
+  assert.deepEqual(pick("plex"), [{ font: "libron", serif: "plex" }, "IBM Plex Serif"]);
+  assert.deepEqual(pick("allo"), [{ font: "allo", serif: "plex" }, "Allo TT"], "Sans keeps which serif was picked");
   host.state.shared[FONT] = { font: "figtree" };
-  assert.deepEqual(button(), ["Switch to serif", "Allo TT", false], "a choice saved before there were two");
+  assert.equal(face(), "Allo TT", "a choice saved before there were two");
 });
 
 test("what was picked in Settings, when it had the reading font, is taken over once and then left alone", async () => {
@@ -1662,25 +1678,25 @@ test("what was picked in Settings, when it had the reading font, is taken over o
 test("the list of fonts marks the one the doc is in, whatever was saved", async () => {
   for (const [saved, wanted] of [[{ font: "allo", serif: "plex" }, "allo"], [{ font: "libron", serif: "plex" }, "plex"], [{ font: "libron", serif: "source" }, "source"], [{ font: "figtree" }, "allo"], ...["libron", "platypi"].map((gone) => [{ font: "libron", serif: gone }, "literata"])]) {
     const { docs, row, draw, cx } = await open(DOCS, { ...here, shared: { [FONT]: saved } });
-    docs.show(key("asks.md"), cx); draw(); row.fonts.setOpen(true, cx);
+    docs.show(key("asks.md"), cx); draw(); row.look.setOpen(true, cx);
     const tree = draw(), marked = ["allo", "libron", "literata", "plex", "platypi", "source"].filter((value) => find(tree, `font-${value}`)).filter((value) => findAll(find(tree, `font-${value}`), (el) => /check\.svg/.test(String(el[RAW]?.arg))).length > 0);
     assert.deepEqual(marked, [wanted], JSON.stringify(saved));
   }
 });
 
-test("the row counts every tool it draws, the arrow of fonts too, so the sections open under their button and no tab moves", async () => {
+test("the row counts every tool it draws, so the sections open under their button and no tab moves", async () => {
   const sections = "\n\n## B\n\nb\n\n## C\n\nc\n\n## D\n\nd\n";
   const { docs, draw, cx } = await open({ "a.md": `# A\n\nText.${sections}`, "b.md": `# B\n\nText.${sections}` }, { ...here, ...SESSION, shared: { [FONT]: { font: "allo" } } });
   docs.show(key("a.md"), cx); docs.show(key("b.md"), cx);
-  // Beside a terminal its own × takes 43 more, after a line that's no tool.
-  for (const [width, fonts, half] of [[559, 0], [560, 1], [1000, 1], [602, 0, true], [603, 1, true]]) {
+  // Beside a terminal its own × takes 36 more.
+  for (const [width, half] of [[559], [560], [1000], [603, true]]) {
     host.state.panes = [...(half ? SESSION.panes : []), { pane: "p2", mod: "tc-docs", tab: "tab1" }];
     docs.width = width; docs.contents = true;
     const tree = draw(), tools = kids(find(tree, "doc-tools")).filter((el) => el && !(style(el, "w") < 28)), at = tools.findIndex((el) => find(el, "contents"));
-    assert.equal(tools.filter((el) => find(el, "fonts-button")).length, fonts, `the arrow at ${width}`);
-    assert.equal(style(find(tree, "contents-at"), "right"), 3 + 30 * (tools.length - at - 1) + 20 * fonts + (half ? 43 : 0), `the sections at ${width}`);
+    assert.deepEqual([tools.length, at], [3, 0], `the sections, Find and Aa at ${width}`);
+    assert.equal(style(find(tree, "contents-at"), "right"), 3 + 30 * 2 + (half ? 36 : 0), `the sections at ${width}`);
     assert.equal(Boolean(find(tree, "close-half")), Boolean(half));
-    if (fonts) assert.equal(style(find(tree, "doc-tools"), "min_w"), 13 + 30 * (tools.length + 1) + 20, `the least room at ${width}, with a place for what changed`);
+    assert.equal(style(find(tree, "doc-tools"), "min_w"), width < 560 ? 0 : 30 * tools.length - 2, `the least room at ${width}`);
   }
 });
 
@@ -1693,7 +1709,6 @@ test("a font from the list is picked at once, and leaves the keyboard with the l
   assert.deepEqual(press("font=source"), [{ font: "libron", serif: "source" }, 0]);
   assert.deepEqual(press("font=allo"), [{ font: "allo", serif: "source" }, 0], "Sans keeps which serif was picked");
   for (const gone of ["comic", "libron", "platypi"]) assert.deepEqual(press(`font=${gone}`), [{ font: "allo", serif: "source" }, 0], "one that isn't listed");
-  assert.deepEqual(press("font"), [{ font: "libron", serif: "source" }, 1], "Aa itself still swaps in one press");
 });
 
 test("in a tab of its own a press on Docs goes back to the list", async () => {
@@ -1942,11 +1957,86 @@ test("in the list beside a doc the next section's sub-headings open as the last 
   assert.equal(says(), "On this pageOneTwoIn twoThree");
 });
 
-test("the toolbar's button for the list stays put, and opens the list only while it isn't beside the text", async () => {
+const ASKING = { "asks.md": "# Asks\n\nVerdict: needs you: 1 and 2\n\n## 1. Which one?\n\n- **a. The first.** Recommended: it fits.\n- **b. The second.** No.\n\n## 2. When?\n\n- **a. Now.** Early.\n- **b. Later.** Late.\n", "words.md": "# Words\n\nVerdict: needs you: sign in on the phone.\n", "plain.md": "# Plain\n\nText.\n" };
+test("the list under a tab has each question left with what's recommended, and a press on one goes to it in its doc", async () => {
+  const page = await open(ASKING, here), { docs, draw, cx } = page, said = (name) => docs.bar().docs.find((doc) => doc.key === key(name));
+  for (const name of ["asks.md", "words.md", "plain.md"]) docs.show(key(name), cx);
+  const { tree, ids } = listUnder(page, "asks.md"), row = (n) => text(find(tree, ids[n])), [, second] = said("asks.md").questions.map((one) => one.key);
+  assert.equal(ids.length, 2);
+  assert.match(row(0), /Which one\?.*Recommended A: The first$/); assert.match(row(1), /When\?$/, "with nothing recommended, only the question");
+  assert.ok(says(tree, "2 questions open"));
+  click(find(tree, ids[1]), cx);
+  assert.deepEqual([docs.active, docs.arriving?.question, page.row.asks.held], [key("asks.md"), second, null]);
+  docs.runCommand("answer=1b", cx);
+  assert.deepEqual(listUnder(page, "asks.md").ids, [`ask-${second}`], "an answered one leaves it");
+  docs.runCommand("answer=2a", cx);
+  assert.equal(text(find(listUnder(page, "asks.md").tree, "ask-doc")), "Your answers haven't been sent yet");
+  assert.match(text(find(listUnder(page, "words.md").tree, "ask-doc")), /sign in on the phone/i, "one that asks no question says what it wants");
+  assert.deepEqual([said("plain.md").questions, find(draw(), `row-tab-${key("plain.md")}`)[RAW].children.length], [undefined, 1], "and one that needs nothing has no list");
+});
+
+test("a press on the tab you're on holds its list open for the arrow keys, and one on another goes there", async () => {
+  const page = await open(ASKING, here), { docs, row, draw, cx } = page, asks = `tab-${key("asks.md")}`;
+  docs.show(key("words.md"), cx); docs.show(key("asks.md"), cx); draw();
+  const list = () => find(draw(), `${asks}-inside`), type = (k) => list().handlers.on_key_down({ key: k }, { ...cx, stop_propagation() {} }), lit = () => findAll(draw(), (n) => /^ask-/.test(n.elementId ?? "") && style(n, "bg") === theme().selected).map((n) => text(n).slice(0, 6));
+  let back = 0; docs.handle.focus = () => { back++; };
+  click(find(draw(), asks), cx); assert.ok(list());
+  type("down"); type("down"); const second = lit(); type("down"); const first = lit(); type("up");
+  back = 0; assert.deepEqual([second.length, first.length, lit()], [1, 1, second]); assert.notDeepEqual(first, second, "round from the last to the first");
+  type("escape"); assert.deepEqual([list(), back, docs.active], [null, 1, key("asks.md")], "and the page has the keyboard again");
+  click(find(draw(), asks), cx); type("up"); type("enter");
+  assert.deepEqual([list(), docs.arriving?.question], [null, docs.bar().docs[1].questions[1].key]);
+  click(find(draw(), asks), cx); back = 0; click(find(draw(), asks), cx); assert.deepEqual([list(), back], [null, 1], "a second press closes it, and the page has the keyboard");
+  click(find(draw(), asks), cx); type("down"); row.asks.only([]); assert.equal(row.asks.at, -1, "one whose doc stopped asking leaves no row picked in the next");
+  click(find(draw(), `tab-${key("words.md")}`), cx); assert.deepEqual([docs.active, row.asks.held], [key("words.md"), null]);
+});
+
+test("Next goes through the open docs that need you from left to right and round, and then the ones that aren't open", async () => {
+  const p = await stepping({ ...TRIO, "four.md": "# Four\n\nVerdict: needs you: pick four.\n", "plain.md": "# Plain\n\nText.\n" });
+  for (const name of ["plain.md", "four.md", "two.md"]) p.docs.show(key(name), p.cx);
+  p.docs.show(key("four.md"), p.cx);
+  assert.equal(p.next().tip, "Next: Two", "the next tab, past nothing"); p.docs.show(key("two.md"), p.cx);
+  assert.equal(p.next().tip, "Next: One", "round to the first");
+  p.docs.show(key("plain.md"), p.cx); assert.equal(p.next().tip, "Next: Four", "from one that asks nothing, the one after it");
+  for (const name of ["one.md", "two.md"]) p.docs.close(key(name), p.cx);
+  p.docs.show(key("four.md"), p.cx); assert.match(p.next().tip, /^Next: (One|Two|Three)$/, "with no other open, one that isn't");
+});
+
+test("an old answer that went doesn't hide what a doc asks now", async () => {
+  const files = { ...ASKING }, page = await open(files, here), { docs, cx } = page, ask = () => docs.bar().docs[0].ask;
+  docs.show(key("asks.md"), cx); docs.runCommand("answer=1a", cx); docs.runCommand("answer=2a", cx);
+  assert.equal(ask(), "Your answers haven't been sent yet");
+  const all = host.state.shared["tc.docs.answers"], mine = all[key("asks.md")];
+  all[key("asks.md")] = { ...mine, said: Object.fromEntries(Object.entries(mine.said).map(([q, one]) => [q, { ...one, sent: one.pick }])) };
+  files["asks.md"] = files["asks.md"].replace("needs you: 1 and 2", "needs you: sign in on the phone."); await docs.load(cx);
+  assert.match(ask() ?? "", /sign in on the phone/i);
+});
+
+test("over the only doc that needs you Next is dim and keeps its place, so going to another open doc moves nothing", async () => {
+  const p = await stepping({ "one.md": TRIO["one.md"], "plain.md": "# Plain\n\nText.\n" });
+  assert.equal(p.next(), null, "alone there's nothing to hold still");
+  p.docs.show(key("plain.md"), p.cx);
+  const look = (name) => { p.docs.show(key(name), p.cx); const tree = p.draw(); return [style(find(tree, "doc-tools"), "min_w"), style(find(tree, "next-ask"), "w")]; };
+  for (const width of [1400, 740]) { p.docs.width = width; assert.deepEqual(look("one.md"), look("plain.md")); }
+  p.docs.show(key("one.md"), p.cx); assert.deepEqual([p.next().tip, p.next().handlers.on_click], ["No other doc needs you", undefined]);
+  p.docs.show(key("plain.md"), p.cx); assert.equal(p.next().tip, "Next: One");
+});
+
+test("the button for the docs that don't fit has a dot while one of them needs you, and lists that one first", async () => {
+  const { docs, row, draw, cx } = await open({ ...ASKING, "more.md": "# More\n\nText.\n" }, here), names = ["plain.md", "asks.md", "more.md", "words.md"];
+  for (const name of names) docs.show(key(name), cx);
+  const dots = () => findAll(find(draw(), "tab-list-button"), (n) => style(n, "bg") === theme().needs_words).length;
+  docs.width = 700; row.room = 2 * 164 + 60; draw();
+  assert.deepEqual([text(find(draw(), "tab-list-button")), dots()], ["+2", 1]);
+  row.list.setOpen(true, cx);
+  assert.deepEqual([...new Set(findAll(draw(), (n) => /^tab-list-~.*\.md$/.test(n.elementId ?? "")).map((n) => n.elementId.split("/").at(-1)))], ["asks.md", "plain.md"]);
+});
+
+test("the button for the list of sections is there, and opens it, only while the list isn't beside the text", async () => {
   const { docs, draw, cx } = await open(DOCS, here);
   docs.show(key("asks.md"), cx); docs.height = 2000;
-  const menu = (width) => { docs.width = width; find(draw(), "contents").handlers.on_click?.({}, cx); return Boolean(find(draw(), "contents-menu")); };
-  assert.deepEqual([menu(1500), menu(800)], [false, true]);
+  const menu = (width) => { docs.width = width; click(find(draw(), "contents"), cx); return Boolean(find(draw(), "contents-menu")); };
+  docs.width = 1500; assert.equal(find(draw(), "contents"), null, "it's beside the text"); assert.equal(menu(800), true);
   docs.contents = true; assert.ok(find(draw(), "contents-menu")); docs.key({ key: "escape" }, cx);
   assert.equal(find(draw(), "contents-menu"), null, "Escape closes it at once"); docs.contents = true; draw();
   const menuNow = () => { draw(); docs.motion.asides.clear(); return find(draw(), "contents-menu"); }; // Once it has faded out.
@@ -2218,14 +2308,16 @@ test("the search box sits beside the list's title, and under it once that leaves
   assert.deepEqual([box(411), box(240)], [undefined, undefined]);
 });
 
-test("a narrow pane's tab bar drops what leaves no room for the open doc's name, and keeps every tool", async () => {
+test("a narrow pane's row drops what leaves no room for the open doc's name, and keeps every tool", async () => {
   const { docs, draw, cx } = await open(DOCS, { ...here, ...SESSION, panes: [{ pane: "p1", tab: "tab1", terminal: "t1" }, { pane: "p2", tab: "tab1", mod: "tc-docs" }], shared: { [FONT]: { font: "figtree" } } });
-  docs.show(key("asks.md"), cx); docs.at = "tab1";
-  const bar = (width) => { docs.width = width; const page = draw(); return { list: find(page, "to-docs"), forward: Boolean(find(page, "forward")), tab: Boolean(find(page, `tab-${key("asks.md")}`)), tools: ["back", "read-mark", "find-open", "font", "place-button"].every((id) => find(page, id)) }; };
-  assert.deepEqual([1400, 609, 463, 462, 402].map(bar).map(({ forward, tab }) => [forward, tab]),
-    [[true, true], [true, true], [true, true], [false, true], [false, false]]);
-  const [rest] = findAll(find(draw(), "page-bar"), (n) => n[RAW]?.children?.some((one) => one?.elementId === "close-half")).map((row) => row[RAW].children[0]);
-  assert.ok(style(rest, "overflow_hidden") && find(rest, "place-button"), "what runs over in a sliver is the rest of the row, never the ×");
+  docs.show(key("report.md"), cx); docs.show(key("asks.md"), cx); docs.at = "tab1";
+  const bar = (width) => { docs.width = width; const page = draw(); return { list: find(page, "to-docs"), forward: Boolean(find(page, "forward")), tab: Boolean(find(page, `tab-${key("asks.md")}`)), tools: ["back", "find-open", "aa-button"].every((id) => find(page, id)) }; };
+  assert.equal(bar(1400).forward, false, "with nothing ahead");
+  docs.go("back", cx); docs.show(key("asks.md"), cx); docs.go("back", cx); docs.go("back", cx); docs.go("forward", cx); docs.ahead = ((was) => (way) => (way === "forward" ? 1 : was.call(docs, way)))(docs.ahead);
+  assert.deepEqual([1400, 456, 455, 396, 395].map(bar).map(({ forward }) => forward), [true, true, false, false, false]);
+  assert.deepEqual([1400, 396, 395].map(bar).map(({ tab }) => tab), [true, true, false]);
+  const [rest] = findAll(find(draw(), "page-bar"), (n) => n[RAW]?.children?.some((one) => findAll(one, (el) => el.elementId === "close-half").length && one.elementId !== "page-bar")).map((row) => row[RAW].children[0]);
+  assert.ok(style(rest, "overflow_hidden") && find(rest, "aa-button"), "what runs over in a sliver is the rest of the row, never the ×");
   assert.equal(bar(240).list.tip, "All docs");
   assert.ok(bar(240).tools);
   docs.show(null, cx);
@@ -2279,15 +2371,15 @@ test("a table goes wider only for columns too narrow to read, as far on both sid
   assert.ok(alone.before > 100);
 });
 
-test("open docs that don't all fit show as whole tabs, with a button that lists every one", async () => {
+test("open docs that don't all fit show as whole tabs, with a button that lists the rest", async () => {
   const files = Object.fromEntries(["One", "Two", "Three", "Four", "Five", "Six"].map((name) => [`${name}.md`, `# ${name} has a title that runs on well past any tab\n\nText.\n`])), names = Object.keys(files);
   const { docs, row, draw, cx } = await open(files, here);
   for (const name of names) docs.show(key(name), cx);
   docs.width = 1100;
-  const button = () => find(draw(), "tab-list-button"), at = (room) => { find(draw(), "tab-room").handlers.on_size_change({ width: room, height: 28 }, cx); return shown(); };
+  const button = () => find(draw(), "tab-list-button"), listed = () => [...new Set(findAll(draw(), (n) => /^tab-list-~.*\.md$/.test(n.elementId ?? "")).map((n) => n.elementId.split("/").at(-1)))], at = (room) => { find(draw(), "tab-room").handlers.on_size_change({ width: room, height: 28 }, cx); return shown(); };
   const shown = () => { const tree = draw(); return names.filter((name) => tabShows({ docs, row }, tree, key(name))).map((name) => name.replace(".md", "")).join(" "); };
   assert.deepEqual([at(6 * 164 - 4), button()], ["One Two Three Four Five Six", null]);
-  assert.deepEqual([at(6 * 164 - 5), text(button())], ["Two Three Four Five Six", "6"], "one that would be cut goes, and the button says how many there are");
+  assert.deepEqual([at(6 * 164 - 5), text(button())], ["Two Three Four Five Six", "+1"], "one that would be cut goes, and the button says how many did");
   assert.equal(at(2 * 164 + 100), "Five Six");
   for (const name of names) assert.ok(find(draw(), `tab-${key(name)}`) === null || find(draw(), `close-${key(name)}`), "a tab that shows has its ×");
 
@@ -2298,9 +2390,7 @@ test("open docs that don't all fit show as whole tabs, with a button that lists 
   docs.close(key("Six.md"), cx); docs.close(key("One.md"), cx); assert.equal(shown(), "Three Four Five");
 
   row.list.setOpen(true, cx);
-  assert.ok(docs.tabbed().every((doc) => find(draw(), `tab-list-${doc.key}`)));
-  row.listFirst = [key("Five.md")];
-  assert.deepEqual([...new Set(findAll(draw(), (n) => /^tab-list-~.*\.md$/.test(n.elementId ?? "")).map((n) => n.elementId.split("/").at(-1)))], ["Five.md", "Two.md", "Three.md", "Four.md"], "what needed you as it opened stays first, whatever has changed since");
+  assert.deepEqual(listed(), ["Two.md"], "only what the row has no room for");
   row.list.choose({ action: (cx) => docs.show(key("Two.md"), cx) }, cx);
   assert.deepEqual([docs.active, row.list.open, shown()], [key("Two.md"), false, "Two Three Four"]);
 });
@@ -2322,11 +2412,11 @@ test("the row of open docs never asks for more than its room, and the one being 
   for (const name of names) docs.show(key(name), cx);
   for (const width of [420, 700, 1100]) for (const name of ["0.md", "4.md", "11.md"]) for (let room = 100; room <= 1500; room += 7) {
     docs.width = width; row.room = room; docs.show(key(name), cx);
-    const tree = draw(), tabs = names.filter((one) => tabShows({ docs, row }, tree, key(one))), alone = tabs.length === 1, button = find(tree, "tab-list-button");
+    const tree = draw(), alone = names.filter((one) => find(tree, `tab-${key(one)}`)).length === 1, tabs = alone ? [name] : names.filter((one) => tabShows({ docs, row }, tree, key(one))), button = find(tree, "tab-list-button");
     const least = tabs.length * 164 - 4;
-    assert.ok(tabShows({ docs, row }, tree, key(name)), `${name} at ${room}`);
-    assert.ok(alone || least + (button ? 62 : 0) <= room, `${tabs.length} tabs take ${least} of ${room}`);
-    assert.ok(button || tabs.length === names.length || room < 230, `the rest are listed at ${room}`);
+    assert.ok(alone ? find(tree, `tab-${key(name)}`) : tabShows({ docs, row }, tree, key(name)), `${name} at ${room}`);
+    assert.ok(alone ? style(find(tree, `tab-${key(name)}`), "max_w") <= room : least + (button ? 34 : 0) <= room, `${tabs.length} tabs take ${least} of ${room}`);
+    assert.ok(alone ? !button : button || tabs.length === names.length, `the rest are listed at ${room}`);
   }
 });
 
@@ -2346,8 +2436,6 @@ test("every open doc's tab has one rule for its width, and the tools the same le
   const seen = names.map((name) => { docs.show(key(name), cx); const tree = draw(); return JSON.stringify([style(find(tree, "doc-tools"), "min_w"), names.map((one) => ["min_w", "max_w", "flex_none"].map((rule) => style(find(tree, `tab-${key(one)}`), rule) ?? null))]); });
   assert.deepEqual(new Set(seen).size, 1, seen.join("\n"));
   assert.ok(style(find(draw(), "doc-tools"), "min_w") > 200, "with room for Next");
-  const roomy = style(find(draw(), "doc-tools"), "min_w");
-  docs.width = 780; assert.ok(style(find(draw(), "doc-tools"), "min_w") < roomy - 100, "on half a window the names need Next's room more");
   for (const name of names.slice(1)) docs.close(key(name), cx);
   docs.width = 1100; assert.equal(style(find(draw(), "doc-tools"), "min_w"), 0, "and one alone has none to keep still for");
 });
@@ -2494,10 +2582,10 @@ test("Back and Forward go through the docs and the list you had open, like a bro
   press("back"); assert.equal(docs.active, null);
   press("back"); assert.equal(docs.active, null, "nothing before the first page");
   press("forward"); press("forward"); assert.equal(docs.active, report);
-  press("forward"); assert.equal(docs.active, report);
+  assert.equal(find(draw(), "forward"), null, "there only with something ahead");
 
-  press("back"); docs.show(null, cx); press("forward");
-  assert.equal(docs.active, null, "going somewhere new drops what was ahead");
+  press("back"); docs.show(null, cx);
+  assert.equal(find(draw(), "forward"), null, "going somewhere new drops what was ahead");
   press("back"); assert.equal(docs.active, asks);
 });
 
@@ -4025,7 +4113,7 @@ async function asked(askers) {
 
 test("Next goes through the docs that need you from the oldest ask, in one tab, and Back returns", async () => {
   const p = await stepping();
-  assert.equal(p.count(), "3need you");
+  assert.equal(p.count(), "3");
   assert.deepEqual([text(p.next()), p.next().tip], ["Next", "Next: Three"], "the one open is the last to ask, so it goes round");
   const seen = [];
   for (let i = 0; i < 3; i++) { click(p.next(), p.cx); seen.push([p.title(), ...p.names()]); }
@@ -4049,7 +4137,7 @@ test("agents that stopped come first, then those still working, then a doc whose
   const p = await asked({ "one.md": ["closed-one", "gone"], "two.md": ["busy-one", "working"], "three.md": ["stopped-one", "idle"] });
   const said = p.pile().map((row) => text(row).replace(/\d+:\d+[ap]m/, "T"));
   assert.deepEqual(said, ["Threestopped-oneis stopped, asked at T", "Twobusy-oneis still working, asked at T", "OneOpen nowclosed-onehas closed, asked at T"]);
-  assert.match(text(find(p.draw(), "pile-list")), /3 need youStopped work first/);
+  assert.match(text(find(p.draw(), "pile-list")), /3 docs need youStopped work first/);
   click(p.pile()[1], p.cx);
   assert.deepEqual([p.title(), p.names(), p.row.pile.open], ["Two", ["two.md"], false]);
 });
@@ -4064,30 +4152,30 @@ test("while Herdr is starting no doc's agent has closed", async () => {
 test("rows in the open pile stay where they are as another doc asks, and only the count changes", async () => {
   const files = { ...TRIO }, p = await stepping(files);
   p.draw(); p.pile(); files["four.md"] = "# Four\n\nVerdict: needs you: pick four.\n"; await p.docs.load(p.cx);
-  assert.equal(p.count(), "4need you"); assert.ok(!find(p.draw(), `pile-${key("four.md")}`));
+  assert.equal(p.count(), "4"); assert.ok(!find(p.draw(), `pile-${key("four.md")}`));
   p.row.pile.setOpen(false, p.cx); p.draw(); p.pile(); assert.ok(find(p.draw(), `pile-${key("four.md")}`));
 });
 
 test("the count is there over a doc that asks nothing too, whose tab stays, and what's only to read is one press away", async () => {
   const p = await stepping({ ...TRIO, "good.md": "# Good\n\nVerdict: good, all of it.\n", "plain.md": "# Plain\n\nText.\n" });
   p.docs.show(key("plain.md"), p.cx);
-  assert.equal(p.next().tip, "Next: Three", "it starts at the top");
+  assert.equal(p.next().tip, "Next: One", "the open one that asks comes first");
   p.pile(); const read = find(p.draw(), "pile-reading");
   assert.equal(text(read), "2 more to read, nothing to answer".replace("2", String(p.docs.bar().pile.unread)));
-  click(p.next(), p.cx); assert.deepEqual(p.names(), ["one.md", "plain.md", "three.md"]);
+  click(p.next(), p.cx); assert.deepEqual([p.title(), p.names()], ["One", ["one.md", "plain.md"]]);
   p.docs.query = "three"; p.pile(); click(find(p.draw(), "pile-reading"), p.cx); assert.deepEqual([p.docs.here(), p.docs.query], [null, ""], "the whole list");
 });
 
 test("with one doc left there's a count and nowhere to go, and with none there's neither", async () => {
   const p = await stepping({ "one.md": TRIO["one.md"] });
-  assert.deepEqual([p.count(), p.next()], ["1needs you", null]);
+  assert.deepEqual([p.count(), p.next()], ["1", null]);
   p.docs.runCommand("done", p.cx);
   assert.deepEqual([p.count(), p.next()], [null, null]);
 });
 
 test("a narrow row leaves the count its number and says the rest in its tooltip, and a very narrow one leaves Next its arrow", async () => {
   const p = await stepping(); p.docs.width = 600;
-  assert.deepEqual([p.count(), find(p.draw(), "pile-button").tip, text(p.next())], ["3", "3 need you", "Next"]);
+  assert.deepEqual([p.count(), find(p.draw(), "pile-button").tip, text(p.next())], ["3", "3 docs need you", "Next"]);
   p.docs.width = 455; assert.deepEqual([p.count(), text(p.next()), p.next().tip], ["3", "", "Next: Three"]);
 });
 

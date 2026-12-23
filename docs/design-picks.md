@@ -207,6 +207,17 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Where the names don't all fit**, all four are icons, never a mix and never a cut-off name, and search is the same icon in the same place as at every other width. The icons share the room evenly, so each stays about where it was as its name goes. Until 12/22 the search box came back there, and it popped in and out as the sidebar was dragged. Closing the icons up at the left lost because three of them jumped as the names went, and keeping only the open page's name lost because the others moved with each page.
 - **Source:** 12/22, `side-scroll`.
 
+### A doc's questions are under its tab
+
+![The row before, and the four versions drawn first, which all lost](design-picks/doc-row.webp)
+
+> doesn't that doc view top bar feel kind of busy now?
+
+- **Won:** 101e, a mix of a and b. Resting on an open doc's tab lists what's still to answer in it, and a press on a question goes there. Font, width and where pages open are one menu, Aa, and the count and Next are one shape.
+- **Lost:** a alone, with nothing under the tabs. b, where the title was the menu and there were no tabs. c, with everything behind ⋯. d, which named the section you're in.
+- **Why:** "it kind of feels natural that like the decisions outstanding just are grouped under that tab, so I can hover that tab specifically and see what the decisions are and navigate there quickly". What it gives up is a press: sans or serif, and full width, take two where they took one.
+- **Source:** 12/22, `doc-top-row`.
+
 ## Character and motion
 
 ### More of its own, not a plainer kit

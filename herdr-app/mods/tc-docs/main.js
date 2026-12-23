@@ -32,7 +32,7 @@
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
 //   open=<file name or path>, folder=<name> to open or close one in the list, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
-//   recommended and send for a doc's questions; comment=<over, open, add, edit, remove, undo or cancel> <part, from 1, or 0 for the verdict> <words> for a comment on it; font for the other reading font, or font=<allo, literata, plex or source> for that one;
+//   recommended and send for a doc's questions; comment=<over, open, add, edit, remove, undo or cancel> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo, literata, plex or source> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
 //   agents=<cards or steps>; move=<below, beside or tab> for where the page on screen goes, this time only.
 //   `page=<home, agents, docs or activity>` opens one of the four, and `budget=<dollars>` sets the week's on a plan with no
@@ -89,7 +89,7 @@ import { HERE, folders, slash, shownDocs, cameFrom, dropHandles, moveDocs, nameP
 import { HANDOFF, PAGES, keptPage, madeFor, sayPage } from "./shared/pages.js";
 import { listOf, codeOf, literal, plain, resolvePath, sectionAt, slugsOf, inShort, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { setReadingFont, takeOverFont } from "./shared/reading-font.js";
-import { TEXT_WIDTH, pageFont, reading, serif, titleSize, imageBox, blockBox, freshFill, HANG, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, pieceAt, blankHeadPx, Counted, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
+import { TEXT_WIDTH, pageFont, reading, titleSize, imageBox, blockBox, freshFill, HANG, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, pieceAt, blankHeadPx, Counted, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { endButton, iconButton, solidButton, textButton, toggleButton, switcher } from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
@@ -214,6 +214,7 @@ const TO_READ = "Mark as read", TO_UNREAD = "Mark as unread";
 const markTip = (status) => (status === "read" ? TO_UNREAD : `${{ new: "New. ", changed: "Changed since you read it. " }[status] ?? ""}${TO_READ}`);
 // What isn't a doc or their list: a page of its own, which `active` names.
 const isPage = (key) => [HOME, AGENTS, ACTIVITY].includes(key);
+const ASK_MOST = 160; // The most letters of a question, or of what's recommended, that the list under its doc's tab has.
 const LAST = "docs.last"; // The doc Docs showed last, for a tab that comes back to Docs after a reload, or "" for its list. Until then each copy knows its own.
 const CLAIMED = "tc.docs.claimed"; // When the last request that a page took as its own was made.
 
@@ -437,7 +438,8 @@ export default class Docs extends View {
 
   // `press=<command>` is the row over the page, whose clicks slide the page as any other's do.
   runCommand(command, cx, clicked = false) {
-    if (command.startsWith("press=")) {
+    if (command === "press=keys") this.handle.focus(); // From a list in the row that closed with nothing picked.
+    else if (command.startsWith("press=")) {
       // The header the press was on has the keyboard. Find's box takes it by itself, and the list of fonts keeps it.
       if (keepsKeys(command.slice(6))) this.handle.focus();
       this.runCommand(command.slice(6), cx, true);
@@ -450,7 +452,6 @@ export default class Docs extends View {
     else if (command === "done" && this.doc()) setDone(this.doc(), needsYou(this.doc(), state()));
     else if (command === "unread" && this.doc()) this.toggleRead(this.doc());
     else if (command === "highlights" && this.doc()) this.setHighlighted(this.doc(), !this.highlighted(this.doc()));
-    else if (command === "font") this.switchFont();
     else if (command.startsWith("font=")) this.pickFont(command.slice(5));
     else if (/^move=(below|beside|tab)$/.test(command)) { if (clicked) this.moveTo(command.slice(5), cx); else this.move(command.slice(5)); }
     else if (command === "wide" && this.doc()) this.setWide(this.doc(), !this.isWide(this.doc()));
@@ -458,6 +459,10 @@ export default class Docs extends View {
     else if ((command === "next-question" || command === "prev-question") && this.doc()) this.stepAsk(this.doc(), command === "next-question", cx);
     else if ((command === "next-change" || command === "prev-change") && this.doc()) this.stepChange(this.doc(), command === "next-change", cx);
     else if (command === "next-ask" && this.doc()) { const next = this.nextUp(this.doc()); if (next) this.goNext(this.doc(), next.doc, cx, clicked); }
+    else if (command.startsWith("ask=") && command.includes("#")) {
+      const at = command.lastIndexOf("#"), doc = this.named(command.slice(4, at));
+      if (doc) { if (doc !== this.doc()) this.show(doc.key, cx); this.arriving = { question: command.slice(at + 1), until: Date.now() + HANDOFF_MS }; }
+    }
     else if (command.startsWith("next-ask=") && this.doc()) { const to = this.named(command.slice(9)); if (to && to !== this.doc()) this.goNext(this.doc(), to, cx, clicked); }
     // The list, at Worth reading, which has to have been drawn to go to.
     else if (command === "reading") { this.clearSearch(); this.runCommand("home", cx, clicked); cx.spawn(async (cx) => { await cx.sleep(60); this.goTo("reading", cx); }); }
@@ -697,7 +702,7 @@ export default class Docs extends View {
 
   // The docs that need you, in the order Next goes through them (pile.js), and where it goes from this one.
   pile() { return this.docs ? oneRead(() => pileOf(this.docs, this.sessions)) : []; }
-  nextUp(doc, pile = this.pile()) { return nextIn(pile, doc.key, this.passed); }
+  nextUp(doc, pile = this.pile()) { return nextIn(pile, doc.key, this.passed, this.open); }
   // The doc's tab goes on to the next one, so going through ten of them leaves one tab. Back returns to it. One with
   // words in it that haven't gone keeps its tab, and so does one that wasn't in the pile when you opened it.
   goNext(doc, to, cx, clicked = false) {
@@ -1025,7 +1030,6 @@ export default class Docs extends View {
   }
   // From the menu, which also makes it where a page opens from then on. Saved first, since moving ends this script.
   moveTo(place, cx) { cx.spawn(async () => { if (!this.answers.busy) await choose("docs_open", place, "place pages open"); this.move(place); }); }
-  switchFont() { setReadingFont({ font: serif() ? "allo" : "libron" }); }
   // Sans, or one of the serifs, which is also what Serif means from then on.
   pickFont(value) {
     if (value === "allo") setReadingFont({ font: "allo" });
@@ -1866,19 +1870,25 @@ export default class Docs extends View {
     return {
       page: this.pageId(), split: this.width > this.height ? "below" : "beside", // One split off by hand never said where it is, but its shape does.
       back: this.ahead("back") >= 0, forward: this.ahead("forward") >= 0,
-      docs: open.map((one) => ({ key: one.key, title: one.title, name: nameOf(one), on: one === doc, asks: needsYou(one, s) })),
+      docs: open.map((one) => ({ key: one.key, title: one.title, name: nameOf(one), on: one === doc, ...(needsYou(one, s) ? { asks: true, ...this.toAnswer(one) } : { asks: false }) })),
+      marked: open.some((one) => marks(one).parts > 0), // Whether some open doc has the button for what changed.
       // Each tool is there or not, on or not. The list of sections is off while it's beside the text.
       tools: !doc ? null : {
         changes: this.changesIn(doc) > 0 ? this.highlighted(doc) : null, find: this.search.open,
         contents: sections ? this.contents && !this.outlineShows(doc) : null, beside: sections && this.outlineShows(doc),
-        wide: widens ? this.isWide(doc) : null, serif: serif(), font: pageFont(),
+        wide: widens ? this.isWide(doc) : null, font: pageFont(),
       },
       pile: !pile.length ? null : {
         rows: pile.map((one) => ({ key: one.doc.key, title: one.doc.title, name: one.name, why: whyOf(one), stopped: one.is === "stopped", on: one.doc === doc })),
         unread: this.docs.filter((one) => !needsYou(one, s) && statusOf(one, s) !== "read").length, next: next && { title: next.doc.title, back: next.back },
       },
-      widens,
     };
+  }
+  // What's left to answer in a doc that needs you, for the list under its tab: its questions with no answer picked yet, or its own words where it has none.
+  toAnswer(doc) {
+    const all = questionsIn(doc), { said } = answersTo(doc), left = all.filter((q) => said[q.key]?.returned || !(said[q.key]?.sent || isAnswered(said[q.key]))), line = (words) => { const letters = [...plain(words)]; return letters.length > ASK_MOST ? `${letters.slice(0, ASK_MOST).join("").trimEnd()}…` : letters.join(""); };
+    if (!left.length) return { questions: [], ask: this.answers.waiting(doc).length ? "Your answers haven't been sent yet" : line(doc.verdict ? askOf(doc) : doc.title) };
+    return { questions: left.map(({ key, id, title, options }) => { const pick = options.find((o) => o.recommended); return { key, id, title: line(title), pick: pick && { letter: pick.letter, label: line(pick.label.text || pick.body.text).replace(/\.$/, ""), recommended: true } }; }) };
   }
   // Said once a draw is over, since every page is drawn again when it changes, and not in the middle of an answer closing up.
   sayBarSoon(cx) { if (this.at) this.saying ??= cx.timer.after(playing(), () => { this.saying = null; this.sayBar(); }); }

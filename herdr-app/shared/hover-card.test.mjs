@@ -39,6 +39,26 @@ test("passing over rows without resting on one opens nothing", () => {
   assert.equal(r.up(), "");
 });
 
+test("a card can wait until the pointer has all but stopped, however long a slow hand is on its row", (tt) => {
+  const r = rows(), at = { x: 0, y: 10 }, was = globalThis.window; globalThis.window = { mouse_position: () => ({ ...at }), viewport_size: () => ({ width: 900, height: 900 }) }; tt.after(() => { globalThis.window = was; });
+  r.cards.still = true; r.to("a");
+  for (let i = 0; i < 40; i++) { at.x += 4; r.pass(50); }
+  assert.equal(r.up(), "", "two seconds on it, and never still");
+  at.x += 2; r.pass(200); assert.equal(r.up(), "about a", "a hand that rests still shakes a little");
+});
+
+test("a press opens a card at once, and takes down another's", () => {
+  const r = rows(), cx = { notify() {}, timer: { after: (ms, fn) => r.later(ms, fn) } };
+  r.to("a"); r.pass(100); r.cards.now("a", cx); assert.equal(r.up(), "about a");
+  r.cards.now("b", cx); assert.equal(r.up(), "about b"); r.pass(1000); assert.equal(r.up(), "about b", "with no rest left over from before");
+});
+
+test("whether the pointer is on a row goes by where it is, though Herdr said it left", (tt) => {
+  const r = rows(), at = { x: 20, y: 10 }, was = globalThis.window; globalThis.window = { mouse_position: () => at, viewport_size: () => ({ width: 900, height: 900 }) }; tt.after(() => { globalThis.window = was; });
+  r.cards.near = { id: "a", box: { x: 0, y: 0, width: 40, height: 20 } }; r.cards.on = "a";
+  assert.equal(r.cards.onRow("a"), true); at.y = 30; assert.equal(r.cards.onRow("a"), false); at.y = 10; assert.equal(r.cards.onRow("b"), false);
+});
+
 test("a pointer on its way to the card finds it as it was, and is still on it there", () => {
   const r = rows();
   r.to("a"); r.pass(600); r.off("a");
@@ -53,11 +73,12 @@ test("one quick move onto the card, heard before the pointer has left the row, i
 });
 
 test("a card with something unfinished in it outlasts the pointer, and gives way only to a row it rests on", () => {
-  const r = rows(); r.cards.keeps = () => true;
+  const r = rows(); let why = true; r.cards.keeps = () => why;
   r.to("a"); r.pass(600); r.onto("a"); r.off("a");
   const leave = () => r.cards.leave("a", "card", { timer: { after: (ms, fn) => r.later(ms, fn) }, notify() {} });
   leave(); r.pass(2000); assert.equal(r.up(), "about a");
   r.to("b"); r.pass(400); r.off("b"); r.to("c"); r.pass(400); r.off("c"); r.pass(1000); assert.equal(r.up(), "about a", "passed over");
+  why = "keys"; r.to("b"); r.pass(2000); assert.equal(r.up(), "about a", "never from under the keyboard"); r.off("b"); why = true;
   r.to("b"); r.pass(600); assert.equal(r.up(), "about b");
 });
 
@@ -122,7 +143,7 @@ test("a card with too much to say stops at its height and scrolls, from the top 
   cards.on = "a"; cards.warm = true;
   assert.equal(style(says(), "max_h"), 478, "all of it but the card's line, so a cut row is cut there");
   assert.equal(style(kids(says())[0], "flex_none"), true, "squeezed to the card, there would be nothing to scroll");
-  assert.deepEqual([style(says(), "py"), style(kids(says())[0], "py")], [undefined, 12], "padding on what scrolls, or the card ends in empty space");
+  assert.deepEqual([style(says(), "py"), style(kids(says())[0], "pt"), style(kids(says())[0], "pb")], [undefined, 12, 12], "padding on what scrolls, or the card ends in empty space");
   const first = cards.scroll;
   cards.enter("b", "row", cx);
   assert.notEqual(cards.scroll, first);
