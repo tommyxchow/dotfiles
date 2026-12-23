@@ -12,6 +12,7 @@
 #
 #   quit.sh [--unless-moved <turn>] <address> [seconds, default 15]
 #   quit.sh --look <address>
+#   quit.sh --to-shell <address> [seconds]
 #
 # Prints "exited" when the session quit on /exit, else "killed".
 #
@@ -19,6 +20,10 @@
 # /exit, or be lost to hc kill, so a session with any is left open: this prints
 # "typed" and exits 3. --look only says so, and exits 0 when nothing waits
 # there or the terminal runs something else.
+#
+# --to-shell is for restart.sh: the session quits and the shell it was started
+# from stays, so nothing is ever killed. It prints "exited" once the session is
+# gone, or "stayed" and exits 3.
 #
 # finished-workers.sh passes --unless-moved, since it ends workers without
 # asking and spends seconds stopping their leftovers first, when a message can
@@ -28,10 +33,17 @@
 # while /exit waits. A session whose input can't be read, like one with a menu
 # open, is left as "typed".
 here="$(cd "$(dirname "$0")" && pwd -P)"
-turn="" look=""
+turn="" look="" pid=""
+pid_now() { hc get "$address" --json 2>/dev/null | jq -r '.foreground.pid // empty' | tr -d '\r'; }
 if [ "$1" = --look ]; then
   look=1
   shift
+elif [ "$1" = --to-shell ]; then
+  shift
+  address=$1
+  pid=$(pid_now)
+  shell=$(hc get "$address" --json 2>/dev/null | jq -r '.pid // empty' | tr -d '\r')
+  [ -n "$pid" ] && [ -n "$shell" ] || { echo stayed; exit 3; }
 elif [ "$1" = --unless-moved ]; then
   turn=$2
   [ -n "$turn" ] || { echo "usage: quit.sh --unless-moved <turn> <address> [seconds]" >&2; exit 2; }
@@ -87,6 +99,7 @@ leave_typed() {
 }
 
 kill_it() {
+  [ -z "$pid" ] || { echo stayed; exit 3; }
   # A leftover /exit is this script's own.
   [ "$app" != claude-code ] || ! read_words || [ -z "$words" ] || [ "$words" = /exit ] || leave_typed
   [ -z "$turn" ] || read_it
@@ -127,6 +140,9 @@ hc keys "$address" enter >/dev/null 2>&1 || kill_it
 # after /exit when tried on 2026-12-13.
 tries=$((deadline * 2))
 while [ "$tries" -gt 0 ]; do
+  if [ -n "$pid" ]; then
+    [ "$(pid_now)" != "$shell" ] || { echo exited; exit 0; }
+  fi
   live=$(hc get "$address" --json 2>/dev/null | jq -r '.state // empty' | tr -d '\r')
   if [ -n "$live" ] && [ "$live" != live ]; then
     echo exited

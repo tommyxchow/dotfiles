@@ -108,6 +108,11 @@ procs "$claude_exe" "$wrapper" "$inner" "$single_wait" "$wait_elsewhere"
 guard false "a worker working, with only another terminal's wait and a single-worker wait" '"additionalContext": *"No background hc wait --children is running for HQ, so 1 worker\(s\) working or blocked \(w2\) could finish unnoticed\. Start one now with the Bash tool.s run_in_background: bash .*/hq-wait\.sh"'
 guard false "the message also goes to me" '"systemMessage": *"No background'
 guard false "the hook event is named" '"hookEventName": *"Stop"'
+: >"$HOME/.local/state/hq/restarting"
+guard false "a restart on its way asks for no wait" quiet
+touch -t 202601010000 "$HOME/.local/state/hq/restarting"
+guard false "one that was cut off long ago doesn't count" 'No background hc wait'
+rm -f "$HOME/.local/state/hq/restarting"
 printf '%s' '{"stop_hook_active": fal' | bash "$hq/wait-guard.sh" 2>/dev/null | grep -q 'No background hc wait' ||
   { echo "FAIL  wait guard, HQ still hears of a missing wait when what Claude Code sent can't be read"; failed=1; }
 procs "$claude_exe" "$wrapper" "$inner"

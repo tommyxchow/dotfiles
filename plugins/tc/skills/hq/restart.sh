@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# For hq: starts HQ afresh in its own terminal, in one step, so an installed
+# update is used and nobody types a name by hand (one came out as hqv,
+# 2026-12-22). The workers are children of the terminal, so they stay.
+# It must stay portable to Git Bash on Windows and bash 3.2 on macOS.
+#
+#   restart.sh      check that HQ can go, then leave a helper that restarts it
+#                   once its turn ends
+#   restart.sh --now <address> <app's pid> <its turn> <program> <what to start> [OpenCode session]
+#                   the helper
+#
+# Exit 1 means nothing was started, with why. What the helper did is in
+# ~/.local/state/hq/restart.log, and when it stops it tells HQ or Activity why.
+[ -z "$MSYSTEM$WINDIR" ] || PATH="/usr/bin:$PATH"
+here="$(cd "$(dirname "$0")" && pwd -P)"
+state="$HOME/.local/state/hq"
+stop() { echo "restart: $1" >&2; exit 1; }
+# field <address> <jq path>: one fact about a terminal, empty when it can't be read.
+field() { hc get "$1" --json 2>/dev/null </dev/null | jq -r "$2 // empty" 2>/dev/null | tr -d '\r'; }
+
+# While it's here, wait-guard.sh doesn't ask HQ to start the wait it just stopped.
+marker="$state/restarting"
+
+if [ "$1" = --now ]; then
+  address=$2 pid=$3 turn=$4 app=$5 line=$6 session=$7
+  shell=$(field "$address" .pid)
+  log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $1" >>"$state/restart.log"; }
+  # Tells HQ, or Activity when HQ is gone or a message to it could send words left in its input.
+  fail() {
+    log "stopped: $1"
+    rm -f "$marker"
+    if [ "$app" = claude ] && [ "$(field "$address" .foreground.pid)" = "$pid" ] && bash "$here/quit.sh" --look "$address" >/dev/null 2>&1; then
+      hc send "$address" "restart.sh stopped, so you're still the old HQ: $1. Start your background wait again, then try once more or tell the user." >/dev/null 2>&1 </dev/null
+    else
+      activity add wrong "HQ didn't restart" --more "$1" >/dev/null 2>&1 </dev/null
+    fi
+    exit 1
+  }
+  [ -n "$shell" ] || fail "hc didn't answer"
+  # Words waiting in its input, or a turn that goes on, hold it for ten minutes.
+  end=$(($(date +%s) + 600)) said="its turn didn't end in ten minutes" pressed=""
+  while :; do
+    [ "$(date +%s)" -lt "$end" ] || fail "$said"
+    now=$(field "$address" .foreground.pid)
+    # It closed, whether by this or by hand.
+    [ "$now" = "$shell" ] && break
+    [ "$now" = "$pid" ] && [ -z "$pressed" ] || { sleep 1; continue; }
+    case "$(field "$address" .status.state)" in idle | done) ;; *) sleep 1; continue ;; esac
+    # The turn that asked for this counts once it ends. One after it isn't in the handoff.
+    ran=$(field "$address" .turn)
+    [ "${ran:-0}" -le $((turn + 1)) ] || fail "a message came in after the handoff note, so the note is out of date"
+    said="it didn't close, so words may wait in its input"
+    if [ "$app" = claude ]; then
+      bash "$here/quit.sh" --to-shell "$address" 20 >/dev/null || sleep 5
+    else
+      # Ctrl+D closes OpenCode only while its input is empty. Once, since beside words it can delete one, and a
+      # second could reach the shell and close that.
+      hc keys "$address" ctrl+d >/dev/null 2>&1
+      pressed=1 end=$(($(date +%s) + 30))
+    fi
+  done
+  sleep 1
+  # As a person would type it, so hc doesn't mark it as another agent's words.
+  env -u HC_TERMINAL_ID hc send "$address" "$line" >/dev/null 2>&1 </dev/null || fail "HQ closed, but \"$line\" couldn't be typed in its tab"
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+    sleep 1
+    now=$(field "$address" .foreground.pid)
+    [ -n "$now" ] && [ "$now" != "$shell" ] || continue
+    if [ -n "$session" ]; then
+      opencode api session.prompt --param "sessionID=$session" -d "$(jq -n --arg t "I want HQ mode on. The board is at $state/board.md." '{text: $t, skills: [{id: "hq"}]}')" >/dev/null 2>&1 </dev/null ||
+        fail "HQ restarted, but its first message didn't go, so type /hq in its tab"
+    fi
+    log "restarted with: $line"
+    rm -f "$marker"
+    exit 0
+  done
+  fail "HQ closed, and \"$line\" didn't start in its tab"
+fi
+[ $# = 0 ] || stop "it takes no arguments"
+
+me=$HC_TERMINAL_ID
+[ -n "$me" ] && [ "$(field "$me" '.labels["tc.agent"]')" = hq ] || stop "this terminal isn't HQ's"
+pid=$(field "$me" .foreground.pid)
+[ -n "$pid" ] || stop "hc didn't say what runs here"
+[ "$pid" != "$(field "$me" .pid)" ] || stop "no shell runs under HQ here, so nothing would be left to start it in. Use the successor session in pickup.md"
+[ -n "$(find "$state/board.md" -mmin -15 2>/dev/null)" ] && grep -q '^## Handoff' "$state/board.md" || stop "the board has no handoff note, or hasn't changed in 15 minutes. Write the note first"
+waits=$(bash "$here/hq-waits.sh" "$pid" 2>/dev/null)
+[ "${waits:-0}" = 0 ] || stop "your background wait still runs. Stop it first, since closing would ask about it"
+
+session=""
+if [ -n "$OPENCODE_SESSION_ID" ]; then
+  app=opencode
+  # A new session on the same model, in the same folder.
+  body=$(opencode api session.get --param "sessionID=$OPENCODE_SESSION_ID" 2>/dev/null </dev/null | jq -c '.data | {model, location: {directory: .location.directory}} | select(.model.id != null and .location.directory != null)' 2>/dev/null | tr -d '\r')
+  [ -n "$body" ] || stop "OpenCode didn't say which model this session is on"
+  session=$(opencode api session.create -d "$body" 2>/dev/null </dev/null | jq -r '.data.id // empty' 2>/dev/null | tr -d '\r')
+  [ -n "$session" ] || stop "OpenCode made no new session"
+  line="opencode -s $session"
+else
+  app=claude
+  # What it was started with, apart from its name and first words. A model or
+  # effort picked since is saved as the default, unless one of these is there.
+  flags=$(hc get "$me" --json 2>/dev/null </dev/null | jq -r '.foreground.argv // [] | . as $a
+    | [range(0; length) | select($a[.] == "--model" or $a[.] == "--effort") | "\($a[.]) \($a[. + 1] // "")" | select(test("^--[a-z]+ [][A-Za-z0-9._:/-]+$")) | sub(" (?<v>.*[[].*)$"; " \u0027\(.v)\u0027")] | join(" ")' | tr -d '\r')
+  # Git Bash would turn /hq into a Windows path.
+  first=/hq
+  case "$(field "$me" '.argv[0]')" in *bash* | sh | */sh) [ -z "$WINDIR" ] || first=//hq ;; esac
+  line="claude --name hq${flags:+ $flags} $first"
+fi
+
+turn=$(field "$me" .turn)
+turn=${turn:-0}
+: >"$marker"
+bash=$BASH script="$here/restart.sh"
+[ -z "$WINDIR" ] || { bash=$(cygpath -m "$BASH") script=$(cygpath -m "$script"); }
+MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' hc run --bg --json --no-parent --no-notify --rm --name hq-restart \
+  "$bash" "$script" --now "$me" "$pid" "$turn" "$app" "$line" ${session:+"$session"} >/dev/null 2>&1 </dev/null || { rm -f "$marker"; stop "hc didn't start the helper, so nothing changed"; }
+echo "HQ restarts in this tab as soon as this turn ends, with: $line. Start no wait before then."

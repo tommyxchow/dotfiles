@@ -24,6 +24,8 @@ read -r is_hq active root <<<"$({ terminal; cat; } | jq -rs "$who" 2>/dev/null |
 root=${root%$'\r'}
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/board.sh" || exit 0
+# restart.sh is about to close this session, so a wait started now would hold it.
+[ -z "$(find "$HOME/.local/state/hq/restarting" -mmin -12 2>/dev/null)" ] || exit 0
 
 # One line for each child done with its close read five minutes ago or more,
 # unless the reason in `kept` is a quiet one or Needs you names it. Each reason

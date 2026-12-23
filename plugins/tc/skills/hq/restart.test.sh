@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Tests for restart.sh and quit.sh --to-shell. Run: bash plugins/tc/skills/hq/restart.test.sh
+# hc, opencode and node are stand-ins first on PATH, and home is a throwaway
+# folder, so no session is closed or started.
+here="$(cd "$(dirname "$0")" && pwd)"
+tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
+trap 'rm -rf "$tmp"' EXIT
+failed=0
+fail() { echo "FAIL  $1"; failed=1; }
+
+export HOME="$tmp/home" FAKE="$tmp" PATH="$tmp/bin:$PATH" HC_TERMINAL_ID=t1
+unset OPENCODE_SESSION_ID
+state="$HOME/.local/state/hq"
+mkdir -p "$tmp/bin" "$tmp/hq" "$state"
+cp "$here/restart.sh" "$here/quit.sh" "$tmp/hq/"
+fake() { cat >"$1" && chmod +x "$1"; }
+# How many background waits run, as hq-waits.sh counts them.
+echo 0 >"$tmp/waits"
+fake "$tmp/hq/hq-waits.sh" <<'EOF'
+#!/bin/bash
+cat "$FAKE/waits"
+EOF
+# The terminal is a shell, pid 10, with HQ, pid 20, until enter follows /exit,
+# or Ctrl+D for OpenCode. $FAKE/stuck keeps HQ there. A line typed starts pid 30.
+fake "$tmp/bin/hc" <<'EOF'
+#!/bin/bash
+echo "$*" >>"$FAKE/log"
+case "$1" in
+  get)
+    [ ! -f "$FAKE/blink" ] || { rm "$FAKE/blink"; exit 1; }
+    pid=$(cat "$FAKE/pid")
+    jq -n --argjson pid "$pid" --argjson shell "$(cat "$FAKE/shell")" --arg label "$(cat "$FAKE/label")" --arg app "$(cat "$FAKE/app")" --argjson argv "$(cat "$FAKE/argv")" --argjson turn "$(cat "$FAKE/turn")" \
+      '{pid: $shell, argv: ["pwsh.exe"], state: "live", turn: $turn, labels: {"tc.agent": $label}, foreground: {pid: $pid, argv: $argv}, status: {state: "idle", app: $app}}' ;;
+  keys)
+    [ ! -f "$FAKE/late" ] || : >"$FAKE/blink"
+    case "$*" in *enter | *ctrl+d) [ -f "$FAKE/stuck" ] || echo 10 >"$FAKE/pid" ;; esac ;;
+  send) echo 30 >"$FAKE/pid" ;;
+  attach) echo painted ;;
+esac
+EOF
+# The words in its input: none, then the /exit that was typed.
+fake "$tmp/bin/node" <<'EOF'
+#!/bin/bash
+grep -q '^keys t1 / e x i t' "$FAKE/log" && printf /exit
+exit 0
+EOF
+fake "$tmp/bin/opencode" <<'EOF'
+#!/bin/bash
+echo "opencode $*" >>"$FAKE/log"
+case "$2" in
+  session.get) echo '{"data": {"id": "ses_old", "model": {"providerID": "p", "id": "m"}, "location": {"directory": "C:/x"}}}' ;;
+  session.create) echo '{"data": {"id": "ses_New1"}}' ;;
+esac
+EOF
+fake "$tmp/bin/activity" <<'EOF'
+#!/bin/bash
+echo "activity $*" >>"$FAKE/log"
+EOF
+# No time passes, except that a sleep counts for five times its length.
+# Functions, since restart.sh puts /usr/bin first on Windows.
+sleep() { case "$1" in 1 | 5) echo $(($(cat "$FAKE/clock" 2>/dev/null || echo 0) + $1 * 5)) >"$FAKE/clock" ;; esac; }
+date() { if [ "$1" = +%s ]; then echo $((1000 + $(cat "$FAKE/clock" 2>/dev/null || echo 0))); else command date "$@"; fi; }
+export -f sleep date
+[ "$(command -v hc)" = "$tmp/bin/hc" ] || { echo "FAIL  the fake hc isn't the one found, so nothing ran"; exit 1; }
+
+# HQ as it stands when a restart is asked for.
+fresh() {
+  echo 20 >"$tmp/pid"; echo 10 >"$tmp/shell"; echo hq >"$tmp/label"; echo claude-code >"$tmp/app"
+  echo '["claude.exe", "--name", "hqv", "--model", "fable", "--resume", "x"]' >"$tmp/argv"
+  printf '# HQ board\n\n## Handoff, 9:00pm\nx\n' >"$state/board.md"
+  echo 0 >"$tmp/waits"; echo 3 >"$tmp/turn"; rm -f "$tmp/stuck" "$tmp/late" "$tmp/blink" "$tmp/clock" "$state/restarting" "$state/restart.log"; : >"$tmp/log"
+}
+ask() { said=$(bash "$tmp/hq/restart.sh" 2>&1); code=$?; }
+# refused <words it says> <what the case shows>
+refused() {
+  ask
+  case "$code $said" in 1*"$1"*) ;; *) fail "$2: $code $said" ;; esac
+  grep -q "^run" "$tmp/log" && fail "$2 starts no helper"
+}
+
+fresh; echo nav >"$tmp/label"; refused "isn't HQ's" "only HQ's own terminal restarts"
+fresh; echo 20 >"$tmp/shell"; refused "no shell runs" "with no shell under it, HQ stays"
+fresh; echo '# HQ board' >"$state/board.md"; refused "no handoff note" "the handoff is written first"
+fresh; touch -t 202601010000 "$state/board.md"; refused "no handoff note" "an old handoff doesn't count"
+fresh; echo 1 >"$tmp/waits"; refused "background wait" "a wait still running stops it"
+
+fresh; ask
+[ "$code" = 0 ] && grep -q -- '--no-parent .*--name hq-restart .*restart.sh --now t1 20 3 claude claude --name hq --model fable /hq$' "$tmp/log" ||
+  fail "the helper gets the line to type, with the model HQ was started on: $code $said $(cat "$tmp/log")"
+
+[ -f "$state/restarting" ] || fail "the stop hook is told a restart is on its way"
+echo '["claude.exe", "--model", "fable[1m]"]' >"$tmp/argv"; ask
+grep -q -- "claude --name hq --model 'fable\[1m\]' /hq$" "$tmp/log" || fail "a model with brackets is kept, in quotes: $(tail -1 "$tmp/log")"
+
+now() { bash "$tmp/hq/restart.sh" --now t1 20 3 "$@" >/dev/null 2>&1; code=$?; }
+fresh; now claude "claude --name hq /hq"
+[ "$code" = 0 ] && grep -qx 'send t1 claude --name hq /hq' "$tmp/log" && grep -q 'restarted with: claude --name hq /hq' "$state/restart.log" || fail "HQ closes and starts again: $code $(cat "$tmp/log" "$state/restart.log")"
+grep -q '^kill' "$tmp/log" && fail "nothing is killed"
+[ -f "$state/restarting" ] && fail "and the stop hook hears it's over"
+
+fresh; echo 10 >"$tmp/pid"; now claude "claude --name hq /hq"
+[ "$code" = 0 ] && grep -q '^send t1 claude' "$tmp/log" && ! grep -q '^keys' "$tmp/log" || fail "an HQ that has closed by itself is started: $(cat "$tmp/log")"
+
+fresh; echo 5 >"$tmp/turn"; now claude "claude --name hq /hq"
+[ "$code" = 1 ] && ! grep -q '^keys' "$tmp/log" && grep -q '^send t1 restart.sh stopped.*after the handoff' "$tmp/log" || fail "a turn after the handoff keeps HQ, and it hears why: $(cat "$tmp/log")"
+
+# hc answers nothing once, right after Ctrl+D, while words keep OpenCode open.
+fresh; echo opencode >"$tmp/app"; : >"$tmp/stuck"; : >"$tmp/late"; now opencode "opencode -s ses_New1" ses_New1
+[ "$code" = 1 ] && ! grep -q '^send' "$tmp/log" && grep -q "^activity add wrong HQ didn't restart --more it didn't close, so words may wait" "$tmp/log" && [ "$(grep -c '^keys' "$tmp/log")" = 1 ] || fail "a failed look isn't taken for a closed HQ: $code $(tail -3 "$tmp/log")"
+
+fresh; : >"$tmp/stuck"
+[ "$(bash "$tmp/hq/quit.sh" --to-shell t1 1)" = stayed ] || fail "a session that doesn't quit is said to have stayed"
+grep -q '^kill' "$tmp/log" && fail "nor is it killed then"
+
+fresh; echo opencode >"$tmp/app"; said=$(OPENCODE_SESSION_ID=ses_old bash "$tmp/hq/restart.sh" 2>&1)
+grep -q -- '--now t1 20 3 opencode opencode -s ses_New1 ses_New1$' "$tmp/log" && grep -q 'session.create.*"id":"m"' "$tmp/log" || fail "OpenCode gets a new session on the same model: $said $(cat "$tmp/log")"
+fresh; now opencode "opencode -s ses_New1" ses_New1
+[ "$code" = 0 ] && grep -q '^keys t1 ctrl+d' "$tmp/log" && grep -q '^send t1 opencode -s ses_New1' "$tmp/log" && grep 'session.prompt' "$tmp/log" | grep -q 'sessionID=ses_New1' || fail "and starts in it, with the skill: $(cat "$tmp/log")"
+grep -q '"id": "hq"' "$tmp/log" || fail "the hq skill comes with its first words"
+
+[ "$failed" = 0 ] && echo "restart: all cases pass"
+exit "$failed"
