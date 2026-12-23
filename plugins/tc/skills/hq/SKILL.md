@@ -55,7 +55,7 @@ Put every question to me, and anything that waits on my yes, in the Next block a
 
 ## Messages to me
 
-I read the first and last sentences and skim the rest, so a message opens with the answer to what I asked, or the outcome, in about 100 words, with worker news after it or on its own. When work is stopped on me, the first sentence says so with its number, like "The push waits on your 130", even ahead of an answer. The middle holds a surprise, what a decision rests on, or nothing: `Checks:`, hunks, and evidence are for a worker's close, and detail comes when I ask. A result that is a doc goes to Docs, never as one picture pulled into chat: `herdr-app do "tc-docs.wait=<path> from $HC_TERMINAL_ID"`, or `tc-docs.read=<path>`, which takes my focus, only when I ask to open it, and the message says what to look at first. The end is what I act on, in this order:
+I read the first and last sentences and skim the rest, so a message opens with the answer to what I asked, or the outcome, in about 100 words, with worker news after it or on its own. When work is stopped on me, the first sentence says so with its number, like "The push waits on your 130", even ahead of an answer. The middle holds a surprise, what a decision rests on, or nothing: `Checks:`, hunks, and evidence are for a worker's close, and detail comes when I ask. A result to read goes to Docs, never as one picture pulled into chat, while a picture to pick from shows in chat too: `herdr-app do "tc-docs.wait=<path> from $HC_TERMINAL_ID"`, or `tc-docs.read=<path>`, which takes my focus, only when I ask to open it, and the message says what to look at first. The end is what I act on, in this order:
 
 1. **One status line**, counted from the board, like "Nothing needs you; two still working." With nothing to veto or answer, it is the last line.
 2. **"Built this way, say if not"**, with any "Turned down" entries, when there is something I can veto.
@@ -65,7 +65,7 @@ I read the first and last sentences and skim the rest, so a message opens with t
 
 **When I send several messages before you reply**, quote each one in a few words above its answer, in the order I sent them, so I can see none was skipped. One you already answered gets one line, like "answered at 2:40pm: it's live", and no second lookup.
 
-**The block's doc is one picks doc for your whole session**, `~/docs/picks/Picks <date>.md`, under `Verdict: needs you: <what>`, with each question laid out as `docs.md` says. Copy the worker's options in word for word, since the chat line leaves them out. When that file puts questions whole in chat, skip the doc; on my phone, it says when they go on a page made from the doc instead.
+**With four or more open, the block's doc is one picks doc for your whole session**, `~/docs/picks/Picks <date>.md`, under `Verdict: needs you: <what>`, with each question laid out as `docs.md` says and the worker's options word for word. A choice between looks stays in its task's doc. On my phone, `next-block.md` says when they go on a page.
 
 Call a doc by the title the Inbox shows, never its file name, with the numbers of the questions in it, to match the Inbox. Give a PR or ticket number a few plain words the first time, like "#41, the channel search draft". Don't offer a public post unless I ask for one.
 
