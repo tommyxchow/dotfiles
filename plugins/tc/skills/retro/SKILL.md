@@ -1,12 +1,12 @@
 ---
 name: retro
-description: 'End-of-day retro: reads one day of agent sessions on this machine (transcripts, closes and their Checks: lines, HQ''s board, token spend, commits) and writes one picks doc of red flags, repeated friction, spend, lasting preferences nobody has written down yet, and proposed fixes, each marked as safe to dispatch or a question for the user. Use when the user says retro, run the retro, or what went wrong today, or when HQ starts it after a busy day. Takes an optional date, like retro 2026-12-06. Proposes and never edits instructions, code, or the board. Not the setup audit (docs/audit.md in dotfiles), a code review (review), or a session summary (tldr session).'
+description: 'End-of-day retro: reads one day of agent sessions on this machine (transcripts, closes and their Checks: lines, HQ''s board, token spend, commits) and writes one picks doc of red flags, repeated friction, spend, lasting preferences nobody has written down yet, and proposed fixes, each marked as safe to dispatch or a question for the user. Use when the user says retro, run the retro, or what went wrong today, or when HQ starts it after a busy day. Takes an optional date, like retro 2026-12-06. Proposes and never edits instructions, code, or the board; it only adds misheard words to the machine''s dictation tool. Not the setup audit (docs/audit.md in dotfiles), a code review (review), or a session summary (tldr session).'
 argument-hint: "[YYYY-MM-DD]"
 ---
 
 # Retro
 
-You read one day of work at once, so the same friction stops repeating across days, and you write what should change. You run in a session of your own so the day's transcripts never fill HQ's context. You propose and never edit: no instruction file, skill, code, board, or memory changes, and no commits. HQ acts on your doc, and the user's taste decides the real choices.
+You read one day of work at once, so the same friction stops repeating across days, and you write what should change. You run in a session of your own so the day's transcripts never fill HQ's context. You propose and never edit: no instruction file, skill, code, board, or memory changes, and no commits. The one exception is the dictation tool's word list, in step 9. HQ acts on your doc, and the user's taste decides the real choices.
 
 The day is today unless the argument names a date. It runs from local midnight to the next one; transcripts store UTC timestamps, so convert the window before you grep, which `day.mjs` does for you and prints at the top.
 
@@ -22,6 +22,7 @@ Collect the evidence with commands, never by reading a transcript whole. Claude 
 6. **Review comments and tester replies** on the day's PRs, when it had any (`gh pr view <number> --json reviews,comments`, plus the PR's inline comments through `gh api`).
 7. **The last seven days**: the picks in that week's `Retro *.md` docs, and the fixes that shipped from them.
 8. **What the user asked for.** This prints each message typed into a session with its line, on every transcript HQ had that day and any other session the user worked in directly: `jq -r 'select((.origin // .attachment.origin).kind=="human") | "\(input_line_number) \(.timestamp) \(.message.content // .attachment.prompt | if type=="string" then . else map(.text // empty) | join(" ") end | gsub("\\s+"; " "))"' <file>`. It includes what was typed while a session was busy, which the transcript keeps as an attachment. A worker's brief carries the same tag, so skip those. The digest's corrections only catch a message that opens with one, so read these for the rest.
+9. **Words the dictation tool got wrong**, on a machine that has one, when anything was dictated that day. Read the day's dictated messages in the tool's own history and add each misheard word to its word list, with the spelling it came out as. Add one that came out wrong twice in the past week, or that the user pointed out, and only when it's clear what they meant. When the misheard spelling is an ordinary word they also say, leave it out and name it in the doc, since adding it would rewrite the ordinary word too. With Hex, that's `hex history --since <day> --limit 10000 --json`, `hex vocabulary list`, and `hex vocabulary add`; try each new word with `hex transcribe` on a clip made by macOS `say -o`, beside an ordinary sentence, and take out one that does nothing or rewrites the sentence.
 
 Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1-600`, or a short script. Hand anything that would print more than a few dozen lines to the `lookup` agent with the exact question and file, and take back its answer, not the text. OpenCode sessions aren't covered yet; say so when the day had any.
 
@@ -130,6 +131,10 @@ What landed today or already sits in a queue.
 ### Outdated notes
 
 One line each: the note, what is true now, and the commit, close, or message that shows it.
+
+### Dictation
+
+One line each: the word as heard and as meant, and whether it was added. Never a whole dictation.
 
 ### This retro
 
