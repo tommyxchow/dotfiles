@@ -651,6 +651,13 @@ async function folded(list, more) {
   return { ...page, at, over, list: () => at("agents-card") };
 }
 
+test("folded, what's live is counted under its own mark, and a check only counts turns that finished", async () => {
+  const { Rail } = await loadMod("tc-side/rail.js"), { stateMark } = await loadMod("../shared/work-states.js"), { dress } = await loadMod("../shared/look.js"), { Motion } = await loadMod("../shared/motion.js");
+  const t = dress(new Motion().on(theme(), null)), drawn = new Rail({}).render(t, { done: 2, shipped: 1 }, null, false, 0, () => null, () => {}), mark = (state) => findAll(find(drawn, `count-${state}`), (n) => n.kind === "svg").map((n) => n.arg);
+  assert.deepEqual([text(find(drawn, "count-done")), text(find(drawn, "count-shipped"))], ["2", "1"]);
+  assert.deepEqual([mark("done"), mark("shipped")], [[stateMark(t, "done").arg], [stateMark(t, "shipped").arg]]);
+});
+
 test("pointing at the folded counts opens the whole list, and a click there goes and takes the card with it", async () => {
   const { cx, at, over, list } = await folded([agent("t1", "working"), agent("t2", "idle")]);
   assert.deepEqual([text(at("count-working")), at("count-idle"), list()], ["1", null, null], "nothing is built until it's pointed at");

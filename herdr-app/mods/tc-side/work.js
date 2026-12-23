@@ -159,7 +159,7 @@ export class Work {
   facts(t, k, { name, status, since, model, icon, opened }, cx) {
     const work = this.of(k), { steps, wrong } = work, live = status === "idle" && steps && isShipped(steps), more = this.more(k, work);
     return {
-      id: k.address, name, icon, state: status === "done" || live ? "shipped" : status, says: stateSaid(live ? "shipped" : status, { since, finished: more.finished }), model, steps,
+      id: k.address, name, icon, state: live ? "shipped" : status, says: stateSaid(live ? "shipped" : status, { since, finished: more.finished }), model, steps,
       task: this.task(work), now: stepState(status, wrong),
       doing: (status === "waiting" && waitingOn(k)) || sayOf(k), said: this.said(k, cx, opened), ...drawn(t, more),
     };

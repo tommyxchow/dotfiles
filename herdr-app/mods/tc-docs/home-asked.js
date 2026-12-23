@@ -25,8 +25,8 @@ const STANDS = new Map(Object.entries({
   working: { mark: "working", says: "Being worked on", open: true },
   next: { mark: "next", says: "Up next", open: true },
   live: { mark: "shipped", says: "Live" },
-  done: { mark: "shipped", says: "Done" },
-  answered: { mark: "shipped", says: "Answered" },
+  done: { mark: "done", says: "Done" },
+  answered: { mark: "done", says: "Answered" },
   "not-doing": { says: "Not doing" },
 }));
 const ORDER = [...STANDS.keys()];

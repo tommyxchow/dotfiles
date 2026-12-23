@@ -11,9 +11,9 @@ import { bare } from "./titles.js";
 
 // `color` is a role in look.js. Red is only for what needs you, so what went wrong has its own.
 export const KINDS = [
-  { id: "shipped", says: "Shipped", icon: "mods/tc-docs/check.svg", color: "finished" },
-  { id: "decided", says: "Decided", icon: "mods/tc-docs/split.svg", color: "decided" },
-  { id: "wrong", says: "Went wrong", icon: "mods/tc-docs/triangle-alert.svg", color: "wrong" },
+  { id: "shipped", says: "Shipped", icon: "mods/tc-docs/rocket.svg", color: "finished" },
+  { id: "decided", says: "Decided", icon: "mods/tc-docs/user-round-check.svg", color: "decided" },
+  { id: "wrong", says: "Went wrong", icon: "mods/tc-side/circle-x.svg", color: "wrong" },
   { id: "read", says: "To read", icon: "mods/tc-docs/file-text.svg", color: "unread" },
 ];
 // A quarter, so a look back covers a whole project. 12/19's reports came to about 40 KB, so this

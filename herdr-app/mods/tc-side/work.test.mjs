@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, style, text, theme, focus_handle, nested } from "../../test/fake-host.mjs";
 
 const { entriesIn } = await loadMod("../shared/activity.js");
-const { stateColor } = await loadMod("../shared/work-states.js"), { dress } = await loadMod("../shared/look.js");
+const { stateColor, stateMark, workState } = await loadMod("../shared/work-states.js"), { dress } = await loadMod("../shared/look.js");
 // A step still ahead and one that's done, as the sidebar's look has them.
 const { next: ahead, done, skipped } = dress(theme()).look.steps;
 const REPO = "/code/app/.git", claude = { name: "Claude Code", key: "claude", agent: true };
@@ -42,7 +42,7 @@ test("work shows on its own agent's row, as the six steps and what went wrong, a
   assert.deepEqual(slots("nav"), [skipped, done, stateColor(t, "wrong"), ahead, ahead, ahead]);
   assert.match(text(row("status-nav")), /^CI failed/);
   assert.equal(text(row("mark-nav")), "CI3 of 6", "where it is, without pointing at the bar or telling its colors apart");
-  assert.deepEqual(markOf("nav"), ["mods/tc-side/triangle-alert.svg", stateColor(t, "wrong")]);
+  assert.deepEqual(markOf("nav"), [workState("wrong").icon, stateColor(t, "wrong")]);
   assert.equal(row(`work-push-${REPO}-main-nav`), null);
   assert.equal(row("steps-hq"), null, "HQ has no task of its own");
 });
@@ -183,23 +183,23 @@ test("an agent at rest whose CI still runs waits on it, and one still working ke
   assert.equal(waiting.markOf("nav")[0], "mods/tc-side/circle-dashed.svg");
   assert.match(text(waiting.row("status-nav")), /^Waiting on CI/);
   const working = await sidebar({ workers: [worker("nav", { status: "working", report: { msg: "Fixing the test" } })], pushes: [push("nav", "failed")] });
-  assert.notEqual(working.markOf("nav")?.[0], "mods/tc-side/triangle-alert.svg");
+  assert.notEqual(working.markOf("nav")?.[0], workState("wrong").icon);
   assert.match(text(working.row("status-nav")), /^Fixing the test/);
 });
 
 test("an agent at rest whose fixes are in waits on the re-review, and one with changes still to make went wrong", async () => {
   const look = async (review) => { const { row, markOf } = await sidebar({ workers: [worker("nav")], prs: [PR("nav", review)] }); return [markOf("nav")[0], text(row("status-nav")).replace(/^#\d+ /, ""), ["waiting", "wrong"].map((state) => row(`agent-section-status-${state}`)).filter(Boolean).map(text).join()]; };
   assert.deepEqual(await look("rereview"), ["mods/tc-side/circle-dashed.svg", "waiting on re-review", "Waiting1"]);
-  assert.deepEqual(await look("changes"), ["mods/tc-side/triangle-alert.svg", "changes requested", "Went wrong1"]);
+  assert.deepEqual(await look("changes"), [workState("wrong").icon, "changes requested", "Went wrong1"]);
   const { side, row } = await sidebar({ workers: [worker("nav")], prs: [PR("gone", "rereview")] });
   row("agent-nav");
   assert.deepEqual(side.sections.forHome([]).map((one) => [one.says, one.state]), [["#41 waiting on re-review", "waiting"]], "and on Home with no agent of its own");
 });
 
-test("work that's live keeps a green check and a green bar once its agent rests", async () => {
+test("work that's live keeps the mark of shipped work, not the check of a finished turn, and a green bar once its agent rests", async () => {
   const t = theme(), { slots, markOf, rest } = await sidebar({ workers: [worker("nav")], pushes: [push("nav", "passed")] });
   assert.deepEqual(slots("nav"), [skipped, t.finished, t.finished, skipped, skipped, t.finished]);
-  assert.deepEqual(markOf("nav"), ["mods/tc-docs/check.svg", t.finished]);
+  assert.deepEqual(markOf("nav"), [workState("shipped").icon, t.finished]); assert.notEqual(workState("shipped").icon, stateMark(t, "done").arg);
   assert.match(text(find(rest("nav"), "card-head-nav")), /Shipped/);
 });
 

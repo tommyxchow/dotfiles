@@ -40,7 +40,7 @@
 // - A sub-agent with a row of its own isn't repeated under its parent; the rest are
 //   sorted needs you, went wrong, working, waiting, idle. The Idle heading counts helpers too, folded or not
 //   (Herdr counts top-level agents); a space counts all of its own.
-// - Idle draws no mark, in a slot of Herdr's width (Tommy's choice in 37d5f71), except a check on work that's live.
+// - Idle draws no mark, in a slot of Herdr's width (Tommy's choice in 37d5f71), except a rocket on work that's live.
 // - A session out of its turn that only waits on a background shell command, like HQ's
 //   wait or a CI watch, or whose work waits on CI, a review, a merge or a push, draws a still, dashed ring between Working and Idle,
 //   and its line says what it waits on (shared/waiting.js).

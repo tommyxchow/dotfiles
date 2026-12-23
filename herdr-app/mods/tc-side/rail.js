@@ -12,8 +12,8 @@ import { lights, pop } from "./shared/motion.js";
 import { REVIEW_ICON } from "./shared/review-card.js";
 import { stateColor, stateMark } from "./shared/work-states.js";
 
-// Worst first, as the list is. A finished turn and work that's live share the check they have there.
-const COUNTED = [["wrong", "wrong"], ["working", "working"], ["waiting", "waiting"], ["done", "shipped"]];
+// Worst first, as the list is, each with the mark it has there.
+const COUNTED = ["wrong", "working", "waiting", "done", "shipped"];
 // Sooner than a row's card: that one says more about what you can read already, and this is the only way to who's there.
 const OPEN = 200;
 // The parts of the window over and under what Inbox and Agents share are never less than this, less a margin.
@@ -29,16 +29,16 @@ export class Rail {
   // `counts` are the agents by state, `face` is the first one's picture, `holding` whether HQ starts nothing new, and
   // `list` draws the card's rows, and `reviews` is how many wait. Null with nothing at all.
   render(t, counts, face, holding, reviews, list, unfold) {
-    const good = (counts.done ?? 0) + (counts.shipped ?? 0), idle = counts.idle ?? 0, rows = COUNTED.map(([state, mark]) => [state, mark, state === "done" ? good : counts[state]]).filter(([, , count]) => count);
+    const idle = counts.idle ?? 0, rows = COUNTED.map((state) => [state, counts[state]]).filter(([, count]) => count);
     const agents = Boolean(rows.length || idle || face);
     if (!agents && !reviews) return null;
     // They aren't agents, so a line is over them, as in the open sidebar.
     const ruled = agents && reviews > 0;
     // Every mark in one column and every number in the next, as wide as the widest.
-    const wide = Math.ceil(Math.max(...[...rows.map(([, , count]) => count), ...(reviews ? [reviews] : [])].map((count) => figuresPx(count, TEXT)), 8));
+    const wide = Math.ceil(Math.max(...[...rows.map(([, count]) => count), ...(reviews ? [reviews] : [])].map((count) => figuresPx(count, TEXT)), 8));
     const row = (id, mark, count) => h_flex().id(`count-${id}`).h(ROW).w_full().gap(5).items_center().justify_center().child(h_flex().w(14).flex_none().justify_center().children(mark ? [mark] : [])).child(div().w(wide).flex_none().children(count ? [count] : []));
     const group = v_flex().id("agents-counts").w(RAIL_W).flex_none().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, "agents-counts")).on_click(() => { this.cards.reset(); unfold(); })
-      .children(rows.map(([state, mark, count]) => row(state, stateMark(t, mark), div().font_medium().text_color(state === "wrong" ? stateColor(t, "wrong") : t.foreground).child(figures(count, TEXT)))))
+      .children(rows.map(([state, count]) => row(state, stateMark(t, state), div().font_medium().text_color(state === "wrong" ? stateColor(t, "wrong") : t.foreground).child(figures(count, TEXT)))))
       // With nothing going on, how many rest, or the one there is, like HQ on its own, so there's still a way to it.
       .when(!rows.length && agents, (el) => el.child(h_flex().id(idle ? "count-idle" : "agents-face").h(ROW).items_center().justify_center().text_color(t.dim).child(idle ? figures(idle, TEXT) : face)))
       .when(holding, (el) => el.child(row("holding", svg("mods/tc-side/circle-pause.svg").size(ICON).text_color(t.muted))))

@@ -36,7 +36,7 @@ export function repos(t, view) {
   return section("repos", heading(t, "repos", "Repos", "last 7 days"), rows(LINE_PAD, named, ...shown.map(({ repo, commits, push }) => {
     const id = `repo-${repo}`, open = push?.link, parts = [div().id(`name-${id}`).flex_1().min_w(0).truncate().map(tipOn(t, `name-${id}`, repo, { cut: TEXT })).text_color(t.foreground).child(repo),
       h_flex().w(counts).flex_none().justify_end().text_color(t.muted).child(figures(thousands(commits), TEXT)),
-      pushed && h_flex().id(`ci-${repo}`).w(ci).flex_none().map(tipOn(t, `ci-${repo}`, push && `CI ${push.passed ? "passed" : "failed"} on the last push`)).gap(6).justify_end().items_center().children(push ? [stateMark(t, push.passed ? "shipped" : "wrong"), div().text_color(push.passed ? t.muted : t.foreground).child(day(push.at))] : [])].filter(Boolean);
+      pushed && h_flex().id(`ci-${repo}`).w(ci).flex_none().map(tipOn(t, `ci-${repo}`, push && `CI ${push.passed ? "passed" : "failed"} on the last push`)).gap(6).justify_end().items_center().children(push ? [stateMark(t, push.passed ? "done" : "wrong"), div().text_color(push.passed ? t.muted : t.foreground).child(day(push.at))] : [])].filter(Boolean);
     // Its last run on GitHub is the way on. One with no run known has nothing to open.
     return (open ? line(t, id, (cx) => cx.open_url(push.link)).gap(GAP) : h_flex().id(id).h(LINE).flex_none().gap(GAP).items_center()).children(parts);
   })));

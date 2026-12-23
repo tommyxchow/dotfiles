@@ -33,7 +33,7 @@ export function took(ms) {
   const minutes = Math.floor(ms / 60_000);
   return minutes < 1 ? "under 1m" : minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
-const JOB = { passed: ["shipped", "passed"], failed: ["wrong", "failed"], running: ["waiting", ""], waiting: ["next", "not started"], stopped: ["wrong", "cancelled"], skipped: [null, "skipped"] };
+const JOB = { passed: ["done", "passed"], failed: ["wrong", "failed"], running: ["waiting", ""], waiting: ["next", "not started"], stopped: ["wrong", "cancelled"], skipped: [null, "skipped"] };
 const RANK = ["failed", "stopped", "running", "waiting", "passed", "skipped"];
 export function jobSays({ state, from, to }, now) {
   const [, word] = JOB[state];
@@ -120,7 +120,7 @@ function same(one, other) {
 export function saysOf(t, agent) {
   const { name, state, says, finished, folder } = agent, goal = goalOf(agent), color = stateWords(t, state);
   const place = folder?.split(/[\\/]/).filter(Boolean).at(-1) ?? "", over = goal ? name : same(place, name) ? "" : place, doing = says ?? (state === "blocked" ? "Needs an answer" : null), told = finished && !same(finished.title, says), rested = says && { words: says, color: t.muted };
-  const done = finished && { words: finished.title, color: t.muted, at: finished.at };
+  const done = finished && { words: finished.title, color: t.muted, at: finished.at, mark: finished.kind === "shipped" ? "shipped" : "done" };
   const lines = LIVE.has(state) ? [doing && { words: doing, color }, told && done] : told && laterThan(agent, finished) ? [rested, done] : [done || rested];
   return { over, inFolder: !goal && Boolean(over), title: goal ?? name, lines: lines.filter(Boolean) };
 }
@@ -153,7 +153,7 @@ function laidOut(t, agent, view, width) {
     const at = roomy ? line.at : null, most = Math.max(picture ? Math.min(2, left) : 1, left - (says.lines.length - 1 - i));
     const shown = at ? [line.words] : wordLines(line.words, TEXT, room, most);
     left -= shown.length;
-    return shown.map((words) => ({ words, color: line.color, at }));
+    return shown.map((words) => ({ words, color: line.color, at, mark: line.mark }));
   });
   const named = !picture && Boolean(agent.steps) && room >= NAMED_AT && title.length + lines.length <= NAMED_LINES;
   return { ...says, picture, room, words: title, lines, timed: lines.some(({ at }) => at), named };
@@ -168,9 +168,9 @@ function card(t, agent, view, width, { over, inFolder, title, picture, room, wor
       .child(over ? div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_color(t.muted).child(over) : titled(t, title).flex_1().min_w(0).text_ellipsis_middle())
       .children([stateMark(t, state)].filter(Boolean)).child(div().flex_none().text_color(stateWords(t, state, t.muted)).child(stateName(state))).when(Boolean(since), (e) => e.child(div().flex_none().text_color(lookOf(t).faint).child(since))))
     .when(Boolean(over), (e) => e.child(v_flex().id(`title-${address}`).flex_none().children(words.map((one) => titled(t, one)))))
-    .child(v_flex().id(`lines-${address}`).pt(6).flex_1().children(lines.map(({ words, color, at }) => h_flex().h(LINE).flex_none().gap(8).items_center()
+    .child(v_flex().id(`lines-${address}`).pt(6).flex_1().children(lines.map(({ words, color, at, mark }) => h_flex().h(LINE).flex_none().gap(8).items_center()
       .child(div().flex_1().min_w(0).truncate().text_color(color).child(words))
-      .when(Boolean(at), (e) => e.child(stateMark(t, "shipped")).child(div().flex_none().ml(-2).text_color(lookOf(t).faint).child(day(at, { now })))))))
+      .when(Boolean(at), (e) => e.child(stateMark(t, mark)).child(div().flex_none().ml(-2).text_color(lookOf(t).faint).child(day(at, { now })))))))
     .child(walk(t, agent, room, named));
   const face = h_flex().relative().id(`face-${address}`).w(width).h(AGENT_HIGH).pl(AGENT_X).child(side)
     .when(Boolean(picture), (e) => e.child(image(picture.image).id(`picture-${address}`).absolute().right(PICTURE_IN).top(PICTURE_IN).w(PICTURE.wide).h(PICTURE.high).rounded(box - PICTURE_IN)));

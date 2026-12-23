@@ -8,15 +8,17 @@ import { lookOf } from "./look.js";
 const CHROME = "mods/workspace-chrome", OWN = "mods/tc-side";
 export const WORK_STATES = [
   { id: "blocked", name: "Needs you", color: (t) => t.needs_words, draw: (color, t) => div().size(lookOf(t).dot).flex_none().rounded_full().bg(color) },
-  { id: "wrong", name: "Went wrong", color: (t) => t.wrong, icon: `${OWN}/triangle-alert.svg` },
+  { id: "wrong", name: "Went wrong", color: (t) => t.wrong, icon: `${OWN}/circle-x.svg` },
   { id: "working", name: "Working", color: (t) => t.working, draw: (color, _t, still) => svg(`${CHROME}/spinner.svg`).size(12).flex_none().text_color(color).when(!still, (el) => el.spin(900)) },
   { id: "waiting", name: "Waiting", color: (t) => t.working, icon: `${OWN}/circle-dashed.svg` },
   { id: "next", name: "Up next", color: (t) => t.dim, draw: (color) => div().size(8).flex_none().rounded_full().border_1().border_color(color) },
-  { id: "shipped", name: "Shipped", color: (t) => t.finished, icon: "mods/tc-docs/check.svg" },
+  { id: "shipped", name: "Shipped", color: (t) => t.finished, icon: "mods/tc-docs/rocket.svg" },
 ];
 // What a row says of an agent with no steps, and a card of any: the six, a finished turn, and one at rest.
 const ENDED = { done: "Finished", idle: "Idle" };
 export const stateName = (id) => ENDED[id] ?? byId.get(id)?.name;
+// A check says something is done or passed, like a finished turn or a CI run, and never that it's live, which is the rocket.
+const DONE = { color: (t) => t.finished, icon: "mods/tc-docs/check.svg" };
 const byId = new Map(WORK_STATES.map((state) => [state.id, state]));
 // The state with its time as one phrase, wherever the two are said together: "Working for 23 minutes", "Needs you since
 // 11:20pm", "Finished 5 minutes ago". `since` is when it got that way. For shipped work that's when it shipped, from
@@ -36,7 +38,7 @@ export const stateColor = (t, id) => byId.get(id)?.color(t);
 // question look like several things to do.
 export const stateWords = (t, id, quiet = t.foreground) => (id === "wrong" ? stateColor(t, id) : id === "blocked" ? t.foreground : quiet);
 // Which of several to say when there's room for one, like a tab with two agents in it. "done" is a finished turn
-// nobody has looked at yet, which has the shipped mark.
+// nobody has looked at yet.
 const RANK = { blocked: 4, wrong: 3.5, done: 3, working: 2, waiting: 1.5, idle: 1, shipped: 0.5 };
 export const urgency = (status) => RANK[status] ?? 0;
 // { address: state } for each agent whose row says more than Herdr knows of it, like a failed CI run after its turn
@@ -50,9 +52,9 @@ export const stepState = (status, wrong) => (status === "blocked" ? "blocked" : 
 // behind the usual words, and its dot is a step smaller. "29" is 16%.
 export const needsTint = (t) => `${stateColor(t, "blocked")}29`;
 export const rowMark = (t, id, still = false) => (id === "blocked" ? stateMark(t, id).size(lookOf(t).dot - 2) : stateMark(t, id, still));
-// Its mark, for a 14px slot. A finished turn has the check of shipped work, and one at rest has none. `still` holds the
+// Its mark, for a 14px slot. A finished turn, or anything that passed, is "done" and has a check, and one at rest has none. `still` holds the
 // working ring, for one something passes over: Herdr draws all that spins over everything else.
 export function stateMark(t, id, still = false) {
-  const state = byId.get(id === "done" ? "shipped" : id);
+  const state = id === "done" ? DONE : byId.get(id);
   return state ? state.draw?.(state.color(t), t, still) ?? svg(state.icon).size(12).flex_none().text_color(state.color(t)) : null;
 }

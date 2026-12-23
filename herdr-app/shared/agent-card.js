@@ -24,7 +24,7 @@ export const hueIn = (t, name) => (name === "wrong" ? stateColor(t, "wrong") : t
 // Facts another mod sent as plain data, with this theme's colors: `work` lines have a `hue` and `did` a `kind`.
 export const drawn = (t, { work = [], did = [], ...rest }) => ({ ...rest, work: work.map(({ hue, ...one }) => ({ ...one, color: hueIn(t, hue) })), did: did.map(({ kind, ...one }) => ({ ...one, icon: kindIcon(t, kind) })) });
 // The same for one agent as the sidebar shares it (home-data.js). `said` is its last words, where the view has them.
-export const cardFacts = (t, { address, name, app, state, wrong, says, task, steps, model, work, context, did, since, finished }, said) => ({ id: address, name, icon: app && appIcon(app, ICON, t), state: state === "done" ? "shipped" : state, says: stateSaid(state, { since, finished }),
+export const cardFacts = (t, { address, name, app, state, wrong, says, task, steps, model, work, context, did, since, finished }, said) => ({ id: address, name, icon: app && appIcon(app, ICON, t), state, says: stateSaid(state, { since, finished }),
   task, steps, model, now: stepState(state, wrong), doing: says, said, ...drawn(t, { work, context, did }) });
 const label = (t, words) => div().text_color(t.dim).child(words);
 
