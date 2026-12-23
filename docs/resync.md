@@ -312,8 +312,8 @@ script as one never turned on, so a second run would turn it back on.
 
 ## Third-party skills
 
-Up to nine skills in `~/.claude/skills` come from somewhere other than the
-installer: three through `gh skill` on every machine, four more from Mobbin on some, and `hc` and `herdr-app` from the Herdr
+Up to ten skills in `~/.claude/skills` come from somewhere other than the
+installer: three through `gh skill` on every machine, one more where Hex is installed, four from Mobbin on some, and `hc` and `herdr-app` from the Herdr
 desktop app's own binaries. All are user scope, Claude Code
 agent only; OpenCode 2 reads that same folder, so do not install them again
 for it.
@@ -328,12 +328,22 @@ gh skill install vercel-labs/agent-skills skills/react-best-practices --agent cl
 gh skill install shadcn-ui/ui skills/shadcn --agent claude-code --scope user
 ```
 
+`hex-annotate` from `anomalyco/hex` lets an agent read a screen recording made with Hex Annotate.
+It belongs only on a machine that has Hex, and needs a switch in Hex that `hex/setup.json` holds.
+Install it when it's missing there. A computer whose Hex was set up before 12/22 needs the switch by
+hand, with the `hex` command from Hex dictation above:
+
+```bash
+gh skill install anomalyco/hex skills/hex-annotate --agent claude-code --scope user
+hex labs on annotate-agent-tools
+```
+
 `best-practices`, `plain-writing`, `redesign-screen` and `search` come from
 `mobbin/skills`, pinned to a commit. They need a Mobbin account, so they are only on
 a machine where Tommy set Mobbin up: keep them there, and don't install them on
 another or call them missing.
 
-Update the first three one name at a time and Mobbin's four together, through the check in Outside updates,
+Update the first three and `hex-annotate` one name at a time and Mobbin's four together, through the check in Outside updates,
 never with a bare `gh skill update --all`.
 
 This section is the list of third-party skills. A leftover is one it doesn't
