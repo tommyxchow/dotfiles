@@ -70,13 +70,20 @@ test("a panel that isn't dressed keeps the theme's own fills, and the corners an
   assert.deepEqual([look.over, look.on, look.picked, look.line, look.corner, look.box, look.apart, look.drop], [theme.hover, theme.selected, theme.raised, theme.border, 7, 10, 0, 8]);
 });
 
+// Every file of ours that draws, as its path from here.
+const drawn = () => [["../shared/", readdirSync(new URL("./", import.meta.url))], ...readdirSync(new URL("../mods/", import.meta.url)).map((mod) => [`../mods/${mod}/`, readdirSync(new URL(`../mods/${mod}/`, import.meta.url))])]
+  .flatMap(([folder, names]) => names.filter((name) => name.endsWith(".js")).map((name) => folder + name));
+const linesWith = (files, wrong) => files.flatMap((file) => readFileSync(new URL(file, import.meta.url), "utf8").split("\n").filter(wrong).map((line) => `${file}: ${line.trim().slice(0, 100)}`));
+
 test("a mod asks for a color by what it's for, and never by its hue", () => {
   // Code is drawn in the terminal's own colors, and so are the marks of spaces, files and a doc's kind.
   const CODE = /const (tokenColor|syntaxColors) = |t\.added_words : t\.ansi2|=== "current" \? t\.ansi0/, HUE = /\bt\.(ansi\d+|accent|blocked|done|idle|unknown)\b|"(ansi\d+|accent)"/;
-  const files = [["../shared/", readdirSync(new URL("./", import.meta.url))], ...readdirSync(new URL("../mods/", import.meta.url)).map((mod) => [`../mods/${mod}/`, readdirSync(new URL(`../mods/${mod}/`, import.meta.url))])]
-    .flatMap(([folder, names]) => names.filter((name) => name.endsWith(".js") && !["look.js", "code-font.js", "space-colors.js", "about.js", "files.js"].includes(name)).map((name) => folder + name));
-  const found = files.flatMap((file) => readFileSync(new URL(file, import.meta.url), "utf8").split("\n").filter((line) => HUE.test(line) && !CODE.test(line)).map((line) => `${file}: ${line.trim().slice(0, 100)}`));
-  assert.deepEqual(found, []);
+  const files = drawn().filter((file) => !["look.js", "code-font.js", "space-colors.js", "about.js", "files.js"].includes(file.split("/").at(-1)));
+  assert.deepEqual(linesWith(files, (line) => HUE.test(line) && !CODE.test(line)), []);
+});
+
+test("a shadow is one of the three in look.js, by what floats, and never drawn by its size", () => {
+  assert.deepEqual(linesWith(drawn().filter((file) => file !== "../shared/look.js"), (line) => /\.shadow_\w+\(/.test(line)), []);
 });
 
 test("every role has a color, in our themes and in one that names none of them", () => {
