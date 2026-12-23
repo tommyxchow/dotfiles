@@ -218,7 +218,7 @@ import { iconPx, namedLines, programAt, tipNaming } from "./shared/session-line.
 import { iconButton, sendWords, textButton, solidButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
-import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, dress, lookOf } from "./shared/look.js";
+import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, dress, lookOf, nested } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { findSteps } from "./shared/float-bar.js";
@@ -338,6 +338,7 @@ const countLines = (text) => text ? text.split("\n").length - Number(text.endsWi
 // when it's opened. Each read stops at readTextFile's 1 MiB, about the sidebar's own bound.
 const UNTRACKED_COUNTED = 200;
 
+const BAR_IN = (BAR - 1 - ROW) / 2; // From Send to the edges of the row at the foot.
 // Diff rows sit as close as the terminal's; characters were measured at 7px for 11px text.
 const rowHeight = size => rowPitch(size, Number(settings().terminal_line_height) || 1);
 // Kept clear at a wrapped line's right end, so its last characters don't sit under the scrollbar.
@@ -3025,20 +3026,20 @@ export default class Changes extends View {
     const sendBar = [
       (listing || Boolean(this.sent || this.sendError)) && v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)
         .when(listing, (e) => e
-          // No right padding: Send ends on the panel's 6px column, like the rows and buttons above.
+          // Send is as far from the row's end as from its top, so it sits evenly in the fill under the pointer.
           // pl(5): the chevron's glyph sits 3px inside its box, so its ink starts 14px in, on
           // the file letters' column.
-          .child(h_flex().id("comments-toggle").h(BAR - 1).pl(5).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, "comments-toggle"))
+          .child(h_flex().id("comments-toggle").h(BAR - 1).pl(5).pr(BAR_IN).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, "comments-toggle"))
             .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; this.motion.fold("comments", this.commentsOpen, cx); cx.notify(); })
             .child(div().flex_none().text_color(t.dim).child(foldArrow(t, "comments-arrow", this.commentsOpen)))
             .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(comments.length ? count(comments.length, "comment", "comments") : "No comments"))
-            .child(solidButton("comments-send", sending ? "Sending…" : names ? sendWords(t, who, canSend, programAt(target.address)) : "Send", t, (cx) => this.send(cx), !canSend)
+            .child(solidButton("comments-send", sending ? "Sending…" : names ? sendWords(t, who, canSend, programAt(target.address)) : "Send", t, (cx) => this.send(cx), !canSend, false, nested(lookOf(t).corner, BAR_IN))
               // A long session name, and any in the narrow column, is left to the tooltip.
               .map(tipOn(t, "comments-send", target && !names && sendsTo, tipNaming(t, target ? [{ name: who, app: programAt(target.address) }] : []))))))
         // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
         // Folded, the 6px under the row stays, so it grows from there.
         .when(listing && !drawer, (e) => e.child(div().h(6)))
-        .when(listed.length > 0, (e) => e.child(drawer.box(div().id("comments-drawer").flex_none()).child(drawer.inside(drawer.fades(v_flex().id("comments-drawn"))).child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(listed.map(({ c, removed }) => removed ? this.removedRow(c, t) : h_flex().id(`comment-${c.id}`).h(2 * ROW - 8).flex_none().pl(8).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `comment-${c.id}`)).text_size(TEXT)
+        .when(listed.length > 0, (e) => e.child(drawer.box(div().id("comments-drawer").flex_none()).child(drawer.inside(drawer.fades(v_flex().id("comments-drawn"))).child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(listed.map(({ c, removed }) => removed ? this.removedRow(c, t) : h_flex().id(`comment-${c.id}`).h(2 * ROW - 8).flex_none().pl(8).pr((ROW - 8) / 2).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `comment-${c.id}`)).text_size(TEXT)
             .on_click((_e, cx) => this.openComment(c, cx))
             // The words go under the lines they're about, as one row would cut both.
             .child(v_flex().flex_1().min_w(0)
