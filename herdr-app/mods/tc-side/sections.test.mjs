@@ -862,6 +862,52 @@ test("a question that's taken back, or a send that fails, never shows a check", 
   assert.equal(row("question-row-9"), null, "and it doesn't wait");
 });
 
+test("the last of two answers throws the confetti once both have gone and left the list, and one alone doesn't", async (t) => {
+  for (const [asked, lies] of [[board, true], [board.replace(/- 9.*\n/, ""), false]]) {
+    for (const key of ["confetti", "confetti-dealt"]) localStorage.removeItem(key);
+    const ends = [], files = { [BOARD]: asked, [PICKS]: "# Picks" }, page = await moving(t, { files, readTextFile: async (path) => files[path] ?? null, shared: { "tc.docs.needs": [] }, hc: () => new Promise((resolve) => ends.push(resolve)) }), { row, press, later } = page;
+    const there = () => Boolean(JSON.parse(localStorage.getItem("confetti") ?? "null"));
+    row("inbox-list"); if (lies) press("recommend-all"); else press("question-row-10", "choice-10-b");
+    press(lies ? "send-all" : "send-10"); await settle(); row("inbox-list");
+    assert.equal(there(), false, "it's only on its way");
+    ends.forEach((end) => end({ code: 0, stdout: "", stderr: "" })); await settle(); await settle(); row("inbox-list");
+    assert.equal(there(), false, "they're still in the list with their checks");
+    for (let i = 0; i < 6; i++) { later(1000); row("inbox-list"); }
+    assert.equal(row("question-row-10"), null); assert.equal(there(), lies);
+    t.mock.timers.reset();
+  }
+});
+
+test("two answers throw the confetti also when HQ drops their questions before they're known to have gone", async (t) => {
+  for (const key of ["confetti", "confetti-dealt"]) localStorage.removeItem(key);
+  const ends = [], files = { [BOARD]: board, [PICKS]: "# Picks" }, page = await moving(t, { files, readTextFile: async (path) => files[path] ?? null, shared: { "tc.docs.needs": [] }, hc: () => new Promise((resolve) => ends.push(resolve)) }), { row, press, later } = page;
+  row("inbox-list"); press("recommend-all"); press("send-all"); await settle(); row("inbox-list");
+  files[BOARD] = "## Needs you\n"; await page.side.inbox.load(page.cx);
+  for (let i = 0; i < 6; i++) { later(1000); row("inbox-list"); }
+  assert.ok(!localStorage.getItem("confetti"), "they may still come back");
+  ends.forEach((end) => end({ code: 0, stdout: "", stderr: "" })); await settle(); await settle(); row("inbox-list");
+  assert.ok(localStorage.getItem("confetti"));
+  const { answering } = page.side.inbox, sends = () => { host.state.shared["tc.docs.answers"] = { shop: { sendId: "page-1", sending: Date.now() } }; return answering.onWay(); };
+  assert.deepEqual([answering.onWay(), sends()], [false, true], "one from its doc's page is waited for too");
+});
+
+test("folded, agents that stop asking count as they do open: each empty Inbox starts over, and one that was closed isn't dealt with", async (t) => {
+  const stopped = (...names) => names.map((name) => ({ address: `t-${name}`, name, state: "live", status: "blocked", pane: `p-${name}`, program: claude })), at = (...names) => names.map((name) => ({ ...stopped(name)[0], status: "working" }));
+  const files = { [BOARD]: "## Needs you\n" }, lies = async (...steps) => {
+    for (const key of ["confetti", "confetti-dealt"]) localStorage.removeItem(key);
+    const page = await moving(t, { terminals: [hq, ...stopped("nav", "tax")], agents: stopped("nav", "tax"), files, readTextFile: async (path) => files[path] ?? null, shared: { "tc.docs.needs": [] } });
+    page.row("inbox-list"); // Drawn open first, so what was in it is remembered.
+    host.state.sidebarWidth = 44; page.draw();
+    for (const now of steps) { host.state.terminals = [hq, ...now]; host.state.agents = now; for (let i = 0; i < 4; i++) { page.later(1000); page.draw(); } }
+    t.mock.timers.reset();
+    return Boolean(localStorage.getItem("confetti"));
+  };
+  assert.equal(await lies(at("nav", "tax")), true, "both dealt with");
+  assert.equal(await lies([]), false, "both closed");
+  assert.equal(await lies([...at("nav"), ...stopped("tax")], at("nav")), false, "one dealt with and one closed");
+  assert.equal(await lies([], stopped("one"), at("one"), stopped("two"), at("two")), false, "each came alone");
+});
+
 test("while the pointer is on the Inbox no row moves or leaves, and once it goes or rests for five seconds they catch up", async (t) => {
   const files = { [BOARD]: board, [PICKS]: "# Picks" }, page = await moving(t, { files, readTextFile: async (path) => files[path] ?? null }), { row, later, cx, side, tick, checked } = page;
   host.state.window = { visible: true, active: true };

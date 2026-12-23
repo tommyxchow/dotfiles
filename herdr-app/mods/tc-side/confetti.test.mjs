@@ -1,0 +1,82 @@
+// Tests for confetti.js. Run: node --test herdr-app/mods/tc-side/confetti.test.mjs
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { findAll, host, loadMod, style, theme } from "../../test/fake-host.mjs";
+
+const { Confetti } = await loadMod("tc-side/confetti.js");
+const NOON = new Date(2026, 11, 22, 12).getTime(), DAY = 86_400_000, cx = { timer: { after() {} }, notify() {} };
+const fresh = (state = {}) => { host.reset({ window: { visible: true }, ...state }); for (const key of ["confetti", "confetti-dealt"]) localStorage.removeItem(key); return new Confetti(); };
+const waits = (...keys) => ({ items: keys.map((key) => ({ key, path: key.split(" ")[1] })), isDealtWith: () => true, going: false, needs: keys.length > 0, clear: !keys.length, shows: true });
+const asks = waits("question a", "question b"), clear = waits();
+const lies = (one) => Boolean(one.kept && !one.kept.swept);
+
+test("it's thrown once a day, only when something that needed you is dealt with, and a new question sweeps it up for the day", () => {
+  const one = fresh();
+  one.look(clear, cx, NOON);
+  assert.equal(lies(one), false, "a sidebar that starts with nothing to do has cleared nothing");
+  one.look(asks, cx, NOON); one.look({ ...clear, clear: false }, cx, NOON);
+  assert.equal(lies(one), false, "the last of it is still on its way out");
+  one.look(clear, cx, NOON);
+  assert.equal(lies(one), true); assert.equal(one.air, "held");
+  assert.equal(lies(new Confetti()), true, "a sidebar started over still has it");
+  one.look(asks, cx, NOON + 1000); one.look(clear, cx, NOON + 2000);
+  assert.equal(lies(one), false, "not twice in a day");
+  one.look(asks, cx, NOON + DAY); one.look(clear, cx, NOON + DAY);
+  assert.equal(lies(one), true, "the next day has its own");
+});
+
+test("it isn't thrown while an agent's work has gone wrong, and only lies there when nobody could see it fly", () => {
+  const wrong = fresh({ shared: { "tc.marks": { k1: "wrong" } } });
+  wrong.look(asks, cx, NOON); wrong.look(clear, cx, NOON);
+  assert.equal(lies(wrong), false);
+  for (const [state, shows] of [[{ window: { visible: false } }, true], [{ window: { visible: true, active: false } }, true], [{}, false]]) {
+    const away = fresh(state);
+    away.look(asks, cx, NOON); away.look({ ...clear, shows }, cx, NOON);
+    assert.equal(lies(away), true); assert.equal(away.air, null);
+  }
+});
+
+test("once it's down nothing glides, whatever size the Inbox gets, and once it's swept nothing is drawn", () => {
+  const one = fresh(), t = theme(), box = { width: 300, high: 90, x: 60, y: 20 };
+  const glides = (at) => findAll(one.draw(t, box, at)[0], (el) => /^confetti-(fall-)?\d+$/.test(el.elementId)).filter((el) => style(el, "transition")[1].duration > 1).length;
+  one.look(asks, cx, NOON); one.look(clear, cx, NOON);
+  one.air = "thrown";
+  assert.ok(glides(NOON + 100) > 0);
+  assert.equal(glides(NOON + 2000), 0);
+  one.look(asks, cx, NOON + 5000);
+  assert.equal(one.draw(t, box, NOON + 5001).length, 1, "it fades first");
+  assert.equal(one.draw(t, box, NOON + 9000).length, 0);
+  assert.equal(new Confetti().draw(t, box, NOON + 9000).length, 0);
+});
+
+test("one thing that came alone clears without it and leaves the day's for a pile, however long that took and through a reload", () => {
+  const one = fresh();
+  one.look(waits("question a"), cx, NOON); one.look(clear, cx, NOON);
+  assert.equal(lies(one), false, "one alone");
+  one.look(waits("question b"), cx, NOON); one.look(clear, cx, NOON);
+  assert.equal(lies(one), false, "nor does it count towards the next");
+  one.look(waits("question c", "question d"), cx, NOON); one.look(waits("question d"), cx, NOON);
+  const again = new Confetti();
+  again.look(waits("question d"), cx, NOON); again.look(clear, cx, NOON);
+  assert.equal(lies(again), true, "the sidebar started over in between");
+});
+
+test("only what you dealt with counts, once, and not before its answer has really gone", () => {
+  const taken = fresh();
+  taken.look(asks, cx, NOON); taken.look({ ...clear, isDealtWith: ({ key }) => key === "question a" }, cx, NOON);
+  assert.equal(lies(taken), false, "the other was taken back");
+  const back = fresh();
+  back.look(asks, cx, NOON); back.look(waits("question b"), cx, NOON); back.look(asks, cx, NOON);
+  back.look({ ...clear, isDealtWith: ({ key }) => key === "question b" }, cx, NOON);
+  assert.equal(lies(back), false, "one asked again after its answer, and then taken back");
+  const doc = fresh();
+  doc.look(waits("question shop.md"), cx, NOON); doc.look(waits("doc shop.md"), cx, NOON); doc.look(clear, cx, NOON);
+  assert.equal(lies(doc), false, "a doc is no second thing after its own question");
+  const slow = fresh();
+  slow.look(asks, cx, NOON); slow.look({ ...clear, going: true, isDealtWith: () => false }, cx, NOON);
+  assert.equal(lies(slow), false, "it's still on its way");
+  slow.look(waits("question b"), cx, NOON);
+  assert.equal(lies(slow), false, "it came back");
+  slow.look({ ...clear, going: true, isDealtWith: () => false }, cx, NOON); slow.look(clear, cx, NOON);
+  assert.equal(lies(slow), true, "both have gone");
+});

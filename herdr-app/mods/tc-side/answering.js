@@ -5,7 +5,7 @@
 
 import { hc, run, setShared, shared } from "herdr";
 import { alike, answerText, inDoc, isAnswered, sameChoice, sameQuestion, says } from "./shared/answer-text.js";
-import { ANSWERS, BOARD_ANSWERS as OWN, answersTo, correctsAt, goesOn, hasWords, isChanged, keepAnswers, landed, leaveEarly, merged, say, sendUnderWay, sentAs, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
+import { ANSWERS, BOARD_ANSWERS as OWN, answersTo, correctsAt, goesOn, hasWords, isChanged, keepAnswers, landed, leaveEarly, merged, pageSending, say, sendUnderWay, sentAs, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
 import { asksStill, DOC_QUESTIONS } from "./shared/docs-page.js";
 import { keyOf, slash } from "./shared/docs-open.js";
 import { logDecision } from "./shared/decided.js";
@@ -71,7 +71,7 @@ export class Answering {
   // `failed` has each send that didn't go, as { to: who it was for, asks: those not sent since, why }, each with what was `picked`,
   // since its question can lose that meanwhile.
   // `typing` is the box for your own words (own-words.js), and `moved` the open question HQ worded another way: { from, to }.
-  constructor(now = () => []) { this.now = now; this.typing = this.moved = null; this.outgoing = new Map(); this.pressing = new Set(); this.queued = new Map(); this.failed = []; this.quiet = new Set(); this.opened = this.carded = null; this.seen = {}; }
+  constructor(now = () => []) { this.now = now; this.typing = this.moved = null; this.outgoing = new Map(); this.pressing = new Set(); this.queued = new Map(); this.failed = []; this.quiet = new Set(); this.opened = this.carded = null; this.seen = {}; this.went = () => {}; }
 
   // The groups of questions, each sent as one message: { id, to, title, asks }, and the paths of
   // the docs drawn this way. `questions` are the board's, and `hq` is { address, name }.
@@ -327,6 +327,8 @@ export class Answering {
   sending(group) {
     return this.outgoing.has(group.id) || Boolean(own().out[group.id]) || Date.now() - (own().sending[group.id] ?? 0) < SEND_LIMIT || docsOf(group).some(sendUnderWay);
   }
+  // Whether any answer, from here or a doc's page, was sent and isn't known to have gone, so it may still come back.
+  onWay() { return pageSending() || this.pressing.size > 0 || this.outgoing.size > 0 || Object.keys(own().out).length > 0; }
   // Whether this answer is on its way or next in line, and so can't be changed. A send from Docs or another window doesn't
   // say which ones it took, so then it's all of them.
   holds(group, ask) { return this.pressing.has(idOf(group, ask)) || this.goes(group, ask); }
@@ -495,6 +497,7 @@ export class Answering {
     try {
       const result = await hc(["send", group.to.address, answerText(group.title, list.map((ask) => this.spelled(ask, went[ask.key])), went, "in the sidebar")]);
       if (result.code !== 0) throw new Error(sendFailure(result));
+      for (const ask of list) this.went(group, ask);
       const at = Date.now(), asked = this.now().find((one) => one.id === group.id)?.asks ?? [];
       // One HQ worded another way meanwhile has a copy of its answer (`reword`), which went too.
       const again = (ask) => asked.filter((one) => !ask.doc && one.boardKey !== ask.boardKey && (isOne(ask, one) || (!went[ask.key].pick && follows(ask, one))));

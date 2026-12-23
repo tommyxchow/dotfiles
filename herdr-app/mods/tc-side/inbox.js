@@ -10,6 +10,7 @@ import { focused, machines, readTextFile, run, setShared, settings, shared, term
 import { AskPictures } from "./ask-picture.js";
 import { heldOn, questionsOn, unreadable } from "./asks.js";
 import { Answering, idOf } from "./answering.js";
+import { Confetti } from "./confetti.js";
 import { listedAgents, needingYou } from "./agents.js";
 import { OwnWords, keeps, opens } from "./own-words.js";
 import { ARROW_PX, CARD_AS, CARD_PAD, CARD_W, DOT_PX, GAP, HEADING_BOTTOM, HEADING_TOP, HELD, HOLDING, INDENT_PX, LINE_PX, RETRY_MS, SIDES_PX, TICK_MS, YOU, CardRows, dayHeading, firstFew, goTo, grown, grownCard, heading, hqDir, isHq, line, loading, nameOf, needsDot, railCell, sayOf, userHome } from "./parts.js";
@@ -118,6 +119,7 @@ const titleLines = (title, room, ends) => { const two = twoLines(title, TEXT, ro
 export class Inbox {
   constructor(cx, persist, split = new Split(), told = () => {}) {
     this.persist = persist;
+    this.confetti = new Confetti();
     this.told = told; // Says that how they share it changed.
     this.split = split; // What it, Spaces and Agents share (sidebar.js).
     this.cards = new HoverCards();
@@ -139,6 +141,7 @@ export class Inbox {
     this.on = new Set(); // What of this the pointer is on: its list, or the card you answer in over it.
     this.cardAt = 0; // When it came onto that card.
     this.answering = new Answering(() => this.answers().groups);
+    this.answering.went = (group, ask) => this.confetti.sent(rowOf(group, ask));
     this.own = new OwnWords(this.answering, { groups: () => this.answers().groups, send: (id, cx) => this.send(id, cx), where: () => ({ card: this.card.open }), left: () => { if (this.card.open) this.card.handle.focus(); } });
     this.saysIt = new Map(); // What each Send was drawn for (`saysOf`), by its question, or null for the one that sends all.
     this.asking = null; // The card over a row you're answering in, once you've pressed something in it: { name, from }, `from` being where you were.
@@ -421,6 +424,7 @@ export class Inbox {
       .children(this.wasTyping ? [keeps.stand(this.wasTyping, cx, () => { this.wasTyping = null; })] : []);
     if (narrow) {
       const cell = this.rail(t, cx);
+      this.celebrate(cx);
       this.railed = Boolean(cell); this.needs(cx);
       return part.when(this.railed, (el) => el.items_center().pb(GROUP).child(cell));
     }
@@ -428,10 +432,11 @@ export class Inbox {
     const rows = this.rows(t, width, false, cx);
     if (this.reveal) this.scrollTo(cx);
     const past = this.pastRows(t, width);
+    this.celebrate(cx);
     const most = this.most(); // How the two divide it.
     this.needs(cx);
     this.fits = JSON.stringify(most);
-    return part.min_h(TINT).border_b(1).border_color(t.border).child(this.rule(t)).child(this.heading(t, width))
+    return part.min_h(TINT).border_b(1).border_color(t.border).child(this.rule(t)).children(this.thrown(t, width, past)).child(this.heading(t, width))
       .child(v_flex().id("inbox-room").w_full().min_h(0).max_h(most.own - HEAD_PX - 1)
         .child(v_flex().relative().w_full().min_h(0)
           .child(v_flex().id("inbox-list").w_full().min_h(0).px(8).pb(past ? 0 : END_PX - 1).overflow_y_scroll().track_scroll(this.scroll).children([...this.top, ...(motionOf(t)?.spread(ALL, !this.folded(), () => rows) ?? rows)]))
@@ -631,6 +636,18 @@ export class Inbox {
     const answers = this.answers(), kind = this.quiet(answers)?.kind, needs = answers.open > 0 || answers.missed.length > 0;
     const line = div().id("rule-answer").flex_none().h(1).bg(t.border);
     return needs || kind === "clear" ? line.relative().child(wash(needsHue(t, needs), under, TINT_STRENGTH)) : line;
+  }
+
+  // Confetti once a day, as the last of several things that need you has left the list and its answer has really gone (confetti.js).
+  celebrate(cx) {
+    if (!this.persist) return;
+    const answers = this.answers(), needs = answers.open > 0 || answers.missed.length > 0;
+    const items = [...[answers.only, ...answers.stopped].filter(Boolean).map((agent) => ({ key: `stopped ${agent.address}`, agent })), ...answers.groups.flatMap((group) => group.asks.filter((ask) => answers.waiting.includes(ask)).map((ask) => ({ key: rowOf(group, ask), path: ask.path, ask }))), ...answers.docs.map((doc) => ({ key: `doc ${doc.path}`, path: doc.path, doc }))];
+    if (this.narrow) this.sessions = this.agents(); // Folded, the list that keeps them isn't drawn, and nor is what's in it.
+    this.confetti.look({ items, isDealtWith: (item) => this.isSettled(item), going: this.answering.onWay(), needs, clear: this.quiet(answers)?.kind === "clear" && !this.leaves.length && (this.narrow || !this.laid.length), shows: !this.narrow }, cx);
+  }
+  thrown(t, width, past) {
+    return this.confetti.draw(t, { width, high: HEAD_PX + (past ? PAST_PX : END_PX) - 1, x: SIDES_PX / 2 + textPx(TITLE, TEXT) + GAP + ICON / 2, y: 1 + HEADING_TOP + ROW / 2 });
   }
 
   // In the card it only names it, with no fold.
