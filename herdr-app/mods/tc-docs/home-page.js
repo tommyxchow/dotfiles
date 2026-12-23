@@ -34,6 +34,7 @@ import { TEXT } from "./shared/look.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { SIDEBAR, expanded, findNode } from "./shared/sidebar.js";
 import { RowViews } from "./shared/row-views.js";
+import { changeKey } from "./shared/changed.js";
 import { Clicks } from "./shared/work-rows.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
@@ -158,7 +159,7 @@ export class HomePage {
   part(t, view, part, cx) {
     const own = OWN.get(part);
     if (!own) return part(t, view, cx);
-    const look = [view.at.side, dayOf(Date.now()), new Date().getHours(), own.from(view)].join(" ");
+    const look = [view.at.side, dayOf(Date.now()), new Date().getHours(), changeKey(`home-${part.name}`), own.from(view)].join(" ");
     if (this.parts.get(part)?.look !== look) this.parts.set(part, { look, any: own.any(view) });
     return this.parts.get(part).any ? this.views.row(t, part.name, (t) => part(t, view, cx), { look }) : null;
   }

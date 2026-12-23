@@ -90,6 +90,7 @@ import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Pictures } from "./pictures.js";
 import { SMALL_PIN, pinAt, spotOn } from "./pins.js";
 import { RightMenu } from "./right-menu.js";
+import { ChangeCards } from "./shared/changed.js";
 import { isZoomed, keepsKeys, pastContents, sayBar } from "./shared/page-bar.js";
 import { sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
@@ -235,7 +236,7 @@ export default class Docs extends View {
   init(_props, cx) {
     this.row = props()?.part === "row"; this.onlyPicture = props()?.part === "picture" ? props() : null;
     if (!checking()) takeOverFont();
-    this.motion = new Motion();
+    this.motion = new Motion(); this.motion.changed = new ChangeCards();
     this.widening = new Widths(); // Its width, while an edge beside it is dragged.
     this.pieces = new Pieces(); this.pieces.strayed = () => { if (this.glide.goal === null) this.letGo(); }; this.sizes = new Map(); this.sized = { pieces: new Set(), drawn: [] }; // Which pieces are measured, for each doc as it lay last, and for the one up.
     this.motion.scrolling = () => (this.here() === ACTIVITY ? this.activity.pieces : this.pieces).moving();
@@ -539,7 +540,7 @@ export default class Docs extends View {
     if (mine === null) return;
     if (!mine) { this.taken = want.at; return; }
     if (this.claimed !== want.at) { this.claimed = want.at; if (!want.there) setShared(CLAIMED, want.at); } // One that names a page's own tab is no other's.
-    const turns = want.there && !want.path; // A press on a page's button, which the fill slides for.
+    const turns = want.there && !want.path && !want.stays; // A press on a page's button, which the fill slides for.
     if (turns) hush(SLIDES);
     if (want.path && !this.docs) return;
     // One saved after this list was read, like a doc the sidebar has just heard of, isn't in it yet, so
@@ -552,6 +553,7 @@ export default class Docs extends View {
   }
   // Shows what was asked for.
   takes(want, cx) {
+    if (want.picture) { if (!want.stays) this.showPage(want.page, cx); this.openFile(want.picture, null, cx); cx.notify(); return; }
     if (want.page) { this.showPage(want.page, cx); this.from = want.from ?? null; cx.notify(); return; }
     if (want.activity) {
       this.show(ACTIVITY, cx);
@@ -574,7 +576,7 @@ export default class Docs extends View {
   // Only while nothing it does on the way is what no draw may: leaving a doc, Find, a menu or the page you came from writes or
   // moves the keyboard, a doc opened in another space has no handle for its place yet, and `docs` can turn back to a doc.
   turnsNow(want) {
-    return Boolean(want.there && this.docs && this.at && this.at === want.tab && !want.path && want.page !== "docs" && !want.activity?.id && !this.doc() && !this.from
+    return Boolean(want.there && this.docs && this.at && this.at === want.tab && !want.path && !want.picture && want.page !== "docs" && !want.activity?.id && !this.doc() && !this.from
       && !this.zoomed && !this.search.open && !this.rowMenu.open && openDocs().every((key) => this.scrolls.has(key)));
   }
 
@@ -2739,7 +2741,7 @@ export default class Docs extends View {
     // First, since each page says its lamp as it's drawn. Agents and Activity have none.
     if (!covered) this.light = null;
     const shows = this.width <= 0 ? null : [HOME, AGENTS].includes(this.here())
-      ? this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height, top: this.top(), motion: this.motion, docs: this.docs, chip: (t, doc) => this.chip(t, doc), show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); }, follow: (link, cx) => this.openLink(link, NOWHERE)(cx), cheer: () => this.cheer(), looking: this.looking() }, cx))
+      ? this.comes(div()).flex_1().min_h(0).w_full().child(covered ? div() : this.home.draw(t, this.here(), { width: this.width, height: this.height, top: this.top(), motion: this.motion, docs: this.docs, chip: (t, doc) => this.chip(t, doc), show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); }, follow: (link, cx) => this.openLink(link, NOWHERE)(cx), cheer: () => this.cheer(), looking: this.looking() }, cx))
       : doc ? (covered ? div() : this.page(t, doc, cx)) : this.comes(div()).flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx));
     if (this.here() === HOME) this.light = this.home.light;
     return v_flex().id("docs").map(tipRoom(t, "docs", 8)).size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (e) => {

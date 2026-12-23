@@ -31,6 +31,7 @@ import { hushed } from "./shared/quiet.js";
 import { AgentList, agentCount, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
 import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare } from "./home.js";
+import { CHANGED, ChangeCards, changedDot, changesNow } from "./shared/changed.js";
 import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, icon } from "./menus.js";
 import { CARD_AS, HEADING_TOP, HOLDING, isHq, loading, sized } from "./parts.js";
@@ -69,7 +70,7 @@ const LISTS = ["inbox", "spaces", "agents"];
 
 export default class SheetSide extends View {
   init(options, cx) {
-    this.motion = new Motion();
+    this.motion = new Motion(); this.motion.changed = new ChangeCards();
     const finished = options?.finished ?? props()?.finished;
     if (finished) { this.card = new FinishedCard(finished, cx); return; } // Opened by the Idle heading's button.
     this.part = options?.part ?? props()?.part ?? "lists";
@@ -102,7 +103,7 @@ export default class SheetSide extends View {
       this.scroll = ScrollHandle.new();
       if (this.sections) this.sections.top = this.top = new TopHeading(cx, this.scroll, this.sections, onList);
       const home = this.agents && new HomeShare(WORK, () => { if (loading()) return null; const agents = this.agents.forHome(); return { agents, loose: this.sections.forHome(agents), reviews: this.sections.reviews.rows, listed: this.sections.inSight() }; });
-      const marks = this.agents ? [new MarkShare(() => (loading() ? null : this.agents.tabMarks())), new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED), new MarkShare(() => (loading() ? null : this.agents.forHome()), TAB_AGENTS, () => shared(TAB_ASKS))] : [];
+      const marks = this.agents ? [new MarkShare(() => (this.sections.log.ready ? changesNow(this.sections.log.asks) : null), CHANGED), new MarkShare(() => (loading() ? null : this.agents.tabMarks())), new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED), new MarkShare(() => (loading() ? null : this.agents.forHome()), TAB_AGENTS, () => shared(TAB_ASKS))] : [];
       if (persist && this.agents) cx.timer.every(EVERY_MS, () => this.sections.work.time());
       if (persist) cx.timer.every(250, cx => {
         if (!window()?.visible) return;
@@ -164,7 +165,7 @@ export default class SheetSide extends View {
     const closed = this.folded();
     return h_flex().id(`section-${this.part}`).h(ROW).mb(2).flex_none().px(8).gap(6).items_center().rounded(lookOf(t).corner).font_medium().text_color(t.dim)
       .when(Boolean(press), el => el.map(lights(t, `section-${this.part}`)).cursor_pointer().on_click((_e, cx) => press(cx)))
-      .child(title).child(div().flex_1()).when(Boolean(button), el => el.child(button))
+      .child(title).children([changedDot(t, this.part, !press)].filter(Boolean)).child(div().flex_1()).when(Boolean(button), el => el.child(button))
       .child(foldArrow(t, `arrow-${this.part}`, !closed));
   }
 

@@ -24,7 +24,8 @@
 //                                 needs-you, answered and not-doing say why or what. It prints the ask's number, and
 //                                 later calls change it by that: only what's named changes, and `--link`, as many as
 //                                 you like, takes the place of the ones before. `--replaces <number>` takes an older
-//                                 ask off, for one that overtakes it. A session's own ask is by that session, and
+//                                 ask off, for one that overtakes it. `--on <part>` names the part of Herdr it changes,
+//                                 which gets a dot once it's live, and `--on none` takes that back. A session's own ask is by that session, and
 //                                 HQ says whose with `--by`. With nothing after `ask` it lists them.
 //
 // Five more are run by programs, and write nothing they aren't sure of:
@@ -60,6 +61,7 @@ import { alike, sameChoice, sameQuestion } from "../herdr-app/shared/answer-text
 import { answersTyped, isTyped } from "../herdr-app/shared/chat-answers.js";
 import { decision, named as optionWords, recorded } from "../herdr-app/shared/decision.js";
 import { questionsOn } from "../herdr-app/mods/tc-side/asks.js";
+import { PARTS } from "../herdr-app/shared/changed-parts.js";
 import { bare, ownTitle } from "../herdr-app/shared/titles.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
 import { UNITS_PER_DOLLAR, report as spent } from "./token-spend.mjs";
@@ -130,7 +132,7 @@ const USAGE = `usage: activity [--json] [YYYY-MM-DD]
        activity times [YYYY-MM-DD]
        activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>]
        activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]
-       activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--words "<better words>"] [--replaces <number>]`;
+       activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--words "<better words>"] [--replaces <number>] [--on <part>]`;
 
 class Misuse extends Error {}
 
@@ -170,7 +172,7 @@ function add(args) {
 // What the person asked for. The same words asked twice are one ask. A change writes only what it names (asksOf).
 const SAYS_WHY = ["needs-you", "answered", "not-doing"];
 function ask(args, now = Date.now()) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { link: { type: "string", multiple: true }, by: { type: "string" }, words: { type: "string" }, replaces: { type: "string" } } });
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { link: { type: "string", multiple: true }, by: { type: "string" }, words: { type: "string" }, replaces: { type: "string" }, on: { type: "string" } } });
   const [what, stands, more, ...rest] = positionals, asks = asksNow();
   if (what === undefined) {
     if (Object.keys(values).length) throw new Misuse("which ask? its number, or what they asked for in quotes");
@@ -184,6 +186,7 @@ function ask(args, now = Date.now()) {
   if (words !== undefined && !title) throw new Misuse("what they asked for is empty");
   if (title.length > TITLE_MAX) throw new Misuse(`what they asked for has ${title.length} characters and ${TITLE_MAX} is the most: say it in one sentence`);
   if (stands !== undefined && !ASK_STANDS.includes(stands)) throw new Misuse(`"${stands}" isn't where an ask can stand, use ${ASK_STANDS.join(", ")}`);
+  if (values.on !== undefined && values.on !== "none" && !Object.hasOwn(PARTS, values.on)) throw new Misuse(`"${values.on}" isn't a part that can have a dot. Leave --on out when none of these is what changed: ${Object.entries(PARTS).map(([id, says]) => `${id} (${says})`).join(", ")}`);
   if (rest.length) throw new Misuse(`what came of it goes in one pair of quotes, not also "${rest[0]}"`);
   const was = numbered ? byNumber(what) : asks.find((one) => alike(one.title) === alike(title)), old = values.replaces === undefined ? null : byNumber(values.replaces);
   if (old && old === was) throw new Misuse(`ask ${old.number} can't replace itself`);
@@ -193,7 +196,7 @@ function ask(args, now = Date.now()) {
   if (SAYS_WHY.includes(at) && !says && !(at === was?.stands && was.more)) throw new Misuse(`${at} needs a few words after it: ${{ "needs-you": "what they have to do", answered: "the answer", "not-doing": "why not" }[at]}`);
   // One a session writes down itself is that session's. HQ writes down everyone's, so its own name says nothing.
   const me = was || values.by !== undefined ? null : myTerminal(), by = values.by ?? (me && me.labels?.["tc.agent"] !== "hq" ? nameOf(me) : "");
-  const said = { ...(says && { more: says }), ...(by && { by }), ...(links && { links }) }, change = (one, fields) => appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ...fields }, now, one);
+  const said = { ...(says && { more: says }), ...(by && { by }), ...(links && { links }), ...(values.on && { on: values.on }) }, change = (one, fields) => appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ...fields }, now, one);
   const own = was?.number ?? newAsk({ ask: at, asked: new Date(now).toISOString(), title, ...said }, now);
   if (was) change(was, { ...(stands && { ask: stands }), ...(numbered && title && { title }), ...said });
   if (old) change(old, { ask: "dropped", more: `Replaced by ask ${own}` });

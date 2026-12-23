@@ -30,7 +30,7 @@ export const usual = () => layoutOptions().docs_open ?? "tab";
 const pane = () => (usual() === "tab" ? "below" : usual()); // With nowhere to go back to.
 // Asks the page in `tab` to show something, or the one about to be made with none. The tab says so at once, and its
 // button lights with the press. `there` says that tab has a page already, so one made meanwhile leaves it alone.
-const ask = (want, tab = null) => { setShared(HANDOFF, { there: within(tab).some((p) => p.mod === MOD), ...want, tab, at: Math.max(Date.now(), (shared(HANDOFF)?.at ?? 0) + 1) }); if (tab) { sayPage(tab, askedFor(want)); if (!want.path) turnBar(tab, askedFor(want)); if (askedFor(want) === "docs") sayDoc(tab, { path: want.path, title: want.path && titleAt(want.path), left: leftIn(tab) }); } };
+const ask = (want, tab = null) => { setShared(HANDOFF, { there: within(tab).some((p) => p.mod === MOD), ...want, tab, at: Math.max(Date.now(), (shared(HANDOFF)?.at ?? 0) + 1) }); if (tab && !want.stays) { sayPage(tab, askedFor(want)); if (!want.path) turnBar(tab, askedFor(want)); if (askedFor(want) === "docs") sayDoc(tab, { path: want.path, title: want.path && titleAt(want.path), left: leftIn(tab) }); } };
 const allTabs = () => spaces().flatMap((s) => s.tabs);
 const within = (tab) => panes().filter((p) => p.tab === tab);
 const here = () => new Set((spaces().find((s) => s.active)?.tabs ?? []).map((tab) => tab.id));
@@ -239,6 +239,12 @@ export function openPageTab(page) {
   const has = pageTabs(spaces().find((s) => s.active)).filter((id) => pageIn(id) === page), docs = page === "docs";
   if (!has.includes(focused()?.tab)) inTab(has[0] ?? null, docs ? { path: null } : { page });
   else if (docs) askForList();
+}
+
+// A picture, big over the page that's on screen, or over Home with none.
+export function openPicture(path) {
+  const want = { picture: path, page: shownPage() ?? "home" };
+  if (shownDocs()) ask({ ...want, stays: true }, focused().tab); else open(usual(), want);
 }
 
 // A button's press shows its page and never closes one, so the same press always does the same.

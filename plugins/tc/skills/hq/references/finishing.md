@@ -12,7 +12,7 @@
 
 **End a worker in the same turn you hear the lander has joined its branch**, rather than keeping it up in case the lander asks something. `--apply` does it once the lander's note names the worker's last commit, its close is read, its checkout is clean, and nothing it left for me still runs. When it can't be sure, it keeps the session and says why. The worktree and branch stay until the batch is on `main`, and a later question goes to the worker's report in Activity and its doc, or to a fresh session.
 
-**Whoever lands a batch marks its asks live in the same turn**, with `activity ask <number> live "<what came of it>"` for each. When a worker lands it, its brief names the numbers.
+**Whoever lands a batch marks its asks live in the same turn**, with `activity ask <number> live "<what came of it>"` for each. When one changed something I look at in Herdr, add `--on <part>`, so a dot stands there until I've seen it; `activity ask` with a wrong part lists them. When a worker lands it, its brief names the numbers.
 
 The other hints:
 

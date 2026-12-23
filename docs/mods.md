@@ -30,6 +30,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **"You can go"** on Home and in HQ's row is one rule, `shared/leave.js`. HQ's `hq-wait.sh` writes which sessions it listens
   for to `~/.local/state/hq/can-go.json`, and each draw holds that against the live ones, so whatever the file didn't expect takes the
   words away. With no HQ nothing is said. To see it in a private window, write that file there with the sessions' addresses.
+- **The dot on a part that changed** comes from `activity ask <number> live "…" --on <part>`. `shared/changed-parts.js` lists the parts that can have
+  one and picks which do, the sidebar shares them, and `shared/changed.js` draws the dot and its card. A new heading takes `changedDot` and
+  a line in that list, and a view with dots makes its `ChangeCards` in `init`. A test fails when a part in the list is no longer drawn.
 - **Its Home and Agents parts**: `home-page.js` lists what Home shows and the two ways Agents has, cards or steps,
   `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
   charts' colors, and `home-needs.js`, `home-cards.js`, `home-steps.js`, `home-day.js` (what shipped, was decided and

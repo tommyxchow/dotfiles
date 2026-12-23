@@ -1287,6 +1287,28 @@ test("a right click on a doc offers what its hover does, and takes back one mark
   press("plain.md"); assert.deepEqual(labels(), ["Mark as unread", "Copy link"], "just opened, so it's read");
 });
 
+test("See before opens its picture over the page that's on screen, or over Home with none, and hides Home meanwhile", async () => {
+  const { openPicture } = await loadMod("../shared/docs-open.js");
+  const row = await open(DOCS, { props: ROW, ...SESSION });
+  host.ran.length = 0; openPicture("/d/two.png");
+  const sent = host.state.shared["tc.docs.open"];
+  assert.deepEqual([host.ran[0][0], sent.picture, sent.page, sent.stays], ["tab.new", "/d/two.png", "home", undefined]);
+  host.state.panes = [...SESSION.panes, { pane: "p2", mod: "tc-docs", tab: "tab1" }]; host.ran.length = 0;
+  click(button(row.draw(), "home"), row.cx); openPicture("/d/two.png");
+  const want = host.state.shared["tc.docs.open"];
+  assert.deepEqual([host.ran, want.page, want.stays], [[], "home", true]);
+  const { docs, draw, cx } = await open(DOCS, here);
+  docs.at = "tab1"; assert.equal(docs.turnsNow({ ...want, picture: undefined, there: true }), true); assert.equal(docs.turnsNow({ ...want, there: true }), false, "a file never opens in the middle of a draw");
+  const opened = []; docs.openFile = (path) => opened.push(path);
+  docs.showPage("home", cx); Object.assign(docs, { width: 1000, height: 800 });
+  docs.takes(want, cx); assert.deepEqual([opened, docs.here()], [["/d/two.png"], "home"]);
+  let drawn = 0; const own = docs.home.draw; docs.home.draw = function (...all) { drawn += 1; return own.apply(this, all); };
+  draw(); assert.equal(drawn, 1);
+  docs.openImage({ path: "docs-images/a.png", size: { width: 2000, height: 1000 } }); docs.zoomed.phase = "open"; draw();
+  assert.equal(drawn, 1, "nothing of Home shows through a picture");
+  docs.zoomed = null; draw(); assert.equal(drawn, 2);
+});
+
 // An enlarged image in a 1000 by 800 page, and the pointer over it.
 async function enlarged(size = { width: 2000, height: 1000 }) {
   const { docs, draw, cx } = await open(DOCS, here);

@@ -6,6 +6,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { run, setShared, settings, shared, spaces } from "herdr";
 import { iconButton, toggleButton } from "./buttons.js";
+import { ChangeCards, changedDot } from "./changed.js";
 import { PLACES, canOpen, closeHalf, onHalf, shownPlace } from "./docs-open.js";
 import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
@@ -57,6 +58,8 @@ const FONTS = [{ value: "allo", label: "Sans", family: UI_FONT }, ...SERIFS];
 const UP = { literata: 2, plex: 1 };
 // Which presses hand the page the keyboard: not Find, whose box takes it, nor what Aa's menu keeps open for the next try.
 export const keepsKeys = (command) => command !== "find" && command !== "wide" && !command.startsWith("font=");
+// The page called Agents, since the sidebar has an Agents too.
+const PAGE_PARTS = { agents: "agents-page" };
 // How far the end of the button for a doc's sections is from the row's, so their list opens under it: Find and Aa are after it.
 const HALF = TOOL + APART; // The × of a half.
 // Whether Next has its place: with other docs open, also over the only one that needs you, so going to another moves nothing.
@@ -65,7 +68,7 @@ export const pastContents = ({ pile, docs }, half, width, zoomed) => END + (zoom
 
 export class PageBar {
   constructor(cx) {
-    this.motion = new Motion();
+    this.motion = new Motion(); this.motion.changed = new ChangeCards();
     this.places = new Menu("place", cx); this.look = new Menu("aa", cx); this.list = new Menu("tab-list", cx); this.pile = new Menu("pile", cx); this.strip = new TabStrip(cx);
     this.asks = new TabAsks(cx); this.asks.back = () => this.press("keys");
     this.width = 0; this.room = 0;
@@ -91,6 +94,7 @@ export class PageBar {
       // Only once you've gone back. A mouse's own button for it works either way.
       .when(Boolean(forward) && width >= SLIM, (e) => e.child(tool("forward", glyph("arrow-right"), "Forward", "forward")))
       .child(this.name(t, page, Boolean(doc), width < ROOMY))
+      .children([changedDot(t, PAGE_PARTS[page.id] ?? page.id)].filter(Boolean).map((dot) => div().flex_none().ml(-3).child(dot))) // As near its words as on a heading.
       .child(tabs ? this.docs(t, open, cx) : div().flex_1())
       .child(h_flex().id("doc-tools").flex_none().gap(2).ml(APART).items_center().justify_end().min_w(least)
         // First, so nothing beside it moves as it comes and goes.

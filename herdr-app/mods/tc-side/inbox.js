@@ -26,6 +26,7 @@ import { NAME_GAP, namedLines, programAt, tipNaming } from "./shared/session-lin
 import { answersOf, dayOf } from "./shared/activity.js";
 import { isAnswered, sameQuestion } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
+import { changedDot } from "./shared/changed.js";
 import { count, day, moment } from "./shared/format.js";
 import { STOPPED } from "./shared/home-data.js";
 import { harnessIcon } from "./shared/app-icon.js";
@@ -689,11 +690,11 @@ export class Inbox {
   // In the card it only names it, with no fold.
   heading(t, width, inCard = false) {
     const answers = this.answers(), { groups, open } = answers, quiet = inCard && answers.only ? null : this.quiet(answers), closed = !inCard && this.folded();
-    const dot = quiet ? quiet.kind === "agent" : open > 0 || answers.missed.length > 0, room = width - SIDES_PX - (dot ? DOT_PX : 0);
+    const dot = quiet ? quiet.kind === "agent" : open > 0 || answers.missed.length > 0, mark = inCard ? null : changedDot(t, "inbox"), room = width - SIDES_PX - (dot ? DOT_PX : 0) - (mark ? DOT_PX + 1 : 0);
     const fold = listed(answers) ? (cx) => { localStorage.setItem(FOLDED, String(!closed)); motionOf(t)?.fold(ALL, closed, cx, this.tall()); cx.notify(); } : null;
     // A step darker than the others, since its tint takes the quiet gray under 4.5:1 in light. The tint and the one dot say
     // that something needs you, so the rows under it are in ordinary colors.
-    const el = heading(t, "answer", TITLE, { label: t.muted, count: quiet ? 0 : open, color: t.foreground, dot, closed: fold && !inCard ? closed : null, onClick: inCard ? null : fold ?? (quiet?.go ? () => goTo(quiet.go) : null), extra: quiet && this.quietLine(t, quiet, room), end: closed ? [] : this.headingEnd(t, groups, open, room) });
+    const el = heading(t, "answer", TITLE, { label: t.muted, count: quiet ? 0 : open, color: t.foreground, dot, mark: mark && div().flex_none().relative().top(-1).ml(1).child(mark), closed: fold && !inCard ? closed : null, onClick: inCard ? null : fold ?? (quiet?.go ? () => goTo(quiet.go) : null), extra: quiet && this.quietLine(t, quiet, room), end: closed ? [] : this.headingEnd(t, groups, open, room) });
     return inCard ? el : el.mx(8).mt(HEADING_TOP).mb(HEADING_BOTTOM);
   }
 

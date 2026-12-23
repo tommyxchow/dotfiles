@@ -2,6 +2,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { changedDot } from "./shared/changed.js";
 import { figures } from "./shared/figures.js";
 import { twoLines, wordLines, wide } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
@@ -27,7 +28,7 @@ export function heading(t, id, name, many = null, more = null) {
   const lead = more ? lit(t, `${id}-name`, h_flex(), {}).h(ROW).px(REACH).ml(-REACH).cursor_pointer().on_click((_e, cx) => { more.go(cx); cx.notify(); }) : h_flex();
   // As wide as the highlights of its name and its link, which reach past the words, or the link would go under the pointer.
   const by = `${id}-heading`;
-  return h_flex().id(by).h(ROW).flex_none().items_center().text_size(LEAD).when(Boolean(more), (e) => e.mx(-REACH).px(REACH).on_hover(t.motion.hovering(by))).child(lead.gap(8).flex_none().items_center().children(words))
+  return h_flex().id(by).h(ROW).flex_none().items_center().text_size(LEAD).when(Boolean(more), (e) => e.mx(-REACH).px(REACH).on_hover(t.motion.hovering(by))).child(lead.gap(8).flex_none().items_center().children(words)).children([changedDot(t, `home-${id}`)].filter(Boolean).map((dot) => div().flex_none().ml(more ? -2 : 6).child(dot)))
     .when(Boolean(more), (e) => e.child(div().flex_1()).child(shy(t, by, lit(t, `${id}-more`, h_flex(), {}).h(ROW).px(REACH).mr(-REACH).flex_none().items_center().cursor_pointer().text_size(TEXT).text_color(t.muted)
       .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { more.go(cx); cx.notify(); }).child(more.says))));
 }

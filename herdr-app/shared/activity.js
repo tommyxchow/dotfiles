@@ -60,7 +60,7 @@ export const SAME_WORK_MS = 30 * 60_000;
 //
 // Something the person asked for is lines with an id like ask-12 and `asked`, when it was. The first says `ask`, where it
 // stands (ASK_STANDS), and `title`, the ask in plain words, and later ones only what changed: those two, `more`, what came
-// of it, `by`, who is on it, or `links`, what to open. `kept` marks the whole of one, written again into a new day. None of
+// of it, `by`, who is on it, `links`, what to open, or `on`, the part of Herdr it changes (changed-parts.js). `kept` marks the whole of one, written again into a new day. None of
 // them is an entry of the day.
 export const ACTIVITY_DIR = ".local/state/activity";
 export const REPORTS = "reports";
@@ -121,6 +121,7 @@ const FIELDS = {
   carries: (v) => (Array.isArray(v) ? v.map(oneLine).filter(Boolean) : null),
   kept: (v) => v === true,
   ask: (v) => (ASK_STANDS.includes(v) ? v : ""),
+  on: oneLine,
   asked: (v) => (typeof v === "string" && Date.parse(v)) || 0,
   closed: (v) => v === true,
   over: (v) => v === true,
@@ -148,7 +149,7 @@ export const answersIn = (files) => answersOf(linesIn(files));
 
 // What was asked for, in the order it was asked, from the lines in the order they were written. Each change says only what's
 // new, so two made at once both count. A number belongs to the first ask that took it, told by when it was asked. What came
-// of one goes when where it stands changes, since "you'll get a picture" isn't true once it's live.
+// of one goes when where it stands changes, since "you'll get a picture" isn't true once it's live. `went` is when it came to stand there.
 export const askNumber = (id) => Number(/^ask-(\d+)$/.exec(id)?.[1] ?? 0);
 export function asksOf(lines) {
   const asks = new Map();
@@ -156,12 +157,12 @@ export function asksOf(lines) {
     const number = askNumber(line.id), was = asks.get(number);
     // The whole of one, written into a new day (askLine), is for a reader that has nothing older.
     if (!number || !line.asked || (was ? was.asked !== line.asked || line.kept : !line.ask || !line.title)) continue;
-    const stands = line.ask ?? was.stands;
-    asks.set(number, { id: line.id, number, stands, title: line.title ?? was.title, more: line.more ?? (stands === was?.stands ? was.more : ""), by: line.by ?? was?.by ?? "", links: line.links ?? was?.links ?? [], asked: line.asked, at: line.at });
+    const stands = line.ask ?? was.stands, on = line.on ?? was?.on;
+    asks.set(number, { id: line.id, number, stands, title: line.title ?? was.title, more: line.more ?? (stands === was?.stands ? was.more : ""), by: line.by ?? was?.by ?? "", links: line.links ?? was?.links ?? [], asked: line.asked, at: line.at, went: stands === was?.stands ? was.went : line.at, ...(on && { on }) });
   }
   return [...asks.values()].filter((one) => one.stands !== "dropped").sort((a, b) => a.number - b.number);
 }
-export const askLine = ({ id, stands, title, more, by, links, asked, at }) => ({ id, kept: true, ask: stands, asked: new Date(asked).toISOString(), title, ...(more && { more }), ...(by && { by }), ...(links.length && { links }), at: new Date(at).toISOString() });
+export const askLine = ({ id, stands, title, more, by, links, on, asked, at }) => ({ id, kept: true, ask: stands, asked: new Date(asked).toISOString(), title, ...(more && { more }), ...(by && { by }), ...(links.length && { links }), ...(on && { on }), at: new Date(at).toISOString() });
 export const ASK_LINKS_MOST = 4; // A row on Home has an icon for each.
 
 // The entries in the text of some day files, given oldest first, as the newest first. An entry's

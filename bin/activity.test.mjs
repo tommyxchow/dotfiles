@@ -1067,6 +1067,18 @@ test("a session can mark what was answered in words, and is told when there's no
   }
 });
 
+test("an ask can name the part of Herdr it changes, which stays with it as it goes live", () => {
+  const home = temp(), ask = (...args) => cli(["ask", ...args], { home }), dir = join(home, ".local/state/activity"), now = () => asksOf(linesIn(readdirSync(dir).filter((name) => name.endsWith(".jsonl")).map((name) => readFileSync(join(dir, name), "utf8"))))[0];
+  const wrong = ask("Make Send instant", "working", "--on", "outbox");
+  assert.equal(wrong.status, 64); assert.match(wrong.stderr, /"outbox" isn't a part.*inbox \(the Inbox\)/);
+  ask("Make Send instant", "working", "--on", "inbox");
+  const { asked, went } = now();
+  ask("1", "live", "It goes at once"); ask("1", "--link", "https://a.test/b.png");
+  assert.equal(now().on, "inbox"); assert.ok(now().went >= went && now().went <= now().at && now().asked === asked, "it went live when it was said to, not at a later change");
+  ask("1", "--on", "none");
+  assert.equal(now().on, "none");
+});
+
 test("what was asked for is kept with where it stands, and a change names only what's new", () => {
   const home = temp(), ask = (...args) => cli(["ask", ...args], { home }), list = () => ask().stdout.trim().split("\n").map((row) => row.trim());
   writeFileSync(join(home, "a.png"), ""); writeFileSync(join(home, "b.md"), "");
