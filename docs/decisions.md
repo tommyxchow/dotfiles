@@ -28,6 +28,12 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   folders and browser profiles (2026-12-22, my pick).** Downloads stays open so
   I can hand a file over. They're a guardrail, not a wall: a script, or a path
   held in a shell variable, still gets through.
+  Moving the personal folders to `permissions.ask` was tried the same day and
+  left out: in auto mode Read and Grep then prompt, but `cat` and
+  `Get-Content` read the folder without asking, where the deny rules block
+  both (2.1.357, headless on Windows). Shell ask rules on the folder names
+  still let some spellings through. Try again once a `Read` ask rule covers
+  shell reads too.
 
 - **The `GIT_CONFIG_*` lines in the settings `env` block keep git's manual out
   of my browser (2026-12-22, my pick).** On Windows `git <command> --help`
