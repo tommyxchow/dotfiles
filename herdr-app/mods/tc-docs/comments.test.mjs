@@ -464,6 +464,44 @@ test("one short line shares its line with the buttons, and any more has the full
   assert.equal(under(card(), `edit-${id}`), false);
 });
 
+test("the end of a doc has a box for a comment on all of it, which goes with the others and says so", async () => {
+  const page = await open(), last = page.docs.doc().blocks.length, end = () => page.at(`end-${KEY}`);
+  assert.match(text(end()), /^Comment on the whole doc$/);
+  await page.write("First", "Why first?");
+  await page.click("comment-whole");
+  assert.ok(find(end(), "comment-box")); assert.equal(find(end(), "comment-whole"), null, "one box, not two");
+  page.docs.comments.inputs.part.set_value("left over"); page.docs.comments.inputs.part.listeners.blur({}, page.cx);
+  assert.equal(page.docs.comments.box.text, "", "the other box's words stay its own");
+  page.type("Too long.\nCut it."); await page.click("comment-add");
+  assert.match(text(end()), /^Too long\.\nCut it\.Not sent yet · whole doc$/, "with no empty box after it");
+  assert.doesNotMatch(under(page, last - 1), /Too long/, "it isn't on the last part");
+  assert.equal(page.docs.varies(page.docs.doc()).has(-1), false);
+  await page.save(PLAN.replace("First part.", "Another part.").replace("Second part.", "Gone."));
+  assert.doesNotMatch(text(end()), /changed/, "whatever is rewritten, it's still on the doc");
+  await page.click("answers-send");
+  assert.match(page.sent[0][2], /Comment 2: on the whole doc\n   Too long\.\n   Cut it\.$/);
+  assert.match(text(end()), /Sent \d+:\d\d[ap]m · whole docComment on the whole doc$/, "and another can follow once it went");
+});
+
+test("going from a part's box to the whole doc's keeps the first's words and gives the second the keyboard", async () => {
+  const page = await open(), { comments } = page.docs, i = page.part("First");
+  page.hover(i); await page.click(`comment-${i}`); page.type("Half a"); comments.inputs.part.listeners.focus({}, page.cx);
+  await page.click("comment-whole"); comments.inputs.doc.listeners.focus({}, page.cx); comments.inputs.part.listeners.blur({}, page.cx);
+  assert.deepEqual([comments.focused, comments.box.text, comments.input === comments.inputs.doc], [true, "", true]);
+  assert.match(under(page, i), /Half a/);
+});
+
+test("the bar opens the comment on the whole doc, and its words are kept as any other's", async () => {
+  const page = await open(); await page.write("First", "Why first?");
+  await page.click("comment-end");
+  assert.ok(find(page.at(`end-${KEY}`), "comment-box"));
+  page.type("All good."); await page.click("comment-end"); assert.equal(page.docs.comments.box.text, "All good.", "a second press only goes back to it");
+  await page.click("comment-add"); await page.click("comment-end"); assert.equal(page.docs.comments.box.text, "All good.", "added, it's opened to go on with");
+  page.type("");
+  await page.click("answers-send");
+  assert.match(page.sent[0][2], /on the whole doc\n   All good\.$/, "words still in the box go too");
+});
+
 test("typing draws the doc again only as the buttons move or there's something to add", async () => {
   const page = await open(), { comments } = page.docs; let draws = 0;
   page.hover(page.part("First")); await page.click(`comment-${page.part("First")}`); page.draw();
@@ -601,6 +639,12 @@ test("a box open in the page stays under an enlarged picture, whose own is anoth
   docs.closeImage(cx); docs.leaving = null; assert.ok(page.at("comment-box"), "and it's there after");
   page.enlarge(); await page.say("On one"); await page.click("comment-add");
   assert.deepEqual(docs.comments.waiting(docs.doc()).map((c) => c.text), ["On the words", "On one"]);
+});
+
+test("a picture still flies back where the box that closed was on the whole doc, after everything", async () => {
+  const page = await enlarged(), { docs } = page, from = { x: 1, y: 2, width: 3, height: 4 };
+  docs.closeImage(); docs.comments.open(docs.doc(), -2); page.enlarge(); docs.zoomed.from = docs.zoomed.set.first.from = from; await page.click("zoomed-comment");
+  assert.deepEqual(docs.zoomed.from, from);
 });
 
 test("a picture doesn't fly back to a place that a box closed above it has moved", async () => {

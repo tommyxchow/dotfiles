@@ -528,7 +528,7 @@ async function reread(name, was, now) {
   return { ...page, files, scroll, measure, bar, lands, press: (id) => click(find(draw(), id), cx), wheel: () => find(draw(), `scroll-${key(name)}`).handlers.on_scroll_wheel({}, cx) };
 }
 const LONG = ["# Long", "Top.", "## One", "a", "b", "## Two", "c", "d", "## Three", "e", "f"].join("\n\n");
-const { anchorOf, placeOf } = await loadMod("tc-docs/comment-store.js");
+const { WHOLE, anchorOf, placeOf } = await loadMod("tc-docs/comment-store.js");
 // Herdr says how tall a title or heading came out up to each place it can break: `lines(words)` is how many lines that is.
 function laysOut(page, words, cx, lines = () => 1) {
   for (const n of findAll(page, (n) => n.elementId?.includes?.(`|${words}|`) && n.handlers.on_size_change)) n.handlers.on_size_change({ width: 600, height: 30 * lines(text(n)) }, cx);
@@ -1505,6 +1505,15 @@ test("a doc written again from start to end holds nothing, though both have a di
   docs.held = null; scroll.y = 1300; docs.jumpedTo = docs.doc().blocks.findIndex((b) => b.text === "Two");
   files["long.md"] = `# Other\n\nNew.\n\n---\n\n${Array.from({ length: 9 }, (_, i) => `## Part ${i}\n\nWords ${i}.`).join("\n\n")}`; await docs.load(cx); measure();
   assert.deepEqual([docs.held, docs.jumpedTo], [null, null]);
+});
+
+test("text added at the end of a doc doesn't carry off the box for all of it while someone types there", async () => {
+  const { docs, cx, files, scroll, measure } = await reread("w.md", LONG, LONG), id = docs.doc().key, tall = () => docs.heights.set(`${id}|whole`, 100), box = () => docs.tops(docs.doc()).at(-1);
+  tall(); scroll.viewport = 400; scroll.content = box() + 196; scroll.y = scroll.content - 400; docs.held = null;
+  docs.comments.box = { key: id, on: anchorOf(docs.doc(), WHOLE), text: "Half a", kept: false, typed: 1 }; docs.comments.focused = true;
+  const before = box() - scroll.y;
+  files["w.md"] = `${LONG}\n\nAdded one.\n\nAdded two.\n\nAdded three.`; await docs.load(cx); measure(); tall();
+  assert.equal(box() - docs.heldAt(docs.doc(), docs.held).top, before);
 });
 
 test("a doc saved while another is up is where it was on the way back", async () => {

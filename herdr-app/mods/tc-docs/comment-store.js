@@ -25,6 +25,9 @@ export function keepComments(doc, change) {
 
 // The verdict is a part too. It isn't one of the doc's blocks, so it has the place before them.
 export const VERDICT = -1;
+// And all of the doc is one, whose comments go after the last block. It never moves or changes.
+export const WHOLE = -2;
+const isWhole = (on) => on.kind === "doc";
 const partAt = (doc, index) => (index === VERDICT ? doc.verdict && { kind: "verdict", text: doc.verdict.text } : doc.blocks[index]);
 const wordsOf = (block) => (block.kind === "front" ? block.rows.map((row) => row.join(": ")).join("\n") : block.text ?? "").trim();
 const isHeading = ({ kind }) => kind === "h2" || kind === "h3";
@@ -62,6 +65,7 @@ const RULE = /^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/; // A divider, w
 const LONG = 60; // Words enough that no other part is likely to say the same.
 const QUOTE = 400; // How much of a part is kept, which is plenty to find it by. Every mod reads the shared state.
 export function anchorOf(doc, index) {
+  if (index === WHOLE) return { kind: "doc", key: "doc", text: "", index };
   const block = partAt(doc, index), text = wordsOf(block);
   const exact = exactly(block);
   return { kind: block.kind, ...(exact && { exact }), item: block.kind === "text" && ITEM.test(text), key: keyAt(doc, index), text: text.length > QUOTE ? `${text.slice(0, QUOTE).trimEnd()}…` : text, ...around(doc, index) };
@@ -93,6 +97,7 @@ function twinAt(doc, { key, section, above, below, twins }) {
 // down as it was.
 const places = new WeakMap(); // Every comment is placed on every draw.
 export function placeOf(doc, on) {
+  if (isWhole(on)) return { index: WHOLE, changed: false };
   if (!places.has(doc)) places.set(doc, new Map());
   const known = places.get(doc), id = [on.key, on.index, on.section, on.top, on.above, on.below, on.twins, on.exact].join("|");
   if (!known.has(id)) known.set(id, find(doc, on));
@@ -131,6 +136,7 @@ function seek(doc, on) {
 // The same comment with what's around its part now, while the part is still there, so one reworded in a later save
 // is found by neighbours that aren't old themselves.
 export function followed(doc, comment) {
+  if (isWhole(comment.on)) return comment;
   const { index, changed } = placeOf(doc, comment.on), now = changed || keyAt(doc, index) !== comment.on.key ? null : around(doc, index);
   return now && Object.entries(now).some(([name, value]) => comment.on[name] !== value) ? { ...comment, on: { ...comment.on, ...now } } : comment;
 }
@@ -142,16 +148,16 @@ export function followParts(doc) {
 
 // ---- the message
 
-const NAMES = { h2: "heading", h3: "heading", table: "table", code: "code", image: "image", front: "details", verdict: "verdict" };
+const NAMES = { h2: "heading", h3: "heading", table: "table", code: "code", image: "image", doc: "whole doc", front: "details", verdict: "verdict" };
 const nameOf = ({ kind, item }) => NAMES[kind] ?? (item ? "list item" : "paragraph");
 // Every comment not sent yet in the order of the doc, each with enough of its part to find it. `beside` is set when answers go in the same
 // message, whose words name the doc, so nothing here can be taken for one of them.
 export function commentsText(doc, list, beside = false) {
-  const inOrder = list.map((comment) => ({ ...comment, ...placeOf(doc, comment.on) })).sort((a, b) => a.index - b.index);
+  const inOrder = list.map((comment) => ({ ...comment, ...placeOf(doc, comment.on) })).sort((a, b) => isWhole(a.on) - isWhole(b.on) || a.index - b.index);
   const items = inOrder.map(({ on, text, was, changed }, i) => {
     const place = on.section ? `in "${on.section}"` : null;
     const head = [`Comment ${i + 1}${was ? `, sent before (${whenIn(was)}) and edited since` : ""}: on the ${nameOf(on)}`, on.kind === "verdict" ? null : place].filter(Boolean).join(" ");
-    return commentItem(`${head}${changed ? ", which has changed since I wrote this" : ""}`, on.text.split("\n"), text);
+    return commentItem(`${head}${changed ? ", which has changed since I wrote this" : ""}`, isWhole(on) ? [] : on.text.split("\n"), text);
   });
   return [beside ? `Apart from those answers, my comments on parts of that doc (${doc.path}):` : `My comments on "${doc.title}", from Docs (${doc.path}):`, ...items].join("\n\n");
 }

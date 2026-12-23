@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
 import { whenIn } from "./docs.js";
-import { anchorOf, commentsOn, followParts, followed, keepComments, placeOf, saidOf } from "./comment-store.js";
+import { WHOLE, anchorOf, commentsOn, followParts, followed, keepComments, placeOf, saidOf } from "./comment-store.js";
 import { keyNow } from "./store.js";
 import { BETWEEN, BUBBLE, CLOSE, FILLED, LINE, PAD, PENCIL, SIDE, TUCK, WORDS, WORDS_AT, commentBox, commentId, commentRow, removedWords } from "./shared/comments.js";
 import { solidButton, textButton } from "./shared/buttons.js";
@@ -28,6 +28,7 @@ const FOOT_GAP = 12; // Between the two ends of the line under a comment's words
 const CARET = 8; // Room past the last letter, so the words are never as wide as their line.
 const INPUT_END = 10; // What a text box keeps free at the right of its words.
 const CHECK = "mods/tc-docs/check.svg";
+const ON_ALL = "Comment on the whole doc"; // The row at a doc's end, and the box it opens into.
 
 // One for each page. `box` is the comment being written on the doc on screen, { key, id, on, text, quote, kept, typed, fresh }: `kept` once
 // it's a draft in the shared state, `typed` when it was last typed in since, and `fresh` until it was brought into view.
@@ -36,13 +37,19 @@ export class Comments {
   // page draw again twice, for a button nobody could press.
   constructor(scrolling = () => false) {
     this.scrolling = scrolling; this.pointed = null;
-    this.input = TextareaState.new({ placeholder: "Add a comment" });
-    this.input.set_auto_grow(1, 8);
+    // The one on the whole doc says so while it's empty, and Herdr can't change those words once a text box is made.
+    this.inputs = { part: this.listened("Add a comment"), doc: this.listened(ON_ALL) };
     this.box = null; this.focused = false; this.writing = false; this.over = null; this.removed = []; this.whole = new Set(); this.seen = null; this.now = new Map();
-    const typing = () => keeps.on(this.input, () => { this.keep(); return { page: this.box?.key ?? null, box: "comment", comment: this.box, held: this.stands?.() }; });
-    this.input.on("change", (_e, cx) => {
-      const text = this.input.value(), box = this.box;
-      if (!box || text === box.text) return;
+  }
+  get input() { return this.box?.on?.kind === "doc" ? this.inputs.doc : this.inputs.part; }
+  blur() { this.inputs.part.blur(); this.inputs.doc.blur(); }
+  listened(placeholder) {
+    const input = TextareaState.new({ placeholder });
+    input.set_auto_grow(1, 8);
+    const typing = () => keeps.on(input, () => { this.keep(); return { page: this.box?.key ?? null, box: "comment", comment: this.box, held: this.stands?.() }; });
+    input.on("change", (_e, cx) => {
+      const text = input.value(), box = this.box;
+      if (!box || input !== this.input || text === box.text) return;
       const filled = Boolean(saysOf({ ...box, text })) !== Boolean(saysOf(box)), turns = this.oneLine(text) !== this.oneLine(box.text);
       Object.assign(box, { text, typed: Date.now() });
       // The box draws its own words, so a key draws the doc again only when it changes something else: whether there's
@@ -51,8 +58,10 @@ export class Comments {
       this.writing = true;
       cx.notify();
     });
-    this.input.on("focus", (_e, cx) => { this.focused = true; typing(); cx.notify(); });
-    this.input.on("blur", (_e, cx) => { this.focused = this.writing = false; keeps.off(this.input); this.keep(); cx.notify(); });
+    input.on("focus", (_e, cx) => { this.focused = true; typing(); cx.notify(); });
+    // Going from one to the other, the one that's left can hear of it last.
+    input.on("blur", (_e, cx) => { keeps.off(input); if (this.box && input !== this.input) return; this.focused = this.writing = false; this.keep(); cx.notify(); });
+    return input;
   }
 
   // ---- keeping them
@@ -113,8 +122,10 @@ export class Comments {
   // Gives the box the keyboard, after the last word in it.
   goOn() { const end = this.box.text.length; this.input.set_selected_range({ start: end, end }); this.input.focus(); }
   open(doc, index) {
-    if (this.box && this.box.key === doc.key && !saysOf(this.box) && placeOf(doc, this.box.on).index === index) { this.input.focus(); return; }
-    this.start(doc, { id: commentId(), on: anchorOf(doc, index), text: "", added: true });
+    if (this.box && this.box.key === doc.key && (index === WHOLE || !saysOf(this.box)) && placeOf(doc, this.box.on).index === index) { this.goOn(); return; }
+    const kept = index === WHOLE && this.waiting(doc).findLast(({ on }) => on.kind === "doc"); // One at a time, so what's added is never followed by another empty box.
+    if (kept) { this.edit(doc, kept.id); return; }
+    this.start(doc, { id: commentId(), on: anchorOf(doc, index), text: "", added: index !== WHOLE });
   }
   // A new one that starts with some of its part's words, for a comment on only those. A new one being written there takes them at its end.
   quote(doc, index, words) {
@@ -139,7 +150,7 @@ export class Comments {
     const next = into(list, own && !box.typed ? own : box);
     if (own || next !== list) keepComments(doc, { list: next, drafts: without(drafts, box.id) });
   }
-  add(doc) { this.settle(doc); this.input.blur(); }
+  add(doc) { this.settle(doc); this.blur(); }
   // A press on Cancel closes the room of a new one. Escape is a key, so that's at once.
   closes(t, doc, cx) {
     const { box } = this;
@@ -150,7 +161,7 @@ export class Comments {
   // The words of a new one can be brought back, and one that was being edited is as it was.
   cancel(doc) {
     const { box } = this, { list, drafts } = commentsOn(doc);
-    this.box = null; this.input.blur();
+    this.box = null; this.blur();
     if (!box) return;
     if (saysOf(box) && !list.some((c) => c.id === box.id)) this.removed.push({ comment: { id: box.id, on: box.on, text: box.text.trim() }, before: list.map((c) => c.id) });
     if (drafts.some((d) => d.id === box.id)) keepComments(doc, { drafts: without(drafts, box.id) });
@@ -250,6 +261,14 @@ export class Comments {
     return v_flex().relative().when(Boolean(marked), fill).child(row).child(whole(v_flex().w(room + inset + indent).pl(inset + indent).pt(inset ? UNDER.head : Math.max(2, UNDER.head - bottom)).pb(inset ? 4 : UNDER.foot).gap(APART)
       .children(under.map((entry) => (entry.box ? ((el) => (alone ? el : this.coming(t, el, room, APART)))(this.writer(t, doc, entry, room, tint)) : entry.removed ? this.gone(t, doc, entry.c) : this.card(t, doc, entry, room)))))).children(closing);
   }
+  // What's on all of the doc, after its last part: those comments, and where to write one. The box looks the same before
+  // it's pressed and after, so nothing moves.
+  atEnd(t, doc, width) {
+    const under = this.now.get(WHOLE) ?? [], room = Math.min(WIDEST, width), { corner } = lookOf(t);
+    const starts = () => commentRow(commentBox(lit(t, "comment-whole", h_flex(), { radius: corner - 1 }).relative().cursor_text(), t, false, false, corner), BUBBLE, t.muted, 1).id("comment-whole").text_color(t.muted).on_click((_e, cx) => { this.open(doc, WHOLE); cx.notify(); }).child(ON_ALL);
+    return v_flex().id(`whole-${doc.key}`).w(room).pt(28).gap(8).children(under.map((entry) => (entry.box ? this.writer(t, doc, entry, room, false) : entry.removed ? this.gone(t, doc, entry.c) : this.card(t, doc, entry, room))))
+      .children(under.some((entry) => entry.box || (entry.c && !entry.removed && !entry.c.sent)) ? [] : [starts()]);
+  }
   // A box for a new comment rises in under its part. One that opens over a comment is there at once, in its place.
   // The room for it opens with it, and `hang` leaves the box's ring whole. `space` is what's between it and a comment over it.
   coming(t, el, width, space = 0) {
@@ -285,7 +304,8 @@ export class Comments {
     return div().id(`was-${id}`).min_w(0).text_size(TEXT).line_height("20px").text_color(t.muted).when(most < said.length, (e) => e.map(tipOn(t, `was-${id}`, said))).when(room !== null, (e) => e.whitespace_nowrap()).child(says(most));
   }
   card(t, doc, { c, changed }, width) {
-    const { corner, over } = lookOf(t), sent = Boolean(c.sent), status = c.sent ? `${c.copied ? "Copied" : "Sent"} ${whenIn(c.sent)}` : c.was ? "Edited, not sent again" : "Not sent yet";
+    const { corner, over } = lookOf(t), sent = Boolean(c.sent), how = c.sent ? `${c.copied ? "Copied" : "Sent"} ${whenIn(c.sent)}` : c.was ? "Edited, not sent again" : "Not sent yet";
+    const status = c.on.kind === "doc" ? `${how} · whole doc` : how; // Else it could be on the last part, right over it.
     const inside = width - WORDS_AT - SIDE, ends = textPx(status, TEXT) + (sent ? ICON + 5 : 0) + 2 * BUTTON + 2;
     // How it stands shares a line with words that fit there. More of them run the full width, with that on a line of its
     // own under them, since a column beside them would be empty but for its first line.
