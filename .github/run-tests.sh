@@ -3,8 +3,9 @@
 # Windows and bash 3.2 on macOS.
 #   run-tests.sh node [i/n]    the Node tests, or one part of them
 #   run-tests.sh shell [i/n]   the shell suites, or one part of them
-#   run-tests.sh changed       the shell suites that cover what differs from origin/main
-# The suites run four at a time. The ones covering a changed file go first, then the
+#   run-tests.sh changed       only what covers the difference from origin/main, of both
+# The suites run four at a time, and two on CI, whose machines are small: there each then takes
+# two thirds of the time, and more parts make up for it. The ones covering a changed file go first, then the
 # slow ones, then the longest. Split into parts, the first part holds only the covering
 # ones, since GitHub shows what failed in a job once that job ends. CI gives the commit
 # before the push as $BEFORE. Every part works out the same order, so none is left out:
@@ -17,6 +18,9 @@ case "$1" in
 esac
 # Suites that take far longer than their length says. A stale name costs only order.
 slow='/(finished-workers|hq-wait|hooks|try|photos|restart)[^/]*$|^bin/push-watch'
+
+at_once=4
+[ -z "$CI" ] || at_once=2
 
 out=$(mktemp -d) || exit 1
 trap 'rm -rf "${out:?}"' EXIT
@@ -47,6 +51,10 @@ changed=
 if [ "$1" = changed ]; then
   base=$(git merge-base origin/main HEAD) || exit 1
   changed=$(git diff --name-only "$base"; git ls-files -o --exclude-standard)
+  # Beside the suites, and told after them. Eight at a time leaves the machine room for other sessions.
+  tests=$(node "$(dirname "$0")/covering.mjs" <<<"$changed") || exit 1
+  [ -z "$tests" ] || tr '\n' '\0' <<<"$tests" | xargs -0 node --test --test-concurrency=8 --test-reporter=dot >"$out/node.log" 2>&1 &
+  node_run=$!
 elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
   changed=$(git diff --name-only "$BEFORE" HEAD)
 fi
@@ -74,25 +82,33 @@ ordered=$(git ls-files -co --exclude-standard '*.test.sh' | tr '\n' '\0' | xargs
       for (stem in stems) if (index($2, stem) == 1 && substr($2, length(stem) + 1) ~ /^[.-][^\/]*$/) covers[$2] = 1
       print ($2 in covers ? 0 : 1), ($2 ~ ENVIRON["SLOW"] ? 0 : 1), $1, $2
     }' | sort -k1,1n -k2,2n -k3,3nr -k4 | awk '{ print $1, $4 }')
-# The first part takes four, as many as run at once, so it ends as soon as it can.
-mine=$(awk -v only="$1" -v part="${part%/*}" -v parts="${part#*/}" '
+# The first part takes as many as run at once, so it ends as soon as it can.
+mine=$(awk -v only="$1" -v part="${part%/*}" -v parts="${part#*/}" -v at_once="$at_once" '
   { covering += $1 == 0 }
   { suite[NR] = $2; risky[NR] = $1 == 0 }
   END {
     first = covering && parts > 1
     for (i = 1; i <= NR; i++) {
       if (only == "changed" && !risky[i]) continue
-      if (first && risky[i] && i <= 4) at = 1
+      if (first && risky[i] && i <= at_once) at = 1
       else at = first ? 2 + turn++ % (parts - 1) : 1 + turn++ % parts
       if (at == part) print suite[i]
     }
   }' <<<"$ordered")
 all=$(grep -c . <<<"$mine")
-[ "$all" -gt 0 ] || [ "$1" != changed ] || { echo "No shell suite covers what changed."; exit 0; }
-tr '\n' '\0' <<<"$mine" | xargs -0 -P 4 -n 1 bash -c 'one "$1"' _
+tr '\n' '\0' <<<"$mine" | xargs -0 -P "$at_once" -n 1 bash -c '[ -z "$1" ] || one "$1"' _
 
 # With nothing run, nothing failed either.
 ran=$(ls "$out" | grep -c '\.ran$')
 set -- "$out"/*.failed
 [ "$ran" = "$all" ] || echo "::error::only $ran of $all suites ran"
-[ "$ran" = "$all" ] && [ "$all" -gt 0 ] && [ ! -e "$1" ]
+good=
+[ "$ran" = "$all" ] && [ ! -e "$1" ] && good=1
+if [ -n "$node_run" ]; then
+  wait "$node_run" || good=
+  [ ! -s "$out/node.log" ] || cat "$out/node.log"
+  echo "$all shell suites and $(grep -c . <<<"$tests") Node test files cover what changed, and $([ -n "$good" ] && echo all passed || echo "some failed, see above")."
+elif [ "$all" = 0 ]; then
+  good=
+fi
+[ -n "$good" ]

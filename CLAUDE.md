@@ -31,9 +31,9 @@ a Mac run for it. Add one of Herdr's files to `paths` when it gains a Mac case. 
 has no Mac free, the run calls itself off and counts as nothing: never rerun it
 or wait for it.
 
-Before a push, run the Node tests and shell suites that cover the changed files,
-the suites with `.github/run-tests.sh changed`, riskiest first and side by side;
-a session landing several branches runs every Node test once. Hold the push
+Before a push, run `.github/run-tests.sh changed`, which runs the Node tests and
+shell suites that cover the changed files side by side; a session landing several
+branches runs every Node test once. Hold the push
 while `main`'s last finished run is red, unless the push fixes it.
 
 A suite that fails on one runner only is a platform bug, not a flake, so fix

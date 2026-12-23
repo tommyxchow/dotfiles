@@ -6,7 +6,7 @@ trap 'cd /; rm -rf "${tmp:?}"' EXIT
 failed=0
 fail() { echo "FAIL  $1"; sed 's/^/        /' <<<"$out"; failed=1; }
 export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
-unset BEFORE
+unset BEFORE CI
 git config --global core.autocrlf input
 mkdir -p "$tmp/repo/a" "$tmp/repo/.b" && cd "$tmp/repo" && git init -q || exit 1
 for each in a/one a/one-more a/two .b/three .b/four five six; do echo 'echo fine' >"$each.test.sh"; done
@@ -33,11 +33,13 @@ echo more >>a/one.sh; echo more >>a/shared.sh; echo more >>notes.md; echo "echo 
 out=$(bash "$run" changed)
 [ "$(ran | sort | tr '\n' ' ')" = ".b/four.test.sh a/one-more.test.sh a/one.test.sh new.test.sh " ] ||
   fail "changed runs the suites named for a script, naming it, or new, and no other"
+grep -qx '4 shell suites and 0 Node test files cover what changed, and all passed.' <<<"$out" || fail "and says so"
 rm new.test.sh; git commit -qam change
 BEFORE=$base; export BEFORE
 split "after a push"
 out=$(bash "$run" shell 1/3)
 [ "$(ran | sort | tr '\n' ' ')" = ".b/four.test.sh a/one-more.test.sh a/one.test.sh " ] || fail "the first part holds the suites that cover the push"
+out=$(CI=true bash "$run" shell 1/3); [ "$(ran | grep -c .)" = 2 ] || fail "on CI the first part holds two, as many as run at once there"
 BEFORE=${base//[0-9a-f]/1}; split "with a commit the checkout doesn't have"
 
 printf 'echo "FAIL  it broke"\necho after\nexit 1\n' >six.test.sh
@@ -47,6 +49,15 @@ grep -qx '::error::six.test.sh failed: FAIL  it broke' <<<"$out" || fail "and sa
 printf 'import test from "node:test";\ntest("adds up", () => {});\ntest("holds", () => { throw new Error("no"); });\n' >a/sum.test.mjs; git add a
 out=$(bash "$run" node 1/1) && fail "a red Node test fails the run"
 [ "$(grep '^::error::' <<<"$out")" = "::error::a Node test failed: holds" ] || fail "and is named, with no other"
+git commit -qam red && git update-ref refs/remotes/origin/main HEAD
+mkdir a/shared
+echo 'export const two = 2;' >a/shared/two.mjs; echo 'export * from "./shared/two.mjs";' >a/more.mjs
+printf 'import test from "node:test";\nimport "./more.mjs";\ntest("far", () => {});\n' >a/far.test.mjs; git add a; git commit -qm more; git update-ref refs/remotes/origin/main HEAD
+echo '// new' >>a/shared/two.mjs
+out=$(bash "$run" changed) && grep -qx '0 shell suites and 1 Node test files cover what changed, and all passed.' <<<"$out" || fail "a Node test covers what it imports, through another file too, and one that doesn't isn't run"
+echo 'throw new Error("broke");' >>a/shared/two.mjs
+out=$(bash "$run" changed) && fail "a red Node test that covers the change fails it"
+git checkout -q a
 out=$(bash "$run" shell 4/3 2>&1); [ $? = 64 ] || fail "a part past the last is refused"
 
 [ "$failed" = 0 ] && echo "run-tests: all cases pass"

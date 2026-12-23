@@ -16,9 +16,10 @@ jobs:
       # Let the others finish, so one push shows every failure.
       fail-fast: false
       # In parts, since GitHub shows what failed in a job only once that job ends. The first shell part holds the
-      # suites that cover the push. A public repo's jobs cost nothing, and 20 can run at once.
+      # suites that cover the push. A public repo's jobs cost nothing, and 20 can run
+      # at once, which is two pushes.
       matrix:
-        tests: [node 1/2, node 2/2, shell 1/5, shell 2/5, shell 3/5, shell 4/5, shell 5/5]
+        tests: [node 1/2, node 2/2, shell 1/8, shell 2/8, shell 3/8, shell 4/8, shell 5/8, shell 6/8, shell 7/8, shell 8/8]
     runs-on: windows-latest
     # The tests' own limit comes first: a step that runs out of time fails the run, and a job that does only cancels it.
     timeout-minutes: 20
