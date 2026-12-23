@@ -2,6 +2,8 @@
 
 Read this before writing or updating a doc in `~/docs`. The global file keeps the lines a doc opens with and the TL;DR, `plan.md` keeps where docs live and what a plan carries, and `next-block.md` and `herdr.md` keep how I answer a question. This file holds a doc's order and its Markdown.
 
+**A draft, a review, or a picks list for a task goes in that task's doc.** Text that has to be a file of its own, like a post I'm approving, goes in the task's folder and is linked from its doc. I won't go back to a loose one.
+
 **Older versions are kept**, saved at the end of each turn. For what a doc said before, `git -C ~/docs log -- <task>/plan.md` lists its versions, and `git -C ~/docs show <commit>:<task>/plan.md` prints one. Never commit there yourself or give it a remote.
 
 **Write a doc the way you'd explain it to me at my desk.** Short paragraphs of connected sentences carry the story: what this is, what happened, and why it matters. Use a list for what I'd scan, compare, or do in order, like options, steps, or parallel facts, and make each item a sentence that makes sense alone. Before you open it, read it through once: where it sounds like a log or a row of labels, write it as sentences. When a doc grows through the day, rewrite the page so it reads as if written once, and never add a dated line for each change outside a plan's History.
