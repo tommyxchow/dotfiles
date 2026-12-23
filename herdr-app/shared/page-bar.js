@@ -132,7 +132,7 @@ export class PageBar {
   name(t, page, reading, tight) {
     const el = h_flex().h(ROW).px(8).gap(7).flex_none().items_center().text_size(TEXT).font_medium().child(svg(page.icon).size(ICON).flex_none()).when(!(reading && tight), (e) => e.child(page.name));
     return !reading ? el.id("page-name").text_color(t.foreground)
-      : lit(t, "to-docs", el).text_color(t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(() => this.press("home")).accessibility_label("All docs").map(tipOn(t, "to-docs", "All docs"));
+      : lit(t, "to-docs", el).text_color(t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(() => this.press("home")).accessibility_label("All docs").map(tipOn(t, "to-docs", tight && "All docs"));
   }
 
   // The open docs. They all shrink alike, the one being read too, so going to another changes no width, and then the row goes
@@ -150,9 +150,8 @@ export class PageBar {
     const tabOf = (doc, i) => lit(t, `tab-${doc.key}`, h_flex(), { color: doc.on ? NO_FILL : t.hover }).h(ROW - 2).pl(10).pr(3).gap(6).items_center().cursor_pointer().text_size(TEXT).font_medium()
       .text_color(doc.on || doc.asks ? t.foreground : t.muted).when(doc.on, (e) => e.bg(t.selected)).when(doc.asks && !doc.on, (e) => e.bg(needsTint(t))).hover((s) => s.text_color(t.foreground))
       .when(alone, (e) => e.max_w_full().min_w(0)).when(!alone && !each, (e) => e.max_w(cap).min_w(LEAST).justify_between()).when(Boolean(each), (e) => e.w(each).flex_none().justify_between().when(!strip.moving && !strip.shows(i), (e) => e.invisible()))
-      .map(tipOn(t, `tab-${doc.key}`, doc.title))
       .on_click(() => go("open", doc)).on_mouse_down("left", () => { this.lastTab = doc.key; }).on_mouse_down("middle", () => go("close", doc))
-      .child(div().min_w(0).truncate().child(doc.name))
+      .child(div().id(`tab-name-${doc.key}`).min_w(0).truncate().map(tipOn(t, `tab-name-${doc.key}`, doc.title, doc.name === doc.title ? { cut: TEXT } : {})).child(doc.name))
       // Its end is one size: the dot, or else its ×. The open one's dot gives way to the × under the pointer, and a closed one's
       // doesn't, so a press meant to open what needs you never closes it, nor does the second press of two there.
       .child(doc.asks && !(doc.on && this.motion.has(`tab-${doc.key}`)) ? h_flex().size(20).flex_none().items_center().justify_center().child(rowMark(t, "blocked"))
