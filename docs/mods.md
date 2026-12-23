@@ -37,6 +37,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   and the spending comes from `token-spend --json`.
 - **What an Activity entry says at a glance is picked by `shared/gist.js` and drawn by `shared/gist-view.js`**, for the sidebar's card and
   the Activity page alike: a short headline, then one sentence or up to three points.
+  Under them `shared/took-view.js` draws how long it took, to scale.
   The words are out of the whole report, without how the work got there (`HOW`), what was checked (`CHECKED`) and lists meant for the next
   builder (`ASIDE`). When a card says something odd, print what it picks for every report on this machine before changing one of those
   lists, since a word that fixes one hides another.

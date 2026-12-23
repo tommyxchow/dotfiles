@@ -14,11 +14,12 @@ import { Work, hueName, hueOf, linesOf } from "./work.js";
 import { dayOf } from "./shared/activity.js";
 import { shownTitle, toldIn } from "./shared/decision.js";
 import { day } from "./shared/format.js";
-import { ActivityLog, ChatCopy, appOf, credit, joint, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story, tookLine } from "./shared/activity-view.js";
+import { ActivityLog, ChatCopy, appOf, credit, joint, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story } from "./shared/activity-view.js";
 import { Gists } from "./shared/gist-view.js";
 import { CARD_SIDE, HoverCards } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
 import { stateColor, stepState } from "./shared/work-states.js";
+import { tookLine } from "./shared/took-view.js";
 import { figures, lineCounts } from "./shared/figures.js";
 import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
 import { textPx } from "./shared/lines.js";
@@ -303,7 +304,7 @@ export class Sections {
     // Its words and links start where its title does.
     const column = alone ? columnOf(one.id) : COLUMN, inset = (el) => el.pl(column), titled = (words) => this.copy.titled(t, `${id}-copy`, entry, words, { width: room, size: TEXT }), room = CARD - 2 * CARD_SIDE - column;
     return v_flex().gap(8).child(alone ? answeredCard(t, one, { under: by, titled }) : cardTop(t, cardIcon(kindIcon(t, entry.kind)), titled(title), by))
-      .children(alone ? [] : [...story(t, id, entry, gist, { room, past: title }), ...tookLine(t, id, entry)].map(inset))
+      .children(alone ? [] : [...story(t, id, entry, gist, { room, past: title }), ...tookLine(t, id, entry, room).map((line) => div().child(line))].map(inset))
       .children(linkRow([report, ...linksOf(t, id, entry)].filter(Boolean)).map(inset))
       .when(more.length > 0, (el) => el.child(v_flex().mt(4).pt(8).border_t(1).border_color(t.border).child(div().text_color(t.dim).child("Earlier today")).children(more.slice(0, EARLIER).map((one) => h_flex().id(`${id}-${one.id}`).gap(GAP).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
         .on_click(leave(() => run(`tc-docs.activity=${one.id}`))).child(kindIcon(t, one.kind)).child(line(shownTitle(one)).flex_1().min_w(0)).child(line(day(one.at, { now })).flex_none().text_color(t.dim))))

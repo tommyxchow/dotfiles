@@ -14,7 +14,6 @@ import { inDocs } from "./docs-open.js";
 import { appsIn } from "./harness.js";
 import { ICON, lookOf } from "./look.js";
 import { copyButton, withButton } from "./page.js";
-import { tookFrom, tookSays } from "./ship-times.js";
 import { tipOn } from "./tip.js";
 import { ownTitle } from "./titles.js";
 
@@ -142,10 +141,6 @@ export function story(t, id, entry, gist, sizes) {
   return gistLines(t, id, gist, sizes);
 }
 
-// How long what shipped took, on one quiet line under its story, with each of the times on hover. Nothing where the log
-// can't say.
-export const tookLine = (t, id, entry) => (entry.took ? [h_flex().child(div().id(`${id}-took`).min_w(0).text_color(t.dim).map(tipOn(t, `${id}-took`, tookFrom(entry.took))).child(tookSays(entry.took)))] : []);
-
 // What to paste to a session so it knows what you mean and where to read the rest.
 export function forChat(entry) {
   const d = new Date(entry.at), said = `About "${entry.title}" (${d.getMonth() + 1}/${d.getDate()}, ${clock(entry.at)})`;
@@ -170,8 +165,9 @@ export class ChatCopy {
 
 // "Shipped 8:36pm by nav-menu", or "Decided 8:36pm for nav-menu", since you decide what a session asked, with the day for one that isn't today's.
 const since = (at, now) => (daysAgo(at, now) <= 0 ? clock(at) : `${day(at, { now, spelled: true })} at ${clock(at)}`);
-// `app` is its session's harness, whose icon goes before the name, and `runs` whether that's running.
-export const credit = (t, entry, now, app = null, runs = false) => h_flex().items_center().child(div().flex_none().child(`${kindOf(entry.kind).says} ${since(entry.at, now)}${entry.by ? ` ${entry.kind === "decided" ? "for" : "by"}\u00a0` : entry.repo ? ` in ${entry.repo}` : ""}`))
+// `app` is its session's harness, whose icon goes before the name, and `runs` whether that's running. One with its line of times
+// (took-view.js) has when it shipped at the end of that, and only an earlier day is said here.
+export const credit = (t, entry, now, app = null, runs = false) => h_flex().items_center().children(entry.took && daysAgo(entry.at, now) <= 0 ? (entry.by || !entry.repo ? [] : [div().child(`In ${entry.repo}`)]) : [div().flex_none().child(`${kindOf(entry.kind).says} ${entry.took ? day(entry.at, { now, spelled: true }) : since(entry.at, now)}${entry.by ? ` ${entry.kind === "decided" ? "for" : "by"}\u00a0` : entry.repo ? ` in ${entry.repo}` : ""}`)])
   .children(entry.by ? [...harnessIcon(t, `credit-${entry.id}`, app, runs).map((el) => el.mr(NAME_GAP)), div().min_w(0).truncate().child(entry.by)] : []);
 // Whose a row is: the session, or the repo for one no session is known for.
 export const whose = (entry) => entry.by || (entry.repo ? `in ${entry.repo}` : "");

@@ -88,7 +88,7 @@ test("an open entry that shipped says how long it took, and only once it's open"
   page.docs.showPage("activity", page.cx);
   assert.doesNotMatch(seen(page.at("entry-d-box")), /Live in/);
   await page.click("entry-d");
-  assert.match(seen(page.at("entry-d-box")), /Live in 2h with 1h of it waiting to go live/);
+  assert.match(seen(page.at("entry-d-box")), /12:00pmLive in 2h, partly waiting2:00pm/);
 });
 
 test("an open entry has the whole sentence where the log cut its title, and a decision, which has no report, keeps its own", async () => {

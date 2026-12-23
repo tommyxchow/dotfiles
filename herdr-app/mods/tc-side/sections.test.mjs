@@ -2599,6 +2599,30 @@ test("on the narrowest sidebar the heading keeps the bare count and See all, and
   assert.equal(row("activity-a"), null);
 });
 
+test("how long it took is drawn to scale, and says the wait only where cutting it would show", async () => {
+  const { tookLine } = await loadMod("../shared/took-view.js"), { dress } = await loadMod("../shared/look.js"), time = (hour, minute = 0, day = 19) => ({ at: new Date(2026, 11, day, hour, minute).getTime(), by: "push" });
+  const draw = (took) => tookLine(dress(theme()), "x", { took }, 308)[0], widths = (el) => findAll(el, (n) => style(n, "h") === 2).map((n) => style(n, "w"));
+  const half = draw({ started: time(9), ready: time(11), live: time(13) }), [built, waited] = widths(half);
+  assert.ok(Math.abs(built - waited) <= 1, `${built} and ${waited}`);
+  assert.equal(seen(half), "9:00amLive in 4h, partly waiting1:00pm");
+  assert.equal(seen(draw({ started: time(9), ready: time(12, 55), live: time(13) })), "9:00amLive in 4h1:00pm");
+  assert.match(seen(draw({ asked: time(23, 0, 18), started: time(0, 30), live: time(1) })), /^Fri 11:00pmLive in 2h, mostly waiting1:00am$/, "one from the day before says which");
+  assert.equal(seen(draw({ started: time(19, 28), ready: time(21, 53), live: time(23, 13) })), "7:28pm3h 45m, partly waiting11:13pm", "where there's no room for all of it the wait stays");
+  const seconds = { started: { ...time(9), at: time(9).at + 50_000 }, live: { ...time(9, 3), at: time(9, 3).at + 10_000 } };
+  assert.equal(seen(draw(seconds)), "9:00amLive in 3m9:03am", "what you'd count between the two");
+  const own = { background: "#101010", foreground: "#f0f0f0", muted: "#a0a0a0", finished: "#80a030" }, t = dress(new Proxy(own, { get: (all, name) => all[name] ?? "#707070" })), colors = (took) => findAll(tookLine(t, "x", { took }, 308)[0], (n) => style(n, "h") === 2).map((n) => style(n, "bg"));
+  const [green, gray] = colors({ started: time(9), ready: time(11), live: time(13) }), short = colors({ started: time(9), ready: time(12, 58), live: time(13) }), unknown = colors({ asked: time(9), live: time(13) });
+  assert.notEqual(green, gray); assert.deepEqual(short, [green, green], "a wait too short to see is no nick in the line");
+  assert.ok(![green, gray].includes(unknown[0]), "and one nobody knows says neither");
+});
+
+test("a card with its line of times names the day only when that isn't today", async () => {
+  const { credit } = await loadMod("../shared/activity-view.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme());
+  const at = NOW - 30 * 3600_000, took = { started: { at: at - 3600_000, by: "typed" }, live: { at, by: "push" } };
+  assert.match(seen(credit(t, { id: "a", kind: "shipped", by: "nav", at, took }, NOW)), /^Shipped yesterday by\snav$/);
+  assert.equal(seen(credit(t, { id: "a", kind: "shipped", by: "nav", at: NOW, took }, NOW)), "nav");
+});
+
 test("a doc moved while its answers go from here is marked sent where it went", async () => {
   let finish;
   const doc = asking(), moved = "~/.claude/plans/moved.md";

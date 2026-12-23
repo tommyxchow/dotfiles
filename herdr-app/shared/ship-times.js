@@ -30,14 +30,18 @@ export function tookOf(times) {
   const start = kept.find((name) => name !== "ready");
   return start && live.at - times[start].at >= LEAST ? Object.fromEntries([...kept, "live"].map((name) => [name, times[name]])) : null;
 }
-export const lengthOf = (took) => took.live.at - (took.asked ?? took.started).at;
+// From one minute to the other as a clock says them, so it's what you'd count between the two times beside it.
+const minuteOf = (at) => Math.floor(at / LEAST) * LEAST;
+export const lengthOf = (took) => minuteOf(took.live.at) - minuteOf((took.asked ?? took.started).at);
 // How long each part was, for those with both ends known.
 export const partsOf = (took) => PARTS.filter(({ from, to }) => took[from] && took[to]).map((part) => ({ ...part, ms: took[part.to].at - took[part.from].at })).filter(({ ms }) => ms >= LEAST);
 
+// The longer wait of those worth cutting, or undefined.
+export const slowOf = (took) => partsOf(took).filter(({ wait, ms }) => wait && ms >= WAIT && ms >= lengthOf(took) * SHARE).sort((a, b) => b.ms - a.ms)[0];
 // "Live in 2h 10m with 1h 20m of it waiting to go live". Building is most of nearly everything, so naming it would say
 // nothing: only the longer wait has a name, once it's long enough.
 export function tookSays(took) {
-  const all = lengthOf(took), [slow] = partsOf(took).filter(({ wait, ms }) => wait && ms >= WAIT && ms >= all * SHARE).sort((a, b) => b.ms - a.ms);
+  const all = lengthOf(took), slow = slowOf(took);
   return `Live in ${duration(all)}${slow ? ` with ${duration(slow.ms)} of it ${slow.says}` : ""}`;
 }
 // What some of these come to: how long the one in the middle took, between which two the middle half of them lies, and where

@@ -15,6 +15,7 @@ import { harnessIcon } from "./shared/app-icon.js";
 import { kindIcon, linkTo } from "./shared/activity-view.js";
 import { gistLines } from "./shared/gist-view.js";
 import { KINDS } from "./shared/activity.js";
+import { tookLine } from "./shared/took-view.js";
 import { iconButton, solidButton, switcher, textButton, toggleButton } from "./shared/buttons.js";
 import { followCodeFont } from "./shared/code-font.js";
 import { BUBBLE, FILLED, WORDS, commentBox, commentRow, removedWords } from "./shared/comments.js";
@@ -46,6 +47,7 @@ const LONG = "customer-email-address-verification-banner", SENTENCE = "Which dat
 const FILE = "mods/tc-docs/file-text.svg", CLAUDE = { name: "Claude Code", icon: "icons/claude.svg", tint: false };
 const GIST = { title: "", says: ["The list keeps its place now"], points: [{ lead: "Rows", words: "stay under the pointer while you read them, however many come in above" }, { lead: "The count opens the list", words: "" }], more: 0, state: null }, WRONG = { ...GIST, says: [], points: [{ lead: "Keep the list's place", words: "" }], more: 2, state: { words: "It hasn't passed since", good: false } };
 const none = () => {}, HOLD = ["", "@over", "@down"], WIDE = 640, NOW = Date.now();
+const ago = (minutes) => ({ at: Date.now() - minutes * 60_000, by: "push" }), TOOK = { asked: ago(300), started: ago(180), ready: ago(60), live: ago(5) };
 const DOC = `## A heading in a doc
 
 Body text with **bold words**, \`code\` in a line and [a link](https://example.com).
@@ -196,6 +198,7 @@ export default class Parts extends View {
       this.part(t, "What you picked", [["One that won", div().w(300).child(choiceRow(t, pick, at, said))], ["One that lost", div().w(300).child(choiceRow(t, lost, at, said))]]),
       this.part(t, "Its story", [["In Activity", div().w(340).child(answersStory(t, entry))]]),
       this.part(t, "Its gist", [["What shipped", v_flex().w(308).gap(8).children(gistLines(t, "gist", GIST, { room: 308 }))], ["What went wrong", v_flex().w(308).gap(8).children(gistLines(t, "wrong", WRONG, { room: 308 }))]]),
+      this.part(t, "How long it took", [["What shipped", v_flex().children(tookLine(t, "took", { took: TOOK }))]]),
       this.part(t, "Comment", [["One you wrote", commentRow(h_flex(), FILLED, t.focus).w(340).child(div().flex_1().min_w(0).text_color(t.foreground).child(SENTENCE))], ["Removed", commentRow(h_flex(), BUBBLE, t.dim).w(340).child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(removedWords(SENTENCE)))]]),
       this.part(t, "Tint", [["Needs you", tint(needsHue(t, true))], ["Nothing does", tint(needsHue(t, false))]]),
     ];
