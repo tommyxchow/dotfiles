@@ -90,6 +90,17 @@ function spokenChoices(words) {
   });
 }
 
+// The sessions HQ is holding, each with what for, from their lines under "## Workers", like
+// "- nav-flicker: tommychow.com, ... push held for the invoice export · worker". One that ends in "· me" waits on you.
+const HOLD = /\bpush (?:is )?held (for|until) ((?:[^.,;(·]|\.(?=\S))+)/i;
+export function heldOn(board) {
+  const lines = (/^## Workers\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec((board ?? "").replace(/\r/g, ""))?.[1] ?? "").split("\n");
+  return new Map(lines.map((line) => {
+    const [, name, says] = /^- ([^:\s]+?)(?: \([^)]*\))?: (.+)$/.exec(line) ?? [], [, word, what] = (says && HOLD.exec(plain(says))) || [];
+    return name && [name, / · me\s*$/.test(says) ? { you: true } : what && { says: `Waits ${word.toLowerCase()} ${what.trim()}` }];
+  }).filter((one) => one?.[1]));
+}
+
 // Whether a numbered line there isn't in a shape it knows, so a question may be missing from the list.
 export const unreadable = (board) => needsYou(board).some((line) => /^\s*[-*] \**\d+\**[.)]/.test(line) && !QUESTION.test(line) && !looseOne(line));
 

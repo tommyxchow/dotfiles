@@ -55,7 +55,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { agents, terminals, focused, spaces, machines, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
 import { beingRedone } from "./answering.js";
 import { Finished, closePx } from "./finished.js";
-import { GROUP_H, GROUP_TOP, HOLDING, SIDES_PX, isHq } from "./parts.js";
+import { GROUP_H, GROUP_TOP, HELD, HOLDING, SIDES_PX, YOU, isHq, nameOf, spoken } from "./parts.js";
 import { ownTitle } from "./shared/titles.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
@@ -362,9 +362,11 @@ export class AgentList {
   says(k, status) {
     // At rest, where its work stands is newer than what it said last.
     const { row = null, ready = false } = (status === "wrong" || (status === "waiting" && !waitingOnly(k))) && this.work ? this.work.of(k) : {};
-    if (ready) return "Ready to push";
+    // HQ can be holding it, and only then is there more to say than that it's ready.
+    const held = ready && shared(HELD)?.[nameOf(k)];
+    if (ready) return held === YOU ? "Needs your yes" : held || "Ready to push";
     if (row) return row.state === "running" ? "Waiting on CI" : wordsOf(row);
-    const says = (status === "waiting" && waitingOn(k)) || activity(k), ids = status !== "blocked" && (this.redone?.get(k?.address) ?? this.redone?.get(k?.name || k?.labels?.["tc.agent"]));
+    const says = spoken((status === "waiting" && waitingOn(k)) || activity(k)), ids = status !== "blocked" && (this.redone?.get(k?.address) ?? this.redone?.get(k?.name || k?.labels?.["tc.agent"]));
     return ids ? [`Reworking ${ids.length ? `${ids.length > 1 ? "questions" : "question"} ${ids.join(", ")}` : "your question"}`, says].filter(Boolean).join(" · ") : says;
   }
 

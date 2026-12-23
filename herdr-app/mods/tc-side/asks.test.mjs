@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { questionsOn, unreadable } from "./asks.js";
+import { heldOn, questionsOn, unreadable } from "./asks.js";
 
 const HOME = "C:/Users/someone";
 
@@ -23,6 +23,15 @@ test("the board's numbered questions keep its order, the most urgent first, each
     { number: "9", who: "hq", text: "Make try.sh open its window on a private space", pick: "9a, yes, small worker after the current ones", options: [{ letter: "a", label: "yes, small worker after the current ones", why: "", recommended: true }], doc: null },
     { number: "4", who: "docs-looks", text: "Serif reading font, on hold", pick: null, options: [], doc: null },
   ]);
+});
+
+test("a worker's line says what its push is held for, or that it waits on you, and nothing else on it does", () => {
+  const held = (...lines) => Object.fromEntries(heldOn(`## Needs you\n- 7. nav: held for this? (a: yes)\n\n## Workers\n${lines.join("\n")}\n\n## Parked\n- menu: push held for later\n`));
+  assert.deepEqual(held("- nav-flicker: app, fix the flicker (ABC-1), opus high. Built, push held for the invoice export (its picture first) · worker"), { "nav-flicker": { says: "Waits for the invoice export" } });
+  assert.deepEqual(held("- nav: app, the nav. Push held until the export is live · CI", "- docs (t7): app, the docs. **Push held for** the 2:30pm picks · me"), { nav: { says: "Waits until the export is live" }, docs: { you: true } });
+  assert.deepEqual(held("- search: app, a search for the held orders, opus medium · worker", "- list: app, plan approval · me"), { list: { you: true } });
+  assert.deepEqual(held("- site: app, push held for example.com's export. Then the rest · worker", "- seats: app, keep a seat held for 10 minutes · worker", "- api: app, push held until v2.1 is out · worker"), { site: { says: "Waits for example.com's export" }, api: { says: "Waits until v2.1 is out" } });
+  assert.deepEqual([heldOn(null).size, heldOn("## Needs you\n").size], [0, 0]);
 });
 
 test("a board with no Needs you section, or no board, has no questions", () => {

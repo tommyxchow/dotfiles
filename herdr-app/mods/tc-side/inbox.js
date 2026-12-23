@@ -7,10 +7,10 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
 import { focused, machines, readTextFile, run, setShared, settings, shared, terminals, watchFolder, window } from "herdr";
-import { questionsOn, unreadable } from "./asks.js";
+import { heldOn, questionsOn, unreadable } from "./asks.js";
 import { Answering, idOf } from "./answering.js";
 import { listedAgents, needingYou } from "./agents.js";
-import { ARROW_PX, CARD_AS, CARD_PAD, DOT_PX, GAP, HEADING_BOTTOM, HEADING_TOP, HOLDING, INDENT_PX, LINE_PX, RAIL_H, RETRY_MS, SIDES_PX, TICK_MS, besideCard, CardRows, dayHeading, firstFew, goTo, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
+import { ARROW_PX, CARD_AS, CARD_PAD, DOT_PX, GAP, HEADING_BOTTOM, HEADING_TOP, HELD, HOLDING, INDENT_PX, LINE_PX, RAIL_H, RETRY_MS, SIDES_PX, TICK_MS, YOU, besideCard, CardRows, dayHeading, firstFew, goTo, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
 import { answeredCard, choiceWords, columnOf, docCard, questionCard } from "./shared/inbox-cards.js";
 import { cardRoom } from "./rail.js";
 import { Split, toggleSidebar } from "./sidebar.js";
@@ -130,7 +130,7 @@ export class Inbox {
     // The card the folded sidebar's count opens, to answer from: whether it's open, whether it has come all the way in, and its keyboard.
     this.card = { open: false, up: true, handle: cx.focus_handle(), rows: new CardRows(), heights: new Map() };
     if (!persist) return;
-    cx.timer.every(TICK_MS, () => { this.answering.renew(); if (hqTerminal() && this.answering.waitsToHear()) this.hear(); const { groups } = this.answers(); this.answering.link(groups); this.answering.follow(groups); });
+    cx.timer.every(TICK_MS, () => { this.answering.renew(); if (hqTerminal() && this.answering.waitsToHear()) this.hear(); const { groups, waiting } = this.answers(); this.answering.link(groups); this.answering.follow(groups); this.holds(waiting); });
     cx.spawn((cx) => this.watch(cx));
     // Today's answers and, after midnight, yesterday's last ones.
     this.typed = new LogReader(1);
@@ -166,6 +166,7 @@ export class Inbox {
     const holding = heldFor(await readTextFile(`${hqDir()}/holding`).catch(() => null));
     if (stale()) return;
     if (holding !== (shared(HOLDING) ?? null)) setShared(HOLDING, holding); // HQ's row says it (agents.js).
+    this.held = heldOn(board);
     // A question opens its doc only when the Docs page has it.
     for (const q of questions) if (q.doc && !(await this.onDocsPage(q.doc))) q.doc = null;
     if (stale()) return;
@@ -176,6 +177,14 @@ export class Inbox {
     if (board != null) this.answering.forget(questions);
     this.hear();
     cx.notify();
+  }
+
+  // What HQ holds each session's push for, which its row says in place of "Ready to push" (agents.js). A question of its own
+  // comes first, until you've answered it. Without HQ nothing is held.
+  holds(waiting) {
+    const named = waiting.filter((ask) => ask.boardKey && ask.who).map((ask) => [ask.who, YOU]), lines = [...this.held ?? []].map(([name, { you, says }]) => [name, you ? YOU : says]);
+    const held = hqTerminal() ? Object.fromEntries([...lines, ...named]) : {};
+    if (JSON.stringify(held) !== JSON.stringify(shared(HELD) ?? {})) setShared(HELD, held);
   }
 
   // Answers typed in chat. One to a question on HQ's board can only be taken once that has been read, and while HQ

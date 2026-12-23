@@ -387,6 +387,21 @@ test("ready to push shows the same wherever a session does: under its parent, by
   assert.deepEqual([bySpace.row(WAITING), text(bySpace.row("status-own"))], [null, READY]);
 });
 
+test("a session with something to push says what HQ holds it for, and that it needs your yes when that's what it is", async () => {
+  const says = async (held, folders = { nav: { ahead: 3 } }, k = {}) => { const page = await sidebar({ workers: [rested("nav", k)], folders, shared: { "tc.side.held": held } }), line = page.row("status-nav"); return line && text(line); };
+  assert.equal(await says({ nav: "you" }), "Needs your yes");
+  assert.equal(await says({ nav: "Waits for the invoice export" }), "Waits for the invoice export");
+  assert.equal(await says({ other: "you" }), READY, "another session's hold isn't its own");
+  assert.equal(await says({ nav: "you" }, { nav: { ahead: 3 } }, { status: "working", report: { msg: "Fixing the last nit" } }), "Fixing the last nit", "one back at work isn't held");
+});
+
+test("a status line starts with a capital, and a name in it keeps its own", async () => {
+  const says = async (msg) => text((await sidebar({ workers: [rested("nav", { status: "working", report: { msg } })] })).row("status-nav"));
+  assert.equal(await says("review confirmed 6 problems"), "Review confirmed 6 problems");
+  for (const [msg, shown] of [["testing", "Testing"], ["re-running the tests", "Re-running the tests"], ["don't merge yet", "Don't merge yet"], ["a last look at the menu", "A last look at the menu"]]) assert.equal(await says(msg), shown);
+  for (const msg of ["hc went quiet", "iPhone sizes next", "gist.js reads it now", "pnpm is installing"]) assert.equal(await says(msg), msg);
+});
+
 test("what was in the folder before a session's first turn doesn't put it at Build", async () => {
   const step = async (at, k) => { const mark = (await sidebar({ workers: [rested("nav", k)], folders: { nav: at } })).row("mark-nav"); return mark && text(mark); };
   for (const at of [{ added: "+3" }, { ahead: 2 }]) {

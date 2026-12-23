@@ -2,7 +2,7 @@
 // activity log to one agent, for its row and its card.
 
 import { hc, shared, terminals } from "herdr";
-import { isHq, loading, nameOf, sayOf } from "./parts.js";
+import { isHq, loading, nameOf, sayOf, spoken } from "./parts.js";
 import { countsOf, readyToPush, spelled, stateOf, stepsFor } from "./pipeline.js";
 import { dayOf, oneLine } from "./shared/activity.js";
 import { day } from "./shared/format.js";
@@ -161,7 +161,7 @@ export class Work {
     return {
       id: k.address, name, icon, state: live ? "shipped" : status, says: stateSaid(live ? "shipped" : status, { since, finished: more.finished }), model, steps,
       task: this.task(work), now: stepState(status, wrong),
-      doing: (status === "waiting" && waitingOn(k)) || sayOf(k), said: this.said(k, cx, opened), ...drawn(t, more),
+      doing: spoken((status === "waiting" && waitingOn(k)) || sayOf(k)), said: this.said(k, cx, opened), ...drawn(t, more),
     };
   }
 }

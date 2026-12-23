@@ -7,6 +7,7 @@ import { home, machines, settings } from "herdr";
 import { figures } from "./shared/figures.js";
 import { railWidth } from "./sidebar.js";
 import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, lookOf, raised } from "./shared/look.js";
+import { capital } from "./shared/decision.js";
 import { textPx } from "./shared/lines.js";
 import { afterScroll, foldArrow, lights } from "./shared/motion.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
@@ -32,10 +33,14 @@ export const hqDir = () => `${userHome()}/.local/state/hq`;
 // HQ while an agent runs in it. The label outlives the session, so a shell left behind there doesn't count.
 export const isHq = (k) => k?.state === "live" && k.labels?.["tc.agent"] === "hq" && Boolean(k.program?.agent);
 export { nameOf } from "./shared/titles.js";
+// Status lines are read one under another, so each starts with a capital. A name like "hc" or "iPhone" is left as it's written.
+export const spoken = (says) => says?.replace(/^(?!(?:p?npm|git|node)\b)(?:[a-z]{3,}|an?|at|by|in|is|it|no|on|re(?=-)|to|up|we)(?=[ ,:;'’…!?-]|\.(?!\w)|$)/, capital) ?? null;
 // A session's last words, not Claude Code's count of the commands it left running.
-export const sayOf = (k) => { const msg = typeof k.report === "string" ? k.report : k.report?.msg; return msg && !SHELLS_ONLY.test(msg) ? msg : null; };
+export const sayOf = (k) => { const msg = typeof k.report === "string" ? k.report : k.report?.msg; return msg && !SHELLS_ONLY.test(msg) ? spoken(msg) : null; };
 // Until when HQ starts nothing new, in its words, or null: the Inbox part reads it, and HQ's row is in the Agents part.
 export const HOLDING = "tc.side.holding";
+// What each session with something to push waits for first, by its name: YOU, or HQ's words for what has to land before it.
+export const HELD = "tc.side.held", YOU = "you";
 // While Herdr starts, or has lost this computer's terminals, there would seem to be no agents.
 export const loading = () => machines().some((m) => m.name === null && m.layout !== "ready");
 
