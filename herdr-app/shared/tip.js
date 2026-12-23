@@ -29,7 +29,7 @@ const linesOf = (words, adds = 0) => String(short(words)).split("\n").flatMap((l
 const HEAD = 66;
 const LINE_TALL = 18, SLIDE = 4;
 // Words measure a few percent over what they draw, so ones that fit exactly look a little too long for their control.
-const DRAWN = 0.93;
+export const DRAWN = 0.93;
 // Wider than the widest button, so it's a line of words, and its tooltip starts where they do, as one that gives cut words in full does.
 const WORDS = 200;
 

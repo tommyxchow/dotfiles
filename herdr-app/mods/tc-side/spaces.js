@@ -38,7 +38,7 @@ import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { foldArrow, lights } from "./shared/motion.js";
 import { DEFAULT_COLOR, PALETTE, STRONG, lettersOn, markFill } from "./shared/space-colors.js";
-import { tipOn } from "./shared/tip.js";
+import { DRAWN, tipOn } from "./shared/tip.js";
 import { BETWEEN, CELL } from "./shared/folded.js";
 import { countsOf } from "./pipeline.js";
 import { popupSpot } from "./popup-spot.js";
@@ -671,9 +671,11 @@ export class SpaceList {
     const where = place && placeRoom >= Math.min(NAME_FLOOR_PX, placePx) ? place : "";
     // A branch says more than its repo, so where both don't fit it has the room alone.
     const kin = !branch || placePx <= placeRoom ? before : "";
-    // Cut at a dash or a slash, so what's left starts on a whole word: "…-to-the-new-checkout".
-    const ends = [branch, ...[...(branch || "").matchAll(/[/-]/g)].map(({ index }) => `…${branch.slice(index)}`)], end = ends.find((part) => part && codeWordsPx(part) <= placeRoom) ?? branch;
     const hasMarks = (aheadBehind && (g.ahead > 0 || g.behind > 0)) || Boolean(b?.pr) || lines;
+    // Cut at a slash or a dash, so what's left starts on a whole word: "…/move-saved-cards". It has a little more room than
+    // the parts above were let in by: the name draws narrower than it's measured, and with no marks their 5px is free.
+    const endRoom = placeRoom + (hasMarks ? 0 : 5) + Math.floor(textPx(shown, TEXT) * (1 - DRAWN));
+    const ends = [branch, ...[...(branch || "").matchAll(/[/-]/g)].map(({ index }) => `…${branch.slice(index)}`)], end = ends.find((part) => part && codeWordsPx(part) <= endRoom) ?? branch;
     // Two parts beside the name, so the repo and branch truncate first; an empty
     // part is left out, since the row's gap would still space it. mr(-3): the row's
     // 8px gap, less 3, leaves the marks' own 5px after the branch.

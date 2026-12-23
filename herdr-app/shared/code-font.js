@@ -27,8 +27,8 @@ export function codeWords(down = 0) {
   const font = codeFont();
   return (el) => el.map(font).text_size(CODE_TEXT).when(down > 0, (e) => e.relative().top(down));
 }
-// How wide they draw, a little over. A letter is 0.6em in nearly every such font, and one it hasn't got is another font's.
-const LETTER_EM = 0.61;
+// How wide they draw, a little over. A letter is 0.6em in nearly every such font, and Menlo's the widest at 0.602, and one it hasn't got is another font's.
+const LETTER_EM = 0.602;
 export const codeWordsPx = (text) => {
   if (!CODE_WORDS) return textPx(text, TEXT);
   const others = text.replace(/[ -~…·]/g, "");

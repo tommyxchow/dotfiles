@@ -85,6 +85,7 @@ export default class Pane extends View {
     const name = stripName(p);
     const pic = icon(p.program, 14, p.focused ? t.foreground : t.dim);
     const st = markOf(p, liveTerminals().get(p.terminal));
+    const inCode = codeWords();
     return h_flex()
       .id(`pane-head-${pane}`).map(tipRoom(this.dressed, `pane-head-${pane}`, 14))
       .size_full()
@@ -103,7 +104,10 @@ export default class Pane extends View {
         .on_click((_e, cx) => { cx.stop_propagation(); run("pane.zoom", { pane }); })
         .child(svg("mods/pane/unzoom.svg").size(12))
         .child(`Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`)))
-      .child(div().flex_1().truncate().map(codeWords(1)).text_color(t.dim).child(p.branch ? `${folder(p.cwd)} · ${p.branch}` : folder(p.cwd)))
+      // The dot is a word's, not code's, so it keeps the app's font. The folder gives way before the branch, and each at its start.
+      .child(h_flex().flex_1().min_w(0).items_baseline().text_color(t.dim)
+        .child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_start().map(inCode).child(folder(p.cwd)))
+        .when(Boolean(p.branch), (e) => e.child(div().flex_none().child("\u00a0·\u00a0")).child(div().min_w(0).truncate().text_ellipsis_start().map(inCode).child(p.branch))))
       .when(Boolean(st) && st !== "blocked", el => el.child(stateMark(t, st)))
       .when(st === "blocked", el => el.child(h_flex().flex_none().gap(6).items_center().font_medium().text_color(t.foreground).child(stateMark(t, st)).child(stateName(st))))
       .when(this.hovered, el => el
