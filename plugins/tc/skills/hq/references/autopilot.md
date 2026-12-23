@@ -10,7 +10,7 @@ Check what would stop while I'm gone, say it in one message, then carry on witho
 
 - **A worker that needs me.** Name each one `hc ls` shows as blocked and what it asks for, like a permission prompt or a sign-in, and run `gh auth status` when work is going to push.
 - **Usage.** Say what your `usage` label leaves and when it resets, by the limits in `dispatch.md`.
-- **Sleep.** Read when the computer sleeps: `powercfg //query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE` on Windows, in seconds written in hex with 0 for never, or `pmset -g` on a Mac. When that comes before the work ends and the computer is plugged in, hold it awake with one background command, which changes no setting and lets the screen turn off. Stop it once I'm back or the work is done. On battery, let it sleep and say so.
+- **Sleep.** Read when the computer sleeps: `powercfg //query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE` on Windows, in seconds written in hex with 0 for never, or `pmset -g` on a Mac. When that comes before the work ends and the computer is plugged in, hold it awake with one background command, which changes no setting and lets the screen turn off. Stop it once I'm back, or when the work is done, as "When the work is done" says. On battery, let it sleep and say so.
 
   ```sh
   caffeinate -i -t 28800   # Mac, eight hours
@@ -28,6 +28,19 @@ Check what would stop while I'm gone, say it in one message, then carry on witho
 - **Save the rest for me** as questions in your picks doc, and keep the work around them moving: deletions, posts, spending, permission prompts, plans that wait for my approval, new hooks, scripts, or always-loaded rules, a change to something I use every day, taking away something I can use or was still trying, anything else on the global ask list, and any push `waits.md` says comes to me.
 - **Try to reject each change before it lands**, since nobody is watching. Ask the worker what else the change could have broken when its close doesn't say it looked at the other places the change shows up, compared them with `main`, and saw a new test fail without the change. Each change ends kept, made smaller, or taken back out.
 - **Stay quiet.** Bring nothing to the front of my screen, and don't message me for each finished worker. The recap covers them all.
+
+## When the work is done
+
+When everything is done and nothing is left that needs me, sleep the computer right away, never leaving it to the idle timer. Done means no worker is working, what was pushed is installed with its CI finished, private windows are closed, the board is current, the keep-awake command is stopped, and this message is sent.
+
+Stay awake instead while I'm on my phone or at work, since a sleeping computer cuts me off from HQ, until I say goodnight or that I'm done. Otherwise sleep only when `untouched` in `hq-wait.sh` reads 600 seconds or more, which means no key or mouse for ten minutes.
+
+Make the sleep the last call of the turn, in the background with a one-minute delay so this message goes out first:
+
+```sh
+sleep 60; pmset sleepnow    # Mac
+powershell.exe -NoProfile -NonInteractive -Command 'Start-Sleep 60; Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.Application]::SetSuspendState("Suspend", $false, $false)'    # Windows
+```
 
 ## When I'm back
 
