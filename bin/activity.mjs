@@ -27,7 +27,12 @@
 //                                 ask off, for one that overtakes it. A session's own ask is by that session, and
 //                                 HQ says whose with `--by`. With nothing after `ask` it lists them.
 //
-// Four more are run by programs, and write nothing they aren't sure of:
+// Five more are run by programs, and write nothing they aren't sure of:
+//   activity ended <name> <live|done> --close <file>
+//                                 a session was closed and its work was live, or its result read. Each ask by that
+//                                 session that still said working stands there now, with the first sentence of its
+//                                 closing message. One changed since that message was saved is about newer work, so
+//                                 it stays. It says what it marked and what it left.
 //   activity said                 a message the person typed, as a Claude Code hook gets it on stdin. What
 //                                 it answers of the questions open now (chat-answers.js) is written down.
 //   activity close                the end of a turn, as a Claude Code hook gets it on stdin. A closing
@@ -193,6 +198,16 @@ function ask(args, now = Date.now()) {
   if (was) change(was, { ...(stands && { ask: stands }), ...(numbered && title && { title }), ...said });
   if (old) change(old, { ask: "dropped", more: `Replaced by ask ${own}` });
   console.log(own);
+}
+function ended(args, now = Date.now()) {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { close: { type: "string" } } }), [by, stands, ...rest] = positionals;
+  if (!by || !["live", "done"].includes(stands) || rest.length || !values.close) throw new Misuse("ended takes a session's name, live or done, and --close <file>");
+  const saved = fs.statSync(values.close).mtimeMs, more = storyIn(fs.readFileSync(values.close, "utf8")).title;
+  for (const one of asksNow().filter((ask) => ask.by === by && ask.stands === "working")) {
+    if (one.at > saved) { console.log(`ask ${one.number} still says working, since it changed after that close: ${one.title}`); continue; }
+    appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ask: stands, ...(more && { more }) }, now, one);
+    console.log(`ask ${one.number} is ${stands} now: ${one.title}`);
+  }
 }
 const isOpen = (one) => ASK_OPEN.includes(one.stands);
 // Asks are read in the order they're written, so a line never goes to a day before the newest there is, as it would once a
@@ -566,11 +581,12 @@ function list(args) {
 function main(argv) {
   try {
     // What is tried in a private window, which herdr-app/try.sh names like this, isn't work.
-    if (process.env.HC_SESSION?.startsWith("try-") && ["add", "answer", "ask", "said", "close", "pushed", "merged"].includes(argv[0])) return 0;
+    if (process.env.HC_SESSION?.startsWith("try-") && ["add", "answer", "ask", "ended", "said", "close", "pushed", "merged"].includes(argv[0])) return 0;
     if (argv[0] === "add") add(argv.slice(1));
     else if (argv[0] === "times") times(argv.slice(1));
     else if (argv[0] === "answer") answer(argv.slice(1));
     else if (argv[0] === "ask") ask(argv.slice(1));
+    else if (argv[0] === "ended") ended(argv.slice(1));
     else if (argv[0] === "said") said(fs.readFileSync(0, "utf8"));
     else if (argv[0] === "close") close(fs.readFileSync(0, "utf8"));
     else if (argv[0] === "pushed") pushed(argv.slice(1));

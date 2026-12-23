@@ -7,7 +7,9 @@
 # shared checkout --end-shared, which stops only what its agent started), ends it
 # with quit.sh (/exit, with hc kill as the fallback) and hc rm, and moves its
 # close to closes-archive/, with a copy as report-<name>.md in its ticket's docs
-# folder when it finished and no doc there holds its result. When another live session works in the worker's own
+# folder when it finished and no doc there holds its result. Its asks on Home
+# that still say working are marked too, when judge_asks can prove where they
+# stand. When another live session works in the worker's own
 # worktree, like the one it handed off to, only the session ends and everything
 # in the folder stays. --apply also writes why it left each other worker open to
 # ~/.local/state/hq/kept, which wait-guard.sh reads. Either run ends by listing
@@ -460,6 +462,80 @@ file_report() {
   rm -f "$closes/reports/$name-$address.md"
 }
 
+# Whether the commit $2 of the checkout at $1 holds work that isn't on the
+# default branch, by commit or, for one rebased on its way, by what it changes.
+# What can't be read counts as waiting.
+waits_at() {
+  local into new
+  into=$(default_ref "$1")
+  [ -n "$into" ] && new=$(git -C "$1" cherry "$into" "$2" 2>/dev/null) || return 0
+  printf '%s\n' "$new" | grep '^+' >/dev/null
+}
+
+# Whether the worktree at $1 has work waiting, on what it has now or on a branch
+# it was on before. $2 is set when a merged PR took what it has now.
+worktree_waits() {
+  local on into now
+  into=$(default_ref "$1")
+  now=$(git -C "$1" branch --show-current 2>/dev/null)
+  [ -n "$2" ] || ! waits_at "$1" HEAD || return 0
+  while IFS= read -r on; do
+    case "$on" in "" | "$now" | "${into#origin/}") continue ;; esac
+    waits_at "$1" "$on" && return 0
+  done <<<"$(git -C "$1" reflog show HEAD --format=%gs 2>/dev/null | sed -n 's/^checkout: moving from \([^ ]*\) to .*/\1/p' | sort -u)"
+  return 1
+}
+
+# Whether the merged PR whose last commit is $1 took all of the work in $cwd,
+# which a squash merge leaves on the default branch under another commit.
+took_all() {
+  [ -n "$1" ] && is_own_worktree "$cwd" && git -C "$cwd" merge-base --is-ancestor HEAD "$1" 2>/dev/null
+}
+
+# Sets $asks_stand to where an ended worker's asks stand now: live once all its
+# work is on the default branch or in its own merged PR, done when its own
+# worktree never got a commit and its result was read. It stays empty while work
+# waits somewhere, like in the branch of a session that lands several, which
+# marks them itself. In a shared checkout only commits its close names, all on
+# the default branch, prove anything, since who did the rest can't be told. Read
+# before the end moves $close.
+judge_asks() {
+  local path sha into landed=""
+  asks_stand=""
+  [ "$hint" = end ] && [ -z "$joined" ] && [ "${sharers:-0}" = 0 ] || return 0
+  while IFS= read -r path; do
+    [ -n "$path" ] && [ ! "$path" -ef "$cwd" ] || continue
+    is_own_worktree "$path" && ! worktree_waits "$path" || return 0
+  done <<<"$named"
+  if [ -n "$own" ]; then
+    worktree_waits "$cwd" "$own_merged" && return 0
+    asks_stand=done
+    git -C "$cwd" reflog show HEAD --format=%gs 2>/dev/null |
+      grep -E '^(commit|cherry-pick|revert)' >/dev/null && asks_stand=live
+    return 0
+  fi
+  into=$(default_ref "$cwd")
+  for sha in $(tr -d '\r' <"$close" | grep -owE '[0-9a-f]{7,40}' | sort -u); do
+    git -C "$cwd" cat-file -e "$sha^{commit}" 2>/dev/null || continue
+    [ -n "$into" ] && git -C "$cwd" merge-base --is-ancestor "$sha" "$into" 2>/dev/null || return 0
+    landed=1
+  done
+  [ -z "$landed" ] || asks_stand=live
+}
+
+# Marks them on Home, by the closing message at $1, and says which. The last
+# full close save-close.sh kept says more than a later note, like "CI passed".
+mark_asks() {
+  local from=$1 full="$closes/reports/$name-$address.md" said
+  [ -n "$asks_stand" ] && command -v activity >/dev/null || return 0
+  if ! grep -qiE '^[*_ ]*checks:' "$1" 2>/dev/null && [ -s "$full" ]; then from=$full; fi
+  if said=$(activity ended "$name" "$asks_stand" --close "$from" 2>&1); then
+    [ -z "$said" ] || printf '%s\n' "$said" | sed 's/^/        /'
+  else
+    echo "        its asks on Home couldn't be marked"
+  fi
+}
+
 # What runs on this machine, read once into $table for every worker the listing
 # looks at, since reading it takes a second or two on Windows. Nothing is
 # stopped by it: orphans.sh --end reads its own. One that couldn't be read is
@@ -483,7 +559,7 @@ quit_seconds=5
 
 # --apply: end the worker at $address unless it moved since the listing.
 end_worker() {
-  local fresh now info pid extra t child busy archive how plan ended="" swept=""
+  local fresh now info pid extra t child busy archive how plan asks_stand ended="" swept=""
   # The listing's PR lookups take seconds, so everything the end depends on is
   # read again here, together, before anything stops. hc ls first, so a worker
   # that moved keeps its news for hq's wait.
@@ -569,6 +645,7 @@ end_worker() {
     [ -n "$swept" ] && printf '%s\n' "$swept" | sed 's/^/        /'
     return
   fi
+  judge_asks
   archive="$state/closes-archive/$name-$(date +%Y-%m-%d-%H%M%S).md"
   mkdir -p "$state/closes-archive" && mv -f "$close" "$archive"
   if [ "$hint" = pause ]; then
@@ -577,6 +654,7 @@ end_worker() {
     echo "      ended $name ($address)${ended:+, and its terminals$ended}; its close is in closes-archive/"
   fi
   [ -n "$swept" ] && printf '%s\n' "$swept" | sed 's/^/        /'
+  mark_asks "$archive"
   [ "$hint" = pause ] || file_report "$(task_folder "$plan")" "$archive"
   if [ "$agent" = claude-code ] && [ "$how" = killed ]; then
     echo "        it didn't quit on /exit, so it was killed; if it was on the claude.ai session list, a helper tries to take it off, and unlist.log says how that went"
@@ -600,6 +678,7 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
   prs=""
   named=""
   lookup_failed=""
+  own_merged=""
   line=$(printf '%s\n' "$worker_lines" | own_line "$name")
   named_now=""
   case "$needs_you" in *"$name"*) named_now=$(printf '%s\n' "$needs_you" | lines_naming "$name") ;; esac
@@ -638,9 +717,12 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
   # branch called main and would be counted as this worker's.
   branch=$(git -C "$cwd" branch --show-current 2>/dev/null)
   if [ -n "$finished" ] && [ -n "$branch" ] && [ "origin/$branch" != "$(default_ref "$cwd")" ]; then
-    found=$(cd "$cwd" && gh pr list --head "$branch" --state all \
-      --json number,state,url | jq -r "$pr_fields") || lookup_failed=1
-    prs="$found"
+    said=$(cd "$cwd" && gh pr list --head "$branch" --state all \
+      --json number,state,url,headRefOid) || lookup_failed=1
+    prs=$(printf '%s' "$said" | jq -r "$pr_fields") || lookup_failed=1
+    for oid in $(printf '%s' "$said" | jq -r '.[] | select(.state == "MERGED") | .headRefOid // empty' | tr -d '\r'); do
+      took_all "$oid" && own_merged=1
+    done
   fi
 
   if [ -n "$finished" ] && [ -f "$close" ]; then
@@ -666,6 +748,7 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
       [ $whose = OTHER ] && [ -n "$oid" ] && is_own_worktree "$cwd" &&
         git -C "$cwd" reflog show HEAD --format='%H %gs' 2>/dev/null |
         grep -E "^$oid (commit|cherry-pick|revert|am|rebase|merge .*: Merge made|pull .*(pick|finish|Merge made))" >/dev/null && whose=OPEN
+      [ $whose = OPEN ] && [ "$(printf '%s' "$said" | jq -r .state | tr -d '\r')" = MERGED ] && took_all "$oid" && own_merged=1
       # One you opened may still be this worker's, from a worktree since removed or another repo, so only
       # someone else's PR is surely one it reviewed.
       if [ $whose = OTHER ]; then

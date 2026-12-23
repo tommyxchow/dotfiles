@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -1064,6 +1064,19 @@ test("what was asked for is kept with where it stands, and a change names only w
   ask("1", "--link", "https://a.test/b.png");
   assert.match(list()[0], / now \| https:\/\/a\.test\/b\.png$/, "new links take the place of the ones before");
   assert.deepEqual(entriesIn([readFileSync(join(home, ".local/state/activity", readdirSync(join(home, ".local/state/activity")).find((name) => name.endsWith(".jsonl"))), "utf8")]), [], "and none of it is an entry of the day");
+});
+
+test("closing a session marks only its own asks that still said working, and not one changed since its close", () => {
+  const home = temp(), ask = (...args) => cli(["ask", ...args], { home }), close = join(home, "close.md");
+  ask("Fix the menu", "working", "Looking into it", "--by", "nav"); ask("Fix the tabs", "working", "--by", "tabs"); ask("Fix the bar", "next", "--by", "nav"); ask("Which font?", "answered", "Inter", "--by", "nav");
+  writeFileSync(close, "The menu stays open now. It closed too early.\n\nChecks: all ran.\n");
+  utimesSync(close, new Date(), new Date(Date.now() + 5000));
+  assert.equal(cli(["ended", "nav", "live", "--close", close], { home }).stdout, "ask 1 is live now: Fix the menu\n");
+  assert.deepEqual(ask().stdout.trim().split("\n").map((row) => row.trim()), ["1  live       Fix the menu (nav) | The menu stays open now", "2  working    Fix the tabs (tabs)", "3  next       Fix the bar (nav)", "4  answered   Which font? (nav) | Inter"]);
+  utimesSync(close, new Date(), new Date(Date.now() - 60_000));
+  assert.match(cli(["ended", "tabs", "done", "--close", close], { home }).stdout, /^ask 2 still says working, since it changed after that close/);
+  assert.match(ask().stdout, /2 {2}working/);
+  assert.equal(cli(["ended", "tabs", "next", "--close", close], { home }).status, 64);
 });
 
 test("an ask a session writes down is its own, HQ says whose it is, and a change by another keeps that", () => {

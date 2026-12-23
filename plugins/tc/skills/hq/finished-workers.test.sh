@@ -135,7 +135,14 @@ case "$1 $2" in
     jq -n --arg url "$1" --arg state "$2" --argjson number "$3" --arg head "$4" --arg oid "$5" --arg by "${6:-me}" '{author: {login: $by}, url: $url, state: $state, number: $number, headRefName: $head, headRefOid: $oid}' ;;
 esac
 EOF
-chmod +x "$stub/bin/hc" "$stub/bin/gh"
+# activity: logs what it's told, and that the close it's given is there.
+cat >"$stub/bin/activity" <<'EOF'
+#!/bin/bash
+[ -s "$5" ] || exit 1
+echo "$1 $2 $3 $(head -n 1 "$5")" >>"$STUB/asks"
+echo "ask 5 is $3 now: Fix it"
+EOF
+chmod +x "$stub/bin/hc" "$stub/bin/gh" "$stub/bin/activity"
 export STUB="$stub" PATH="$stub/bin:$PATH"
 [ "$(command -v hc)" = "$stub/bin/hc" ] || { echo "FAIL  the fake hc isn't the one found, so nothing ran" >&2; exit 1; }
 : >"$stub/prs"
@@ -175,7 +182,32 @@ unread_close() { printf '%s\n' "$2" >"$state/closes/$1.md"; }
 
 worktree clean;     worker t10 clean     "$tmp/wt/clean"     claude-code done
 close clean "Done. Pushed and merged as https://github.com/me/app/pull/7."
-echo "https://github.com/me/app/pull/7 MERGED 7" >>"$stub/prs"
+echo "https://github.com/me/app/pull/7 MERGED 7 clean $(git -C "$tmp/wt/clean" rev-parse HEAD)" >>"$stub/prs"
+
+# One whose commit is rebased onto main below, with no PR, one that made none, and one that
+# only links a merged PR while its own commit waits on its branch.
+worktree landed;    worker t950 landed   "$tmp/wt/landed"    claude-code done
+close landed "The menu stays open now."
+echo x >"$tmp/wt/landed/menu.txt" && git -C "$tmp/wt/landed" add menu.txt 2>/dev/null && git -C "$tmp/wt/landed" commit -q -m "menu"
+git -C "$tmp/main" update-ref refs/remotes/origin/landed landed
+git -C "$tmp/main" worktree add -q -b looked "$tmp/wt/looked" main 2>/dev/null
+worker t951 looked "$tmp/wt/looked" claude-code done
+close looked "The report is saved."
+worktree not-yet;   worker t952 not-yet  "$tmp/wt/not-yet"   claude-code done
+echo x >"$tmp/wt/not-yet/new.txt" && git -C "$tmp/wt/not-yet" add new.txt 2>/dev/null && git -C "$tmp/wt/not-yet" commit -q -m "waits"
+git -C "$tmp/main" update-ref refs/remotes/origin/not-yet not-yet
+close not-yet "It follows https://github.com/me/app/pull/72, and waits on its branch."
+echo "https://github.com/me/app/pull/72 MERGED 72 someone/base - someone" >>"$stub/prs"
+# One that left its branch before it closed, and one in the shared
+# checkout that says its work waits.
+worktree left-it;   worker t953 left-it  "$tmp/wt/left-it"   claude-code done
+echo x >"$tmp/wt/left-it/left.txt" && git -C "$tmp/wt/left-it" add left.txt 2>/dev/null && git -C "$tmp/wt/left-it" commit -q -m "waits"
+git -C "$tmp/main" update-ref refs/remotes/origin/left-it left-it
+git -C "$tmp/wt/left-it" checkout -q --detach origin/main
+close left-it "The fix is on its branch."
+worker t955 no-name "$tmp/main" claude-code done
+close no-name "The fix is on a branch for now."
+gone="$gone t950 t951 t952 t953 t955"
 
 worktree ghe;       worker t11 ghe       "$tmp/wt/ghe"       claude-code done
 close ghe "Draft is up at https://github.example.com/team/app/pull/12."
@@ -623,6 +655,7 @@ turn_ended t941 "$(date +%s)"
 # Two workers in the shared main checkout, which also holds someone else's
 # uncommitted file.
 touch "$tmp/main/someone-elses.txt"
+git -C "$tmp/main" cherry-pick landed >/dev/null 2>&1
 git -C "$tmp/main" commit -q --allow-empty -m "pushed fix"
 git -C "$tmp/main" push -q origin HEAD:main 2>/dev/null
 pushed=$(git -C "$tmp/main" rev-parse --short HEAD)
@@ -920,9 +953,9 @@ done
 printf '%s\n' "$log" | grep -qx "keys t10 enter" || { echo "FAIL  --apply types /exit into a Claude Code worker"; failed=1; }
 printf '%s\n' "$log" | grep -qx "kill t10" && { echo "FAIL  --apply doesn't kill a worker that quit on /exit"; failed=1; }
 printf '%s\n' "$log" | grep -qx "kill t91" || { echo "FAIL  --apply kills a worker that didn't quit on /exit"; failed=1; }
-printf '%s\n' "$out" | grep -A2 '^      ended turn-ok (t91)' | grep -q "didn't quit on /exit, so it was killed" ||
+printf '%s\n' "$out" | grep -A3 '^      ended turn-ok (t91)' | grep -q "didn't quit on /exit, so it was killed" ||
   { echo "FAIL  --apply says when a Claude Code worker had to be killed"; failed=1; }
-printf '%s\n' "$out" | grep -A2 '^      ended clean (t10)' | grep -q "didn't quit" &&
+printf '%s\n' "$out" | grep -A4 '^      ended clean (t10)' | grep -q "didn't quit" &&
   { echo "FAIL  --apply says nothing extra for a worker that quit"; failed=1; }
 # A killed one stays on the claude.ai list, so a helper takes it off.
 [ "$(printf '%s\n' "$log" | grep -c -- '^run .*quit.sh --unlist ')" = 1 ] && printf '%s\n' "$log" | grep -q -- 'quit.sh --unlist aa-91$' ||
@@ -970,6 +1003,12 @@ printf '%s\n' "$out" | grep -qE "^      paused paused \(t41\).*wait on Alex ends
   { echo "FAIL  --apply says where a paused worker's close went, to restart it from"; failed=1; }
 ls "$state/closes-archive" 2>/dev/null | grep -q '^clean-.*\.md$' || { echo "FAIL  --apply archives the close"; failed=1; }
 [ -f "$state/closes/seen/clean.md" ] && { echo "FAIL  --apply moves the close out of closes/seen/"; failed=1; }
+# Its asks are marked only once its work landed, or it made none.
+for want in "clean live The page loads." "landed live The menu stays open now." "looked done The report is saved." "shared-ok live Committed"; do
+  grep -q "^ended $want" "$stub/asks" || { echo "FAIL  --apply marks the asks as: $want"; failed=1; }
+done
+grep -qE "^ended (not-yet|left-it|no-name|joined|paused|junk|ghe|late) " "$stub/asks" && { echo "FAIL  --apply leaves the asks of one whose work waits, or that it left open"; failed=1; }
+printf '%s\n' "$out" | grep -A2 '^      ended landed (t950)' | grep -q "^        ask 5 is live now: Fix it$" || { echo "FAIL  --apply says which asks it marked"; failed=1; }
 # A finished worker's report is filed only in a ticket's folder with no doc in
 # it, here by the folder its plan label names. A paused one isn't finished.
 docs="$tmp/home/docs"
