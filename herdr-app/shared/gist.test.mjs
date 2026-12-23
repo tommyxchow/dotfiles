@@ -116,3 +116,11 @@ test("a heading right under a line ends it, and code is never said, closed or no
   assert.equal(of("```js\ncode and more code here").title, "Logged");
   assert.deepEqual(said(of("The menu is live.\n\n````md\n```\nstill code here\n```\n````\n\nIt opens at once.")), ["The menu is live", "It opens at once"]);
 });
+
+test("work told by its commits keeps their title and first words, with the report's list of what changed", () => {
+  const entry = { title: "Wait for the session, and 2 more changes", more: "The nav no longer flickers on sign-in.\nAlso: A test.", last: "Pushed and live" };
+  const { title, says, points } = of("Pushed and live.\n\nWhat changed:\n- **The nav** waits for the session.\n- **The menu** keeps its place.", entry);
+  assert.deepEqual([title, says, points.length], [entry.title, ["The nav no longer flickers on sign-in"], 2]);
+  assert.deepEqual(said(of("Pushed and live.", { ...entry, more: "Also: A test." })), [entry.title, "Pushed and live"], "with nothing else said, the last step is");
+  assert.equal(of(null, entry).title, entry.title, "and before its report is read");
+});

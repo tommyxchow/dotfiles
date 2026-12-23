@@ -133,6 +133,13 @@ const own = ({ kind, title, more = "", last = "" }) => ({ title: shownTitle({ ki
 export function gistOf(entry, report = null) {
   if (entry.kind === "wrong" && entry.id?.startsWith("failed-")) return wrong(entry);
   if (entry.kind === "decided" || !entry.report) return own(entry); // A decision that has a report still keeps its own words.
+  // One told by its commits or its pull request is headed by that, and says what they say first, since its report can be only
+  // the last step of the work. The points are still the report's, which is where a list of what changed is.
+  if (entry.last) {
+    const { points, more } = gistOf({ ...entry, last: "", title: entry.last, more: "" }, report), [first = ""] = entry.more.split("\n");
+    const says = /^Also: /.test(first) ? [] : sentences(said(first)).filter((words) => !isAside(words));
+    return { title: entry.title, points, more, says: (says.length || points.length ? says : [entry.last]).slice(0, SENTENCES).map((words) => whole(bare(words), SENTENCE)), state: null };
+  }
   const { title, more = "", change = "" } = entry, all = blocks(report ?? `${title.replace(/…$/, "")}\n\n${more}`), at = all.findIndex((block) => block.text), first = all[at]?.text ?? title;
   const [opening = title, ...after] = sentences(said(first));
   // A paragraph under a heading, or that starts with a name of its own, is about one part of it.
