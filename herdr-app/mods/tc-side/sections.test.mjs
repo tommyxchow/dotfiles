@@ -2956,6 +2956,17 @@ test("the button under Activity counts what the heading does, so the two add up"
   assert.match(text(row("section-activity")), /^Activity20 today/);
   assert.equal(text(row("activity-more")), "Show 6 more", "three sessions with two each, under seven with two each");
 });
+test("rows of Activity that share a time say it once, on the first of them, and each keeps it in its card", async () => {
+  const { row, rest } = await activity([...[1, 2, 3].map((i) => ({ id: `e${i}`, by: `agent-${i}`, minutes: 9 })), { id: "last", by: "nav", minutes: 20 }]);
+  assert.deepEqual(["e1", "e2", "e3", "last"].map((id) => text(row(`activity-${id}`)).replace(`Work ${id}`, "")), ["11:51am", "", "", "11:40am"]);
+  assert.match(text(rest("activity-e3")), /11:51am/);
+});
+
+test("a cut title in Activity ends one gap before its time, which is only as wide as it is", async () => {
+  const { row } = await activity([{ id: "long", by: "nav", minutes: 5, title: "The nav waits for the session before it draws any of its links on the page" }]), time = findAll(row("activity-long"), (el) => text(el) === "11:55am")[0];
+  assert.deepEqual([style(time, "w"), style(time, "ml")], [undefined, undefined]);
+});
+
 
 test("two entries with no session known stay apart, and before today has anything the last three show", async () => {
   const { ids } = await activity([{ id: "a" }, { id: "b" }]);

@@ -17,21 +17,21 @@ import { state } from "./store.js";
 // The first line of a doc's own TL;DR, or where it stands for one with none.
 const saysOf = (doc) => aboutOf(doc).line || gist(doc);
 
-const MARK = 8, TIME = 62;
+const MARK = 8;
 export function docs(t, view) {
   if (!view.docs) return null;
   const { updated, rest } = groupDocs(view.docs, state()), shown = [...updated, ...rest.filter((doc) => !["report", "guide"].includes(aboutOf(doc).kind.id))].slice(0, view.at.rows.docs), room = view.at.side, kinds = room >= KIND_AT;
   if (!shown.length) return null;
   const row = (doc) => {
     const id = `read-${doc.key}`, unread = updated.includes(doc), says = saysOf(doc), title = isReport(doc) ? doc.title.slice("Report: ".length) : doc.title, chip = kinds && view.chip(t, doc);
-    const own = room - (kinds ? textPx(aboutOf(doc).kind.one, TEXT) + 34 : 0), words = room - TIME - 10 - (aboutOf(doc).sign ? 24 : 0), cut = [[title, own, LEAD], [says, words, TEXT]].filter(([text, most, size]) => wide(text, size) > most).map(([text]) => text);
+    const own = room - (kinds ? textPx(aboutOf(doc).kind.one, TEXT) + 34 : 0), at = day(doc.at), words = room - wide(at, TEXT) - 10 - (aboutOf(doc).sign ? 24 : 0), cut = [[title, own, LEAD], [says, words, TEXT]].filter(([text, most, size]) => wide(text, size) > most).map(([text]) => text);
     return pressable(t, id, h_flex().py(6).gap(10).items_start(), (cx) => view.show(doc.key, cx)).map(tipOn(t, id, cut.join(". ") || null))
       // In the margin, so every title starts at the heading's own edge.
       .relative().when(unread, (e) => e.child(div().absolute().left(REACH - MARK - 6).top(12).size(MARK).rounded_full().bg(t.unread)))
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().h(20).gap(10).items_center().child(div().min_w(0).truncate().text_size(LEAD).when(unread, (e) => e.font_medium()).text_color(t.foreground).child(title)).when(kinds, (e) => e.child(chip)))
         // The time goes under the title, which is what tells one doc from another and needs the whole line.
-        .child(h_flex().h(20).gap(10).items_center().child(h_flex().flex_1().min_w(0).gap(10).items_center().children(signIcon(t, aboutOf(doc).sign)).child(div().min_w(0).truncate().text_color(t.muted).child(says))).child(h_flex().w(TIME).flex_none().justify_end().text_color(t.dim).child(day(doc.at)))));
+        .child(h_flex().h(20).gap(10).items_center().child(h_flex().flex_1().min_w(0).gap(10).items_center().children(signIcon(t, aboutOf(doc).sign)).child(div().min_w(0).truncate().text_color(t.muted).child(says))).child(div().flex_none().text_color(t.dim).child(at))));
   };
   return section("docs", heading(t, "docs", "Docs", updated.length ? count(updated.length, "unread", "unread") : null, { says: "See all", go: (cx) => view.show(null, cx) }), rows(6, ...shown.map(row)));
 }

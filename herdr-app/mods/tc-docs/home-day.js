@@ -39,15 +39,15 @@ export function shippedIn(entries, most) {
 // "Yesterday", or a day by its name and date.
 const dayName = (at, now) => (daysAgo(at, now) === 1 ? "Yesterday" : longDay(at));
 
-const AREA_MOST = 92, TIME = 62;
+const AREA_MOST = 92;
 export function shipped(t, view) {
   const now = Date.now(), days = shippedIn(view.log.entries, view.at.rows.shipped), room = view.at.main;
   if (!days.length) return null;
   const today = daysAgo(days[0].at, now) <= 0;
-  const area = Math.min(AREA_MOST, Math.max(...days.flatMap(({ rows: some }) => some.map((row) => textPx(row.area, TEXT) + 2)))), left = room - area - 10 - TIME - 10;
-  const row = ({ entry, area: about, words }) => { const id = `shipped-${entry.id}`; return line(t, id, () => openActivity(entry.id)).map(tipOn(t, id, [wide(words, TEXT) > left && words, entry.took && tookSays(entry.took)].filter(Boolean).join("\n")))
+  const area = Math.min(AREA_MOST, Math.max(...days.flatMap(({ rows: some }) => some.map((row) => textPx(row.area, TEXT) + 2)))), left = room - area - 10;
+  const row = ({ entry, area: about, words }) => { const id = `shipped-${entry.id}`, at = clock(entry.at); return line(t, id, () => openActivity(entry.id)).map(tipOn(t, id, [wide(words, TEXT) > left - wide(at, TEXT) - 10 && words, entry.took && tookSays(entry.took)].filter(Boolean).join("\n")))
     .child(div().w(area).flex_none().truncate().text_color(t.dim).child(about)).child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(words))
-    .child(div().w(TIME).flex_none().flex().justify_end().text_color(t.dim).child(clock(entry.at))); };
+    .child(div().flex_none().text_color(t.dim).child(at)); };
   // No count: Today's is of closing messages, and two of those can be one change.
   return section("shipped", heading(t, "shipped", today ? "Shipped today" : "Last shipped", today ? null : dayName(days[0].at, now), { says: "See all", go: () => openActivity("shipped") }),
     rows(LINE_PAD, ...days.flatMap(({ at, rows: some }, i) => [...(i ? [div().id(`shipped-day-${dayOf(at)}`).pt(10).pb(4).text_color(t.dim).child(dayName(at, now))] : []), ...some.map(row)])));
@@ -90,7 +90,7 @@ const isPush = ({ id }) => id.startsWith("failed-");
 export function wrong(t, view) {
   const now = Date.now(), open = view.log.entries.filter((entry) => entry.kind === "wrong" && !entry.fixed && (isPush(entry) || daysAgo(entry.at, now) <= 0));
   if (!open.length) return null;
-  const shown = open.slice(0, 3), room = view.at.side - 14 - 10 - TIME - 10;
-  return section("wrong", heading(t, "wrong", "Went wrong", open.length, { says: "See all", go: () => openActivity("wrong") }), rows(LINE_PAD, ...shown.map((entry) => { const id = `wrong-${entry.id}`; return line(t, id, () => openActivity(entry.id)).map(tipOn(t, id, wide(entry.title, TEXT) > room ? entry.title : null))
-    .child(kindIcon(t, "wrong")).child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(entry.title)).child(div().flex_none().text_color(t.dim).child(day(entry.at))); })));
+  const shown = open.slice(0, 3), room = view.at.side - 14 - 10;
+  return section("wrong", heading(t, "wrong", "Went wrong", open.length, { says: "See all", go: () => openActivity("wrong") }), rows(LINE_PAD, ...shown.map((entry) => { const id = `wrong-${entry.id}`, at = day(entry.at); return line(t, id, () => openActivity(entry.id)).map(tipOn(t, id, wide(entry.title, TEXT) > room - wide(at, TEXT) - 10 ? entry.title : null))
+    .child(kindIcon(t, "wrong")).child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(entry.title)).child(div().flex_none().text_color(t.dim).child(at)); })));
 }

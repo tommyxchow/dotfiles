@@ -1571,7 +1571,7 @@ export default class Docs extends View {
   // What a wide row has for its title, past the time and what else sits beside it.
   titleRoom(doc, facts, { less = 0, chip = true, many = 0 } = {}) {
     const beside = [chip && textPx(aboutOf(doc).kind.one, 12) + 14, many && figuresPx(many, 13)].filter(Boolean);
-    return this.across().column - less - 14 - Math.max(textPx(facts, 13), 54) - beside.reduce((sum, px) => sum + px + 10, 0);
+    return this.across().column - less - 14 - textPx(facts, 13) - beside.reduce((sum, px) => sum + px + 10, 0);
   }
   // How much of a row's line its session takes, with the space before it.
   whosePx({ name = null, app = null }) { return name || app ? BETWEEN + (name ? Math.min(Math.ceil(wide(name, 13) * 1.03), NAME) : 0) + (app ? ICON_PX : 0) + (name && app ? 6 : 0) : 0; }
@@ -1776,7 +1776,7 @@ export default class Docs extends View {
       .child(div().h(22).flex_none().flex().items_center().child(this.mark(t, doc, status, id, asks || asking)))
       .child(v_flex().flex_1().min_w(0)
         .children(this.headed(t, this.titled(doc, true), { color: quiet ? t.muted : t.foreground, chip: chip ? this.chip(t, doc, quiet) : null, less, found: hit, taken: 66, right: [
-          this.dateOrCopy(t, doc, `doc-${id}`, (carded ? this.facts(t) : this.timed(t, this.facts(t), `when-${id}`, doc.at)).min_w(54).flex().justify_end().child(facts), undefined, asks && this.doneButton(t, doc, done))] }))
+          this.dateOrCopy(t, doc, `doc-${id}`, (carded ? this.facts(t) : this.timed(t, this.facts(t), `when-${id}`, doc.at)).child(facts), undefined, asks && this.doneButton(t, doc, done))] }))
         .children(this.under(t, id, says, quiet || hit ? t.dim : t.muted, { less, hit: Boolean(hit?.place), found: hit, ...who, carded, sign, first: chip && this.tight() ? [this.chip(t, doc, quiet)] : [] })));
     return carded ? this.carded(t, `doc-${id}`, doc, row, says, { room: this.lineRoom(who, less) - (sign ? SIGN_PX : 0), titleRoom: this.titleRoom(doc, facts, { less, chip }) }) : row;
   }

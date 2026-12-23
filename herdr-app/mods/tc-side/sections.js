@@ -187,11 +187,11 @@ export class Sections {
     const now = Date.now(), { entries } = this.log, room = width - SIDES_PX - INDENT_PX, today = entries.filter((entry) => dayOf(entry.at) === dayOf(now));
     const groups = today.length ? [...Map.groupBy(today, (entry) => entry.by.toLowerCase() || entry.id).values()] : entries.slice(0, BEFORE).map((entry) => [entry]);
     const live = running();
-    // One column for the times, as wide as the widest of them, or none on a sidebar where it would leave the words no room.
-    const times = room >= TIMES_FROM ? Math.ceil(Math.max(0, ...groups.map(([entry]) => textPx(day(entry.at, { now }), TEXT)))) : 0;
+    // A row says its time unless the one over it has the same, as many do that went live with one push, and a narrow sidebar has no room for any.
+    const timeOf = (group) => group && day(group[0].at, { now });
     const { shown, more: rest } = this.cut("activity", groups, (entries) => entries.length);
     this.gists.want(shown.map(([entry]) => entry));
-    return this.section(t, "activity", entries.length > 0, today.length, () => [...shown.map(([entry, ...more], i) => this.own(t, `activity-${entry.id}`, (t) => this.entry(t, entry, more, { now, times, address: live.get(entry.by)?.address, app: appOf(this.log.apps, entry, live), first: !i, last: i === shown.length - 1 }))), ...(rest ? [this.moreRow(t, "activity", rest)] : [])]);
+    return this.section(t, "activity", entries.length > 0, today.length, () => [...shown.map(([entry, ...more], i) => this.own(t, `activity-${entry.id}`, (t) => this.entry(t, entry, more, { now, time: room >= TIMES_FROM && timeOf(shown[i]) !== timeOf(shown[i - 1]) ? timeOf(shown[i]) : null, address: live.get(entry.by)?.address, app: appOf(this.log.apps, entry, live), first: !i, last: i === shown.length - 1 }))), ...(rest ? [this.moreRow(t, "activity", rest)] : [])]);
   }
   today() { const day = dayOf(Date.now()); return this.log.entries.filter((entry) => dayOf(entry.at) === day).length; }
 
@@ -288,14 +288,14 @@ export class Sections {
   // One line: what kind, what a session did last, how much more it did today, and when. It starts at the heading's edge and
   // has its time at the end, as every other list here does. The icons sit on a line that joins the day, so it
   // reads down as one. Whose it was is in the card. A click opens it on the Docs page.
-  entry(t, entry, more, { now, times, address, app, first, last }) {
+  entry(t, entry, more, { now, time, address, app, first, last }) {
     const id = `activity-${entry.id}`;
     const row = h_flex().id(id).h(ROW).px(8).gap(GAP).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).on_click((_e, cx) => { this.cards.hide(cx); run(`tc-docs.activity=${entry.id}`); })
       .child(h_flex().relative().h_full().w(ICON).flex_none().items_center().children(joint(t, { last, top: (ROW - ICON) / 2 })).child(kindIcon(t, entry.kind)))
       // The count goes with the title, whose it is, and stands off from the time: a title that's cut fills its place, so only
-      // the two gaps say which of them it belongs to.
+      // the two gaps say which of them it belongs to. The time is only as wide as it is, so a cut title ends right before it.
       .child(h_flex().flex_1().min_w(0).gap(COUNT_GAP).items_center().child(line(this.gists.title(entry)).min_w(0)).when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(`+${more.length}`, TEXT)))))
-      .when(times > 0, (el) => el.child(line(day(entry.at, { now })).w(times).ml(GAP).flex_none().text_right().text_color(lookOf(t).faint)));
+      .when(Boolean(time), (el) => el.child(line(time).when(more.length > 0, (one) => one.ml(GAP)).flex_none().text_color(lookOf(t).faint)));
     // What's read while its card is up waits for the next one, since a card that grew would move what's under the pointer.
     const gist = this.cards.asOpened(id, "gist", this.gists.of(entry)), title = this.cards.asOpened(id, "title", this.gists.title(entry));
     const picture = this.cards.asOpened(id, "picture", fitted(t, this.gists.picture(entry), PICTURED - 2));
