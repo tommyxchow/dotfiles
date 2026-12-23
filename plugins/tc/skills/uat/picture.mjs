@@ -2,7 +2,9 @@
 // Draws the before and after, options, and report pictures ui.md's picture
 // standard asks for, so every session's look the same and none lays out its own.
 //
-//   node picture.mjs <spec.mjs> <out.png>
+//   node picture.mjs <spec.mjs> <out.png> [phone]
+//
+// `phone` draws the same spec on a narrow page, for a picture sent while I'm on my phone.
 //
 // The spec is a module whose default export lists what goes in the picture, and this
 // does the rest: one page width, how many panels share a line, how big each is drawn,
@@ -68,8 +70,9 @@ import { isMain, launchChrome } from './walk.mjs';
 // Two of the 1080px tall windows ui.md names; Docs shrinks anything taller.
 export const TWO_SCREENS = 2160;
 // How wide the page is. Docs draws a wide picture about 1,000 to 1,120px across beside its sidebar, on half a 4K screen and
-// on a 16-inch MacBook, so at this width the words stay near their real size.
-export const PAGE = 1120;
+// on a 16-inch MacBook, so at this width the words stay near their real size. A phone is about 390px across, so its
+// page is narrow enough that they're still about 11px there.
+export const PAGE = 1120, PHONE = 560;
 // Under three quarters of its size, an app's 13px words are too small to read. Half as big again is where a photo goes soft.
 // More than five on a line are strips, however narrow they are.
 // A column is never narrower than its label needs.
@@ -149,7 +152,7 @@ function panel({ img, crop, html, w, h, zoom = 1, cap = '', pick, theme = '', ma
 <div class="box${zoom >= 2 ? ' sharp' : ''}" data-zoom="${zoom}" data-marks="${escape(JSON.stringify(at)).replace(/"/g, '&quot;')}"><div class="view ${escape(theme)}" ${size}>${inside}</div></div>${notes(under)}</div>`;
 }
 
-export function pageHtml({ title, note, rows, legend = [], foot, css = '' }, { from = '.', fonts = '' } = {}) {
+export function pageHtml({ title, note, rows, legend = [], foot, css = '' }, { from = '.', fonts = '', page = PAGE } = {}) {
   const said = new Set();
   const row = (item) => {
     if (typeof item === 'string') return `<h2>${escape(item)}</h2>`;
@@ -161,7 +164,7 @@ export function pageHtml({ title, note, rows, legend = [], foot, css = '' }, { f
     return `<div class="row">${item.map((p) => panel(p, from, say((n) => holders(n) === 1 && p.marks?.some(([m]) => m === n)))).join('\n')}</div>${notes(say((n) => holders(n) > 1))}`;
   };
   const drawn = rows.map(row).join('\n');
-  return `<!doctype html><meta charset="utf-8"><style>${fonts}${CSS}\n${css}</style><body><div id="page" style="width:${PAGE}px">
+  return `<!doctype html><meta charset="utf-8"><style>${fonts}${CSS}\n${css}</style><body><div id="page" style="width:${page}px">
 <h1>${escape(title)}</h1>${note ? `<div class="note">${escape(note)}</div>` : ''}
 ${drawn}
 ${notes(legend.map((text, i) => [i + 1, text]).filter(([n]) => !said.has(n)))}
@@ -186,8 +189,8 @@ export function fitRow(widths, room, pairs = false) {
     return { across, scale: held * FIT.label + FIT.gap * (across - 1) > room ? 0 : scale };
   };
   const reads = Array.from({ length: Math.min(n, FIT.across) }, (_, i) => fit(i + 1)).filter(({ across, scale }) => (across === 1 || !pairs || across % 2 === 0) && scale >= FIT.least);
-  // When even one to a line is too small to read, they at least compare side by side.
-  return reads.find(({ across }) => lines(across) === lines(reads.at(-1).across)) ?? fit(n === 3 ? 3 : Math.min(n, 2));
+  // When even one to a line is too small to read, they at least compare side by side, or on a phone's page go one to a line.
+  return reads.find(({ across }) => lines(across) === lines(reads.at(-1).across)) ?? fit(room < 600 ? 1 : n === 3 ? 3 : Math.min(n, 2));
 }
 
 // Runs in the page: waits for every photo and the font, sizes each row to the page, and says how big it came out.
@@ -347,7 +350,7 @@ async function saveCard(spot, photos, folder, shoot) {
 
 // Writes the picture and its half-size copy, and returns their paths, the copy's
 // size, and anything to look at. `chrome` and `fonts` are for the tests.
-export async function drawPicture(specFile, out, { chrome, fonts } = {}) {
+export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } = {}) {
   const spec = (await import(pathToFileURL(path.resolve(specFile)).href)).default;
   const from = path.dirname(path.resolve(specFile));
   const { card } = spec;
@@ -363,11 +366,11 @@ export async function drawPicture(specFile, out, { chrome, fonts } = {}) {
   const face = fontCss(fonts);
   if (!face) warnings.push(`Allo is missing from ${path.resolve(fonts ?? FONTS)}, so the labels are in the system font.`);
 
-  const browser = await launchChrome({ width: PAGE, height: 2000 }, chrome);
+  const browser = await launchChrome({ width: page, height: 2000 }, chrome);
   const tmp = await mkdtemp(path.join(os.tmpdir(), 'picture-'));
   try {
     const file = path.join(tmp, 'page.html');
-    await writeFile(file, pageHtml(spec, { from, fonts: face }));
+    await writeFile(file, pageHtml(spec, { from, fonts: face, page }));
     const { cdp } = await browser.newPage();
     await cdp.send('Page.enable');
     const loaded = cdp.once('Page.loadEventFired');
@@ -431,13 +434,13 @@ export function cardSays({ folder, saved, before }) {
 }
 
 if (isMain(import.meta.url)) {
-  const [spec, out] = process.argv.slice(2);
-  if (!spec || !out) {
-    console.error('usage: node picture.mjs <spec.mjs> <out.png>\nThe top of picture.mjs says what a spec holds.');
+  const [spec, out, size] = process.argv.slice(2);
+  if (!spec || !out || (size && size !== 'phone')) {
+    console.error('usage: node picture.mjs <spec.mjs> <out.png> [phone]\nThe top of picture.mjs says what a spec holds.');
     process.exit(2);
   }
   try {
-    const { check, width, height, card, warnings } = await drawPicture(spec, out);
+    const { check, width, height, card, warnings } = await drawPicture(spec, out, { page: size ? PHONE : PAGE });
     console.log(`${out} (${width * 2}x${height * 2})\nCheck this copy: ${check} (${width}x${height})`);
     console.log(cardSays(card));
     for (const warning of warnings) console.error(`WARN ${warning}`);
