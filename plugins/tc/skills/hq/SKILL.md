@@ -61,7 +61,7 @@ I read the first and last sentences and skim the rest, so a message opens with t
 2. **"Built this way, say if not"**, with any "Turned down" entries, when there is something I can veto.
 3. **The Next block**, while any question is open, with every open question.
 
-**When a message holds several asks, first start what runs without you**: dispatch workers on short briefs, since digging is their job, and send follow-ups. Then answer what's quick, before posts and board work. A slow lookup goes to a background helper, and you say what you know so far.
+**When I ask several things, first start what runs without you**: workers on short briefs, and follow-ups. Then answer what's quick, before posts and board work. Send a slow lookup to a background helper and say what you know. Before sending, check that each question since your last message is answered.
 
 **When I send several messages before you reply**, quote each one in a few words above its answer, in the order I sent them, so I can see none was skipped. One you already answered gets one line, like "answered at 2:40pm: it's live", and no second lookup.
 
