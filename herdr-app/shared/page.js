@@ -199,7 +199,7 @@ function codeBox(t, id, block, width, page, { copy = null, wrap = { on: true }, 
     .child(div().id(`name-${id}`).flex_1().min_w(Math.min(NAME_LEAST, textPx(name, TEXT))).truncate().text_ellipsis_middle().font_medium().text_color(t.dim).map(tipOn(t, `name-${id}`, overflows(name, fits, TEXT) ? name : null)).child(folderIn(name, fits, TEXT)))
     .when(Boolean(act), (e) => e.child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true).flex_shrink(1).min_w(0).map(tipOn(t, `type-${id}`, act.tip))))
     .when(Boolean(copy) && long, (e) => e.child(toggleButton(`wrap-${id}`, "mods/tc-docs/wrap-text.svg", wrap.on, wrap.on ? "Don't wrap long lines" : "Wrap long lines", t, (cx) => { wrap.click(cx); cx.notify(); }, false, FLOAT_RADIUS).when(!wrap.on, (b) => b.text_color(t.dim))))
-    .when(Boolean(copy), (e) => e.child(copyButton(t, `copy-${id}`, { ...copy, on: true, box: ROW, radius: FLOAT_RADIUS }, "Copy")));
+    .when(Boolean(copy), (e) => e.child(copyButton(t, `copy-${id}`, { ...copy, on: true, box: ROW, radius: FLOAT_RADIUS }, "Copy", { end: true })));
   return rounded(t, v_flex().p(1).child(strip).child(code), 1, page);
 }
 // A line of code that is one step for the reader, like words to say to a session: the words as they'd

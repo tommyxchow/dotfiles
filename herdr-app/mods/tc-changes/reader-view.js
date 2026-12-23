@@ -16,7 +16,7 @@ import { imageCopier } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, day, moment, thousands } from "./shared/format.js";
 import { folderIn, textPx } from "./shared/lines.js";
-import { iconButton, textButton } from "./shared/buttons.js";
+import { endButton, iconButton, textButton } from "./shared/buttons.js";
 import { columnOf } from "./shared/width-switch.js";
 import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
@@ -671,7 +671,7 @@ export class Reader {
       .when(sized, (e) => e.child(this.counts(file, t)))
       .child(h_flex().flex_none().gap(2)
         .child(this.panel.viewedToggle(file, t, labeled, `viewed-${path}`, lookOf(t).box - BAND_PAD))
-        .child(iconButton(`list-${path}`, "mods/tc-changes/list.svg", true, t, (cx) => this.panel.toList(path, null, cx), "Open in List", lookOf(t).box - BAND_PAD))));
+        .child(endButton(`list-${path}`, "mods/tc-changes/list.svg", true, t, (cx) => this.panel.toList(path, null, cx), "Open in List", lookOf(t).box - BAND_PAD))));
   }
 
   // What's folded: quieter than List's own bands, since what didn't change shouldn't read first.

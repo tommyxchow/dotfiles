@@ -2796,7 +2796,7 @@ export default class Changes extends View {
         .child(div().id(`${id}-tick-${file.path}`).absolute().inset_0().rounded(4).bg(t.solid).flex().items_center().justify_center().opacity(file.viewed ? 1 : 0).transition("opacity", PICK)
           .child(svg("mods/workspace-chrome/check.svg").size(10).text_color(t.solid_foreground))))
       .when(labeled, (e) => e.child("Viewed"))
-      .when(!labeled, (e) => e.map(tipOn(t, id, file.viewed ? "Viewed" : "Mark as viewed")));
+      .when(!labeled, (e) => e.map(tipOn(t, id, file.viewed ? "Viewed" : "Mark as viewed", { end: id === "file-viewed" }))); // List's is the last in its bar.
   }
 
   // Over the diff: which file it is, then the steps through its changes, what opens or searches it,
