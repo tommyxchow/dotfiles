@@ -186,6 +186,6 @@ export class FinishedCard {
       .child(h_flex().mt(PAD).flex_none().gap(8).justify_end()
         .children(over || !n ? [solidButton("finished-done", "Done", t, () => this.put())] : [
           textButton("finished-cancel", going ? "Hide" : "Cancel", t, () => this.put()),
-          solidButton("finished-close", going ? "Closing…" : `Close ${n}`, t, (cx) => this.close(cx), going)])), () => this.put());
+          solidButton("finished-close", going ? "Closing…" : `Close ${n}`, t, (cx) => this.close(cx), going)])), () => this.put(), t);
   }
 }
