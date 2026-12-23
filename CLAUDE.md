@@ -28,7 +28,7 @@ when the push changes `plugins/tc/skills/hq/`, the sidebar's `finish.mjs`,
 then do four slow `hq` suites, `finished-workers`, `hq-wait`, `save-close`, and
 `hooks`, run there. `push-watch main` pushes and watches in one go. Its default
 25-minute deadline is too short for those pushes, so give them
-`push-watch main 2400`. CI runs only
+`push-watch main 3300`. CI runs only
 on `main`, so a push to any other branch here ends in `NO RESULT`. A run started
 by hand runs everything on both.
 
