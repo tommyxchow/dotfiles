@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../test/fake-host.mjs";
+import { under } from "../test/under.mjs";
 
 const { picturesOf } = await loadMod("../shared/saved-picture.js"), first = (report) => picturesOf(report)[0] ?? null;
 
@@ -12,5 +13,5 @@ test("the picture is the first one the report names, by its path or in its Markd
   assert.equal(first("See ~/docs/my nav/before.png and ~/docs/my nav/after.png."), "~/docs/my nav/before.png");
   assert.equal(first("It's live. See https://a.test/x.png."), null, "one on the web isn't a file here");
   for (const far of ["//host/share/a.png", "\\\\host\\share\\a.png", "![x](//host/share/a.png)", "![x](file://host/a.png)"]) assert.equal(first(`It's live. See ${far} now.`), null, `${far} would sign in to another machine`);
-  for (const words of ["/a b".repeat(5000), "![".repeat(5000), "/a".repeat(5000)]) { const from = performance.now(); first(words); assert.ok(performance.now() - from < 250, `${words.slice(0, 20)} took too long`); }
+  for (const words of ["/a b".repeat(5000), "![".repeat(5000), "/a".repeat(5000)]) under(250, () => first(words), words.slice(0, 20));
 });

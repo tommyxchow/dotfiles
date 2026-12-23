@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { drawable, dull, filesIn, hunkOf, jobNames, look, runLook, smaller, tidy } from "./look.mjs";
+import { under } from "../../test/under.mjs";
 
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), "look-")));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -190,7 +191,7 @@ test("a password or key hides its file by the name it's given, and code that onl
   for (const text of [`API_KEY=${V}`, `export DB_PASSWORD=${V}`, `  "apiKey": "${V}",`, `{"clientSecret":"${V}"}`, `const API_KEY: string = '${V}';`, `db_password: ${V}`, `password: fake words with spaces`, `DB_PASS = ${V}`, `curl "https://api.example.test/v1?api_key=${V}"`, `mysql --password=${V}`, `-H "Authorization: Bearer ${V}"`,
     `pass: "${V}",`, `PASS=${V}`, `dbPass: "${V}"`, `encryptionKey = "${V}"`, `signingKey: "${V}"`, `authKey: "${V}"`, `passwordHash: "${V}"`, `API_KEY2=${V}`, `PASSWORD1=${V}`, `PASSWORD="$2b$10$${V}"`, "password: fake;with(marks", `{ user: root, password: ${V} }`, `mysql --password ${V}`]) assert.equal(shows(text), false, text);
   assert.equal(shows("const API_KEY =", `  "${V}";`), false, "on the line after its name");
-  const began = performance.now(); shows(`password: a${" ".repeat(40_000)}{`); assert.ok(performance.now() - began < 1000, "a very long line doesn't hold up the cards");
+  under(1000, () => shows(`password: a${" ".repeat(40_000)}{`), "a very long line");
   for (const text of ["const apiKey = process.env.API_KEY;", "  password: string;", "  password: string", "<Login token={token} />", "API_KEY=$DEPLOY_KEY", 'API_KEY=""', "API_KEY=", "if (token === other.token) return;", "headers.set(name, `Bearer ${token}`)", "return tokens.map((token) => token.id);", "the password goes in the vault",
     "  pass: number;", "const pass = tests.filter((one) => one.ok);", "bypass: true", "--pass-through", 'PASSWORD="$DB_PASSWORD"', 'PASSWORD="${DB_PASSWORD}"', "const token = readToken();", "const token = await readToken()", "function login(user: string, password: string) {", "type Login = { password: string }"]) assert.equal(shows(text), true, text);
 

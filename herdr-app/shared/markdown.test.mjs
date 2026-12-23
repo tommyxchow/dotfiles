@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { inShort, quoteLink, codeOf, frontBlock, headless, splitFront, pageOf, pieceLines, sectionAt, splitAt, wordCount } from "./markdown.js";
+import { under } from "../test/under.mjs";
 
 const pieceAt = (page, line) => pieceLines(page).findLastIndex((start) => start <= line);
 const rows = (yaml) => frontBlock(`---\n${yaml}\n---\n`)[0]?.rows;
@@ -138,13 +139,9 @@ test("a picture's tag is read however it's written, and one among other tags sta
 
 test("a long line of unclosed marks is split in no time", () => {
   for (const mark of ["![a](https:x ", "<a href='", "<p ", "`a`<!--x-->", "![", "<img "]) {
-    const from = performance.now();
-    pageOf(("<p>" + mark.repeat(20000)).slice(0, 200000)); pageOf(Array(50).fill(mark.repeat(400).slice(0, 3900)).join("\n"));
-    assert.ok(performance.now() - from < 2000, mark);
+    under(2000, () => { pageOf(("<p>" + mark.repeat(20000)).slice(0, 200000)); pageOf(Array(50).fill(mark.repeat(400).slice(0, 3900)).join("\n")); }, mark);
   }
-  const from = performance.now();
-  pageOf("![a](x" + " ".repeat(190000)); pageOf("<p>[a](b) ![a](https://x" + " ".repeat(190000) + "x");
-  assert.ok(performance.now() - from < 2000, "blanks");
+  under(2000, () => { pageOf("![a](x" + " ".repeat(190000)); pageOf("<p>[a](b) ![a](https://x" + " ".repeat(190000) + "x"); }, "blanks");
 });
 
 test("a title or heading reads as its words, with no tags, addresses or badges' marks", () => {

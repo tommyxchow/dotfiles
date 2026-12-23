@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../test/fake-host.mjs";
+import { under } from "../test/under.mjs";
 
 const { gistOf, isStatus, newsIn } = await loadMod("../shared/gist.js");
 const of = (report, entry = {}) => gistOf({ kind: "shipped", title: "Logged", more: "", report: "a.md", ...entry }, report);
@@ -102,10 +103,7 @@ test("commits in a row, or a long run of anything, never hold it up", () => {
   const sha = "0123456789abcdef0123456789abcdef01234567", list = (n) => Array(n).fill(sha).join(", ");
   assert.equal(of(`The list keeps its place (${list(3)}).`).title, "The list keeps its place");
   assert.equal(of(`The list keeps its place (${sha.slice(0, 8)} and [the second](https://a.test/x), ${sha}).`).title, "The list keeps its place");
-  for (const words of [`(${list(20)} on it)`, `(${sha.repeat(20)} x)`, `(${Array(40).fill("[a](https://a.test/b)").join(", ")} x)`, " ".repeat(20_000), ".".repeat(4000) + "x", "([".repeat(5000), "/a b".repeat(5000), "!\[".repeat(5000)]) {
-    const from = performance.now(); of(`The list keeps ${words} its place.`);
-    assert.ok(performance.now() - from < 250, `${words.slice(0, 40)} took ${Math.round(performance.now() - from)} ms`);
-  }
+  for (const words of [`(${list(20)} on it)`, `(${sha.repeat(20)} x)`, `(${Array(40).fill("[a](https://a.test/b)").join(", ")} x)`, " ".repeat(20_000), ".".repeat(4000) + "x", "([".repeat(5000), "/a b".repeat(5000), "!\[".repeat(5000)]) under(250, () => of(`The list keeps ${words} its place.`), words.slice(0, 40));
 });
 
 test("a headline has no path in it, and a commit's name that was cut short ends at a whole thought", () => {

@@ -38,7 +38,7 @@ const TRIM_EVERY_MS = 24 * 60 * 60_000;
 const TRIMMED = path.join(HISTORY, "docs-history.trimmed"); // Its time is when the hook last started a trim.
 
 // How long a save waits for another one, or for a git command of the user's.
-const WAIT_MS = 10_000;
+const WAIT_MS = Number(process.env.DOCS_HISTORY_WAIT_MS) || 10_000; // The tests that wait it out make it shorter.
 // A lock older than this was left by a save that was killed, since no save takes near as long.
 const STALE_MS = 5 * 60_000;
 // A lock of git's own with no killed save's lock beside it may be a git command of the user's, waiting

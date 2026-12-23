@@ -398,6 +398,9 @@ async function waitForFile(file, timeoutMs, stopped) {
   throw new Error(`Chrome didn't open its debugging port within ${timeoutMs / 1000}s`);
 }
 
+// How long Chrome gets to open or close a tab. One that froze would otherwise hold a run for fetch's own five minutes.
+const ANSWERS = 15000;
+
 // A headless Chrome with a throwaway profile and its own debugging port, so it
 // never touches a browser someone else has open. picture.mjs uses it too.
 // `waits` is how long a start can take, past which it's ended and cleaned up. A first start on a busy machine, like CI's Windows
@@ -444,12 +447,12 @@ export async function launchChrome({ width, height, waits = 60000 }, chrome = fi
   return {
     port,
     async newPage() {
-      const res = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' });
+      const res = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT', signal: AbortSignal.timeout(ANSWERS) });
       const target = await res.json();
       return { id: target.id, cdp: await Cdp.connect(target.webSocketDebuggerUrl) };
     },
     async closePage(id) {
-      await fetch(`http://127.0.0.1:${port}/json/close/${id}`).catch(() => {});
+      await fetch(`http://127.0.0.1:${port}/json/close/${id}`, { signal: AbortSignal.timeout(ANSWERS) }).catch(() => {});
     },
     async close() {
       const exited = new Promise((resolve) => proc.once('exit', resolve));

@@ -236,6 +236,9 @@ test("twelve sessions at once lose no doc, mix up no names, and leave no lock", 
   h.git("fsck", "--strict");
 });
 
+// Gives up on a lock after half a second, for a test where nothing lets go of it.
+const hurried = (h) => { h.env.DOCS_HISTORY_WAIT_MS = "500"; return h; };
+
 test("a locked index: waits for a git command that finishes", async (t) => {
   const h = started(t);
   const lock = path.join(h.history, "index.lock");
@@ -251,7 +254,7 @@ test("a locked index: waits for a git command that finishes", async (t) => {
 });
 
 test("a lock held throughout: the hook stays quiet, leaves it, and the next turn saves", (t) => {
-  const h = started(t);
+  const h = hurried(started(t));
   const lock = path.join(h.history, "index.lock");
   fs.writeFileSync(lock, "");
   h.write("nav/plan.md", "two\n");
@@ -328,7 +331,7 @@ test("a save waiting as a killed save's lock turns old still clears git's newer 
 });
 
 test("clearing a killed save's lock leaves the lock of a git command begun later", (t) => {
-  const h = started(t);
+  const h = hurried(started(t));
   const index = path.join(h.history, "index.lock"), lock = path.join(h.history, "docs-history.lock");
   for (const [file, minutes] of [[lock, 10], [index, 6]]) {
     const then = new Date(Date.now() - minutes * 60_000);
@@ -391,7 +394,7 @@ test("two saves that find the same old lock still run one after the other", asyn
 });
 
 test("an old git lock no killed save explains is left to the git command that holds it", (t) => {
-  const h = started(t);
+  const h = hurried(started(t));
   const lock = path.join(h.history, "index.lock");
   fs.writeFileSync(lock, "");
   old(lock);

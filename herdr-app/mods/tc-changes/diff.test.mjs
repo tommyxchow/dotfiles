@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { sendFailure } from "../../shared/send.js";
 import { textEm } from "../../shared/lines.js";
 import { loadMod } from "../../test/fake-host.mjs";
+import { under } from "../../test/under.mjs";
 
 const { displayColumns, diffRows, hunkLabel, mark, changedRange, changeOf, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, breakPieces, readWrap, wrapText, lineLabel, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, findMatches, drawnOffset, quoteRows, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, lineView, followMarks, LIMITS } = await loadMod("tc-changes/diff.js");
 
@@ -631,14 +632,7 @@ test("a tab pads to the next 4-column stop, and a line with no tab comes back as
 // 80ms there on one such line, which froze the window on a Markdown file or a lockfile.
 test("a long line with no tab costs no more than a short one to expand", () => {
   const paragraph = "A long unwrapped paragraph in a Markdown file. ".repeat(85);
-  // The best of five, since a busy machine can stop any one of them for longer than the whole test takes.
-  const elapsed = Math.min(...Array.from({ length: 5 }, () => {
-    const started = performance.now();
-    for (let i = 0; i < 100; i++) untab(paragraph);
-    return performance.now() - started;
-  }));
-
-  assert.ok(elapsed < 50, `100 lines of ${paragraph.length} characters took ${elapsed.toFixed(1)}ms`);
+  under(50, () => { for (let i = 0; i < 100; i++) untab(paragraph); }, `100 lines of ${paragraph.length} characters`);
 });
 
 test("a file's lines drop the last newline and every line's \r, and keep a blank last line", () => {

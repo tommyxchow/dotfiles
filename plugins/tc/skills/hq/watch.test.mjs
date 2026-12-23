@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { askPnpmGuard, commandBreaks, cookiesIn, emptyState, minutes, run, scan } from "./watch.mjs";
 import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
+import { under } from "../../../../herdr-app/test/under.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const START = Date.parse("2026-12-05T20:00:00Z");
@@ -451,9 +452,7 @@ test("a cookie counts only with a value that reads as a token", () => {
     assert.deepEqual(cookiesIn(text), [], text);
   }
   // Repetitive text once took the name patterns over ten seconds.
-  const started = performance.now();
-  for (const text of [`"name":"${"sid_".repeat(100_000)}`, "next-auth.".repeat(40_000), `cookie: ${"sid;".repeat(100_000)}`]) assert.deepEqual(cookiesIn(text), []);
-  assert.ok(performance.now() - started < 5000);
+  under(5000, () => { for (const text of [`"name":"${"sid_".repeat(100_000)}`, "next-auth.".repeat(40_000), `cookie: ${"sid;".repeat(100_000)}`]) assert.deepEqual(cookiesIn(text), []); });
 });
 
 test("a line still being written is skipped, and the lines before it still count", () => {

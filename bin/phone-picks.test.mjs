@@ -1,4 +1,4 @@
-import { after, before, test } from "node:test";
+import { after, before, test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -10,6 +10,8 @@ import { htmlFor, linkFor, onPhone, phonePicks, PHONES, picksIn, report, tryPage
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "phone-picks.mjs");
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "phone picks, test-"));
+// A frozen Chrome answers nothing, and three such waits once held a run for five minutes each.
+const test = (says, run) => nodeTest(says, { timeout: 60_000 }, run);
 let browser;
 before(async () => { browser = await launchChrome(PHONES[0]); });
 after(async () => { await browser?.close(); fs.rmSync(home, { recursive: true, force: true }); });

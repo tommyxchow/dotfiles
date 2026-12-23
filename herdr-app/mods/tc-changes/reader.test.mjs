@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadMod } from "../../test/fake-host.mjs";
+import { under } from "../../test/under.mjs";
 
 const { CAPS, COMMIT_FORMAT, DIFF_FORMAT, align, wordChanges, lostWording, oldText, comparePages, pageItems, codeItems, nameAbove, splitDiff, shownHere, fileNote, shortNames, parseCommits, subjectWords, pullText, lastSaid, opening, summaryOf, readSection, readSteps } = await loadMod("tc-changes/reader.js");
 const { diffRows, splitLines, wrapBreaks, wrapIndent } = await loadMod("tc-changes/diff.js");
@@ -434,8 +435,7 @@ test("text made to split forever stops in time", () => {
   // Each stretch has one word both sides have once, and it only shows once the ones around it are matched.
   const side = (n, tail) => { const front = [], back = []; for (let i = 0; i < n; i++) { if (i % 2) { front.push(`w${i}`); back.push(`w${i + 1}`, tail); } else { front.push(`w${i + 1}`, tail); back.push(`w${i}`); } } return [...front.reverse(), "m", ...back]; };
   // Without the limit this takes seconds, and with it a few milliseconds.
-  const was = side(16000, "x"), now = side(16000, "y"), began = performance.now(), pairs = align(was, now);
-  assert.ok(performance.now() - began < 500);
+  const was = side(16000, "x"), now = side(16000, "y"), pairs = under(500, () => align(was, now));
   assert.ok(pairs.every(([i, j], k) => !k || i > pairs[k - 1][0] && j > pairs[k - 1][1]));
 });
 

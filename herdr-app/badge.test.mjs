@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { summaryIn } from "./mods/tc-side/summary.mjs";
 import { folderState, formatBadge, pushesFrom, runsBadge, standingChecks } from "./badge.mjs";
 import { nodeAs } from "./test/node-as.mjs";
+import { under } from "./test/under.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "badge-test-"));
 process.on("exit", () => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
@@ -202,10 +203,9 @@ test("a description is told by its first real paragraph, wherever its headings, 
   assert.equal(says("Closes #12, ABC-1 and https://a.test/1", "Ticket: ABC-2", "```\ncode here\n```", "Fixes the nav for good."), "Fixes the nav for good.");
   assert.deepEqual([says("Closes ABC-1\nThe nav waits."), says("The nav waits.\nFixes [ABC-1](https://a.test), #2"), says("The nav waits\nCloses #12")], ["The nav waits.", "The nav waits.", "The nav waits"], "a ticket's line in the paragraph");
   assert.equal(says("The nav waits now, which\nfixes #12.\nIt's faster."), "The nav waits now, which fixes #12. It's faster.", "but not the end of a sentence");
-  const began = Date.now();
-  says(`Fixes ${Array.from({ length: 40 }, (_, i) => `#${1234 + i}`).join("/")} for ABC-12345 good`);
-  assert.ok(Date.now() - began < 1000, "many tickets on a line don't hold it up");
-  for (const one of ["app-2#12", "a-1/b#2", "https://a.test/r-1#2"]) { const began = Date.now(); says(`Closes ${`${one} `.repeat(60)}and more words`); assert.ok(Date.now() - began < 1000, `nor do ones like ${one}`); }
+  // Many tickets on a line don't hold it up.
+  under(1000, () => says(`Fixes ${Array.from({ length: 40 }, (_, i) => `#${1234 + i}`).join("/")} for ABC-12345 good`));
+  for (const one of ["app-2#12", "a-1/b#2", "https://a.test/r-1#2"]) under(1000, () => says(`Closes ${`${one} `.repeat(60)}and more words`), one);
   assert.equal(says("The nav waits.\r\n\r\nMore."), "The nav waits.");
   assert.deepEqual([says(""), says("- a", "## Description"), summaryIn(null), summaryIn(undefined)], ["", "", "", ""]);
   const long = says("word ".repeat(300));
