@@ -21,7 +21,7 @@ import { askedAgain, cameBack, hasBegun, hasStopped, isOnIt, isOut, isReworded, 
 import { sendFailure } from "./shared/send.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { FLOAT_GAP, FLOAT_WORDS, floatRow } from "./shared/float-bar.js";
+import { FLOAT_GAP, FLOAT_WORDS, STEPS_ROOM, floatRow, floatSteps } from "./shared/float-bar.js";
 import { slash } from "./shared/docs-open.js";
 import { GOES_MS, NEXT, NO_FILL, PICK, Motion, checkOver, lit } from "./shared/motion.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
@@ -674,11 +674,14 @@ export class Answers {
 
   // Whether the bar has anything of theirs in it.
   shows(doc) { return this.told?.key === doc.key || (questionsIn(doc).length > 0 && needsYou(doc, state())) || this.comments.waiting(doc).length > 0; }
-  // Its rows in the bar that floats over the page, as { rows, wide }, or null with nothing to say. It stays after everything
+  // Its rows in the bar that floats over the page, as { rows, wide, steps }, or null with nothing to say. It stays after everything
   // is sent, to say so, until the doc is left. `room` is how wide a row can be. The words and the buttons share a row while
   // they fit. Else the session's name gives way in a short pane and goes on the button's tooltip, and in any other the words
-  // go over the buttons.
-  bar(t, doc, { room, short, next = () => ({}) }, button) {
+  // go over the buttons. `arrows` are the two that step through the questions, or null, and lead the words. The count stays how
+  // many are answered as they step: that's what is left to do, and the page shows which one they're at. A short pane leaves
+  // the arrows out before it gives up its one row, and so does one too narrow for them beside the count. `steps` says
+  // whether they're there.
+  bar(t, doc, { room, short, arrows = null, next = () => ({}) }, button) {
     if (!this.shows(doc)) return null;
     const told = this.told?.key === doc.key ? this.told.text : null, questions = questionsIn(doc), asks = questions.length > 0 && needsYou(doc, state()), comments = this.comments.waiting(doc).length;
     const words = (el) => el.px(FLOAT_WORDS).flex_none().whitespace_nowrap().font_medium().text_color(t.foreground);
@@ -699,15 +702,16 @@ export class Answers {
     const named = to.address && `Send to ${to.name}`, long = named && textPx(named, TEXT) > SEND_MOST - 26, name = long ? "Send" : named || (!comments ? "Copy answers" : picked ? "Copy both" : "Copy comments");
     const recommends = asks && !sending && this.leftToRecommend(doc).length > 0 && (questions.length === 1 ? "Use recommended" : "Use all recommended");
     const sendPx = (label) => Math.max(72, Math.ceil(textPx(label, TEXT) * BOLDER) + 26), sayPx = figuresPx(counted("answered"), TEXT) + 2 * FLOAT_WORDS, px = (label) => sendPx(label) + (recommends ? textPx(recommends, TEXT) + 22 + FLOAT_GAP : 0);
-    const fits = (label) => sayPx + FLOAT_GAP + px(label) <= room, whole = fits(name), cuts = !whole && ((short && fits("Send")) || px(name) > room), label = cuts && named ? "Send" : name, one = whole || (short && fits(label));
+    const led = sayPx + STEPS_ROOM - 2 * FLOAT_WORDS, over = sayPx + 2 * ROW + 4, steps = Boolean(arrows) && (short ? led + px(named ? "Send" : name) : over) <= room, lead = steps ? led : sayPx + FLOAT_GAP;
+    const fits = (label) => lead + px(label) <= room, whole = fits(name), cuts = !whole && ((short && fits("Send")) || px(name) > room), label = cuts && named ? "Send" : name, one = whole || (short && fits(label));
     // Each as wide as it was before the send, so nothing beside it moves.
-    const says = words(div()).id("answer-counts").min_w(sayPx).child(figures(counts, TEXT));
+    const count = figures(counts, TEXT), says = (ends) => (steps ? floatSteps(t, h_flex().id("answer-counts").child(count), sayPx - 2 * FLOAT_WORDS, ...arrows, ends, true) : floatRow().child(words(div()).id("answer-counts").min_w(sayPx).child(count)).children(ends ? [ends] : []));
     const go = solidButton("answers-send", sending ? "Sending…" : told && !ready && named ? "Sent" : label, t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready).min_w(sendPx(label)).map(tipOn(t, "answers-send", [label === "Send" && named, hint].filter(Boolean).join(". ") || null));
-    const buttons = () => floatRow().when(!one, (e) => e.w_full().justify_end()).when(Boolean(recommends), (e) => e.child(button("recommend", recommends, () => this.recommend(doc)).map(tipOn(t, "recommend", "Nothing goes out until you press Send")))).child(go);
-    const wide = one ? sayPx + FLOAT_GAP + px(label) : Math.max(sayPx, px(label));
-    return { wide, rows: [
+    const buttons = () => floatRow().when(!one, (e) => e.w_full().justify_end()).when(Boolean(recommends), (e) => e.child(button("recommend", recommends, () => this.recommend(doc)).when(!one, (b) => b.flex_1().justify_center()).map(tipOn(t, "recommend", "Nothing goes out until you press Send")))).child(go);
+    const wide = one ? lead + px(label) : Math.max(steps ? over : sayPx, px(label));
+    return { wide, steps, rows: [
       ...(aside && !hint ? [div().id("answer-aside").max_w(Math.min(room, Math.max(wide, ASIDE))).px(FLOAT_WORDS).pt(4).pb(6).font_medium().line_height(20 / 13).text_color(failed ? t.error_words : t.muted).child(aside)] : []),
-      ...(one ? [floatRow().id("answer-bar").child(says).child(buttons())] : [h_flex().id("answer-says").h(ROW).items_center().child(says), buttons().id("answer-bar")]),
+      ...(one ? [says(buttons()).id("answer-bar")] : [says().id("answer-says").h(ROW).mb(FLOAT_GAP), buttons().id("answer-bar")]),
     ] };
   }
 }

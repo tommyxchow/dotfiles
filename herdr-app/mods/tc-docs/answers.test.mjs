@@ -169,6 +169,73 @@ test("in a narrow pane the count goes over the buttons, and in a short one too t
   assert.deepEqual(lines(page), ["0 of 2 answeredUse all recommendedSend"]);
 });
 
+// A doc of three questions with words between them, each piece 100 tall in a view of `tall`, as a page that has been drawn.
+async function measured({ tall = 500, body, ...more } = {}) {
+  const ask = (n) => `## ${n}. Question ${n}?\n\n- **a. Yes.** Recommended: it fits.\n- **b. No.** It stays.\n\n`, words = "Words.\n\nMore words.\n\n".repeat(3);
+  const page = await open({ body: body ?? `# Picks\n\nVerdict: needs you: three questions.\n\n${words}${[1, 2, 3].map(ask).join(words)}${words}`, ...more }), { docs, cx } = page, scroll = docs.scrolls.get(KEY), { blocks } = docs.doc();
+  let y = 0;
+  Object.assign(scroll, { content: 1e4, offset: () => ({ x: 0, y }), viewport_size: () => ({ width: 1400, height: tall }) });
+  [null, ...blocks].forEach((_block, i) => docs.heights.set(`${KEY}|${i}`, 100));
+  page.draw();
+  // Where a question's heading is, from the top of the view, and a click that goes where the page then scrolls to.
+  const down = (words) => docs.tops(docs.doc())[blocks.findIndex((block) => block.text?.includes(words)) + 1] - y;
+  const step = async (id) => { await page.click(id); y = docs.heldAt(docs.doc(), docs.held).top; docs.held = null; };
+  const on = (id) => style(page.at(id), "cursor_pointer") !== undefined; // Dimmed, it has no hand.
+  return { ...page, scroll, down, step, on };
+}
+
+test("the bar's arrows step through every question, the answered ones too, and stop at both ends", async () => {
+  const page = await measured(), shown = (n) => { const at = page.down(`Question ${n}`); return at >= 0 && at < 250; };
+  assert.deepEqual([page.on("answers-back"), page.on("answers-next")], [false, true]);
+  await page.click(page.choice(1, "a"));
+  for (const n of [1, 2, 3]) { await page.step("answers-next"); assert.ok(shown(n), `question ${n}`); }
+  assert.deepEqual([page.on("answers-back"), page.on("answers-next")], [true, false]);
+  assert.match(bar(page), /^1 of 3 answered/, "it says what's left, wherever they are");
+  await page.step("answers-back");
+  assert.ok(shown(2));
+});
+
+test("questions that share one table are each stepped to, the table with the first", async () => {
+  const ask = (n) => `## ${n}. Question ${n}?\n\n- **a. Yes.** Recommended: it fits.\n- **b. No.** It stays.\n\n`, words = "Words.\n\n".repeat(6);
+  const page = await measured({ body: `# Picks\n\nVerdict: needs you: three questions.\n\n${words}| Now | Then |\n|---|---|\n| 1 | 2 |\n\n${[1, 2, 3].map(ask).join("")}${words}` });
+  for (const [n, from, to] of [[1, 100, 350], [2, 0, 250], [3, 0, 250]]) { await page.step("answers-next"); const at = page.down(`Question ${n}`); assert.ok(at >= from && at < to, `question ${n} at ${at}`); }
+  assert.equal(page.on("answers-next"), false);
+});
+
+test("in a doc with changes too, each pair of arrows is on a row of its own, and a step with one starts the other over", async () => {
+  const page = await measured(), { docs } = page, { blocks } = docs.doc();
+  docs.changesAt = () => docs.changed.look(docs.doc(), changed, docs.viewOf(docs.doc()), docs.going(docs.doc()));
+  const changed = blocks.map((_block, i) => i === 1 || i === blocks.length - 1);
+  docs.width = 3000;
+  for (const n of [0, 1, 2]) await page.click(page.choice(n, "a"));
+  const rows = lines(page).filter(Boolean);
+  assert.match(rows[0], /^2 changes/); assert.match(rows[1], /^3 of 3 answered/);
+  await page.step("answers-next"); assert.equal(docs.askSteps.at, 0);
+  await page.step("changes-next"); assert.deepEqual([docs.askSteps.at, docs.changed.at >= 0], [-1, true]);
+  await page.step("answers-back"); assert.equal(docs.changed.at, -1, "from the last change, the questions are all above");
+});
+
+test("a short pane keeps its one row over the arrows, and a doc that asks nothing has none", async () => {
+  const page = await open(), { docs } = page;
+  docs.width = 470; docs.height = 300;
+  assert.equal(page.at("answers-next"), null); assert.equal(lines(page).length, 1);
+  docs.height = 1000;
+  assert.ok(page.at("answers-next")); assert.equal(lines(page).length, 2);
+  // Too narrow for the arrows beside a long count.
+  docs.comments.waiting = () => [{}, {}]; docs.width = 340;
+  assert.equal(page.at("answers-next"), null); docs.width = 470; assert.ok(page.at("answers-next"));
+  // With nobody to send to, the button's own words are longer than "Send".
+  const alone = await open({ terminals: [{ ...HQ, state: "finished" }] });
+  alone.docs.height = 300;
+  const kinds = new Set();
+  for (let width = 440; width <= 680; width += 10) { alone.docs.width = width; if (alone.at("answers-next")) assert.equal(alone.at("answer-says"), null, `${width} wide`); kinds.add(Boolean(alone.at("answers-next"))); }
+  assert.equal(kinds.size, 2, "some have them and some don't");
+  // With its questions still in it, a comment keeps the bar there.
+  const done = await open({ body: PICKS.replace("needs you: two questions.", "good, nothing for you") });
+  done.docs.comments.waiting = () => [{}];
+  assert.match(bar(done), /1 unsent comment/); assert.equal(done.at("answers-next"), null);
+});
+
 test("a send that fails keeps every answer and says why", async () => {
   const page = await open({ hc: async () => ({ code: 9, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }) });
   await page.click(page.choice(0, "b")); await page.click("answers-send");

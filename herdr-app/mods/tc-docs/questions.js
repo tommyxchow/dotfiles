@@ -21,13 +21,21 @@ export function startOf(doc, question) {
   while (shows(at - 1)) at--;
   return at < own(first) ? at : own(question);
 }
+// Where each question starts, going through them in order: at what it's about, or at its own words where that's shared
+// with the one before, which has started there already.
+const starts = new WeakMap();
+export function startsIn(doc) {
+  const all = questionsIn(doc);
+  if (!starts.has(doc)) starts.set(doc, all.map((question, i) => { const start = startOf(doc, question); return i && start <= all[i - 1].options.at(-1).at ? wordsAt(all, question) : start; }));
+  return starts.get(doc);
+}
 // Where a question after the first begins, as block indexes, for the line that sets it off from the one
 // before: at what it's about, or at its own words where that's shared, and above a heading right over it.
 const begins = new WeakMap();
 export function breaksIn(doc) {
   if (begins.has(doc)) return begins.get(doc);
-  const at = questionsIn(doc).slice(1).map((question, i) => {
-    const after = questionsIn(doc)[i].options.at(-1).at, start = startOf(doc, question), own = start > after ? start : wordsAt(questionsIn(doc), question);
+  const at = startsIn(doc).slice(1).map((own, i) => {
+    const after = questionsIn(doc)[i].options.at(-1).at;
     return own - 1 > after && /^h\d$/.test(doc.blocks[own - 1].kind) ? own - 1 : own;
   });
   begins.set(doc, new Set(at));

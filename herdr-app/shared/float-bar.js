@@ -19,16 +19,18 @@ export const floatRow = () => h_flex().flex_none().gap(FLOAT_GAP).items_center()
 // The corner of a button in it, whose curve runs level with the bar's own: its padding and its line in from the edge.
 export const floatCorner = (t) => lookOf(t).box - FLOAT_PAD - 1;
 // The line between two things in one row, or between two rows.
-export const floatRule = (t, flat = false) => (flat ? div().h(1).mx(4).my(FLOAT_PAD) : div().w(1).h(16).mx(4).flex_none()).bg(lookOf(t).line);
+export const floatRule = (t, flat = false) => (flat ? div().h(1).my(FLOAT_PAD) : div().w(1).h(16).mx(4).flex_none()).bg(lookOf(t).line);
 
-// A row that steps through changes, the same in every bar that has one: the two arrows together at its left, the words, then
+// A row that steps through a page, its changes or its questions, the same in every bar that has one: the two arrows together at its left, the words, then
 // a line and what ends the row. So the words are always between an arrow, pressed over and over, and what a slip mustn't hit.
 // `slot` is the width of the longest thing they say, and they're in the middle of it, so nothing moves as they change and
-// what's left over is even on both sides. STEPS_ROOM is what the row takes besides that and `ends`.
+// what's left over is even on both sides. With `start` they're right after the arrows instead: for a row over or under
+// another one with arrows, so both start on one column, and for a count whose longest words are seldom there. STEPS_ROOM
+// is what the row takes besides that and `ends`. There's no `ends` where the buttons are on a row of their own.
 export const STEPS_ROOM = 2 * FLOAT_WORDS + 2 * ROW + 9 + 4 * 2;
-export const floatSteps = (t, words, slot, back, next, ends) => h_flex().gap(2).items_center().child(back).child(next)
-  .child(words.flex_1().min_w(slot + 2 * FLOAT_WORDS).px(FLOAT_WORDS).justify_center().whitespace_nowrap().font_medium().text_color(t.foreground))
-  .child(floatRule(t)).child(ends);
+export const floatSteps = (t, words, slot, back, next, ends = null, start = false) => h_flex().gap(2).items_center().child(back).child(next)
+  .child(words.flex_1().min_w(slot + 2 * FLOAT_WORDS).px(FLOAT_WORDS).when(!start, (e) => e.justify_center()).whitespace_nowrap().font_medium().text_color(t.foreground))
+  .children(ends ? [floatRule(t), ends] : []);
 
 // The same row beside the box of a search in a page, where its close is as easy to hit by a slip. `at` is the match it's
 // on, `more` a "+" when there are more than were counted, and `ready` is false until they've been counted. With nothing

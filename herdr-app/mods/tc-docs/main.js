@@ -31,7 +31,7 @@
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
 //   open=<file name or path>, folder=<name> to open or close one in the list, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
-//   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-ask for the next doc that needs you, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
+//   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; comment=<over, open, add, edit, remove, undo or cancel> <part, from 1, or 0 for the verdict> <words> for a comment on it; font for the other reading font, or font=<allo, literata, plex or source> for that one;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
 //   agents=<cards or steps>; move=<below, beside or tab> for where the page on screen goes, this time only.
@@ -76,7 +76,7 @@ import { capital, named } from "./shared/decision.js";
 import { answersTo, askedAt, isChanged } from "./shared/doc-answers.js";
 import { oneRead } from "./shared/one-read.js";
 import { askIn, besideAsk, cardsIn, tipFor } from "./shared/red-card.js";
-import { askOf, questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./questions.js";
+import { askOf, questionsIn, splitAsk, isAnswered, startOf, startsIn, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { VERDICT, anchorOf, commentsOn, placeOf } from "./comment-store.js";
 import { BUBBLE, FILLED } from "./shared/comments.js";
@@ -106,10 +106,10 @@ import { wash, mix } from "./shared/wash.js";
 import { quoted } from "./shared/notice.js";
 import { glow, edgeRed } from "./glow.js";
 import { isNewSection, outlineOf, readingAt } from "./outline.js";
-import { headingOver, sectionsLeft, ChangesBar, counted, landing } from "./changes.js";
+import { headingOver, sectionsLeft, ChangesBar, Stepper, counted, landing, placed } from "./changes.js";
 import { keeps } from "./keeps.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
-import { FLOAT_TALL, FLOAT_UP, findSteps, floatBar, floatRule } from "./shared/float-bar.js";
+import { FLOAT_TALL, FLOAT_UP, findSteps, floatBar, floatRow, floatRule } from "./shared/float-bar.js";
 import { TEXT as TEXT_PX, ROW, FLOAT_PAD, ICON as ICON_PX, UI_FONT, dress, lookOf, raised } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
@@ -254,7 +254,7 @@ export default class Docs extends View {
       this.find.on("focus", (_e, cx) => { this.finding = true; finding(); cx.notify(); });
       this.find.on("blur", (_e, cx) => { this.finding = false; keeps.off(this.find); cx.notify(); });
       this.links = new SectionLinks(({ doc, block }) => sectionLink(doc.title, block.text, doc.path));
-      this.copies = new SectionLinks((words) => words); this.picked = this.quoted = null; this.cards = new HoverCards(); this.marked = new Set(); this.stillWaiting = []; this.movedAt = 0; this.lastMark = {}; this.allNeeds = false; this.back = 0; this.cleared = null; this.changed = new ChangesBar(); this.floated = { key: null, tall: 0, most: 0, last: null }; // `picked` is the words selected in the doc, by piece.
+      this.copies = new SectionLinks((words) => words); this.picked = this.quoted = null; this.cards = new HoverCards(); this.marked = new Set(); this.stillWaiting = []; this.movedAt = 0; this.lastMark = {}; this.allNeeds = false; this.back = 0; this.cleared = null; this.changed = new ChangesBar(); this.askSteps = new Stepper(); this.floated = { key: null, tall: 0, most: 0, last: null }; // `picked` is the words selected in the doc, by piece.
       this.code = new CodeButtons(this.copies, () => this.holdPlace());
       this.handle = cx.focus_handle();
       this.said = new Said(); this.opening = null;
@@ -452,6 +452,7 @@ export default class Docs extends View {
     else if (/^move=(below|beside|tab)$/.test(command)) { if (clicked) this.moveTo(command.slice(5), cx); else this.move(command.slice(5)); }
     else if (command === "wide" && this.doc()) this.setWide(this.doc(), !this.isWide(this.doc()));
     // For looking at a state with no pointer, as in a test window.
+    else if ((command === "next-question" || command === "prev-question") && this.doc()) this.stepAsk(this.doc(), command === "next-question", cx);
     else if ((command === "next-change" || command === "prev-change") && this.doc()) this.stepChange(this.doc(), command === "next-change", cx);
     else if (command === "next-ask" && this.doc()) { const next = this.nextUp(this.doc()); if (next) this.goNext(this.doc(), next.doc, cx, clicked); }
     else if (command.startsWith("next-ask=") && this.doc()) { const to = this.named(command.slice(9)); if (to && to !== this.doc()) this.goNext(this.doc(), to, cx, clicked); }
@@ -742,12 +743,29 @@ export default class Docs extends View {
   changesAt(doc) {
     // The answers come first in a pane with room for one row.
     if (this.height > 0 && this.height < FLAT + (this.answers.shows(doc) ? ROW : 0)) return null;
-    const scroll = this.scrolls.get(doc.key), tall = scroll.viewport_size().height, there = this.laidOut === doc.key && tall > 0 && this.measured(doc);
-    return this.changed.look(doc, this.tintedIn(doc), there ? { tops: this.tops(doc), card: (i) => this.inCard(doc, i), y: scroll.offset().y, tall: this.overBar(doc) } : null, this.glide.moving(scroll) || Boolean(this.holding()));
+    return this.changed.look(doc, this.tintedIn(doc), this.viewOf(doc), this.going(doc));
   }
+  // What a bar's arrows go by: where the doc's pieces are and what shows over the bar, or null before it's measured.
+  viewOf(doc) {
+    const scroll = this.scrolls.get(doc.key), there = this.laidOut === doc.key && scroll.viewport_size().height > 0 && this.measured(doc);
+    return there ? { tops: this.tops(doc), card: (i) => this.inCard(doc, i), y: scroll.offset().y, tall: this.overBar(doc) } : null;
+  }
+  going(doc) { return this.glide.moving(this.scrolls.get(doc.key)) || Boolean(this.holding()); }
+  // The questions to step through while the doc asks them, answered ones too, so a pick can be looked at again before it goes.
+  asksAt(doc) {
+    const questions = questionsIn(doc);
+    if (!questions.length || !needsYou(doc, state())) return null;
+    const view = this.viewOf(doc), starts = startsIn(doc), stops = questions.map((q, i) => ({ at: starts[i], lead: starts[i], end: q.options.at(-1).at, head: q.at }));
+    return this.askSteps.among(questions, view ? placed(stops, view.tops, view.card) : stops, view, this.going(doc));
+  }
+  stepAsk(doc, on, cx) {
+    const now = this.asksAt(doc);
+    if (now) this.askSteps.step(now.stops, on ? now.next : now.back, (stop) => this.goToChange(doc, stop, cx));
+  }
+  // Or to a question, whose heading (`head`) is what the list of sections marks.
   goToChange(doc, stop, cx) {
     const down = landing(stop, this.overBar(doc));
-    this.jump(doc, stop.at, cx, this.inCard(doc, stop.at) ? -1 : stop.lead, down); // In the card, it's part of the header.
+    this.jump(doc, stop.head ?? stop.at, cx, this.inCard(doc, stop.at) ? -1 : stop.lead, down); // In the card, it's part of the header.
   }
   stepChange(doc, on, cx) {
     const now = this.changesAt(doc);
@@ -838,7 +856,7 @@ export default class Docs extends View {
   // down the view that lands. It stays there while pictures above come in, which make the page longer.
   jump(doc, index, cx, from = index, down = 0) {
     if (from >= doc.blocks.length) return;
-    this.changed.at = -1;
+    this.changed.at = this.askSteps.at = -1;
     const card = from < 0 ? index : -1; // Asked where it is each time, as the header wraps again at another width.
     const held = { hash: doc.hash, piece: from + 1, card, share: 0, down, moved: down > 0 && isStill(), anchor: null, jumped: true, until: Date.now() + HOLD };
     this.jumpedTo = index; this.held = held;
@@ -1110,7 +1128,7 @@ export default class Docs extends View {
     const doc = this.doc();
     if (!doc) return;
     const ahead = this.zoomed?.phase !== "open" && (this.comments.pointsElsewhere() || this.pieces.near(this.scrolls.get(doc.key).offset().y));
-    const moved = this.moved(this.section(doc)) || this.changed.moved(this.changesAt(doc));
+    const moved = this.moved(this.section(doc)) || this.changed.moved(this.changesAt(doc)) || this.askSteps.moved(this.asksAt(doc));
     if (ahead || moved || (this.listAway === doc.key) !== this.outlineAway(doc)) cx.notify();
   }
 
@@ -2060,7 +2078,7 @@ export default class Docs extends View {
     if (now?.key !== doc.key || !needsYou(now, state()) || !said[sent.key]?.sent || this.comments.typingAt(now) !== null || this.search.open || this.glide.moving(scroll) || Date.now() - this.pieces.movedAt < 2 * GOES_MS || this.answers.typingAt(now) >= 0 || !this.measured(now)) return;
     const open = questionsIn(now).filter((q) => !said[q.key]?.sent), next = open.find((q) => q.at > sent.at) ?? open[0], tops = this.tops(now), y = scroll.offset().y;
     if (!next || (tops[next.at + 1] >= y && tops[next.options.at(-1).at + 2] <= y + this.overBar(now))) return;
-    this.jump(now, next.at, cx, startOf(now, next));
+    this.jump(now, next.at, cx, startsIn(now)[questionsIn(now).indexOf(next)]);
   }
 
   foldAnswers(doc, cx) {
@@ -2275,6 +2293,7 @@ export default class Docs extends View {
     const across = this.across(doc), { left, column, outlined } = across, zoom = settings().zoom ?? 1;
     this.drawnSection = this.section(doc); this.listAway = this.outlineAway(doc) ? doc.key : null; this.drawn = true;
     const now = this.changed.now = this.changesAt(doc);
+    this.askSteps.now = this.asksAt(doc);
     if (now) this.keepShown(doc);
     if (this.measured(doc) && !this.loading(doc) && this.scrolls.get(doc.key).viewport_size().height > 0) this.laidOut = doc.key;
     const shows = outlined && !this.listAway;
@@ -2313,19 +2332,21 @@ export default class Docs extends View {
   }
 
   // All that floats over the page's foot, in one bar under the text: the way through what changed (`now`), then your answers,
-  // on one row where they fit and else one over the other.
+  // on one row where they fit and else one over the other. With arrows in both they always are, so each pair starts a line and
+  // the words right after it say what it steps through.
   floats(t, doc, now, { left, column }) {
     if (this.height > 0 && this.height < FLAT) return [];
     const room = column - 2 * FLOAT_PAD - 2, was = this.floated.key === doc.key ? this.floated : (this.floated = { key: doc.key, tall: 0, most: 0, last: null });
-    const steps = (now) => this.changed.row(t, now, { read: lastRead(doc), room, hide: () => this.setHighlighted(doc, false), go: (stop, cx) => this.goToChange(doc, stop, cx) });
-    const changes = now && steps(now), rule = 9 + 2 * 4, answers = this.answers.bar(t, doc, { room, short: this.short(), next: (room) => this.wayOn(t, doc, room) }, (id, label, onClick) => this.button(t, id, label, onClick));
-    const one = changes && answers && changes.wide + rule + answers.wide <= room;
+    const steps = (now, start) => this.changed.row(t, now, { read: lastRead(doc), room, start, hide: () => this.setHighlighted(doc, false), go: (stop, cx) => this.goToChange(doc, stop, cx) });
+    const asks = this.askSteps.now, changes = now && steps(now, Boolean(asks)), rule = 9 + 2 * 4, arrows = asks && this.askSteps.arrows(t, "answers", asks, "question", (stop, cx) => this.goToChange(doc, stop, cx));
+    const answers = this.answers.bar(t, doc, { room, short: this.short(), arrows, next: (room) => this.wayOn(t, doc, room) }, (id, label, onClick) => this.button(t, id, label, onClick));
+    const one = changes && answers && !answers.steps && changes.wide + rule + answers.wide <= room;
     // Alone in the bar, the changes fade out with it.
     const put = this.motion.aside("float", Boolean(changes || answers), doc.key, (el, up) => pop(el, up)), parts = changes || answers ? null : was.last;
     was.last = changes && !answers ? now : null;
     if (!put || !(changes || answers || parts)) return [];
     if (parts) was.last = parts;
-    const rows = one ? [...answers.rows.slice(0, -1), h_flex().gap(4).items_center().child(changes.el).child(floatRule(t)).child(answers.rows.at(-1))]
+    const rows = one ? [...answers.rows.slice(0, -1), floatRow().child(changes.el).child(floatRule(t)).child(answers.rows.at(-1))]
       : [...(changes ? [changes.el] : parts ? [steps(parts).el] : []), ...(changes && answers ? [floatRule(t, true)] : []), ...(answers?.rows ?? [])];
     return [floatBar(t, `float-${doc.key}`, rows, { left, width: column, put, onSize: (size, cx) => { const tall = size.height / (settings().zoom ?? 1); if (tall !== was.tall) { was.tall = tall; was.most = Math.max(was.most, tall); cx.notify(); } } })];
   }
