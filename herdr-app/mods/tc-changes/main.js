@@ -214,7 +214,7 @@ import { compact, count, thousands } from "./shared/format.js";
 import { codeFont } from "./shared/code-font.js";
 import { folderIn, textEm, textPx } from "./shared/lines.js";
 import { failed, notice, quoted } from "./shared/notice.js";
-import { iconButton, textButton, solidButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
+import { iconButton, sendWords, textButton, solidButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
 import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, dress, lookOf } from "./shared/look.js";
@@ -361,6 +361,7 @@ const cardRoom = (label, width) => {
   const whole = width - WORDS_AT - SIDE;
   return { whole, beside: whole - 16 - Math.ceil(textPx(label, TEXT)) - 8 - 2 * CARD_BUTTON - CARD_END + SIDE };
 };
+const SEND_MOST = 174; // The most room the comments' Send gives who they go to.
 // What the box's first line of buttons takes, a quiet button being 10px wider than its words on each side.
 const COPY = "Copy lines", KEPT = "Your new comment is kept", px = (words) => Math.ceil(textPx(words, TEXT)), copiedWords = (n) => `Copied ${count(n, "line", "lines")}`;
 const BOX_BUTTONS = px("Cancel") + 20 + 2 + 72;
@@ -2902,7 +2903,7 @@ export default class Changes extends View {
     this.loadPlan(cx);
     const reviewTab = this.reviewTab();
     const reading = this.view() === "reader", t = dress(this.motion.on(theme(), cx)), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
-    const sessions = this.sessions(), comments = this.pending(), target = this.target(), sendsTo = target && `Send to ${called(target.label, target.address)}`, shown = this.shownFiles();
+    const sessions = this.sessions(), comments = this.pending(), target = this.target(), who = target && called(target.label, target.address), sendsTo = target && `Send to ${who}`, shown = this.shownFiles();
     const marked = this.commentedMarks(comments);
     this.followEdit();
     const selRows = this.selectedRows(), viewedCount = this.files.filter(f => f.viewed).length;
@@ -3016,7 +3017,7 @@ export default class Changes extends View {
     const filtered = this.filter.trim(), stateLine = !this.files.length && this.stateLine(t);
     // Past BESIDE_AT the Filter box and file list become a column beside the diff, which gets the
     // full height; in a narrower panel they stack above it and the list shrinks while a file is open.
-    const columned = this.columned() && !reading, slots = this.countSlots(shown);
+    const columned = this.columned() && !reading, names = target && !columned && textPx(sendsTo, TEXT) <= SEND_MOST, slots = this.countSlots(shown);
     // Removing the last comment keeps the header row while it can be undone, folded or not, so Undo stays where it was.
     const kept = this.withRemoved(comments, "list"), drawer = this.motion.part("comments", "comments-drawer", this.commentsOpen, 6), listed = drawer ? kept : [], listing = kept.length > 0;
     const sendBar = [
@@ -3029,9 +3030,9 @@ export default class Changes extends View {
             .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; this.motion.fold("comments", this.commentsOpen, cx); cx.notify(); })
             .child(div().flex_none().text_color(t.dim).child(foldArrow(t, "comments-arrow", this.commentsOpen)))
             .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(comments.length ? count(comments.length, "comment", "comments") : "No comments"))
-            .child(solidButton("comments-send", sending ? "Sending…" : target && !columned ? sendsTo : "Send", t, (cx) => this.send(cx), !canSend).max_w(200)
-              // The button cuts a long session name, and leaves it out in the narrow column; the tooltip has all of it.
-              .map(tipOn(t, "comments-send", target && (columned || textPx(sendsTo, TEXT) > 200 - 2 * 13) && sendsTo)))))
+            .child(solidButton("comments-send", sending ? "Sending…" : names ? sendWords(t, who, canSend) : "Send", t, (cx) => this.send(cx), !canSend)
+              // A long session name, and any in the narrow column, is left to the tooltip.
+              .map(tipOn(t, "comments-send", target && !names && sendsTo)))))
         // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
         // Folded, the 6px under the row stays, so it grows from there.
         .when(listing && !drawer, (e) => e.child(div().h(6)))

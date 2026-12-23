@@ -887,6 +887,9 @@ test("the comment count shows only on the row of the session a send would reach"
   assert.equal(text(find(root, "session-t1")), "fix-navapi1");
   assert.equal(text(find(root, "session-t2")), "docs-passapi", "the other session in the folder wouldn't get the comments");
   assert.deepEqual([text(find(root, "comments-send")), find(root, "comments-send").tip], ["Send to fix-nav", undefined], "all there, so nothing to add");
+  host.state.terminals[0].name = "fix-the-nav-flicker-on-sign-in";
+  const long = find(panel.render(cx), "comments-send");
+  assert.deepEqual([text(long), long.tip], ["Send", "Send to fix-the-nav-flicker-on-sign-in"], "never cut off in the button");
 });
 
 test("Back to changes from Files opens that session and file in the side panel's Changes", async () => {

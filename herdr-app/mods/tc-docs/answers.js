@@ -28,7 +28,7 @@ import { GOES_MS, NEXT, NO_FILL, PICK, Motion, checkOver, lit } from "./shared/m
 import { LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { shownLetter } from "./shared/decision.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
-import { solidButton, textButton } from "./shared/buttons.js";
+import { sendWords, solidButton, textButton } from "./shared/buttons.js";
 import { tipOn } from "./shared/tip.js";
 import { keeps } from "./keeps.js";
 
@@ -716,7 +716,8 @@ export class Answers {
     const fits = (label) => lead + px(label) <= room, whole = fits(name), cuts = !whole && ((short && fits("Send")) || px(name) > room), label = cuts && named ? "Send" : name, one = whole || (short && fits(label));
     // Each as wide as it was before the send, so nothing beside it moves.
     const count = figures(counts, TEXT), says = (ends) => (steps ? floatSteps(t, h_flex().id("answer-counts").child(count), sayPx - 2 * FLOAT_WORDS, ...arrows, ends, true) : floatRow().child(words(div()).id("answer-counts").min_w(sayPx).child(count)).children(ends ? [ends] : []));
-    const go = solidButton("answers-send", sending ? "Sending…" : told && !ready && named ? "Sent" : label, t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready).min_w(sendPx(label)).map(tipOn(t, "answers-send", [label === "Send" && named, hint].filter(Boolean).join(". ") || null));
+    const face = sending ? "Sending…" : told && !ready && named ? "Sent" : label === named ? sendWords(t, who, ready) : label;
+    const go = solidButton("answers-send", face, t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready).min_w(sendPx(label)).map(tipOn(t, "answers-send", [label === "Send" && named, hint].filter(Boolean).join(". ") || null));
     const buttons = () => floatRow().when(!one, (e) => e.w_full().justify_end()).when(Boolean(recommends), (e) => e.child(button("recommend", recommends, () => this.recommend(doc)).when(!one, (b) => b.flex_1().justify_center()).map(tipOn(t, "recommend", "Nothing goes out until you press Send")))).child(go);
     const wide = one ? lead + px(label) : Math.max(steps ? over : sayPx, px(label));
     return { wide, steps, rows: [

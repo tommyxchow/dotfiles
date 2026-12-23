@@ -43,6 +43,9 @@ export function solidButton(id, label, t, onClick, off = false, ends = false) {
     .child(div().min_w(0).truncate().child(label));
 }
 
+// What the solid one says when it sends: who it goes to is the quieter half, since what a press does is Send.
+export const sendWords = (t, who, on = true) => h_flex().child("Send").child(div().font_medium().when(on, (e) => e.text_color(`${t.solid_foreground}a6`)).child(` to ${who}`));
+
 // A button with words, and an icon before them when it has one. Its click goes no further, so
 // it can sit on a row that has a click of its own. `quiet` leaves its fill off until it's pointed at, for one beside
 // something that should be read first, or that repeats down a list. `filled` is for the one action of a box,
