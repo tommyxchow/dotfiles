@@ -30,7 +30,7 @@
 //   each belongs once the doc is saved again in comment-store.js).
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
-//   open=<file name or path>, folder=<name> to open or close one in the list, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
+//   open=<file name or path>, folder=<name> to open or close one in the list, project=<name, or all> for the one the pages and the Inbox show, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; comment=<over, open, add, edit, remove, undo, cancel or whole> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo, literata, plex or source> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
@@ -61,6 +61,7 @@ import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { SendBar, typeInto } from "./typing.js";
 import { asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
+import { elsewhere as saysElsewhere, here, inProject, isMany, noneHere, only as onlyProject, projectIn, projectOf, showOnly, withProject } from "./shared/projects.js";
 import { choose } from "./setting.js";
 import { SERIFS } from "./shared/serifs.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
@@ -134,6 +135,7 @@ const SLOW = 400; // How long the first read of the docs takes before the list s
 const DROPPED = 8000; // A first read that takes this long isn't coming. On a full PC a good one took 4.9 seconds.
 const SCROLLED = 30; // How long reading the docs waits between two steps while the page is on its way, in ms.
 const BETWEEN = 14; // The space before what sits at the far end of a row.
+const PLACED = "docs.projects", PLACED_MOST = 1000, docPath = (path) => path.replace(/^~(?=[\\/])/, home()).replaceAll("\\", "/").replace(/#.*$/, "").toLowerCase();
 const ICON = "mods/tc-docs", NAME = 180; // The most room a session's name takes in a row.
 const TWICE = 500; // A second press this soon is a double click, as Windows counts one, and doesn't take the first one back.
 const TITLE = 0.4; // The most of its line a card's title takes beside what the button does.
@@ -301,6 +303,7 @@ export default class Docs extends View {
     cx.spawn((cx) => this.activity.gists.watch(cx));
     cx.timer.every(TICK, (cx) => { if (playing()) { if (hushed()) this.takeHandoff(cx); return; } saveNext(); namePanes(); dropHandles(); this.nameOwnTab(cx); this.activity.find(cx); this.comeBack(); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.followLamp(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.wasTyping) this.typeOn(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc) || this.answers.heard(doc)) cx.notify(); } this.freeKeys(); });
     cx.timer.every(1000, (cx) => { if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active, this.looking()); });
+    cx.timer.every(1000, () => this.keepPlaces());
     cx.timer.every(1000, (cx) => { if (this.cheers && this.looking() && seeing()) cx.notify(); });
     cx.timer.every(1000, (cx) => this.loadAgain(cx));
     cx.timer.every(TICK, (cx) => { if (this.onScreen()) ([HOME, AGENTS].includes(this.active) ? this.home.rest : this.resting).left(cx); });
@@ -475,6 +478,7 @@ export default class Docs extends View {
     else if (command === "unread" && this.doc()) this.toggleRead(this.doc());
     else if (command === "highlights" && this.doc()) this.setHighlighted(this.doc(), !this.highlighted(this.doc()));
     else if (command.startsWith("font=")) this.pickFont(command.slice(5));
+    else if (command.startsWith("project=")) showOnly(command === "project=all" ? null : command.slice(8));
     else if (/^move=(below|beside|tab)$/.test(command)) { if (clicked) this.moveTo(command.slice(5), cx); else this.move(command.slice(5)); }
     else if (command === "wide" && this.doc()) this.setWide(this.doc(), !this.isWide(this.doc()));
     // For looking at a state with no pointer, as in a test window.
@@ -1480,7 +1484,7 @@ export default class Docs extends View {
   // It leads with what it asks, over the doc's title. Its session is on the title's tooltip.
   // One that was just dealt with is `done`: its dot turns into a check, and then it folds away.
   needsCard(t, doc, done = false) {
-    const tight = this.tight(), { pad, gap, text } = this.rowEdge(), { name } = this.whose(doc), { column } = this.across();
+    const tight = this.tight(), { pad, gap, text } = this.rowEdge(), { name } = this.whose(doc), { column } = this.across(), place = inProject(this.projectOf(doc));
     const open = (cx) => { this.turn(1, doc.key, cx); cx.notify(); }, red = (part) => mix(t.background, t.needs, part), { box } = lookOf(t);
     // In words, since a check beside "Push it to main?" reads as a yes, and only under the pointer, since the solid button is what the card is for.
     // Until it shows, a tap there is one on the card.
@@ -1502,7 +1506,8 @@ export default class Docs extends View {
         .children(lines)
         .child(h_flex().h(20).gap(10).items_center()
           .child(div().id(`title-${doc.key}`).map((e) => (action.does ? e.flex_none().max_w(Math.round(room * TITLE)) : e.min_w(0))).truncate().text_size(13).text_color(t.muted).when(Boolean(name), (e) => e.map(tipOn(t, `title-${doc.key}`, `From ${name}`))).child(doc.title))
-          .when(!(under && action.does), (e) => e.child(this.timed(t, div(), `when-${doc.key}`, doc.at).flex_none().text_size(13).text_color(t.dim).child(tight || action.does ? this.dated(doc.at) : `${this.lasts(doc)}, ${whenIn(doc.at)}`)))
+          .when(Boolean(place) && !(under && action.does), (e) => e.child(div().flex_none().text_size(13).text_color(t.dim).child(place)))
+          .when(!(action.does && (under || place)), (e) => e.child(this.timed(t, div(), `when-${doc.key}`, doc.at).flex_none().text_size(13).text_color(t.dim).child(tight || action.does ? this.dated(doc.at) : `${this.lasts(doc)}, ${whenIn(doc.at)}`)))
           // What the button acts on, since its own words never say. In a narrow pane it has the time's room.
           .when(Boolean(action.does), (e) => e.child(h_flex().min_w(0).text_size(13).text_color(t.muted).children(naming(t, action.does, action.who ?? [])))))
         .when(under, (e) => e.child(acts(h_flex()).pt(8).gap(6).child(go).when(room >= buttons, (e) => e.child(mark)))))
@@ -1559,9 +1564,10 @@ export default class Docs extends View {
     };
   }
 
+  docsHere() { return here(this.docs ?? [], (doc) => this.projectOf(doc)); }
   // What the search found, how many of each kind, and what's left once only one kind is asked for.
   foundDocs() {
-    const all = searchDocs(this.docs ?? [], this.query, state()), of = Map.groupBy(all, ({ doc }) => aboutOf(doc).kind), kinds = KINDS.filter((kind) => of.has(kind)).map((kind) => ({ kind, many: of.get(kind).length }));
+    const all = searchDocs(this.docsHere(), this.query, state()), of = Map.groupBy(all, ({ doc }) => aboutOf(doc).kind), kinds = KINDS.filter((kind) => of.has(kind)).map((kind) => ({ kind, many: of.get(kind).length }));
     const only = kinds.find(({ kind }) => kind.id === this.only)?.kind ?? null;
     return { all, kinds, only: only?.id ?? null, shown: only ? of.get(only) : all };
   }
@@ -1657,8 +1663,25 @@ export default class Docs extends View {
     return line.flex().children([...parts, div().min_w(0).truncate().child(text.slice(spots.at(-1)[1]))]);
   }
 
+  // The project a doc is from: its session's, else the one the log had it under, which this keeps, since the page reads only the
+  // log's last days. One from before any of that has none, and always shows.
+  projectOf(doc) {
+    if (!isMany()) return null;
+    const { entries } = this.activity.log;
+    if (this.logged?.entries !== entries) this.logged = { entries, of: new Map(entries.flatMap(({ repo, links = [] }) => (repo ? links.map((link) => [docPath(link), repo]) : []))) };
+    const asKnown = (repo) => projectIn({ repo }); // The log can have it in another letter case.
+    const own = this.sessionOf(doc), path = docPath(doc.path), found = (own && projectOf(own)) ?? asKnown(this.logged.of.get(path));
+    this.origins ??= new Map(JSON.parse(localStorage.getItem(PLACED) ?? "[]"));
+    if (found && this.origins.get(path) !== found) { this.origins.set(path, found); this.placing = true; }
+    return found ?? asKnown(this.origins.get(path));
+  }
+  // Not in a draw, which would write it once for each doc, and with what another page has kept since.
+  keepPlaces() {
+    if (this.placing) localStorage.setItem(PLACED, JSON.stringify([...new Map([...JSON.parse(localStorage.getItem(PLACED) ?? "[]"), ...this.origins])].slice(-PLACED_MOST)));
+    this.placing = false;
+  }
   // How a doc's session shows beside its title: its name, unless the title says it, and its harness.
-  whose(doc) { const own = this.sessionOf(doc); return { name: beside(doc, own?.name), app: this.harnesses.of(doc, own), address: own?.address ?? null }; }
+  whose(doc) { const own = this.sessionOf(doc); return { name: withProject(beside(doc, own?.name), this.projectOf(doc)) || null, app: this.harnesses.of(doc, own), address: own?.address ?? null }; }
 
   // What kind of doc it is. A finished doc's is as quiet as its title, so the ones to read lead.
   chip(t, doc, quiet = false) {
@@ -1867,26 +1890,26 @@ export default class Docs extends View {
   }
 
   list(t, cx) {
-    const kept = this.kept(), now = groupDocs(this.docs ?? [], kept), searching = Boolean(this.query.trim());
-    const { needs, updated } = searching ? { needs: [], updated: [] } : now, listed = searching ? [] : this.docs ?? [];
+    const kept = this.kept(), now = groupDocs(this.docs ?? [], kept), searching = Boolean(this.query.trim()), of = (doc) => this.projectOf(doc), ours = (docs) => here(docs, of), away = searching ? null : saysElsewhere(now.needs, of);
+    const { needs, updated } = searching ? { needs: [], updated: [] } : { needs: ours(now.needs), updated: ours(now.updated) }, listed = searching ? [] : ours(this.docs ?? []);
     // One dealt with shows its check, then folds away once the pointer is off the list, or a click on a row under it could open the next one.
     // One that only moved on, like an ask that grew old or gave its place to a new one, goes at once.
     const settled = { done: (doc) => listed.some((d) => d.key === doc.key && !needsYou(d, kept)), held: (doc) => (now.needs.some((d) => d.key === doc.key) ? 0 : this.resting.held()), all: true };
     // What was asked today or yesterday is large; older asks take a line each, so today's work stays
     // in view, and the title counts them only when nothing newer asks, as Home does. Until the last card has folded away the page still counts it, so the all clear comes after it, but not
     // for as long as the pointer keeps that card there.
-    const recent = now.needs.filter((d) => asksNow(askedAt(d))), olds = now.needs.length - recent.length, fresh = searching ? [] : recent, { shown: first, more: folds } = cardsUnder(this.resting, this.motion, "needs", fresh, { short: this.short(), tall: this.height >= TALL }, this.allNeeds), cards = searching ? [] : this.motion.leaving("needs", first, cx, settled), all = { ...now, needs: recent.length || !cards.length || cards.every(({ waited }) => waited) ? recent : [cards.at(-1).item] };
+    const asking = ours(now.needs), recent = asking.filter((d) => asksNow(askedAt(d))), olds = asking.length - recent.length, hidden = now.needs.length > asking.length, fresh = searching ? [] : recent, { shown: first, more: folds } = cardsUnder(this.resting, this.motion, "needs", fresh, { short: this.short(), tall: this.height >= TALL }, this.allNeeds), cards = searching ? [] : this.motion.leaving("needs", first, cx, settled), all = { ...now, needs: recent.length || !cards.length || cards.every(({ waited }) => waited) ? recent : [cards.at(-1).item] };
     const { left, column } = this.across(), { pad, text: edge } = this.rowEdge(), short = this.short();
     const title = this.error ? "Couldn't read your docs" : !this.docs ? "" : !this.docs.length ? "No docs yet"
-      : all.needs.length ? count(all.needs.length, "doc needs you", "docs need you") : olds ? count(olds, "older doc is waiting", "older docs are waiting") : "Nothing needs you";
+      : all.needs.length ? count(all.needs.length, "doc needs you", "docs need you") : olds ? count(olds, "older doc is waiting", "older docs are waiting") : hidden ? noneHere() : "Nothing needs you";
     const says = this.error ?? (!this.docs ? "" : !this.docs.length ? "Plans and reports your agents write show up here."
-      : all.needs.length || olds || cards.length ? "" : this.cheer() || (all.updated.length ? "" : "You're all caught up.")); // The bar or Worth reading's heading has the count.
+      : all.needs.length || olds || hidden || cards.length ? "" : this.cheer() || (all.updated.length ? "" : "You're all caught up.")); // The bar or Worth reading's heading has the count.
     // Green once nothing needs you. While something does, its card has the red, and that's enough.
-    const asked = all.needs.length + olds, known = !this.error && this.docs?.length > 0, big = column < 560 || short ? 24 : 30, { clear } = lookOf(dress(t)), tick = Math.round(big * clear.of);
+    const asked = all.needs.length + olds || hidden, known = !this.error && this.docs?.length > 0, big = column < 560 || short ? 24 : 30, { clear } = lookOf(dress(t)), tick = Math.round(big * clear.of);
     // The search box sits beside the title while both fit, and under it in a pane too narrow for that.
     // The longest title and line there are about 210 wide, but for the one about older docs, whose weight is a little wider than textPx says. The bar hangs under it only where it
     // has its full width and the pane the height. Under a pointer all of that stays where it is, and so does the line under the title, whatever they say.
-    const waits = this.slow && !this.docs && !this.error, some = Boolean(this.docs?.length), room = Math.min(SEARCH, column - 24 - Math.max(210, olds ? Math.ceil(textPx(title, big) * 1.06) : 0)), by = [column, short, searching, some, this.error].join(), told = tally({ ...all, needs: all.needs.length ? all.needs : cards.map(({ item }) => item) }), beside = this.resting.keep("beside", room >= 130, by), barred = this.resting.keep("counts", some && !this.error && room === SEARCH && !searching && !short && Boolean(told), by), counts = barred ? this.tallied = told ?? this.tallied : null;
+    const waits = this.slow && !this.docs && !this.error, some = Boolean(this.docs?.length), room = Math.min(SEARCH, column - 24 - Math.max(210, olds || hidden ? Math.ceil(textPx(title, big) * 1.06) : 0)), by = [column, short, searching, some, this.error].join(), told = tally({ ...all, needs: all.needs.length ? all.needs : cards.map(({ item }) => item) }), beside = this.resting.keep("beside", room >= 130, by), barred = this.resting.keep("counts", some && !this.error && room === SEARCH && !searching && !short && Boolean(told), by), counts = barred ? this.tallied = told ?? this.tallied : null;
     const saying = this.resting.keep("says", Boolean(says), by), wide = Math.max(room, 72);
     // Each doc shows once, so one whose card is still folding away waits to join another section.
     const folding = new Set(cards.filter(({ going }) => going).map(({ item }) => item.key).concat(this.motion.folds.has("waiting") ? this.cleared?.rows.map((d) => d.key) ?? [] : [])), still = (d) => !folding.has(d.key), older = needs.filter((d) => !asksNow(askedAt(d)) && still(d));
@@ -1924,7 +1947,7 @@ export default class Docs extends View {
       ...(reading.length ? [{ key: "reading", body: above("reading", "Worth reading", reading, (docs) => lines(docs, false), t.unread) }] : []), ...everything, ...results];
     // Each is a child of its own in the scroll area, which is what it takes to go to one.
     const part = (i, el) => div().id(`list-${i}`).w_full().flex_none().relative().pl(left - edge).on_size_change((size) => { this.listed.set(i, size.height / (settings().zoom ?? 1)); }).child(v_flex().w(column + edge + pad).child(el));
-    this.light = { id: "lamp-docs", hue: !known ? null : all.needs.length ? "needs" : olds ? null : "clear", waiting: all.needs.length, left };
+    this.light = { id: "lamp-docs", hue: !known ? null : all.needs.length ? "needs" : olds || hidden ? null : "clear", waiting: all.needs.length, left };
     this.sections = ["top", ...parts.map(({ key }) => key)];
     return div().relative().size_full().child(this.resting.on(v_flex().id("docs-list"), (cx) => { if (this.hushed && !closing) { this.hushed = false; cx.notify(); } }).size_full().overflow_y_scroll().track_scroll(this.scrolls.get("list")).relative().on_scroll_wheel(() => this.glide.stop())
       // Text starts at the column's edge, like a doc's, after the mark.
@@ -1942,8 +1965,10 @@ export default class Docs extends View {
         .when(some && !beside, (e) => e.child(div().pl(edge).pr(pad).pt(14).child(search().w_full())))
         .when(Boolean(this.error), (e) => e.child(h_flex().pl(edge).pt(16).child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx))))))
         .when(!searching, (e) => e.child(this.motion.room("needs", 12))).when(cards.length > 0, (e) => e.child(v_flex().when(this.tight(), (e) => e.mr(pad - 14)).children(cards.flatMap(({ item, open, done }) => this.motion.folded(`needs-${item.key}`, open, () => [this.needsCard(t, item, done)], 8)))))
-        .when(!searching && folds !== null, (e) => e.child(h_flex().pl(edge - 10).pt(8).opacity(folds ? 1 : 0).child(this.button(t, "needs-more", folds || "Show more", () => { if (!folds) return; this.allNeeds = !this.allNeeds; this.motion.forget("needs"); }, null, true))))
-        .when(searching && !matched.length, (e) => e.child(div().pl(edge).pt(36).child(div().text_size(16).text_color(t.muted).child(`No docs match ${quoted(this.query)}`)).child(h_flex().pt(12).child(this.button(t, "none-found", "Clear the search", (cx) => this.clearSearch(cx))))))))
+        .when(!searching && (folds !== null || Boolean(away)), (e) => e.child(h_flex().pl(edge - 10).pt(8)
+          .when(folds !== null, (row) => row.child(div().opacity(folds ? 1 : 0).child(this.button(t, "needs-more", folds || "Show more", () => { if (!folds) return; this.allNeeds = !this.allNeeds; this.motion.forget("needs"); }, null, true))))
+          .when(Boolean(away), (row) => row.child(this.button(t, "needs-elsewhere", away, () => showOnly(null), null, true)))))
+        .when(searching && !matched.length, (e) => e.child(div().pl(edge).pt(36).child(div().text_size(16).text_color(t.muted).child(`No docs match ${quoted(this.query)}${onlyProject() ? ` in ${onlyProject()}` : ""}`)).child(h_flex().pt(12).child(this.button(t, "none-found", "Clear the search", (cx) => this.clearSearch(cx))))))))
       .children(parts.map(({ body }, i) => part(i + 1, body)))
       .child(div().h(64).flex_none())
       .children([this.glide.anchor(this.scrolls.get("list"))].filter(Boolean).map(scrollAnchor)))
@@ -2741,7 +2766,7 @@ export default class Docs extends View {
     // First, since each page says its lamp as it's drawn. Agents and Activity have none.
     if (!covered) this.light = null;
     const shows = this.width <= 0 ? null : [HOME, AGENTS].includes(this.here())
-      ? this.comes(div()).flex_1().min_h(0).w_full().child(covered ? div() : this.home.draw(t, this.here(), { width: this.width, height: this.height, top: this.top(), motion: this.motion, docs: this.docs, chip: (t, doc) => this.chip(t, doc), show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); }, follow: (link, cx) => this.openLink(link, NOWHERE)(cx), cheer: () => this.cheer(), looking: this.looking() }, cx))
+      ? this.comes(div()).flex_1().min_h(0).w_full().child(covered ? div() : this.home.draw(t, this.here(), { width: this.width, height: this.height, top: this.top(), motion: this.motion, docs: this.docs, chip: (t, doc) => this.chip(t, doc), show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); }, follow: (link, cx) => this.openLink(link, NOWHERE)(cx), cheer: () => this.cheer(), projectOf: (doc) => this.projectOf(doc), looking: this.looking() }, cx))
       : doc ? (covered ? div() : this.page(t, doc, cx)) : this.comes(div()).flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx));
     if (this.here() === HOME) this.light = this.home.light;
     return v_flex().id("docs").map(tipRoom(t, "docs", 8)).size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (e) => {

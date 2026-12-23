@@ -10,6 +10,7 @@ import { KEEP_DAYS, KINDS, dayOf, kindOf } from "./shared/activity.js";
 import { textPx } from "./shared/lines.js";
 import { ActivityLog, ChatCopy, SCREENFUL, appOf, follow, joint, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story, whose } from "./shared/activity-view.js";
 import { NAME_GAP } from "./shared/session-line.js";
+import { here, isElsewhere, isMany, namesKey, only, projectIn, showOnly } from "./shared/projects.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { ready, titleOf } from "./shared/gist.js";
 import { Gists } from "./shared/gist-view.js";
@@ -92,6 +93,7 @@ export class ActivityPage {
     this.wanted = null;
     if (!entry) return;
     this.latest();
+    if (isElsewhere(projectIn(entry))) showOnly(null); // The sidebar lists every project's.
     if (this.kind !== entry.kind) this.pick(null);
     this.open(id);
     if (report) this.read(entry, cx);
@@ -151,13 +153,13 @@ export class ActivityPage {
   }
 
   // What of the log the page lists, from its top.
-  listing(entries, before = this.before) { return entries.filter((entry) => (before === null || entry.at < before) && (!this.kind || entry.kind === this.kind)); }
+  listing(entries, before = this.before) { return here(entries, projectIn).filter((entry) => (before === null || entry.at < before) && (!this.kind || entry.kind === this.kind)); }
   // The entries on this page, as whole days, and whether any are older. What a search finds takes as
   // many days as fit.
   week() {
-    const all = this.hits ?? this.log.entries, from = this.before ? all.findIndex((entry) => entry.at < this.before) : 0, shown = [];
+    const all = here(this.hits ?? this.log.entries, projectIn), first = this.before ? all.findIndex((entry) => entry.at < this.before) : 0, from = first < 0 ? all.length : first, shown = [];
     let day = null, days = 0, whole = 0;
-    for (let i = from; i >= 0 && i < all.length; i++) {
+    for (let i = from; i < all.length; i++) {
       if (dayOf(all[i].at) !== day) {
         if (!this.hits && days === DAYS) break;
         day = dayOf(all[i].at); days += 1; whole = shown.length;
@@ -170,7 +172,7 @@ export class ActivityPage {
   // Goes past days with nothing to show, which can hold only messages that never went out.
   earlier(cx) {
     const last = this.week().shown.at(-1), before = last ? new Date(last.at).setHours(0, 0, 0, 0) : this.before;
-    const older = () => this.log.entries.some((entry) => before === null || entry.at < before);
+    const older = () => here(this.log.entries, projectIn).some((entry) => before === null || entry.at < before);
     cx.spawn(async (cx) => {
       do { this.log.days += DAYS; await this.log.load(cx); } while (this.log.more && !older());
       await ready(this.listing(this.log.entries, before).slice(0, SCREENFUL), cx);
@@ -183,7 +185,7 @@ export class ActivityPage {
 
   // What the page lists, worked out again only once something it's from has changed, since a page being scrolled is drawn often.
   listed() {
-    const from = [this.log.entries, this.log.more, this.hits, this.before, this.kind];
+    const from = [this.log.entries, this.log.more, this.hits, this.before, this.kind, isMany() && namesKey(), only()];
     if (this.list?.from.every((one, i) => one === from[i])) return this.list;
     const { shown: all, more } = this.week(), kinds = KINDS.map((kind) => [kind, all.filter((entry) => entry.kind === kind.id).length]).filter(([, count]) => count);
     const kind = kinds.some(([one]) => one.id === this.kind) ? this.kind : null, shown = kind ? all.filter((entry) => entry.kind === kind) : all;
@@ -211,10 +213,11 @@ export class ActivityPage {
     const head = () => v_flex().w(column).pt(top).gap(tight ? 12 : 18)
         .child(h_flex().flex_wrap().gap(tight ? 12 : 24).items_center().justify_between()
           .child(div().text_size(tight ? 24 : 30).line_height(1.15).font_semibold().text_color(t.foreground).child("Activity"))
-          .when(this.log.entries.length > 0, (el) => el.child(field(t, "activity-find", this.box, this.finding, searching && this.hits ? { note: this.hits.length ? String(this.hits.length) : "", clear: (cx) => this.clear(cx) } : {}).w(tight ? column : 210))))
+          .when(this.log.entries.length > 0, (el) => el.child(field(t, "activity-find", this.box, this.finding, searching && this.hits ? { note: String(here(this.hits, projectIn).length || ""), clear: (cx) => this.clear(cx) } : {}).w(tight ? column : 210))))
+        .when(this.log.ready && !searching && Boolean(only()) && !all.length && this.before === null, (el) => el.child(div().text_size(16).line_height(1.45).text_color(t.muted).child(`Nothing from ${only()} this week.`)))
         .when(this.log.ready && !this.log.entries.length, (el) => el.child(div().text_size(16).line_height(1.45).text_color(t.muted).child("What your agents ship, what you decide and what goes wrong shows up here.")))
         .when(kinds.length > 1, (el) => el.child(h_flex().flex_wrap().gap(6).child(this.chip(t, null, "All", all.length, !kind)).children(kinds.map(([one, count]) => this.chip(t, one.id, one.says, count, one.id === kind)))))
-        .when(searching && !all.length, (el) => el.child(div().pt(tight ? 4 : 12).child(div().text_size(ROW_TEXT).text_color(t.muted).child(`Nothing matches ${quoted(this.query)}`)).child(h_flex().pt(12).child(textButton("activity-none", "Clear the search", t, (cx) => this.clear(cx))))))
+        .when(searching && !all.length, (el) => el.child(div().pt(tight ? 4 : 12).child(div().text_size(ROW_TEXT).text_color(t.muted).child(`Nothing matches ${quoted(this.query)}${only() ? ` in ${only()}` : ""}`)).child(h_flex().pt(12).child(textButton("activity-none", "Clear the search", t, (cx) => this.clear(cx))))))
         .when(this.before !== null, (el) => el.child(h_flex().child(textButton("activity-latest", "Back to the latest", t, (cx) => this.goTo(null, cx)))));
     const foot = () => h_flex().w(column).pt(20).pb(64).when(more, (el) => el.child(textButton("activity-earlier", searching ? "Show earlier ones" : "Show the week before", t, (cx) => this.earlier(cx))));
     const make = (t, part) => (part.entry ? this.entry(t, part.entry, part.last, layout, docs, cx) : part.day ? this.day(t, part.day, column) : part.key === "head" ? head() : foot());

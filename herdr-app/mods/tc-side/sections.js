@@ -32,6 +32,7 @@ import { tipOn } from "./shared/tip.js";
 import { Clicks, byline, grouped } from "./shared/work-rows.js";
 import { whoAre } from "./shared/session-line.js";
 import { TOP } from "./top-heading.js";
+import { inRepo } from "./shared/projects.js";
 
 // From an Activity row's title to how much more its session did: about a space, so it reads as the title's.
 const COUNT_GAP = 5;
@@ -338,7 +339,7 @@ export class Sections {
       .child(h_flex().relative().h_full().w(ICON).flex_none().items_center().children(joint(t, { last, top: (ROW - ICON) / 2 })).child(kindIcon(t, entry.kind)))
       // The count goes with the title, whose it is, and stands off from the time: a title that's cut fills its place, so only
       // the two gaps say which of them it belongs to. The time is only as wide as it is, so a cut title ends right before it.
-      .child(h_flex().flex_1().min_w(0).gap(COUNT_GAP).items_center().child(line(this.gists.title(entry)).min_w(0)).when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(`+${more.length}`, TEXT)))))
+      .child(h_flex().flex_1().min_w(0).gap(COUNT_GAP).items_center().child(line(this.gists.title(entry)).min_w(0)).when(Boolean(inRepo(entry, true)), (el) => el.child(line(inRepo(entry, true)).flex_none().text_color(lookOf(t).faint))).when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(`+${more.length}`, TEXT)))))
       .when(Boolean(time), (el) => el.child(line(time).when(more.length > 0, (one) => one.ml(GAP)).flex_none().text_color(lookOf(t).faint)));
     // What's read while its card is up waits for the next one, since a card that grew would move what's under the pointer.
     const gist = this.cards.asOpened(id, "gist", this.gists.of(entry)), title = this.cards.asOpened(id, "title", this.gists.title(entry));

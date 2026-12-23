@@ -281,7 +281,7 @@ export function folderState(folder, repos = new Map()) {
   const { ahead, sending } = toPush(checkout, branch, hasRemote), joined = ahead ? joinedInto(checkout, sha, branch) : null;
   const made = madeHere(checkout);
   // `newest` is the last of them, which `made` loses when no run is known for it.
-  return { checkout, repo, branch, ...diffCounts(at), ahead, sending, joined, made, newest: made[0]?.[0] ?? null };
+  return { checkout, main: gitFolder.replace(/[\\/]\.git$/, ""), repo, branch, ...diffCounts(at), ahead, sending, joined, made, newest: made[0]?.[0] ?? null };
 }
 
 // A network that drops packets can hold a call for minutes, and the line counts wait with it, as do

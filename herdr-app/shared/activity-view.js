@@ -19,6 +19,7 @@ import { appsIn } from "./harness.js";
 import { ICON, lookOf } from "./look.js";
 import { copyButton, withButton } from "./page.js";
 import { NAME_GAP } from "./session-line.js";
+import { inRepo, projectIn, withProject } from "./projects.js";
 import { tipOn } from "./tip.js";
 import { ownTitle } from "./titles.js";
 
@@ -191,8 +192,8 @@ const since = (at, now) => (daysAgo(at, now) <= 0 ? clock(at) : `${day(at, { now
 // `app` is its session's harness, whose icon goes before the name, and `runs` whether that's running. One with its line of times
 // (took-view.js) has when it shipped at the end of that, and only an earlier day is said here. What kind it is always comes first.
 export const credit = (t, entry, now, app = null, runs = false) => h_flex().items_center().child(div().flex_none().child(`${kindOf(entry.kind).says}${!entry.took ? ` ${since(entry.at, now)}` : daysAgo(entry.at, now) > 0 ? ` ${day(entry.at, { now, spelled: true })}` : ""}${entry.by ? ` ${entry.kind === "decided" ? "for" : "by"}\u00a0` : entry.repo ? ` in ${entry.repo}` : ""}`))
-  .children(entry.by ? [...harnessIcon(t, `credit-${entry.id}`, app, runs).map((el) => el.mr(NAME_GAP)), div().min_w(0).truncate().child(called(entry.by))] : []);
+  .children(entry.by ? [...harnessIcon(t, `credit-${entry.id}`, app, runs).map((el) => el.mr(NAME_GAP)), div().min_w(0).truncate().child(withProject(called(entry.by), projectIn(entry), true))] : []);
 // Whose a row is: the session, or the repo for one no session is known for.
-export const whose = (entry) => entry.by || (entry.repo ? `in ${entry.repo}` : "");
+export const whose = (entry) => (entry.by ? [entry.by, inRepo(entry)].filter(Boolean).join(" ") : entry.repo ? `in ${entry.repo}` : "");
 // Where an entry goes on to, on a row under its story, or no row at all with nowhere to go.
 export const linkRow = (links) => (links.length ? [h_flex().gap_x(14).flex_wrap().children(links)] : []);

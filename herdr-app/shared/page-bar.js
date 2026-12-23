@@ -16,6 +16,7 @@ import { headLamp } from "./lamp.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, lit } from "./motion.js";
 import { BAR, lampIn, pageIn, pageOf, stillOpen } from "./pages.js";
+import { active, isMany, only, showOnly } from "./projects.js";
 import { SERIFS } from "./serifs.js";
 import { findKey } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
@@ -60,6 +61,7 @@ const UP = { literata: 2, plex: 1 };
 export const keepsKeys = (command) => command !== "find" && command !== "wide" && !command.startsWith("font=");
 // The page called Agents, since the sidebar has an Agents too.
 const PAGE_PARTS = { agents: "agents-page" };
+const ALL = "All projects", PROJECT = 160; // The most of a project's name the header has.
 // How far the end of the button for a doc's sections is from the row's, so their list opens under it: Find and Aa are after it.
 const HALF = TOOL + APART; // The × of a half.
 // Whether Next has its place: with other docs open, also over the only one that needs you, so going to another moves nothing.
@@ -69,7 +71,7 @@ export const pastContents = ({ pile, docs }, half, width, zoomed) => END + (zoom
 export class PageBar {
   constructor(cx) {
     this.motion = new Motion(); this.motion.changed = new ChangeCards();
-    this.places = new Menu("place", cx); this.look = new Menu("aa", cx); this.list = new Menu("tab-list", cx); this.pile = new Menu("pile", cx); this.strip = new TabStrip(cx);
+    this.places = new Menu("place", cx); this.projects = new Menu("projects", cx); this.look = new Menu("aa", cx); this.list = new Menu("tab-list", cx); this.pile = new Menu("pile", cx); this.strip = new TabStrip(cx);
     this.asks = new TabAsks(cx); this.asks.back = () => this.press("keys");
     this.width = 0; this.room = 0;
   }
@@ -80,7 +82,7 @@ export class PageBar {
   // `pane` is Herdr's, with the page in it, and `bar` what the page says.
   draw(t, { pane, tab, zoomed }, bar, cx) {
     this.pane = pane;
-    this.watching ??= cx.timer.every(200, (cx) => { for (const one of [this.places, this.look, this.list, this.pile, this.asks]) one.closeIfLeft(cx); });
+    this.watching ??= cx.timer.every(200, (cx) => { for (const one of [this.places, this.projects, this.look, this.list, this.pile, this.asks]) one.closeIfLeft(cx); });
     const page = pageOf(bar.page), { back, forward, docs = [], tools: doc, pile, split } = bar, open = page.id === "docs" ? docs : [];
     // The × of a half takes its own room.
     const half = onHalf(tab), width = this.width - (half ? HALF : 0), moves = canOpen("beside");
@@ -95,6 +97,7 @@ export class PageBar {
       .when(Boolean(forward) && width >= SLIM, (e) => e.child(tool("forward", glyph("arrow-right"), "Forward", "forward")))
       .child(this.name(t, page, Boolean(doc), width < ROOMY))
       .children([changedDot(t, PAGE_PARTS[page.id] ?? page.id)].filter(Boolean).map((dot) => div().flex_none().ml(-3).child(dot))) // As near its words as on a heading.
+      .when(isMany() && !doc, (e) => e.child(this.project(t)))
       .child(tabs ? this.docs(t, open, cx) : div().flex_1())
       .child(h_flex().id("doc-tools").flex_none().gap(2).ml(APART).items_center().justify_end().min_w(least)
         // First, so nothing beside it moves as it comes and goes.
@@ -135,6 +138,12 @@ export class PageBar {
     const arrow = svg(`${OWN}/arrow-right.svg`).size(ICON).flex_none(), says = to ? `${to.back ? "Back to one you skipped" : "Next"}: ${to.title}` : "No other doc needs you", short = width < ARROWED;
     return (to ? lit(t, "next-ask", h_flex()).cursor_pointer().on_click(() => this.press("next-ask")) : h_flex().id("next-ask")).h(ROW).w(nextPx(width)).flex_none().gap(6).items_center().justify_center().text_size(TEXT).font_medium().text_color(to ? t.foreground : t.dim)
       .accessibility_label(says).when(!short, (e) => e.child("Next")).child(arrow).map(tipOn(t, "next-ask", says));
+  }
+
+  // Which project the pages and the Inbox show, over a page with no doc, once there's more than one (projects.js).
+  project(t) {
+    const name = only(), row = (id, label, value) => ({ id: `project-${id}`, label, checked: name === value, action: () => showOnly(value) });
+    return this.projects.render(t, div().max_w(PROJECT).truncate().child(name ?? ALL), [{ ...row("all", ALL, null), line: true }, ...active().map((one) => row(one, one, one))], { width: 210, tint: name && t.selected, tip: "Which project the pages and the Inbox show" });
   }
 
   // Which page it is, and with a doc open the way back to all of them.

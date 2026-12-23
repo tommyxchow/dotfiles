@@ -16,6 +16,7 @@ import { TEXT } from "./shared/look.js";
 import { lit } from "./shared/motion.js";
 import { tipFor } from "./shared/red-card.js";
 import { stateMark } from "./shared/work-states.js";
+import { inProject, projectOf } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 import { goTo, heading, icon, pressable, rows, section } from "./home-parts.js";
 import { LEAD, REACH } from "./home-style.js";
@@ -84,7 +85,8 @@ export function asked(t, view) {
     // An open one with nothing to show yet opens the session that has it, or HQ, which keeps the list, to ask about it there.
     const session = !links.length && STANDS.get(ask.stands).open && (sessions.get(ask.by) ?? keeper)?.address, follow = (go) => (cx) => { view.looked.open(ask); go(cx); };
     const go = links.length ? follow((cx) => view.follow(links[0], cx)) : session ? follow(() => goTo(session)) : null, ends = links.length ? links.map(opens) : session ? ["arrow-right"] : [];
-    const stands = ask.stands === "working" && ask.by ? `${says} in ${called(ask.by, sessions.get(ask.by)?.address)}` : says, who = ask.stands === "working" && ask.by ? [{ name: called(ask.by, sessions.get(ask.by)?.address), app: sessions.get(ask.by)?.program ?? view.log.apps?.names.get(ask.by.toLowerCase()) }] : [], at = day(ask.at), words = room - MARK - 10, cut = wide(ask.title, LEAD) > words - wide(at, TEXT) - 10 || namedPx(stands, who) > words / 2 || namedPx(stands, who) + 12 + wide(ask.more, TEXT) > words - ends.length * END;
+    const place = ask.by ? inProject(projectOf({ name: ask.by })) : "", whom = called(ask.by, sessions.get(ask.by)?.address);
+    const stands = ask.stands === "working" && ask.by ? (place ? `${says} by ${whom} ${place}` : `${says} in ${whom}`) : says, who = ask.stands === "working" && ask.by ? [{ name: called(ask.by, sessions.get(ask.by)?.address), app: sessions.get(ask.by)?.program ?? view.log.apps?.names.get(ask.by.toLowerCase()) }] : [], at = day(ask.at), words = room - MARK - 10, cut = wide(ask.title, LEAD) > words - wide(at, TEXT) - 10 || namedPx(stands, who) > words / 2 || namedPx(stands, who) + 12 + wide(ask.more, TEXT) > words - ends.length * END;
     const el = h_flex().py(6).gap(10).items_start(), own = go ? pressable(t, id, el, go) : el.id(id).mx(-REACH).px(REACH);
     const end = (name, i) => { const face = h_flex().size(END).flex_none().items_center().justify_center().child(icon(`mods/tc-docs/${name}.svg`, t.dim)); return links.length < 2 ? face : lit(t, `${id}-link-${i}`, face, {}).cursor_pointer().map(tipOn(t, `${id}-link-${i}`, `Open ${nameOf(links[i])}`)).on_click((_e, cx) => { cx.stop_propagation(); follow((cx) => view.follow(links[i], cx))(cx); cx.notify(); }); };
     return own.relative().map(tipOn(t, id, cut ? tipFor([ask.title, [stands, ask.more].filter(Boolean).join(". ")].join("\n")) : null))

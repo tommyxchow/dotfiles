@@ -140,3 +140,25 @@ test("a question's picture is under it in the Inbox, opens big beside the sideba
   again(); tick(); assert.deepEqual([focuses, inbox.card.open], [1, true]);
   again(); host.state.focused = { tab: "t2", pane: "p2" }; tick(); assert.deepEqual([focuses, inbox.card.open], [1, false]);
 });
+
+test("with two projects on the go the Inbox says whose each row is, and with one shown it keeps the rest a press away and still counts them", async () => {
+  const workers = [worker("docs", { status: "blocked" }), worker("export", { status: "blocked", cwd: "/code/billing" })];
+  const folder = (main, branch) => ({ checkout: main, main, repo: `${main}/.git`, branch, ahead: 0, made: [] }), found = { folders: { "/code/docs": folder("/code/app", "docs"), "/code/billing": folder("/code/billing", "export") }, repos: {} };
+  const board = "## Needs you\n- 10. export: which date? (a, pick: today / b: none)\n- 11. docs: which menu? (a, pick: sections / b: list)\n";
+  const state = { workers, files: { "board.md": board }, localStorage: { pipeline: JSON.stringify(found) } };
+  const agents = await part("agents", state);
+  agents.tick();
+  const known = host.state.shared["tc.projects"];
+  assert.deepEqual([known.active, known.of], [["app", "billing"], { docs: "app", export: "billing" }], "worked out from each session's folder");
+  const inbox = async (only) => { const its = await part("inbox", { ...state, shared: { "tc.docs.shows": { t9: "home" }, "tc.projects": known, "tc.projects.only": only } }); its.tick(); return { ...its, words: () => text(its.side.render(its.cx)).replaceAll("\u00a0", " ") }; };
+  const all = await inbox(null);
+  assert.match(all.words(), /export in billing · /); assert.match(all.words(), /docs in app · /);
+  assert.deepEqual(host.state.shared[NEEDS].items.map(({ project }) => project).sort(), ["app", "app", "billing", "billing"]);
+  const { side, cx, words } = await inbox("app");
+  assert.match(words(), /Which menu/); assert.doesNotMatch(words(), /Which date/);
+  assert.equal(text(find(side.render(cx), "inbox-elsewhere")), "2 more in billing");
+  assert.equal(host.state.shared[NEEDS].open, 4, "all that waits still counts");
+  find(side.render(cx), "inbox-elsewhere").handlers.on_click({}, cx);
+  assert.equal(host.state.shared["tc.projects.only"], null);
+  assert.match(words(), /Which date/);
+});

@@ -86,6 +86,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **`tc-search` is the search over the whole window**, which the search icon at the sidebar's top and `ctrl-shift-p` open: pages, agents, docs, spaces, tabs and commands. It's our copy of Herdr's command list, which isn't one of its mods but a file it writes again at each start, `frame/palette/main.js`. `commands.js` is the table of commands with their names, groups and icons, `places.js` lists everything else, and `find.js` ranks what you type. A command Herdr adds shows up by itself, under a plain name until it gets a line in the table. The docs in it come from `store.js` in `tc-docs`, as `DOC_LIST` in `shared/docs-page.js`. To go back to Herdr's list, change `SEARCH` in `shared/search.js` and run the installer.
 - **A session's name has its harness's icon before it.** `harnessIcon` in `shared/app-icon.js` draws it, faded once the
   session has closed. A running session's comes from Herdr, and a closed one's from the activity log, through `shared/harness.js`.
+- **Which project a thing is from comes from `shared/projects.js`**, and a row says it only through `inProject`, as "in billing",
+  so nothing shows while one project is on the go. A new list of the pages' own goes through `here`, or the switch over the
+  pages would miss it, with `elsewhere` for the line that counts what needs you in the rest and brings it back. An entry of
+  the log goes by `projectIn`, since only a push or a ship has its repo.
 - **A list that scrolls gets `scrollBar` from `shared/scroll-bar.js`**, after it in a `relative()` box, and never Herdr's
   `overflow_y_scrollbar()`, whose square bar can't be changed. It stands in the 8px beside the rows, so nothing that lights up reaches further: where rows end closer, move the bar with `right`, or give a menu's rows `barRoom`. A doc's outline, its "On this page" menu and Changes' list of pending
   comments have none.

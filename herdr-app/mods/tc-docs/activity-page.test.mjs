@@ -184,3 +184,53 @@ test("a long page draws only the rows near the view, and says where the rest are
   page.draw();
   assert.equal(activity.anchor.top, 5100);
 });
+
+test("Activity says each row's project from two up, and shows only one's where that was picked", async () => {
+  const some = [{ id: "a", by: "nav", repo: "shop" }, { id: "b", minutes: 1, by: "export", repo: "billing" }, { id: "c", minutes: 2, by: "old" }];
+  const sharing = (active, only = null) => ({ shared: { "tc.projects": { active, of: {}, names: {}, spaces: {} }, "tc.projects.only": only } });
+  const rows = async (state) => { const page = await open(some, state); page.docs.showPage("activity", page.cx); return lines(page).slice(1); };
+  assert.deepEqual(await rows(sharing(["shop"])), ["Work cold12:02pm", "Work bexport12:01pm", "Work anav12:00pm"]);
+  assert.deepEqual(await rows(sharing(["shop", "billing"])), ["Work cold12:02pm", "Work bexport in billing12:01pm", "Work anav in shop12:00pm"]);
+  assert.deepEqual(await rows(sharing(["shop", "billing"], "shop")), ["Work cold12:02pm", "Work anav12:00pm"]);
+});
+
+test("a doc is in the project the log had it under once its session has closed, also after the log has let that day go", async () => {
+  const sharing = { shared: { "tc.projects": { active: ["shop", "billing"], of: {}, names: {}, spaces: {} } } };
+  const page = await open([{ id: "a", by: "export", repo: "billing", links: ["~/docs/export/plan.md"] }], sharing);
+  page.draw();
+  const doc = { path: `${page.home}/docs/export/plan.md`, key: "k", title: "Export", at: 1 };
+  assert.equal(page.docs.projectOf(doc), "billing");
+  page.docs.activity.log.entries = [];
+  assert.equal(page.docs.projectOf(doc), "billing");
+  await page.tick(); // A page opened later still has it, whatever another one kept meanwhile.
+  assert.deepEqual(JSON.parse(localStorage.getItem("docs.projects")).map(([, project]) => project), ["billing"]);
+  assert.equal(page.docs.projectOf({ ...doc, path: `${page.home}/docs/old/plan.md` }), null);
+  const other = await open([{ id: "b", by: "x", repo: "Shop", links: ["~/docs/x/plan.md"] }], sharing);
+  other.draw();
+  assert.equal(other.docs.projectOf({ ...doc, path: `${other.home}/docs/x/plan.md` }), "shop", "however the log spells it");
+});
+
+const inProjects = (only, names = {}) => ({ shared: { "tc.projects": { active: ["shop", "billing"], of: {}, names, spaces: {} }, "tc.projects.only": only } });
+test("a decision goes by its session's project, since the log has no repo for one", async () => {
+  const some = [{ id: "a", by: "nav", repo: "shop" }, { id: "b", kind: "decided", minutes: 1, by: "export" }], names = { export: "billing" };
+  const rows = async (only) => { const page = await open(some, inProjects(only, names)); page.docs.showPage("activity", page.cx); return lines(page).slice(1); };
+  assert.deepEqual(await rows(null), ["Work bexport in billing12:01pm", "Work anav in shop12:00pm"]);
+  assert.deepEqual(await rows("shop"), ["Work anav12:00pm"]);
+});
+
+test("an entry pressed in the sidebar opens though its project wasn't the one shown", async () => {
+  const page = await open([{ id: "a", repo: "shop" }, { id: "c", repo: "billing", minutes: 1, more: "First." }], inProjects("shop"));
+  page.docs.showPage("activity", page.cx);
+  assert.ok(!page.at("entry-c-box"));
+  page.docs.activity.ask("c", false, page.cx); page.docs.activity.find(page.cx); page.ended(); await page.read();
+  assert.equal(host.state.shared["tc.projects.only"], null);
+  assert.ok(page.at("entry-c-box"));
+});
+
+test("with one project shown Activity doesn't offer an earlier week that only another has", async () => {
+  const page = await open([{ id: "a", repo: "shop" }, { id: "old", repo: "billing", days: 12 }], inProjects("shop"));
+  page.docs.showPage("activity", page.cx);
+  for (let i = 0; i < 4 && page.at("activity-earlier"); i += 1) await page.click("activity-earlier");
+  assert.ok(!page.at("activity-earlier"));
+  assert.match(text(page.at("activity-list")), /Work a/, "and it never goes to an empty page");
+});

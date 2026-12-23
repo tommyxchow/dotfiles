@@ -23,6 +23,7 @@ import { asksStill, isDealtWith, taskOf, DOC_LIST, DOC_QUESTIONS, NEEDS_DOCS } f
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { LogReader } from "./shared/activity-view.js";
 import { NAME_GAP, namedLines, programAt, tipNaming } from "./shared/session-line.js";
+import { elsewhere, here, inProject, projectIn, projectOf, showOnly } from "./shared/projects.js";
 import { answersOf, dayOf } from "./shared/activity.js";
 import { isAnswered, sameQuestion } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
@@ -168,7 +169,9 @@ export class Inbox {
     }));
     const log = new LogReader(LATELY_DAYS);
     cx.spawn((cx) => log.watch(cx, async (cx) => {
-      const lines = await log.lines(), from = log.from(), all = answered(lines.filter((one) => !from || one.at >= from)), lately = all.slice(0, LATELY), rows = all.map(({ at, row }) => [at, row]);
+      const lines = await log.lines(), from = log.from(), all = answered(lines.filter((one) => !from || one.at >= from)), count = new Map(), rows = all.map(({ at, row }) => [at, row]);
+      // As many from each session, since the switch can leave only one project's.
+      const lately = all.filter(({ by }) => { const n = count.get(by) ?? 0; count.set(by, n + 1); return n < LATELY; });
       // A doc that's gone since leaves the entry in Activity to open.
       for (const one of lately) if (one.doc && !(await this.onDocsPage(slash(one.doc)))) Object.assign(one, { gone: slash(one.doc), doc: null });
       const apps = appsIn(lines), said = JSON.stringify([lately, [...apps.names], rows]);
@@ -287,7 +290,7 @@ export class Inbox {
   decided({ shown }) {
     if (loading()) return [];
     const asks = [...shown.flatMap((group) => group.asks), ...this.leaves.map(({ ask }) => ask).filter(Boolean)];
-    return this.lately.filter((one) => !asks.some((ask) => isAsk(one, ask)));
+    return here(this.lately, projectIn).slice(0, LATELY).filter((one) => !asks.some((ask) => isAsk(one, ask)));
   }
 
   // What Inbox says beside its name instead of a count: { kind, says, or, go }, where `or` has shorter
@@ -319,9 +322,9 @@ export class Inbox {
     return {
       open, older, went, light: this.light(answers), quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says } : null,
       items: [
-        ...[only, ...stopped].filter(Boolean).map(({ address, name, says, app }) => ({ id: `agent ${address}`, kind: "agent", title: says || `${name} needs you`, from: name, address, ...this.ran({ app, address }) })),
-        ...waiting.map((ask) => ({ id: homeId(ask), kind: "question", number: ask.id ?? null, title: ask.title, from: called(ask.who) || null, ...this.ran(this.owner(ask.path, ask.who)), doc: titles.get(ask.path) ?? null, path: ask.path ?? null, question: ask.path ? String(ask.id ?? ask.key) : null, address: hqTerminal()?.address ?? null, onBoard: Boolean(ask.boardKey), asks: ask.key ?? null, ...recommends(ask) })),
-        ...docs.map((doc) => ({ id: `doc ${doc.path}`, kind: "doc", title: doc.ask.replaceAll("`", ""), from: null, doc: doc.title, at: doc.at, path: doc.path })),
+        ...[only, ...stopped].filter(Boolean).map(({ address, name, says, app }) => ({ id: `agent ${address}`, kind: "agent", title: says || `${name} needs you`, from: name, address, project: projectOf({ address }), ...this.ran({ app, address }) })),
+        ...waiting.map((ask) => ({ id: homeId(ask), kind: "question", number: ask.id ?? null, title: ask.title, from: called(ask.who) || null, project: this.owner(ask.path, ask.who).project, ...this.ran(this.owner(ask.path, ask.who)), doc: titles.get(ask.path) ?? null, path: ask.path ?? null, question: ask.path ? String(ask.id ?? ask.key) : null, address: hqTerminal()?.address ?? null, onBoard: Boolean(ask.boardKey), asks: ask.key ?? null, ...recommends(ask) })),
+        ...docs.map((doc) => ({ id: `doc ${doc.path}`, kind: "doc", title: doc.ask.replaceAll("`", ""), from: null, project: this.owner(doc.path).project, doc: doc.title, at: doc.at, path: doc.path })),
       ],
     };
   }
@@ -505,7 +508,7 @@ export class Inbox {
   pastHeading(t, width, inCard = false) {
     const today = dayOf(Date.now()), { card } = this, open = inCard ? card.look : this.looking();
     const flip = (cx) => { if (inCard) card.look = !open; else { this.look = open ? null : ""; this.past.scroll = ScrollHandle.new(); motionOf(t)?.fold(PAST, !open, cx); } this.cards.reset(); cx.notify(); };
-    return dayHeading(t, "decided", DECIDED, { today: this.answered.filter(({ at }) => dayOf(at) === today).length, width, closed: !open, onClick: flip, all: (cx) => this.leave(cx, () => run("tc-docs.activity=decided")) });
+    return dayHeading(t, "decided", DECIDED, { today: here(this.answered, projectIn).filter(({ at }) => dayOf(at) === today).length, width, closed: !open, onClick: flip, all: (cx) => this.leave(cx, () => run("tc-docs.activity=decided")) });
   }
 
   // The folded sidebar's: how many wait on you, as its heading and Home count them, or the heading's dot when only an answer that
@@ -537,7 +540,7 @@ export class Inbox {
       Object.assign(card, { open, up: false, held: false, without: 0, look: !now.open });
       cx.timer.after(NEXT, (cx) => { card.up = true; cx.notify(); });
       // The first question left is open from the start, since answering it is what the card is for.
-      const { groups } = this.answers(), left = new Map(groups.flatMap((group) => group.asks.filter((ask) => opens(ask) && !answering.shown(group, ask).sent).map((ask) => [idOf(group, ask), rowOf(group, ask)])));
+      const { groups } = this.answers(), left = new Map(groups.flatMap((group) => here(group.asks, (ask) => this.projectOf({ ask })).filter((ask) => opens(ask) && !answering.shown(group, ask).sent).map((ask) => [idOf(group, ask), rowOf(group, ask)])));
       if (left.size && !left.has(answering.opened)) card.first = answering.opened = [...left.keys()][0];
       this.reveal = left.get(answering.opened) ?? null; // The list is where it was scrolled to last time.
     }
@@ -588,8 +591,8 @@ export class Inbox {
     const answers = this.answers(), missed = [...this.missed(t), ...this.leftOvers(t)];
     this.top = missed; // The list has them over its fold, so they show while that's closed.
     if (!all && this.folded() && !motion?.folds.has(ALL)) { this.leaves = []; motion?.forget(list); this.lead = ICON + 2; this.keepPast(answers, this.looking()); this.split.still.drew("inbox", null); this.inSight = new Set(); return []; }
-    const { stopped: many, only, shown, docs, older } = answers, stopped = all && only ? [only] : many; // The card's heading has no words of its own to press.
-    const items = this.asHeld([...stopped.map((agent) => ({ key: `stopped ${agent.address}`, agent })), ...shown.flatMap((group) => group.asks.map((ask) => ({ key: rowOf(group, ask), group, ask }))), ...docs.map((doc) => ({ key: `doc ${doc.path}`, doc }))]);
+    const { stopped: many, only, shown, docs, older } = answers, stopped = all && only ? [only] : many, place = (item) => this.projectOf(item), away = elsewhere(this.waits(answers), place); // The card's heading has no words of its own to press.
+    const items = this.asHeld(here([...stopped.map((agent) => ({ key: `stopped ${agent.address}`, agent })), ...shown.flatMap((group) => group.asks.map((ask) => ({ key: rowOf(group, ask), group, ask }))), ...docs.map((doc) => ({ key: `doc ${doc.path}`, doc }))], place));
     this.inSight = new Set(items.map(({ key }) => key));
     // What you answered shows its check until the pointer is off the sidebar's lists and their cards, however long it rests. Leaving moves
     // everything under it, and a click on the next one's A landed on its B. Anything else that was dealt with waits until the list lets go.
@@ -616,11 +619,19 @@ export class Inbox {
         return folds(item.key, open, () => (agent ? this.stoppedRow(t, agent, done) : ask ? this.question(t, group, ask, room, done && item.answer, item.gone) : this.doc(t, doc, now, apart, room - this.lead + ICON + 2, done)), { margin: apart ? APART : 0 });
       }),
       ...late.map(({ group, asks }) => row(`late-${group.id}`, this.lateRow(t, group, asks))),
+      ...(away ? [row("elsewhere", this.away(t, away))] : []),
       ...(older ? [row("older", this.older(t, older))] : []),
       // In the card it goes on under what waits, in one list.
       ...(all && lately.length ? [this.lay("decided-heading", this.pastHeading(t, width, true).mt(HEADING_TOP).mb(HEADING_BOTTOM), { margin: HEADING_TOP + HEADING_BOTTOM, past: true })] : []),
       ...(all && looks ? this.decisions(t, lately, width) : []),
     ];
+  }
+  // What waits, and whose project each is.
+  waits({ only, stopped, waiting, docs }) { return [...[only, ...stopped].filter(Boolean).map((agent) => ({ agent })), ...waiting.map((ask) => ({ ask })), ...docs.map((doc) => ({ doc }))]; }
+  projectOf({ agent, ask, doc }) { return agent ? projectOf(agent) : ask ? this.owner(ask.path, ask.who).project : this.owner(doc.path).project; }
+  // What needs you in the projects that aren't shown, a press from being so.
+  away(t, says) {
+    return h_flex().id("inbox-elsewhere").h(ROW).px(8).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.muted).map(lights(t, "inbox-elsewhere")).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { this.split.still.free(cx); showOnly(null); cx.notify(); }).child(line(says));
   }
   // What Decided has for this draw.
   keepPast(answers, open) { Object.assign(this.past, { lately: this.decided(answers), open }); }
@@ -769,6 +780,7 @@ export class Inbox {
       .map(lights(t, `stopped-${address}`)).on_click((_e, cx) => this.leave(cx, () => goTo(address)))
       .child(this.start(t, `stopped-${address}`, svg("mods/tc-docs/message-square.svg").size(ICON).text_color(t.muted), done))
       .child(v_flex().flex_1().min_w(0).child(h_flex().gap(NAME_GAP).items_center().children(harnessIcon(t, `stopped-${address}`, app, true)).child(line(name).id(`stopped-name-${address}`).map(this.whole(t, `stopped-name-${address}`, name)).min_w(0))
+          .children(this.place(t, projectOf({ address })).map((el) => el.ml(-NAME_GAP)))
           .when(Boolean(goal), (el) => el.child(line(`· ${goal}`).flex_1().min_w(0).text_color(lookOf(t).faint)))).child(line(says ?? "Needs you").id(`stopped-says-${address}`).map(this.whole(t, `stopped-says-${address}`, says)).mt(2).text_color(t.muted)));
     // The agents list knows its work (home.js), and until it has said so its card has what Herdr says of it.
     const facts = () => ({ address, name, app, state: "blocked", ...shared(STOPPED)?.find((one) => one.address === address), says });
@@ -783,21 +795,23 @@ export class Inbox {
     const its = ownerOf(path, who, address, this.sessions, userHome());
     // One that has closed was still for what it was for, and its rows would get shorter as it went.
     if (its.address) this.goals.set(its.name, goalOf(this.sessions.find((k) => k.address === its.address)));
-    return { ...its, app: its.app ?? this.apps.names.get(its.name.toLowerCase()) ?? null, goal: this.goals.get(its.name) ?? "" };
+    return { ...its, app: its.app ?? this.apps.names.get(its.name.toLowerCase()) ?? null, goal: this.goals.get(its.name) ?? "", project: projectOf(its) };
   }
 
   // The one line under a row's title: whose it is, then what it says. A click on the name goes to the session. `color` is the
   // words', and the name is always quieter or the same, and takes no more than half where the words need the rest.
-  says(t, id, { name: own, address, app }, words, room, { color = t.muted, end = null } = {}) {
-    const name = called(own, address), icon = name ? harnessIcon(t, `owner-${id}`, app, Boolean(address)) : [];
-    const most = Math.round(Math.max(room / 2, room - (icon.length ? ICON + NAME_GAP : 0) - textPx(`${words ?? ""}\u00a0· `, TEXT) - 4));
+  says(t, id, { name: own, address, app, project }, words, room, { color = t.muted, end = null } = {}) {
+    const name = called(own, address), icon = name ? harnessIcon(t, `owner-${id}`, app, Boolean(address)) : [], place = this.place(t, project, Boolean(name));
+    const most = Math.round(Math.max(room / 2, room - (inProject(project) ? textPx(`\u00a0${inProject(project)}`, TEXT) : 0) - (icon.length ? ICON + NAME_GAP : 0) - textPx(`${words ?? ""}\u00a0· `, TEXT) - 4));
     const label = name && div().id(`owner-${id}`).min_w(0).truncate().when(Boolean(words), (el) => el.max_w(most)).text_color(lookOf(t).faint).child(name).map(tipOn(t, `owner-${id}`, name, { cut: TEXT }))
       .when(Boolean(address), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.leave(cx, () => goTo(address)); }));
-    return h_flex().id(`says-${id}`).mt(2).h(LINE_PX).line_height(`${LINE_PX}px`).text_color(color).children(icon.map((el) => el.mr(NAME_GAP))).when(Boolean(label), (el) => el.child(label))
-      .when(Boolean(label && words), (el) => el.child(div().flex_none().whitespace_nowrap().text_color(lookOf(t).faint).child("\u00a0· ")))
+    return h_flex().id(`says-${id}`).mt(2).h(LINE_PX).line_height(`${LINE_PX}px`).text_color(color).children(icon.map((el) => el.mr(NAME_GAP))).when(Boolean(label), (el) => el.child(label)).children(place)
+      .when(Boolean((label || place.length) && words), (el) => el.child(div().flex_none().whitespace_nowrap().text_color(lookOf(t).faint).child("\u00a0· ")))
       .when(Boolean(words), (el) => el.child(div().id(`said-${id}`).flex_1().min_w(0).truncate().map(this.whole(t, `said-${id}`, words)).child(words)))
       .when(Boolean(end), (el) => el.child(words ? div().w(GAP).flex_none() : div().flex_1().min_w(GAP)).child(end));
   }
+  // The project it's from, after the session's name, once there's more than one (shared/projects.js).
+  place(t, project, after = true) { const says = inProject(project); return says ? [line(after ? `\u00a0${says}` : says).flex_none().max_w("40%").text_color(lookOf(t).faint)] : []; }
   // All of a line that's cut, in the folded sidebar's card, where no card opens over a row to say it.
   whole(t, id, words) { return this.card.open ? tipOn(t, id, words, { cut: TEXT }) : (el) => el; }
 

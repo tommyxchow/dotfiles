@@ -1,12 +1,15 @@
-// Where the last week's work went: each repo with its commits, and how its newest push ended.
+// Where the last week's work went: each repo with its commits, and how its newest push ended. With more than one project on
+// the go (shared/projects.js) it's how each stands: what needs you there, what's working and the last push.
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
+import { run } from "herdr";
 import { dayOf } from "./shared/activity.js";
 import { figures } from "./shared/figures.js";
 import { day, daysAgo, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, TEXT } from "./shared/look.js";
+import { active, isMany, projectOf, spaceOf } from "./shared/projects.js";
 import { stateMark } from "./shared/work-states.js";
 import { LINE, LINE_PAD, heading, line, rows, section } from "./home-parts.js";
 import { tipOn } from "./shared/tip.js";
@@ -26,7 +29,26 @@ export function reposIn(days, pushes, now) {
   return [...sums].map(([repo, commits]) => ({ repo, commits, push: pushes.get(repo) ?? null })).sort((a, b) => b.commits - a.commits || (b.push?.at ?? 0) - (a.push?.at ?? 0));
 }
 
+// Every project on the go, those with the most commits first, so the one you're on stays at the top.
+export function projectsIn(days, pushes, needs, agents, now) {
+  const week = weekIn(days, now), many = (list, of, project) => list.filter((one) => of(one) === project).length, working = agents.filter(({ state }) => state === "working");
+  return active().map((repo) => ({ repo, commits: week.get(repo) ?? 0, needs: many(needs, (item) => item.project, repo), working: many(working, projectOf, repo), push: pushes.get(repo) ?? null })).sort((a, b) => b.commits - a.commits);
+}
+function projects(t, view) {
+  const all = projectsIn(view.commits?.days ?? {}, view.log.pushes, view.needs?.items ?? [], view.team ?? [], Date.now());
+  const columns = [["Needs you", ({ needs }) => needs, t.foreground], ["Working", ({ working }) => working, t.muted]].map(([name, of, color]) => ({ name, of, color, px: 2 + textPx(name, SMALL) })), ci = 2 + Math.max(textPx("Last push", SMALL), ...all.map(({ push }) => (push ? textPx(day(push.at), TEXT) + ICON + 6 : 0)));
+  const cell = (px) => h_flex().w(px).flex_none().gap(6).justify_end().items_center();
+  const named = h_flex().h(18).gap(GAP).items_center().text_size(SMALL).text_color(t.dim).child(div().flex_1()).children(columns.map(({ name, px }) => cell(px).child(name))).child(cell(ci).child("Last push"));
+  return section("repos", heading(t, "repos", "Projects"), rows(LINE_PAD, named, ...all.map((one) => {
+    const { repo, push } = one, id = `project-${repo}`, space = spaceOf(repo), go = space ? () => run("space.select", { id: space }) : push?.link ? (cx) => cx.open_url(push.link) : null;
+    return (go ? line(t, id, go).gap(GAP) : h_flex().id(id).h(LINE).flex_none().gap(GAP).items_center()).child(div().id(`name-${id}`).flex_1().min_w(0).truncate().text_ellipsis_middle().map(tipOn(t, `name-${id}`, repo, { cut: TEXT })).text_color(t.foreground).child(repo))
+      .children(columns.map(({ of, color, px }) => cell(px).text_color(color).children(of(one) ? [figures(String(of(one)), TEXT)] : [])))
+      .child(cell(ci).id(`ci-${repo}`).map(tipOn(t, `ci-${repo}`, push && `CI ${push.passed ? "passed" : "failed"} on the last push`)).children(push ? [stateMark(t, push.passed ? "done" : "wrong"), div().text_color(push.passed ? t.muted : t.foreground).child(day(push.at))] : []));
+  })));
+}
+
 export function repos(t, view) {
+  if (isMany()) return projects(t, view);
   const all = reposIn(view.commits?.days ?? {}, view.log.pushes, Date.now());
   if (!all.length) return null;
   const shown = all.slice(0, view.at.rows.repos), pushed = shown.some(({ push }) => push), widest = (name, words, more = 0) => 2 + Math.max(textPx(name, SMALL), ...shown.map((one) => (words(one) ? textPx(words(one), TEXT) + more : 0)));

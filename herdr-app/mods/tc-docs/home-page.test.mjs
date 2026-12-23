@@ -564,3 +564,56 @@ test("one being worked on opens its session, and one with nothing to open isn't 
   for (const [n, to] of [[1, "t7"], [2, "t9"], [3, "t9"]]) { under.click(`asked-${n}`); assert.deepEqual(said().at(-1), ["terminal.peek", { terminal: to }]); }
   assert.equal(under.at("asked-4").handlers.on_click, undefined);
 });
+
+const projects = (active, only = null, more = {}) => ({ "tc.projects": { active, of: { export: "billing", nav: "shop", tax: "billing" }, names: {}, spaces: { billing: "s2" }, ...more }, "tc.projects.only": only });
+const inTwo = (only) => shared(asks([{ ...question("1"), from: "export", project: "billing" }, { ...question("2"), from: "nav", project: "shop" }, { ...question("3"), project: null }]), work([agent("export", "working"), agent("tax", "idle"), agent("nav", "blocked")]), projects(["shop", "billing"], only));
+
+test("with two projects on the go a card, an agent and a row that shipped each say theirs, and with one nothing does", async () => {
+  const entries = [ship("dark", Date.now(), "feat(theme): go dark", { repo: "billing" })], page = await mod({ entries, ...inTwo() });
+  assert.match(text(page.at("needs-question 1-card")), /export.*in billing/);
+  assert.match(text(page.at("face-export")), /^in billing/, "its name is the title here");
+  assert.match(text(page.at("shipped-dark")), /in billing/);
+  const alone = await mod({ entries, ...shared(asks([{ ...question("1"), from: "export", project: "billing" }]), work([agent("export", "working")]), projects(["billing"])) });
+  assert.doesNotMatch(text(alone.draw()), /in billing/);
+});
+
+test("with one project shown, Home has its cards, agents and rows, still counts everything that needs you, and a press brings the rest back", async () => {
+  const page = await mod({ entries: [ship("a", Date.now(), null, { repo: "shop" }), ship("b", Date.now(), null, { repo: "billing" })], ...inTwo("shop") });
+  assert.equal(cardsOf(page), "23", "one of no known project is never hidden");
+  assert.match(text(page.draw()), /2questions need you/, "its number is of what's under it, and the line below has the rest");
+  assert.equal(page.at("face-export"), null);
+  assert.equal(page.at("shipped-b"), null);
+  assert.equal(text(page.at("needs-elsewhere")), "1 more in billing");
+  page.click("needs-elsewhere");
+  assert.equal(host.state.shared["tc.projects.only"], null);
+  const quiet = await mod(shared(asks([{ ...question("1"), from: "export", project: "billing" }]), work([]), projects(["shop", "billing"], "shop")));
+  assert.match(text(quiet.draw()), /Nothing in shop needs you/);
+  assert.equal(text(quiet.at("needs-elsewhere")), "1 in billing");
+});
+
+test("with one project shown, Commits has only its own, and a shipped row under its project's name doesn't say it twice", async () => {
+  const days = { [dayOf(Date.now())]: { shop: 2, billing: 5 } }, page = async (only) => { const its = await withCommits(days, { shared: { ...shared(CLEAR, work()).shared, ...projects(["shop", "billing"], only) } }); return text(its.at("section-commits")); };
+  assert.match(await page(null), /7 in 7 days/); assert.match(await page("shop"), /2 in 7 days/);
+  const row = async (title) => text((await mod({ entries: [ship("a", Date.now(), title, { repo: "billing" })], ...inTwo() })).at("shipped-a"));
+  assert.match(await row("feat(billing): retry"), /^Billing/); assert.doesNotMatch(await row("feat(billing): retry"), /in billing/);
+});
+
+test("Repos is the projects while there are two, with what needs you and what's working in each, and a press goes to its space", async () => {
+  const page = await mod({ ...inTwo("shop") });
+  assert.match(text(page.at("section-repos")), /^ProjectsNeeds youWorkingLast push/);
+  assert.equal(text(page.at("project-billing")), "billing11", "one hidden by the switch counts here too");
+  assert.equal(text(page.at("project-shop")), "shop1");
+  page.click("project-billing");
+  assert.deepEqual(said().at(-1), ["space.select", { id: "s2" }]);
+  assert.equal(page.at("project-shop").handlers.on_click, undefined, "one with no space and no push opens nothing");
+});
+
+test("what you asked says the project its session is in", async () => {
+  const its = { ...shared(CLEAR, work()).shared, ...projects(["shop", "billing"], null, { names: { export: "billing" } }) }, page = await mod({ shared: its, asked: [want(1, "working", 2 * HOUR, { by: "export" })] });
+  assert.match(text(page.at("asked-1")), /Being worked on by export in billing/);
+});
+
+test("with a project shown that has no agents, Home says it's only there that none run", async () => {
+  const on = work([agent("export", "working")]), its = { ...shared(CLEAR, on).shared, ...projects(["shop", "billing"], "shop") };
+  assert.match(text((await mod({ shared: its })).draw()), /No agents running in shop/);
+});

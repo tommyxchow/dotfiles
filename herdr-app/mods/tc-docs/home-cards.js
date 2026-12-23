@@ -14,6 +14,7 @@ import { figures } from "./shared/figures.js";
 import { day, duration, thousands } from "./shared/format.js";
 import { laterThan } from "./shared/home-data.js";
 import { textPx, wordLines } from "./shared/lines.js";
+import { isMany, projectOf, withProject } from "./shared/projects.js";
 import { ICON, TEXT, isDark, lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { STEPS_H, middleOf, stepLine, whereIn } from "./shared/steps-view.js";
@@ -120,10 +121,10 @@ function same(one, other) {
 // something else since.
 export function saysOf(t, agent) {
   const { name, state, says, finished, folder } = agent, goal = goalOf(agent), color = stateWords(t, state);
-  const place = folder?.split(/[\\/]/).filter(Boolean).at(-1) ?? "", over = goal ? name : same(place, name) ? "" : place, doing = says ?? (state === "blocked" ? "Needs an answer" : null), told = finished && !same(finished.title, says), rested = says && { words: says, color: t.muted };
+  const project = projectOf(agent), place = folder?.split(/[\\/]/).filter(Boolean).at(-1) ?? "", own = goal ? name : same(place, name) || (place === project && isMany()) ? "" : place, over = withProject(own, project), doing = says ?? (state === "blocked" ? "Needs an answer" : null), told = finished && !same(finished.title, says), rested = says && { words: says, color: t.muted };
   const done = finished && { words: finished.title, color: t.muted, at: finished.at, mark: finished.kind === "shipped" ? "shipped" : "done" };
   const lines = LIVE.has(state) ? [doing && { words: doing, color }, told && done] : told && laterThan(agent, finished) ? [rested, done] : [done || rested];
-  return { over, inFolder: !goal && Boolean(over), title: goal ?? name, lines: lines.filter(Boolean) };
+  return { over, inFolder: !goal && Boolean(own), title: goal ?? name, lines: lines.filter(Boolean) };
 }
 // How long it has been that way, or when it ended, which what it finished says for itself when its line has its
 // time (`timed`). One whose work shipped goes back to that after a later turn, so when it came to rest isn't when it shipped.
@@ -163,7 +164,7 @@ function card(t, agent, view, width, { over, inFolder, title, picture, room, wor
   const { address, state } = agent, go = () => goTo(address), id = `agent-${address}`, own = `home-${address}`, loud = state === "blocked" || state === "wrong", since = sinceOf(agent, now, timed);
   const side = v_flex().w(room).flex_none().pt(AGENT_Y)
     .child(h_flex().h(LINE).flex_none().gap(6).items_center().children(inFolder ? [icon("mods/tc-files/folder.svg", lookOf(t).faint)] : [])
-      .child(over ? div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_color(t.muted).child(over) : titled(t, title).flex_1().min_w(0).text_ellipsis_middle())
+      .child(over ? div().flex_1().min_w(0).truncate().when(!over.includes("…"), (e) => e.text_ellipsis_middle()).text_color(t.muted).child(over) : titled(t, title).flex_1().min_w(0).text_ellipsis_middle())
       .children([stateMark(t, state)].filter(Boolean)).child(div().flex_none().text_color(stateWords(t, state, t.muted)).child(stateName(state))).when(Boolean(since), (e) => e.child(div().flex_none().text_color(lookOf(t).faint).child(since))))
     .when(Boolean(over), (e) => e.child(v_flex().id(`title-${address}`).flex_none().children(words.map((one) => titled(t, one)))))
     .child(v_flex().id(`lines-${address}`).pt(6).children(lines.map(({ words, color, at, mark }) => h_flex().h(LINE).flex_none().gap(8).items_center()

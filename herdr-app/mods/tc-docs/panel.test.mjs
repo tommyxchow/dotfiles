@@ -2213,3 +2213,32 @@ test("a question's picture, opened from the Inbox, is the picture view alone, an
   showPicture("hq 7", { left: 392 }, { doc: { key }, index: 1 }); assert.equal(strayed(), false);
   host.state.shared["tc.docs.open"] = { at: 5 }; assert.equal(strayed(), true, "another page was asked for under it");
 });
+
+test("the header has a switch between the projects on the go from two up, on every page but over an open doc", async () => {
+  const sharing = (active) => ({ "tc.projects": { active, of: {}, names: {}, spaces: {} } });
+  const { PageBar } = await loadMod("../shared/page-bar.js");
+  const drawn = (active, tools = null) => { host.reset({ shared: sharing(active) }); const row = new PageBar(context()); row.width = 1200; return find(row.draw(row.motion.on(theme(), context()), { pane: "p2", tab: "t1" }, { page: "home", tools }, context()), "projects-button"); };
+  assert.equal(text(drawn(["shop", "billing"])), "All projects");
+  assert.ok(!drawn(["shop"]));
+  assert.ok(!drawn(["shop", "billing"], { find: false }));
+  host.reset({ shared: sharing(["shop", "billing"]) });
+  const cx = context(), row = new PageBar(cx), draw = () => row.draw(row.motion.on(theme(), cx), { pane: "p2", tab: "t1" }, { page: "home", tools: null }, cx);
+  row.width = 1200; row.projects.open = true;
+  for (const [pick, says] of [["billing", "billing"], ["all", "All projects"]]) {
+    row.projects.open = true;
+    find(draw(), `project-${pick}`).handlers.on_click({}, cx);
+    assert.equal(text(find(draw(), "projects-button")), says);
+  }
+});
+
+test("Docs has the shown project's docs, and a line for what needs you in the rest", async () => {
+  const asks = (title) => `# ${title}\n\nVerdict: needs you: pick one\n`, projects = { active: ["shop", "billing"], of: {}, names: {}, spaces: {} };
+  const { docs, draw, cx } = await open({ "export/plan.md": asks("Export"), "nav/plan.md": asks("Nav") }, { shared: { "tc.projects": projects, "tc.projects.only": "shop" } });
+  docs.origins = new Map(docs.docs.map(({ path }) => [path.replaceAll("\\", "/").toLowerCase(), path.includes("nav") ? "shop" : "billing"]));
+  docs.showPage("docs", cx);
+  assert.match(text(draw()), /1 doc needs you/);
+  assert.match(text(draw()), /Nav/); assert.doesNotMatch(text(draw()), /Export/);
+  assert.equal(text(find(draw(), "needs-elsewhere")), "1 more in billing");
+  click(find(draw(), "needs-elsewhere"), cx);
+  assert.match(text(draw()), /2 docs need you/); assert.match(text(draw()), /in billing/);
+});

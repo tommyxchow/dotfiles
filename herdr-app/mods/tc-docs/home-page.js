@@ -33,6 +33,7 @@ import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { SIDEBAR, expanded, findNode } from "./shared/sidebar.js";
+import { here, inOnly, isMany, namesKey, only, projectIn, projectOf } from "./shared/projects.js";
 import { RowViews } from "./shared/row-views.js";
 import { changeKey } from "./shared/changed.js";
 import { Clicks } from "./shared/work-rows.js";
@@ -75,6 +76,16 @@ const OWN = new Map([
   [today, { from: (view) => numberOf(view.log.entries), any: hasToday }],
   [commits, { from: (view) => JSON.stringify(view.commits), any: hasCommits }], // By what's in them, since they're read anew with the plan's limits.
 ]);
+// The log as the project that's shown has it, the same one until either is another, since what's drawn goes by that. An ask is where
+// the session that has it is.
+let scoped = null;
+function logHere(log) {
+  const name = only();
+  if (!name) return log;
+  const names = namesKey(); // Who's in it can change with neither.
+  if (scoped?.name !== name || scoped.names !== names || scoped.entries !== log.entries || scoped.asks !== log.asks) scoped = { name, names, entries: log.entries, asks: log.asks, log: Object.create(log, { entries: { value: here(log.entries, projectIn) }, asks: { value: here(log.asks, ({ by }) => projectOf({ name: by })) } }) };
+  return scoped.log;
+}
 const numbers = new WeakMap();
 let last = 0;
 const numberOf = (it) => { if (!numbers.has(it)) numbers.set(it, ++last); return numbers.get(it); };
@@ -159,7 +170,7 @@ export class HomePage {
   part(t, view, part, cx) {
     const own = OWN.get(part);
     if (!own) return part(t, view, cx);
-    const look = [view.at.side, dayOf(Date.now()), new Date().getHours(), changeKey(`home-${part.name}`), own.from(view)].join(" ");
+    const look = [view.at.side, dayOf(Date.now()), new Date().getHours(), changeKey(`home-${part.name}`), own.from(view), isMany() && namesKey(), only()].join(" ");
     if (this.parts.get(part)?.look !== look) this.parts.set(part, { look, any: own.any(view) });
     return this.parts.get(part).any ? this.views.row(t, part.name, (t) => part(t, view, cx), { look }) : null;
   }
@@ -196,7 +207,7 @@ export class HomePage {
   // sidebar has shared there's nothing said at all, since that would read as an answer.
   agents(t, view, cx) {
     const { at, work, crew } = view, room = at.two ? at.main + at.gap + at.side : at.main, shown = viewOf(localStorage.getItem(VIEW)), any = crew.all.length > 0, under = { ...view, at: { ...at, main: room } };
-    const stands = !work ? "" : work.stale ? HIDDEN : agentsLine(work, true) || "No agents are running. Each one you start shows here.";
+    const stands = !work ? "" : work.stale ? HIDDEN : agentsLine({ ...work, agents: here(work.agents, projectOf) }, true) || `No agents are running${inOnly()}.${only() ? "" : " Each one you start shows here."}`;
     const fits = textPx("Agents", at.headline) + 18 + textPx(stands, LEAD) + 24 + switchPx(VIEWS.map((one) => one.label)) <= room, beside = this.rest.keep("agents-beside", fits, room), line = stands && div().id("agents-stand").min_w(0).when(beside, (e) => e.truncate()).text_size(LEAD).text_color(t.muted).child(stands);
     return v_flex().w(room).gap(at.short ? 12 : 20)
       .child(h_flex().gap(24).items_center().justify_between()
@@ -208,15 +219,15 @@ export class HomePage {
   // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, docs, chip, show(id), actionOn(path), follow(link) }, where `top` is
   // how far under the bar a page starts and `docs` every doc, or null until they've been read, `cheer()` the line under an all clear, `chip(t, doc)` says what kind one is, and `looking` whether the page is on screen in the window in front.
   draw(t, id, page, cx) { return this.views.drawing(cx, () => this.whole(t, id, page, cx)); }
-  whole(t, id, { width, height, top, motion, docs, chip, show, actionOn, follow, cheer, looking = false }, cx) {
+  whole(t, id, { width, height, top, motion, docs, chip, show, actionOn, follow, cheer, projectOf: ofDoc = () => null, looking = false }, cx) {
     if (window()?.visible) this.look();
     this.staleDrawn = this.isStale(); this.minute = Math.floor(Date.now() / 60_000);
     this.rest.waits = false;
     const at = layoutOf(width, height), now = Date.now(), { data } = this, scroll = this.scrolls.get(id);
     motion.back = Math.max(motion.back, this.awake); // A step that changed while the page was away isn't walked to.
     this.looks.want([]); this.looks.cx = cx; this.pictures.want([]); // For this draw only.
-    const work = this.fresh(WORK, now), kept = work && !work.stale ? this.heldRows.asks : null, reviews = kept?.reviews ?? work?.reviews ?? [], beside = new Set(sidebarOpen() ? (kept ?? work)?.listed : []), only = (rows) => rows.filter(({ id }) => !beside.has(id));
-    const view = { at, spare: this.spareIn(at, height - top - SIDE_FOOT), motion, looks: this.looks, pictures: this.pictures, needs: this.fresh(NEEDS, now), work, reviews: only(reviews), toReview: reviews.length, crew: crewOf(work, kept?.agents), loose: only(kept?.loose ?? work?.loose ?? []), log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: () => this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, cheer, looked: this.looked, held: this.held, rest: this.rest, asks: this.asks, allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
+    const work = this.fresh(WORK, now), kept = work && !work.stale ? this.heldRows.asks : null, reviews = kept?.reviews ?? work?.reviews ?? [], beside = new Set(sidebarOpen() ? (kept ?? work)?.listed : []), unlisted = (rows) => rows.filter(({ id }) => !beside.has(id)), crew = crewOf(work, kept?.agents), ours = (agents) => here(agents, projectOf);
+    const view = { at, spare: this.spareIn(at, height - top - SIDE_FOOT), motion, looks: this.looks, pictures: this.pictures, needs: this.fresh(NEEDS, now), work, reviews: unlisted(reviews), toReview: reviews.length, crew: { all: ours(crew.all), busy: ours(crew.busy) }, team: crew.all, projectOf: ofDoc, loose: unlisted(kept?.loose ?? work?.loose ?? []), log: logHere(this.log), docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: () => this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, cheer, looked: this.looked, held: this.held, rest: this.rest, asks: this.asks, allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
     const said = headlineOf(view.needs), light = view.needs?.light;
     // The Inbox's own light, unless it's for something Home has no line for.
     // Docs draws it, over the row above the page too.

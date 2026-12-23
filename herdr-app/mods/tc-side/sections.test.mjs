@@ -2778,3 +2778,26 @@ test("a session with no name yet doesn't take the Inbox down", async () => {
   const { row } = await answerHQ({ terminals: [hq, { address: "t8", state: "live", title: "\u2733 Claude Code", program: claude }] });
   assert.ok(row("question-10"));
 });
+
+test("what the switch holds back is there at the press that asks for it, with the pointer still on the list", async (t) => {
+  const { row, press, side, cx } = await pointed(t);
+  host.state.shared["tc.projects"] = { active: ["shop", "billing"], of: {}, names: { hq: "billing", "nav-menu": "shop" }, spaces: {} };
+  side.split.still.free(cx); host.state.shared["tc.projects.only"] = "shop"; side.inbox.answering.opened = null;
+  side.inbox.showCard(true, cx);
+  assert.match(side.inbox.answering.opened, /10/, "the card opens with a question that's shown");
+  side.inbox.showCard(false, cx);
+  assert.equal(text(row("inbox-elsewhere")), "1 more in billing");
+  side.split.still.rests("lists", true, cx); row("inbox-list");
+  press("inbox-elsewhere");
+  assert.ok(row("question-row-9"));
+  assert.equal(row("inbox-elsewhere"), null);
+});
+
+test("Decided has the shown project's last answers, though a busier one has seven later", async () => {
+  const many = (doc) => Array.from({ length: 8 }, (_, i) => answered(String(20 + i), "a", "blue", "b, red", doc)), shared = { "tc.projects": { active: ["shop", "billing"], of: {}, names: { "nav-menu": "billing", gone: "shop" }, spaces: {} } };
+  const entries = (doc) => [{ id: "e2", kind: "decided", minutes: 5, by: "nav-menu", more: many(doc).map((one) => one.more).join("\n"), answers: many(doc).flatMap((one) => one.answers) }, answers(doc)[1]];
+  const { rows } = await inbox({ ...OPENED, entries, shared });
+  assert.equal(rows().length, 7);
+  host.state.shared["tc.projects.only"] = "shop";
+  assert.equal(rows().length, 1);
+});

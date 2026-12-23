@@ -10,6 +10,7 @@ import { answered, capital, flat, shownLetter } from "./shared/decision.js";
 import { openActivity } from "./shared/docs-open.js";
 import { clock, day, daysAgo, longDay } from "./shared/format.js";
 import { textPx, wide } from "./shared/lines.js";
+import { inRepo } from "./shared/projects.js";
 import { TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
 import { tookSays } from "./shared/ship-times.js";
@@ -39,15 +40,19 @@ export function shippedIn(entries, most) {
 // "Yesterday", or a day by its name and date.
 const dayName = (at, now) => (daysAgo(at, now) === 1 ? "Yesterday" : longDay(at));
 
+// The project a row is from, before its time.
+const from = (t, entry) => (inRepo(entry) ? [div().flex_none().text_color(t.dim).child(inRepo(entry))] : []), fromPx = (entry) => (inRepo(entry) ? textPx(inRepo(entry), TEXT) + 10 : 0);
+
 const AREA_MOST = 92;
 export function shipped(t, view) {
+  const told = ({ repo }, area) => repo?.toLowerCase() === area.toLowerCase(); // Its first column can be the project already.
   const now = Date.now(), days = shippedIn(view.log.entries, view.at.rows.shipped), room = view.at.main;
   if (!days.length) return null;
   const today = daysAgo(days[0].at, now) <= 0;
   const area = Math.min(AREA_MOST, Math.max(...days.flatMap(({ rows: some }) => some.map((row) => textPx(row.area, TEXT) + 2)))), left = room - area - 10;
-  const row = ({ entry, area: about, words }) => { const id = `shipped-${entry.id}`, at = clock(entry.at); return line(t, id, () => openActivity(entry.id)).map(tipOn(t, id, [wide(words, TEXT) > left - wide(at, TEXT) - 10 && words, entry.took && tookSays(entry.took)].filter(Boolean).join("\n")))
+  const row = ({ entry, area: about, words }) => { const id = `shipped-${entry.id}`, at = clock(entry.at); return line(t, id, () => openActivity(entry.id)).map(tipOn(t, id, [wide(words, TEXT) > left - wide(at, TEXT) - 10 - (told(entry, about) ? 0 : fromPx(entry)) && words, entry.took && tookSays(entry.took)].filter(Boolean).join("\n")))
     .child(div().w(area).flex_none().truncate().text_color(t.dim).child(about)).child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(words))
-    .child(div().flex_none().text_color(t.dim).child(at)); };
+    .children(told(entry, about) ? [] : from(t, entry)).child(div().flex_none().text_color(t.dim).child(at)); };
   // No count: Today's is of closing messages, and two of those can be one change.
   return section("shipped", heading(t, "shipped", today ? "Shipped today" : "Last shipped", today ? null : dayName(days[0].at, now), { says: "See all", go: () => openActivity("shipped") }),
     rows(LINE_PAD, ...days.flatMap(({ at, rows: some }, i) => [...(i ? [div().id(`shipped-day-${dayOf(at)}`).pt(10).pb(4).text_color(t.dim).child(dayName(at, now))] : []), ...some.map(row)])));
@@ -70,14 +75,14 @@ function answersIn(entries) {
 }
 // What was picked, over what was asked, since the pick is what you come back for.
 export function decided(t, view) {
-  const shown = answersIn(view.log.entries).slice(0, view.at.rows.decided);
+  const shown = answersIn(view.log.entries).slice(0, view.at.rows.decided), entryOf = (one) => view.log.entries.find(({ id }) => id === one.entry) ?? {};
   if (!shown.length) return null;
   // No count: Today's is of the times you answered, and one of those can hold twenty answers.
   const wideId = Math.max(...shown.map((one) => idPx(tagOf(one)))), room = view.at.side - wideId - 10;
   return section("decided", heading(t, "decided", "You decided", null, { says: "See all", go: () => openActivity("decided") }), rows(6, ...shown.map((one) => {
-    const id = `decided-${one.row}`, says = capital(flat(one.says || one.note)), [lead, under] = [says || one.title, says && one.title].map((text) => text && spread(view.spare, text, TEXT, room)), cut = lead.cut || under?.cut;
+    const id = `decided-${one.row}`, says = capital(flat(one.says || one.note)), [lead, under] = [says || one.title, says && one.title].map((text, i) => text && spread(view.spare, text, TEXT, room - (i ? fromPx(entryOf(one)) : 0))), cut = lead.cut || under?.cut;
     return pressable(t, id, h_flex().py(6).gap(10).items_start(), () => openActivity(one.entry)).map(tipOn(t, id, cut ? `${one.title} ${says}` : null))
-      .child(div().w(wideId).flex_none().whitespace_nowrap().text_color(t.dim).child(tagOf(one))).child(v_flex().flex_1().min_w(0).child(spreadOut(lead.lines).text_color(t.foreground)).when(Boolean(under), (e) => e.child(spreadOut(under.lines).text_color(t.dim))));
+      .child(div().w(wideId).flex_none().whitespace_nowrap().text_color(t.dim).child(tagOf(one))).child(v_flex().flex_1().min_w(0).child(spreadOut(lead.lines).text_color(t.foreground)).when(Boolean(under), (e) => e.child(h_flex().gap(10).items_start().text_color(t.dim).child(spreadOut(under.lines).flex_1()).children(from(t, entryOf(one)).map((el) => el.h(WORDS).line_height(`${WORDS}px`))))));
   })));
 }
 
@@ -92,8 +97,8 @@ export function wrong(t, view) {
   if (!open.length) return null;
   const shown = open.slice(0, 3), room = view.at.side - 14 - 10;
   return section("wrong", heading(t, "wrong", "Went wrong", open.length, { says: "See all", go: () => openActivity("wrong") }), rows(LINE_PAD, ...shown.map((entry) => {
-    const id = `wrong-${entry.id}`, at = day(entry.at), { lines, cut } = spread(view.spare, entry.title, TEXT, room - wide(at, TEXT) - 10);
+    const id = `wrong-${entry.id}`, at = day(entry.at), { lines, cut } = spread(view.spare, entry.title, TEXT, room - wide(at, TEXT) - 10 - fromPx(entry));
     return pressable(t, id, h_flex().py(LINE_PAD).gap(10).items_start(), () => openActivity(entry.id)).map(tipOn(t, id, cut ? entry.title : null))
-      .child(h_flex().h(WORDS).flex_none().items_center().child(kindIcon(t, "wrong"))).child(spreadOut(lines).flex_1().text_color(t.foreground)).child(div().flex_none().line_height(`${WORDS}px`).text_color(t.dim).child(at));
+      .child(h_flex().h(WORDS).flex_none().items_center().child(kindIcon(t, "wrong"))).child(spreadOut(lines).flex_1().text_color(t.foreground)).children(from(t, entry).map((el) => el.line_height(`${WORDS}px`))).child(div().flex_none().line_height(`${WORDS}px`).text_color(t.dim).child(at));
   })));
 }

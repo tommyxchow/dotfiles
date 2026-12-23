@@ -25,16 +25,18 @@
 
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { checking, layout, openOverlay, props, run, setShared, settings, shared, spaces, terminals, theme, updates, window } from "herdr";
+import { checking, layout, openOverlay, panes, props, run, setShared, settings, shared, spaces, terminals, theme, updates, window } from "herdr";
 import { topRow } from "./top.js";
 import { hushed } from "./shared/quiet.js";
 import { AgentList, agentCount, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
 import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare } from "./home.js";
 import { CHANGED, ChangeCards, changedDot, changesNow } from "./shared/changed.js";
+import { projectsIn } from "./projects.js";
+import { PROJECTS } from "./shared/projects.js";
 import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, icon } from "./menus.js";
-import { CARD_AS, HEADING_TOP, HOLDING, isHq, loading, sized } from "./parts.js";
+import { CARD_AS, HEADING_TOP, HOLDING, isHq, loading, nameOf, sized } from "./parts.js";
 import { Rail } from "./rail.js";
 import { EVERY_MS } from "./step-times.js";
 import { Sections } from "./sections.js";
@@ -103,7 +105,7 @@ export default class SheetSide extends View {
       this.scroll = ScrollHandle.new();
       if (this.sections) this.sections.top = this.top = new TopHeading(cx, this.scroll, this.sections, onList);
       const home = this.agents && new HomeShare(WORK, () => { if (loading()) return null; const agents = this.agents.forHome(); return { agents, loose: this.sections.forHome(agents), reviews: this.sections.reviews.rows, listed: this.sections.inSight() }; });
-      const marks = this.agents ? [new MarkShare(() => (this.sections.log.ready ? changesNow(this.sections.log.asks) : null), CHANGED), new MarkShare(() => (loading() ? null : this.agents.tabMarks())), new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED), new MarkShare(() => (loading() ? null : this.agents.forHome()), TAB_AGENTS, () => shared(TAB_ASKS))] : [];
+      const marks = this.agents ? [new MarkShare(() => (this.sections.log.ready ? changesNow(this.sections.log.asks) : null), CHANGED), new MarkShare(() => (loading() ? null : this.agents.tabMarks())), new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED), new MarkShare(() => (loading() ? null : this.agents.forHome()), TAB_AGENTS, () => shared(TAB_ASKS)), new MarkShare(() => (loading() ? null : this.projects()), PROJECTS)] : [];
       if (persist && this.agents) cx.timer.every(EVERY_MS, () => this.sections.work.time());
       if (persist) cx.timer.every(250, cx => {
         if (!window()?.visible) return;
@@ -121,6 +123,12 @@ export default class SheetSide extends View {
         if (this.top?.stale()) cx.notify(); // The bar was dragged, say.
       });
     }
+  }
+
+  // Every session's project, for the pages and the Inbox (shared/projects.js).
+  projects() {
+    const agents = terminals().filter((k) => k.state === "live" && k.program?.agent && k.cwd).map((k) => ({ address: k.address, name: nameOf(k), folder: k.cwd, isHq: isHq(k) }));
+    return projectsIn({ agents, folders: this.sections.pipeline.folders, entries: this.sections.log.entries, spaces: spaces(), panes: panes() });
   }
 
   // `glyph` is a workspace-chrome icon's name, or the path of one of this mod's own svgs.

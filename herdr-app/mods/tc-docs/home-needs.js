@@ -24,6 +24,7 @@ import { questionsIn } from "./questions.js";
 import { DOC_LIST, NEEDS_DOCS, isDealtWith } from "./shared/docs-page.js";
 import { flat, named, shownLetter } from "./shared/decision.js";
 import { answersTo } from "./shared/doc-answers.js";
+import { elsewhere, here as kept, inProject, inOnly, noneHere, projectOf, showOnly } from "./shared/projects.js";
 
 // The list of cards that fold away, by a name of its own, since the Docs list has one too.
 export const LEAVING = "home-needs";
@@ -33,8 +34,10 @@ const KINDS = { doc: ["doc needs you", "docs need you"], question: ["question ne
 export function headlineOf(needs) {
   if (!needs) return { says: "", needs: false };
   if (needs.stale) return { says: "Can't tell what needs you", needs: false };
-  const kinds = new Set(needs.items.map((item) => item.kind)), [one, many] = KINDS[kinds.size === 1 ? [...kinds][0] : "mixed"];
-  if (needs.open > 0) return { lead: String(needs.open), says: needs.open === 1 ? one : many, needs: true };
+  // Of the project that's shown, as the cards under it are, whose last line counts the rest.
+  const items = kept(needs.items, (item) => item.project), open = needs.open - (needs.items.length - items.length), kinds = new Set(items.map((item) => item.kind)), [one, many] = KINDS[kinds.size === 1 ? [...kinds][0] : "mixed"];
+  if (open > 0) return { lead: String(open), says: open === 1 ? one : many, needs: true };
+  if (needs.open > 0) return { says: noneHere(), needs: false };
   if (needs.older > 0) return { says: count(needs.older, "older doc is waiting", "older docs are waiting"), needs: false, older: true };
   return { says: needs.quiet?.says ?? "", clear: needs.quiet?.kind === "clear", needs: false };
 }
@@ -45,7 +48,7 @@ const STANDS = [["blocked", (n) => count(n, "needs you", "need you")], ["wrong",
 export function agentsLine(work, all = false) {
   if (!work || work.stale) return "";
   const { agents } = work, said = STANDS.filter(([state]) => all || state !== "blocked").map(([state, say]) => [agents.filter((agent) => agent.state === state).length, say]).filter(([n]) => n).map(([n, say]) => say(n));
-  if (!agents.length) return all ? "" : "No agents running";
+  if (!agents.length) return all ? "" : `No agents running${inOnly()}`;
   // The first count says what it counts, "1 agent working, 2 waiting", but not under the word Agents.
   return all ? said.join(", ") : said.join(", ").replace(/^(\d+) /, (_all, n) => `${n} ${n === "1" ? "agent" : "agents"} `);
 }
@@ -109,7 +112,7 @@ const HEAD_GAP = 18;
 const LEAN = 780;
 
 // How wide what a card is from is: its doc or its session, and when.
-const fromPx = (item) => [item.doc ?? item.from, item.kind === "question" && item.doc ? item.from : null, item.at && day(item.at)].filter(Boolean).reduce((sum, fact) => sum + textPx(fact, TEXT) + 10 + (item.app && fact === item.from ? ICON + NAME_GAP : 0), -8);
+const fromPx = (item) => [item.doc ?? item.from, item.kind === "question" && item.doc ? item.from : null, item.at && day(item.at), inProject(item.project)].filter(Boolean).reduce((sum, fact) => sum + textPx(fact, TEXT) + 10 + (item.app && fact === item.from ? ICON + NAME_GAP : 0), -8);
 
 // `one` keeps several questions to one line, the rest on hover, so what's under the cards stays in sight. `still` is what a
 // doc still asks and how many of those to list, { list, most }, and `ends` how wide what a card is from can be. Only the
@@ -124,7 +127,9 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
   const best = item.pick ? item : still, under = room < BESIDE_AT, pick = best?.pick && !(under && tight) && `${advised(best)}: ${[best.pick, best.why].filter(Boolean).join(/[.!?]$/.test(best.pick) ? " " : ". ")}`, led = pick && !under;
   // What the button does says the pick too, so it's only here without one, and then it names the session, and in a narrow pane has the time's room.
   const does = pick ? null : action.does;
-  const slim = Boolean(lean && led && item.doc), facts = [spelled || slim ? null : item.doc ?? (item.kind === "agent" && item.title !== `${item.from} needs you` ? item.from : null), item.kind === "question" && !does ? item.from : null, item.at && !(under && does) && day(item.at)].filter(Boolean), icon = item.from ? harnessIcon(t, name, item.app, item.runs) : [];
+  const slim = Boolean(lean && led && item.doc), facts = [spelled || slim ? null : item.doc ?? (item.kind === "agent" && item.title !== `${item.from} needs you` ? item.from : null), item.kind === "question" && !does ? item.from : null].filter(Boolean), place = inProject(item.project), byName = place && facts.includes(item.from); // Right after its session's name, where that's here.
+  facts.push(...[!byName && place, item.at && !(under && does) && day(item.at)].filter(Boolean));
+  const icon = item.from ? harnessIcon(t, name, item.app, item.runs) : [];
   const over = t.motion?.has(`${name}-lift`), mark = item.kind === "doc" && textButton(`${name}-done`, "Mark as done", t, (cx) => { if (!over) go(cx); else if (!done) run(`tc-docs.asked-done=${JSON.stringify({ path: item.path, ask: item.title })}`); }, null, true).opacity(over ? 1 : 0).transition("opacity", PICK); // Under the pointer only, as in Docs, and until then a tap there is one on the card.
   const buttons = (row) => row.id(`${name}-acts`).flex_none().gap(6).items_center().opacity(done ? 0 : 1).transition("opacity", PICK);
   const besides = ACTION_WIDTH + (marked ? 14 + MARK : 0); // The buttons' room, Mark as done's own on every card once one of them has it, so words end at one edge.
@@ -137,7 +142,7 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
   const { box } = lookOf(t), red = (part) => mix(t.background, t.needs, part), button = () => actionButton(t, `${name}-go`, action.kind, (cx) => { if (!done) action.press(cx); cx.notify(); }, { ...action, quiet: !first });
   // What it's from. After what's recommended it ends the line, and gives Mark as done its place under the pointer.
   const from = () => h_flex().min_w(0).gap(10).items_center().when(Boolean(led), (e) => e.id(`${name}-from`).w(ends).flex_none().justify_end().opacity(mark && over && !done ? 0 : 1).transition("opacity", PICK))
-    .children(facts.map((fact, i) => { const words = i && fact !== item.from ? div().flex_none() : (!does ? div().min_w(0) : div().flex_none().max_w(most)).truncate().when(!led, (e) => e.text_color(t.muted)); return fact === item.from && icon.length ? h_flex().min_w(0).gap(NAME_GAP).items_center().children(icon).child(words.child(fact)) : words.child(fact); }));
+    .children(facts.map((fact, i) => { const words = i && fact !== item.from ? div().flex_none() : (!does ? div().min_w(0) : div().flex_none().max_w(most)).truncate().when(!led, (e) => e.text_color(t.muted)); return fact === item.from && (icon.length || byName) ? h_flex().min_w(0).gap(NAME_GAP).items_center().children(icon).child(words.child(fact)).children(byName ? [div().flex_none().child(place)] : []) : words.child(fact); }));
   // After its name where they all fit there, and else on a line of their own, as many as fit, which a short page has no room for.
   // A session has no Mark as done, so its line runs on to the button.
   const runsOn = item.kind === "agent", line = (el) => (led || runsOn ? el : clear(el)), across = runsOn && !under ? whole : words;
@@ -166,8 +171,8 @@ export function needs(t, view, cx) {
   // Whether you can go says more than how many are at work, so it takes the counts' place while that's known (shared/leave.js). Of its words the
   // most that fit beside the headline are said, and where there's no room there to say why, those that fit under it.
   const words = [said.lead, said.says].filter(Boolean).join(" "), left = room - textPx(words, headline) - HEAD_GAP - (said.clear && !hangs ? headline : 0), can = leave && leave.go === Boolean(said.clear) ? [left, room].map((px) => leaveWords(leave, px, LEAD, view.toReview)).find((said, i) => said.why || i) : null;
-  const stands = needs?.stale ? HIDDEN : can ? [can.lead, can.rest].filter(Boolean).join(" ") : standsIn(work, view.toReview);
-  const items = (needs?.items ?? []).map((item) => ({ key: item.id, ...item })), { shown, more } = cardsUnder(rest, motion, LEAVING, items, at, view.allNeeds);
+  const stands = needs?.stale ? HIDDEN : can ? [can.lead, can.rest].filter(Boolean).join(" ") : standsIn(work && { ...work, agents: kept(work.agents, projectOf) }, view.toReview);
+  const away = elsewhere(needs?.items ?? [], (item) => item.project), items = kept(needs?.items ?? [], (item) => item.project).map((item) => ({ key: item.id, ...item })), { shown, more } = cardsUnder(rest, motion, LEAVING, items, at, view.allNeeds);
   // Only what was dealt with shows a check. Neither that nor one that was taken back goes while the pointer is on the page, since the cards
   // under it would move up. One the cards have no more room for goes at once, as a new one took its place.
   const here = new Set(items.map((item) => item.key)), needing = shared(NEEDS_DOCS), listed = shared(DOC_LIST);
@@ -204,5 +209,7 @@ export function needs(t, view, cx) {
       .when(under === "older", (e) => e.child(h_flex().pt(6).child(textButton("older-docs", "Open Docs", t, () => openList())))))
     .child(motion.room(LEAVING, short ? 6 : 10))
     .children(cards.flatMap(({ item, open, done }) => motion.folded(`needs-${item.key}`, open, () => [card(t, item, room, short, done, !at.tall && !at.two && cards.length > 1, view.actionOn, asksOf.get(item.id), item.key === shown[0]?.key, ends, marked, lean, ...holdsIn(item))], 8)))
-    .when(more !== null, (e) => e.child(h_flex().pt(8).opacity(more ? 1 : 0).child(textButton("needs-more", more || "Show more", t, () => more && view.showAll(!view.allNeeds), null, true).ml(-10).mb(-4))));
+    .when(more !== null || Boolean(away), (e) => e.child(h_flex().pt(8).ml(-10).mb(-4)
+      .when(more !== null, (row) => row.child(div().opacity(more ? 1 : 0).child(textButton("needs-more", more || "Show more", t, () => more && view.showAll(!view.allNeeds), null, true))))
+      .when(Boolean(away), (row) => row.child(textButton("needs-elsewhere", away, t, (cx) => { showOnly(null); cx.notify(); }, null, true)))));
 }

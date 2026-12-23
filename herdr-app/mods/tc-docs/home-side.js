@@ -10,6 +10,7 @@ import { figures } from "./shared/figures.js";
 import { shownTitle } from "./shared/decision.js";
 import { TEXT, lookOf, mix } from "./shared/look.js";
 import { DRIFT, NO_FILL, isStill } from "./shared/motion.js";
+import { only } from "./shared/projects.js";
 import { down, stretched } from "./shared/shapes.js";
 import { tipOn } from "./shared/tip.js";
 import { WEEKS, cardOf, countOf, strengths, weeksOf } from "./home-grid.js";
@@ -76,9 +77,11 @@ const dayCard = (t, { title, says, rows }) => v_flex().gap(8)
   .child(v_flex().child(div().font_semibold().child(title)).child(div().text_color(t.muted).child(says)))
   .when(rows.length > 0, (e) => e.child(v_flex().gap(2).children(rows.map(([name, n]) => h_flex().items_start().gap(12).child(div().flex_1().min_w(0).child(name)).child(div().flex_none().text_color(t.muted).child(figures(n, TEXT)))))));
 
-export const hasCommits = (view) => Boolean(view.commits) && weeksOf(view.commits.days, Date.now()).some(countOf);
+// Of the project that's shown, or of all.
+const daysOf = ({ commits: { days } }) => { const name = only(); return name ? Object.fromEntries(Object.entries(days).map(([day, repos]) => [day, repos[name] ? { [name]: repos[name] } : {}])) : days; };
+export const hasCommits = (view) => Boolean(view.commits) && weeksOf(daysOf(view), Date.now()).some(countOf);
 export function commits(t, view) {
-  const weeks = view.commits ? weeksOf(view.commits.days, Date.now()) : [], sum = view.commits ? [...weekIn(view.commits.days, Date.now()).values()].reduce((all, n) => all + n, 0) : 0; // The same seven days as Repos has.
+  const weeks = view.commits ? weeksOf(daysOf(view), Date.now()) : [], sum = view.commits ? [...weekIn(daysOf(view), Date.now()).values()].reduce((all, n) => all + n, 0) : 0; // The same seven days as Repos has.
   if (!weeks.some(countOf)) return null;
   const strength = strengths(weeks), at = gridOf(view.at.side, WEEKS), fill = (count) => dayFill(t, strength(count));
   // A month's name shows only where the next one, or "Now", leaves it room.

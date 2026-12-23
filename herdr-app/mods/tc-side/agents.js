@@ -65,6 +65,8 @@ import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
 import { Finishes, bead, leftOn } from "./shared/finish.js";
 import { TEXT, ICON, lookOf } from "./shared/look.js";
+import { inProject, projectOf } from "./shared/projects.js";
+import { NAME_GAP } from "./shared/session-line.js";
 import { NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { agentCard } from "./shared/agent-card.js";
@@ -491,7 +493,7 @@ export class AgentList {
     const title = detail || a.program?.name || a.tab_name;
     // Without a space header above (priority, pinned), the space goes on the second
     // line, after a named tab so a narrow sidebar cuts the space first.
-    const where = [tab !== title && tab, full && a.space_name !== title && a.space_name].filter(Boolean).join(" · ");
+    const place = full ? inProject(projectOf(a), true) : "", where = [tab !== title && tab, full && !place && a.space_name !== title && a.space_name].filter(Boolean).join(" · ");
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     const hovered = this.hovered === a.address;
     const status = this.status(t, k, a.status, { room, beside, where, focused: a.focused, end: lead ? this.shippedToday(t, room) : null, leave: lead ? leaveOf(shared(LEAVE)) : null });
@@ -516,7 +518,7 @@ export class AgentList {
       .child(h_flex().h(LINE_PX).gap(GAP).items_center()
         .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
           .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
-        .child(div().min_w(0).truncate().when(!members.length, el => el.flex_1()).text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
+        .child(((name) => (place ? h_flex().min_w(0).gap(NAME_GAP).child(name).child(div().flex_none().text_color(look.faint).child(place)) : name).when(!members.length, el => el.flex_1()))(div().min_w(0).truncate().text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title)))
         .when(Boolean(machine), el => el.child(div().id(`machine-${a.address}`).max_w(Math.round(this.width / 5)).flex_none().truncate().text_color(look.faint).child(machine)))
         .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
           .text_color(folded ? statusText(t, helperStatus) ?? look.faint : look.faint)
