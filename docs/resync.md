@@ -82,6 +82,11 @@ read what each update changes before keeping it. The skill sets turned down in `
   one, copy `~/.claude/skills/<name>` to a temp folder, run
   `gh skill update <name> --all` (without `--all` it only asks, and a session
   can't answer), then `git diff --no-index <copy> ~/.claude/skills/<name>`.
+- Mobbin's four skills, only where they are installed: they are pinned to a commit,
+  so the dry run only prints that it skipped them. Take that commit from its output and read
+  `gh api repos/mobbin/skills/compare/<commit>...HEAD --jq '.files[] | .filename, .patch'`.
+  No output means nothing changed. To take an update, run
+  `gh skill install mobbin/skills --all --agent claude-code --scope user --force --pin <new commit>`.
 - Emil's plugin: note `git -C ~/.claude/plugins/marketplaces/emilkowalski rev-parse HEAD`,
   run `claude plugin marketplace update emilkowalski`, and read
   `git -C ~/.claude/plugins/marketplaces/emilkowalski diff <old>..HEAD` before
@@ -307,8 +312,8 @@ script as one never turned on, so a second run would turn it back on.
 
 ## Third-party skills
 
-Five skills in `~/.claude/skills` come from somewhere other than the
-installer: three through `gh skill`, and `hc` and `herdr-app` from the Herdr
+Up to nine skills in `~/.claude/skills` come from somewhere other than the
+installer: three through `gh skill` on every machine, four more from Mobbin on some, and `hc` and `herdr-app` from the Herdr
 desktop app's own binaries. All are user scope, Claude Code
 agent only; OpenCode 2 reads that same folder, so do not install them again
 for it.
@@ -323,7 +328,12 @@ gh skill install vercel-labs/agent-skills skills/react-best-practices --agent cl
 gh skill install shadcn-ui/ui skills/shadcn --agent claude-code --scope user
 ```
 
-Update all three through the check in Outside updates, one name at a time,
+`best-practices`, `plain-writing`, `redesign-screen` and `search` come from
+`mobbin/skills`, pinned to a commit. They need a Mobbin account, so they are only on
+a machine where Tommy set Mobbin up: keep them there, and don't install them on
+another or call them missing.
+
+Update the first three one name at a time and Mobbin's four together, through the check in Outside updates,
 never with a bare `gh skill update --all`.
 
 This section is the list of third-party skills. A leftover is one it doesn't
