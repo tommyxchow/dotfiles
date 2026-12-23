@@ -93,6 +93,7 @@ import { endButton, iconButton, solidButton, textButton, toggleButton, switcher 
 import { codeFont } from "./shared/code-font.js";
 import { field } from "./shared/field.js";
 import { cheer } from "./shared/cheer.js";
+import { selectable } from "./shared/select.js";
 import { tipOn } from "./shared/tip.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { AIMS, GOES_MS, NO_FILL, PICK, Motion, more, DRIFT, entered, foldArrow, isStill, lit, lifted, pop, swap, checkOver, STEP_IN, fadedIn, slid } from "./shared/motion.js";
@@ -1556,11 +1557,11 @@ export default class Docs extends View {
       const words = (points.length > 1 ? points : [about]).filter((point) => point && !said(point)).slice(0, POINTS), listed = points.length > 1;
       // A finished ask's own words are over, as its row has it.
       const stands = doc.verdict?.kind === "needs" ? "" : gist(doc);
-      return v_flex().gap(8).when(cutTitle, (e) => e.child(div().font_semibold().child(title)))
+      return v_flex().gap(8).when(cutTitle, (e) => e.child(div().font_semibold().child(selectable(`${id}-title`, title))))
         .child(h_flex().gap(8).items_center().child(this.chip(t, doc)).child(div().text_color(t.dim).child(`${this.lasts(doc)}${statusOf(doc, state()) === "changed" ? ", changed since you read it" : ""}`)))
         // The top of the doc in short: where it stands, then its first points.
-        .when(Boolean(stands) && !said(stands), (e) => e.child(div().when(words.length > 0, (e) => e.font_medium()).child(stands)))
-        .children(words.map((point) => h_flex().items_start().gap(10).when(listed, (e) => e.child(div().size(4).mt(8).flex_none().rounded(2).bg(t.dim))).child(div().flex_1().min_w(0).child(listed ? brief(point) : point))))
+        .when(Boolean(stands) && !said(stands), (e) => e.child(div().when(words.length > 0, (e) => e.font_medium()).child(selectable(`${id}-stands`, stands))))
+        .children(words.map((point, i) => h_flex().items_start().gap(10).when(listed, (e) => e.child(div().size(4).mt(8).flex_none().rounded(2).bg(t.dim))).child(div().flex_1().min_w(0).child(selectable(`${id}-point-${i}`, listed ? brief(point) : point)))))
         .child(v_flex().text_color(t.dim).children(datesOf(at, readAt(doc))));
     };
     // A row that slid under a still pointer opens nothing: the pointer has to come to it.
