@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# Tests for start-worker.sh. Run: bash plugins/tc/skills/hq/start-worker.test.sh
+# Everything it could start, ask, or measure is a stand-in first on PATH, and the
+# home folder is a throwaway one, so no worker starts and no real close is touched.
+here="$(cd "$(dirname "$0")" && pwd)"
+script="$here/start-worker.sh"
+tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
+trap 'rm -rf "$tmp"' EXIT
+failed=0
+fail() { echo "FAIL  $1"; failed=1; }
+
+mkdir -p "$tmp/bin" "$tmp/home/.local/state/hq/closes/seen"
+export HOME="$tmp/home" FAKE="$tmp" PATH="$tmp/bin:$PATH"
+unset HC_TERMINAL_ID
+fake() { cat >"$tmp/bin/$1" && chmod +x "$tmp/bin/$1"; }
+# hc keeps each word of a start on a line of its own, with a brief's line ends as |.
+fake hc <<'EOF'
+#!/bin/bash
+case "$1" in
+  ls)
+    [ ! -f "$FAKE/hc.down" ] || exit 1
+    if [ -f "$FAKE/run.odd" ] && [ -f "$FAKE/run" ]; then echo '{"terminals": [{"address": "t8", "name": "odd"}]}'
+    else echo '{"terminals": [{"address": "t1", "name": "taken"}]}'; fi ;;
+  get) echo '{"pid": 4242}' ;;
+  run)
+    for word in "$@"; do printf '%s\n' "$word" | tr '\n' '|' | sed 's/|$//'; echo; done >"$FAKE/run"
+    [ ! -f "$FAKE/run.fails" ] || { echo "no core"; exit 1; }
+    echo "a note" >&2
+    [ ! -f "$FAKE/run.odd" ] || { echo "not json"; exit 0; }
+    echo '{"address": "t9"}' ;;
+esac
+EOF
+fake gh <<'EOF'
+#!/bin/bash
+echo me
+EOF
+# The load comes from $FAKE/load, as "<busy> <free>", in each system's own shape.
+echo "20 60" >"$tmp/load"
+fake powershell.exe <<'EOF'
+#!/bin/bash
+case "$*" in *Get-Counter*) cat "$FAKE/load" ;; *) echo "$*" >>"$FAKE/priority" ;; esac
+EOF
+fake top <<'EOF'
+#!/bin/bash
+read -r busy _ <"$FAKE/load"
+[ -n "$busy" ] || exit 1
+echo "CPU usage: 99.0% user, 1.0% sys, 0.0% idle"
+echo "CPU usage: $busy.0% user, 0.0% sys, $((100 - busy)).0% idle"
+EOF
+fake sysctl <<'EOF'
+#!/bin/bash
+read -r _ free <"$FAKE/load"
+echo "$free"
+EOF
+for name in hc gh top; do
+  [ "$(command -v "$name")" = "$tmp/bin/$name" ] || { echo "FAIL  the fake $name isn't the one found, so nothing ran"; exit 1; }
+done
+
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+git init -q --bare -b trunk "$tmp/app.git"
+git clone -q "$tmp/app.git" "$tmp/app" 2>/dev/null
+git -C "$tmp/app" commit -q --allow-empty -m first
+git -C "$tmp/app" push -q origin HEAD:trunk
+git -C "$tmp/app" remote set-head origin trunk
+git -C "$tmp/app" commit -q --allow-empty -m "only here"
+git -C "$tmp/app" branch other
+main=$(git -C "$tmp/app" rev-parse --path-format=absolute --git-common-dir) && main=${main%/.git}
+trust() { jq -n --arg p "$1" --argjson t "$2" '{projects: {($p): {hasTrustDialogAccepted: $t}}}' >"$HOME/.claude.json"; }
+trust "$main" true
+printf 'Goal: do "it" for $5.\n\n/usr/bin stays as written.\n' >"$tmp/brief.md"
+
+# start <arguments>: runs the script in the repo; what it says and its exit code
+# go to $said and $code, and the words it gave hc to $ran.
+start() {
+  rm -f "$tmp/run" "$tmp/priority"
+  said=$(cd "$tmp/app" && bash "$script" "$@" 2>&1)
+  code=$?
+  ran=$(cat "$tmp/run" 2>/dev/null)
+}
+# word_after <flag>: what follows it in $ran.
+word_after() { printf '%s\n' "$ran" | awk -v flag="$1" 'on { print; exit } $0 == flag { on = 1 }'; }
+worktrees="$HOME/.herdr/worktrees/app"
+
+echo "old" >"$HOME/.local/state/hq/closes/seen/nav.md"
+echo "unread" >"$HOME/.local/state/hq/closes/nav.md"
+echo "other" >"$HOME/.local/state/hq/closes/nav-two.md"
+start nav "$tmp/brief.md" high "The list keeps its place"
+[ "$code" = 0 ] && [ "$(printf '%s\n' "$said" | tail -1)" = t9 ] || fail "a start prints the address last: $code $said"
+[ "$(git -C "$worktrees/me-nav" log -1 --format=%s 2>/dev/null)" = first ] || fail "the worktree starts from origin's default branch"
+[ "$(git -C "$worktrees/me-nav" branch --show-current)" = me/nav ] || fail "the branch is the GitHub user and the name"
+[ -z "$(git -C "$worktrees/me-nav" config branch.me/nav.merge)" ] || fail "the branch tracks nothing"
+[ ! -e "$HOME/.local/state/hq/closes/seen/nav.md" ] && [ ! -e "$HOME/.local/state/hq/closes/nav.md" ] || fail "the old closes are out of the way"
+[ "$(cat "$HOME"/.local/state/hq/closes-archive/nav-*.md 2>/dev/null | sort | tr '\n' ' ')" = "old unread " ] || fail "both old closes are kept in the archive"
+[ -f "$HOME/.local/state/hq/closes/nav-two.md" ] || fail "another worker's close stays"
+case "$(word_after --cwd)" in *"/.herdr/worktrees/app/me-nav") ;; *) fail "it runs in the worktree: $(word_after --cwd)" ;; esac
+[ "$(word_after --label)" = "tc.goal=The list keeps its place" ] || fail "the goal is its label"
+[ "$(word_after --model) $(word_after --effort)" = "opus high" ] || fail "the model and effort"
+[ "$(word_after --settings)" = '{"autoContinueAtUsageLimit":false}' ] || fail "it waits for HQ after a usage limit"
+[ "$(word_after --disallowedTools)" = "Artifact,ReportFindings,ScheduleWakeup,Workflow,mcp__claude-in-chrome" ] || fail "the tools it goes without: $(word_after --disallowedTools)"
+for flag in --bg --outlive-parent --no-notify; do printf '%s\n' "$ran" | grep -qx -- "$flag" || fail "hc run gets $flag"; done
+[ "$(printf '%s\n' "$ran" | tail -1)" = 'Goal: do "it" for $5.||/usr/bin stays as written.' ] || fail "the brief arrives word for word: $(printf '%s\n' "$ran" | tail -1)"
+# A flag that takes a list reads every word up to the next flag, so the brief
+# after one becomes more tool names. That lost HQ two starts.
+[ "$(printf '%s\n' "$ran" | grep '^--' | tail -1)" = --effort ] || fail "a flag with one value comes right before the brief"
+case "$(uname -s)" in
+  MINGW* | MSYS*) grep -q "4242.*BelowNormal" "$tmp/priority" 2>/dev/null || fail "on Windows its priority is lowered" ;;
+esac
+
+start --from other --branch ABC-12 --model haiku --chrome --continue search "$tmp/brief.md" medium "g"
+[ "$code" = 0 ] && [ "$(git -C "$worktrees/ABC-12" log -1 --format=%s 2>/dev/null)" = "only here" ] || fail "--from and --branch: $said"
+[ "$(word_after --disallowedTools)" = "Artifact,ReportFindings,ScheduleWakeup,Workflow" ] || fail "--chrome leaves Chrome in"
+[ -z "$(word_after --settings)" ] && [ "$(word_after --model)" = haiku ] || fail "--continue and --model"
+start --workflow --in "$tmp/app" audit "$tmp/brief.md" high "g"
+[ "$code" = 0 ] && [ "$(word_after --settings)" = '{"ultracode":true}' ] && [ ! -e "$worktrees/me-audit" ] || fail "--workflow, and --in makes no worktree: $said"
+case "$(word_after --disallowedTools)" in *Workflow*) fail "--workflow lets it run one" ;; esac
+
+# refused <exit code> <words it says> <what the case shows> <arguments>: nothing
+# is started or made, and a close under the name stays.
+refused() {
+  local want=$1 words=$2 shows=$3 before
+  shift 3
+  echo "mine" >"$HOME/.local/state/hq/closes/seen/new.md"
+  before=$(git -C "$tmp/app" worktree list; git -C "$tmp/app" branch)
+  start "$@"
+  case "$said" in *"$words"*) ;; *) fail "$shows: said $said" ;; esac
+  [ "$code" = "$want" ] || fail "$shows: exit $code, expected $want"
+  [ -z "$ran" ] || fail "$shows: it started one"
+  [ "$before" = "$(git -C "$tmp/app" worktree list; git -C "$tmp/app" branch)" ] || fail "$shows: it left a worktree or branch"
+  [ -f "$HOME/.local/state/hq/closes/seen/new.md" ] || fail "$shows: it took a close"
+}
+echo "80 60" >"$tmp/load"
+refused 3 "80% busy" "a busy processor" new "$tmp/brief.md" high g
+echo "20 24" >"$tmp/load"
+refused 3 "24% of the memory" "little memory" new "$tmp/brief.md" high g
+echo "" >"$tmp/load"
+refused 3 "couldn't read how busy" "a load it can't read" new "$tmp/brief.md" high g
+echo "99 1" >"$tmp/load"
+start --anyway pushy "$tmp/brief.md" high g
+[ "$code" = 0 ] && [ -n "$ran" ] || fail "--anyway starts on a full computer: $said"
+echo "20 60" >"$tmp/load"
+refused 1 "t1 already has the name" "a live name" taken "$tmp/brief.md" high g
+refused 1 "at most 16" "a name past the sidebar's width" a-name-that-is-long "$tmp/brief.md" high g
+refused 1 "lowercase slug" "a name with a path in it" ../new "$tmp/brief.md" high g
+refused 1 "no effort" "an effort that isn't one" new "$tmp/brief.md" fast g
+refused 1 "empty or can't be read" "no brief" new "$tmp/none.md" high g
+refused 1 "couldn't make the worktree" "a start point that isn't there" --from nowhere new "$tmp/brief.md" high g
+mkdir -p "$worktrees/me-new/node_modules"
+refused 1 "holds files" "a leftover folder" new "$tmp/brief.md" high g
+rm -r "$worktrees/me-new"
+git -C "$tmp/app" branch me/new
+refused 1 "me/new is already there" "a branch that's taken" new "$tmp/brief.md" high g
+git -C "$tmp/app" branch -q -D me/new
+refused 2 "start-worker.sh [options]" "a missing goal" new "$tmp/brief.md" high
+touch "$tmp/hc.down"
+refused 1 "hc didn't answer" "no hc" new "$tmp/brief.md" high g
+rm "$tmp/hc.down"
+# Claude Code's auto mode denied HQ's key press into a trust prompt twice on
+# 12/12, so a folder it doesn't trust is Tommy's to open first.
+trust "$main" false
+refused 1 "doesn't trust" "a repo that isn't trusted" new "$tmp/brief.md" high g
+trust "$main-two" true
+refused 1 "doesn't trust" "a repo beside a trusted one" new "$tmp/brief.md" high g
+trust "$(printf '%s/' "$main" | tr '/a-z' '\\A-Z')" true
+start spelled "$tmp/brief.md" high g
+[ "$code" = 0 ] || fail "trust counts in any case and with either slash: $said"
+
+# A checkout hook can fail once the worktree is there, or leave a file in it.
+hook="$tmp/app/.git/hooks/post-checkout"
+printf '#!/bin/sh\nexit 1\n' >"$hook" && chmod +x "$hook"
+refused 1 "post-checkout hook" "a failing checkout hook" new "$tmp/brief.md" high g
+[ ! -e "$worktrees/me-new" ] || fail "a failing checkout hook leaves no folder"
+printf '#!/bin/sh\necho x >made-by-hook\n' >"$hook"
+touch "$tmp/run.fails"
+start new "$tmp/brief.md" high g
+[ "$code" = 1 ] && [ ! -e "$worktrees/me-new" ] && ! git -C "$tmp/app" rev-parse -q --verify me/new >/dev/null || fail "a start hc refuses leaves no worktree or branch: $said"
+
+rm "$tmp/run.fails" "$hook"
+touch "$tmp/run.odd"
+start odd "$tmp/brief.md" high g
+[ "$code" = 0 ] && [ "$(printf '%s\n' "$said" | tail -1)" = t8 ] && [ -d "$worktrees/me-odd" ] || fail "a worker that runs is found by name when hc's answer can't be read: $said"
+
+# dispatch.md gives HQ this script's own options, and leaves the trust prompt to Tommy.
+for option in $(grep -oE -- '`--[a-z]+' "$here/references/dispatch.md" | tr -d '`' | sort -u); do
+  grep -qE -- "(^| )$option( [a-z|-]+)*\) " "$script" || grep -qE -- "^    $option \|.*\) |\| $option( \||\) )" "$script" || fail "dispatch.md names $option, which this script doesn't take"
+done
+grep 'hc keys' "$here/references/dispatch.md" | grep -qi trust && fail "dispatch.md answers a trust prompt with hc keys"
+
+[ "$failed" = 0 ] && echo "start-worker: all cases pass"
+exit "$failed"
