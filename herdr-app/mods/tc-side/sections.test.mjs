@@ -781,6 +781,14 @@ test("a long name leaves the words half the line, and an open question keeps its
   assert.equal(text(row("says-3")), who);
 });
 
+test("a long name is whole where the words beside it are short enough to leave it the room", async () => {
+  await open();
+  const who = "invoice-export-and-refunds", most = (words) => style(find(latest.inbox.says(theme(), "3", { name: who }, words, 308), "owner-3"), "max_w");
+  assert.ok(textPx(who, TEXT) > 154);
+  assert.ok(most("Picked 3a: one") >= textPx(who, TEXT));
+  assert.equal(most("Picked 3a: one list to scan, with the counts in sight"), 154);
+});
+
 test("with no HQ, a doc's questions are answered here and go to the session that asked", async () => {
   const { ids, row, cx, sent } = await answerHQ({ terminals: [], shared: { "tc.docs.needs": needs, "tc.docs.questions": [asking()] } });
   assert.deepEqual(ids(), ["rule-answer", "section-answer", `question-${PICKS}-k1`, `row-needs-${needs[1].path}`]);

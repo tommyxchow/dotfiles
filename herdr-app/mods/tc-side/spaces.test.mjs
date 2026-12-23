@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, icons, kids, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 import { div } from "../../test/fake-modules/gpui-kit.mjs";
 const { SHADE } = await loadMod("../shared/open-menu.js"), { setStill } = await import("../../shared/motion.js"), { cardRoom } = await loadMod("tc-side/rail.js");
+const { textPx } = await loadMod("../shared/lines.js"), { TEXT } = await loadMod("../shared/look.js");
 
 // Runs each task a list spawns, so a test can wait for git and the badge script.
 // The fake host answers at once, so a task still pending once the event loop turns
@@ -29,9 +30,9 @@ function checkout({ badge = { pr: "#12 approved âœ“", added: "+12", removed: "âˆ
   };
 }
 
-async function spaceRow({ width = 268, badge } = {}) {
+async function spaceRow({ width = 268, badge, name = "api" } = {}) {
   host.reset({
-    spaces: [{ id: "s1", name: "api", folder: FOLDER, active: true, tabs: [] }],
+    spaces: [{ id: "s1", name, folder: FOLDER, active: true, tabs: [] }],
     exec: checkout({ badge }),
   });
   const { SpaceList } = await loadMod("tc-side/spaces.js");
@@ -205,14 +206,11 @@ test("a commit in a repo with twelve spaces runs three badge scripts at a time, 
   assert.deepEqual(keys.filter((key) => !list.badge[key]), keys.slice(0, 1));
 });
 
-test("a long name is capped only when something follows it", async () => {
-  const withTail = await spaceRow();
-  host.reset({ spaces: [{ id: "s2", name: "A space with a really long name for tests", folder: "C:/notes", active: false, tabs: [] }] });
-  const { SpaceList } = await loadMod("tc-side/spaces.js");
-  const alone = new SpaceList(context().cx, false).rows(theme(), false, host.state.spaces).find((r) => r.elementId === "space-s2");
-
-  assert.equal(style(find(withTail, "name-s1"), "max_w"), 150);
-  assert.equal(style(find(alone, "name-s2"), "max_w"), undefined);
+test("a space's name has all the room its letters need before its branch gets any", async () => {
+  const name = "Checkout and invoices, spring", long = async (width) => { const row = await spaceRow({ width, name, badge: { pr: "#12" } }); return [style(find(row, "name-s1"), "max_w"), Boolean(find(row, "where-s1")), Boolean(find(row, "badge-s1"))]; };
+  assert.ok(textPx(name, TEXT) > 150);
+  assert.deepEqual(await long(480), [undefined, true, true]);
+  assert.deepEqual(await long(320), [undefined, false, true], "a stub of a branch would take letters from the name");
 });
 
 // Right-clicks the first space row at `position`, with the pointer having crossed the

@@ -679,10 +679,11 @@ export class Inbox {
   }
 
   // The one line under a row's title: whose it is, then what it says. A click on the name goes to the session. `color` is the
-  // words', and the name is always quieter or the same, and takes no more than half where there are words.
+  // words', and the name is always quieter or the same, and takes no more than half where the words need the rest.
   says(t, id, { name, address, app }, words, room, { color = t.muted } = {}) {
     const icon = name ? harnessIcon(t, `owner-${id}`, app, Boolean(address)) : [];
-    const label = name && div().id(`owner-${id}`).min_w(0).truncate().when(Boolean(words), (el) => el.max_w(Math.round(room / 2))).text_color(lookOf(t).faint).child(name).map(tipOn(t, `owner-${id}`, address ? `Go to ${name}` : name))
+    const most = Math.round(Math.max(room / 2, room - (icon.length ? ICON + NAME_GAP : 0) - textPx(`${words ?? ""}\u00a0· `, TEXT) - 4));
+    const label = name && div().id(`owner-${id}`).min_w(0).truncate().when(Boolean(words), (el) => el.max_w(most)).text_color(lookOf(t).faint).child(name).map(tipOn(t, `owner-${id}`, address ? `Go to ${name}` : name))
       .when(Boolean(address), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.leave(cx, () => goTo(address)); }));
     return h_flex().id(`says-${id}`).mt(2).h(LINE_PX).line_height(`${LINE_PX}px`).text_color(color).children(icon.map((el) => el.mr(NAME_GAP))).when(Boolean(label), (el) => el.child(label))
       .when(Boolean(label && words), (el) => el.child(div().flex_none().whitespace_nowrap().text_color(lookOf(t).faint).child("\u00a0· ")))

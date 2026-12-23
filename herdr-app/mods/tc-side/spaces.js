@@ -7,7 +7,7 @@
 // License 2.0 (herdr-app/LICENSE in the dotfiles repo). Changes: after ahead/behind,
 // a local repo's PR or default-branch CI badge and its uncommitted lines added and
 // removed, from the dotfiles badge script, so this and the agents list show the
-// same values; the name capped at 150px beside a tail, with no SIDE_MIN floor, and the repo and
+// same values; the name as wide as its letters, with no SIDE_MIN floor, and the repo and
 // branch as their own part that truncates first, then the name, while the marks
 // keep their width (one block holding both would never shrink below a long branch
 // and would squeeze the name out, and the floor would push the badge out of a
@@ -658,10 +658,10 @@ export class SpaceList {
     const kept = () => ["badge", aheadBehind && "aheadBehind", lines && "lines"].filter(Boolean);
     if (marksPx(kept()) > room) aheadBehind = false;
     if (marksPx(kept()) > room) lines = false;
-    // What the name (up to its 150px cap) and the marks leave the repo and branch: under 40px
+    // What the whole name and the marks leave the repo and branch: under 40px
     // (or their own width) they would read as a stub like "…ma", so they drop, as a squeezed
     // folder does in the panels.
-    const nameNeeds = Math.min(150, textPx(shown, TEXT)) - Math.min(NAME_FLOOR_PX, textPx(shown, TEXT));
+    const nameNeeds = textPx(shown, TEXT) - Math.min(NAME_FLOOR_PX, textPx(shown, TEXT));
     const placeRoom = room - nameNeeds - marksPx(kept());
     const where = place && placeRoom >= Math.min(NAME_FLOOR_PX, textPx(place, TEXT)) ? place : "";
     const hasMarks = (aheadBehind && (g.ahead > 0 || g.behind > 0)) || Boolean(b?.pr) || lines;
@@ -749,10 +749,10 @@ export class SpaceList {
           .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
           .when(!tree && !letters, el => el.child(h_flex().w(ICON).flex_none().items_center().justify_center()
             .child(emoji ? div().child(emoji) : div().size(10).rounded(3).bg(fill))))
-          // Capped only beside a tail, so the tail keeps room; alone, the name takes the row. Beside
-          // one it also keeps a floor, which gitTail leaves room for by dropping marks.
+          // The name takes the room its letters need before the repo and branch get any. Beside marks
+          // it also keeps a floor, which gitTail leaves room for by dropping them.
           .child(div().id(`name-${w.id}`).min_w(tail.length > 0 ? Math.min(NAME_FLOOR_PX, textPx(shown, TEXT)) : 0)
-            .when(tail.length > 0, (el) => el.max_w(150)).truncate().text_color(on ? t.foreground : t.muted).child(shown))
+            .truncate().text_color(on ? t.foreground : t.muted).child(shown))
           .children(tail),
       );
   }

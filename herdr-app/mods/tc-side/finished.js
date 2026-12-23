@@ -115,7 +115,7 @@ const WIDE = 380, PAD = 14, LINE = 19, EDGE = 8;
 const MOST = 12.5; // Rows before the list scrolls. Half of the next one shows, which says there's more.
 // How many rows of the list show with `n` to close and `stay` that stay. The half one is never the heading between them.
 const shows = (n, stay) => { const rows = n + stay + (n && stay ? 1 : 0); return rows <= MOST ? rows : n === Math.floor(MOST) ? MOST - 1 : MOST; };
-const NOTE = 150; // The most of a row a note takes, so a long branch name leaves the session's its room.
+const NOTE = 150; // The most of a row a note takes where the name needs the rest, so a long branch name leaves the session's its room.
 const listed = (sessions) => { const stay = sessions.filter(({ why }) => why).length; return shows(sessions.length - stay, stay) * ROW; };
 const tall = (sessions) => 2 * (PAD + 1) + LINE + 8 + listed(sessions) + 10 + 3 * LINE + PAD + ROW;
 
@@ -153,12 +153,12 @@ export class FinishedCard {
   }
 
   row(t, one) {
-    const says = one.closed ? "Closed" : one.why ? whyWords(one) : one.note, id = `finished-${one.address}`, wide = textPx(says ?? "", TEXT), room = WIDE - 2 * PAD - ICON - 8 - 12 - Math.min(NOTE, wide);
+    const says = one.closed ? "Closed" : one.why ? whyWords(one) : one.note, id = `finished-${one.address}`, wide = textPx(says ?? "", TEXT), both = WIDE - 2 * PAD - ICON - 8 - 12, most = Math.max(NOTE, both - Math.ceil(textPx(one.name, TEXT)) - 4), room = both - Math.min(most, wide);
     const whole = (part, words, px, most) => (el) => el.id(`${id}-${part}`).when(px > most, (cut) => cut.map(tipOn(t, `${id}-${part}`, words))).child(words);
     return h_flex().id(id).h(ROW).flex_none().gap(8).items_center()
       .child(h_flex().size(ICON).flex_none().when(Boolean(one.why), (el) => el.opacity(0.6)).children([appIcon(one.program, ICON, t)].filter(Boolean)))
       .child(div().flex_1().min_w(0).truncate().text_color(one.why || one.closed ? t.muted : t.foreground).map(whole("name", one.name, textPx(one.name, TEXT), room)))
-      .when(Boolean(says), (el) => el.child(div().flex_none().max_w(NOTE + 4).truncate().pl(4).text_color(lookOf(t).faint).map(whole("note", says, wide, NOTE))));
+      .when(Boolean(says), (el) => el.child(div().flex_none().max_w(most + 4).truncate().pl(4).text_color(lookOf(t).faint).map(whole("note", says, wide, most))));
   }
 
   render(t) {

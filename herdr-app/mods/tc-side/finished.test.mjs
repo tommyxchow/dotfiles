@@ -53,6 +53,13 @@ test("one that's plainly not finished is never looked into: on screen, pinned, H
   assert.deepEqual(asked, [["look", ["t8"]]]);
 });
 
+test("a note in the card is whole where the session's name leaves it the room, and gives way to a long one", async () => {
+  const note = "On tommyxchow/invoice-export-emails", most = async (name) => { const it = await card(await sidebar([front, { address: "t2", name }], { t2: { why: null, note } })), el = find(it.draw(), "finished-t2-note"); return [style(el, "max_w"), Boolean(el.tip)]; };
+  const [px, tip] = await most("nav");
+  assert.ok(px > 220 && !tip, `${px}`);
+  assert.deepEqual(await most("a-session-with-a-very-long-name-someone-typed"), [154, true]);
+});
+
 test("it looks again when a session has had another turn, and not on every draw", async () => {
   const side = await sidebar([front, { address: "t2" }], { t2: DONE });
   side.draw(); await side.settle();
