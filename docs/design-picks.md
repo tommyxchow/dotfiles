@@ -50,7 +50,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 
 ![The tint behind a doc's title, red and green, in dark and light](design-picks/tint.webp)
 
-- **Won:** 1a, a short tint behind the title, red when the doc needs me and green when it's good. It scrolls away with the title.
+- **Won:** 1a, a short tint behind the title, red when the doc needs me and green when it's good. It scrolls away with the title. Since 12/23 the tint is [a lamp](#four-parts-are-drawn-like-real-objects), with the same two colors.
 - **Lost:** a stronger box with no tint, and the first tint, which was twice as tall and stayed behind the text.
 - **Why:** the tall one was "a tad bit too much", and with none "i lowkey missed the red color like some of it at least. i like colors just not overdoing".
 - **Source:** 12/19, `docs-reader`. Live.
@@ -315,6 +315,16 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Why:** "having little subtle animations like that is something i like having those nice little touches so that apps feel like polished and alive ish and elegant nice fun to use".
 - **The limit:** "for actions like that happen often quickly we want to avoid animation" (12/19).
 - **Source:** 12/20, my words; `motion-pass` has the rest. Live.
+
+### Four parts are drawn like real objects
+
+![The light, the main button, the weekly limit and the finish light, each with what lost](design-picks/real-objects.webp)
+
+- **Won:** 164a, one lamp over the Inbox, Home and Docs. 165a, a button with a steel rim whose face goes down. 167a, a bead of hot glass that cools to green as an agent finishes. For the weekly limit, the plain bar and the cells as one: seven cells as slim as the bar was.
+- **Lost:** ribbed glass and a lamp for each thing waiting, lit glass and a key that stays down, a light under the row and a spark along its steps. The cells as big as batteries and the needle dial were too much beside the rest.
+- **Why:** "I want things to like feel alive as if they're like actually working". So each one moves only as something real happens, and holds still the rest of the time.
+- **One look goes everywhere it's true.** On the button: "Is it weird that it's a one-off". It's on every main button now, one to a group, and the ones beside it are flat. The lamp is only where something can wait on me.
+- **Source:** 12/23, questions 164 to 167 (`real-feel`). The cells, and which pages have the lamp, are a session's reading of my answers.
 
 ### Closing asks only when something would be lost
 
