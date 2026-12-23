@@ -94,6 +94,7 @@ start nav "$tmp/brief.md" high "The list keeps its place"
 [ -f "$HOME/.local/state/hq/closes/nav-two.md" ] || fail "another worker's close stays"
 case "$(word_after --cwd)" in *"/.herdr/worktrees/app/me-nav") ;; *) fail "it runs in the worktree: $(word_after --cwd)" ;; esac
 [ "$(word_after --label)" = "tc.goal=The list keeps its place" ] || fail "the goal is its label"
+printf '%s\n' "$ran" | grep -qx "tc.step=plan" || fail "new work starts at Plan"
 [ "$(word_after --model) $(word_after --effort)" = "opus high" ] || fail "the model and effort"
 [ "$(word_after --settings)" = '{"autoContinueAtUsageLimit":false}' ] || fail "it waits for HQ after a usage limit"
 [ "$(word_after --disallowedTools)" = "Artifact,ReportFindings,ScheduleWakeup,Workflow,mcp__claude-in-chrome" ] || fail "the tools it goes without: $(word_after --disallowedTools)"

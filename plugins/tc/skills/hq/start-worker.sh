@@ -161,11 +161,15 @@ elif [ -z "$continue" ]; then
 fi
 # Git Bash otherwise rewrites what looks like a Unix path, in the brief too.
 [ -z "$windows" ] || folder=$(cygpath -m "$folder")
+# New work starts at its plan, so its row reads "Plan, 1 of 6" until it says more.
+# A session in a folder already there may only answer a question, which has no steps.
+step=()
+[ -z "$made" ] || step=(--label tc.step=plan)
 # --disallowedTools takes a list, so a single-value flag follows it, or the brief
 # would be read as more tool names.
 errors=$(mktemp)
 started=$(MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' hc run --bg --json --outlive-parent --no-notify \
-  --name "$name" --cwd "$folder" --label "tc.goal=$goal" \
+  --name "$name" --cwd "$folder" --label "tc.goal=$goal" ${step[@]+"${step[@]}"} \
   claude --name "$name" --disallowedTools "$off" ${settings[@]+"${settings[@]}"} \
   --model "$model" --effort "$effort" "$message" 2>"$errors" </dev/null)
 address=$(printf '%s' "$started" | jq -r '.address // empty' 2>/dev/null | tr -d '\r')
