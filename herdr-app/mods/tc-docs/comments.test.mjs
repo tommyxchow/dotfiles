@@ -651,3 +651,71 @@ test("a draft the page brought back goes on from its last word on the enlarged p
   page.enlarge(); await page.click("zoomed-comment");
   assert.deepEqual([caret, Boolean(page.at("comment-box"))], [{ start: 4, end: 4 }, true]);
 });
+
+// Words selected in parts of the doc, each [its place on the page, its words], and the bar by them.
+function selecting({ docs, cx, draw }) {
+  docs.pane = { x: 0, y: 0 }; docs.height = 900; draw();
+  return (...parts) => { for (const [piece, words] of parts) docs.selects(docs.doc(), piece)(words && { text: words, position: { x: 200, y: 300 } }, cx); draw(); };
+}
+
+test("Comment by selected words opens their part's box with the words in it, and what's typed goes with them", async () => {
+  const page = await open(), select = selecting(page), i = page.part("Second"), { docs } = page;
+  select([i + 1, "Second"]);
+  await page.click("comment-quote");
+  assert.ok(find(page.at(`piece-${KEY}|${i + 1}`), "comment-box"), "under its part");
+  assert.equal(docs.comments.input.value(), '"Second": ');
+  assert.equal(find(page.draw(), "quote")?.handlers.on_hover, undefined, "the bar is on its way out");
+  page.type('"Second": say third'); await page.click("comment-add"); await page.click("answers-send");
+  assert.match(page.sent[0][2], /on the paragraph in "One"\n   > Second part\.\n   "Second": say third$/);
+});
+
+test("a box with only the words quoted is empty: nothing to add, keep, bring back or send", async () => {
+  for (const leave of [(page) => page.click("comment-cancel"), async (page) => page.docs.comments.shut(), (page) => { page.hover(page.part("First")); return page.click(`comment-${page.part("First")}`); }]) {
+    const page = await open(), select = selecting(page), i = page.part("Second");
+    select([i + 1, "Second"]); await page.click("comment-quote");
+    await page.click("comment-add"); assert.deepEqual(ids(), [], "Add does nothing yet");
+    select([i + 1, "Second"]); await page.click("comment-quote");
+    page.type('"Second": x'); page.type('"Second": '); page.docs.comments.keep(); // Typed and taken out again.
+    await leave(page);
+    assert.deepEqual([kept(), page.docs.comments.removed.length], [{ list: [], drafts: [] }, 0]);
+  }
+});
+
+test("words quoted while a comment on that part is being written join it, and on another part start a new one", async () => {
+  const page = await open(), select = selecting(page), i = page.part("Second"), { docs } = page;
+  page.hover(i); await page.click(`comment-${i}`); page.type("Two things.");
+  select([i + 1, "part"]); await page.click("comment-quote");
+  assert.equal(docs.comments.input.value(), 'Two things.\n"part": ');
+  select([page.part("First") + 1, "First"]); await page.click("comment-quote");
+  assert.equal(docs.comments.input.value(), '"First": ');
+  assert.deepEqual(kept().list.map((c) => c.text), ['Two things.\n"part":']);
+});
+
+test("a box with quoted words that waited as a draft is still a new one, and still empty without more", async () => {
+  const page = await open(), i = page.part("Second"), again = async () => { page.docs.comments.leave(); const next = await page.page(); next.draw(); return [next, selecting(next)]; };
+  selecting(page)([i + 1, "Second"]); await page.click("comment-quote"); page.type('"Second": hm');
+  let [back, select] = await again();
+  assert.equal(back.docs.comments.input.value(), '"Second": hm');
+  select([i + 1, "part"]); await back.click("comment-quote");
+  assert.equal(back.docs.comments.input.value(), '"Second": hm\n"part": ', "more words join it");
+  assert.deepEqual(kept().list, []);
+  back.type('"Second": '); await back.click("comment-add");
+  assert.deepEqual(kept().list, [], "Add does nothing");
+  back.docs.comments.keep(); assert.deepEqual(kept().drafts, []);
+  back.hover(i); await back.click(`comment-${i}`); back.type("One."); await back.click("comment-add");
+  assert.deepEqual(Object.keys(kept().list[0]).sort(), ["id", "on", "text"], "what's kept of a comment is as it was");
+});
+
+test("Comment is there for the parts that take one, and goes on the last of several", async () => {
+  const page = await open({ body: ASKS }), select = selecting(page), shows = () => page.at("comment-quote") !== null, clear = () => { page.docs.picked = null; page.draw(); };
+  const choice = page.part("The list"), why = page.part("Why we ask"), heading = page.part("Which way");
+  select([choice + 1, "The list"]); assert.deepEqual([shows(), page.at("copy-quote") !== null], [false, true], "a choice has its own note"); clear();
+  select([-4, "Plan"]); assert.equal(shows(), false, "nor the doc's title"); clear();
+  select([0, "one question"]); await page.click("comment-quote");
+  assert.ok(find(page.at("top-card"), "comment-box"), "the verdict takes one"); clear();
+  select([why + 1, "ask."], [heading + 1, "Which way?"], [choice + 1, "The list"]); await page.click("comment-quote");
+  assert.ok(find(page.at(`piece-${KEY}|${heading + 1}`), "comment-box"));
+  assert.equal(page.docs.comments.input.value(), '"ask. Which way? The list": ');
+  const short = await open(), pick = selecting(short); pick([1 / 1e4 * (short.part("Short") + 1), "Short"]); await short.click("comment-quote");
+  assert.ok(find(short.at("tldr"), "comment-box"), "a point of the TL;DR");
+});

@@ -7,9 +7,10 @@ import { commentItem } from "./shared/comments.js";
 import { read, write } from "./shared/one-read.js";
 
 // By doc, in Herdr's shared state, so every page showing the doc has the same ones and they outlast a restart:
-// { [doc's key]: { list: [{ id, on, text, sent, to, copied, was }], drafts: [{ id, on, text }], gone: [{ id, text, sent, to, copied }] } }.
+// { [doc's key]: { list: [{ id, on, text, sent, to, copied, was }], drafts: [{ id, on, text, quote }], gone: [{ id, text, sent, to, copied }] } }.
 // `on` is the part (`anchorOf`), `sent` when it went, `was` when one edited since had gone, and `drafts` is what's in
-// each page's open box, with the id of the comment it edits or its own, so two pages never write over each other.
+// each page's open box, with the id of the comment it edits or its own, so two pages never write over each other,
+// and with the words it was opened with (`quote`).
 // `gone` are those that went after another page had removed them, whose Undo there has to say so.
 export const COMMENTS = "tc.docs.comments";
 const GONE_MS = 86_400_000; // How long one that went after it was removed is remembered, for an Undo.

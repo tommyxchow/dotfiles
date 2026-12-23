@@ -29,7 +29,7 @@ const CARET = 8; // Room past the last letter, so the words are never as wide as
 const INPUT_END = 10; // What a text box keeps free at the right of its words.
 const CHECK = "mods/tc-docs/check.svg";
 
-// One for each page. `box` is the comment being written on the doc on screen, { key, id, on, text, kept, typed, fresh }: `kept` once
+// One for each page. `box` is the comment being written on the doc on screen, { key, id, on, text, quote, kept, typed, fresh }: `kept` once
 // it's a draft in the shared state, `typed` when it was last typed in since, and `fresh` until it was brought into view.
 export class Comments {
   // `scrolling` says whether the page is on its way. Every part passes under the pointer then, and each would have the
@@ -43,7 +43,7 @@ export class Comments {
     this.input.on("change", (_e, cx) => {
       const text = this.input.value(), box = this.box;
       if (!box || text === box.text) return;
-      const filled = Boolean(text.trim()) !== Boolean(box.text.trim()), turns = this.oneLine(text) !== this.oneLine(box.text);
+      const filled = Boolean(saysOf({ ...box, text })) !== Boolean(saysOf(box)), turns = this.oneLine(text) !== this.oneLine(box.text);
       Object.assign(box, { text, typed: Date.now() });
       // The box draws its own words, so a key draws the doc again only when it changes something else: whether there's
       // anything to add, or where the buttons go.
@@ -62,9 +62,9 @@ export class Comments {
     const { box } = this;
     if (!box?.typed || Date.now() - box.typed < rested) return;
     box.key = keyNow(box.key); box.typed = 0;
-    box.kept = Boolean(box.text.trim()); // One emptied has nothing to keep.
+    box.kept = Boolean(saysOf(box)); // One emptied has nothing to keep.
     const { drafts } = commentsOn(box), others = without(drafts, box.id);
-    if (box.kept || others.length < drafts.length) keepComments(box, { drafts: box.kept ? [...others, { id: box.id, on: box.on, text: box.text }] : others });
+    if (box.kept || others.length < drafts.length) keepComments(box, { drafts: box.kept ? [...others, { id: box.id, on: box.on, text: box.text, ...(box.quote && { quote: box.quote }) }] : others });
   }
   // The box follows its draft, which another page showing the doc can have written, added or dropped. A page takes one
   // that's waiting only as it opens the doc, since later on it's being written in another. Says whether anything changed.
@@ -113,8 +113,15 @@ export class Comments {
   // Gives the box the keyboard, after the last word in it.
   goOn() { const end = this.box.text.length; this.input.set_selected_range({ start: end, end }); this.input.focus(); }
   open(doc, index) {
-    if (this.box && this.box.key === doc.key && !this.box.text.trim() && placeOf(doc, this.box.on).index === index) { this.input.focus(); return; }
+    if (this.box && this.box.key === doc.key && !saysOf(this.box) && placeOf(doc, this.box.on).index === index) { this.input.focus(); return; }
     this.start(doc, { id: commentId(), on: anchorOf(doc, index), text: "", added: true });
+  }
+  // A new one that starts with some of its part's words, for a comment on only those. A new one being written there takes them at its end.
+  quote(doc, index, words) {
+    const { box } = this, quote = `"${words}": `, isNew = !commentsOn(doc).list.some((c) => c.id === box?.id);
+    if (box?.key !== doc.key || !isNew || !saysOf(box) || placeOf(doc, box.on).index !== index) { this.start(doc, { id: commentId(), on: anchorOf(doc, index), text: quote, quote, added: true }); return; }
+    Object.assign(box, { text: `${box.text.trimEnd()}\n${quote}`, typed: Date.now(), fresh: true });
+    this.input.set_value(box.text); this.goOn();
   }
   edit(doc, id) {
     const comment = this.all(doc).find((c) => c.id === id);
@@ -136,7 +143,7 @@ export class Comments {
   // A press on Cancel closes the room of a new one. Escape is a key, so that's at once.
   closes(t, doc, cx) {
     const { box } = this;
-    if (!box?.added || box.text.trim() || !(t.motion instanceof Motion)) return;
+    if (!box?.added || saysOf(box) || !(t.motion instanceof Motion)) return;
     this.left = { id: this.boxId(), key: doc.key, index: placeOf(doc, box.on).index };
     t.motion.fold(this.left.id, false, cx);
   }
@@ -145,7 +152,7 @@ export class Comments {
     const { box } = this, { list, drafts } = commentsOn(doc);
     this.box = null; this.input.blur();
     if (!box) return;
-    if (box.text.trim() && !list.some((c) => c.id === box.id)) this.removed.push({ comment: { id: box.id, on: box.on, text: box.text.trim() }, before: list.map((c) => c.id) });
+    if (saysOf(box) && !list.some((c) => c.id === box.id)) this.removed.push({ comment: { id: box.id, on: box.on, text: box.text.trim() }, before: list.map((c) => c.id) });
     if (drafts.some((d) => d.id === box.id)) keepComments(doc, { drafts: without(drafts, box.id) });
   }
   // It stays here until Undo or the doc is left, so a restart or another page never brings it back.
@@ -316,7 +323,7 @@ export class Comments {
     const stacked = !this.oneLine(box.text), was = changed && this.was(t, box, inside - ends - FOOT_GAP);
     const buttons = h_flex().flex_none().gap(2).items_center().justify_end()
       .child(textButton("comment-cancel", "Cancel", t, (cx) => { this.closes(t, doc, cx); this.cancel(doc); this.done?.(); }, null, true))
-      .child(solidButton("comment-add", adds, t, (cx) => { this.add(doc); this.done?.(); cx.notify(); }, !box.text.trim()));
+      .child(solidButton("comment-add", adds, t, (cx) => { this.add(doc); this.done?.(); cx.notify(); }, !saysOf(box)));
     return commentRow(commentBox(h_flex().id("comment-box").relative().cursor_text(), t, this.focused, true, floats ? lookOf(t).box : lookOf(t).corner, !filled && !floats, floats ? t.popover : t.background), FILLED, t.foreground, 1).on_click(() => this.input.focus()).on_size_change((_size, cx) => this.grew?.(cx))
       .child(v_flex().flex_1().min_w(0)
         // A text box keeps this much at its right for the caret, so without it the words would wrap sooner here than once saved.
@@ -329,6 +336,8 @@ export class Comments {
 
 // Whether a comment is one line in `room`. Past what the narrowest letters could fit it isn't worth measuring.
 const fitsBeside = (text, room) => !text.includes("\n") && text.length * WORDS / 4 <= room && textPx(text, WORDS) <= room;
+// What a box says, which is nothing while it only has the words it was opened with (`quote`).
+const saysOf = ({ text, quote }) => (text.trim() === quote?.trim() ? "" : text.trim());
 // Opened and not typed in yet, so what it says may be old. One that's been emptied has no draft either.
 const isUntouched = (box) => !box.typed && !box.kept && Boolean(box.text.trim());
 // A comment as it is once those in `receipts` went: as sent, or to send again where it says something else by now.
@@ -339,8 +348,8 @@ function received(comment, receipts) {
 }
 const without = (list, id) => list.filter((c) => c.id !== id);
 // `list` with what a box says in it. An empty one changes nothing, and one that went and says something else now has to go again.
-function into(list, { id, on, text }) {
-  const said = text.trim(), was = list.find((c) => c.id === id);
+function into(list, { id, on, text, quote }) {
+  const said = saysOf({ text, quote }), was = list.find((c) => c.id === id);
   if (!said || was?.text === said) return list;
   return was ? list.map((c) => (c === was ? { id, on: c.on, text: said, was: c.sent ?? c.was } : c)) : [...list, { id, on, text: said }];
 }

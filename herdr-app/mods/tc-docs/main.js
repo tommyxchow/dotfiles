@@ -18,7 +18,8 @@
 // - A block of code has a button that copies it, one that wraps it when a line is too long, and one
 //   that types it into a session when the line above hands it to one.
 // - The copy button by a doc's title, on its row, or by a heading copies where that is, its title and
-//   path, to paste to a session. The one by words just selected copies those words and where they are, on one line.
+//   path, to paste to a session. The one by words just selected copies those words and where they are, on one line,
+//   and one beside it opens a comment on them.
 // - The doc on screen and its section are kept in shared state (HERE in shared/docs-open.js), where a
 //   session looks up what "this doc" means.
 // - Find marks every match in the open doc and scrolls to one, with the Changes panel's keys:
@@ -86,7 +87,7 @@ import { sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
 import { HERE, folders, slash, shownDocs, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, onHalf, tidyTwins } from "./shared/docs-open.js";
 import { HANDOFF, PAGES, keptPage, madeFor, sayPage } from "./shared/pages.js";
-import { listOf, codeOf, literal, plain, resolvePath, sectionAt, slugsOf, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
+import { listOf, codeOf, literal, plain, resolvePath, sectionAt, slugsOf, inShort, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, reading, serif, titleSize, imageBox, blockBox, freshFill, HANG, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, pieceAt, blankHeadPx, Counted, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { endButton, iconButton, solidButton, textButton, toggleButton, switcher } from "./shared/buttons.js";
@@ -202,6 +203,9 @@ const IN_DAY = 20, IN_KIND = 8;
 const newest = (rows, most) => (rows.length > most + 2 ? [rows.slice(0, most), rows.slice(most)] : [rows, []]); // Never a fold over one or two.
 const SEARCH = 210; // The search box beside the list's title.
 const CARD = 400, POINTS = 3; // A row's card: wide enough for a point to take two lines or so, and what a glance takes in.
+
+// The buttons by selected words, each its icon and words in a text button.
+const wideAs = (label) => Math.ceil(textPx(label, TEXT_PX)) + ICON_PX + 26, COPY_WIDE = wideAs("Copy with path"), COMMENT_WIDE = wideAs("Comment");
 
 const tone = (t, kind) => (kind === "needs" ? t.needs : kind === "good" ? t.finished : t.muted);
 const updatedAt = (doc) => `Updated ${whenIn(doc.at)}`;
@@ -2129,25 +2133,32 @@ export default class Docs extends View {
   quoteAt(doc) {
     const picked = this.picked, { hash, parts, at, y } = picked ?? {};
     if (hash !== doc.hash || !at || !this.pane) return null;
-    const zoom = settings().zoom ?? 1, copy = this.copies.at(`quote-${doc.key}`, quoteLink([...parts].sort(([a], [b]) => a - b).map(([, words]) => words).join(" "), doc.key, this.sectionOf(doc, Math.min(...parts.keys()) - 1)));
+    const zoom = settings().zoom ?? 1, words = [...parts].sort(([a], [b]) => a - b).map(([, words]) => words).join(" "), copy = this.copies.at(`quote-${doc.key}`, quoteLink(words, doc.key, this.sectionOf(doc, Math.min(...parts.keys()) - 1)));
     const done = copy.done && picked.copied; // Not when what was copied is the selection before this one.
     if (picked.gone && !(picked.copied ? done : picked.over)) return null;
-    const wide = textPx("Copy with path", TEXT_PX) + 2 * ICON_PX + 26, left = (at.x - this.pane.x) / zoom + 6, top = (at.y - this.pane.y) / zoom + 14 - (this.scrolls.get(doc.key).offset().y - y);
-    return top < 0 || top > this.height - ROW ? null : { picked, copy, done, top, left: Math.max(8, Math.min(left, this.width - wide - 8)) };
+    const on = this.takesComment(doc, parts), wide = COPY_WIDE + (on === null ? 0 : 2 + COMMENT_WIDE) + 2, left = (at.x - this.pane.x) / zoom + 6, top = (at.y - this.pane.y) / zoom + 14 - (this.scrolls.get(doc.key).offset().y - y);
+    return top < 0 || top > this.height - ROW ? null : { picked, copy, done, on, words, top, left: Math.max(8, Math.min(left, this.width - wide - 8)) };
   }
-  // By the end of a selection, a button that copies it with where it's from. It scrolls with the words, and fades out
-  // where it was with what it said.
+  // The part a comment on what's selected goes on: the last one it reaches, so the box opens near the words' end. A choice
+  // has a note of its own, and the title and the dates take none, so with only those it's null.
+  takesComment(doc, parts) {
+    const at = (piece) => (piece >= 1 ? piece - 1 : piece === HEAD.verdict || piece === HEAD.label ? VERDICT : piece > HEAD.says ? Math.round(piece * 1e4) - 1 : null);
+    return [...parts.keys()].sort((a, b) => b - a).map(at).find((index) => index !== null && !this.answers.at(doc, index, this.asks)) ?? null;
+  }
+  // By the end of a selection, a bar that copies it with where it's from or comments on it. It scrolls with the words, and
+  // fades out where it was with what it said. Copy keeps its width as it says Copied, so Comment stays where it is.
   quoteButton(t, doc) {
     const now = this.quoteAt(doc), put = this.motion.aside("quote", Boolean(now), doc.key, (el, up) => pop(el, up, { top: 4 }));
     if (now) this.quoted = now;
     // Gone from under the pointer, which Herdr doesn't say, so the next one would count as pointed at and stay without its words.
     else if (this.picked) this.picked.over = false;
     if (!put) return [];
-    const { picked, copy, done, top, left } = this.quoted;
+    const { picked, copy, done, on, words, top, left } = this.quoted;
     return [div().id("quote").absolute().top(top).left(left)
       .when(Boolean(now), (e) => e.on_hover((over, cx) => { picked.over = over; cx.notify(); }).on_mouse_down("left", (_e, cx) => cx.stop_propagation()))
-      .child(put(div()).id("quote-in").rounded(lookOf(t).corner + 1).border_1().border_color(t.border).bg(t.popover).map(raised.menu)
-        .child(textButton("copy-quote", done ? "Copied" : "Copy with path", t, (cx) => { if (now) { picked.copied = true; copy.click(cx); } }, checkOver(t, "copy-quote", `${ICON}/copy.svg`, done), true)))];
+      .child(put(h_flex()).id("quote-in").gap(2).rounded(lookOf(t).corner + 1).border_1().border_color(t.border).bg(t.popover).map(raised.menu)
+        .child(textButton("copy-quote", done ? "Copied" : "Copy with path", t, (cx) => { if (now) { picked.copied = true; copy.click(cx); } }, checkOver(t, "copy-quote", `${ICON}/copy.svg`, done), true).w(COPY_WIDE))
+        .when(on !== null, (e) => e.child(textButton("comment-quote", "Comment", t, () => { if (now) { this.comments.quote(doc, on, inShort(words)); this.picked = null; } }, BUBBLE, true))))];
   }
   // The heading a block is under, or nothing above the first.
   sectionOf(doc, index) { return doc.blocks.slice(0, Math.max(0, index + 1)).findLast((b) => b.kind === "h2" || b.kind === "h3")?.text ?? null; }
