@@ -20,6 +20,8 @@ const LOW = { nap: 3, peek: 3 };
 const RESTS = new Set(["idle", "shipped"]);
 // After the walk to its last step, in ms from there: up and down, then a smaller one. Then its arms come down.
 const AFTER_WALK = 620, APART = 90, HOPS = [{ high: 13, from: 0, ms: 170 }, { high: 5, from: 350, ms: 110 }], ARMS_DOWN = 1100;
+// Its job is logged as live a moment before or after its step moves on. From when that's seen it waits at least this long to be on its last one, and then, as Home next draws, it hops where it stands.
+const WAITS = 10_000;
 const LASTS = AFTER_WALK + ARMS_DOWN + 12 * APART;
 
 export const asleep = ({ state, since, finished }, now = Date.now()) => RESTS.has(state) && now - Math.max(since ?? 0, state === "shipped" ? finished?.at ?? 0 : 0) > DOZES && Boolean(since ?? finished);
@@ -43,10 +45,11 @@ function dressed(name, stands, size, today) {
 }
 
 // `body()` draws its icon as it is, `size` its square, `id` its own on this page, `card` its card's, and `turn` its place among them.
-export function character(t, agent, body, { size, id, card, turn, entries }) {
+export function character(t, agent, body, { size, id, card, turn, entries, arrived = true }) {
   const faced = agent.app?.icon === FACE, box = div().relative().size(size).flex_none(), today = faced ? holiday() : null, drawn = (name) => dressed(name, body, size, today), stands = () => drawn("stands");
+  const hop = `hop-${id}`, live = cheeredAt(entries, agent.name), fresh = (t.motion?.walks?.(`live-${id}`, live, { duration: WAITS }) ?? HELD) !== HELD;
   // Asked every time, or one that woke would hop for something it slept through.
-  const pace = t.motion?.walks?.(`hop-${id}`, cheeredAt(entries, agent.name), { duration: LASTS }) ?? HELD, sleeps = asleep(agent), hops = !sleeps && pace !== HELD;
+  const pace = t.motion?.walks?.(hop, fresh && !arrived ? t.motion.places.get(hop)?.place ?? null : live, { duration: LASTS }) ?? HELD, sleeps = asleep(agent), hops = !sleeps && pace !== HELD;
   if (sleeps) {
     const peeks = Boolean(t.motion?.has(card) || t.motion?.has(`${card}-lift`)), z = (px, left, top) => div().absolute().left(left).top(top).text_size(px).line_height(1).font_semibold().text_color(lookOf(t).faint).child("z");
     return box.child(faced ? drawn(peeks ? "peek" : "nap") : body()).children(peeks ? [] : today ? [z(11, size + 5, -11)] : [z(9, size - 5, -1), z(11, size + 1, -9)]); // Clear of what it wears.

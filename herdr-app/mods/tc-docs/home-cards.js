@@ -97,7 +97,7 @@ function walk(t, agent, room, view) {
     .when(Boolean(steps), (e) => e.child(div().absolute().left(0).bottom(0).child(stepLine(t, address, steps, stepState(state, wrong), room, { policy: WALK }))))
     .child(says("ahead", ahead).absolute().bottom(stand).left(0).w(Math.max(0, x - BESIDE)).justify_end().opacity(ahead ? 1 : 0).when(moves, (e) => e.transition("opacity", ahead && pace !== HELD ? ARRIVED : HELD)))
     .child(h_flex().id(`walker-${id}`).absolute().bottom(stand).left(x).gap(BESIDE).items_center()
-      .when(moves, (e) => e.transition("left", pace)).children(body ? [character(t, agent, () => appIcon(agent.app, size, t), { size, id: `walker-${id}`, card: `agent-${address}`, turn: view.crew.busy.indexOf(agent), entries: view.log.entries }), says("step", !ahead)] : [says("step", !ahead)]));
+      .when(moves, (e) => e.transition("left", pace)).children(body ? [character(t, agent, () => appIcon(agent.app, size, t), { size, id: `walker-${id}`, card: `agent-${address}`, turn: view.crew.busy.indexOf(agent), entries: view.log.entries, arrived: at === (steps?.length ?? 1) - 1 }), says("step", !ahead)] : [says("step", !ahead)]));
 }
 
 // ---- the card

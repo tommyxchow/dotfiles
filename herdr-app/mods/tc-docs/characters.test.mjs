@@ -1,9 +1,9 @@
 // Tests for characters.js. Run: node --test herdr-app/mods/tc-docs/characters.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findAll, loadMod, text, theme } from "../../test/fake-host.mjs";
+import { findAll, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
-const { asleep, character, cheeredAt } = await loadMod("tc-docs/characters.js"), { Motion } = await loadMod("../shared/motion.js");
+const { asleep, character, cheeredAt } = await loadMod("tc-docs/characters.js"), { Motion } = await import("../../shared/motion.js");
 const NOW = new Date(2026, 11, 22, 12).getTime(), MINUTE = 60_000;
 
 test("only an agent at rest falls asleep, after five minutes, and one whose work shipped counts from then", () => {
@@ -37,4 +37,20 @@ test("on a holiday Claude's character is dressed for it, awake or asleep, and an
   assert.deepEqual(drawings(claude, "idle", spooky), ["ghost-nap"]);
   assert.deepEqual(drawings("icons/opencode.svg", "working", eve), []);
   assert.equal(zs("icons/opencode.svg", eve), 2, "its zs keep their places too");
+});
+
+test("it hops once it stands on its last step, whether its ship is logged before or after it gets there", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const page = () => {
+    const motion = new Motion(), log = [];
+    return { log, hops: (arrived) => { t.mock.timers.tick(500); motion.seen(); return findAll({ children: [character(motion.on(theme(), null), { name: "nav", app: { icon: "icons/claude.svg" }, state: "working" }, () => ({ children: [] }), { size: 24, id: "w", card: "c", turn: 0, entries: log, arrived })] }, (n) => n.elementId === "w-up-0").some((n) => style(n, "top") === -13); } };
+  }, ships = (log) => log.push({ kind: "shipped", by: "nav", took: { started: { at: Date.now() - 200 * MINUTE }, live: { at: Date.now() - MINUTE } } });
+  const settled = (one, arrived) => { for (let i = 0; i < 8; i++) assert.equal(one.hops(arrived), false); };
+
+  const first = page(); settled(first, false); ships(first.log);
+  assert.deepEqual([first.hops(false), first.hops(false), first.hops(true)], [false, false, true], "logged first, it waits");
+  const after = page(); settled(after, true); ships(after.log);
+  assert.equal(after.hops(true), true, "there first");
+  const stays = page(); settled(stays, false); ships(stays.log); const seen = Array.from({ length: 30 }, () => stays.hops(false));
+  assert.deepEqual([seen.indexOf(true) > 15, seen.at(-1)], [true, false], "on to something else already, it hops where it stands");
 });
