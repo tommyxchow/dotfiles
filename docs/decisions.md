@@ -107,7 +107,8 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   Claude model beside each, so another vendor's model can take a role when I
   name it. The pairings follow Artificial Analysis's score and cost per task,
   where Opus 5.6 scores above Fable 5.2 at every level and costs less
-  (2026-12-21), so one model is both the daily driver and the top one. Fable is
+  (2026-12-21), so one model is both the daily driver and the top one, and HQ runs on it too
+  (my pick, 2026-12-23). Fable is
   a second opinion, and the step up when Opus falls short. They also follow
   Anthropic's effort docs (2026-11-15): Haiku runs at
   `high`, not the `xhigh` those numbers favored, because Anthropic's notes
