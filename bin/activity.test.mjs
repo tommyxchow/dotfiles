@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { append, dayTimes, entriesOn, leaves, storyIn } from "./activity.mjs";
-import { KEEP_DAYS, answersIn, asksOf, dayIn, dayOf, entriesIn, firstDay, linesIn, pushesIn } from "../herdr-app/shared/activity.js";
+import { KEEP_DAYS, answersIn, asksOf, dayIn, dayOf, entriesIn, firstDay, linesIn, nowLive, pushesIn } from "../herdr-app/shared/activity.js";
 import { nodeAs } from "../herdr-app/test/node-as.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
@@ -240,6 +240,20 @@ test("a push speaks for no other work", () => {
   assert.deepEqual(told(pass, closed("a", 9, 20, { session: "" }), push("2", "passed", 9, 12, { session: "" })), [], "two with no session");
   assert.deepEqual(told(pass, closed("a", 9, 20, { repo: "docs" })), [], "another repo's");
   assert.deepEqual(told(push("1", "failed", 9, 10), closed("a", 9, 20)), ["wrong: CI failed on a push to main in app"]);
+});
+
+test("work that's live isn't said to wait for a push", () => {
+  for (const [said, now] of [
+    ["The digest fix is finished and ready to push", "The digest fix is finished"],
+    ["The digest fix is ready to push", "The digest fix is live"],
+    ["The digest fix is committed as 4f1d238a on t/digest, and it isn't pushed", "The digest fix is live"],
+    ["The skill scan and the rule are built and committed in the worktree, but not pushed", "The skill scan and the rule are built"],
+    ["Both parts are built, reviewed and committed, and nothing is pushed yet", "Both parts are built"],
+    ["The Push button is back, and it saves twice as fast", "The Push button is back, and it saves twice as fast"],
+  ]) assert.equal(nowLive(said), now);
+  // What comes after can be what's wrong, and a title can be about pushing.
+  for (const said of ["The save fix is committed, and the settings page still loses a draft", "The digest fix is ready to push, but the Mac half is untested", "The tool now warns when work is committed but not pushed", "The hook asks first, and it is pushed"]) assert.equal(nowLive(said), said);
+  assert.equal(nowLive(`${", tested and committed".repeat(200)} x`).length, 4402, "and an odd one doesn't hold anything up");
 });
 
 test("work that waits to be pushed is never shipped by another push", () => {

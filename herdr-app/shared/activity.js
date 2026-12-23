@@ -194,7 +194,21 @@ export function entriesOf(given) {
     .filter((entry) => entry.kind && entry.title).sort((a, b) => b.at - a.at)
     // `live` is how it got there, where that's known: a push that "passed" CI, or a pull request "merged", which says nothing of CI.
     // `change` is the subject of the commit that push ended on, and `fixed` when CI passed again after one that went wrong.
+    .map((entry) => (entry.live ? { ...entry, title: nowLive(entry.title) } : entry))
     .map(({ id, at, kind, title, more = "", by = "", repo = "", links, report = "", last, live, answers, fixed }) => ({ id, at, kind, title, more, by, repo, links, report, ...(last && { last }), ...(answers?.length && { answers }), ...(live && { live: live.at ? "passed" : "merged" }), ...(live?.change && { change: live.change }), ...(live?.took && { took: live.took }), ...(fixed && { fixed }) }));
+}
+
+// A session says its work is ready before it's pushed, and once that's live its row can't say it isn't: "built and committed, but
+// not pushed" is "built", and "the fix is ready to push" is "the fix is live". Only at the title's end, since what comes after can
+// be what's wrong, and only of the work itself, since a title can be about what a push does.
+const PLACE = "(?: (?:locally|here|yet))?(?: (?:as|on|in|onto|at) (?:the |a |its )?[^\\s,;]+){0,3}", UNPUSHED = `(?:ready to push|committed|rebased|not (?:yet )?pushed|unpushed)${PLACE}`;
+const TAIL = new RegExp(`(?:,|,? (?:and|but|though)) (?:(?:it (?:isn't|hasn't been)|nothing(?:'s| is| has been)) pushed(?: yet)?|(?:(?:\\w+ed|and),? ){0,4}${UNPUSHED})$`, "i"), WAITS = new RegExp(`^((?:\\S+ ){1,6}?)(is|are) ${UNPUSHED}$`, "i"), TELLS = /\b(?:when|if|that|which|whether|warns?|says?|shows?)\b/i;
+const TAILS_MOST = 3; // Each is a clause of its own: "built and committed, but not pushed" has two.
+export function nowLive(title) {
+  if (TELLS.test(title)) return title;
+  let words = title;
+  for (let i = 0; i < TAILS_MOST; i++) words = words.replace(TAIL, "");
+  return words.replace(WAITS, "$1$2 live");
 }
 
 // Whether `title` has less to tell than what its session said `before` it. Where a commit is known, its subject says more than that
