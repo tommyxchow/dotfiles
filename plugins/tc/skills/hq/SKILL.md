@@ -59,7 +59,7 @@ I read the first and last sentences and skim the rest, so a message opens with t
 
 1. **One status line**, counted from the board, like "Nothing needs you; two still working." With nothing to veto or answer, it is the last line.
 2. **"Built this way, say if not"**, with any "Turned down" entries, when there is something I can veto.
-3. **The Next block**, while any question is open, with every open question.
+3. **The Next block**, or its one `Still open` line when nothing in it is new, as `next-block.md` says.
 
 **When I ask several things, first start what runs without you**: workers on short briefs, and follow-ups. Then answer what's quick, before posts and board work. Send a slow lookup to a background helper and say what you know. Before sending, check that each question since your last message is answered.
 

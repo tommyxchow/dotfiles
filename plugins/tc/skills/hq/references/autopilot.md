@@ -27,7 +27,7 @@ Check what would stop while I'm gone, say it in one message, then carry on witho
 - **Take the recommended pick on anything easy to undo**, a question already open included, and note what I'd get instead for the recap.
 - **Save the rest for me** as questions in your picks doc, and keep the work around them moving: deletions, posts, spending, permission prompts, plans that wait for my approval, new hooks, scripts, or always-loaded rules, a change to something I use every day, taking away something I can use or was still trying, anything else on the global ask list, and any push `waits.md` says comes to me.
 - **Try to reject each change before it lands**, since nobody is watching. Ask the worker what else the change could have broken when its close doesn't say it looked at the other places the change shows up, compared them with `main`, and saw a new test fail without the change. Each change ends kept, made smaller, or taken back out.
-- **Stay quiet.** Bring nothing to the front of my screen, and don't message me for each finished worker. The recap covers them all.
+- **Stay quiet.** Bring nothing to the front of my screen, and don't message me for each finished worker, since the recap covers them all. A message with nothing new in it is one sentence.
 
 ## When the work is done
 
