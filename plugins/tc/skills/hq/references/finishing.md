@@ -60,7 +60,7 @@ EOF
 ls ~/docs/retro | awk 'BEGIN { last = "2026-12-22.md" } /^Look back / && $3 > last { last = $3 } /^Retro / { day[$2] } END { for (one in day) n += (one > last); print n + 0 }'
 ```
 
-It is a worker like the retro's, with the brief "run the `retro` skill with `look back`". Relay its picks and keep its Activity entry the same way, titled "Look back to 12/29: agents learned 3 things", with its own doc in the command and `look-back-<date>` as the id when that prints nothing.
+It is a worker like the retro's, with the brief "run the `retro` skill with `look back`". Relay its picks and the lesson it names, and keep its Activity entry the same way, titled "Look back to 12/29: agents learned 3 things", with its own doc in the command and `look-back-<date>` as the id when that prints nothing.
 
 ## Leftovers and deletions
 
