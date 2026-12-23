@@ -2516,17 +2516,29 @@ test("folded, Inbox takes a mark's height, with or without one", async () => {
 });
 
 test("Decided's heading holds still as it's opened, and what it opens has the rest of two thirds", async () => {
-  // What waits has 48 and its rows, Decided 47 and its rows, and the two share 900 with the agents.
+  // What waits has 40 and its rows, Decided 46 and its rows, and the two share 900 with the agents.
   const shares = async (waits, decided) => {
-    const { lay, inbox } = await tray({ part: 450, agents: 450, tall: { "question-9": waits, "question-10": 0 }, shared: { "tc.docs.needs": [] } }), own = () => Math.min(48 + inbox.tall(), inbox.most().own);
+    const { lay, inbox } = await tray({ part: 450, agents: 450, tall: { "question-9": waits, "question-10": 0 }, shared: { "tc.docs.needs": [] } }), own = () => Math.min(40 + inbox.tall(), inbox.most().own);
     inbox.lately = [{ id: "1", key: "k1", row: "#1", entry: "e", title: "Which?", pick: "a", says: "this", over: [], by: "hq", at: Date.now() }];
     lay(); const closed = own();
     inbox.look = ""; lay(); inbox.past.laid.forEach(({ id }) => inbox.heights.set(id, decided));
     assert.equal(own(), closed);
     return [closed, inbox.most().past];
   };
-  assert.deepEqual(await shares(50, 900), [98, 502]);
-  assert.deepEqual(await shares(900, 900), [403, 197]);
+  assert.deepEqual(await shares(50, 900), [90, 510]);
+  assert.deepEqual(await shares(900, 900), [404, 196]);
+});
+
+test("Spaces makes way for just what Decided and what waits draw, closed, open, or with the questions folded", async () => {
+  const { lay, inbox, draw } = await tray({ part: 450, agents: 450, tall: { "question-9": 28, "question-10": 0 }, shared: { "tc.docs.needs": [] } });
+  inbox.lately = [{ id: "1", key: "k1", row: "#1", entry: "e", title: "Which?", pick: "a", says: "this", over: [], by: "hq", at: Date.now() }];
+  // The Inbox's line and heading, its rows, Decided's heading and rows, what each list keeps free at its end, and the line under it all.
+  const drawn = () => { const root = draw(), end = (id) => style(find(root, id), "pb"); return 39 + inbox.tall() + end("inbox-list") + 38 + inbox.tall(inbox.past.laid) + end("decided-list") + 1; };
+  lay(); assert.deepEqual([inbox.need(), drawn()], [114, 114]);
+  inbox.look = ""; lay(); inbox.past.laid.forEach(({ id }) => inbox.heights.set(id, 70));
+  assert.deepEqual([inbox.need(), drawn()], [184, 184]);
+  inbox.look = null; localStorage.setItem("answer.folded", "true"); lay();
+  assert.deepEqual([inbox.need(), drawn()], [86, 86]);
 });
 
 test("Decided gives up room to what waits as it grows", async () => {
@@ -4256,7 +4268,7 @@ test("Decided is there whatever else waits, in no color, with today's count, and
   const waiting = await inbox({ board, terminals: [hq], agents });
   assert.match(text(waiting.row("section-answer")), /^Inbox1/);
   assert.equal(text(waiting.row("section-decided")), "Decided3 today");
-  assert.equal(kids(waiting.row("rule-decided")).length, 0, "the red stays over what waits");
+  assert.match(text(kids(waiting.row("decided-part"))[0]), /^Decided/, "no line parts it from what waits");
   click(waiting.row("section-decided"), waiting.cx);
   assert.equal(waiting.rows().length, 3);
   waiting.side.inbox.closeIfLeft(waiting.cx);

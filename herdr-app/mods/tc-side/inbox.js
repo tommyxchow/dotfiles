@@ -1,6 +1,6 @@
 // The sidebar's Inbox, under the Docs row: the questions waiting on the person, each answered in
 // place, by a choice or in your own words (own-words.js), and the docs that need them otherwise. It's always there, and says when nothing needs you.
-// Under it Decided has the last few questions you answered, a section of its own that starts closed.
+// Its last row is Decided, with no line over it: the last few questions you answered, which starts closed.
 // HQ isn't needed: with none running the questions are those in the docs live sessions wrote, and
 // older docs are left to the Docs page.
 
@@ -61,8 +61,9 @@ const HEAD_PX = 1 + HEADING_TOP + ROW + HEADING_BOTTOM, END_PX = 8 + 1;
 // The tint fades out where an Inbox with nothing in it ends, so it never reaches Spaces. Over rows it
 // ends with the heading, where the list's edge would cut it off.
 const TINT = HEAD_PX + END_PX;
-// Decided closed: the same line, heading and room, which ends on the part's own line.
-const PAST_PX = HEAD_PX + END_PX - 1;
+// Decided closed: the same heading and room, which ends on the part's own line. It's the Inbox's last row, with no line over it, so
+// what waits ends right on it.
+const PAST_PX = HEAD_PX + END_PX - 2;
 // 18%: at the 8% the Docs homepage has over 170px, green over these 48 was lost on a dark sidebar.
 const TINT_STRENGTH = "2e";
 // The folded sidebar's one cell with 4px around it, between two lines, kept when there is nothing to show in it.
@@ -318,7 +319,7 @@ export class Inbox {
   // two thirds, since you asked to see it and it closes by itself.
   // Its own and Decided's most: { own, past }.
   most() {
-    const past = this.past.rows ? PAST_PX : 0, waits = HEAD_PX + this.tall() + END_PX, both = this.split.below(), half = Math.floor(both / 2);
+    const past = this.past.rows ? PAST_PX : 0, waits = HEAD_PX + this.tall() + (past ? 1 : END_PX), both = this.split.below(), half = Math.floor(both / 2);
     // Until the column has a size, only the heading is sure to fit.
     const own = Math.max(HEAD_PX + 1, half - past);
     return { own, past: Math.max(PAST_PX, Math.floor(this.pastOpen() ? (both * 2) / 3 : half) - Math.min(waits, own)) };
@@ -326,7 +327,7 @@ export class Inbox {
   // It has that room until it has closed.
   pastOpen() { return this.past.open || Boolean(this.motion?.folds.has(PAST)); }
   // How tall it ends up, which Spaces makes way for.
-  need() { return this.narrow ? RAIL_PX : Math.ceil(HEAD_PX + this.tall() + END_PX + (this.past.rows ? PAST_PX + this.tall(this.past.laid) : 0)); }
+  need() { return this.narrow ? RAIL_PX : Math.ceil(HEAD_PX + this.tall() + (this.past.rows ? 1 + PAST_PX + this.tall(this.past.laid) : END_PX)); }
   // Only once what folds has, or Spaces would jump under it. The draw a fold ends with asks again.
   needs(cx) { if (this.persist && !this.folding() && this.split.inbox !== this.need()) this.fitSoon(cx); }
   folding() { return Boolean(this.motion?.folds.has(ALL) || this.motion?.folds.has(PAST)); }
@@ -419,9 +420,9 @@ export class Inbox {
     return part.min_h(TINT).border_b(1).border_color(t.border).child(this.rule(t)).child(this.heading(t, width))
       .child(v_flex().id("inbox-room").w_full().min_h(0).max_h(most.own - HEAD_PX - 1)
         .child(v_flex().relative().w_full().min_h(0)
-          .child(v_flex().id("inbox-list").w_full().min_h(0).px(8).pb(END_PX - 1).overflow_y_scroll().track_scroll(this.scroll).children([...this.top, ...(motionOf(t)?.spread(ALL, !this.folded(), () => rows) ?? rows)]))
+          .child(v_flex().id("inbox-list").w_full().min_h(0).px(8).pb(past ? 0 : END_PX - 1).overflow_y_scroll().track_scroll(this.scroll).children([...this.top, ...(motionOf(t)?.spread(ALL, !this.folded(), () => rows) ?? rows)]))
           .children(scrollBar(t, "inbox-list", this.scroll))))
-      .when(Boolean(past), (el) => el.child(v_flex().id("decided-part").w_full().max_h(most.past).when(!this.split.own, (e) => e.flex_none()).min_h(PAST_PX).overflow_hidden().child(this.pastRule(t)).child(this.pastHeading(t, width).mx(8).mt(HEADING_TOP).mb(HEADING_BOTTOM))
+      .when(Boolean(past), (el) => el.child(v_flex().id("decided-part").w_full().max_h(most.past).when(!this.split.own, (e) => e.flex_none()).min_h(PAST_PX).overflow_hidden().child(this.pastHeading(t, width).mx(8).mt(HEADING_TOP).mb(HEADING_BOTTOM))
         .child(v_flex().relative().w_full().min_h(0)
           .child(v_flex().id("decided-list").w_full().min_h(0).px(8).pb(END_PX - 1).overflow_y_scroll().track_scroll(this.past.scroll).children(motionOf(t)?.folded(PAST, this.past.open, () => past) ?? past))
           .children(scrollBar(t, "decided-list", this.past.scroll)))));
@@ -459,8 +460,6 @@ export class Inbox {
     this.laid = laid;
     return rows;
   }
-  // The line Spaces and Agents have over them too.
-  pastRule(t) { return div().id("rule-decided").flex_none().h(1).bg(t.border); }
   // Today's, since the list ends at the last few and its own count would never change.
   pastHeading(t, width, inCard = false) {
     const today = dayOf(Date.now()), { card } = this, open = inCard ? card.look : this.looking();
@@ -567,7 +566,7 @@ export class Inbox {
       }),
       ...(older ? [row("older", this.older(t, older))] : []),
       // In the card it goes on under what waits, in one list.
-      ...(all && lately.length ? [this.pastRule(t).mx(-CARD_PAD).mt(8), this.pastHeading(t, width, true).mt(HEADING_TOP).mb(HEADING_BOTTOM)].map((el, i) => this.lay(`decided-${i}`, el, { margin: i ? HEADING_TOP + HEADING_BOTTOM : 8, past: true })) : []),
+      ...(all && lately.length ? [this.lay("decided-heading", this.pastHeading(t, width, true).mt(HEADING_TOP).mb(HEADING_BOTTOM), { margin: HEADING_TOP + HEADING_BOTTOM, past: true })] : []),
       ...(all && looks ? this.decisions(t, lately, width) : []),
     ];
   }

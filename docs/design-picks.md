@@ -311,6 +311,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **An answer in my own words has a box right there** (12/22): the Inbox's link to the doc took its place for a day. "I thought we were gonna keep the input box and have the button send or something too."
 - **A session is its icon and its name** (12/22): "if you're gonna reference a session you gotta include that icon."
 - **Don't ask me to check what the app knows** (12/22), on "Check it's the right session." over Send: "Isn't it supposed to automatically send to the right session".
+- **Decided is the Inbox's last quiet row** (12/22), with no line over it: "Why is it explicitly divided from the inbox?" The line under it, before Spaces, stays.
 
 ## Patterns a session sees, not picks of mine
 
