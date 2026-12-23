@@ -631,9 +631,12 @@ test("a tab pads to the next 4-column stop, and a line with no tab comes back as
 // 80ms there on one such line, which froze the window on a Markdown file or a lockfile.
 test("a long line with no tab costs no more than a short one to expand", () => {
   const paragraph = "A long unwrapped paragraph in a Markdown file. ".repeat(85);
-  const started = performance.now();
-  for (let i = 0; i < 100; i++) untab(paragraph);
-  const elapsed = performance.now() - started;
+  // The best of five, since a busy machine can stop any one of them for longer than the whole test takes.
+  const elapsed = Math.min(...Array.from({ length: 5 }, () => {
+    const started = performance.now();
+    for (let i = 0; i < 100; i++) untab(paragraph);
+    return performance.now() - started;
+  }));
 
   assert.ok(elapsed < 50, `100 lines of ${paragraph.length} characters took ${elapsed.toFixed(1)}ms`);
 });
