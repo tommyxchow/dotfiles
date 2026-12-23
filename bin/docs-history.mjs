@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// docs-history: keeps older versions of the docs in ~/docs, in a git history on this computer only.
+// docs-history: keeps older versions of the docs in ~/docs, in a git history on this computer. docs-backup
+// sends a copy of the docs to GitHub once a day, only where that was switched on by hand.
 //
 //   docs-history init    sets the history up and saves; the installer runs it
 //   docs-history save    saves what changed, and says why when it can't
@@ -19,6 +20,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { startDaily as backUpDaily } from "./docs-backup.mjs";
 import { titleIn, transcriptTail } from "./transcript.mjs";
 
 const DOCS = path.join(os.homedir(), "docs");
@@ -385,7 +387,7 @@ function init() {
 function main(command, option) {
   if (command === "hook") {
     // A failed save must never reach the turn it follows, and the next one takes what it missed.
-    try { if (isSetUp() && fs.existsSync(DOCS) && !isAnotherRepo()) { try { save(JSON.parse(fs.readFileSync(0, "utf8"))); } finally { trimDaily(); } } } catch {}
+    try { if (isSetUp() && fs.existsSync(DOCS) && !isAnotherRepo()) { try { save(JSON.parse(fs.readFileSync(0, "utf8"))); } finally { try { trimDaily(); } finally { backUpDaily(); } } } } catch {}
     return 0;
   }
   const dry = command === "trim" && option === "--dry-run";

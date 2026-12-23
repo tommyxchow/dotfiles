@@ -115,6 +115,8 @@ const SECRETS = [
   // Any name with one of these words in it, like OPENAI_API_KEY or clientSecret, and its value.
   ["assigned secret", new RegExp(String.raw`(${SECRET_NAME})["']?\s*[:=]\s*["']?([A-Za-z0-9_\-\/+=]{20,})`, "gi")],
 ];
+// Which of a hit's kinds are a secret, for docs-backup, which has no use for the rest.
+export const SECRET_KINDS = new Set(SECRETS.map(([kind]) => kind));
 
 // A file named like the denylist. Committing one would publish it.
 const DENYLIST_FILE = /(?:^|\/)(?:leak-)?denylist(?:\.txt)?$/i;

@@ -151,8 +151,9 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   watcher lost, since it is one more program to keep running. The history sits
   in `~/.local/state/docs-history`, with only a `.git` file in `~/docs`,
   because the Docs page watches that folder and all below it and would reload
-  on every save. It never gets a remote, since docs can hold private notes, and
-  it runs without my git settings, so signing, `fsmonitor`, or a machine-wide
+  on every save. It has no remote, so a plain push goes nowhere,
+  since docs can hold private notes (its one copy is the next entry), and it
+  runs without my git settings, so signing, `fsmonitor`, or a machine-wide
   hook can't stop a save. A deleted doc stays readable there, so a secret
   written into one has to be rotated, not only deleted. The hook is `async`,
   which Claude Code ignores on `Interrupt` and stops early when a `claude -p`
@@ -163,6 +164,25 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   (2026-12-21, my pick), since pictures are nearly all of its size. Dropping
   one means writing the history again, so commit ids in it change; words, and
   every picture still in the docs, stay.
+
+- **The docs and memory notes get a second copy in a private GitHub repo, only
+  where I switched it on (2026-12-23, my 170a).** Nothing on this PC backed them
+  up. It drops keeping them off GitHub. `bin/docs-backup.mjs` starts from the
+  docs history's hook once a day, in the background, so there is no new hook or
+  scheduled job. It is off until `docs-backup on <owner/repo>` is run on a
+  machine, and what that saves holds only for that machine's own id, because my
+  work Mac runs these same files and its docs must never go there. Before each
+  send it asks GitHub whether the repo is still private. The docs and the notes
+  are two branches, so the notes never show in the Docs page and their folders
+  stay where Claude Code keeps them. Each send is one new commit of the files as
+  they are, in a git folder of its own, so it takes the docs' size again on this
+  disk and older versions go back only by the day. Sending the docs history
+  itself lost: its commit messages name every file and session, the ones left
+  out too, and its daily trim gives commits new ids, which made Git send nearly
+  every picture again (measured 2026-12-23). Leaving out a file that was sent
+  before starts its branch over, which drops the older days there and sends all
+  of it once more. A failed send is one line in the
+  Activity log, and it tries again two hours later.
 
 - **The Claude Code sandbox stays off.** It doesn't run on native Windows, where
   I use this setup. On macOS or Linux it would be real OS-level containment
