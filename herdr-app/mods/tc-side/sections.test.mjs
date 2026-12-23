@@ -3580,6 +3580,20 @@ test("a click opens the entry on the Docs page, its card's name goes to its sess
   assert.match(text(find(rest("activity-c"), "card-c-by")), /in app$/, "with no session known, the repo says whose it is");
 });
 
+test("See all shows only while the pointer is on its heading, and a press on it doesn't fold the section", async () => {
+  const { row, cx } = await activity([{ id: "a", by: "nav" }]), shows = () => style(row("activity-all"), "opacity"), over = (id, on) => find(row("section-activity"), id).handlers.on_hover(on, cx);
+  assert.equal(shows(), 0);
+  over("section-activity-lit", true);
+  assert.equal(shows(), 1);
+  over("activity-all-lit", true);
+  assert.equal(shows(), 1, "on the link, the pointer is still on the heading");
+  let stopped = false;
+  row("activity-all").handlers.on_click({}, { ...cx, stop_propagation() { stopped = true; } });
+  assert.deepEqual([stopped, Boolean(row("activity-a"))], [true, true]);
+  over("activity-all-lit", false); over("section-activity-lit", false);
+  assert.equal(shows(), 0);
+});
+
 test("a doc's link has its folder's name too when its own is one word", async () => {
   const { linkName } = await loadMod("../shared/activity-view.js");
   assert.deepEqual(["~/docs/nav/plan.md", "~/docs/nav/nav-plan.md", "~/docs/nav/before.png", "https://a.test/nav/plan.md"].map(linkName), ["nav/plan", "nav-plan", "before.png", "a.test"]);
@@ -3708,6 +3722,10 @@ test("on the narrowest sidebar the heading keeps the bare count and See all, and
   const { row, cx } = await activity([{ id: "a", title: "Hi", by: "nav" }, { id: "b", title: "Hi", by: "calendar-survey" }], { width: 160 });
   assert.equal(text(row("activity-a")), "Hi", "with no room for both, the words win over the time");
   assert.equal(text(row("section-activity")), "Activity2See all");
+  const shown = () => ["activity-today", "activity-all"].map((id) => style(row(id), "opacity"));
+  assert.deepEqual(shown(), [1, 0]);
+  find(row("section-activity"), "section-activity-lit").handlers.on_hover(true, cx);
+  assert.deepEqual(shown(), [0, 1], "one spot for both, so the name keeps its room");
   click(row("section-activity"), cx);
   assert.equal(text(row("section-activity")), "Activity2");
   cx.after.splice(0).forEach((fn) => fn(cx));

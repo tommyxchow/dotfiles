@@ -9,7 +9,7 @@ import { railWidth } from "./sidebar.js";
 import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, lookOf, raised } from "./shared/look.js";
 import { capital } from "./shared/decision.js";
 import { textPx } from "./shared/lines.js";
-import { afterScroll, foldArrow, lights } from "./shared/motion.js";
+import { afterScroll, foldArrow, lights, shy } from "./shared/motion.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { SHELLS_ONLY } from "./shared/waiting.js";
 import { barRoom, scrollBar } from "./shared/scroll-bar.js";
@@ -51,8 +51,9 @@ export const sized = (id, tell) => (el) => el.relative().child(div().id(LOAD).ab
 
 export const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).truncate().child(text);
 
-// How far a button's words at the end of a heading are from its arrow, or the two would read as a menu's own button.
-const APART = 14;
+// Between the parts of a heading. A button that's always at its end stands further from the arrow, or the two would read as a
+// menu's own button.
+const BESIDE = 6, APART = 14;
 export const ARROW_PX = APART + ICON;
 // The red dot in a heading, and what it takes of the line with the gap beside it.
 const DOT = 8;
@@ -61,21 +62,25 @@ export const DOT_PX = DOT + 6;
 // A heading like the Agents one. `title` takes `label`, `count` takes `color` and has a red `dot` before it while something needs you, `extra` follows it, and `end` sits at its end.
 // `copy` tells one drawn over or under the list from the one in it: each has a highlight of its own, or both would light
 // up, and the list's would stay lit once the copy went away under the pointer.
-export function heading(t, id, title, { count = 0, label = t.dim, color = t.dim, closed = null, onClick = null, extra = null, end = [], copy = "", dot = false } = {}) {
-  return h_flex().id(`section-${id}`).h(ROW).px(8).gap(6).flex_none().items_center().rounded(lookOf(t).corner).font_medium().text_color(t.dim)
+export function heading(t, id, title, { count = 0, label = t.dim, color = t.dim, closed = null, onClick = null, extra = null, end = [], apart = APART, copy = "", dot = false } = {}) {
+  return h_flex().id(`section-${id}`).h(ROW).px(8).gap(BESIDE).flex_none().items_center().rounded(lookOf(t).corner).font_medium().text_color(t.dim)
     .when(Boolean(onClick), (el) => el.map(lights(t, `section-${id}${copy}`)).cursor_pointer().on_click((_e, cx) => onClick(cx)))
     .child(div().min_w(0).truncate().text_color(label).child(title)).when(dot, (el) => el.child(div().size(DOT).flex_none().rounded_full().bg(t.needs))).when(count > 0, (el) => el.child(div().flex_none().text_color(color).child(figures(count, TEXT))))
     .when(Boolean(extra), (el) => el.child(extra)).child(div().flex_1()).children(end.filter(Boolean))
-    .when(closed !== null, (el) => el.child(foldArrow(t, `arrow-${id}${copy}`, !closed).ml(end.some(Boolean) ? APART - 6 : 0)));
+    .when(closed !== null, (el) => el.child(foldArrow(t, `arrow-${id}${copy}`, !closed).ml(end.some(Boolean) ? apart - BESIDE : 0)));
 }
-// One whose count is today's, which says so where there's room, with the way to all of them at its end while it's open.
+// One whose count is today's, which says so where there's room, with the way to all of them at its end while it's open,
+// which shows while the pointer is on the heading, right beside the arrow. Too narrow for both, the count and that way share a spot.
 // Without `all` that's only drawn, for a copy that takes no presses.
 export const SEE_ALL = "See all";
 export function dayHeading(t, id, title, { today, width, closed, onClick, copy = "", all }) {
-  const says = `${today} today`, whole = textPx(`${title} ${says} ${SEE_ALL}`, TEXT) + 2 * GAP + ARROW_PX <= width - SIDES_PX;
-  const seeAll = () => h_flex().id(`${id}-all`).h(ROW - 4).px(6).mx(-6).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().font_normal().text_color(t.muted)
-    .when(Boolean(all), (el) => el.map(lights(t, `${id}-all${copy}`, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); all(cx); })).child(SEE_ALL);
-  return heading(t, id, title, { label: t.muted, count: whole ? 0 : today, closed, onClick, copy, extra: whole && today > 0 && div().id(`${id}-today`).font_normal().child(says), end: closed ? [] : [seeAll()] });
+  const fits = (count) => textPx(`${title} ${count} ${SEE_ALL}`, TEXT) + 2 * GAP + BESIDE + ICON <= width - SIDES_PX;
+  const says = `${today} today`, by = `section-${id}${copy}`, whole = fits(says), shares = !closed && today > 0 && !fits(today);
+  const seeAll = () => shy(t, by, h_flex().id(`${id}-all`).h(ROW - 4).px(6).mr(-6).ml(shares ? -6 - textPx(SEE_ALL, TEXT) : -6).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().font_normal().text_color(t.muted)
+    .when(Boolean(all), (el) => el.map(lights(t, `${id}-all${copy}`, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); all(cx); })).child(SEE_ALL));
+  return heading(t, id, title, { label: t.muted, count: whole || shares ? 0 : today, closed, onClick, copy, apart: BESIDE,
+    extra: shares ? shy(t, by, div().id(`${id}-today`).flex_none().child(figures(today, TEXT)), { gives: true }) : whole && today > 0 && div().id(`${id}-today`).font_normal().child(says),
+    end: closed ? [] : [seeAll()] });
 }
 // One thing on the folded sidebar.
 export const RAIL_H = 36;
