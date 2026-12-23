@@ -101,7 +101,7 @@ export class Tips {
     for (const [id, box] of this.over) if (!this.quiet.has(id) && box.width * box.height < least) { next = id; least = box.width * box.height; }
     if (next === this.want) return;
     this.want = next;
-    const turn = ++this.turn, later = (ms, then) => cx.timer.after(ms, (cx) => { if (turn === this.turn) { then(cx); cx.notify(); } });
+    const turn = ++this.turn, later = (cx, ms, then) => cx.timer.after(ms, (cx) => { if (turn === this.turn) { then(cx); cx.notify(); } });
     const other = next !== null && !this.warm ? this.beside() : null, { shows } = this.group;
     // The pointer is back before another row's took over from this one's, so that one doesn't.
     if (next !== null && shows !== this && shows?.hand.last?.by === this) { shows.reset(); this.group.shows = this; this.stays = false; if (!shows.own.gone) cx.notify(shows.own.entity); }
@@ -118,19 +118,20 @@ export class Tips {
     }
     else if (next !== null) {
       const show = (cx) => {
-        if ([...this.cards].some((cards) => cards.going())) { later(CLOSE, show); return; } // The pointer only crosses it, on its way to a card.
+        if ([...this.cards].some((cards) => cards.going())) { later(cx, CLOSE, show); return; } // The pointer only crosses it, on its way to a card.
         this.on = next; this.warm = true; this.group.shows = this;
         cx.timer.after(NEXT, (cx) => { if (this.on !== null && this.want !== null) { this.up = true; cx.notify(); } });
       };
-      later([...this.cards].map((cards) => cards.clears()).find((ms) => ms !== null) ?? OPEN, show);
+      later(cx, [...this.cards].map((cards) => cards.clears()).find((ms) => ms !== null) ?? OPEN, show);
     }
-    else if (this.warm) this.ends(later);
+    else if (this.warm) this.ends(cx, later);
   }
 
   // It fades once the pointer has been off it for a moment, and once more as long where the next row's isn't there yet. It ends by
   // itself all the same, since that row can go before it gets to say so.
-  ends(later) {
-    later(CLOSE - GONE_MS, () => { if (this.stays) { this.stays = false; this.ends(later); return; } this.up = false; later(GONE_MS, () => { this.warm = false; this.on = null; }); });
+  // A timer started in another's needs that one's own `cx`: Herdr refuses one from an earlier call, and it would never go.
+  ends(cx, later) {
+    later(cx, CLOSE - GONE_MS, (cx) => { if (this.stays) { this.stays = false; this.ends(cx, later); return; } this.up = false; later(cx, GONE_MS, () => { this.warm = false; this.on = null; }); });
   }
   // The tooltips of another row of this list, while one of them shows and no card is in the way of this row's.
   beside() {

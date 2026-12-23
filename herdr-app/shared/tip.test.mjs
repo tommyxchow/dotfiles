@@ -17,6 +17,8 @@ const popups = (root) => findAll(root, (n) => Boolean(n.tipLayer)).flatMap((n) =
 function view({ boxes = BOX, ...more } = {}) {
   const motion = new Motion(), waits = [];
   let now = 0;
+  // As Herdr's, each is good for the one call it's given to.
+  const given = (call) => { let over = false; const valid = () => assert.ok(!over, "cx is no longer valid"), own = { notify: valid, timer: { after: (ms, fn) => { valid(); waits.push({ at: now + ms, fn }); } } }; try { return call(own); } finally { over = true; } };
   const cx = { notify() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } };
   const r = { motion, shown: Object.keys(boxes), words: {} };
   const draw = () => {
@@ -24,7 +26,7 @@ function view({ boxes = BOX, ...more } = {}) {
     motion.tipsWithin = "room" in more ? more.room : 1000;
     return div().children(r.shown.map((id) => div().id(id).map(tipOn(t, id, r.words[id] ?? `${id} words`, more))));
   };
-  const layer = (root, id) => find(root, id)?.tipLayer, hears = (id, name, ...args) => layer(draw(), id)?.handlers[name]?.(...args, cx);
+  const layer = (root, id) => find(root, id)?.tipLayer, hears = (id, name, ...args) => given((cx) => layer(draw(), id)?.handlers[name]?.(...args, cx));
   const inside = ({ x, y, width, height }, at) => at.x >= x && at.x <= x + width && at.y >= y && at.y <= y + height;
   let on = new Set();
   // As Herdr says it: what the pointer came onto hears it, and what it left hears that after.
@@ -37,7 +39,7 @@ function view({ boxes = BOX, ...more } = {}) {
   r.onto = (x, y) => { const up = r.popup(); r.at(x, y); findAll(up, (n) => n.handlers?.on_mouse_move)[0].handlers.on_mouse_move({ position: { x, y } }, cx); };
   r.scroll = (id) => hears(id, "on_scroll_wheel", {});
   r.press = (id) => hears(id, "on_mouse_down left", {});
-  r.pass = (ms) => { const until = now + ms; for (;;) { const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; waits.splice(waits.indexOf(due), 1); now = due.at; due.fn(cx); } now = until; };
+  r.pass = (ms) => { const until = now + ms; for (;;) { const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; waits.splice(waits.indexOf(due), 1); now = due.at; given(due.fn); } now = until; };
   r.popup = () => popups(draw())[0];
   r.frame = screen(draw, cx);
   // Once the next one has taken the last one's place.
