@@ -22,6 +22,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   folder in `~/docs` is one task. `comments.js` draws the comments on a doc's parts, and on all of it at its end, and `comment-store.js` keeps them
   and finds each one's part again once the doc is saved. The strip one sits in, the box it's written in and how it reads in a
   message are in `shared/comments.js`, since Changes draws its comments the same way.
+  A comment on one spot of a picture is a pin: `pins.js` has how it looks, where its box goes and what's asked of `close-up.mjs`,
+  which cuts the close-up in headless Chrome as it's sent and reads the panels and marks `picture.mjs` notes in a picture it draws.
 - **Its Home and Agents parts**: `home-page.js` lists what Home shows and the two ways Agents has, cards or steps,
   `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
   charts' colors, and `home-needs.js`, `home-cards.js`, `home-steps.js`, `home-day.js` (what shipped, was decided and

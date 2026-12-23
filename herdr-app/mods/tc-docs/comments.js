@@ -122,7 +122,7 @@ export class Comments {
   // Gives the box the keyboard, after the last word in it.
   goOn() { const end = this.box.text.length; this.input.set_selected_range({ start: end, end }); this.input.focus(); }
   open(doc, index) {
-    if (this.box && this.box.key === doc.key && (index === WHOLE || !saysOf(this.box)) && placeOf(doc, this.box.on).index === index) { this.goOn(); return; }
+    if (this.box && this.box.key === doc.key && (index === WHOLE || !saysOf(this.box)) && !this.box.on.spot && placeOf(doc, this.box.on).index === index) { this.goOn(); return; }
     const kept = index === WHOLE && this.waiting(doc).findLast(({ on }) => on.kind === "doc"); // One at a time, so what's added is never followed by another empty box.
     if (kept) { this.edit(doc, kept.id); return; }
     this.start(doc, { id: commentId(), on: anchorOf(doc, index), text: "", added: index !== WHOLE });
@@ -190,8 +190,15 @@ export class Comments {
   // on that. One with a new caption is still the same file.
   lastOn(doc, index) {
     const { src } = doc.blocks[index], has = ({ kind, text }) => kind === "image" && text.includes(`(${src}`);
-    return this.all(doc).findLast(({ on }) => { const at = placeOf(doc, on); return at.index === index && (!at.changed || has(on)); });
+    return this.all(doc).findLast(({ on }) => { const at = placeOf(doc, on); return !on.spot && at.index === index && (!at.changed || has(on)); });
   }
+  // The pins on a picture (pins.js), an empty one that was just put there too.
+  pinsOn(doc, index) {
+    const { src } = doc.blocks[index], { box } = this, all = this.all(doc), open = box?.key === doc.key && box.on.spot && !all.some((c) => c.id === box.id) ? [box] : [];
+    return [...all, ...open].filter(({ on }) => { const at = placeOf(doc, on); return on.spot && at.index === index && (!at.changed || on.spot.src === src); });
+  }
+  // A new comment on one spot of the picture at `index`. What's in the open box is kept, and an empty one just goes.
+  pin(doc, index, spot) { this.start(doc, { id: commentId(), on: { ...anchorOf(doc, index), spot }, text: "" }); }
   // The ones that haven't gone. Send takes the one being written too.
   waiting(doc) { return this.all(doc).filter((c) => !c.sent); }
   take(doc) {
@@ -305,7 +312,7 @@ export class Comments {
   }
   card(t, doc, { c, changed }, width) {
     const { box, over } = lookOf(t), sent = Boolean(c.sent), how = c.sent ? `${c.copied ? "Copied" : "Sent"} ${whenIn(c.sent)}` : c.was ? "Edited, not sent again" : "Not sent yet";
-    const status = c.on.kind === "doc" ? `${how} · whole doc` : how; // Else it could be on the last part, right over it.
+    const status = c.on.kind === "doc" ? `${how} · whole doc` : c.on.spot ? `${how} · pinned` : how; // Else it could be on the last part, right over it.
     const inside = width - WORDS_AT - SIDE, ends = textPx(status, TEXT) + (sent ? ICON + 5 : 0) + 2 * BUTTON + 2;
     // How it stands shares a line with words that fit there. More of them run the full width, with that on a line of its
     // own under them, since a column beside them would be empty but for its first line.
@@ -320,6 +327,7 @@ export class Comments {
       .child(h_flex().gap(5).items_center().when(sent, (e) => e.child(svg(CHECK).size(ICON).flex_none().text_color(t.finished))).child(status))
       .child(h_flex().mr(MARK_IN - SIDE).flex_none().child(this.square(t, `edit-${c.id}`, PENCIL, "Edit this comment", () => this.edit(doc, c.id), false, false, markCorner(t))).child(this.square(t, `remove-${c.id}`, CLOSE, "Remove this comment", () => this.remove(doc, c.id), false, false, markCorner(t))));
     return commentRow(h_flex(), sent ? BUBBLE : FILLED, sent ? t.muted : t.foreground).id(`comment-card-${c.id}`).rounded(box).bg(over)
+      .when(Boolean(c.on.spot), (e) => e.on_hover((on, cx) => { if (on) this.points = c.id; else if (this.points === c.id) this.points = null; cx.notify(); })) // Its pin lights up on the picture.
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().gap(16).items_start().child(div().flex_1().min_w(0).text_color(t.foreground).when(long && !all, (e) => e.max_h(LINES * LINE).overflow_hidden()).child(c.text)).when(!stacked, (e) => e.child(stands)))
         .when(changed && !was, (e) => e.child(this.was(t, c)))
@@ -327,21 +335,22 @@ export class Comments {
         .when(stacked, (e) => e.child(beside || was ? h_flex().gap(FOOT_GAP).items_center().justify_between().child(beside || was).child(stands) : stands.justify_end())));
   }
   // Undo comes after the words and never as far as where the x was, so a double click on that can't bring the comment back.
-  gone(t, doc, c) {
+  // Over a picture (`floats`) there was no x, so its end is as far from Undo as its start is from the icon.
+  gone(t, doc, c, floats = false) {
     return commentRow(h_flex(), BUBBLE, t.dim).id(`comment-removed-${c.id}`).rounded(lookOf(t).box).bg(lookOf(t).over)
-      .child(h_flex().h(LINE).flex_1().min_w(0).pr(BUTTON).gap(6).items_center().child(div().min_w(0).truncate().text_color(t.muted).child(removedWords(c.text)))
+      .child(h_flex().h(LINE).flex_1().min_w(0).when(!floats, (e) => e.pr(BUTTON)).gap(6).items_center().child(div().min_w(0).truncate().text_color(t.muted).child(removedWords(c.text)))
         .child(textButton(`undo-${c.id}`, "Undo", t, () => this.undo(doc, c.id), null, true).h(24)));
   }
   // As tall as the comment it becomes while it holds one line, with its buttons at the end of that line. Any more has the
   // full width, and the buttons share the width under it, so neither leaves an empty strip beside it.
   // On the fill (`filled`) it's the page's own color, since a text box's in light is nearly the same as that fill. Over a
-  // picture (`floats`) it has the color and corners of the bar there.
-  writer(t, doc, { changed }, width, filled, floats = false) {
+  // picture (`floats`) it has the color and corners of the bar there. A saved one has no card there to remove it from, so `remove` does.
+  writer(t, doc, { changed }, width, filled, floats = false, remove = null) {
     const { box } = this, edits = commentsOn(doc).list.some((c) => c.id === box.id), adds = edits ? "Save" : "Add";
     const inside = width - WORDS_AT - SIDE, ends = textPx("Cancel", TEXT) + 20 + 2 + Math.max(72, textPx(adds, TEXT) + 30) - (SIDE - TUCK);
     this.beside = width < STACKED || changed ? -1 : inside - BETWEEN - ends - CARET;
     const stacked = !this.oneLine(box.text), half = (el) => (stacked ? el.flex_1().px(0).justify_center() : el);
-    const buttons = [half(textButton("comment-cancel", "Cancel", t, (cx) => { this.closes(t, doc, cx); this.cancel(doc); this.done?.(); }, null, !stacked, false, tuckCorner(t))),
+    const buttons = [...(remove && edits ? [half(textButton("comment-remove", "Remove", t, (cx) => { remove(cx); this.done?.(); }, null, true, false, tuckCorner(t)))] : []), half(textButton("comment-cancel", "Cancel", t, (cx) => { this.closes(t, doc, cx); this.cancel(doc); this.done?.(); }, null, !stacked, false, tuckCorner(t))),
       half(solidButton("comment-add", adds, t, (cx) => { this.add(doc); this.done?.(); cx.notify(); }, !saysOf(box), false, tuckCorner(t)))];
     return commentRow(commentBox(h_flex().id("comment-box").relative().cursor_text(), t, this.focused, true, lookOf(t).box, !filled && !floats, floats ? t.popover : t.background), FILLED, t.foreground, 1).on_click(() => this.input.focus()).on_size_change((_size, cx) => this.grew?.(cx))
       .child(v_flex().flex_1().min_w(0)

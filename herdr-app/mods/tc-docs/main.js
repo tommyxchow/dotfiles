@@ -73,7 +73,7 @@ import { fitPages, pagesRow } from "./pages-row.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
 import { Said } from "./said.js";
 import { pictureKind } from "./shared/doc-images.js";
-import { Answers, choiceAt, choicesOf, askNow, holdsWords, askedBy, asker, follow, sendsTo, publishPlans, publishQuestions, playing, settle, settleNamed } from "./answers.js";
+import { Answers, COPY_OVER, SEND_OVER, choiceAt, choicesOf, askNow, holdsWords, askedBy, asker, follow, sendsTo, publishPlans, publishQuestions, playing, settle, settleNamed } from "./answers.js";
 import { capital, named, shownLetter } from "./shared/decision.js";
 import { answersTo, askedAt, isChanged } from "./shared/doc-answers.js";
 import { Widths } from "./shared/widths.js";
@@ -86,6 +86,7 @@ import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { VERDICT, WHOLE, anchorOf, commentsOn, placeOf } from "./comment-store.js";
 import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Pictures } from "./pictures.js";
+import { SMALL_PIN, pinAt, spotOn } from "./pins.js";
 import { RightMenu } from "./right-menu.js";
 import { isZoomed, keepsKeys, pastContents, sayBar } from "./shared/page-bar.js";
 import { sayUnread } from "./shared/page-buttons.js";
@@ -255,7 +256,7 @@ export default class Docs extends View {
       this.view = localStorage.getItem("view") === "kind" ? "kind" : "day"; // How the list's last part is grouped.
       this.passed = new Map(); // Each doc you went past with Next while it asked, and when it had asked.
       this.past = []; this.future = []; // What Back and Forward go to: a doc's key, a page, or null for the list.
-      this.comments = new Comments(() => this.pieces.moving()); this.comments.grew = (cx) => this.keepClear(cx, (doc) => this.comments.opensAt(doc)); this.comments.done = () => { if (this.zoomed) this.handle.focus(); }; // Or Escape and the arrows would reach nothing.
+      this.comments = new Comments(() => this.pieces.moving()); this.comments.grew = (cx) => this.keepClear(cx, (doc) => this.comments.opensAt(doc)); this.comments.done = () => { if (!this.zoomed) return; const { writes } = this.zoomed; if (this.comments.removed.some((r) => r.comment.id === writes)) this.zoomed.undoes = writes; this.handle.focus(); }; // Or Escape and the arrows would reach nothing.
       this.answers = new Answers(async (key, cx) => { const doc = (await this.load(cx)) && this.docs.find((d) => d.key === key); return doc && !doc.stale ? doc : null; }, this.comments);
       this.answers.wentBy = (doc, list, cx) => this.toNext(doc, list.at(-1), cx);
       this.answers.grew = (cx) => this.keepClear(cx, (doc) => this.answers.typingAt(doc)); this.answers.took = (at, cx) => this.keepClear(cx, () => at, true);
@@ -2194,7 +2195,7 @@ export default class Docs extends View {
     const folds = (rows) => this.motion.folded(choiceAt(doc, index), open, rows, 0, { left: Math.max(out, HANG), right: Math.max(HANG, wide - out - width), width });
     if (asked) return this.choice(t, doc, asked, { id, index, open, width, fresh, marks: [...changed, ...found.map((hit) => [...hit, true])], onLink });
     const drawn = () => drawPiece(t, id, doc.blocks, index, { ...across, height: this.height }, { onLink, onSelect: this.selects(doc, index + 1), fresh, marks: changed, found, copy: this.links.at(id, { doc, block }), isNew: /^h\d$/.test(block.kind) && this.saysNew(doc, index), code: block.kind === "code" ? this.codeAt(doc, index) : null,
-      picture: (b) => ({ ...this.imageOf(b, doc, cx), came: this.motion.arrived(`picture-${doc.key}|${b.src}`) }), openPicture: (image, cx) => this.openImage(image, cx, { doc, blocks: doc.blocks, index }), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away() === id, framed: (el, picture) => this.framed(t, el, picture, doc) });
+      picture: (b) => ({ ...this.imageOf(b, doc, cx), came: this.motion.arrived(`picture-${doc.key}|${b.src}`) }), openPicture: (image, cx) => this.openImage(image, cx, { doc, blocks: doc.blocks, index }), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away() === id, framed: (el, picture) => this.pinnedIn(t, this.framed(t, el, picture, doc), picture, { doc, blocks: doc.blocks, index }) });
     return within ? div().w_full().children(folds(() => [drawn()])) : drawn(); // A picture or code between two choices goes with them.
   }
 
@@ -2454,8 +2455,8 @@ export default class Docs extends View {
   // The same for the enlarged one, whose button is in its bar.
   enlargedOf({ set, path, file, src = set?.blocks[set.index]?.src }) { return path && file ? { id: `zoomed-${path}`, path, file } : path && src ? { id: `zoomed-${path}`, path, file: resolvePath(src, set.doc.path) } : null; }
   enlarged(t, view) {
-    const picture = this.enlargedOf(view);
-    return { back: (cx) => this.backOut(cx), comment: this.commentButton(t, view), box: this.writesOn(view) ? this.boxOver(t) : null,
+    const picture = this.enlargedOf(view), at = this.commentedAt(view);
+    return { ...(at && this.pinsOver(t, view, at)), back: (cx) => this.backOut(cx), comment: this.commentButton(t, view), box: this.writesOn(view) ? this.boxOver(t) : null,
       ...(picture && { copy: this.pictures.button(t, picture, 7), ask: view.phase === "back" ? null : (e, cx) => this.pictures.ask(picture, e, cx) }) };
   }
 
@@ -2468,29 +2469,60 @@ export default class Docs extends View {
   // Whether the open box is over the picture, as `view.writes` says. One opened in the page stays there, under it.
   // With the doc's file gone there's nothing to write on, and the words wait.
   writesOn(view) { const { box } = this.comments; return Boolean(view?.writes) && view.writes === box?.id && this.doc()?.key === box.key; }
+  // Whether the box over it is for the whole picture and not a pin's.
+  writesOnAll(view) { return this.writesOn(view) && !this.comments.box.on.spot; }
   // The one beside a picture in the page, in the bar. It's filled once the picture has a comment, and bright until that was sent.
   commentButton(t, view) {
-    const at = this.commentedAt(view), last = at && this.comments.lastOn(at.doc, at.index), open = this.writesOn(view);
+    const at = this.commentedAt(view), last = at && this.comments.lastOn(at.doc, at.index), open = this.writesOnAll(view);
     if (!at) return null;
-    return toggleButton("zoomed-comment", swap(t, `zoomed-bubble-${at.index}`, last, BUBBLE, svg(FILLED).size(ICON_PX).text_color(last?.sent ? t.muted : t.foreground)), open, open ? "Close the comment" : last ? (last.sent ? "Edit this comment" : "Edit this comment, not sent yet") : "Comment on this", t, (cx) => { cx.stop_propagation(); this.commentOver(); cx.notify(); }, false, 7);
+    return toggleButton("zoomed-comment", swap(t, `zoomed-bubble-${at.index}`, last, BUBBLE, svg(FILLED).size(ICON_PX).text_color(last?.sent ? t.muted : t.foreground)), open, open ? "Close the comment" : last ? (last.sent ? "Edit this comment" : "Edit this comment, not sent yet") : "Comment on the whole picture", t, (cx) => { cx.stop_propagation(); this.commentOver(); cx.notify(); }, false, 7);
+  }
+  // The pins on the enlarged picture, what a click on it or on one of them does, and what sends them.
+  pinsOver(t, view, { doc, index }) {
+    const { comments } = this, open = this.writesOn(view) ? comments.box.id : null, gone = comments.removed.find((r) => r.comment.id === view.undoes)?.comment, failed = this.answers.failedOn(doc);
+    return {
+      ...(view.size && { pins: comments.pinsOn(doc, index).map(({ id, on, text, sent }) => ({ id, spot: on.spot, open: id === open, sent: Boolean(sent), words: text, fresh: id === view.fresh })) }),
+      pin: { put: (spot) => this.putPin(spot), lift: () => { if (this.writesOn(view) && comments.box.on.spot && !comments.input.value().trim()) comments.cancel(doc); } },
+      openPin: (id) => { if (id === open) this.shutBox(); else this.openPin(id); },
+      send: this.answers.sendOver(t, doc, Boolean(open)), sendWide: sendsTo(doc).address ? SEND_OVER : COPY_OVER, line: gone ? comments.gone(t, doc, gone, true) : failed ? div().px(12).py(8).text_size(TEXT_PX).text_color(t.error_words).child(failed) : null,
+    };
+  }
+  putPin({ x, y }) {
+    const view = this.zoomed, at = view && this.commentedAt(view);
+    if (at) this.writeOver(view, at, () => { this.comments.pin(at.doc, at.index, { x, y, of: [view.size.width, view.size.height], src: at.doc.blocks[at.index].src, file: view.path.split("/").at(-1) }); view.fresh = this.comments.box.id; });
+  }
+  openPin(id) {
+    const view = this.zoomed, at = view && this.commentedAt(view);
+    if (at) this.writeOver(view, at, () => { if (id === this.comments.box?.id) this.comments.goOn(); else this.comments.edit(at.doc, id); });
+  }
+  // The small ones on the picture in the page. A press on one opens the picture with its comment.
+  pinnedIn(t, el, { id, path, wide, high }, set) {
+    const size = this.images.get(`${set.doc.key}|${set.blocks[set.index].src}`)?.size, pins = size && high ? this.comments.pinsOn(set.doc, set.index).filter((c) => c.text.trim()) : [];
+    return el.children(pins.map((c) => { const at = spotOn(c.on.spot, size), pin = `small-pin-${c.id}`;
+      return pinAt(t, pin, { x: (at.x * wide) / size.width, y: (at.y * high) / size.height, sent: Boolean(c.sent), open: this.comments.points === c.id }, SMALL_PIN).map(tipOn(t, pin, c.text))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { cx.stop_propagation(); this.openImage({ path, size, alt: set.blocks[set.index].alt, id, src: set.blocks[set.index].src }, null, set); this.openPin(c.id); cx.notify(); }); }));
   }
   // Opens the comment on the enlarged picture, or a new one, and closes it when it's open.
   commentOver() {
     const view = this.zoomed, at = view && this.commentedAt(view);
     if (!at) return; // It can be pressed as it fades out.
-    if (this.writesOn(view)) { this.shutBox(); return; }
-    const { comments } = this, last = comments.lastOn(at.doc, at.index), { first } = view.set;
+    if (this.writesOnAll(view)) { this.shutBox(); return; }
+    const { comments } = this, last = comments.lastOn(at.doc, at.index);
+    this.writeOver(view, at, () => { if (!last) comments.open(at.doc, at.index); else if (last.id === comments.box?.id) comments.goOn(); else comments.edit(at.doc, last.id); });
+  }
+  // `write` opens a box, which is over the picture from here.
+  writeOver(view, at, write) {
+    const { comments } = this, { first } = view.set;
     const { index = at.index } = comments.box ? placeOf(at.doc, comments.box.on) : {}, top = index === WHOLE ? at.index : Math.min(at.index, index); // A box open in the page closes too.
-    if (!last) comments.open(at.doc, at.index);
-    else if (last.id === comments.box?.id) comments.goOn();
-    else comments.edit(at.doc, last.id);
+    write();
+    view.undoes = null;
     view.writes = comments.box?.id;
     view.phase = "open"; // The page is drawn while it grows, and has the box too.
     if (top < first.index) first.from = view.from = null; // What's written above it moves the place it would fly back to.
   }
   boxOver(t) {
-    const doc = this.doc(), { comments } = this, { changed } = placeOf(doc, comments.box.on);
-    return { id: `over-${comments.box.id}`, wide: WIDEST, draw: (wide) => comments.writer(t, doc, { changed }, wide, false, true) };
+    const doc = this.doc(), { comments } = this, { id, on } = comments.box, { changed } = placeOf(doc, on);
+    return { id: `over-${id}`, wide: WIDEST, at: on.spot, draw: (wide) => comments.writer(t, doc, { changed }, wide, false, true, on.spot && (() => { comments.box = null; comments.blur(); comments.remove(doc, id); })) };
   }
   // The box over a picture can go with no press here: sent from another page, or its doc gone. The page takes the keyboard
   // back then, unless someone has gone on somewhere else with it.

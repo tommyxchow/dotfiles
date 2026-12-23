@@ -8,7 +8,8 @@ import { hc, home, run, shared, setShared, terminals } from "herdr";
 import { needsYou, taskName, whenIn } from "./docs.js";
 import { questionsIn, missedSome, isAnswered, answerText } from "./questions.js";
 import { commentsOn, commentsText } from "./comment-store.js";
-import { state, setDone, askAgain, keyNow, stillAsRead } from "./store.js";
+import { lookClose } from "./pins.js";
+import { copyImage, state, setDone, askAgain, keyNow, stillAsRead } from "./store.js";
 import { plain } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
@@ -21,7 +22,7 @@ import { askedAgain, cameBack, hasBegun, hasStopped, isOnIt, isOut, isReworded, 
 import { sendFailure } from "./shared/send.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
-import { clock } from "./shared/format.js";
+import { clock, count } from "./shared/format.js";
 import { BUBBLE } from "./shared/comments.js";
 import { textPx } from "./shared/lines.js";
 import { FLOAT_GAP, FLOAT_WORDS, STEPS_ROOM, floatCorner, floatRow, floatSteps } from "./shared/float-bar.js";
@@ -39,6 +40,7 @@ import { hushed } from "./shared/quiet.js";
 // A picked choice's fill, then a stronger one once it's sent: it's the answer now, so it reads from across the desk.
 const pickedFill = (t, sent) => (sent ? lookOf(t).on : lookOf(t).over);
 const CHECK = "mods/tc-docs/check.svg";
+export const SEND_OVER = 84, COPY_OVER = 132; // As wide as "Sending…" and "Copy comments" need, whatever it says.
 const LETTER_GAP = 10; // Between a choice's letter and its words.
 // In the bar: what's beside its words, the most "Send to" and a name take, how much wider that is in its weight, and how
 // wide a line over the buttons can be when they are narrower. NEXT_LEAST is what Next keeps beside a long name.
@@ -500,7 +502,7 @@ export class Answers {
     if (asks) { adopt(doc); this.catchUp(doc); this.keepNotes(doc); }
     const list = asks ? this.waiting(doc) : [], comments = only ? [] : this.comments.take(doc), to = sendsTo(doc);
     if (!list.length && !comments.length) return null;
-    const went = this.said(doc), text = [list.length && answerText(doc.title, list, went), comments.length && commentsText(doc, comments, list.length > 0)].filter(Boolean).join("\n\n"), began = Date.now(), id = `page-${began}-${Math.random()}`;
+    const went = this.said(doc), began = Date.now(), id = `page-${began}-${Math.random()}`;
     // The doc can be moved during the send, so the send is kept, and ended, wherever it is by then.
     const over = (change) => { this.outgoing.delete(doc.key); for (const at of sentAs(doc, id)) keepAnswers(at, { sending: null, sendId: null, ...change(at) }); };
     this.failed = null; this.told = null; this.outgoing.set(doc.key, { doc, id }); this.busy++;
@@ -508,6 +510,8 @@ export class Answers {
     cx.notify();
     const turn = isOnIt({ to: to.address }) ? null : turnOf(to.address), drawn = cx.sleep(2 * NEXT); // The page gets it ready to move in that draw.
     try {
+      // As it's sent, so the close-ups are of the spots the message names. It takes about a second with a pin, and no time without one.
+      const seen = await lookClose(doc, comments, (file) => this.copyOf(file, doc, cx)), text = [list.length && answerText(doc.title, list, went), comments.length && commentsText(doc, comments, list.length > 0, seen)].filter(Boolean).join("\n\n");
       if (to.address) {
         const result = await hc(["send", to.address, text]);
         if (result.code !== 0) throw new Error(sendFailure(result));
@@ -691,6 +695,19 @@ export class Answers {
         .child("Answer dismissed").child(textButton(`restore-${one.key}`, "Undo", t, () => this.restore(doc, one)))))
       .child(note ? box.on_click((_e, _cx) => note.input.focus()).child(Textarea.new(note.input).w_full().text_size(14).text_color(t.foreground)) : box);
   }
+
+  // The same Send in an enlarged picture's bar, for the comments written there. It goes with what's picked in the doc, as the doc's
+  // own does, and its tooltip says so. It's there from the start, dim, so nothing in that bar moves as a comment is written.
+  copyOf(src, doc, cx) { return copyImage(src, doc.path, (ms) => cx.sleep(ms)); }
+  // `writes` is while a box over the picture is open, whose own button is the loud one then.
+  sendOver(t, doc, writes = false) {
+    const to = sendsTo(doc), who = called(to.name, to.address), comments = this.comments.waiting(doc).length, picks = needsYou(doc, state()) ? this.waiting(doc).length : 0, sending = this.sending(doc), ready = !sending && comments > 0;
+    const what = [comments && count(comments, "comment"), picks && count(picks, "answer")].filter(Boolean).join(" and "), verb = to.address ? "Send" : "Copy", label = to.address ? verb : "Copy comments", done = this.told?.key === doc.key && !comments;
+    const says = sending ? "Sending…" : done ? (this.told.to.address ? "Sent" : "Copied") : label, press = (cx) => cx.spawn((cx) => this.send(doc, cx));
+    return (ready && writes ? textButton("zoomed-send", says, t, press, null, false, false, floatCorner(t)).px(0).justify_center() : solidButton("zoomed-send", says, t, press, !ready, false, floatCorner(t))).w(to.address ? SEND_OVER : COPY_OVER)
+      .map(tipOn(t, "zoomed-send", ready ? `${writes && this.comments.input.value().trim() ? "Add this and " + verb.toLowerCase() : verb} ${what}${to.address ? ` to ${who}` : ""}` : done || sending ? null : "Click the picture to comment on a spot", tipNaming(t, [{ name: who, app: programAt(to.address) }])));
+  }
+  failedOn(doc) { return this.failed?.key === doc.key ? this.failed.text : null; }
 
   // Whether the bar has anything of theirs in it.
   shows(doc) { return this.told?.key === doc.key || (questionsIn(doc).length > 0 && needsYou(doc, state())) || this.comments.waiting(doc).length > 0; }

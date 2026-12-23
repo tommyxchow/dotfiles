@@ -694,6 +694,96 @@ test("a draft the page brought back goes on from its last word on the enlarged p
   assert.deepEqual([caret, Boolean(page.at("comment-box"))], [{ start: 4, end: 4 }, true]);
 });
 
+// ---- pins, each on one spot of a picture
+
+// The same page, with what a click at a pixel of the first picture does, and what close-up.mjs was asked and says.
+async function pinning(found = {}, now = "one.png") {
+  const page = await enlarged(), { docs, cx } = page, asked = [], list = host.state.exec;
+  host.state.exec = async (program, args, ...more) => {
+    if (!String(args[0]).endsWith("close-up.mjs")) return list(program, args, ...more);
+    asked.push(JSON.parse(args[1]));
+    return { code: 0, stdout: JSON.stringify(Object.fromEntries(asked.at(-1).pins.map(({ id }) => [id, found]))), stderr: "" };
+  };
+  docs.answers.copyOf = async () => ({ path: `docs-images/${now}` }); // The files aren't there.
+  const over = (px, py) => { const { x, y, scale } = docs.zoomed.shown(); return { x: x + (px + 0.5) * scale, y: y + (py + 0.5) * scale }; };
+  const press = async (px, py, click_count = 1) => { const e = { click_count, local_position: over(px, py) }; page.at("zoomed").handlers["on_mouse_down left"](e, cx); page.at("zoomed").handlers["on_mouse_up left"](e, cx); await settle(); };
+  const pins = (start = "pin-") => findAll(page.draw(), (n) => n.elementId?.startsWith(start) && !n.elementId.endsWith("-in")).map((n) => n.elementId);
+  const send = async () => { await page.click("zoomed-send"); for (let i = 0; i < 6; i++) await settle(); return page.sent.at(-1)[2]; };
+  return { ...page, asked, press, pins, send };
+}
+
+test("a click on an enlarged picture pins a comment to that pixel, and what's sent says the spot, the mark and the close-up", async () => {
+  const page = await pinning({ panel: "After", mark: { n: "", says: "Send moved.", inside: true }, closeUp: "/fake/close-ups/a.png" }), was = page.sits();
+  await page.press(1200, 300);
+  assert.deepEqual([page.pins().length, Boolean(page.at("comment-box")), page.sits()], [1, true, was], "and the picture stays put");
+  page.type("Too close to the edge");
+  const words = await page.send();
+  assert.match(words, /Comment 1: on one spot of the image in "One"\n   > Picture: .*one\.png\n   > Spot: 1200, 300 of 2000 × 1000 px, in the panel "After", inside the mark "Send moved\."\n   > Caption: First\n   > Close-up, the spot ringed in orange: \/fake\/close-ups\/a\.png\n   Too close to the edge$/);
+  const [{ files, x, y, of }] = page.asked[0].pins;
+  assert.deepEqual([files[0].split("/").slice(-2).join("/"), files[1].endsWith("/one.png"), x, y, of], ["docs-images/one.png", true, 1200, 300, [2000, 1000]]);
+  assert.deepEqual([page.pins().length, page.at("comment-box")], [1, null], "the pin stays, sent");
+});
+
+test("a pin on a picture that was drawn again since says so", async () => {
+  const page = await pinning({}, "other.png"); await page.press(10, 20); page.type("Here");
+  assert.match(await page.send(), /The picture was changed or moved after I put the pin there\./);
+});
+
+test("each spot has its own comment, apart from the one on the whole picture, and an empty pin goes with the next click", async () => {
+  const page = await pinning(), { docs } = page;
+  await page.press(100, 100); await page.press(400, 100); assert.equal(page.pins().length, 1);
+  page.type("Here"); await page.press(1500, 900); page.type("And here"); await page.click("comment-add");
+  await page.press(700, 700); await page.say("All of it"); await page.click("comment-add");
+  assert.deepEqual(kept().list.map((c) => [c.text, c.on.spot?.x]), [["Here", 400], ["And here", 1500], ["All of it", undefined]]);
+  const [first] = page.pins(); await page.click(first); assert.equal(docs.comments.input.value(), "Here");
+  await page.click(first); assert.equal(page.at("comment-box"), null, "and a second press closes it");
+});
+
+test("a double click on a picture zooms in on the spot and leaves no pin, and another shows all of it", async () => {
+  const page = await pinning(), { docs } = page, twice = async () => { await page.press(1000, 500); await page.press(1000, 500, 2); for (let i = 0; i < 400; i++) await null; await settle(); };
+  await twice(); assert.deepEqual([docs.zoomed.zoomedIn(), page.pins(), kept().list], [true, [], []]);
+  await twice(); assert.deepEqual([docs.zoomed.zoomedIn(), page.pins()], [false, []]);
+});
+
+test("a pin is removed from its own box, and Undo brings it back", async () => {
+  const page = await pinning();
+  await page.press(1000, 500); assert.equal(page.at("comment-remove"), null, "a new one has nothing to remove");
+  page.type("Here"); await page.click("comment-add"); await page.click(page.pins()[0]); await page.click("comment-remove");
+  assert.deepEqual([page.pins(), kept().list, page.at("comment-box")], [[], [], null]);
+  await page.click(find(page.at("zoomed-said"), (n) => n.elementId?.startsWith("undo-"))?.elementId ?? findAll(page.draw(), (n) => n.elementId?.startsWith("undo-"))[0].elementId);
+  assert.deepEqual([page.pins().length, kept().list[0].on.spot.x], [1, 1000]);
+});
+
+test("a pin shows on the picture in the page too, and a press there opens the picture on it", async () => {
+  const page = await pinning(), { docs } = page;
+  await page.press(1000, 500); page.type("Here"); await page.click("comment-add"); docs.closeImage(); docs.leaving = null;
+  const [small] = page.pins("small-pin-"); await page.click(small);
+  assert.deepEqual([docs.zoomed?.path, docs.comments.input.value(), Boolean(page.at("comment-box"))], ["docs-images/one.png", "Here", true]);
+});
+
+test("a pin whose words wait in the page's box opens with them, and stays open", async () => {
+  const page = await pinning(), { docs } = page;
+  await page.press(10, 20); page.type("Half a tho"); await page.click("comment-add"); docs.closeImage(); docs.leaving = null;
+  docs.comments.edit(docs.doc(), kept().list[0].id); page.type("Half a thought"); docs.comments.keep(); page.draw();
+  await page.click(page.pins("small-pin-")[0]); docs.comments.tick(docs.doc()); page.draw();
+  assert.deepEqual([docs.zoomed?.path, docs.comments.input.value(), Boolean(page.at("comment-box"))], ["docs-images/one.png", "Half a thought", true]);
+});
+
+test("a pin's box is at its right, and with no room there over it, or under the spot, never on what was pinned", async () => {
+  const { besidePin } = await loadMod("tc-docs/pins.js"), box = { wide: 320, tall: 90 }, room = { left: 16, top: 16, right: 984, bottom: 700 };
+  assert.deepEqual(besidePin({ x: 200, y: 300 }, box, room), { x: 233, y: 275 });
+  assert.deepEqual(besidePin({ x: 900, y: 300 }, box, room), { x: 605, y: 177 });
+  assert.deepEqual(besidePin({ x: 900, y: 60 }, box, room), { x: 605, y: 88 });
+  assert.deepEqual(besidePin({ x: 200, y: 699 }, box, room), { x: 233, y: 610 }, "and all of it is in the pane");
+});
+
+test("a pin is sent with its spot when no close-up can be cut", async () => {
+  const page = await pinning(), was = host.state.exec;
+  host.state.exec = async (program, args, ...more) => { if (String(args[0]).endsWith("close-up.mjs")) throw new Error("no node"); return was(program, args, ...more); };
+  await page.press(10, 20); page.type("Here");
+  assert.match(await page.send(), /Picture: .*one\.png\n   > Spot: 10, 20 of 2000 × 1000 px\n   > Caption: First\n   Here$/);
+});
+
 // Words selected in parts of the doc, each [its place on the page, its words], and the bar by them.
 function selecting({ docs, cx, draw }) {
   docs.pane = { x: 0, y: 0 }; docs.height = 900; draw();

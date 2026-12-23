@@ -3669,12 +3669,13 @@ test("the bar has the same parts for a picture that can't be copied, so its arro
   assert.deepEqual([says()[0], Boolean(find(draw(), "zoomed-copy")), parts()], ["3 of 4", true, whole]);
 });
 
-test("a pane too narrow for the whole bar under a picture has no Fit in it, and keeps the rest", async () => {
+test("a pane too narrow for the whole bar under a picture has no Fit in it, then no zoom, and keeps the rest", async () => {
   const { docs, draw } = await gallery();
   const has = () => ["zoomed-fit", "zoomed-prev", "zoomed-in"].map((id) => Boolean(find(draw(), id)));
   assert.deepEqual(has(), [true, true, true]);
-  docs.width = 330; assert.deepEqual(has(), [false, true, true]);
-  const alone = await gallery("b.md"); alone.docs.width = 330; assert.ok(find(alone.draw(), "zoomed-fit"), "one picture has no arrows, so there is room");
+  docs.width = 520; assert.deepEqual(has(), [false, true, true]);
+  docs.width = 330; assert.deepEqual(has(), [false, true, false]); assert.ok(find(draw(), "zoomed-send"));
+  const alone = await gallery("b.md"); alone.docs.width = 430; assert.ok(find(alone.draw(), "zoomed-fit"), "one picture has no arrows, so there is room");
 });
 
 test("one picture has no arrows or count, and the keys do nothing", async () => {

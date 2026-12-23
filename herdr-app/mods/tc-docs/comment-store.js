@@ -11,6 +11,7 @@ import { read, write } from "./shared/one-read.js";
 // `on` is the part (`anchorOf`), `sent` when it went, `was` when one edited since had gone, and `drafts` is what's in
 // each page's open box, with the id of the comment it edits or its own, so two pages never write over each other,
 // and with the words it was opened with (`quote`).
+// A comment on one spot of a picture has that in `on` too, as `spot` (pins.js).
 // `gone` are those that went after another page had removed them, whose Undo there has to say so.
 export const COMMENTS = "tc.docs.comments";
 const GONE_MS = 86_400_000; // How long one that went after it was removed is remembered, for an Undo.
@@ -150,14 +151,26 @@ export function followParts(doc) {
 
 const NAMES = { h2: "heading", h3: "heading", table: "table", code: "code", image: "image", doc: "whole doc", front: "details", verdict: "verdict" };
 const nameOf = ({ kind, item }) => NAMES[kind] ?? (item ? "list item" : "paragraph");
+// Where a pin is, for the session that gets it (pins.js): the picture, the spot, what's marked there, and a close-up of it.
+// `seen` is what was found of it, { file, panel, mark, changed, closeUp }.
+function spotLines({ text, spot: { x, y, of } }, { file, panel, mark, changed, closeUp } = {}) {
+  const caption = plain(/^!\[([^\]]*)\]/.exec(text)?.[1] ?? "").trim(), says = mark?.says && `"${mark.says}"`, what = mark && (mark.n ? `mark ${mark.n}${says ? `, ${says}` : ""}` : `the mark${says ? ` ${says}` : ""}`);
+  return [
+    file && `Picture: ${file}`,
+    `Spot: ${x}, ${y} of ${of[0]} × ${of[1]} px${panel ? `, in the panel "${panel}"` : ""}${what ? `, ${mark.inside ? "inside" : "nearest"} ${what}` : ""}`,
+    caption && `Caption: ${caption}`,
+    closeUp && `Close-up, the spot ringed in orange: ${closeUp}`,
+    changed && "The picture was changed or moved after I put the pin there.",
+  ].filter(Boolean);
+}
 // Every comment not sent yet in the order of the doc, each with enough of its part to find it. `beside` is set when answers go in the same
 // message, whose words name the doc, so nothing here can be taken for one of them.
-export function commentsText(doc, list, beside = false) {
+export function commentsText(doc, list, beside = false, seen = {}) {
   const inOrder = list.map((comment) => ({ ...comment, ...placeOf(doc, comment.on) })).sort((a, b) => isWhole(a.on) - isWhole(b.on) || a.index - b.index);
-  const items = inOrder.map(({ on, text, was, changed }, i) => {
+  const items = inOrder.map(({ id, on, text, was, changed }, i) => {
     const place = on.section ? `in "${on.section}"` : null;
-    const head = [`Comment ${i + 1}${was ? `, sent before (${whenIn(was)}) and edited since` : ""}: on the ${nameOf(on)}`, on.kind === "verdict" ? null : place].filter(Boolean).join(" ");
-    return commentItem(`${head}${changed ? ", which has changed since I wrote this" : ""}`, isWhole(on) ? [] : on.text.split("\n"), text);
+    const head = [`Comment ${i + 1}${was ? `, sent before (${whenIn(was)}) and edited since` : ""}: on ${on.spot ? "one spot of the" : "the"} ${nameOf(on)}`, on.kind === "verdict" ? null : place].filter(Boolean).join(" ");
+    return commentItem(`${head}${changed ? ", which has changed since I wrote this" : ""}`, isWhole(on) ? [] : on.spot ? spotLines(on, seen[id]) : on.text.split("\n"), text);
   });
   return [beside ? `Apart from those answers, my comments on parts of that doc (${doc.path}):` : `My comments on "${doc.title}", from Docs (${doc.path}):`, ...items].join("\n\n");
 }
