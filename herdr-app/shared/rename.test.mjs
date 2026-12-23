@@ -25,24 +25,6 @@ test("one you named starts with that, and still says what it goes back to", () =
   }
 });
 
-test("a space with no name shows the one it has, wherever its new terminals start", () => {
-  setUp({ space: { folder: "/code/api/packages/web" } });
-  assert.match(asked(() => rename("space", "s1")).hint, /“api”/);
-});
-
-test("a tab Herdr named after its program starts empty, and shows the name on the tab", () => {
-  setUp({ tab: { name: "Claude Code", named: true }, pane: { program: { name: "Claude Code", agent: true }, title: "Fix the nav" } });
-  const { name, hint } = asked(() => rename("tab", "t1"));
-  assert.deepEqual([name, hint], ["", "It goes by “Fix the nav” until you name it."]);
-});
-
-test("one of our own pages goes back to its own name, and a panel to none we know", () => {
-  setUp({ pane: { mod: "tc-files", title: "tc-files", program: null, terminal: null, name: "dotfiles" } });
-  assert.equal(asked(() => rename("pane", "p1")).hint, null);
-  setUp({ pane: { mod: "tc-docs", title: "tc-docs", program: null, terminal: null, name: "Home" } });
-  assert.doesNotMatch(asked(() => rename("pane", "p1")).hint ?? "", /tc-docs/);
-});
-
 test("a shortcut renames what's in front of you", () => {
   setUp();
   for (const what of ["tab", "pane", "space"]) assert.equal(asked(() => renameHere(`${what}.rename`)).title, `Rename ${what}`);

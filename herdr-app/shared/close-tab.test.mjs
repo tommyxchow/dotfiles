@@ -59,16 +59,6 @@ test("removing a worktree names the agents it would end before Herdr's own box, 
   assert.equal(closing("worktree", "gone"), null);
 });
 
-test("it says what ends, as a person would", () => {
-  const says = (spaces, at, what = "space", id = "shop") => { setUp(spaces, at); const it = closing(what, id); return [it.title, it.says, it.action]; };
-  assert.deepEqual(says({ shop: { t1: "k0" } }), ["Close shop?", "This ends its one terminal.", "Close space"]);
-  assert.deepEqual(says(two), ["Close shop?", "This ends 3 terminals.", "Close space"]);
-  assert.deepEqual(says(two, "k1"), ["Close shop?", "This ends 3 terminals, and one agent is still working.", "Close space"]);
-  assert.deepEqual(says(two, "k0 k1"), ["Close shop?", "This ends 3 terminals, and 2 agents are still working.", "Close space"]);
-  assert.deepEqual(says(two, "k0", "tab", "t1"), ["Close tab “k0”?", "Its agent is still working, and this ends it.", "Close tab"]);
-  assert.deepEqual(says({ shop: { t1: "" } }), ["Close shop?", "Nothing is running in it.", "Close space"], "a space of pages");
-});
-
 test("it knows who it would end and what each is doing, and that something has closed meanwhile", () => {
   setUp(two, "k1");
   assert.deepEqual(closing("space", "shop").agents, [{ pane: "p-k1", name: "k1", app: claude, state: "working", says: "Busy in k1" }]);

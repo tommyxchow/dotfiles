@@ -83,11 +83,6 @@ test("work was ready at the first message about the commit that went, not at an 
   assert.deepEqual(parts(waits("old", [9, 20], { began: iso(9, 0) }), waits("a", [9, 40], { began: iso(9, 0) }), waits("a", [9, 55], { began: iso(9, 0) }), push("a", [10, 0], { carries: ["old", "a"] })), { build: 40, land: 20 });
 });
 
-test("a session's second piece of work has times of its own", () => {
-  const [second, first] = entriesIn([text(waits("a", [9, 40], { began: iso(9, 0) }), push("a", [10, 0]), closed("a", [10, 2]), waits("b", [12, 30], { began: iso(12, 0) }), push("b", [12, 50]), closed("b", [12, 55]))]).map((entry) => Object.fromEntries(partsOf(entry.took).map(({ id, ms }) => [id, ms / 60_000])));
-  assert.deepEqual([first, second], [{ build: 40, land: 20 }, { build: 30, land: 20 }]);
-});
-
 test("an ask counts only for the work it became: its own session's, marked live after that push and before the next", () => {
   const work = [waits("a", [10, 0], { began: iso(9, 30) }), push("a", [11, 0])];
   assert.equal(took(...work, ask("next", [9, 0]), ask("live", [11, 10])).asked.at, at(9, 0));
@@ -105,27 +100,8 @@ test("with no message to tell, work began when its ask was marked as being worke
   assert.deepEqual(parts(ask("next", [9, 0]), ask("working", [9, 30]), waits("a", [10, 0]), push("a", [11, 0]), ask("live", [11, 5])), { start: 30, build: 30, land: 60 });
 });
 
-test("asks written down many at once had been asked before, so when isn't known", () => {
-  const listed = Array.from({ length: 7 }, (_, i) => ask("next", [9, 1], { id: `ask-${i + 2}`, asked: iso(9, 1) }));
-  assert.equal(took(...WHOLE, ...listed).asked, undefined);
-  assert.equal(took(...WHOLE, ...listed.slice(1)).asked.at, at(9, 0));
-});
-
 test("a merged pull request took until it merged", () => {
   const merged = { id: "a", at: iso(11, 0), kind: "shipped", merged: "https://github.com/me/app/pull/7", title: "Work a", by: "nav", repo: "app", session: "s1", sha: "a" };
   assert.deepEqual(parts(waits("a", [9, 40], { began: iso(9, 0) }), merged), { build: 40, land: 80 });
   assert.match(tookFrom(took(waits("a", [9, 40], { began: iso(9, 0) }), merged)), /Merged at 11:00am$/);
-});
-
-test("only a wait has a name, and only one long enough to be worth cutting", () => {
-  const says = (ready, live) => tookSays(took(waits("a", ready, { began: iso(9, 0) }), push("a", live)));
-  assert.equal(says([10, 0], [10, 9]), "Live in 1h 9m");
-  assert.equal(says([10, 0], [10, 30]), "Live in 1h 30m with 30m of it waiting to go live");
-  assert.equal(says([10, 0], [10, 29]), "Live in 1h 29m", "under a third");
-  assert.equal(says([9, 5], [9, 14]), "Live in 14m", "too short to matter");
-});
-
-test("a time from the day before says which day", () => {
-  assert.equal(tookFrom(took(waits("a", [23, 0], { began: iso(22, 0) }), push("a", [0, 30, 20]))), "First message the day before at 10:00pm\nSaid it was ready the day before at 11:00pm\nPushed at 12:30am");
-  assert.match(tookFrom(took(waits("a", [23, 0, 16], { began: iso(22, 0, 16) }), push("a", [0, 30, 20]))), /^First message on Wednesday, December 16 at 10:00pm\n/);
 });

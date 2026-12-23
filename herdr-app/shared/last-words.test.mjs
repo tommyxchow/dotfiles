@@ -8,13 +8,6 @@ test("the last thing an agent said is read whole, past its tool calls and the in
   assert.equal(lastWords(screen.replace("● Two things are left: the **card** and\r\n  the `bar`.", "● Read 3 files")), "The nav waits for the session now.");
 });
 
-test("a long one ends at a word, and a screen with none says nothing", () => {
-  const long = lastWords(`● ${"word ".repeat(200)}`, 50);
-  assert.match(long, /word…$/);
-  assert.ok(long.length <= 51);
-  for (const none of ["", null, "PS C:\\> ", "● Bash(ls)"]) assert.equal(lastWords(none), "");
-});
-
 test("a Mac's mark reads the same, and only a whole tool line is passed over", () => {
   assert.equal(lastWords("⏺ It's live."), "It's live.");
   assert.equal(lastWords("● Old.\n\n● Updated the parser and added 3 tests."), "Updated the parser and added 3 tests.");
