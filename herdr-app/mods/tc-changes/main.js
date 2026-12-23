@@ -213,7 +213,7 @@ import { compact, count, thousands } from "./shared/format.js";
 import { codeFont } from "./shared/code-font.js";
 import { folderIn, textEm, textPx } from "./shared/lines.js";
 import { failed, notice, quoted } from "./shared/notice.js";
-import { endButton, iconButton, textButton, solidButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
+import { iconButton, textButton, solidButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
 import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, dress, lookOf } from "./shared/look.js";
@@ -233,7 +233,7 @@ import { inDocs, openDoc, slash } from "./shared/docs-open.js";
 import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, SessionPicker, PICKER_FLOOR } from "./shared/sessions.js";
 import { CHANGES_SENDING as SENDING, changesSending, nameTabPane, openedOn } from "./shared/panel-tab.js";
 import { findKey } from "./shared/shortcut.js";
-import { tipOn } from "./shared/tip.js";
+import { tipOn, tipRoom } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
 // No gap open, in a file's diff (or none yet).
@@ -2802,7 +2802,7 @@ export default class Changes extends View {
         .child(div().id(`${id}-tick-${file.path}`).absolute().inset_0().rounded(4).bg(t.solid).flex().items_center().justify_center().opacity(file.viewed ? 1 : 0).transition("opacity", PICK)
           .child(svg("mods/workspace-chrome/check.svg").size(10).text_color(t.solid_foreground))))
       .when(labeled, (e) => e.child("Viewed"))
-      .when(!labeled, (e) => e.map(tipOn(t, id, file.viewed ? "Viewed" : "Mark as viewed", { end: id === "file-viewed" }))); // List's is the last in its bar.
+      .when(!labeled, (e) => e.map(tipOn(t, id, file.viewed ? "Viewed" : "Mark as viewed")));
   }
 
   // Over the diff: which file it is, then the steps through its changes, what opens or searches it,
@@ -2849,7 +2849,7 @@ export default class Changes extends View {
       .child(findSteps(t, { typed: Boolean(this.query), at: this.findAt, count, more: limited ? "+" : "" },
         iconButton("find-prev", "mods/tc-changes/chevron-up.svg", count > 0, t, (cx) => { this.stepFind(-1); cx.notify(); }, "Previous match (Shift+Enter)"),
         iconButton("find-next", "mods/workspace-chrome/chevron-down.svg", count > 0, t, (cx) => { this.stepFind(1); cx.notify(); }, "Next match (Enter)"),
-        endButton("find-close", "mods/workspace-chrome/x.svg", true, t, (cx) => this.closeFind(cx), "Close (Escape)")));
+        iconButton("find-close", "mods/workspace-chrome/x.svg", true, t, (cx) => this.closeFind(cx), "Close (Escape)")));
   }
 
   clearFilter(cx) { this.filter = ""; this.filterInput.set_value(""); cx.notify(); }
@@ -2963,7 +2963,7 @@ export default class Changes extends View {
     }, pickerPx, (parts) => [MENU_BUTTON_PX + textPx(layout.options && !parts.compare ? picked : "View", TEXT), ROW]);
     const merged = layout.options && !parts.compare, plan = parts.plan && this.planButton(t, parts.planCount);
     const quiet = counting || empty;
-    const panel = v_flex().id("changes").size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(TEXT).track_focus(this.handle)
+    const panel = v_flex().id("changes").map(tipRoom(t, "changes", 6)).size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(TEXT).track_focus(this.handle)
       .children(this.wasTyping ? [keeps.stand(this.wasTyping, cx, () => { this.wasTyping = null; })] : [])
       .on_size_change((size, cx) => {
         const width = size.width / (settings().zoom ?? 1);
@@ -3007,8 +3007,8 @@ export default class Changes extends View {
           width: merged ? Math.max(VIEW_WIDTH, Math.min(MERGED_WIDTH, this.width - ROW - HEADER_GAP - 12)) : VIEW_WIDTH, align: "right", tip: merged ? "Compare and view options" : undefined,
         }))
         .child(reviewTab
-          ? endButton("close-tab", "mods/tc-changes/minimize-2.svg", true, t, () => this.toggleTab(), "Close the Changes tab")
-          : endButton("open-tab", "mods/tc-changes/maximize-2.svg", true, t, () => this.toggleTab(), "Open in a tab")));
+          ? iconButton("close-tab", "mods/tc-changes/minimize-2.svg", true, t, () => this.toggleTab(), "Close the Changes tab")
+          : iconButton("open-tab", "mods/tc-changes/maximize-2.svg", true, t, () => this.toggleTab(), "Open in a tab")));
     // What the list says when it has no rows: empty, loading, an error or no folder. Beside the
     // column it sits over the diff, which would otherwise stand blank, rather than wrapping in
     // the column.

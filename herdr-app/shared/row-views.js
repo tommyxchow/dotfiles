@@ -14,8 +14,9 @@ class Row extends View {
   render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
   draw(cx) {
     const { draw, list } = this.own, { motion } = this;
-    // Its tooltips are its own, but the cards that give way to them are the list's.
-    motion.tips ??= Object.assign(new Tips(), { cards: (list.motion.tips ??= new Tips()).cards });
+    // Its tooltips are its own, but the cards that give way to them and the boxes around the row are the list's.
+    const { cards, rooms } = list.motion.tips ??= new Tips();
+    motion.tips ??= Object.assign(new Tips(), { cards, rooms });
     motion.tipsWithin = list.motion.tipsWithin; motion.scrolling = list.motion.scrolling;
     return draw(dress(motion.on(theme(), cx)));
   }

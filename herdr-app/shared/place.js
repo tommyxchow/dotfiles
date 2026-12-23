@@ -30,6 +30,24 @@ export function placed(box, { width, height }, side, { gap = 0, end = false, roo
   return { side: from, end: along };
 }
 
+// Where a tooltip `width` wide stands along `box`, so it would look placed on purpose if it were always there: over the
+// middle of what it names, then slid in only as far as the boxes around that have it. So one in the middle of a bar is
+// centered and one at the bar's end ends where the bar's buttons do. `start` lines it up with where the words begin instead, for
+// a line of them. `rooms` are those boxes, the smallest first, each { left, right } less its own padding. One that's narrower
+// than the tooltip holds it by the edge that's nearer. Says which part of it is held, and where, since its real width is only
+// known to a few percent.
+export function along(box, width, rooms, start = false) {
+  const middle = box.x + box.width / 2;
+  let at = start ? { hold: "left", x: box.x } : { hold: "center", x: middle };
+  for (const { left, right } of rooms) {
+    const from = at.x - { left: 0, center: width / 2, right: width }[at.hold], near = (box.x - left) - (right - box.x - box.width);
+    if (width > right - left) { if (at.hold === "center" && Math.abs(near) >= 1) at = near < 0 ? { hold: "left", x: left } : { hold: "right", x: right }; }
+    else if (from < left) at = { hold: "left", x: left };
+    else if (from + width > right) at = { hold: "right", x: right };
+  }
+  return at;
+}
+
 // The corner of what opens that's held to what it belongs to, by Herdr's name for it.
 export const anchorOf = ({ side, end }) => ({ above: `bottom_${end ? "right" : "left"}`, below: `top_${end ? "right" : "left"}`, right: `${end ? "bottom" : "top"}_left`, left: `${end ? "bottom" : "top"}_right` })[side];
 // Where it slides in from, always out of what it belongs to.

@@ -6,7 +6,9 @@ import { layout, layoutOptions, run, setShared, settings, shared, window } from 
 
 export const SIDEBAR = { id: "sidebar" };
 export const DEFAULT_SIDEBAR_WIDTH = 268;
-export const expanded = width => typeof width === "number" && width >= 160;
+// Narrower than this it's a strip of icons.
+export const OPENS_AT = 160;
+export const expanded = width => typeof width === "number" && width >= OPENS_AT;
 // On macOS its own close, minimize and expand buttons, 52 wide, with the 16 before them (make-layout.mjs) after them too.
 export const railWidth = () => window()?.platform === "macos" ? 84 : 48;
 // How far in from the window's left edge those buttons reach over the layout, with the 12 between two things on the row.

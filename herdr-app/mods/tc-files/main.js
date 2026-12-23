@@ -105,7 +105,7 @@ import { field } from "./shared/field.js";
 import { KeepTyping } from "./shared/keep-typing.js";
 import { Motion, NEXT, foldArrow, folderIcon, lights, pop } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
-import { tipOn } from "./shared/tip.js";
+import { tipOn, tipRoom } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { nameTabPane, openedOn } from "./shared/panel-tab.js";
 
@@ -1239,7 +1239,7 @@ export default class Files extends View {
         .child(switcher("as", [{ id: "page", label: "Page", tip: file.long ? "Too long to show as a page" : undefined }, { id: "code", label: "Code" }], this.page ? "page" : "code", t, (as, cx) => { this.showAs(as, cx); cx.notify(); }))))
       .child(h_flex().id("open-editor").flex_none().h(ROW).px(iconOnly ? (ROW - ICON) / 2 : 8).gap(6).items_center().rounded(lookOf(t).corner).text_size(TEXT)
           .text_color(remote ? t.dim + "80" : t.muted).when(!remote, (e) => e.cursor_pointer().map(lights(t, "open-editor")).hover((s) => s.text_color(t.foreground)))
-        .map(tipOn(t, "open-editor", remote ? "Opening in VS Code works for this computer's files" : `Open in VS Code${file.line ? ` at line ${file.line}` : ""}`, { end: true }))
+        .map(tipOn(t, "open-editor", remote ? "Opening in VS Code works for this computer's files" : `Open in VS Code${file.line ? ` at line ${file.line}` : ""}`))
         .on_click((_e, cx) => this.openInEditor(cx))
         .child(svg("mods/tc-files/external-link.svg").size(ICON)).when(!iconOnly, (e) => e.child("VS Code")));
   }
@@ -1353,7 +1353,7 @@ export default class Files extends View {
     this.recolorCode(t, cx);
     // Bare in the layout's sheet, as Herdr's own panels are; anywhere else, on a filled background.
     const bare = props()?.bare === true;
-    return v_flex().id("files").size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(TEXT).track_focus(this.handle)
+    return v_flex().id("files").map(tipRoom(t, "files", 6)).size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(TEXT).track_focus(this.handle)
       .children(this.wasTyping ? [keeps.stand(this.wasTyping, cx, () => { this.wasTyping = null; })] : [])
       // Go to file splits a long name for its cut from this width; 0 until the first layout.
       .on_size_change((size, cx) => {

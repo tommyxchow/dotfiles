@@ -7,7 +7,7 @@ import { h_flex } from "gpui-base";
 import { run } from "herdr";
 import { EDGE, ENDS, buttonPx, pageRow, pagesPlace, rowStart } from "./shared/page-buttons.js";
 import { lightsRoom, sidebarMode, toggleSidebar } from "./sidebar.js";
-import { endButton, iconButton } from "./shared/buttons.js";
+import { iconButton } from "./shared/buttons.js";
 import { ROW } from "./shared/look.js";
 import { HERDRS, SEARCH } from "./shared/search.js";
 import { shortcutFor } from "./shared/shortcut.js";
@@ -23,7 +23,7 @@ export function topRow(t, { narrow, width }) {
   // button is made, or its highlight would think it was still drawn, and be lit when the sidebar opens.
   if (narrow && lights) return h_flex().size_full();
   const label = narrow ? "Expand sidebar" : sidebarMode() === "hide" ? "Hide sidebar" : "Collapse sidebar";
-  const toggle = pressed(endButton("sheet-sidebar-toggle", "mods/workspace-chrome/sidebar.svg", true, t, () => toggleSidebar(), label));
+  const toggle = pressed(iconButton("sheet-sidebar-toggle", "mods/workspace-chrome/sidebar.svg", true, t, () => toggleSidebar(), label));
   if (narrow) return h_flex().size_full().justify_center().pt(11).items_center().child(toggle);
   const keys = shortcut(), find = () => pressed(iconButton("sheet-search", "mods/tc-docs/search.svg", true, t, () => run(SEARCH.name, SEARCH.args), keys ? `Search or run (${keys})` : "Search or run"));
   const top = pagesPlace(width) === "top", button = top ? buttonPx(width) : ROW;

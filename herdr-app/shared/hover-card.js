@@ -9,7 +9,7 @@ import { FLOAT_PAD, TEXT, lookOf, raised } from "./look.js";
 import { pop, GONE_MS, Motion, NEXT } from "./motion.js";
 import { Placing, anchorOf, gapTo, slideFrom, unzoomed } from "./place.js";
 import { scrollBar } from "./scroll-bar.js";
-import { Tips } from "./tip.js";
+import { Tips, tipRoom } from "./tip.js";
 
 // Wide enough for a sentence to run about eight words a line, narrower than a half-window pane, and what makes the six
 // steps in an agent's card come out one width, to the pixel.
@@ -108,7 +108,7 @@ export class HoverCards {
   within(id, t, inside, over, footed = false) {
     // It runs to the card's own line, so a row that's cut is cut there and nothing blank is under it. Over a foot it has what that
     // leaves, however tall the foot grows.
-    return v_flex().relative().when(footed, (el) => el.min_h(0)).child(v_flex().id(`${id}-says`).map((el) => (footed ? el.min_h(0) : el.max_h(tallest(over) - 2))).overflow_y_scroll().track_scroll(this.scroll)
+    return v_flex().relative().map(tipRoom(t, `${id}-says`, PAD_X)).when(footed, (el) => el.min_h(0)).child(v_flex().id(`${id}-says`).map((el) => (footed ? el.min_h(0) : el.max_h(tallest(over) - 2))).overflow_y_scroll().track_scroll(this.scroll)
       // Kept at its own height, or it's squeezed to the card's and there's nothing to scroll.
       // The padding is on what scrolls: on the list itself, in a card, some of it counts twice and the end is blank.
       .children([inside].flat().map((part, i, all) => v_flex().flex_none().px(PAD_X).when(i === 0, (el) => el.pt(PAD_Y)).when(i === all.length - 1 && !footed, (el) => el.pb(PAD_Y)).child(part))))

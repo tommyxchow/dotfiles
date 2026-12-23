@@ -9,6 +9,7 @@ test("the × over a terminal asks first while its session works, and closes it a
     host.reset({ props: { pane: "p" }, panes: [{ pane: "p", tab: "t", terminal: "k", cwd: "/code", status }, { pane: "q", tab: "t", terminal: "j" }] });
     const { default: Pane } = await loadMod("tc-pane/main.js"), pane = new Pane();
     pane.init(null, cx()); pane.hovered = true;
+    assert.ok(find(pane.render(), "pane-head-p").tipRoom, "its buttons' tooltips keep to its own pane");
     find(pane.render(), "ph-x-p").handlers.on_click({}, { stop_propagation() {} });
     assert.deepEqual(host.ran.map(([what]) => what), [want]);
   }

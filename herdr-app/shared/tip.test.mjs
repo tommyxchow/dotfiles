@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { find, findAll, host, kids, loadMod, style, text } from "../test/fake-host.mjs";
 
-const { tipOn } = await loadMod("../shared/tip.js");
+const { tipOn, tipRoom } = await loadMod("../shared/tip.js");
 const { Motion } = await import("./motion.js");
 const { textPx } = await import("./lines.js");
 const { TEXT } = await import("./look.js");
@@ -114,13 +114,15 @@ test("one that scrolled out from under the pointer is let go at the next move", 
   r.at(210, 412); assert.equal(r.says(), "copy words");
 });
 
-test("it opens above, below where that's the window's top, and ends with a control near the far side", () => {
+test("it opens above, below where that's the window's top, and stays inside its part of the window", () => {
   const near = (box, more) => { const r = view({ boxes: { pin: { width: 30, height: 30, ...box } }, ...more }); r.at(box.x + 5, box.y + 5); r.pass(600); return r.anchor(); };
-  assert.equal(near({ x: 200, y: 400 }), "bottom_left");
-  assert.equal(near({ x: 200, y: 20 }), "top_left");
+  assert.equal(near({ x: 200, y: 400 }), "bottom_center");
+  assert.equal(near({ x: 200, y: 20 }), "top_center");
   assert.equal(near({ x: 960, y: 400 }), "bottom_right");
   assert.equal(near({ x: 20, y: 400 }, { room: 56 }), "left_center", "beside the folded sidebar");
-  assert.equal(near({ x: 200, y: 400 }, { below: true }), "top_left", "where a control says so");
+  assert.equal(near({ x: 50, y: 400 }, { room: 159 }), "left_center", "at the widest it folds at too");
+  assert.equal(near({ x: 390, y: 400 }, { room: 56 }), "bottom_center", "but not in a card the folded sidebar opens over the page");
+  assert.equal(near({ x: 200, y: 400 }, { below: true }), "top_center", "where a control says so");
 });
 
 test("with no width given, it keeps to the window at any zoom", async () => {
@@ -128,7 +130,7 @@ test("with no width given, it keeps to the window at any zoom", async () => {
   globalThis.window = { viewport_size: () => ({ width: 2000, height: 1000 }) }; host.state.settings.zoom = 2;
   try {
     const at = (x) => { const r = view({ boxes: { pin: { x, y: 800, width: 60, height: 60 } }, room: undefined }); r.at(x + 5, 805); r.pass(600); return r.anchor(); };
-    assert.deepEqual([at(400), at(1920)], ["bottom_left", "bottom_right"]);
+    assert.deepEqual([at(400), at(1920)], ["bottom_center", "bottom_right"]);
   } finally { globalThis.window = window; host.reset(); }
 });
 
@@ -171,14 +173,58 @@ test("a control in a row takes the pointer only while it's on that row", () => {
   over("one", false); over("two", true); assert.deepEqual(hears(), ["two"]);
 });
 
-test("the last button in a bar has its tooltip end where it does, unless that runs off the left", async () => {
-  const { endButton, iconButton } = await loadMod("../shared/buttons.js"), { Motion } = await import("./motion.js");
-  const { theme } = await import("herdr"), { dress } = await import("./look.js");
-  const opens = (make, x) => {
-    const motion = new Motion(), cx = { notify() {}, spawn() {}, timer: { after() {} } }, t = dress(motion.on(theme(), cx));
-    const draw = () => make("x", "x.svg", true, t, () => {}, "Close (Escape)"), tips = () => motion.tips;
-    draw(); tips().over.set("x", { x, y: 400, width: 28, height: 28 }); tips().on = "x";
-    return style(findAll(findAll(draw(), (n) => Boolean(n.tipLayer))[0].tipLayer, (n) => n.kind === "popup")[0], "anchor");
+test("one in a bar stays inside that bar, at its ends too, and keeps its place as it fades out", () => {
+  const motion = new Motion(), waits = [], cx = { notify() {}, timer: { after: (_ms, fn) => waits.push(fn) } };
+  const BAR = { x: 300, y: 390, width: 200, height: 36 }, at = { first: 304, middle: 386, last: 468 };
+  const draw = () => { const t = motion.on(theme(), null); return div().id("bar").map(tipRoom(t, "bar", 4)).children(Object.keys(at).map((id) => div().id(id).map(tipOn(t, id, "Previous image")))); };
+  const popup = () => popups(draw())[0], anchor = () => style(popup(), "anchor");
+  const over = (id) => {
+    const position = { x: at[id] + 5, y: 400 }, bounds = { x: at[id], y: 394, width: 28, height: 28 };
+    find(draw(), id).tipLayer.handlers.on_mouse_move({ position, bounds }, cx); draw().tipRoom.handlers.on_mouse_move({ position, bounds: BAR }, cx);
+    motion.tips.on = id;
+    return anchor();
   };
-  assert.deepEqual([opens(iconButton, 400), opens(endButton, 400), opens(endButton, 20)], ["bottom_left", "bottom_right", "bottom_left"]);
+  assert.deepEqual(["first", "middle", "last"].map(over), ["bottom_left", "bottom_center", "bottom_right"]);
+  draw().tipRoom.handlers.on_mouse_move({ position: { x: 450, y: 392 }, bounds: BAR }, cx); // On between two buttons.
+  assert.equal(anchor(), "bottom_right");
+  find(draw(), "last").tipLayer.handlers.on_hover(false, cx); motion.tips.on = "last"; // Left, and still fading.
+  assert.equal(anchor(), "bottom_right", "and not over the middle once its button has forgotten the pointer");
+});
+
+test("a bar whose first and last button stand in by different amounts lines up with each", () => {
+  const starts = (x) => {
+    const r = view({ boxes: { pin: { x, y: 400, width: 24, height: 24 } } }), t = r.motion.on(theme(), null), position = { x: x + 5, y: 405 };
+    r.words.pin = "Back to the page before"; r.at(position.x, position.y); r.pass(600);
+    div().map(tipRoom(t, "page-bar", 8, 3)).tipRoom.handlers.on_mouse_move({ position, bounds: { x: 268, y: 390, width: 600, height: 36 } }); r.motion.tips.spot = null;
+    return [r.anchor(), x + style(r.popup(), "left")];
+  };
+  assert.deepEqual([starts(276), starts(841)], [["bottom_left", 276], ["bottom_right", 865]]);
+});
+
+test("one under its button at the window's top stays under it as it fades out", () => {
+  const r = view({ boxes: { pin: { x: 200, y: 20, width: 30, height: 30 } } });
+  r.at(210, 30); r.pass(600); assert.equal(r.anchor(), "top_center");
+  r.at(600, 600); r.pass(100); assert.equal(r.anchor(), "top_center");
+});
+
+test("one over a wide button is centered, as its label is", () => {
+  const r = view({ boxes: { pin: { x: 300, y: 400, width: 162, height: 28 } } });
+  r.at(310, 410); r.pass(600); assert.equal(r.anchor(), "bottom_center");
+});
+
+test("a bar the pointer isn't in has no say", () => {
+  const r = view({ boxes: { pin: { ...BOX.pin } } }), t = r.motion.on(theme(), null);
+  div().map(tipRoom(t, "gone", 0)).tipRoom.handlers.on_mouse_move({ position: { x: 205, y: 300 }, bounds: { x: 200, y: 290, width: 100, height: 200 } });
+  r.at(210, 410); r.pass(600);
+  assert.equal(r.anchor(), "bottom_center");
+});
+
+test("a copy button's tooltip opens on the side its row asks for", async () => {
+  const { copyButton } = await loadMod("../shared/page.js"), bounds = { x: 400, y: 400, width: 24, height: 24 }, position = { x: 405, y: 405 };
+  const opens = (side) => {
+    const motion = new Motion(), draw = () => copyButton(motion.on(theme(), null), "copy", { click() {} }, "Copy a link to this doc", side);
+    draw().tipLayer.handlers.on_mouse_move({ position, bounds }, { notify() {}, timer: { after() {} } }); motion.tips.on = "copy";
+    return style(popups(div().child(draw()))[0], "anchor");
+  };
+  assert.deepEqual([opens(), opens({ below: true })], ["bottom_center", "top_center"]);
 });

@@ -91,12 +91,12 @@ import { listOf, codeOf, literal, plain, resolvePath, sectionAt, slugsOf, inShor
 import { setReadingFont, takeOverFont } from "./shared/reading-font.js";
 import { TEXT_WIDTH, pageFont, reading, titleSize, imageBox, blockBox, freshFill, HANG, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, pieceAt, blankHeadPx, Counted, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
-import { endButton, iconButton, solidButton, textButton, toggleButton, switcher } from "./shared/buttons.js";
+import { iconButton, solidButton, textButton, toggleButton, switcher } from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
 import { field } from "./shared/field.js";
 import { cheer } from "./shared/cheer.js";
 import { selectable } from "./shared/select.js";
-import { tipOn } from "./shared/tip.js";
+import { tipOn, tipRoom } from "./shared/tip.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { AIMS, GOES_MS, NO_FILL, PICK, Motion, more, DRIFT, entered, foldArrow, isStill, lit, lifted, pop, swap, checkOver, STEP_IN, fadedIn, slid } from "./shared/motion.js";
 import { harnessIcon } from "./shared/app-icon.js";
@@ -1243,14 +1243,14 @@ export default class Docs extends View {
 
   findBar(t, doc) {
     const { input, focused, words, at } = this.search, hits = this.hits(doc), some = hits.length > 0;
-    const button = (id, glyph, on, onClick, tip, make = iconButton) => make(id, `${ICON}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
-    return h_flex().id("find-bar").absolute().top(8).right(8).w(Math.min(380, this.width - 16)).h(36).px(3).gap(4).items_center()
+    const button = (id, glyph, on, onClick, tip) => iconButton(id, `${ICON}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
+    return h_flex().id("find-bar").map(tipRoom(t, "find-bar", 3)).absolute().top(8).right(8).w(Math.min(380, this.width - 16)).h(36).px(3).gap(4).items_center()
       .rounded(lookOf(t).corner + 4).border_1().border_color(t.border).bg(t.popover).map(raised.menu).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
       .child(div().flex_1().min_w(0).child(field(t, "find-text", input, focused)))
       .child(findSteps(t, { typed: Boolean(words.trim()), ready: !doc || readyToFind(doc), at, count: hits.length },
         button("find-prev", "chevron-up", some, (cx) => this.step(-1, cx), "Previous match (Shift+Enter)"),
         button("find-next", "chevron-down", some, (cx) => this.step(1, cx), "Next match (Enter)"),
-        button("find-close", "x", true, () => this.closeFind(), "Close (Escape)", endButton)));
+        button("find-close", "x", true, () => this.closeFind(), "Close (Escape)")));
   }
 
   key(e, cx) {
@@ -2384,7 +2384,7 @@ export default class Docs extends View {
   enlarged(t, view) {
     const picture = this.enlargedOf(view);
     return { back: (cx) => this.backOut(cx), comment: this.commentButton(t, view), box: this.writesOn(view) ? this.boxOver(t) : null,
-      ...(picture && { copy: this.pictures.button(t, picture, 7, !this.commentedAt(view)), ask: view.phase === "back" ? null : (e, cx) => this.pictures.ask(picture, e, cx) }) };
+      ...(picture && { copy: this.pictures.button(t, picture, 7), ask: view.phase === "back" ? null : (e, cx) => this.pictures.ask(picture, e, cx) }) };
   }
 
   // Where a comment on an enlarged picture goes, as { doc, index }. It's null for one that takes none: from a link or a
@@ -2544,7 +2544,7 @@ export default class Docs extends View {
     if (this.here() !== null) { this.marked.clear(); this.cleared = null; }
     const doc = this.doc();
     const menu = () => this.menus().find((one) => one.open);
-    return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (e) => {
+    return v_flex().id("docs").map(tipRoom(t, "docs", 8)).size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (e) => {
       // A press that gets here isn't on the button by a selection. Herdr doesn't say so when that scrolled away from under the pointer.
       if (this.picked) this.picked.over = false;
       this.sweeping = this.doc() ? { hash: this.doc().hash, pieces: new Set() } : null;

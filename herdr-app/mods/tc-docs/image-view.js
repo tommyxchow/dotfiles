@@ -13,7 +13,7 @@ import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { settings } from "herdr";
 import { fitted, placed, scaledTo, panned, closer, over, toward, MOST } from "./zoom.js";
-import { endButton, iconButton } from "./shared/buttons.js";
+import { iconButton } from "./shared/buttons.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { floatRule } from "./shared/float-bar.js";
@@ -21,7 +21,7 @@ import { FLOAT_PAD, ROW, TEXT, lookOf, raised } from "./shared/look.js";
 import { lit, pop } from "./shared/motion.js";
 import { plain } from "./shared/markdown.js";
 import { noPicture } from "./shared/page.js";
-import { tipOn } from "./shared/tip.js";
+import { tipOn, tipRoom } from "./shared/tip.js";
 
 const STEP = 1.5, ARROW = 80;
 export const GROW = 260, BACK = 200; // In ms: long enough to follow, and shorter going, since by then it's in the way.
@@ -162,11 +162,11 @@ export class ImageView {
     const under = (e) => (short ? e.bottom(EDGE + BAR + GAP) : e.top(this.room.height - GAP));
     const { corner, box, line } = lookOf(t); // The corners and edge every menu has.
     const quiet = (e) => e.on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_up("left", (_e, cx) => cx.stop_propagation());
-    const button = (id, glyph, tip, onClick, on = true, make = iconButton) => make(id, `${icons}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
+    const button = (id, glyph, tip, onClick, on = true) => iconButton(id, `${icons}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
     const word = (id, label, tip, onClick, on = Boolean(size)) => (!on ? div().id(id).text_color(`${t.dim}80`) : lit(t, id, div()).text_color(t.muted)).h(ROW).px(8).flex().items_center().justify_center().text_size(TEXT).font_medium().when(on, (e) => e.cursor_pointer().map(tipOn(t, id, tip))
       .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); })).child(label);
     // With more pictures, one that can't be copied keeps the button's place, dimmed, or the arrows would move under the pointer.
-    const copies = copy ?? (among && button("zoomed-copy", "copy", "This image can't be copied", () => {}, false, comment ? iconButton : endButton));
+    const copies = copy ?? (among && button("zoomed-copy", "copy", "This image can't be copied", () => {}, false));
     const place = home && this.from ? this.from : size && { x: view.x, y: view.y, width: size.width * view.scale, height: size.height * view.scale };
     const faded = (el, out) => el.opacity(out ? 0 : 1).transition("opacity", ms), shade = (el) => faded(el, home), moving = (el) => ["left", "top", "width", "height"].reduce((e, side) => e.transition(side, ms), el);
     // On its way back the page under it takes the clicks again.
@@ -178,17 +178,17 @@ export class ImageView {
       .on_scroll_wheel((e, cx) => { cx.stop_propagation(); this.wheel(e, cx); })
       .on_pinch((e, cx) => { cx.stop_propagation(); this.pinch(1 + e.delta, this.at(e) ?? this.middle(), cx); })
       .when(Boolean(inside), (e) => (this.drag ? e.cursor_grabbing() : e.cursor_grab())).when(!inside, (e) => e.cursor_pointer());
-    return stage.child(shade(div().id("zoomed-behind").absolute().top(0).left(0).size_full().bg(t.background)))
+    return stage.map(tipRoom(t, "zoomed", 12)).child(shade(div().id("zoomed-behind").absolute().top(0).left(0).size_full().bg(t.background)))
       .child(size
         ? faded(moving(div().id("zoomed-picture").absolute().left(place.x).top(place.y).w(place.width).h(place.height)), home && !this.from).child(image(path).size_full().rounded(7))
         : div().w_full().h(this.room.height).flex().items_center().justify_center().child(path ? image(path).max_w(room.width - 48).max_h(this.room.height - 48) : div().max_w(Math.min(CAPTION, room.width - 48)).text_size(16).text_color(t.muted).child(noPicture(this.alt, this.src, this.loading))))
       .when(Boolean(caption.words && (path || this.loading)), (e) => e.child(under(shade(div().id("zoomed-caption")).absolute()).left(0).right(0).flex().justify_center()
         // Zoomed in, it would lie over the picture, and a comment's box lies over it.
         .child(div().id("zoomed-words").max_w(caption.wide).max_h(LINES * LINE).overflow_hidden().text_size(13).line_height(`${LINE}px`).text_center().text_color(t.muted).opacity(inside || written ? 0 : 1).transition("opacity", 120).child(caption.words))))
-      .child(quiet(shade(div().id("zoomed-close")).absolute().top(12).right(12).rounded(corner + 2).border_1().border_color(line).bg(t.popover).p(1)).child(button("zoomed-x", "x", "Close", close, true, endButton)))
+      .child(quiet(shade(div().id("zoomed-close")).absolute().top(12).right(12).rounded(corner + 2).border_1().border_color(line).bg(t.popover).p(1)).child(button("zoomed-x", "x", "Close", close)))
       // The zoom stays there, dimmed, for a picture that can't be shown, so the arrows hold still.
       .when(Boolean(size || among), (e) => e.child(shade(div().id("zoomed-tools")).absolute().bottom(EDGE).left(0).right(0).flex().justify_center()
-        .child(quiet(h_flex().id("zoomed-bar").items_center().gap(2).p(FLOAT_PAD).rounded(box).border_1().border_color(line).bg(t.popover).map(raised.menu))
+        .child(quiet(h_flex().id("zoomed-bar").map(tipRoom(t, "zoomed-bar", FLOAT_PAD)).items_center().gap(2).p(FLOAT_PAD).rounded(box).border_1().border_color(line).bg(t.popover).map(raised.menu))
           .when(Boolean(among), (e) => e.child(button("zoomed-prev", "arrow-left", "Previous image (Left)", (cx) => among.step(-1, cx), among.at > 1))
             .child(div().id("zoomed-at").w(figuresPx(`${among.of} of ${among.of}`, TEXT)).flex_none().flex().justify_center().text_size(TEXT).font_medium().text_color(t.foreground).child(figures(`${among.at} of ${among.of}`, TEXT)))
             .child(button("zoomed-next", "arrow-right", "Next image (Right)", (cx) => among.step(1, cx), among.at < among.of))

@@ -9,11 +9,11 @@ import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, panes, props, run, terminals, theme } from "herdr";
 import { appIcon } from "./shared/app-icon.js";
-import { endButton, textButton } from "./shared/buttons.js";
+import { iconButton, textButton } from "./shared/buttons.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { ICON, TEXT, dress } from "./shared/look.js";
 import { Motion, lights } from "./shared/motion.js";
-import { tipOn } from "./shared/tip.js";
+import { tipOn, tipRoom } from "./shared/tip.js";
 import { stateMark } from "./shared/work-states.js";
 
 const MARKS = {
@@ -47,7 +47,7 @@ export default class Notice extends View {
     const state = action?.name === "agent.focus" ? AGENT[level] : null, body = (state && this.said(action)) || told, app = state && appIcon(panes().find((one) => one.terminal === action.args?.terminal)?.program, ICON, t);
     const login = LOGIN.exec(body)?.[1], command = login && `hc machine login ${login}`, close = () => closeOverlay(overlay);
     const [mark, color] = MARKS[level] ?? [], lines = wordLines(body.replace(/\s+/g, " "), TEXT, ROOM, 2), cut = !login && (textPx(title, TEXT) > ROOM - (app ? ICON + 6 : 0) || lines.at(-1)?.endsWith("…"));
-    return v_flex().id("notice").role("status").size_full().px(14).justify_center().rounded(CORNER).bg(t.popover).text_size(TEXT).line_height("18px").text_color(t.foreground)
+    return v_flex().id("notice").map(tipRoom(t, "notice", 8)).role("status").size_full().px(14).justify_center().rounded(CORNER).bg(t.popover).text_size(TEXT).line_height("18px").text_color(t.foreground)
       .when(Boolean(action?.name), (el) => el.cursor_pointer().map(lights(t, "notice", { radius: CORNER }))).on_click(() => { close(); if (action?.name) run(action.name, action.args ?? {}); })
       .map(tipOn(t, "notice", cut ? [title, body].filter(Boolean).join("\n") : null))
       .child(h_flex().gap(10).items_start()
@@ -57,6 +57,6 @@ export default class Notice extends View {
           .when(Boolean(body) && !login, (el) => el.child(v_flex().text_color(t.muted).children(lines.map((line) => div().truncate().child(line)))))
           .when(Boolean(login), (el) => el.child(h_flex().gap(8).child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(command))
             .child(textButton("notice-copy", this.copied ? "Copied" : "Copy", t, (cx) => { cx.write_to_clipboard(command); this.copied = true; cx.notify(); })))))
-        .child(h_flex().h(18).flex_none().items_center().mr(-6).child(endButton("notice-close", "mods/tc-docs/x.svg", true, t, close, "Close"))));
+        .child(h_flex().h(18).flex_none().items_center().mr(-6).child(iconButton("notice-close", "mods/tc-docs/x.svg", true, t, close, "Close"))));
   }
 }

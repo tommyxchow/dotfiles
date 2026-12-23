@@ -8,6 +8,7 @@ import { closeOverlay, openOverlay, props } from "herdr";
 import { TEXT, lookOf } from "./look.js";
 import { pop } from "./motion.js";
 import { SHADE, shaded } from "./open-menu.js";
+import { tipRoom } from "./tip.js";
 
 // How wide it is, and the room inside its edge. Its words are about 55 letters a line.
 const WIDE = 400, PAD = 18;
@@ -35,7 +36,7 @@ export const nextStop = (stops, on, step) => stops[(stops.indexOf(on) + step + s
 export function dialog(t, { title, shown, handle, keys, pressed, body = [], buttons }) {
   const { box, line } = lookOf(t);
   return pop(div(), shown).id("dialog").w_full().child(shaded(
-    v_flex().id("dialog-box").role("dialog").accessibility_label(title).track_focus(handle).w_full().p(PAD).rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT).line_height("19px").text_color(t.foreground)
+    v_flex().id("dialog-box").map(tipRoom(t, "dialog-box", PAD)).role("dialog").accessibility_label(title).track_focus(handle).w_full().p(PAD).rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT).line_height("19px").text_color(t.foreground)
       .when(Boolean(pressed), (el) => el.on_mouse_up("left", (_e, cx) => pressed(cx)).on_mouse_up("right", (_e, cx) => pressed(cx)))
       .on_key_down((e, cx) => {
         if (e.key === "escape") shut(); else if (!keys(e, cx)) return;

@@ -76,21 +76,21 @@ export class Pictures {
   }
 
   // Null for one that can't be copied. It's there but dim while the system works, about a second.
-  button(t, picture, radius, end = false) {
+  button(t, picture, radius) {
     const id = `copy-${picture.id}`, done = this.done === picture.id;
     if (!hasPixels(picture.path)) return null;
-    return iconButton(id, checkOver(t, id, "mods/tc-docs/copy.svg", done), this.busy !== picture.id && this.next?.id !== picture.id, t, (cx) => { cx.stop_propagation(); this.copy(picture, cx); }, done ? "Copied" : "Copy image", radius, end);
+    return iconButton(id, checkOver(t, id, "mods/tc-docs/copy.svg", done), this.busy !== picture.id && this.next?.id !== picture.id, t, (cx) => { cx.stop_propagation(); this.copy(picture, cx); }, done ? "Copied" : "Copy image", radius);
   }
 
   // `el` is the box a picture is drawn in, `wide` by `high`, with the buttons at its corner while the pointer is on it. One
   // says that a press anywhere on the picture enlarges it, so it only looks like a button, and the press goes through it.
   frame(theme, el, picture, { wide, high, opens = false }) {
-    const t = dress(theme), { corner, line } = lookOf(t), { id } = picture, big = Math.min(wide, high ?? wide) >= LEAST, button = big && this.button(t, picture, corner - 1, true);
+    const t = dress(theme), { corner, line } = lookOf(t), { id } = picture, big = Math.min(wide, high ?? wide) >= LEAST, button = big && this.button(t, picture, corner - 1);
     const shows = [this.over, this.busy, this.next?.id, this.done].includes(id);
     return el.relative().on_hover((over, cx) => { if (over) this.over = id; else if (this.over === id) this.over = null; if (t.motion instanceof Motion) t.motion.lights(cx); else cx.notify(); })
       .on_mouse_down("right", (e, cx) => this.ask(picture, e, cx))
       .when(big && Boolean(button || opens), (e) => e.child(h_flex().id(`copy-at-${id}`).absolute().top(INSET).right(INSET).rounded(corner).border_1().border_color(line).bg(t.popover).map(raised.tip).opacity(shows ? 1 : 0).transition("opacity", 120)
-        .when(opens, (e) => e.child(iconButton(`enlarge-${id}`, "mods/tc-docs/maximize-2.svg", true, t, () => {}, "Enlarge", corner - 1, !button)))
+        .when(opens, (e) => e.child(iconButton(`enlarge-${id}`, "mods/tc-docs/maximize-2.svg", true, t, () => {}, "Enlarge", corner - 1)))
         // A press on this one isn't one on the picture.
         .when(Boolean(button), (e) => e.child(div().id(`copy-in-${id}`).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation()).child(button)))));
   }

@@ -4,7 +4,7 @@
 // of it. What it steps with (Stepper) steps through a doc's questions too, so the two bars go the same way.
 
 import { h_flex } from "gpui-base";
-import { endButton, iconButton } from "./shared/buttons.js";
+import { iconButton } from "./shared/buttons.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { floatCorner, floatSteps, STEPS_ROOM } from "./shared/float-bar.js";
 import { sectionAt } from "./shared/markdown.js";
@@ -128,7 +128,7 @@ export class ChangesBar extends Stepper {
     // Both end with when, so they're about as long and leave no hole. With no room for it, neither has it.
     const ends = px(when) + buttons > room ? "" : when, slot = px(ends);
     const words = h_flex().id("changes-words").child(figures(says(stop ? at + 1 : null, ends), TEXT)).map(tipOn(t, "changes-words", stop?.name ?? null));
-    const close = endButton("changes-close", "mods/tc-docs/x.svg", true, t, (cx) => { hide(cx); cx.notify(); }, "Hide what changed", floatCorner(t));
+    const close = iconButton("changes-close", "mods/tc-docs/x.svg", true, t, (cx) => { hide(cx); cx.notify(); }, "Hide what changed", floatCorner(t));
     return { wide: slot + buttons, el: floatSteps(t, words, slot, ...this.arrows(t, "changes", now, "change", go), close, start).id("changes-bar").flex_none() };
   }
 }

@@ -24,7 +24,7 @@ function addChild(node, c, method) {
 export const rowsOf = { list: false };
 
 export function element(kind, arg) {
-  const node = { kind, arg, elementId: undefined, calls: [], children: [], hoverStyle: null, tip: undefined, tipLayer: null, handlers: {} };
+  const node = { kind, arg, elementId: undefined, calls: [], children: [], hoverStyle: null, tip: undefined, tipLayer: null, tipRoom: null, handlers: {} };
   const proxy = new Proxy(node, {
     get(target, prop) {
       if (prop === RAW) return node;
@@ -36,6 +36,7 @@ export function element(kind, arg) {
           // Our tooltip (shared/tip.js) is a layer that takes no room, so it's kept apart from what the control draws.
           const said = (name) => c?.calls?.find?.(([call]) => call === name)?.[1][0];
           if (said("role") === "tooltip") { node.tipLayer = node.children.pop(); node.tip = said("accessibility_label"); tipped(node); }
+          if (String(said("id") ?? c?.elementId ?? "").endsWith("-tips")) node.tipRoom = node.children.pop(); // And so is the one that says where a bar or a box is.
           return proxy;
         };
         case "children": return (cs) => {

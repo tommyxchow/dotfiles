@@ -7,7 +7,8 @@ import { h_flex } from "gpui-base";
 import { closeOverlay, focused, hc, notify, openOverlay, props, run, terminals } from "herdr";
 import { goToSession } from "./shared/doc-session.js";
 import { isAgent } from "./shared/sessions.js";
-import { endButton, solidButton } from "./shared/buttons.js";
+import { iconButton, solidButton } from "./shared/buttons.js";
+import { tipRoom } from "./shared/tip.js";
 import { textPx } from "./shared/lines.js";
 import { ROW, TEXT, lookOf } from "./shared/look.js";
 
@@ -96,11 +97,11 @@ export class SendBar {
 
   render(t) {
     const { box, line } = lookOf(t), hold = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
-    return h_flex().id("send-bar").h(ROW + 16).pl(14).pr(8).gap(12).items_center().rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT).font_medium().text_color(t.muted)
+    return h_flex().id("send-bar").map(tipRoom(t, "send-bar", 8)).h(ROW + 16).pl(14).pr(8).gap(12).items_center().rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT).font_medium().text_color(t.muted)
       .child(h_flex().gap(4).child(this.failed ? "Couldn't press Enter in" : typed(this.said)).child(div().max_w(NAME_MAX).truncate().text_color(t.foreground).child(this.to.name)).when(Boolean(this.copied), (e) => e.child(COPIED)))
       .child(h_flex().gap(8).items_center()
         .child(hold(solidButton("send-now", this.sending ? "Sending…" : "Send", t, (cx) => cx.spawn((cx) => this.send(cx)))))
         .child(div().text_color(t.dim).child("Enter")))
-      .child(hold(endButton("send-close", "mods/tc-docs/x.svg", true, t, (cx) => { cx.stop_propagation(); this.close(); }, "Leave it typed")));
+      .child(hold(iconButton("send-close", "mods/tc-docs/x.svg", true, t, (cx) => { cx.stop_propagation(); this.close(); }, "Leave it typed")));
   }
 }

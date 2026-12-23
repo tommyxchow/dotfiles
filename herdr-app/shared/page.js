@@ -13,7 +13,7 @@ import { readingFont } from "./reading-font.js";
 import { SERIFS } from "./serifs.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
 import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, UI_FONT, lookOf } from "./look.js";
-import { tipOn } from "./tip.js";
+import { tipOn, tipRoom } from "./tip.js";
 
 // Where a full line of docs holds about 81 characters in Allo and 80 in Literata. 45 to 75 is the usual
 // advice for reading at length (Bringhurst), and 80 the most (WCAG 1.4.8), but docs are mostly short
@@ -194,12 +194,12 @@ function codeBox(t, id, block, width, page, { copy = null, wrap = { on: true }, 
   };
   const code = !sideways ? body : div().relative().px(1).child(under().left(0)).child(under().right(0)).child(div().id(`code-${id}`).relative().w_full().overflow_scroll().child(div().ml(-1).w(longest).child(body).child(div().h(SCROLLS).bg(fill))).when(Boolean(side), spot)).child(Scrollbar.horizontal(`code-${id}`).mode("always").absolute().inset_0());
   const name = file || language || "Text", acts = act ? textPx(act.label, TEXT) + 22 + 4 : 0, room = width - 2 - CODE_PAD - 4 - (copy ? ROW + 4 : 0) - (copy && long ? ROW + 4 : 0) - acts, fits = Math.max(NAME_LEAST, room);
-  const strip = h_flex().h(STRIP).pl(CODE_PAD).pr(4).gap(4).items_center().bg(fill).text_size(TEXT)
+  const strip = h_flex().map(tipRoom(t, `strip-${id}`, 4)).h(STRIP).pl(CODE_PAD).pr(4).gap(4).items_center().bg(fill).text_size(TEXT)
     // A long path loses its first folders, and then its file's name its middle, since that's what tells two apart.
     .child(div().id(`name-${id}`).flex_1().min_w(Math.min(NAME_LEAST, textPx(name, TEXT))).truncate().text_ellipsis_middle().font_medium().text_color(t.dim).map(tipOn(t, `name-${id}`, overflows(name, fits, TEXT) ? name : null)).child(folderIn(name, fits, TEXT)))
     .when(Boolean(act), (e) => e.child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true).flex_shrink(1).min_w(0).map(tipOn(t, `type-${id}`, act.tip))))
     .when(Boolean(copy) && long, (e) => e.child(toggleButton(`wrap-${id}`, "mods/tc-docs/wrap-text.svg", wrap.on, wrap.on ? "Don't wrap long lines" : "Wrap long lines", t, (cx) => { wrap.click(cx); cx.notify(); }, false, FLOAT_RADIUS).when(!wrap.on, (b) => b.text_color(t.dim))))
-    .when(Boolean(copy), (e) => e.child(copyButton(t, `copy-${id}`, { ...copy, on: true, box: ROW, radius: FLOAT_RADIUS }, "Copy", { end: true })));
+    .when(Boolean(copy), (e) => e.child(copyButton(t, `copy-${id}`, { ...copy, on: true, box: ROW, radius: FLOAT_RADIUS }, "Copy")));
   return rounded(t, v_flex().p(1).child(strip).child(code), 1, page);
 }
 // A line of code that is one step for the reader, like words to say to a session: the words as they'd

@@ -16,7 +16,7 @@ import { imageCopier } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, day, moment, thousands } from "./shared/format.js";
 import { folderIn, textPx } from "./shared/lines.js";
-import { endButton, iconButton, textButton } from "./shared/buttons.js";
+import { iconButton, textButton } from "./shared/buttons.js";
 import { columnOf } from "./shared/width-switch.js";
 import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
@@ -24,7 +24,7 @@ import { floatBar, floatCorner, floatSteps } from "./shared/float-bar.js";
 import { TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
 import { foldArrow, gapArrow, lights } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
-import { tipOn } from "./shared/tip.js";
+import { tipOn, tipRoom } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
 const copyImage = imageCopier("changes-images"); // Apart from the other mods' copies, since each starts by emptying its folder.
@@ -663,7 +663,7 @@ export class Reader {
     const spare = column - 110 - textPx(name, TEXT), sized = !small || spare >= counts, labeled = !small || spare >= counts + 56 + (note ? 8 + textPx(note, TEXT) : 0);
     const folderRoom = Math.max(1, spare - counts - 64 - (note ? 8 + textPx(note, TEXT) : 0));
     const whole = folder ? !small && textPx(folder, TEXT) <= folderRoom : spare >= (sized ? counts : 0) + (labeled ? 56 : 0);
-    return div().w(column).pt(gapOver({ close })).pb(alone ? 0 : 4).child(h_flex().h(BAND).pl(12).pr(BAND_PAD).gap(8).items_center().rounded(lookOf(t).box).bg(lookOf(t).card).text_size(TEXT)
+    return div().w(column).pt(gapOver({ close })).pb(alone ? 0 : 4).child(h_flex().map(tipRoom(t, `band-${path}`, BAND_PAD)).h(BAND).pl(12).pr(BAND_PAD).gap(8).items_center().rounded(lookOf(t).box).bg(lookOf(t).card).text_size(TEXT)
       .child(this.letter(file, t))
       .child(h_flex().id(`band-${path}`).flex_1().min_w(0).gap(8).items_center().overflow_hidden().map(tipOn(t, `band-${path}`, file.oldPath ? `${file.oldPath} → ${path}` : !whole && path)).map(offersCopy("Copy path", path))
         .child(div().min_w(0).truncate().text_ellipsis_middle().font_semibold().child(name))
@@ -672,7 +672,7 @@ export class Reader {
       .when(sized, (e) => e.child(this.counts(file, t)))
       .child(h_flex().flex_none().gap(2)
         .child(this.panel.viewedToggle(file, t, labeled, `viewed-${path}`, lookOf(t).box - BAND_PAD))
-        .child(endButton(`list-${path}`, "mods/tc-changes/list.svg", true, t, (cx) => this.panel.toList(path, null, cx), "Open in List", lookOf(t).box - BAND_PAD))));
+        .child(iconButton(`list-${path}`, "mods/tc-changes/list.svg", true, t, (cx) => this.panel.toList(path, null, cx), "Open in List", lookOf(t).box - BAND_PAD))));
   }
 
   // What's folded: quieter than List's own bands, since what didn't change shouldn't read first.

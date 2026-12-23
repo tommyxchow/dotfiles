@@ -12,22 +12,20 @@ import { tipOn } from "./tip.js";
 // stands up from the page or moves, so its words stay where they are.
 
 // Its words are in its tooltip, so they're also what it's called.
-const square = (t, id, tip, base, end = false) => base.size(ROW).flex_none().flex().items_center().justify_center().text_size(TEXT).map(tipOn(t, id, tip, { end })).when(Boolean(tip), (e) => e.accessibility_label(tip));
+const square = (t, id, tip, base) => base.size(ROW).flex_none().flex().items_center().justify_center().text_size(TEXT).map(tipOn(t, id, tip)).when(Boolean(tip), (e) => e.accessibility_label(tip));
 const glyph = (icon) => (typeof icon === "string" && icon.endsWith(".svg") ? svg(icon).size(ICON) : icon);
 
 // `icon` is an svg's path, or anything else to draw there. Disabled, it dims and ignores clicks. `radius` is for one inside a rounder or tighter box.
-export function iconButton(id, icon, enabled, t, onClick, tip, radius = lookOf(t).corner, end = false) {
-  return square(t, id, tip, enabled ? lit(t, id, div(), { radius }) : div().id(id).rounded(radius), end).text_color(enabled ? t.muted : t.dim + "80")
+export function iconButton(id, icon, enabled, t, onClick, tip, radius = lookOf(t).corner) {
+  return square(t, id, tip, enabled ? lit(t, id, div(), { radius }) : div().id(id).rounded(radius)).text_color(enabled ? t.muted : t.dim + "80")
     .when(enabled, (e) => e.relative().cursor_pointer().hover((s) => s.text_color(t.foreground)))
     .on_click((_e, cx) => { if (enabled) onClick(cx); }).child(glyph(icon));
 }
-// The last one in a bar, like its ×: its tooltip ends where it does, so it stays over the bar and doesn't hang out past it.
-export const endButton = (id, icon, enabled, t, onClick, tip, radius) => iconButton(id, icon, enabled, t, onClick, tip, radius, true);
 
 // An icon that stays highlighted while its option is on. Faded, it still works: it only
 // says there's nothing for it to act on right now. `radius` is as for iconButton.
-export function toggleButton(id, icon, on, tip, t, onClick, faded = false, radius = lookOf(t).corner, end = false) {
-  return square(t, id, tip, lit(t, id, div(), { ...(on && more(t)), radius }), end).relative().cursor_pointer().text_color(on ? t.foreground : t.muted)
+export function toggleButton(id, icon, on, tip, t, onClick, faded = false, radius = lookOf(t).corner) {
+  return square(t, id, tip, lit(t, id, div(), { ...(on && more(t)), radius })).relative().cursor_pointer().text_color(on ? t.foreground : t.muted)
     .when(faded && !on, (e) => e.opacity(0.4)).when(on, (e) => e.bg(t.selected))
     .hover((s) => s.text_color(t.foreground))
     .on_click((_e, cx) => onClick(cx)).child(glyph(icon));

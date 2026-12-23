@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { run, setShared, settings, shared, spaces } from "herdr";
-import { endButton, iconButton, toggleButton } from "./buttons.js";
+import { iconButton, toggleButton } from "./buttons.js";
 import { PLACES, canOpen, closeHalf, onHalf, shownPlace } from "./docs-open.js";
 import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
@@ -18,7 +18,7 @@ import { SERIFS } from "./serifs.js";
 import { findKey } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
 import { TabStrip, evenly, widest } from "./tab-strip.js";
-import { tipOn } from "./tip.js";
+import { tipOn, tipRoom } from "./tip.js";
 import { rowMark } from "./work-states.js";
 
 // A tab's id -> what the row over the page in it holds, as the page's bar() has it.
@@ -102,12 +102,12 @@ export class PageBar {
         // Next is last, so it's under the pointer again on the next doc, whatever tools that one has.
         .when(Boolean(pile && doc), (e) => e.child(this.needing(t, pile, width, half, nextStays(bar)))));
     // An even line height, or the words sit a pixel above their icons.
-    return h_flex().id("page-bar").size_full().pl(8).pr(END).gap(2).items_center().line_height("20px").bg(t.background)
+    return h_flex().id("page-bar").map(tipRoom(t, "page-bar", 8, END)).size_full().pl(8).pr(END).gap(2).items_center().line_height("20px").bg(t.background)
       .on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); cx.notify(); }).child(row)
-      .when(Boolean(zoomed), (e) => e.child(endButton("unzoom", "mods/pane/unzoom.svg", true, t, () => run("pane.zoom", { pane }), "Show all panes")))
+      .when(Boolean(zoomed), (e) => e.child(iconButton("unzoom", "mods/pane/unzoom.svg", true, t, () => run("pane.zoom", { pane }), "Show all panes")))
       // At the end, where every × of a pane or a window is, and apart from the rest, so what runs over in a sliver never
       // takes it along. A page in its own tab has the tab's.
-      .when(half, (e) => e.child(div().ml(APART).flex_none().child(endButton("close-half", glyph("x"), true, t, () => closeHalf(), `Close ${page.name}`))));
+      .when(half, (e) => e.child(div().ml(APART).flex_none().child(iconButton("close-half", glyph("x"), true, t, () => closeHalf(), `Close ${page.name}`))));
   }
 
   // How many docs need you, which opens the pile of them, each with why it's where it is, and Next. Its rows stay as they were
@@ -129,7 +129,7 @@ export class PageBar {
   next(t, to, width) {
     const arrow = svg(`${OWN}/arrow-right.svg`).size(ICON).flex_none(), says = to ? `${to.back ? "Back to one you skipped" : "Next"}: ${to.title}` : "No other doc needs you", short = width < ARROWED;
     return (to ? lit(t, "next-ask", h_flex()).cursor_pointer().on_click(() => this.press("next-ask")) : h_flex().id("next-ask")).h(ROW).w(nextPx(width)).flex_none().gap(6).items_center().justify_center().text_size(TEXT).font_medium().text_color(to ? t.foreground : t.dim)
-      .accessibility_label(says).when(!short, (e) => e.child("Next")).child(arrow).map(tipOn(t, "next-ask", says, { end: true }));
+      .accessibility_label(says).when(!short, (e) => e.child("Next")).child(arrow).map(tipOn(t, "next-ask", says));
   }
 
   // Which page it is, and with a doc open the way back to all of them.

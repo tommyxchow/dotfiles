@@ -7,7 +7,8 @@ import { Popup } from "gpui-base";
 import { textEm, textPx, wordLines } from "./lines.js";
 import { TEXT, ROW, UI_FONT, lookOf, raised } from "./look.js";
 import { GONE_MS, Motion, NEXT, pop } from "./motion.js";
-import { EDGE, anchorOf, gapTo, placed, slideFrom, unzoomed, windowRoom } from "./place.js";
+import { OPENS_AT } from "./sidebar.js";
+import { EDGE, along, gapTo, placed, sideOf, slideFrom, unzoomed, windowRoom } from "./place.js";
 
 // How long the pointer rests before the first one, and how long the last one outlasts it: past the time a pointer
 // takes over the gap between two buttons, so a row of them reads as one.
@@ -28,9 +29,8 @@ const HEAD = 66;
 const LINE_TALL = 18, SLIDE = 4;
 // Words measure a few percent over what they draw, so ones that fit exactly look a little too long for their control.
 const DRAWN = 0.93;
-// How narrow a part of the window is that has its tooltips beside it, like the folded sidebar. A part whose view says how
-// wide it is, in `motion.tipsWithin`, keeps them inside.
-const NARROW = 100;
+// Wider than the widest button, so it's a line of words, and its tooltip starts where they do, as one that gives cut words in full does.
+const WORDS = 200;
 
 // The tooltips of one view, kept on its Motion. The first waits for the pointer to rest and fades in; along a row of
 // buttons the next ones are simply there. A press or a scroll takes it away until the pointer has left and come back,
@@ -38,7 +38,8 @@ const NARROW = 100;
 export class Tips {
   // `over` has the box of each control under the pointer, in window px, `want` the one it's resting on, and `on` the one that shows.
   // `cards` are the view's hover cards (hover-card.js), which give way to the words of a control in their row.
-  constructor() { this.cards = new Set(); this.told = false; this.over = new Map(); this.quiet = new Set(); this.drawn = new Set(); this.needs = new Map(); this.want = null; this.on = null; this.warm = false; this.up = false; this.turn = 0; }
+  // `rooms` are the boxes that hold controls (`tipRoom`), as the pointer last went over each, at `at`, and `spot` the ones around the one that shows.
+  constructor() { this.cards = new Set(); this.rooms = new Map(); this.at = this.spot = null; this.told = false; this.over = new Map(); this.quiet = new Set(); this.drawn = new Set(); this.needs = new Map(); this.want = null; this.on = null; this.warm = false; this.up = false; this.turn = 0; }
 
   // Before each draw. Herdr never says the pointer left something that went away under it, so what the last draw left out goes,
   // and with the pointer on anything, what this one leaves out goes right after it, since there may be no other. A draw that was
@@ -54,7 +55,7 @@ export class Tips {
   }
   // Whether a hover card is up whose row has the highlight with this name.
   shows(id) { return [...this.cards].some((cards) => cards.up && cards.rows.get(cards.on)?.lights === id); }
-  reset() { this.want = this.on = null; this.warm = this.up = false; this.turn++; }
+  reset() { this.want = this.on = this.spot = null; this.warm = this.up = false; this.turn++; }
 
   // For controls that moved under the pointer and are still drawn, named by how their ids start.
   forget(start) {
@@ -71,6 +72,7 @@ export class Tips {
 
   // Every move says where the control is, so one that moved or scrolled away is noticed too.
   move(id, { position, bounds }, cx) {
+    this.at = position;
     // Words that are all there have nothing to add, so it's as if it had no tooltip.
     if (bounds && this.needs.has(id) && unzoomed(bounds).width >= this.needs.get(id)) { if (this.over.has(id)) this.leave(id, cx); return; }
     const known = this.over.get(id);
@@ -120,26 +122,45 @@ export class Tips {
       .when(this.over.has(id), (el) => el.on_window_mouse_move(follows)).when(on, (el) => el.child(this.shown(t, id, linesOf(words), side)));
   }
 
-  shown(t, id, lines, { below = false, end = false }) {
-    const { corner, line } = lookOf(t), box = this.over.get(id), within = t.motion.tipsWithin, beside = within < NARROW, view = windowRoom();
+  // The boxes around a control, smallest first. They're read once for each time it shows, while the pointer is on it: a box
+  // that didn't hear of the pointer's last move has gone or moved away since.
+  around(id, box) {
+    if (this.spot?.id === id && this.spot.box === box) return this.spot.rooms;
+    const { at } = this, rooms = [...this.rooms.values()].filter((room) => at && room.at?.x === at.x && room.at?.y === at.y).map(({ box, pad, end }) => ({ ...unzoomed(box), pad, end }));
+    this.spot = { id, box, rooms: rooms.sort((a, b) => a.width - b.width).map(({ x, width, pad, end }) => ({ left: x + pad, right: x + width - end })) };
+    return this.spot.rooms;
+  }
+  room(id, pad, end, { position, bounds }) { if (bounds) this.rooms.set(id, { box: bounds, at: position, pad, end }); }
+
+  // One the pointer has left fades out where it was, by the box it had. A view says how wide its part of the window is in
+  // `motion.tipsWithin`, which keeps its tooltips inside. One narrower than an open sidebar has them beside it, since its buttons
+  // stand one under another and one over a button would cover the next. A card it opens over the page isn't in that strip.
+  shown(t, id, lines, { below = false, cut = null }) {
+    const { corner, line } = lookOf(t), box = this.over.get(id) ?? (this.spot?.id === id ? this.spot.box : undefined), rooms = box && this.around(id, box), within = t.motion.tipsWithin, its = box && unzoomed(box), beside = within < OPENS_AT && !(its && its.x + its.width > within), view = windowRoom();
     const wide = Math.min(WIDTH, Math.max(0, ...lines.map((line) => textPx(line, TEXT))) + 2 * PAD + 2), tall = Math.max(ROW, lines.length * LINE_TALL + 10);
     const want = beside ? "right" : below ? "below" : "above";
-    const at = box ? placed(unzoomed(box), { width: wide, height: tall }, want, { gap: GAP, end, room: { ...view, top: beside ? view.top : HEAD, ...(within && !beside && { right: within - EDGE }) } }) : { side: want, end };
     // Beside one it's level with its middle, since both are about a row tall.
-    return Popup.new(`${id}-tip-at`, div().size_full()).absolute().inset_0().anchor(beside ? (at.side === "right" ? "left_center" : "right_center") : anchorOf(at))
+    const side = !box ? want : beside ? placed(its, { width: wide, height: tall }, want, { gap: GAP, room: view }).side : sideOf(want, tall + GAP, { above: its.y - HEAD, below: view.bottom - its.y - its.height });
+    const { hold, x } = box && !beside ? along(its, wide, [...rooms, ...(within >= its.x + its.width ? [{ left: EDGE, right: within - EDGE }] : []), view], Boolean(cut) || its.width > WORDS) : { hold: "center", x: 0 };
+    // Held by its middle it hangs on the control itself, and by an edge on a line that stands where that edge goes.
+    const held = Popup.new(`${id}-tip-at`, div().size_full()).absolute(), at = hold === "center" ? held.inset_0() : held.top(0).bottom(0).left(Math.round(x - its.x)).w(0);
+    return at.anchor(beside ? (side === "right" ? "left_center" : "right_center") : `${side === "above" ? "bottom" : "top"}_${hold}`)
       // It takes the clicks of what it covers, so it goes as soon as the pointer leaves for it.
-      .content(div().id(`${id}-tip-over`).on_mouse_move(({ position }, cx) => { if (!box || !position || !holds(box, position)) this.hide(cx); }).map(gapTo(at.side, GAP))
-        .child(pop(div(), this.up, slideFrom(at.side, SLIDE)).id(`${id}-tip-words`).min_h(ROW).max_w(WIDTH).px(PAD).py(4).rounded(corner).border_1().border_color(line).bg(t.popover).map(raised.tip)
+      .content(div().id(`${id}-tip-over`).on_mouse_move(({ position }, cx) => { if (!box || !position || !holds(box, position)) this.hide(cx); }).map(gapTo(side, GAP))
+        .child(pop(div(), this.up, slideFrom(side, SLIDE)).id(`${id}-tip-words`).min_h(ROW).max_w(WIDTH).px(PAD).py(4).rounded(corner).border_1().border_color(line).bg(t.popover).map(raised.tip)
           .font_family(UI_FONT).text_size(TEXT).line_height(`${LINE_TALL}px`).text_color(t.foreground).font_normal().whitespace_normal().text_decoration_0().children(lines.map((line) => div().child(line)))));
   }
 }
 const holds = (box, { x, y }) => x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
 
 // With no `words` the control is drawn the same and nothing opens, so one that comes and goes never moves anything.
-// `below` says which side it opens on where the usual one would cover something, and `end` lines it up with the control's
-// right edge, for the last one in a bar, whose tooltip would hang out past the bar's end. `cut` is for words that are drawn in
+// `below` says which side it opens on where the usual one would cover something. `cut` is for words that are drawn in
 // the control already, as large as it says: they open only where there's no room for all of them. `within` is the id of the row it's
 // in, one drawn with `lit`: the part that follows the pointer is there only while the pointer is on that row. Herdr lays every one out
 // on each frame, and three or four to a row were most of what a long list cost it. Every view makes a Motion; only a
 // test's bare theme has none.
-export const tipOn = (t, id, words, { below, end, within, cut } = {}) => (el) => (!words || (within && t.motion instanceof Motion && !t.motion.has(within)) ? el : t.motion instanceof Motion ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, { below, end, cut })) : cut ? el : el.tooltip(words));
+export const tipOn = (t, id, words, { below, within, cut } = {}) => (el) => (!words || (within && t.motion instanceof Motion && !t.motion.has(within)) ? el : t.motion instanceof Motion ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, { below, cut })) : cut ? el : el.tooltip(words));
+
+// Goes on a bar, a dialog or a panel: the tooltips of what's in it stay inside it, `pad` in from its own line, which is how far
+// in its own first and last button stand, so one at an end lines up with those. `end` is for a bar whose last stands in by another amount.
+export const tipRoom = (t, id, pad = 0, end = pad) => (el) => (t.motion instanceof Motion ? el.child(div().id(`${id}-tips`).absolute().inset_0().on_mouse_move((e) => (t.motion.tips ??= new Tips()).room(id, pad, end, e))) : el);
