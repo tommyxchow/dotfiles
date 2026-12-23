@@ -308,6 +308,9 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **A side button stays quiet** (12/19): "the show highlights button feels kinda loud. like maybe a lighter less prominent button type".
 - **No line held open for text that isn't there** (12/19): "in this list it should not have that random weird whitespace it looks off".
 - **Empty space can do a job** (12/19), on a mark that shows up in a row's spare room: "very smart use of space. like that keep that smart usage of space".
+- **An answer in my own words has a box right there** (12/22): the Inbox's link to the doc took its place for a day. "I thought we were gonna keep the input box and have the button send or something too."
+- **A session is its icon and its name** (12/22): "if you're gonna reference a session you gotta include that icon."
+- **Don't ask me to check what the app knows** (12/22), on "Check it's the right session." over Send: "Isn't it supposed to automatically send to the right session".
 
 ## Patterns a session sees, not picks of mine
 
