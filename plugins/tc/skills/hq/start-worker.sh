@@ -2,7 +2,7 @@
 # For hq: starts one Claude Code worker, in a new worktree of its own. It looks
 # before it acts, since a start typed by hand once went ahead although the check
 # in the same command said the computer was full (2026-12-21): the name has to be
-# free, the repo trusted, and the computer to have room, or nothing is made.
+# free in hc and in Claude Code, the repo trusted, and the computer to have room, or nothing is made.
 # It must stay portable to Git Bash on Windows and bash 3.2 on macOS.
 #
 #   start-worker.sh [options] <name> <brief file> <effort> "<goal>"
@@ -100,6 +100,11 @@ address_of_name() {
 live=$(address_of_name)
 [ -n "$live" ] || stop "hc didn't answer, so I can't tell whether the name is free"
 [ "$live" = none ] || stop "$live already has the name $name"
+# Messages go by Claude Code's own name, which a session outside hc, or one
+# renamed since, holds without hc knowing.
+sessions=$(claude agents --json 2>/dev/null </dev/null | jq -r --arg name "$name" '[.[] | select(.name == $name) | .cwd // "a folder it does not name"][0] // "none"' 2>/dev/null | tr -d '\r')
+[ -n "$sessions" ] || stop "Claude Code didn't answer, so I can't tell whether the name is free"
+[ "$sessions" = none ] || stop "a live Claude Code session in $sessions already has the name $name, so messages could reach the wrong one"
 
 # Claude Code stops at a trust prompt in a folder it doesn't know, and that
 # prompt is Tommy's to answer.

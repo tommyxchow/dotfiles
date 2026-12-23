@@ -30,6 +30,12 @@ case "$1" in
     echo '{"address": "t9"}' ;;
 esac
 EOF
+# The live Claude Code sessions, or a failure with $FAKE/claude.down.
+fake claude <<'EOF'
+#!/bin/bash
+[ "$1" = agents ] && [ ! -f "$FAKE/claude.down" ] || exit 1
+echo '[{"pid": 1, "name": "renamed", "cwd": "/x/other"}, {"pid": 2, "cwd": "/x/none"}]'
+EOF
 fake gh <<'EOF'
 #!/bin/bash
 echo me
@@ -52,7 +58,7 @@ fake sysctl <<'EOF'
 read -r _ free <"$FAKE/load"
 echo "$free"
 EOF
-for name in hc gh top; do
+for name in hc claude gh top; do
   [ "$(command -v "$name")" = "$tmp/bin/$name" ] || { echo "FAIL  the fake $name isn't the one found, so nothing ran"; exit 1; }
 done
 
@@ -155,6 +161,11 @@ start --anyway pushy "$tmp/brief.md" high g
 [ "$code" = 0 ] && [ -n "$ran" ] || fail "--anyway starts on a full computer: $said"
 echo "20 60" >"$tmp/load"
 refused 1 "t1 already has the name" "a live name" taken "$tmp/brief.md" high g
+# A session outside hc, or renamed since, which hc doesn't know by that name.
+refused 1 "in /x/other already has the name" "a name only Claude Code knows" renamed "$tmp/brief.md" high g
+touch "$tmp/claude.down"
+refused 1 "Claude Code didn't answer" "no list of sessions" new "$tmp/brief.md" high g
+rm "$tmp/claude.down"
 refused 1 "at most 16" "a name past the sidebar's width" a-name-that-is-long "$tmp/brief.md" high g
 refused 1 "lowercase slug" "a name with a path in it" ../new "$tmp/brief.md" high g
 refused 1 "no effort" "an effort that isn't one" new "$tmp/brief.md" fast g
