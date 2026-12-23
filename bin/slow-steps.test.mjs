@@ -52,6 +52,11 @@ test("a step that was always slow isn't called usually fast", () => {
   assert.match(sayOf(slowOn(at(19, 12), [...runs("CI check on me/app", 18, 30), ...runs("CI check on me/app", 19, 30)])[0]), /30 min now, and should be at most 10 min/);
 });
 
+test("the tests are held to their limit only, since how long they take goes by what changed", () => {
+  assert.deepEqual(slow(at(19, 12), runs("tests", 18, 0.3), runs("tests", 19, 3.5, 40)), []);
+  assert.deepEqual(slow(at(19, 12), runs("tests", 18, 0.3), runs("tests", 19, 7)), ["tests"]);
+});
+
 test("CI counts only runs someone waited for that passed the first time", () => {
   const run = { databaseId: 1, workflowName: "check", event: "push", attempt: 1, conclusion: "success", createdAt: "2026-12-19T10:00:00Z", updatedAt: "2026-12-19T10:04:00Z" };
   assert.deepEqual(runsOf([run, { ...run, databaseId: 2, conclusion: "failure" }, { ...run, databaseId: 3, event: "schedule" }, { ...run, databaseId: 4, attempt: 2 }]), { 1: ["check", Date.parse(run.createdAt), 4] });

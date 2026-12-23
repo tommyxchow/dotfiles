@@ -22,11 +22,11 @@ import { allEntries } from "./activity.mjs";
 const MINUTE = 60_000, DAY = 86400_000;
 const DIR = path.join(os.homedir(), ".local", "state", "slow-steps");
 // `most` is the minutes a step should take at the very most, so one that was always slow is told of too, and `lost` how many
-// it has to lose in a day before anyone hears. Set from 12/13 to 12/23, so a normal day is quiet.
+// it has to lose in a day before anyone hears. `varies` marks a step whose time depends on what changed, so only its most counts. Set from 12/13 to 12/23, so a normal day is quiet.
 export const LIMITS = {
   ci: { most: 10, lost: 60 },
   "waiting to go live": { most: 20, lost: 120, says: "Finished work waiting to go live" },
-  tests: { most: 3, lost: 30, says: "The tests that cover a change, run here" },
+  tests: { most: 3, lost: 30, varies: true, says: "The tests that cover a change, run here" },
   install: { most: 1, lost: 20, says: "The installer" },
   hooks: { most: 0.05, lost: 15, says: "Hooks that took 3 seconds or more" },
 };
@@ -46,9 +46,9 @@ const sum = (values) => values.reduce((n, one) => n + one, 0);
 function today(now, times) {
   const today = dayStart(now), steps = [];
   for (const [step, all] of Map.groupBy(times.filter(({ at }) => at <= now && at >= daysBefore(today, BACK)), ({ step }) => step)) {
-    const { most } = limitOf(step), days = Map.groupBy(all, ({ at }) => dayStart(at)), minutes = (days.get(today) ?? []).toSorted((a, b) => a.at - b.at).map((one) => one.minutes);
+    const { most, varies } = limitOf(step), days = Map.groupBy(all, ({ at }) => dayStart(at)), minutes = (days.get(today) ?? []).toSorted((a, b) => a.at - b.at).map((one) => one.minutes);
     if (minutes.length < FEWEST) continue;
-    const before = [...days].filter(([day, ran]) => day < today && ran.length >= FEWEST).map(([, ran]) => middle(ran.map((one) => one.minutes)));
+    const before = varies ? [] : [...days].filter(([day, ran]) => day < today && ran.length >= FEWEST).map(([, ran]) => middle(ran.map((one) => one.minutes)));
     const usual = Math.min(most, ...before), took = middle(minutes.slice(-LATEST)), lost = sum(minutes.map((one) => Math.max(0, one - usual)));
     steps.push({ step, took, usual, lost, runs: minutes.length, known: before.includes(usual) });
   }
