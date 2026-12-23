@@ -527,14 +527,15 @@ export class Glide {
   // `place` says where to: { item, tops, at }, the place in `tops` to go to, and maybe `down`, how far down the
   // view it lands, which the caller sees to when a step is missed. It's asked at each step, since
   // a picture that comes in moves what's under it. A save can take the place away, and then `at` is null, or it's all null once the page is gone.
-  async to(scroll, place, cx) {
+  // `atOnce` is for a page so slow to draw that a slide would show as a few jerks: it's there in one step.
+  async to(scroll, place, cx, { atOnce = false } = {}) {
     this.stop();
     const turn = this.turn, first = place();
     if (first?.at == null) return;
     const from = scroll.offset().y, tall = scroll.viewport_size().height, began = Date.now() - LEAD;
     const aim = ({ tops, at, down = 0 }) => (this.piece = at, this.goal = Math.max(0, Math.min(Math.round(tops[at] - down), scroll.content_size().height - tall)));
     this.scroll = scroll;
-    const ms = isStill() ? 0 : GLIDE_LEAST + (GLIDE_MOST - GLIDE_LEAST) * Math.min(1, Math.abs(aim(first) - from) / GLIDE_FAR);
+    const ms = isStill() || atOnce ? 0 : GLIDE_LEAST + (GLIDE_MOST - GLIDE_LEAST) * Math.min(1, Math.abs(aim(first) - from) / GLIDE_FAR);
     for (let part = 0, tries = 0; part < 1 || (tries++ < 30 && Math.abs(scroll.offset().y - this.goal) > 1);) {
       const now = place();
       if (now?.at == null) {

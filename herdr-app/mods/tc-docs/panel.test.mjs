@@ -2677,6 +2677,16 @@ test("what a doc asks or says takes two lines on a row, and resting on it has th
 // A task with three finished docs, one of each kind but the plan, which is two.
 const KINDS_OF = { "nav/plan.md": "# Menus\n\nVerdict: good, nothing for you: it's live.\n\n**TL;DR**\n\n- **One** menu, not two.\n- It opens on hover.\n- It closes on Esc.\n- It has icons.\n", "nav/report-nav.md": "# Report: nav\n\nThe menu is live.\n", "stars/stars.md": "# What the stars say\n\nVerdict: good.\n\nMostly type.\n" };
 
+test("a jump to a group of the list, open or shut, goes there in one step, and one in a doc still slides", async () => {
+  const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }); docs.runCommand("view=kind", cx); draw();
+  const asked = []; docs.glide.to = async (_scroll, _place, _cx, how) => { asked.push(Boolean(how?.atOnce)); };
+  const go = async (key) => { docs.runCommand(`go=${key}`, cx); await settle(); }, group = docs.sections.find((key) => key.startsWith("kind:"));
+  await go(group); docs.fold(group); draw(); assert.equal(docs.isOpen(group), false);
+  await go(group); assert.deepEqual([asked, docs.isOpen(group)], [[true, true], true]);
+  docs.show(docs.docs[0].key, cx); draw(); docs.jump(docs.doc(), 0, cx); await settle();
+  assert.equal(asked.at(-1), false);
+});
+
 test("the last part switches between days and kinds, and keeps the pick", async () => {
   const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }), list = (tree) => text(find(tree, "docs-list"));
   assert.match(list(draw()), /All docsBy dayBy kindToday3/, "with nothing above it, it's all of them");

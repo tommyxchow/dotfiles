@@ -28,7 +28,7 @@ function gliding(t, { from = 0, content = 9000, every = 1 } = {}) {
   const scroll = { offset: () => ({ y }), viewport_size: () => ({ height: 400 }), content_size: () => ({ height: content }), scroll_to_item: (i) => { asked = i; } };
   const frame = () => { const drawn = glide.anchor(scroll); if (asked === null) return; y = asked === 9 ? (drawn?.top ?? 0) : tops[asked]; asked = null; seen.push(y); };
   const cx = { notify() {}, sleep: async (ms) => { t.mock.timers.tick(ms); if (++slept % every === 0) frame(); frames.push(ms); during?.(frames.length); } };
-  return { glide, seen, tops, sleep: cx.sleep, to: (at) => glide.to(scroll, () => ({ item: 9, tops, at }), cx), at: () => y, scroll, during: (fn) => { during = fn; }, took: () => frames.reduce((sum, ms) => sum + ms, 0) };
+  return { glide, seen, tops, sleep: cx.sleep, to: (at, how) => glide.to(scroll, () => ({ item: 9, tops, at }), cx, how), at: () => y, scroll, during: (fn) => { during = fn; }, took: () => frames.reduce((sum, ms) => sum + ms, 0) };
 }
 
 test("a jump slides there, slowing down, and sooner to a near place than a far one", async (t) => {
@@ -46,6 +46,14 @@ test("a jump slides there, slowing down, and sooner to a near place than a far o
   assert.equal(g.at(), 8600, "the last place it can go");
   await g.to(0);
   assert.equal(g.at(), 0);
+});
+
+test("a jump at once shows no place on the way, however far, and still lands right when the first try is missed", async (t) => {
+  const g = gliding(t, { every: 3 });
+  for (const [to, y] of [[2, 5000], [1, 100], [3, 8600]]) {
+    g.seen.length = 0; await g.to(to, { atOnce: true });
+    assert.deepEqual([g.at(), new Set(g.seen).size], [y, 1]);
+  }
 });
 
 test("a jump follows a place that moves, and one to where it is goes nowhere", async (t) => {

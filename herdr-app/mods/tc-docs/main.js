@@ -1696,11 +1696,12 @@ export default class Docs extends View {
         .on_click((_e, cx) => { onPick(id, cx); cx.notify(); }).child(label).child(div().text_color(on ? t.muted : t.dim).child(figures(many, TEXT_PX)));
     }));
   }
-  // Goes to a section of the list, open. It opens at once, since one still growing couldn't reach the top.
+  // Goes to a section of the list, open, in one step: each step of a slide draws every row again, too slowly to look smooth.
+  // It opens at once, since one still growing couldn't reach the top.
   goTo(key, cx) {
     const at = this.sections.indexOf(key), scroll = this.scrolls.get("list"), opened = at > 0 && !this.isOpen(key);
     if (opened) { this.fold(key); cx.notify(); }
-    if (at >= 0) cx.spawn(async (cx) => { if (opened) await cx.sleep(60); if (this.here() === null) await this.glide.to(scroll, () => ({ item: this.sections.length + 1, tops: topsOf(this.sections.map((_key, i) => this.listed.get(i))), at }), cx); });
+    if (at >= 0) cx.spawn(async (cx) => { if (opened) await cx.sleep(60); if (this.here() === null) await this.glide.to(scroll, () => ({ item: this.sections.length + 1, tops: topsOf(this.sections.map((_key, i) => this.listed.get(i))), at }), cx, { atOnce: true }); });
   }
 
   // A doc's row. `inside` is for one under its own folder, which is indented, and `day` is the heading
