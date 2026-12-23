@@ -238,7 +238,7 @@ test("the summary comes from the pull request, then the commits, then the sessio
   assert.deepEqual([summaryOf(all).title, summaryOf(all).from], ["One row", "pull"]);
   assert.deepEqual([summaryOf({ ...all, pull: null }).title, summaryOf({ ...all, pull: null }).from], ["Header row", "commits"]);
   const one = summaryOf({ ...all, pull: null, commits: [commit("A")], loose: 1 });
-  assert.deepEqual([one.title, one.body, one.note], ["A", "A body", " · 1 file also has uncommitted changes"]);
+  assert.deepEqual([one.title, one.body, one.note], ["A", "A body", ", and 1 file also has uncommitted changes"]);
   const session = summaryOf({ ...all, pull: null, commits: [] });
   assert.deepEqual([session.title, session.body, session.session], ["Header row", "Done.", "nav"]);
   const loose = summaryOf({ compare: "uncommitted", branch: "me/quick-save" });

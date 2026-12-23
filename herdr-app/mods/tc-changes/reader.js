@@ -642,7 +642,7 @@ function topicOf(branch) {
 // A pull request says it for the whole branch, then the commits, then what the session said once it
 // was done, which only counts when it's newer than the last commit. With none, only the files show.
 export function summaryOf({ compare, branch, commits = [], pull = null, said = null, session = null, loose = 0 }) {
-  const also = loose ? ` · ${count(loose, "file also has", "files also have")} uncommitted changes` : "";
+  const also = loose ? `, and ${count(loose, "file also has", "files also have")} uncommitted changes` : "";
   if (pull) return { title: pull.title, body: pullText(pull.body), commits: [], from: "pull", number: pull.number, url: pull.url, note: also };
   if (commits.length === 1) return { title: commits[0].title, body: commits[0].body, commits: [], from: "commit", at: commits[0].at, note: also };
   if (commits.length) return { title: topicOf(branch) ?? count(commits.length, "commit"), body: "", commits, from: "commits", note: also };

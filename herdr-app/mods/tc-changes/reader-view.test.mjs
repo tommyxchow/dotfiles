@@ -68,7 +68,7 @@ test("Changes opens in Reader, saying what the branch does and giving each file 
   const { draw } = await open(), page = draw();
 
   assert.match(text(page), /Quick save/);
-  assert.match(text(find(page, "summary-source")), /^From 2 commit messages · 1 file also has uncommitted changes$/);
+  assert.match(text(find(page, "summary-source")), /^From 2 commit messages, and 1 file also has uncommitted changes$/);
   assert.match(text(page), /Save at once\d+:\d\d[ap]mSay to install twice/);
   assert.deepEqual(lines(page), ["Mguide.mdSetup+1−1", "Anotes.mdNew+3", "Dold.jsDeleted−1", "Msave.jssave+1−1"]);
 });
