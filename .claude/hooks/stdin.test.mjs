@@ -167,6 +167,15 @@ test("settings: a command past the first read is still checked", () => {
   assert.match(result.stderr, /pnpm project/);
 });
 
+for (const tool of ["Bash", "PowerShell"]) {
+  test(`settings: a worker's command for the real window is blocked through ${tool}`, () => {
+    const env = { HC_TERMINAL_ID: "t-worker", HERDR_APP_HOME: "" };
+    const result = feed("settings", "herdr-app do tab.close --id tb1", env, [], tool);
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /user's own window/);
+  });
+}
+
 test("settings: every guard a command trips is heard", () => {
   const result = feed("settings", "npm install && git push origin main", { HC_TERMINAL_ID: "t-worker" }, ["pnpm-lock.yaml"]);
   assert.equal(result.status, 2, result.stderr);

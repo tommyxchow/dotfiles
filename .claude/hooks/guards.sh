@@ -43,5 +43,7 @@ case "$input" in *npm* | *npx* | *yarn*) guard pnpm-guard ;; esac
 checks='(--test|[.]test[.]sh|vitest|jest|pytest|mocha|playwright|tsc|lint|biome|prettier|check|(npm|pnpm|yarn|bun|cargo|go|flutter|dart) [^|]*(test|vet|analyze|clippy))[^|]*[|].*(&&|[|][|]|[$][{]?[?])'
 [[ $input =~ $checks ]] && guard pipe-guard
 case "$input" in *git*push*) guard push-guard ;; esac
+# Only a session in the desktop app can be a worker.
+[ -z "$HC_TERMINAL_ID" ] || case "$input" in *'herdr-app do '*) guard window-guard ;; esac
 [ "$code" = 2 ] || case "$input" in *gh*merge*) guard merge-guard ;; esac
 exit "$code"

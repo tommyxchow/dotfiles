@@ -10,11 +10,8 @@
 # a push to a folder on this machine, like a test's throwaway remote, all pass. push-guard.jq does the parsing. PowerShell's simple forms parse
 # the same way; anything the parser can't read gets through.
 #
-# A worker is a terminal with an ancestor in herdr-core that carries the label
-# tc.agent=hq or tc.agent=hq-retired: hq is the parent of every worker and
-# every session a worker hands off to, a worker is the parent of a terminal it
-# starts, and a retired HQ keeps its workers. A worker's own terminal carries
-# no tc.agent label. HQ itself and the user's own sessions pass.
+# under-hq.sh says who counts as a worker. HQ itself and the user's own sessions
+# pass.
 #
 # Exit 2 blocks the command and shows stderr to the agent; exit 0 lets it run.
 # Every doubt exits 0: outside the Herdr app, without jq or hc, when a lookup
@@ -54,21 +51,7 @@ while IFS= read -r line; do
 done <<<"$parsed"
 [ "${#pushes[@]}" -gt 0 ] || exit 0
 
-# hc ls, not hc get: hc get on a worker marks its news seen, which can take a
-# finish HQ's wait hasn't reported yet. The walk up the parents stops after
-# 20, in case of a loop. HQ itself passes, even a successor started under the HQ
-# it replaced, which relabels itself hq-retired and keeps its workers.
-hq=$(hc ls --label tc.agent=hq --json 2>/dev/null)
-[ -n "$hq" ] || exit 0
-retired=$(hc ls --label tc.agent=hq-retired --json 2>/dev/null)
-all=$(hc ls --json 2>/dev/null)
-under_hq=$(jq -rs --arg me "$HC_TERMINAL_ID" '
-  map([.terminals[]?]) as [$hq, $retired, $all]
-  | ($all | map({key: .address, value: (.parent // null)}) | from_entries) as $parents
-  | [limit(21; $me | recurse($parents[.] // empty))][1:] as $above
-  | all($hq[]; .address != $me) and any(($hq + $retired)[]; .address as $a | any($above[]; . == $a))' \
-  <<<"$hq ${retired:-null} ${all:-null}" 2>/dev/null)
-[ "${under_hq%$'\r'}" = true ] || exit 0
+. "$here/under-hq.sh" 2>/dev/null && under_hq || exit 0
 
 # resolve <base> <path>: the path read from base, the way cd and -C read it.
 resolve() {
