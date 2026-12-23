@@ -213,6 +213,52 @@ away() {
   return 1
 }
 
+# What Home and HQ's row in Herdr go by when they say "You can go"
+# (herdr-app/shared/leave.js): which children this wait listens for, each with
+# its turn, and whether the computer sleeps once they're done. Herdr holds it
+# against the sessions as they are, so it only has to be true when written, and
+# one that stops coming counts as nothing after five minutes.
+can_go="$HOME/.local/state/hq/can-go.json"
+# sleeps: true when the computer sleeps by itself, "early" when it can do that
+# before HQ has seen that I left and holds it awake, so in the middle of the
+# work, and null when it isn't sure. While I need it awake, HQ keeps a file
+# stay-awake (autopilot.md), which makes it false.
+sleeps() {
+  local after times
+  [ -f "${can_go%/*}/stay-awake" ] && { echo false; return; }
+  case "$(uname -s)" in
+    # Its list ends with the time plugged in and the one on battery, which a
+    # computer with no battery has too. With one, the sooner of the two counts.
+    MINGW* | MSYS* | CYGWIN*)
+      times=$(powercfg.exe //query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE 2>/dev/null | tr -d '\r' | awk '/ 0x[0-9a-f]+$/ { print $NF }' | tail -n 2)
+      reg.exe query 'HKLM\SYSTEM\CurrentControlSet\Enum\ACPI\PNP0C0A' >/dev/null 2>&1 || times=$(printf '%s\n' "$times" | head -n 1)
+      for times in $times; do
+        times=$((times))
+        [ "$times" -gt 0 ] || { after=null; break; }
+        [ "$times" -ge "$away_after" ] || after='"early"'
+        after=${after:-true}
+      done ;;
+    # In minutes. Claude Code can hold it awake while it works, with caffeinate.
+    Darwin) after=$(pmset -g 2>/dev/null | awk -v least="$away_after" '$1 == "sleep" { found = $2; held = /caffeinate/ } END { print (found == 0) ? "null" : (held || found * 60 >= least) ? "true" : "\"early\"" }') ;;
+  esac
+  echo "${after:-null}"
+}
+# say_can_go [ended]: writes it. Ended, it holds only once HQ's next turn is
+# over, since what the wait ended with is HQ's to look at first. The turn it's
+# in the middle of doesn't count as that one.
+say_can_go() {
+  local listed
+  [ -d "${can_go%/*}" ] && listed=$(hc ls --json 2>/dev/null) && [ -n "$listed" ] || return 0
+  printf '%s\n' "$listed" | jq -c --arg me "$HC_TERMINAL_ID" --arg ended "$1" --argjson at "$(date +%s)" --argjson sleeps "$(sleeps)" '
+    .terminals as $all | {at: $at, hq: $me,
+      after: (if $ended == "" then null else ([$all[] | select(.address == $me) | (.turn // 0) + (if .status == "working" then 1 else 0 end)] | first) end),
+      busy: ([$all[] | select(.parent == $me and (.state // "live") == "live")
+        | select(.status == "working" or (.status == null and (.agent // "" | test("^(claude|opencode|codex)")) and (.turn // 0) == 0))
+        | {(.address): (.turn // 0)}] | add // {}),
+      sleeps: $sleeps}' 2>/dev/null >"$can_go.$$"
+  if [ -s "$can_go.$$" ]; then mv -f "$can_go.$$" "$can_go"; else rm -f "$can_go.$$"; fi
+}
+
 # works <list>: whether any child in a children list can still bring news.
 # busy.jq holds the same rule for the hooks.
 works() { awk '$4 == "working" || $4 == "blocked" || $4 == "starting" { found = 1 } END { exit !found }' "$1"; }
@@ -340,7 +386,9 @@ keep_since() {
 # $watch_pid is empty, and the kill skips it.
 # $! is the step under way, known before $step holds it, so a stop just as a
 # wait starts can't leave it running to take the next news.
-trap 'kill "$!" "$watch_pid" 2>/dev/null; hand_off; rm -f "$answers.at"; keep_since; cleanup; exit 143' TERM INT HUP
+trap 'kill "$!" "$watch_pid" 2>/dev/null; rm -f "$can_go" "$can_go.$$"; hand_off; rm -f "$answers.at"; keep_since; cleanup; exit 143' TERM INT HUP
+
+say_can_go
 
 # An answer from between two runs needs no wait. A child that moved then too is
 # told beside it below.
@@ -444,6 +492,7 @@ fi
       end_loop
       exit 0
     fi
+    say_can_go
   done
 ) >/dev/null 2>&1 &
 watch_pid=$!
@@ -522,6 +571,7 @@ wait "$watch_pid"
 : >"$moved.told"
 [ -n "$news" ] && tr -d '\r' <"$out" | jq -r 'select(.reason != "timeout") | .children[]? | select(.ended != false) | "\(.terminal) \(.turn // "-") \(.status // "-")"' 2>/dev/null | tr -d '\r' >"$moved.told"
 hand_off "$moved.told" "$moved"
+say_can_go ended
 # The last look for an answer, after everything slow, since HQ starts no new wait
 # when nothing is left to hear. Docs drops the question a moment before it writes
 # my answer, and the second look at the children, a few seconds on, leaves it time.

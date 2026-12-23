@@ -27,6 +27,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **A question's picture in the Inbox is the one right above its choices in its doc**, or the first among them. `pictureOf` in `tc-docs/questions.js`
   finds it and `tc-side/ask-picture.js` draws the small one. The big one is `tc-docs` itself with `part: "picture"`, in a window that
   `shared/ask-picture.js` opens over the page only, so the question's choices stay in reach beside it.
+- **"You can go"** on Home and in HQ's row is one rule, `shared/leave.js`. HQ's `hq-wait.sh` writes which sessions it listens
+  for to `~/.local/state/hq/can-go.json`, and each draw holds that against the live ones, so whatever the file didn't expect takes the
+  words away. With no HQ nothing is said. To see it in a private window, write that file there with the sessions' addresses.
 - **Its Home and Agents parts**: `home-page.js` lists what Home shows and the two ways Agents has, cards or steps,
   `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
   charts' colors, and `home-needs.js`, `home-cards.js`, `home-steps.js`, `home-day.js` (what shipped, was decided and

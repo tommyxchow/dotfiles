@@ -12,6 +12,7 @@ import { openList } from "./shared/docs-open.js";
 import { NAME_GAP, named as naming } from "./shared/session-line.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
+import { LEAVE, LEAVE_GAP, leaveOf, leavePx, leaveWords } from "./shared/leave.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { DRIFT, PICK, checkOver, lifted, lit } from "./shared/motion.js";
 import { askIn, besideAsk, cardsUnder } from "./shared/red-card.js";
@@ -102,6 +103,8 @@ function asksTable(t, name, item, { list, most }, room, done) {
 
 // How wide "Mark as done" is.
 const MARK = textPx("Mark as done", TEXT) + 26;
+// The gap between the headline and what stands beside it.
+const HEAD_GAP = 18;
 // Under this much room the line under a question has what's recommended and when, and not its doc's name too.
 const LEAN = 780;
 
@@ -150,7 +153,13 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
 }
 
 export function needs(t, view, cx) {
-  const { needs, work, motion, at, rest } = view, { headline, main: room, short } = at, said = headlineOf(needs), stands = needs?.stale ? HIDDEN : standsIn(work, view.reviews);
+  const { needs, work, motion, at, rest } = view, { headline, main: room, short } = at, said = headlineOf(needs), leave = needs && !needs.stale && (said.clear || said.needs) ? leaveOf(shared(LEAVE)) : null;
+  // The check hangs in the page's edge where that has the room, so the words keep the column's line.
+  const { clear } = lookOf(dress(t)), tick = Math.round(headline * clear.of), hangs = at.left >= tick + 8;
+  // Whether you can go says more than how many are at work, so it takes the counts' place while that's known (shared/leave.js). Of its words the
+  // most that fit beside the headline are said, and where there's no room there to say why, those that fit under it.
+  const words = [said.lead, said.says].filter(Boolean).join(" "), left = room - textPx(words, headline) - HEAD_GAP - (said.clear && !hangs ? headline : 0), can = leave && leave.go === Boolean(said.clear) ? [left, room].map((px) => leaveWords(leave, px, LEAD, view.reviews.length)).find((said, i) => said.why || i) : null;
+  const stands = needs?.stale ? HIDDEN : can ? [can.lead, can.rest].filter(Boolean).join(" ") : standsIn(work, view.reviews);
   const items = (needs?.items ?? []).map((item) => ({ key: item.id, ...item })), { shown, more } = cardsUnder(rest, motion, LEAVING, items, at, view.allNeeds);
   // Only what was dealt with shows a check. Neither that nor one that was taken back goes while the pointer is on the page, since the cards
   // under it would move up. One the cards have no more room for goes at once, as a new one took its place.
@@ -171,16 +180,14 @@ export function needs(t, view, cx) {
   const lean = room < LEAN, ends = Math.min(Math.round(room * 0.3), Math.max(MARK, ...drawn.filter((item) => item.pick || asksOf.get(item.id).pick).map((item) => fromPx(lean ? { ...item, doc: null } : item))));
   const marked = cards.some(({ item }) => item.kind === "doc");
   // The words change at once, but what's over the cards keeps its height under a pointer.
-  const words = [said.lead, said.says].filter(Boolean).join(" "), beside = rest.keep("beside", textPx(words, headline) + 24 + textPx(stands, LEAD) + (said.clear ? headline : 0) <= room, room), lined = rest.keep("stands", Boolean(stands), room);
+  const beside = rest.keep("beside", (can ? leavePx(can, LEAD) : textPx(stands, LEAD)) <= left, room), lined = rest.keep("stands", Boolean(stands), room);
   const under = rest.keep("under", cards.length ? null : said.clear ? "cheer" : said.older ? "older" : null);
-  // The check hangs in the page's edge where that has the room, so the words keep the column's line.
-  const { clear } = lookOf(dress(t)), tick = Math.round(headline * clear.of), hangs = view.at.left >= tick + 8;
-  const line = (beside ? stands : lined) && div().map((e) => (beside ? e.min_w(0).truncate() : e.flex_none())).text_size(LEAD).text_color(t.muted).child(stands || BLANK);
+  const line = (beside ? stands : lined) && (can ? h_flex().id("can-go").min_w(0).items_baseline().gap(LEAVE_GAP).text_size(LEAD).text_color(t.muted).map(tipOn(t, "can-go", can.tip)).child(div().flex_none().font_semibold().text_color(t.foreground).child(can.lead)).child(div().min_w(0).truncate().child(can.rest)) : div().map((e) => (beside ? e.min_w(0).truncate() : e.flex_none())).text_size(LEAD).text_color(t.muted).child(stands || BLANK));
   return v_flex().id("section-needs").w_full().flex_none()
     .child(v_flex().gap(4)
-      .child(h_flex().min_h(Math.round(headline * 1.2)).gap(18).items_baseline()
+      .child(h_flex().min_h(Math.round(headline * 1.2)).gap(HEAD_GAP).items_baseline()
         .child(h_flex().map((e) => (beside ? e.flex_none() : e.min_w(0))).gap(headline / 4).items_baseline().text_size(headline).line_height(1.2).font_semibold().text_color(t.foreground)
-          .relative().when(Boolean(said.clear), (e) => e.child(checkOver(t, "all-clear", null, true, clear.icon, tick).when(hangs, (e) => e.absolute().left(-tick - 4).top((headline * 1.2 - tick) / 2))))
+          .relative().when(Boolean(said.clear), (e) => e.child(checkOver(t, "all-clear", null, true, clear.icon, tick).when(hangs, (e) => e.absolute().left(-tick - 4).top((headline * 1.2 - tick) / 2)).when(!hangs, (e) => e.self_start().mt((headline * 1.2 - tick) / 2))))
           .when(Boolean(said.lead), (e) => e.child(div().flex_none().child(said.lead))).child(div().min_w(0).child(said.says)))
         .when(beside && Boolean(line), (e) => e.child(line)))
       .when(!beside && Boolean(line), (e) => e.child(line))

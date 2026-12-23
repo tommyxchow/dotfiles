@@ -78,7 +78,21 @@ echo look >>"$STUB/looks"
 [ -f "$STUB/untouched" ] && echo "    | | |   \"HIDIdleTime\" = $(cat "$STUB/untouched")000000000"
 EOF
 printf '#!/bin/bash\necho look >>"$STUB/slow-looks"\ncat "$STUB/slow" 2>/dev/null\n' >"$stub/bin/slow-steps"
-chmod +x "$stub/bin/slow-steps" "$stub/bin/hc" "$stub/bin/powershell.exe" "$stub/bin/ioreg"
+# When the computer sleeps by itself: after $STUB/sleep, 0 for never. It has a
+# battery while $STUB/battery is there.
+cat >"$stub/bin/powercfg.exe" <<'EOF'
+#!/bin/bash
+echo "    Minimum Possible Setting: 0x00000000"
+echo "    Current AC Power Setting Index: 0x0000$(cat "$STUB/sleep" 2>/dev/null || echo 1c20)"
+echo "    Current DC Power Setting Index: 0x00000258"
+EOF
+printf '#!/bin/bash\n[ -f "$STUB/battery" ]\n' >"$stub/bin/reg.exe"
+cat >"$stub/bin/pmset" <<'EOF'
+#!/bin/bash
+[ -f "$STUB/battery" ] && echo " sleep                10" && exit
+echo " sleep                $(cat "$STUB/sleep" 2>/dev/null || echo 1 "(sleep prevented by powerd, caffeinate)")"
+EOF
+chmod +x "$stub/bin/slow-steps" "$stub/bin/hc" "$stub/bin/powershell.exe" "$stub/bin/ioreg" "$stub/bin/powercfg.exe" "$stub/bin/reg.exe" "$stub/bin/pmset"
 real_path="$PATH"
 export STUB="$stub" PATH="$stub/bin:$PATH" HQ_WATCH_EVERY=1 HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1 HC_TERMINAL_ID=t4r HOME="$tmp/home"
 [ "$(command -v hc)" = "$stub/bin/hc" ] || { echo "FAIL  the fake hc isn't the one found, so nothing ran" >&2; exit 1; }
@@ -118,7 +132,7 @@ check() { # <what the case shows> <expected exit> <expected output pattern> <exi
 # HQ's children as hc ls lists them: <address> <name> <turn> <status>, with
 # HQ itself and another HQ's worker beside them.
 children() {
-  printf '{"terminals":[{"address":"t4r","state":"live","status":"done","turn":168}'
+  printf '{"terminals":[{"address":"t4r","state":"live","status":"%s","turn":168}' "${HQ_STATUS:-done}"
   printf ',{"address":"t9x","name":"other","parent":"t2a","state":"live","status":"done","turn":%s}' "${OTHER_TURN:-1}"
   while [ $# -gt 0 ]; do
     printf ',{"address":"%s","name":"%s","parent":"t4r","state":"live","status":"%s","turn":%s}' "$1" "$2" "$4" "$3"
@@ -127,11 +141,14 @@ children() {
   echo ']}'
 }
 
-# quiet_for <seconds> <what the case shows>: the wrapper is still waiting.
+# quiet_for <seconds> <what the case shows> [<check>]: the wrapper is still
+# waiting that long after it started, or after <check> first holds, since a busy
+# machine can take a while to get there.
 quiet_for() {
   bash "$hq/hq-wait.sh" >"$stub/quiet.out" &
   wrapper=$!
   within 30 started
+  [ -z "$3" ] || within 30 "$3"
   sleep "$1"
   alive "$wrapper" || { echo "FAIL  $2: $(cat "$stub/quiet.out")"; failed=1; }
   kill "$wrapper" 2>/dev/null
@@ -272,7 +289,8 @@ quiet_for 5 "typing to a new HQ from my phone counted as being away"
 unset CLAUDE_CODE_SESSION_ID
 echo 100 >"$stub/untouched"
 rm -f "$HOME/.local/state/hq/session-id" "$stub/looks"
-quiet_for 6 "someone at the computer counted as away"
+looked() { [ -s "$stub/looks" ]; }
+quiet_for 5 "someone at the computer counted as away" looked
 [ "$(wc -l <"$stub/looks" | tr -d ' ')" = 1 ] || { echo "FAIL  it should look once until I could be gone, looked: $(wc -l <"$stub/looks")"; failed=1; }
 rm -f "$stub/untouched"
 quiet_for 5 "a computer that can't say counted as away"
@@ -303,6 +321,42 @@ case "$(uname -s)" in
 esac
 fi
 if [ "$1" = one-run ]; then
+# What Herdr says "You can go" by: who this listens for, each with its turn,
+# while it listens, HQ's own turn once it has ended, and nothing once HQ stops it.
+can_go="$HOME/.local/state/hq/can-go.json"
+told() { [ -f "$can_go" ] && jq -c 'del(.at)' "$can_go" | tr -d '\r'; }
+tells() { [ "$(told)" = "$1" ]; }
+wants() { within 30 tells "$1" || { echo "FAIL  $2: wanted $1, got: $(told)"; failed=1; }; }
+reset
+children t7g nav 0 working t7n menu 3 done t7p docs 2 blocked >"$stub/ls"
+bash "$hq/hq-wait.sh" >"$stub/quiet.out" &
+wrapper=$!
+wants '{"hq":"t4r","after":null,"busy":{"t7g":0},"sleeps":true}' "only a child at work is listened for"
+[ $(($(date +%s) - $(jq .at "$can_go" | tr -d '\r'))) -lt 30 ] || { echo "FAIL  the time in can-go.json isn't now"; failed=1; }
+touch "$HOME/.local/state/hq/stay-awake"
+wants '{"hq":"t4r","after":null,"busy":{"t7g":0},"sleeps":false}' "HQ keeping the computer awake is told at the next look"
+rm -f "$HOME/.local/state/hq/stay-awake"
+touch "$stub/battery"
+wants '{"hq":"t4r","after":null,"busy":{"t7g":0},"sleeps":"early"}' "a battery that sleeps before HQ sees I left is told"
+rm -f "$stub/battery"
+within 30 started
+kill "$wrapper"
+wait "$wrapper" 2>/dev/null
+[ ! -e "$can_go" ] || { echo "FAIL  a wait HQ stopped left can-go.json: $(told)"; failed=1; }
+reset
+echo 0000 >"$stub/sleep"
+children t7g nav 0 working >"$stub/ls"
+(within 30 started; children t7g nav 1 done >"$stub/ls"; echo '{"children":[{"ended":true,"status":"done","terminal":"t7g","turn":1}],"ended":true,"reason":"children"}' >"$stub/news") &
+bash "$hq/hq-wait.sh" >/dev/null
+tells '{"hq":"t4r","after":168,"busy":{},"sleeps":null}' || { echo "FAIL  a wait that ended should leave HQ's turn, and nothing on sleep where that's never, got: $(told)"; failed=1; }
+# It ended while HQ was still at work on something else, so the end of that turn says nothing of this news.
+reset
+HQ_STATUS=working children t7g nav 1 done >"$stub/ls"
+echo '{"children":[{"ended":true,"status":"done","terminal":"t7g","turn":1}],"ended":true,"reason":"children"}' >"$stub/news"
+bash "$hq/hq-wait.sh" >/dev/null
+[ "$(jq .after "$can_go" | tr -d '\r')" = 169 ] || { echo "FAIL  a wait that ends in the middle of HQ's turn should ask for the one after it, got: $(told)"; failed=1; }
+rm -f "$stub/sleep" "$can_go"
+
 
 reset
 (sleep 1; printf 'reason: done\nt3 nav-flicker\n' >"$stub/news") &

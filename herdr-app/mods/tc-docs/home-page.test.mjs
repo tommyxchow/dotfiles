@@ -46,6 +46,17 @@ test("Home's lamp is the Inbox's, and dark for what Home has no line for", async
   assert.deepEqual(lit(await mod(shared(asks([doc(1)], light(null)), work()))), [], "all of it is on its way");
 });
 
+test("whether you can go takes the counts' place only while Home agrees and it's true", async () => {
+  const { LEAVE } = await loadMod("../shared/leave.js"), program = { name: "Claude Code", key: "claude", agent: true }, its = work([agent("nav", "working")]);
+  const terminals = [{ address: "hq", state: "live", status: "done", turn: 3, program, labels: { "tc.agent": "hq" } }, { address: "nav", name: "nav", state: "live", status: "working", turn: 0, program, parent: "hq", labels: {} }];
+  const leave = { fact: { at: Date.now() / 1000, hq: "hq", after: null, busy: { nav: 0 }, sleeps: true }, clear: true, stops: [] };
+  const line = async (needs, more = {}, its2 = its) => { const page = await mod({ ...shared(needs, its2, { [LEAVE]: { ...leave, ...more } }), terminals, window: { platform: "windows" } }); return text(page.at("section-needs")); };
+  assert.match(await line(CLEAR), /You can go\.nav finishes alone, then this PC sleeps\./);
+  assert.match(await line(CLEAR, { fact: null }), /1 agent working/);
+  assert.doesNotMatch(await line(asks([doc(1)])), /You can go/, "Home knows of something the Inbox hasn't told of yet");
+  assert.match(await line(asks([doc(1)]), { clear: false, stops: [{ name: "nav", number: "7" }] }), /Stay a minute\.nav is stuck until you answer 7\./);
+});
+
 test("a sidebar that stopped is said to be hidden, soon after, and its last facts are gone", async () => {
   const old = { at: Date.now() - 10 * 60_000 };
   for (const facts of [shared({ ...asks([doc(1)]), ...old }, { ...work([agent("docs", "working")]), ...old }), { shared: {} }]) {

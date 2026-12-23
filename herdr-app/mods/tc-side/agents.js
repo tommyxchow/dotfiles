@@ -14,7 +14,8 @@
 //   The five steps its work goes through sit at its end (shared/steps-view.js, work.js).
 // - HQ (`tc.agent=hq`) leads the list with no pin, and by priority the sessions it started have rows of their own,
 //   grouped by state like the rest (Herdr nests them under it). Its row is like any other, with what shipped today where
-//   theirs have the five steps, and a line more while it holds new work back. By space they stay under it.
+//   theirs have the five steps, and a line more while it holds new work back. It says whether you can
+//   leave in place of its last words while that's known (shared/leave.js). By space they stay under it.
 // - The state headings are quiet, with only the count of what needs you or went wrong in color (Herdr colors the
 //   whole heading). Working folds like Idle, though it starts open, and its choice is kept as working.open. Every
 //   group folds all its rows, whatever is in them, to its name, its count and an arrow, and says who's in it on hover.
@@ -60,6 +61,7 @@ import { GROUP_H, GROUP_TOP, HELD, HOLDING, SIDES_PX, YOU, isHq, nameOf, spoken 
 import { ownTitle } from "./shared/titles.js";
 import { codeWords } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
 import { Finishes, bead, leftOn } from "./shared/finish.js";
 import { TEXT, ICON, lookOf } from "./shared/look.js";
@@ -415,14 +417,15 @@ export class AgentList {
   // The line under the name: what the agent says it's doing, or last said, or what went wrong; failing that
   // where it runs, and failing both, its model and effort. The five steps sit at its end, while its work is known.
   // Null with nothing to say, so the row is its name line alone. `room`: how wide it is, and `end`, as { el, px }, what goes in the steps' place on a row with none.
-  status(t, k, status, { room, beside = 0, where = null, focused = false, end = null }) {
+  // `leave` is whether you can go (shared/leave.js), which HQ's row says in place of its last words, as those are on its card too.
+  status(t, k, status, { room, beside = 0, where = null, focused = false, end = null, leave = null }) {
     const g = (k?.parent && this.git[k.cwd]) || {}, id = k?.address ?? "none", work = this.work?.of(k) ?? {};
     const counts = [g.added && div().flex_none().text_color(t.added_words).child(figures(g.added, TEXT)), g.removed && div().flex_none().text_color(t.removed).child(figures(g.removed, TEXT))].filter(Boolean);
     // The line counts follow the branch as they do on a space row; a tab or space after them takes a dot.
     // A branch cuts at the start: they share a long prefix like tommyxchow/ and differ at the end.
     const git = [g.branch && div().min_w(0).truncate().text_ellipsis_start().map(codeWords()).child(g.branch), counts.length && h_flex().id(`lines-${id}`).flex_none().gap(4).children(counts)].filter(Boolean);
     const place = [...git, where && git.length && div().flex_none().child("·"), where && div().min_w(0).truncate().child(where)].filter(Boolean);
-    const says = this.says(k, status), model = !says && !place.length ? modelLine(k) : null;
+    const can = leave && leaveWords(leave, room - (end ? end.px + GAP : 0), TEXT), says = can ? `${can.lead} ${can.rest}` : this.says(k, status), model = !says && !place.length ? modelLine(k) : null;
     // On a narrow sidebar what needs you or went wrong is said whole before anything is drawn beside it, `px` wide.
     const fits = (px) => room >= STEPS_BESIDE_PX || !(status === "blocked" || status === "wrong") || !says || textPx(says, TEXT) <= room - px - GAP;
     const inWords = room - beside >= WORDS_FROM_PX, steps = work.steps && room >= STEPS_FROM_PX && fits(ROW_PX) ? stepLine(t, id, work.steps, stepState(status, work.wrong), inWords ? STATUS_PX : ROW_PX) : end && fits(end.px) ? end.el : null;
@@ -430,7 +433,7 @@ export class AgentList {
     const words = says || model;
     return h_flex().id(`status-${id}`).flex_none().h(STATUS_LINE_PX).line_height(`${STATUS_LINE_PX}px`).gap(GAP).items_center()
       .text_color(status === "wrong" ? stateColor(t, "wrong") : says || focused ? t.muted : lookOf(t).faint)
-      .child(h_flex().flex_1().min_w(0).gap(5).items_center().children(words ? [div().min_w(0).truncate().child(words)] : place))
+      .child(h_flex().flex_1().min_w(0).gap(5).items_center().children(can ? [h_flex().id("hq-leave").min_w(0).gap(LEAVE_GAP).child(div().flex_none().font_medium().text_color(t.foreground).child(can.lead)).child(div().min_w(0).truncate().child(can.rest))] : words ? [div().min_w(0).truncate().child(words)] : place))
       .when(Boolean(steps), el => el.child(steps));
   }
 
@@ -491,7 +494,7 @@ export class AgentList {
     const where = [tab !== title && tab, full && a.space_name !== title && a.space_name].filter(Boolean).join(" · ");
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     const hovered = this.hovered === a.address;
-    const status = this.status(t, k, a.status, { room, beside, where, focused: a.focused, end: lead ? this.shippedToday(t, room) : null });
+    const status = this.status(t, k, a.status, { room, beside, where, focused: a.focused, end: lead ? this.shippedToday(t, room) : null, leave: lead ? leaveOf(shared(LEAVE)) : null });
     const under = lead ? this.holding(t, room) : null, inWords = !lead && room - beside >= WORDS_FROM_PX;
     const pin = () => div().id(`pin-${a.address}`).p(2).rounded(4).flex_none().text_color(look.faint).cursor_pointer()
       .map(lights(t, `pin-${a.address}`, { radius: 4 })).hover(s => s.text_color(t.foreground))

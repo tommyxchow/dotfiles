@@ -40,6 +40,7 @@ import { faced, iconButton } from "./shared/buttons.js";
 import { sidebarWidth } from "./shared/page-buttons.js";
 import { appsIn } from "./shared/harness.js";
 import { called } from "./shared/hq.js";
+import { FACT, readFact } from "./shared/leave.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
 import { goalOf } from "./work.js";
@@ -190,8 +191,9 @@ export class Inbox {
       return cx.notify();
     }
     const questions = questionsOn(board, userHome());
-    const holding = heldFor(await readTextFile(`${hqDir()}/holding`).catch(() => null));
+    const holding = heldFor(await readTextFile(`${hqDir()}/holding`).catch(() => null)), fact = readFact(await readTextFile(`${hqDir()}/${FACT}`).catch(() => null));
     if (stale()) return;
+    this.fact = fact;
     if (holding !== (shared(HOLDING) ?? null)) setShared(HOLDING, holding); // HQ's row says it (agents.js).
     this.held = heldOn(board);
     // A question opens its doc only when the Docs page has it.
@@ -321,6 +323,20 @@ export class Inbox {
         ...docs.map((doc) => ({ id: `doc ${doc.path}`, kind: "doc", title: doc.ask.replaceAll("`", ""), from: null, doc: doc.title, at: doc.at, path: doc.path })),
       ],
     };
+  }
+
+  // What says whether you can leave (shared/leave.js). A question only stops its session once that has nothing else to do.
+  forLeave() {
+    if (loading() || this.board === undefined) return null;
+    const answers = this.answers(), { stopped, only, waiting } = answers, clear = this.quiet(answers)?.kind === "clear";
+    this.sessions = this.agents();
+    const stops = [...[only, ...stopped].filter(Boolean).map(({ name }) => ({ name, number: null })), ...waiting.flatMap((ask) => {
+      const owner = this.owner(ask.path, ask.who), k = owner?.address && terminals().find((one) => one.address === owner.address);
+      return k && !isHq(k) && ["idle", "done"].includes(k.status) ? [{ name: nameOf(k), number: ask.id ?? null }] : [];
+    })];
+    // One that asks more than one thing goes on after the last answer, so no number is the one.
+    const names = [...new Set(stops.map(({ name }) => name))], numberOf = (all) => (all.length === 1 ? all[0].number : null);
+    return { fact: this.fact ?? null, clear, stops: names.map((name) => ({ name, number: numberOf(stops.filter((one) => one.name === name)) })) };
   }
 
   // The harness a session runs in, as another mod can draw its icon.

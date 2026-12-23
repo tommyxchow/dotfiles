@@ -44,6 +44,7 @@ import { figures } from "./shared/figures.js";
 import { BETWEEN, CELL, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
 import { NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, WORK } from "./shared/home-data.js";
+import { LEAVE } from "./shared/leave.js";
 import { TEXT, ROW, ICON, RAIL_W, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
 import { Motion, afterScroll, foldArrow, lights, swap } from "./shared/motion.js";
@@ -91,9 +92,9 @@ export default class SheetSide extends View {
     this.persist = persist;
     if (this.part === "inbox") {
       this.inbox = new Inbox(cx, persist, this.split, this.told);
-      const home = new HomeShare(NEEDS, () => this.inbox.forHome());
+      const home = new HomeShare(NEEDS, () => this.inbox.forHome()), leave = new MarkShare(() => this.inbox.forLeave(), LEAVE);
       if (persist) this.inbox.turned = () => home.tick(Date.now(), true);
-      if (persist) cx.timer.every(250, (cx) => { if (hushed()) return; if (window()?.visible) { this.split.still.tick(cx); this.inbox.tick(cx); this.inbox.closeIfLeft(cx); home.tick(); } else this.inbox.card.without = 0; });
+      if (persist) cx.timer.every(250, (cx) => { if (hushed()) return; if (window()?.visible) { this.split.still.tick(cx); this.inbox.tick(cx); this.inbox.closeIfLeft(cx); home.tick(); leave.tick(); } else this.inbox.card.without = 0; });
     }
     if (this.part === "spaces") { this.spaces = new SpaceList(cx, persist); this.rowHeights = new Map(); this.rowKeys = []; }
     else if (this.part === "agents") { this.agents = new AgentList(cx, persist); this.sections = new Sections(cx, persist); this.agents.work = this.sections.work; this.agents.still = this.split.still; for (const { cards } of [this.agents, this.sections]) this.split.still.cards.add(cards); this.views = this.agents.views = this.sections.views = new RowViews(); onList = onView(cx); this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = redraw; this.rail = new Rail(this.split); this.sortMenu = new Menu("sheet-agent-sort-menu", cx); }

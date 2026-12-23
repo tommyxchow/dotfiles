@@ -1,7 +1,7 @@
 // What the sidebar shares with the Home page (shared/home-data.js), out of the real parts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, focus_handle, nested } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, focus_handle, nested, text } from "../../test/fake-host.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { cheer } = await loadMod("../shared/cheer.js");
@@ -81,6 +81,24 @@ test("Home hears of the Inbox's lamp turning at once, not at its next second", a
   tick(); const before = host.state.shared[NEEDS]; assert.equal(before.open, 1);
   side.inbox.forHome = () => ({ open: 0, quiet: { kind: "clear" }, items: [] });
   side.inbox.turned(); assert.equal(host.state.shared[NEEDS].open, 0);
+});
+
+test("HQ's row and Home say you can go from HQ's file, and stay while a session waits on an answer", async () => {
+  const { LEAVE, leaveOf } = await loadMod("../shared/leave.js"), at = Date.now(), clear = "## Needs you\n\n## Workers\n", fact = JSON.stringify({ at: at / 1000, hq: "hq", after: null, busy: { nav: 0 }, sleeps: true });
+  const lead = { ...hq, status: "done", turn: 4 }, row = [{ address: "hq", status: "done", pane: "p1", tab: "t1", space: "s1", space_name: "app", tab_name: "1", title: "", program: claude, seq: 1, pinned: false, focused: false }];
+  const said = async (files, status, more = {}) => {
+    const terminals = [lead, worker("nav", { status, turn: status === "working" ? 0 : 1 })], inbox = await part("inbox", { files, terminals, ...more });
+    inbox.tick();
+    const leave = host.state.shared[LEAVE], { side, cx } = await part("agents", { terminals, agents: row, shared: { [LEAVE]: leave }, window: { platform: "windows" } });
+    return [leaveOf(leave), text(find(side.render(cx), "hq-leave") ?? "")];
+  };
+  assert.deepEqual(await said({ "board.md": clear, "can-go.json": fact }, "working"), [{ go: true, names: ["nav"], sleeps: true }, "You can go.nav finishes alone."]);
+  assert.deepEqual(await said({ "board.md": clear }, "working"), [null, ""], "HQ wrote nothing");
+  const asks = { "board.md": "## Needs you\n- 10. nav: which menu? (a, pick: sections / b: list). In ~/docs/nav/plan.md.\n", "nav/plan.md": "# Nav", "can-go.json": fact };
+  assert.deepEqual(await said(asks, "idle"), [{ go: false, names: ["nav"], number: "10" }, "Stay a minute.nav is stuck until you answer 10."]);
+  const two = { ...asks, "board.md": asks["board.md"].replace("plan.md.\n", "plan.md.\n- 11. nav: which size? (a, pick: small / b: big). In ~/docs/nav/plan.md.\n") };
+  assert.deepEqual(await said(two, "idle"), [{ go: false, names: ["nav"], number: null }, "Stay a minute.nav is stuck until you answer."], "either answer alone leaves it stuck");
+  assert.deepEqual(await said(asks, "working"), [null, ""], "it has other work meanwhile");
 });
 
 test("a question's picture is under it in the Inbox, opens big beside the sidebar with the question open, and goes once that's answered", async () => {
