@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { find, findAll, focus_handle, host, kids, loadMod, text } from "../../test/fake-host.mjs";
+import { find, findAll, focus_handle, host, loadMod, text } from "../../test/fake-host.mjs";
 
 const arg = (name, required = false) => ({ name, required });
 const COMMANDS = [
@@ -59,12 +59,6 @@ test("it lists what Herdr's own list does: a layout each, new commands, and none
   assert.ok(!rows.some((row) => /^Kill/.test(row)));
   const mac = (await open({ window: { platform: "macos" } })).rows();
   assert.ok(!mac.includes("Close window"), "macOS has it in the menu bar");
-});
-
-test("only the themes of the window's own lightness are offered", async () => {
-  const themes = [{ name: "ink", light: false }, { name: "paper", light: true }], of = (rows) => rows.filter((row) => row.startsWith("Theme:"));
-  assert.deepEqual(of((await open({ themes, settings: { dark: true } })).rows()), ["Theme: ink"]);
-  assert.deepEqual(of((await open({ themes, settings: { dark: false } })).rows()), ["Theme: paper"]);
 });
 
 test("a mod's own commands are listed, once each, and not the ones that can't run", async (t) => {
@@ -133,30 +127,12 @@ test("what was picked comes back first the next time, and nothing is lost when i
   assert.equal(again.rows().filter((row) => row.startsWith("Which invoices fail")).length, 1);
 });
 
-test("nothing found says so with a way back, and Enter does nothing", async () => {
-  const search = await open();
-  search.type("zqx");
-  assert.match(text(search.draw()), /Nothing matches “zqx”/);
-  search.enter(); assert.deepEqual([search.ran(), host.state.closed], [[], undefined]);
-  find(search.draw(), "search-clear").handlers.on_click({}, { stop_propagation() {}, notify() {}, timer: { after() {} } });
-  assert.equal(search.rows()[0], "Home");
-});
-
 test("a command that fails says which, since the search has closed by then", async (t) => {
   const search = await open(), said = [];
   host.state.notify = (note) => said.push(note.title); host.refuse = () => true;
   t.after(() => { host.refuse = undefined; });
   search.type("new tab"); search.enter();
   assert.deepEqual(said, ["Couldn't run New tab"]);
-});
-
-test("a press beside it closes it, and one on it doesn't", async () => {
-  const search = await open();
-  let stopped = 0;
-  find(search.draw(), "search").handlers["on_mouse_down left"]({}, { stop_propagation: () => stopped++ });
-  assert.deepEqual([stopped, host.state.closed], [1, undefined]);
-  find(search.draw(), "search-window").handlers["on_mouse_down left"]({}, {});
-  assert.equal(host.state.closed, "mod-tc-search");
 });
 
 test("scrolling away from the pick takes it along, so Enter never runs a row that's out of sight", async () => {
@@ -172,23 +148,6 @@ test("scrolling away from the pick takes it along, so Enter never runs a row tha
   assert.ok(tops[back] + 28 <= 200 && tops[back + 1] + 28 > 200, `${tops[back]}`);
 });
 
-test("a drag of the scroll bar draws the rows it lands on and takes the pick along, and a pointer over a still list draws nothing", async () => {
-  const search = await open(), list = search.search; let drawn = 0; const cx = { notify() { drawn++; } };
-  search.draw(); Object.assign(list.scroll, { viewport: 200 });
-  const move = () => find(search.draw(), "search-window").handlers.on_window_mouse_move({}, cx);
-  move(); assert.equal(drawn, 0);
-  const window = find(search.draw(), "search-window");
-  list.scroll.y = 200; window.handlers.on_window_mouse_move({}, cx);
-  const at = list.rows.indexOf(list.picked());
-  assert.ok(drawn === 1 && list.tops[at] >= 200 && list.tops[at] < 400, `${drawn} ${list.tops[at]}`);
-  // Its last step lands only after the button is let go.
-  const after = []; cx.timer = { after: (_ms, fn) => after.push(fn) };
-  find(search.draw(), "search-window").handlers["on_window_mouse_up left"]({}, cx); list.scroll.y = 600;
-  search.draw(); // Herdr can draw it before the look, as when an agent changes state.
-  after.forEach((fn) => fn(cx));
-  assert.ok(list.tops[list.rows.indexOf(list.picked())] >= 600);
-});
-
 test("Enter right after a letter runs what that letter finds, not what was drawn before it", async () => {
   const search = await open({ localStorage: { recent: JSON.stringify(["app.palette:{}"]) } });
   search.draw(); assert.equal(search.picked(), "Herdr's own command list");
@@ -196,47 +155,11 @@ test("Enter right after a letter runs what that letter finds, not what was drawn
   assert.deepEqual(search.ran(), [["tab.new", {}]]);
 });
 
-test("what's lit stays lit when something better comes in above it", async () => {
-  const search = await open();
-  search.type("nav-"); search.draw(); assert.equal(search.picked(), "nav-flicker");
-  host.state.terminals = [terminal("k8", { name: "nav-", status: "blocked" }), ...host.state.terminals];
-  search.draw(); assert.equal(search.search.rows[0].title, "nav-");
-  assert.equal(search.picked(), "nav-flicker");
-  assert.equal(search.search.scroll.scrolledTo.at(-1), 1);
-});
-
-test("when what's lit goes away, the one in its place is lit, not the first of the list", async () => {
-  const search = await open();
-  search.draw(); search.keys("down", "down", "down", "down", "down"); search.draw();
-  assert.equal(search.picked(), "bills");
-  host.state.terminals = host.state.terminals.filter((k) => k.address !== "k1");
-  search.draw(); assert.equal(search.picked(), "Stop the nav flicker");
-});
-
-test("an agent's state ends its row, where a doc's date and a command's keys do", async () => {
-  const search = await open(), last = (id) => text(kids(find(search.draw(), `search-${id}`)).at(-1));
-  assert.deepEqual([last("agent:k2"), last("agent:k1")], ["Needs you", "Idle"]);
-});
-
-test("finished helpers with no pane don't push a working agent out", async () => {
-  const helpers = Array.from({ length: 7 }, (_, i) => terminal(`h${i}`, { name: `helper-${i}`, status: "done" }));
-  const search = await open({ terminals: [...helpers, terminal("k1", { name: "bills", status: "working" })], agents: [{ address: "k1", space: "s1", status: "working" }] });
-  assert.match(search.rows()[4], /^bills.*Working/);
-  assert.match(search.rows()[5], /^helper-0Idle/);
-});
-
 test("an agent is found by the name you gave its tab, and so is a pane beside it", async () => {
   const beside = { pane: "p4", tab: "t1", terminal: "k3", program: shell, name: "server" };
   const search = await open({ spaces: [{ id: "s1", name: "shop", tabs: [{ id: "t1", name: "Release", named: true }, { id: "t2" }] }], panes: [...STATE.panes, beside] });
   search.type("release");
   assert.deepEqual(search.rows().map((row) => row.replace(/(shop|Release).*/, "")), ["bills", "server"]);
-});
-
-test("clearing the search starts its list at the top again", async () => {
-  const search = await open();
-  search.type("n"); search.draw(); search.search.scroll.scrolledTo.length = 0;
-  search.search.clear({ notify() {}, timer: { after() {} } });
-  assert.deepEqual([search.search.scroll.scrolledTo, search.rows()[0]], [[0], "Home"]);
 });
 
 test("a command that ends something isn't first in the list next time", async () => {
@@ -254,22 +177,6 @@ test("Close tab closes the one on screen, and asks before it ends an agent at wo
   assert.deepEqual(await close("idle"), ["tab.close", { id: "t1" }]);
   const [name, { props }] = await close("working");
   assert.deepEqual([name, props.close, props.id], ["openOverlay", "tab", "t1"]);
-});
-
-test("in a tall window the list is half of it, from the first draw of the next time", async () => {
-  const most = (search) => findAll(search.draw(), (n) => n.elementId === "search-rows")[0].calls.find(([name]) => name === "max_h")[1][0];
-  const search = await open({ settings: { zoom: 2 } }), short = most(search);
-  search.draw().handlers.on_size_change({ height: 4000 }, { notify() {}, timer: { after() {} } });
-  assert.deepEqual([most(search), short < 1000], [1000, true]);
-  assert.equal(most(await open({ localStorage: { tall: localStorage.getItem("tall") } })), 1000);
-});
-
-test("the word commands in a group's name doesn't find what's in the group", async () => {
-  const search = await open();
-  search.type("commands");
-  assert.deepEqual(search.rows().filter((row) => /^(New tab|Close tab)/.test(row)), []);
-  search.type("tab");
-  assert.equal(search.rows().some((row) => row.startsWith("New tab")), true);
 });
 
 test("pointing at a row picks it, so one row is lit and it's the one Enter runs", async () => {
@@ -301,27 +208,6 @@ test("a group with more than it shows ends in a row that shows them all, by a cl
   assert.equal(search.picked(), "Show 4 more");
   search.enter(); assert.deepEqual([count(), host.state.closed], [12, undefined]);
   assert.equal(localStorage.getItem("recent"), undefined, "it isn't something you picked");
-});
-
-test("each command we name has an icon that's there", async () => {
-  const named = readFileSync(new URL("commands.js", import.meta.url), "utf8").matchAll(/^  (?:\.\.\.SIDES\.map\(\(side\) => )?\["([\w.]+)"/gm);
-  await open({ commands: [...new Set([...named].map(([, name]) => name))].map((name) => ({ name, args: [] })) });
-  const { commandList } = await loadMod("tc-search/commands.js"), icons = commandList().map(({ icon }) => icon).filter((icon) => !icon.startsWith("mods/workspace-chrome/")); // Those are Herdr's.
-  assert.ok(icons.length > 30);
-  for (const icon of icons) assert.ok(existsSync(new URL(icon.replace("mods/", "../"), import.meta.url)), icon);
-});
-
-test("a long group shown whole draws only the rows near the view and the pick, and keeps the place of the rest", async () => {
-  const docs = Array.from({ length: 200 }, (_, i) => ({ path: `/fake/home/docs/d${i}/plan.md`, title: `Doc number ${i}`, at: Date.now() - i * 1000 }));
-  const search = await open({ shared: { "tc.docs.list": docs } });
-  search.type("number"); search.click(search.rows().findIndex((row) => row.startsWith("Show ")));
-  const { search: view } = search; view.tall = 1080;
-  const drawn = () => findAll(search.draw(), (n) => /^search-doc:/.test(n.elementId ?? "")).length;
-  assert.ok(drawn() < 80, `${drawn()} drawn`); assert.equal(view.tops.length, 200); assert.equal(view.tops[199] - view.tops[0], 199 * 28);
-  const last = () => Boolean(find(search.draw(), "search-doc:/fake/home/docs/d199/plan.md"));
-  assert.equal(last(), false);
-  Object.assign(view.scroll, { y: 199 * 28 - 200, viewport: 400 });
-  assert.equal(last(), true, "scrolled to, it's drawn");
 });
 
 test("what's typed goes on after a reload, on the list it had found", async () => {

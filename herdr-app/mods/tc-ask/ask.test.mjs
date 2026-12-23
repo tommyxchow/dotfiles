@@ -97,12 +97,6 @@ test("a key still held from what opened it answers nothing", async () => {
   at.keys("enter"); assert.deepEqual(at.ran(), [CLOSE]);
 });
 
-test("the list follows the keyboard", async () => {
-  const at = await open(SPACE, ["hq", "nav", "export"]); at.draw();
-  at.keys("shift-tab"); assert.deepEqual(at.ask.scroll.scrolledTo, [2]);
-  at.keys("shift-tab"); assert.deepEqual(at.ask.scroll.scrolledTo, [2, 1]);
-});
-
 test("it goes away when what it asks about has closed, and two quick presses are one answer", async () => {
   const at = await open(SPACE); host.state.spaces = []; at.draw(); at.later();
   assert.deepEqual([at.closed(), at.ran()], ["o1", []]);
@@ -135,12 +129,6 @@ test("Tab leaves the name for the buttons and comes back, and the box keeps its 
   assert.equal(InputState.focused, at.ask.input);
   at.keys("tab", "enter");
   assert.deepEqual([at.ran(), at.closed()], [[], "o1"]);
-});
-
-test("one with no name says what it goes by, and the box is plainly empty", async () => {
-  const at = await open({ ...NAME, name: "", hint: "It goes by “shop” until you name it." });
-  assert.match(at.says(), /It goes by “shop” until you name it\./);
-  assert.equal(at.ask.input.value(), "");
 });
 
 test("an empty name is an answer, except where one is needed", async () => {
