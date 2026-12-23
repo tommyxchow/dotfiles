@@ -15,7 +15,7 @@ Terminals run in herdr-core (`hc`), and `herdr-app` arranges the window; load th
 
 ## Moments
 
-The references sit in `references/` in this skill's folder, and the board is `~/.local/state/hq/board.md`. Read the reference for the moment you are in before you act; one read lasts until a compaction. A compaction keeps only the first 5K tokens of this file, so after one, or a resume, Read this file from its path first, since loading the skill again adds nothing. In Claude Code, `session-start.sh` prints that reminder, runs `finished-workers.sh --apply`, and warns about your session name, a worker with no wait, an unread close, and a long board; act on what it prints.
+The references sit in `references/` in this skill's folder, and the board is `~/.local/state/hq/board.md`. Read the reference for the moment you are in before you act; one read lasts until a compaction. A compaction keeps only the first 5K tokens of this file, so after one, or a resume, Read this file from its path first, since loading the skill again adds nothing. In Claude Code, `session-start.sh` prints that reminder, runs `finished-workers.sh --apply`, and prints what else needs you; act on it.
 
 | When | Read |
 |---|---|
@@ -55,7 +55,7 @@ Put every question to me, and anything that waits on my yes, in the Next block a
 
 ## Messages to me
 
-I read the first and last sentences and skim the rest, so a message opens with the outcome, and its middle holds a surprise, what a decision rests on, or nothing. Detail stays in the worker's close file or plan, named in one line, and comes when I ask. A result that is a doc goes to Docs, never as one picture pulled into chat: `herdr-app do "tc-docs.wait=<path> from $HC_TERMINAL_ID"`, or `tc-docs.read=<path>`, which takes my focus, only when I ask to open it, and the message says what to look at first. On my phone, send its PDF from `phone-doc` too. The end is what I act on, in this order:
+I read the first and last sentences and skim the rest, so a message opens with the outcome, and its middle holds a surprise, what a decision rests on, or nothing. Detail stays in the worker's close file or plan, named in one line, and comes when I ask. A result that is a doc goes to Docs, never as one picture pulled into chat: `herdr-app do "tc-docs.wait=<path> from $HC_TERMINAL_ID"`, or `tc-docs.read=<path>`, which takes my focus, only when I ask to open it, and the message says what to look at first. The end is what I act on, in this order:
 
 1. **One status line**, counted from the board, like "Nothing needs you; two still working." With nothing to veto or answer, it is the last line.
 2. **"Built this way, say if not"**, with any "Turned down" entries, when there is something I can veto.
@@ -65,7 +65,7 @@ I read the first and last sentences and skim the rest, so a message opens with t
 
 **When I send several messages before you reply**, quote each one in a few words above its answer, in the order I sent them, so I can see none was skipped. One you already answered gets one line, like "answered at 2:40pm: it's live", and no second lookup.
 
-**The block's doc is one picks doc for your whole session**, `~/docs/picks/Picks <date>.md`, under `Verdict: needs you: <what>`, with each question laid out as `docs.md` says. Copy the worker's options in word for word, since the chat line leaves them out. When that file puts questions whole in chat, skip the doc; on my phone, it says when they go on a page made from the doc instead. The only other doc you write is a busy day's one overview, as `docs.md` says.
+**The block's doc is one picks doc for your whole session**, `~/docs/picks/Picks <date>.md`, under `Verdict: needs you: <what>`, with each question laid out as `docs.md` says. Copy the worker's options in word for word, since the chat line leaves them out. When that file puts questions whole in chat, skip the doc; on my phone, it says when they go on a page made from the doc instead.
 
 Call a doc by the title the Inbox shows, never its file name, with the numbers of the questions in it, so I can match your list to the Inbox row by row. Give a PR or ticket number a few plain words the first time it appears, like "#41, the channel search draft". Don't offer a public post unless I ask for one.
 
