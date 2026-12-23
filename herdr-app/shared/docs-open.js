@@ -5,7 +5,8 @@
 import { appHome, exec, panes, spaces, machines, focused, run, shared, setShared, layoutOptions, home, notify } from "herdr";
 import { DOC_FOLDERS, taskOf } from "./docs-page.js";
 import { pageSending } from "./doc-answers.js";
-import { HANDOFF, MOD, PAGES, askedFor, pageIn, pageOf, sayPage, shownPage, stillOpen } from "./pages.js";
+import { leftIn, sayDoc, titleAt } from "./doc-tab.js";
+import { HANDOFF, MOD, NAMED, PAGES, askedFor, gave, pageIn, pageOf, sayPage, shownPage, stillOpen } from "./pages.js";
 
 export const slash = (p) => p.replace(/\\/g, "/");
 export const folders = () => DOC_FOLDERS.map((d) => `${slash(home())}/${d}`);
@@ -29,7 +30,7 @@ export const usual = () => layoutOptions().docs_open ?? "tab";
 const pane = () => (usual() === "tab" ? "below" : usual()); // With nowhere to go back to.
 // Asks the page in `tab` to show something, or the one about to be made with none. The tab says so at once, and its
 // button lights with the press. `there` says that tab has a page already, so one made meanwhile leaves it alone.
-const ask = (want, tab = null) => { setShared(HANDOFF, { there: within(tab).some((p) => p.mod === MOD), ...want, tab, at: Math.max(Date.now(), (shared(HANDOFF)?.at ?? 0) + 1) }); if (tab) sayPage(tab, askedFor(want)); };
+const ask = (want, tab = null) => { setShared(HANDOFF, { there: within(tab).some((p) => p.mod === MOD), ...want, tab, at: Math.max(Date.now(), (shared(HANDOFF)?.at ?? 0) + 1) }); if (tab) { sayPage(tab, askedFor(want)); if (askedFor(want) === "docs") sayDoc(tab, { path: want.path, title: want.path && titleAt(want.path), left: leftIn(tab) }); } };
 const allTabs = () => spaces().flatMap((s) => s.tabs);
 const within = (tab) => panes().filter((p) => p.tab === tab);
 const here = () => new Set((spaces().find((s) => s.active)?.tabs ?? []).map((tab) => tab.id));
@@ -198,10 +199,6 @@ export async function dropHandles() {
 
 const LIST = "Docs";
 
-// For each tab the page has named, that name, and until Herdr says it the one before it too. `first` is
-// what a tab not named yet can have been opened as. Any other name is someone's own and stays, "Docs" too.
-const NAMED = "tc.docs.named";
-const gave = (tab, first) => (shared(NAMED)?.[tab.id] ?? first).includes(tab.name);
 const loadingTabs = () => machines().some((m) => m.layout === "loading");
 const keepNamed = (id, names) => setShared(NAMED, { ...stillOpen(shared(NAMED)), [id]: names });
 
@@ -212,7 +209,7 @@ export function nameTab(id, page) {
   if (!tab || !held.some((p) => p.mod === MOD)) return false;
   const { name } = pageOf(page), said = shared(NAMED)?.[id];
   if (said?.length > 1 && tab.name === said[0]) keepNamed(id, [tab.name]);
-  if (tab.name === name || !(gave(tab, PAGES.map((one) => one.name)) || (!tab.named && held.length === 1))) return true;
+  if (tab.name === name || !(gave(tab) || (!tab.named && held.length === 1))) return true;
   // Herdr refuses while it can't reach the tab's computer. The page asks again until it's named.
   try { run("tab.rename", { id, name }); } catch { return true; }
   keepNamed(id, [name, tab.name]);
@@ -257,6 +254,9 @@ export function closeHalf() {
   if (pageSending()) notify({ title: "Docs is still sending", body: "Close it once that's done.", level: "info" });
   else run("pane.close", { pane: shown.pane });
 }
+
+// The page in `tab`, back in front, turns to the doc its tab named meanwhile (doc-tab.js).
+export const turnTo = (tab, path) => ask({ path, from: null }, tab);
 
 export function openDoc(path, question = null) {
   if (shownDocs()) ask({ path, question, from: null }, focused()?.tab); else open(usual(), { path, question });

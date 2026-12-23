@@ -509,6 +509,21 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
 - **A doc that asks doesn't open a tab of its own (2026-12-21, part of 1a).**
   Each one used to (12a), named after the doc, and with several asking at once
   the row of tabs filled with names that came and went by themselves. Docs live
-  inside one Docs tab, and what asks is counted there, in the Inbox and at the
-  top of the Docs list. A second tab with the same page closes once it's out of
-  sight. What it gives up is seeing a new question's title in the tabs.
+  inside one Docs tab. A second tab with the same page closes once it's out of
+  sight. That one tab said only "Docs" and a number, until the next entry.
+
+- **The one Docs tab says which doc it's about and that it needs you
+  (2026-12-22).** Tommy couldn't tell what a tab called "Docs" was for, or that
+  it was waiting. It has the title of the doc in it, and the red dot and tint of
+  a session that needs you while that doc asks. A doc that begins to ask while
+  the tab is behind another gives the tab its name, and opening the tab lands on
+  it, with what was being read a press on Back away. With several, it's the
+  newest, and the count of all of them stands beside the dot. The mark goes with
+  the answer, not with a look. A doc that's only new has no mark, since the
+  Docs button in the sidebar has those. One you left open while it asked keeps
+  the tab, and one you went on from doesn't take it again until it asks
+  something new, or one open question would pull you off your reading each time.
+  A name given by hand stays, with the mark. Two others were drawn: the question
+  on a second line, too cramped in a row this low, and a tab split between what
+  you were reading and what asks, 140 pixels wider, which pushes every tab after
+  it.

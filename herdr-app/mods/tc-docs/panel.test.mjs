@@ -5558,3 +5558,74 @@ test("Activity lets its rows go when another page comes up, or one would come ba
   docs.show("home", cx); docs.show("agents", cx);
   assert.equal(left, 1);
 });
+
+// The Docs tab beside a terminal's, with the clock and both tabs acting as Herdr's do. `go` brings one to the front.
+async function behind() {
+  const w = await tabbed({ ...DOCS, "notes.md": "# Release notes\n\nText.\n" }, [{ id: "tab1", name: "Docs", named: true, active: true }, { id: "tab2", name: "2" }]), [{ page, cx }] = w.pages;
+  host.state.panes[1] = { pane: "p2", terminal: "t9", tab: "tab2" }; w.pages.pop();
+  const { tabFace } = await loadMod("../shared/tab.js"), { openDoc } = await loadMod("../shared/docs-open.js");
+  const turn = () => { page.comeBack(); page.takeHandoff(cx); }, face = () => { const { name, state } = tabFace(w.tabs[0], host.state.panes, new Map()); return [name, state]; };
+  const go = (i) => { w.tabs.forEach((tab, n) => { tab.active = n === i; }); host.state.focused = { tab: w.tabs[i].id, pane: `p${i + 1}` }; };
+  w.tick(4); page.settled = true;
+  // As the store listed them, so each has the time it asked at.
+  const listed = host.state.shared["tc.docs.needs"], needs = (...names) => { host.state.shared["tc.docs.needs"] = names.map((name) => { const doc = listed.find((one) => one.path.endsWith(`/${name}`)); assert.ok(doc, name); return doc; }); };
+  needs();
+  page.show(key("notes.md"), cx); page.past = [];
+  return { page, cx, turn, face, go, needs, openDoc };
+}
+
+test("a doc that begins to ask while Docs is behind another tab is the one you land on, with what you were reading a Back away", async () => {
+  const { page, cx, turn, face, go, needs } = await behind();
+  assert.deepEqual(face(), ["Release notes", null]);
+  go(1); turn(); needs("asks.md");
+  assert.deepEqual(face(), ["Pick a font", "blocked"]);
+  assert.equal(page.active, key("notes.md"), "nothing turns out of sight");
+  go(0); turn();
+  assert.equal(page.active, key("asks.md")); assert.deepEqual(face(), ["Pick a font", "blocked"], "looking at it doesn't take the mark away");
+  page.go("back", cx); turn();
+  assert.deepEqual([page.active, face()], [key("notes.md"), ["Release notes", null]]);
+  host.state.shared["tc.docs.open"].at -= 5000; // Well after that turn, which the page waits out.
+  go(1); turn(); needs("asks.md"); assert.deepEqual(face(), ["Release notes", null], "one you went on from doesn't take you off your doc again");
+  go(0); turn(); assert.equal(page.active, key("notes.md"));
+});
+
+test("with a terminal beside it, the page stays on its doc when its tab is opened again", async () => {
+  const { page, turn, face, go, needs } = await behind();
+  host.state.panes.push({ pane: "p3", terminal: "t8", tab: "tab1" });
+  go(1); turn(); needs("asks.md"); assert.deepEqual(face(), ["Release notes", null]);
+  go(0); turn(); assert.equal(page.active, key("notes.md"));
+});
+
+test("one answered while the tab is behind leaves you on your doc", async () => {
+  const { page, turn, face, go, needs } = await behind();
+  go(1); turn(); needs("asks.md"); needs(); go(0); turn();
+  assert.deepEqual([page.active, face()], [key("notes.md"), ["Release notes", null]]);
+});
+
+test("a doc you go to from Home, or go Back to, isn't swapped for the one that asks", async () => {
+  const { openPage } = await loadMod("../shared/docs-open.js");
+  for (const to of [(page, cx) => page.show(key("report.md"), cx), (page, cx) => page.go("back", cx)]) {
+    const { page, cx, turn, go, needs } = await behind();
+    go(1); turn(); needs("asks.md"); openPage("home"); go(0); turn(); assert.equal(page.active, "home");
+    host.state.shared["tc.docs.open"].at -= 5000;
+    to(page, cx); const went = page.active; turn();
+    assert.notEqual(went, key("asks.md")); assert.equal(page.active, went);
+  }
+});
+
+test("one you closed while it asked doesn't take the tab again", async () => {
+  const { page, cx, turn, face, go, needs } = await behind();
+  needs("asks.md"); page.show(key("asks.md"), cx); turn(); page.close(key("asks.md"), cx); turn();
+  assert.equal(page.active, key("notes.md"));
+  go(1); turn(); assert.deepEqual(face(), ["Release notes", null]);
+  go(0); turn(); assert.equal(page.active, key("notes.md"));
+});
+
+test("a doc asked for by name wins over the one the tab names", async () => {
+  const { page, turn, face, go, needs, openDoc } = await behind();
+  go(1); turn(); needs("asks.md");
+  openDoc(`${PLANS}/report.md`); const named = face()[0]; page.comeBack(); assert.equal(face()[0], named, "the tab doesn't go back to the old name before the page has turned"); turn(); // Its page can hear of it while its tab is still behind.
+  assert.equal(page.active, key("report.md")); assert.notEqual(face()[0], "Pick a font");
+  go(0); turn(); assert.equal(page.active, key("report.md"));
+  openDoc(`${PLANS}/notes.md`); page.comeBack(); assert.equal(face()[0], "Release notes", "nor in front");
+});

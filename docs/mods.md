@@ -13,6 +13,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   anywhere, moves it, and closes it. The one row over a page is `shared/page-bar.js`: the page says what's in it (`bar()`),
   `tc-pane` draws it in the header Herdr puts over every pane, and its buttons send the page `tc-docs.press=<command>`.
   What's still to answer in an open doc is a list under its tab, `shared/tab-asks.js`.
+  Which doc the Docs tab is named after, whether it needs you, and which one it opens on are one rule, `shared/doc-tab.js`.
+  Herdr's own name for that tab stays "Docs", so read `tabFace` for what the row shows.
   `no-handle.mjs` takes Herdr's drag handle off a page beside a terminal, by writing to the document where Herdr keeps its tabs.
 - **Its Docs part**: `docs.js` reads a doc, and `store.js` finds the files and remembers
   what was read. What other mods use too is in `shared`: `markdown.js` splits a Markdown file

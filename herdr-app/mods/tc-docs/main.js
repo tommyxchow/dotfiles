@@ -49,7 +49,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState } from "gpui-base";
-import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, notify, focused, home, window } from "herdr";
+import { spaces, theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, notify, focused, home, window } from "herdr";
 import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, whenIn, inFull, docLink, findIn, readyToFind, readMore, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport, verdictIn } from "./docs.js";
 import { readAt } from "./store.js";
 import { aboutOf, KINDS } from "./about.js";
@@ -86,7 +86,8 @@ import { RightMenu } from "./right-menu.js";
 import { isZoomed, keepsKeys, pastContents, sayBar } from "./shared/page-bar.js";
 import { sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
-import { HERE, folders, slash, shownDocs, cameFrom, dropHandles, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, onHalf, tidyTwins } from "./shared/docs-open.js";
+import { HERE, folders, slash, shownDocs, cameFrom, dropHandles, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, onHalf, tidyTwins, turnTo } from "./shared/docs-open.js";
+import { docIn, docShown, leftIn, sayDoc } from "./shared/doc-tab.js";
 import { HANDOFF, PAGES, keptPage, madeFor, sayPage } from "./shared/pages.js";
 import { listOf, codeOf, literal, plain, resolvePath, sectionAt, slugsOf, inShort, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { setReadingFont, takeOverFont } from "./shared/reading-font.js";
@@ -178,7 +179,7 @@ const factPx = (words) => textPx(words, 13); // How wide a fact there draws.
 const showTip = (shows) => (shows ? "Hide what changed" : "Show what changed");
 const HOLD = 1000; // How long a resize's new heights have to come in.
 // A handoff still waiting after this is from before a restart.
-const HANDOFF_MS = 10000;
+const HANDOFF_MS = 10000, SOON = 1000; // How long what was asked for is waited for, and how long its tab takes to come to the front.
 const NEXT_MOST = 340; // The most the button after the last answer takes, with its doc's title in it.
 
 // How far the verdict's color runs behind a page's title. It ends above the reading text.
@@ -285,7 +286,7 @@ export default class Docs extends View {
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
     cx.spawn((cx) => this.activity.gists.watch(cx));
-    cx.timer.every(TICK, (cx) => { if (playing()) return; saveNext(); namePanes(); dropHandles(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.wasTyping) this.typeOn(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc) || this.answers.heard(doc)) cx.notify(); } this.freeKeys(); });
+    cx.timer.every(TICK, (cx) => { if (playing()) return; saveNext(); namePanes(); dropHandles(); this.nameOwnTab(cx); this.activity.find(cx); this.comeBack(); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.wasTyping) this.typeOn(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc) || this.answers.heard(doc)) cx.notify(); } this.freeKeys(); });
     cx.timer.every(1000, (cx) => { if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active); });
     cx.timer.every(1000, (cx) => this.loadAgain(cx));
     cx.spawn(async (cx) => {
@@ -615,6 +616,7 @@ export default class Docs extends View {
     if (!moving && this.here() !== to) { this.past.push(this.here()); this.future = []; }
     if (this.here() !== to) { this.keptUnread = false; this.entering = null; }
     if (this.active && !isPage(this.active)) lookedAt(this.active);
+    if (to !== this.active) this.goOn();
     if (!isPage(to) || (!isPage(this.active) && !this.settling)) { this.last = (isPage(to) ? this.active : to) ?? ""; localStorage.setItem(LAST, this.last); }
     if (to !== this.active) { this.home.leave(); if (this.active === ACTIVITY) this.activity.views.leave(cx); }
     if (this.doc()) this.answers.keepNotes(this.doc());
@@ -643,7 +645,7 @@ export default class Docs extends View {
       for (const id of this.images.keys()) if (id.startsWith(`${key}|`)) this.lookAgain(id);
     }
     this.save();
-    this.sayBar(); // With the press, or the page is drawn twice for it: every mod is, each time shared state changes.
+    this.sayBar(); this.comeBack(); // With the press, or the page is drawn twice for it: every mod is, each time shared state changes.
   }
 
   // The same from a link, a row or Back, which comes in from the side it's on: `way` is 1 further on and -1 back.
@@ -692,6 +694,12 @@ export default class Docs extends View {
     else this.show(key, cx, true);
   }
 
+  // Notes a doc you go on from while it asks, by closing it too, which its tab goes by (doc-tab.js).
+  goOn() {
+    const doc = this.doc();
+    if (doc && needsYou(doc, state())) this.wentOn = { path: doc.path, asked: askedAt(doc) };
+  }
+
   // Back opens a closed doc again.
   close(key, cx) {
     // Herdr calls this too, as a view goes, and the Send bar and the sidebar's row have no docs open.
@@ -700,7 +708,7 @@ export default class Docs extends View {
     const at = this.open.indexOf(key), next = this.open[at + 1] ?? this.open[at - 1] ?? null;
     if (at >= 0) this.open.splice(at, 1);
     this.save();
-    if (this.active === key) { this.past.push(key); this.future = []; this.active = null; this.show(next, cx, true); }
+    if (this.active === key) { this.goOn(); this.past.push(key); this.future = []; this.active = null; this.show(next, cx, true); }
     this.scrolls.get(key)?.release(); this.scrolls.delete(key); this.noted.delete(key); this.savedAt.delete(key);
     if (this.laidOut === key) this.laidOut = null; // Opened again, it's laid out from nothing.
   }
@@ -996,6 +1004,23 @@ export default class Docs extends View {
     if (!kept && made) giveWay(made);
   }
   onScreen() { return Boolean(this.at) && window()?.visible !== false && focused()?.tab === this.at; }
+  // The tab goes by the doc in it, or by one that began to ask while the tab was behind another (doc-tab.js), and then that's
+  // what's here once the tab is opened again. What you were reading is a press on Back away.
+  comeBack() {
+    if (!this.settled || !this.docs) return;
+    // On another page the tab has been opened since, so the doc you go to from there is the one you asked for.
+    if (this.pageId() !== "docs") { const said = docShown(this.at); if (said?.away) sayDoc(this.at, { ...said, away: false }); return; }
+    const tab = spaces().flatMap((space) => space.tabs).find((one) => one.id === this.at), want = shared(HANDOFF);
+    if (!tab || want?.at > this.taken) return;
+    // One asked for while its tab was behind is about to be in front.
+    if (!tab.active && want?.tab === this.at && Date.now() - want.at < SOON) return;
+    const turns = tab.active && docShown(this.at)?.away ? docIn(tab, !onHalf(this.at)).turns : null;
+    if (turns) turnTo(this.at, turns); else this.sayDoc(!tab.active);
+  }
+  sayDoc(away) {
+    const doc = this.doc(), gone = this.wentOn; this.wentOn = null;
+    sayDoc(this.at, { path: doc?.path ?? null, title: doc?.title ?? null, away, left: leftIn(this.at, gone) });
+  }
   // One still asked for something has yet to turn to it.
   sayShown() { if (this.settled && this.onScreen() && !((shared(HANDOFF)?.at ?? 0) > this.taken)) { sayPage(this.at, this.pageId()); } }
 
@@ -2553,6 +2578,7 @@ export default class Docs extends View {
     if (this.row) return this.sidebarRow(t, cx);
     const want = shared(HANDOFF);
     if (want?.at > this.taken && (!this.at || this.at === want.tab)) cx.timer.after(0, (cx) => this.takeHandoff(cx)); // At once, and not up to a tick later.
+    else if (docShown(this.at)?.away) cx.timer.after(0, (cx) => { this.comeBack(); this.takeHandoff(cx); });
     if (this.wasTyping && !keeps.mine(this.wasTyping)) cx.timer.after(0, (cx) => this.typeOn(cx));
     this.sessions = sessionFinder(); this.harnesses.look();
     const shown = this.zoomed ?? this.leaving, covered = this.zoomed?.phase === "open"; // While it flies the page shows around it.

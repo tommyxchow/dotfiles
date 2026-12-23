@@ -2,12 +2,13 @@
 // doing the way the sidebar's agents list does, so a session is called and drawn the same in both places.
 
 import { div, image, svg } from "gpui-kit";
+import { h_flex } from "gpui-base";
 import { agents, home, shared, terminals } from "herdr";
 import { ICON } from "./look.js";
-import { NEEDS_DOCS, asksStill } from "./docs-page.js";
-import { figures } from "./figures.js";
+import { docIn, shortTitle } from "./doc-tab.js";
+import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
-import { MOD, PAGES, pageIn, pageOf } from "./pages.js";
+import { MOD, PAGES, gave, pageIn, pageOf } from "./pages.js";
 import { PANELS } from "./panel-tab.js";
 import { ownTitle } from "./titles.js";
 import { waitingOnly } from "./waiting.js";
@@ -63,30 +64,40 @@ export function markOf(pane, k) {
 
 export const worst = (states) => states.reduce((top, next) => (urgency(next) > urgency(top) ? next : top), null);
 // What an agent says it's doing or asking, while it is.
-const report = (state, k) => { const says = state === "blocked" || state === "working" ? k?.report?.msg ?? k?.report : null; return typeof says === "string" && says ? `: ${says.length > 140 ? `${says.slice(0, 139)}…` : says}` : ""; };
+const report = (state, k) => { const says = state === "blocked" || state === "working" ? k?.report?.msg ?? k?.report ?? k?.says : null; return typeof says === "string" && says ? `: ${says.length > 140 ? `${says.slice(0, 139)}…` : says}` : ""; };
 
 // Everything a tab draws. The pane it's named after is its first agent's, else its first. `panes` and `live`
 // (liveTerminals) are looked up once a draw for all the tabs. `says` is its tooltip, and `about` what a card on it is about:
-// the pane its mark is for, else the one it's named after, as { agent }, or null for one with no more to say. `asks` is how many
-// docs need you, on the tab that holds Docs, as the Inbox counts them. A session's with Docs beside it is about the session.
+// the pane its mark is for, else the one it's named after, as { agent }, or null for one with no more to say. The tab that holds
+// Docs goes by the doc it's about (doc-tab.js), and needs you while that one does, as a session's does. `asks` is how many
+// docs need you in all, as the Inbox counts them. A session's with Docs beside it is about the session.
 export function tabFace(tab, panes, live) {
   const own = panes.filter((pane) => pane.tab === tab.id), lead = own.find((pane) => pane.program?.agent) ?? own[0], program = lead?.program;
   const nameOf = (pane) => paneName(pane, live.get(pane?.terminal));
-  // One named after its program was named by Herdr, not by anyone.
-  const name = tab.named && tab.name !== program?.name ? tab.name : nameOf(lead);
-  const states = own.map((pane) => markOf(pane, live.get(pane.terminal))), state = worst(states), others = own.filter((pane) => pane !== lead).map(nameOf);
-  const marked = state ? own[states.indexOf(state)] : lead, k = live.get(marked?.terminal);
-  const asks = pageOn(lead)?.id === "docs" ? (shared(NEEDS_DOCS) ?? []).filter(asksStill).length : 0;
-  const doing = stateName(state) && `${stateName(state)}${report(state, k)}`;
+  const doc = pageOn(lead)?.id === "docs" ? docIn(tab, own.length === 1) : null, asks = doc?.waits ?? 0;
+  // One named after its program was named by Herdr, not by anyone, and one named after its page by the page.
+  const given = tab.named && tab.name !== program?.name && !(doc && gave(tab)), title = given ? null : doc?.title, name = given ? tab.name : title ? shortTitle(title) : nameOf(lead);
+  const states = own.map((pane) => markOf(pane, live.get(pane.terminal))), agents = worst(states), state = doc?.asks ? "blocked" : agents, others = own.filter((pane) => pane !== lead).map(nameOf);
+  const marked = agents ? own[states.indexOf(agents)] : lead, k = live.get(marked?.terminal);
+  const more = asks - (doc?.asks ? 1 : 0), other = doc?.asks ? "more " : doc?.path ? "other " : "";
+  const doing = stateName(state) && `${stateName(state)}${report(state, doc?.asks ? { says: doc.says } : k)}`;
   return {
     name, state, asks, others, icon: program?.icon ?? (pageOn(lead) ?? PANELS.find(({ mod }) => mod === lead?.mod))?.icon ?? null, tint: program ? Boolean(program.tint) : true,
     about: marked?.program?.agent && k ? { agent: { address: k.address, name: nameOf(marked), app: marked.program, says: report(state, k).slice(2) || null } } : null,
-    says: [[name, ...others].join(", "), doing, asks > 0 && count(asks, "doc needs you", "docs need you")].filter(Boolean).join(" · "),
+    says: [[title || name, ...(given && doc?.asks ? [doc.title] : []), ...others].join(", "), doing, more > 0 && count(more, `${other}doc needs you`, `${other}docs need you`)].filter(Boolean).join(" · "),
   };
 }
 
-// What stands at its end: how many docs need you, on the Docs tab, or how its agent is doing.
-export const tabMark = (t, { asks, state }, still = false) => (asks ? div().text_color(t.needs_words).child(figures(asks, 12)) : rowMark(t, state, still));
+// What stands at its end: how its agent is doing, or whether its doc needs you, with how many docs do in all beside
+// the dot where that's more. With no dot, the number is other docs than the one it names.
+const COUNT = 12, BESIDE = 5;
+const both = ({ asks, state }) => state === "blocked" && asks > 1;
+export const tabMark = (t, face, still = false) => {
+  const { asks, state } = face, many = (color) => div().text_color(color).child(figures(asks, COUNT));
+  return both(face) ? h_flex().gap(BESIDE).items_center().child(rowMark(t, state)).child(many(t.foreground)) : asks && state !== "blocked" ? many(t.needs_words) : rowMark(t, state, still);
+};
+// The room it takes, in a slot that otherwise is as wide for every tab.
+export const markPx = (face) => (both(face) ? ICON - 4 + BESIDE + figuresPx(face.asks, COUNT) : ICON);
 
 // Its picture: its program's own icon, or one of ours in the color of the words beside it.
 export const picture = ({ icon, tint }, ink) => (icon ? (tint ? svg(icon).text_color(ink) : image(icon)).size(ICON).flex_none() : null);

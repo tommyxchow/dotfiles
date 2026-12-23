@@ -14,8 +14,8 @@
 //   tabs beside it.
 // - Color on a tab says how it's doing and nothing else: a red tint and a dot while it needs you, a check once it
 //   finished and until you look, amber while it works (Herdr has a mark on each, and no fill).
-// - Resting on an agent's tab opens the card its row in the sidebar has. The Docs tab has how many docs need you where
-//   others have their mark, with no tint, since the Inbox is red for them already. Every tooltip is ours (shared/tip.js), and any other tab's says its full name where that's cut
+// - Resting on an agent's tab opens the card its row in the sidebar has. The Docs tab goes by the doc in it, or by one that
+//   began to ask while it was behind another, with the dot and the tint an agent's has, or how many ask (shared/doc-tab.js). Every tooltip is ours (shared/tip.js), and any other tab's says its full name where that's cut
 //   (Herdr's is the open tab's name).
 // - With less room every tab gets narrower, and then the row goes sideways and rests on whole tabs (shared/tab-strip.js): a
 //   thumb wheel, a swipe or Shift with the wheel moves it, and a plain wheel still goes from tab to tab. Herdr's row fades the
@@ -37,7 +37,7 @@ import { aside, landing, reordered, starts, total } from "./strip.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { STOPPED, TAB_AGENTS, TAB_ASKS } from "./shared/home-data.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { cutName, liveTerminals, picture, tabFace, tabMark, worst } from "./shared/tab.js";
+import { cutName, liveTerminals, markPx, picture, tabFace, tabMark, worst } from "./shared/tab.js";
 import { LOOK, closeHere, closeTab, look } from "./shared/close-tab.js";
 import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
@@ -56,7 +56,7 @@ const TAB_HEIGHT = 35;
 const FOOT = 9;
 const NAME_MOST = 170;
 // The measure is an estimate, so a name close to the edge counts as cut.
-const isCut = (name, room) => textPx(name, TEXT) > Math.min(NAME_MOST, room) - 8;
+const isCut = ({ name }, room) => textPx(name, TEXT) > Math.min(NAME_MOST, room) - 8;
 // How far a press moves before it's a drag, so a click with a shaky hand still opens the tab, and how far under the
 // row the pointer has to be to call one off.
 const DRAG_FROM = 4, CALL_OFF = 60;
@@ -81,7 +81,7 @@ const SIDE = 2, LAP = FOOT - SIDE;
 // What a tab has before its picture and after its slot, and the gap on either side of its name. After the slot it's less, so
 // the ×'s box is as far from the tab's end as from its top.
 const START = 11, END = 8, GAP = 7;
-const AROUND = START + ICON + GAP + GAP + ICON + END;
+const around = (face) => START + ICON + GAP + GAP + markPx(face) + END;
 const openTabs = n => count(n, "open tab");
 
 // Black or white text, whichever reads better on a program's background.
@@ -357,12 +357,12 @@ export default class Tabs extends View {
   }
   wantCards(on) { if ((shared(TAB_ASKS) ?? null) !== on) setShared(TAB_ASKS, on); }
 
-  // The end of a tab, one size whatever is in it: its mark, or a × where it has none. The open one's mark gives way to the ×
+  // The end of a tab, one size whatever is in it but a dot with a count: its mark, or a × where it has none. The open one's mark gives way to the ×
   // under the pointer. A closed one's doesn't, so a press meant to open what needs you never closes it.
   ending(t, tab, face, { open, sheet, squeeze }, ink, lifted) {
     const { corner, faint } = lookOf(t), mark = tabMark(t, face, !lifted && Boolean(this.dragging() || this.rest)), close = !squeeze && (!mark || open), shown = !mark || this.motion.has(`tab-${tab.id}`);
-    const layer = (id, on, el) => div().id(`${id}-${tab.id}`).absolute().inset_0().flex().items_center().justify_center().opacity(on ? 1 : 0).transition("opacity", PICK).child(el);
-    return div().relative().size(ICON).ml(squeeze ? 4 : GAP).flex_none()
+    const layer = (id, on, el) => div().id(`${id}-${tab.id}`).absolute().top(0).bottom(0).right(0).w(id === "mark" ? markPx(face) : ICON).flex().items_center().justify_center().opacity(on ? 1 : 0).transition("opacity", PICK).child(el);
+    return div().relative().h(ICON).w(markPx(face)).ml(squeeze ? 4 : GAP).flex_none()
       .when(Boolean(mark), el => el.child(layer("mark", !close || !shown, mark)))
       // Its box reaches past the slot on every side.
       .when(close, el => el.child(layer("ending", shown, lit(t, `close-${tab.id}`, div(), { radius: corner - 3 }).size(22).flex_none().flex().items_center().justify_center().cursor_pointer()
@@ -450,7 +450,7 @@ export default class Tabs extends View {
     const faces = new Map(shown.map(tab => [tab.id, tabFace(tab, allPanes, live)]));
     this.shown = shown;
     // Every tab as wide as it wants while they fit, then the widest ones less, and then all of them one width, going sideways.
-    const wantOf = tab => `${faces.get(tab.id).name}|${Boolean(tab.zoomed)}`, guess = tab => Math.min(NAME_MOST, textPx(faces.get(tab.id).name, TEXT)) + AROUND + 2 * SIDE;
+    const wantOf = tab => `${faces.get(tab.id).name}|${Boolean(tab.zoomed)}|${markPx(faces.get(tab.id))}`, guess = tab => Math.min(NAME_MOST, textPx(faces.get(tab.id).name, TEXT)) + around(faces.get(tab.id)) + 2 * SIDE;
     const cap = shown.length ? widest(shown.map(tab => this.wants.get(wantOf(tab)) ?? guess(tab)), tabWidth - this.lap, { least: NARROW }) : Infinity;
     const fits = cap !== null, listed = !fits && tabWidth - button >= least;
     const { whole, each } = fits ? { whole: shown.length, each: 0 } : evenly(tabWidth - this.lap - (listed ? button : 0), { least: NARROW });
@@ -475,7 +475,7 @@ export default class Tabs extends View {
     const item = (tab, i) => {
       const look = lookFor(tab), face = faces.get(tab.id), id = tab.id, coming = this.slides && !this.slides.home;
       // A name that fits and has nothing to add needs no tooltip, and one with a card has that.
-      const onClose = this.motion.has(`close-${id}`), says = drag ? null : onClose ? "Close tab" : face.about ? null : look.squeeze || isCut(face.name, look.most - AROUND) || face.state || face.asks || face.others.length ? face.says : null;
+      const onClose = this.motion.has(`close-${id}`), says = drag ? null : onClose ? "Close tab" : face.about ? null : look.squeeze || isCut(face, look.most - around(face)) || face.state || face.asks || face.others.length ? face.says : null;
       const el = this.tab(t, tab, face, look)
         .on_mouse_down("left", (e, cx) => {
           // Both on this one, not the first on the × of one that has closed.

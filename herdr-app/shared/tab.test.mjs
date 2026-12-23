@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod } from "../test/fake-host.mjs";
+import { host, kids, loadMod, text } from "../test/fake-host.mjs";
 
-const { tabFace, folderName, liveTerminals } = await loadMod("../shared/tab.js");
+const { tabFace, tabMark, markPx, folderName, liveTerminals } = await loadMod("../shared/tab.js"), { ICON } = await loadMod("../shared/look.js");
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" }, shell = { name: "pwsh", shell: true, icon: "shell.svg", tint: true }, vim = { name: "vim", icon: "vim.svg" };
 const pane = (over) => ({ tab: "t", terminal: "k1", program: claude, ...over });
 const face = (panes, { tab = {}, live = [], ...state } = {}) => {
@@ -63,12 +63,71 @@ test("shipped work has a check on its tab only until you've looked", () => {
   assert.equal(face([pane({ status: "idle" })], { shared }).state, null);
 });
 
-test("the Docs tab counts the docs that need you, whichever is open in it, and no other tab does", () => {
-  const page = [pane({ program: null, mod: "tc-docs", name: "Docs" })], needs = [Date.now(), Date.now() - 1, Date.now() - 9 * 864e5].map((at, i) => ({ path: `/d/${i}.md`, title: `Doc ${i}`, ask: "Question 41", at }));
-  const at = (panes, shows) => face(panes, { panes, shared: { "tc.docs.shows": { t: shows }, "tc.docs.needs": needs } });
-  assert.deepEqual([at(page, "docs")].map(({ asks, state, says }) => [asks, state, says]), [[2, null, "Docs · 2 docs need you"]], "an older one only stands in the list, as in the Inbox");
-  assert.equal(at(page, "home").asks, 0);
-  assert.equal(at([pane(), ...page], "docs").asks, 0, "a session's tab is about the session");
+const DAY = 864e5, askDoc = (path, over) => ({ path: `/d/${path}.md`, title: `The ${path} doc`, ask: "Question 41", at: Date.now(), ...over });
+// The Docs tab with `said` of the doc in it, and `needs` waiting.
+const docsTab = (said, needs = [], { tab = {}, name = "Docs", ...more } = {}) => { const page = [pane({ program: null, mod: "tc-docs", name: "Docs" })]; return face(page, { panes: page, tab: { named: true, name, ...tab }, shared: { "tc.docs.shows": { t: "docs" }, "tc.docs.needs": needs, ...(said && { "tc.docs.shown": { t: { path: null, title: null, away: false, left: {}, ...said } } }), ...more } }); };
+const says = ({ name, state, asks }) => [name, state, asks];
+const reading = { path: "/d/notes.md", title: "Release notes" };
+
+test("the Docs tab goes by the doc in it, and by Docs on the list", () => {
+  assert.deepEqual(says(docsTab(reading)), ["Release notes", null, 0]);
+  assert.deepEqual(says(docsTab({})), ["Docs", null, 0]);
+  assert.equal(docsTab({ path: "/d/r.md", title: "Report: nav-flicker" }).name, "nav-flicker", "a report without the word they all start with");
+  assert.match(docsTab({ path: "/d/r.md", title: "Report: nav-flicker" }).says, /^Report: nav-flicker/, "which its tooltip has");
+});
+
+test("a doc that begins to ask while the tab is behind another names it and marks it", () => {
+  const font = askDoc("font"), away = { ...reading, away: true };
+  assert.deepEqual(says(docsTab(away, [font])), ["The font doc", "blocked", 1]);
+  assert.match(docsTab(away, [font]).says, /The font doc · Needs you: Question 41$/);
+  assert.deepEqual(says(docsTab(away, [font, askDoc("tax", { at: Date.now() - 9 })])), ["The font doc", "blocked", 2], "the newest of several, and how many");
+  assert.match(docsTab(away, [font, askDoc("tax", { at: Date.now() - 9 })]).says, /The font doc · Needs you: Question 41 · 1 more doc needs you$/);
+  assert.deepEqual(says(docsTab({ away: true }, [font])), ["The font doc", "blocked", 1], "over the list too");
+  assert.deepEqual(says(docsTab(away, [])), ["Release notes", null, 0], "answered meanwhile, it's the doc you were reading again");
+  assert.deepEqual(says(docsTab(away, [askDoc("old", { at: Date.now() - 9 * DAY })])), ["Release notes", null, 0], "one from days ago only stands in the list, as in the Inbox");
+});
+
+test("in front, the tab goes by what's on screen, and says so when that asks", () => {
+  const font = askDoc("font");
+  assert.deepEqual(says(docsTab(reading, [font])), ["Release notes", null, 1]);
+  assert.match(docsTab(reading, [font]).says, /1 other doc needs you$/);
+  assert.deepEqual(says(docsTab({ path: font.path, title: "Its old title" }, [font])), ["The font doc", "blocked", 1]);
+  assert.deepEqual(says(docsTab({}, [font])), ["Docs", null, 1]);
+});
+
+test("behind another, one you left open while it asks keeps the tab, and one you went on from gives it up until it asks again", () => {
+  const font = askDoc("font"), tax = askDoc("tax", { at: Date.now() - 9 });
+  assert.equal(docsTab({ path: tax.path, title: tax.title, away: true }, [font, tax]).name, "The tax doc", "you come back to where you were");
+  const left = { [font.path]: font.at };
+  assert.deepEqual(says(docsTab({ ...reading, away: true, left }, [font])), ["Release notes", null, 1], "it's still counted");
+  assert.equal(docsTab({ ...reading, away: true, left }, [{ ...font, at: font.at + 5 }]).name, "The font doc");
+  assert.equal(docsTab({ away: true, left }, [font]).name, "The font doc", "the list has no place to lose");
+});
+
+test("a Docs page with a terminal beside it stays on its doc, and counts the ones that ask", () => {
+  const both = [pane({ program: null, mod: "tc-docs", name: "Docs" }), pane({ program: null })], tab = { named: true, name: "Docs", active: false };
+  const one = face(both, { panes: both, tab, shared: { "tc.docs.shows": { t: "docs" }, "tc.docs.needs": [askDoc("font")], "tc.docs.shown": { t: { ...reading, away: true, left: {} } } } });
+  assert.deepEqual(says(one), ["Release notes", null, 1]);
+});
+
+test("a name you gave the Docs tab stays, with its mark", () => {
+  const font = askDoc("font"), mine = docsTab({ ...reading, away: true }, [font], { name: "Reading" });
+  assert.deepEqual(says(mine), ["Reading", "blocked", 1]);
+  assert.match(mine.says, /^Reading, The font doc · Needs you/, "its tooltip has which doc");
+  assert.equal(docsTab(reading, [], { name: "Docs", "tc.docs.named": { t: ["Home"] } }).name, "Docs", "even Docs, where the page had named it something else");
+});
+
+test("the Docs tab's mark is the dot an agent has, with a count where more than its own doc needs you", () => {
+  const t = { needs_words: "red", blocked: "red", foreground: "ink" }, font = askDoc("font"), tax = askDoc("tax"), at = (said, needs) => { const one = docsTab(said, needs), mark = tabMark(t, one); return [mark && text(mark), mark ? kids(mark).length : 0, markPx(one) > ICON]; };
+  assert.deepEqual(at({ away: true }, [font]), ["", 0, false]);
+  assert.deepEqual(at({ away: true }, [font, tax]), ["2", 2, true], "the dot stays beside the count");
+  assert.deepEqual(at(reading, [font, tax]), ["2", 1, false], "and only a number is other docs than this one");
+  assert.deepEqual(at(reading, []), [null, 0, false]);
+});
+
+test("no other page and no session with Docs beside it counts the docs", () => {
+  const page = [pane({ program: null, mod: "tc-docs", name: "Docs" })], at = (panes, shows) => face(panes, { panes, shared: { "tc.docs.shows": { t: shows }, "tc.docs.needs": [askDoc("font")] } });
+  assert.deepEqual([says(at(page, "home")), says(at([pane(), ...page], "docs"))], [["Home", null, 0], ["Claude Code", null, 0]]);
 });
 
 test("an agent at rest takes the mark of its row, and one that's busy again doesn't", () => {

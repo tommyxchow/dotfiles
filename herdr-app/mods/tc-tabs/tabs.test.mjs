@@ -459,3 +459,10 @@ test("a card goes when the row moves, on a middle press, and with the agent it w
   r = await setup(); r.tab("two").handlers["on_mouse_down middle"](r.at(50), r.cx); gone(r);
   r = await setup(); host.state.panes[1].program = { name: "pwsh", shell: true, icon: "shell.svg" }; gone(r);
 });
+
+test("a tab's mark that grows is measured again, so the row has room for it", async () => {
+  const r = await open(), docs = (...paths) => { host.state.shared["tc.docs.needs"] = paths.map((path) => ({ path, title: path, at: Date.now() })); };
+  host.state.panes[1] = { tab: "two", mod: "tc-docs", name: "Docs" }; host.state.shared["tc.docs.shows"] = { two: "docs" }; docs("a"); r.size();
+  const had = r.row.wants.size; docs("a", "b"); r.size();
+  assert.equal(r.row.wants.size, had + 1, "one with a count isn't as wide as one with a dot");
+});

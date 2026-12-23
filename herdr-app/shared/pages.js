@@ -14,6 +14,11 @@ export const PAGES = [
 ];
 export const pageOf = (id) => PAGES.find((page) => page.id === id) ?? null;
 
+// For each tab the page has named, that name, and until Herdr says it the one before it too. `first` is
+// what a tab not named yet can have been opened as. Any other name is someone's own and stays, "Docs" too.
+export const NAMED = "tc.docs.named";
+export const gave = (tab, first = PAGES.map((page) => page.name)) => (shared(NAMED)?.[tab.id] ?? first).includes(tab.name);
+
 // What the page was asked to show last (docs-open.js).
 export const HANDOFF = "tc.docs.open";
 export const askedFor = (want) => want.page ?? (want.activity ? "activity" : "docs");
