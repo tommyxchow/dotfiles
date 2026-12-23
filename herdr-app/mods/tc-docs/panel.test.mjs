@@ -2041,7 +2041,7 @@ test("a task's folder opens on its docs and stays open after a reload, and what 
   assert.equal(list().split("Nav picks").length - 1, 1, "and shows there only");
   assert.match(list(), /Everything elseBy dayBy kindToday3/, "the one day under it has the count, so it isn't said twice");
   assert.match(text(find(draw(), folder)), /^Nav plan2Plan.*Text\.$/, "a folder is named by its newest doc, with how many it has and what that one says");
-  assert.equal(find(draw(), `many-${PLANS}/nav`).tip, "2 docs");
+  assert.equal(find(draw(), `many-${PLANS}/nav`).tip, undefined, "a tooltip would only say it again");
   assert.equal(find(draw(), `doc-${key("nav/plan.md")}`), null);
 
   click(find(draw(), folder), cx);
@@ -2566,8 +2566,7 @@ const unreadHeading = (tree) => text(find(tree, "docs-list")).match(/Worth readi
 
 test("the bar under the search box shows what needs you and what's unread, not the rest, and takes no click", async () => {
   const { draw } = await standing(), t = theme(), tree = draw(), bar = find(tree, "day"), parts = ["needs", "unread"].map((is) => find(bar, `day-${is}`));
-  assert.deepEqual(parts.map((part) => [part.tip, style(kids(part)[0], "bg")]), [
-    ["1 doc needs you", t.needs], ["2 unread docs", t.unread]]);
+  assert.deepEqual(parts.map((part) => [part.tip, style(kids(part)[0], "bg")]), [[undefined, t.needs], [undefined, t.unread]]);
   const [needs, unread] = parts.map((part) => ({ from: style(part, "left"), to: style(part, "left") + style(part, "w"), wide: style(part, "w") }));
   assert.ok(needs.wide >= 6 && unread.wide > needs.wide, "each as long as its share");
   assert.deepEqual([needs.from, unread.from - needs.to, Math.round(unread.to)], [0, 2, 210], "and together as wide as the search box");
@@ -3129,7 +3128,7 @@ test("the title and the bar count only what was asked today or yesterday, and ol
   const { docs, draw, cx } = await waiting(files), green = () => style(find(draw(), "tint-green"), "opacity");
   docs.doc(key("new.md")).at = docs.doc(key("read.md")).at = Date.now(); askedThen(docs);
   assert.ok(says(draw(), "1 doc needs you"));
-  assert.equal(find(draw(), "day-needs").tip, "1 doc needs you");
+  assert.ok(find(draw(), "day-needs"));
   hurry(cx); markDone(draw, key("new.md"), cx); over(draw);
   assert.ok(says(draw(), "2 older docs are waiting")); assert.equal(green(), 0);
   const box = () => style(find(draw(), "find-box"), "w"), at = (width) => { docs.width = width; return box(); };

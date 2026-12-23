@@ -573,7 +573,7 @@ export class Answers {
     // Open, the picked choice below has all of it.
     const below = Boolean(option) && (open || Boolean(bar)), named = Boolean(option?.label.text), [says] = saysOf(option, answer);
     const inside = (el) => (below ? bar?.inside(el) ?? el : t.motion instanceof Motion ? t.motion.measures(lineId(q, option, answer, width))(el) : el);
-    return (below && bar ? bar.box : (el) => el)(lit(t, `answered-${q.key}`, h_flex(), { radius: lookOf(t).box }).w_full().items_start().line_height(1.5).rounded(lookOf(t).box).child(edge(lookOf(t).box, below ? t.border : `${t.foreground}90`)).when(!below, (e) => e.bg(pickedFill(t, true))).cursor_pointer().when(!below, (e) => e.map(tipOn(t, `answered-${q.key}`, open ? "Hide the choices" : "Show the choices")))
+    return (below && bar ? bar.box : (el) => el)(lit(t, `answered-${q.key}`, h_flex(), { radius: lookOf(t).box }).w_full().items_start().line_height(1.5).rounded(lookOf(t).box).child(edge(lookOf(t).box, below ? t.border : `${t.foreground}90`)).when(!below, (e) => e.bg(pickedFill(t, true))).cursor_pointer()
       .on_click((_e, cx) => { if (open) this.unfolded.delete(key); else this.unfolded.add(key); cx.notify(); })
       // Their own words show whole, under the pick they came with.
       .child(inside(h_flex()).flex_1().min_w(0).px(14).py(below ? 11 : 12).gap(LETTER_GAP).items_start()
@@ -586,7 +586,7 @@ export class Answers {
       .children(saysOf(option, answer).slice(1).map((words) => div().text_color(t.foreground).child(words)));
   }
   changes(t, doc, q) {
-    return !needsYou(doc, state()) ? [] : [lit(t, `change-${q.key}`, h_flex(), { color: t.selected }).flex_none().h(28).px(8).my(-4.25).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted).map(tipOn(t, `change-${q.key}`, "Change this answer and send it again"))
+    return !needsYou(doc, state()) ? [] : [lit(t, `change-${q.key}`, h_flex(), { color: t.selected }).flex_none().h(28).px(8).my(-4.25).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted)
       .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change")];
   }
   // How tall that line is, for the picked choice to end at. One not drawn yet is counted from its words.

@@ -1602,7 +1602,7 @@ export default class Docs extends View {
       .child(v_flex().flex_1().min_w(0)
         .children(this.headed(t, this.titled(face, true), { color: t.muted, chip: this.chip(t, face, true), taken: 90,
           // How many docs, as the headings say it, since the word would repeat down the list.
-          many: this.facts(t).id(`many-${folder}`).map(tipOn(t, `many-${folder}`, count(docs.length, "doc", "docs"))).child(figures(thousands(docs.length), 13)),
+          many: this.facts(t).id(`many-${folder}`).child(figures(thousands(docs.length), 13)),
           right: [this.dateOrCopy(t, face, over, this.facts(t).child(facts), "Copy a link to its main doc")] }))
         .children(this.under(t, folder, says, t.dim, { ...who, carded: true, first: this.tight() ? [this.chip(t, face, true)] : [] })));
     return v_flex().child(open ? row : this.carded(t, `folder-${folder}`, face, row, says, { at, room: this.lineRoom(who), titleRoom: this.titleRoom(face, facts, { many: docs.length }) }))
@@ -1748,15 +1748,15 @@ export default class Docs extends View {
   // The title has the first one's number, so the words under the bar have the other.
   dayBar(t, { needs, unread }, width) {
     const parts = [
-      ["needs", needs, t.needs, count(needs, "doc needs you", "docs need you")],
-      ["unread", unread, t.unread, count(unread, "unread doc", "unread docs")],
+      ["needs", needs, t.needs],
+      ["unread", unread, t.unread],
     ];
     // Set in pixels, since a share of the room can't slide to its new length.
     const all = needs + unread, spare = width - 2 * (parts.length - 1) - 6 * parts.length;
     let left = 0;
     const spots = parts.map(([, n]) => { const spot = { left, wide: 6 + spare * (n / all) }; left += spot.wide + 2; return spot; });
     return v_flex().id("day").pt(5)
-      .child(div().relative().w(width).h(16).children(parts.map(([is, , color, tip], i) => div().id(`day-${is}`).absolute().top(0).h(16).flex().items_center().map(tipOn(t, `day-${is}`, tip))
+      .child(div().relative().w(width).h(16).children(parts.map(([is, , color], i) => div().id(`day-${is}`).absolute().top(0).h(16).flex().items_center()
         .left(spots[i].left).w(spots[i].wide).when(!isStill(), (e) => e.transition("left", DRIFT).transition("width", DRIFT))
         .child(div().w_full().h(6).rounded(3).bg(color)))))
       .child(h_flex().gap(4).text_size(12).line_height(1.3).text_color(t.muted).child(div().font_semibold().text_color(t.unread).child(String(unread))).child("unread"));
