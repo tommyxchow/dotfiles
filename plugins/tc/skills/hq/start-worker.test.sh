@@ -168,6 +168,7 @@ refused 1 "Claude Code didn't answer" "no list of sessions" new "$tmp/brief.md" 
 rm "$tmp/claude.down"
 refused 1 "at most 16" "a name past the sidebar's width" a-name-that-is-long "$tmp/brief.md" high g
 refused 1 "lowercase slug" "a name with a path in it" ../new "$tmp/brief.md" high g
+refused 1 "close isn't saved" "a throwaway session's name" test-trim "$tmp/brief.md" high g
 refused 1 "no effort" "an effort that isn't one" new "$tmp/brief.md" fast g
 refused 1 "empty or can't be read" "no brief" new "$tmp/none.md" high g
 refused 1 "couldn't make the worktree" "a start point that isn't there" --from nowhere new "$tmp/brief.md" high g
