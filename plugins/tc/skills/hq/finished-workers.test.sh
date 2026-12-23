@@ -73,6 +73,24 @@ server t32 t1 "$tmp/main"
 gone="$gone t10 t30 t31 t12 t18 t24 t41 t77 t78 t79 t91"
 kept="$kept t62 t20 t25 t32 t53 t80 t83"
 
+# Two in another repo, whose default branch has another name. One landed there, and one's commit is only in its worktree.
+git init -q --bare -b trunk "$tmp/blog.git"
+git clone -q "$tmp/blog.git" "$tmp/blog" 2>/dev/null
+git -C "$tmp/blog" commit -q --allow-empty -m "first post"
+git -C "$tmp/blog" push -q origin HEAD:trunk 2>/dev/null
+git -C "$tmp/blog" remote set-head origin trunk
+for name in dark-mode-blog blog-menu; do
+  git -C "$tmp/blog" worktree add -q -b "$name" "$tmp/wt/$name" 2>/dev/null
+  git -C "$tmp/wt/$name" commit -q --allow-empty -m "$name work"
+done
+git -C "$tmp/wt/dark-mode-blog" push -q origin HEAD:trunk 2>/dev/null
+worker t95 dark-mode-blog "$tmp/wt/dark-mode-blog" claude-code done
+close dark-mode-blog "Dark mode is live on the blog."
+worker t96 blog-menu "$tmp/wt/blog-menu" claude-code done
+close blog-menu "The menu opens now."
+gone="$gone t95"
+kept="$kept t96"
+
 listing
 
 # Processes started outside hc: the clean worker's dev server, run from a

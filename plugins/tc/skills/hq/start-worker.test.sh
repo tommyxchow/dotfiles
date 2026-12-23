@@ -87,6 +87,26 @@ start() {
 word_after() { printf '%s\n' "$ran" | awk -v flag="$1" 'on { print; exit } $0 == flag { on = 1 }'; }
 worktrees="$HOME/.herdr/worktrees/app"
 
+# A worker for another repo, started from this one. Its default branch has another name.
+git init -q --bare -b main "$tmp/blog.git"
+git clone -q "$tmp/blog.git" "$tmp/blog" 2>/dev/null
+git -C "$tmp/blog" commit -q --allow-empty -m "first post"
+git -C "$tmp/blog" push -q origin HEAD:main
+git -C "$tmp/blog" remote set-head origin main
+blog=$(git -C "$tmp/blog" rev-parse --path-format=absolute --git-common-dir) && blog=${blog%/.git}
+trust "$blog" true
+start --repo "$tmp/blog" dark-mode-blog "$tmp/brief.md" high "The blog has the dark mode of the app"
+[ "$code" = 0 ] || fail "a worker starts in another repo: $said"
+elsewhere="$HOME/.herdr/worktrees/blog/me-dark-mode-blog"
+[ "$(git -C "$elsewhere" log -1 --format=%s 2>/dev/null)" = "first post" ] || fail "a worker for another repo starts from that repo's default branch"
+[ "$(git -C "$elsewhere" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" = "$blog/.git" ] || fail "its worktree is that repo's"
+case "$(word_after --cwd)" in *"/.herdr/worktrees/blog/me-dark-mode-blog") ;; *) fail "it runs there: $(word_after --cwd)" ;; esac
+[ -z "$(git -C "$tmp/app" branch --list 'me/*')" ] || fail "the repo it was started from gets no branch"
+trust "$blog" false
+start --repo "$tmp/blog" blog-menu "$tmp/brief.md" high "The menu opens"
+[ "$code" = 1 ] && case "$said" in *"doesn't trust"*blog*) true ;; *) false ;; esac || fail "it's the other repo's trust that counts: $code $said"
+trust "$main" true
+
 echo "old" >"$HOME/.local/state/hq/closes/seen/nav.md"
 echo "unread" >"$HOME/.local/state/hq/closes/nav.md"
 echo "other" >"$HOME/.local/state/hq/closes/nav-two.md"
