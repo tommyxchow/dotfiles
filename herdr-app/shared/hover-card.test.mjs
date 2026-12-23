@@ -14,7 +14,7 @@ function rows() {
   const cx = { notify() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } };
   const draw = (id) => cards.card(id, t, "row", () => `about ${id}`), inside = (id) => findAll(draw(id), (n) => n.elementId === `${id}-inside`)[0];
   return {
-    cards, up: () => ["a", "b", "c"].filter(inside).map((id) => text(inside(id))).join(),
+    cards, later: (ms, fn) => waits.push({ at: now + ms, fn }), up: () => ["a", "b", "c"].filter(inside).map((id) => text(inside(id))).join(),
     to: (id, from = null) => { draw(id).handlers.on_hover(true, cx); if (from) draw(from).handlers.on_hover(false, cx); }, off: (id) => draw(id).handlers.on_hover(false, cx),
     onto: (id) => inside(id).handlers.on_hover(true, cx),
     pass: (ms) => { const until = now + ms; for (;;) { const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; waits.splice(waits.indexOf(due), 1); now = due.at; due.fn(cx); } now = until; },
@@ -50,6 +50,23 @@ test("one quick move onto the card, heard before the pointer has left the row, i
   const r = rows();
   r.to("a"); r.pass(600); r.onto("a"); r.off("a"); r.pass(1000);
   assert.equal(r.up(), "about a");
+});
+
+test("a card with something unfinished in it outlasts the pointer, and gives way only to a row it rests on", () => {
+  const r = rows(); r.cards.keeps = () => true;
+  r.to("a"); r.pass(600); r.onto("a"); r.off("a");
+  const leave = () => r.cards.leave("a", "card", { timer: { after: (ms, fn) => r.later(ms, fn) }, notify() {} });
+  leave(); r.pass(2000); assert.equal(r.up(), "about a");
+  r.to("b"); r.pass(400); r.off("b"); r.to("c"); r.pass(400); r.off("c"); r.pass(1000); assert.equal(r.up(), "about a", "passed over");
+  r.to("b"); r.pass(600); assert.equal(r.up(), "about b");
+});
+
+test("a card that's done with goes though the pointer is on it, and is there again for the next rest", () => {
+  const r = rows();
+  r.to("a"); r.pass(600); r.onto("a"); r.off("a");
+  r.cards.finish({ notify() {}, timer: { after: (ms, fn) => r.later(ms, fn) } }); r.pass(200);
+  assert.equal(r.up(), "");
+  r.to("a"); r.pass(600); assert.equal(r.up(), "about a");
 });
 
 test("a page that goes away under the pointer starts over when it's back", () => {

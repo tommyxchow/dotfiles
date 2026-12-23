@@ -105,7 +105,7 @@ test("the line under a question is one line, and resting on it shows every choic
   assert.equal(row(`question-row-${id}`).tip, undefined, "a tooltip would open over the card");
   const card = () => text(rest(`question-${id}`));
   assert.match(card(), /^1Where does sign-in go\?fix-sign-in.*AOne listRecommended/);
-  assert.ok(card().includes(`${why} It costs a row.`) && card().endsWith("BTwoMore room."));
+  assert.ok(card().includes(`${why} It costs a row.`) && card().includes("BTwoMore room."));
 
   for (const at of [`question-row-${id}`, `choice-${id}-b`]) click(row(at), cx);
   assert.equal(text(says()), "fix-sign-in · Picks", "its open choices say the rest");
@@ -292,6 +292,253 @@ test("a new pick for an answer that went before its doc was read is told to Docs
   const { answering, inbox } = page.sections, [group] = inbox.answers().groups;
   answering.pick(group, group.asks.find((ask) => ask.id === "10"), "a"); page.tick(); await settle();
   assert.equal(host.ran.filter((one) => /changed=/.test(JSON.stringify(one))).length, 1);
+});
+
+// The card over a question's row, up for as long as the pointer or what's unfinished in it says, with a clock.
+async function overRow(more) {
+  const page = await answerHQ(more), { cx, row, sections } = page, waits = []; let now = 0;
+  cx.timer.after = (ms, fn) => waits.push({ at: now + ms, fn });
+  const pass = (ms) => { const until = now + ms; for (;;) { const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; waits.splice(waits.indexOf(due), 1); now = due.at; due.fn(cx); } now = until; };
+  const card = (id) => { sections.inbox.part(theme(), false, 362, cx); return row(`question-${id}-inside`); }, on = (id) => (over) => row(id).handlers.on_hover(over, cx);
+  const inPart = (id) => find(sections.inbox.part(theme(), false, 362, cx), id);
+  const to = (id) => { on(`row-question-${id}`)(true); pass(700); }, off = (id) => { on(`row-question-${id}`)(false); };
+  const press = (id) => { click(row(id), cx); pass(0); }, open = (id) => press(`question-row-${id}`);
+  return { ...page, pass, card, to, press, open, onto: (id) => { on(`question-${id}-inside`)(true); off(id); }, leave: (id) => on(`question-${id}-inside`)(false), elsewhere: (id) => row(`question-${id}-inside`).handlers.on_mouse_down_out({}, cx), release: () => { inPart("inbox-release").handlers["on_window_mouse_up left"]({}, cx); pass(40); }, inPart };
+}
+
+test("a question is answered from the card over its row, and the row stays closed", async () => {
+  const { row, cx, card, to, onto, press, sent, pass } = await overRow();
+  to("10"); assert.match(text(card("10")), /^10.*Pick one to send$/); onto("10");
+  press("choice-10-b");
+  assert.match(text(card("10")), /Your pick/);
+  assert.deepEqual([text(row("send-hq-card")), row("choices-10")], ["Send 10B to hq", null]);
+  click(row("send-hq-card"), cx); await settle();
+  assert.match(sent[0][2], /^10b\n/, "sent in small letters, as HQ has them");
+  card("10"); pass(500);
+  assert.equal(card("10"), null, "done with, though the pointer is still on it");
+});
+
+test("a card you only look at takes nothing, and goes with the pointer", async () => {
+  const { card, to, onto, leave, pass, sections } = await overRow();
+  to("10"); onto("10"); leave("10"); pass(400);
+  assert.deepEqual([card("10"), sections.inbox.answering.carded], [null, null]);
+});
+
+test("no card opens over a row that's open", async () => {
+  const { row, card, to, open } = await overRow();
+  open("10"); row("question-10"); assert.equal(row("row-question-10"), null); to("9");
+  assert.deepEqual([card("10"), Boolean(card("9"))], [null, true]);
+});
+
+test("a pick made in the card is there in the row, and the other way around", async () => {
+  const { row, card, to, onto, press, open } = await overRow();
+  to("10"); onto("10"); press("choice-10-b"); open("10");
+  assert.equal(card("10"), null);
+  assert.match(text(row("choice-10-b")), /Your pick/);
+  press("choice-10-a"); open("10"); to("10"); card("10");
+  assert.match(text(row("choice-10-a")), /Your pick/);
+});
+
+test("the card stays with a pick to send until a press elsewhere, which keeps it", async () => {
+  const { row, card, to, onto, press, pass, leave, elsewhere } = await overRow();
+  to("10"); onto("10"); press("choice-10-b"); leave("10"); pass(2000);
+  assert.ok(card("10"), "with the pointer gone");
+  elsewhere("10"); pass(400);
+  assert.equal(card("10"), null);
+  assert.match(text(row("says-10")), /Your pick 10B: one list$/);
+});
+
+test("a pick taken back lets the card go with the pointer", async () => {
+  const { card, to, onto, press, pass, leave } = await overRow();
+  to("10"); onto("10"); press("choice-10-a"); press("choice-10-a"); leave("10"); pass(400);
+  assert.equal(card("10"), null);
+});
+
+test("an answer from the card that didn't go keeps it up, with why", async () => {
+  const { row, cx, card, to, onto, press, pass, leave } = await overRow({ hc: async () => ({ code: 1, stdout: "", stderr: "gone" }) });
+  to("10"); onto("10"); press("choice-10-a"); leave("10");
+  click(row("send-hq-card"), cx); await settle(); pass(1000);
+  assert.match(text(card("10")), /Your pick.*Couldn't send to hq/);
+});
+
+test("a question answered elsewhere takes its card away", async () => {
+  const { keepAnswers } = await loadMod("../shared/doc-answers.js"), doc = asking(), id = `${PICKS}-k1`;
+  const { card, to, onto, press, pass } = await overRow({ terminals: [], files: {}, shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } });
+  to(id); onto(id); press(`choice-${id}-b`); card(id);
+  keepAnswers({ key: doc.key }, { said: { k1: { pick: "a", note: "", sent: Date.now(), asked: { title: doc.questions[0].title } } } });
+  card(id); pass(400);
+  assert.equal(card(id), null);
+});
+
+test("Send waits for one more press when what it would send isn't what it says", async () => {
+  const { row, cx, card, to, onto, press, sent } = await overRow();
+  menuIn(); card("10"); to("10"); onto("10"); press("choice-10-b"); card("10");
+  const button = row("send-hq-card"); await inDocs("a");
+  click(button, cx); await settle(); assert.deepEqual(sent, []);
+  card("10"); assert.equal(text(row("send-hq-card")), "Send 10A to hq");
+  click(row("send-hq-card"), cx); await settle(); assert.match(sent[0][2], /^10a/);
+});
+
+test("answering in a card moves nothing in the list: a Send line comes once the card has gone, and one that was there stays", async () => {
+  const { row, to, onto, press, pass, card, elsewhere, release, leave } = await overRow(), bar = () => Boolean(row("send-bar-hq"));
+  to("10"); onto("10"); press("choice-10-b"); card("10");
+  assert.equal(bar(), false);
+  leave("10"); elsewhere("10"); pass(400); card("10");
+  assert.equal(bar(), false, "nor between a press elsewhere and its release, or what was pressed would move away from under it");
+  release(); card("10");
+  assert.equal(bar(), true);
+  to("10"); onto("10"); press("choice-10-a"); card("10");
+  assert.equal(bar(), true);
+});
+
+test("nor does it move while the card's answer is on its way or didn't go, and it has the reason once the card has gone", async () => {
+  let finish; const { row, cx, to, onto, press, pass, card, elsewhere, release, leave } = await overRow({ hc: () => new Promise((resolve) => { finish = resolve; }) }), bar = () => Boolean(row("send-bar-hq"));
+  to("10"); onto("10"); press("choice-10-b"); card("10"); click(row("send-hq-card"), cx); card("10");
+  assert.equal(text(row("send-hq-card")), "Sending…"); assert.equal(bar(), false);
+  finish({ code: 1, stdout: "", stderr: "" }); await settle(); card("10");
+  assert.deepEqual([Boolean(row("send-failed-hq-card")), bar()], [true, false]);
+  leave("10"); elsewhere("10"); pass(400); release(); card("10");
+  assert.ok(row("send-failed-hq"));
+});
+
+test("the list's Send comes only once the pointer is off the list, when another row's card takes over from the one you answered in", async () => {
+  const { cx, row, to, onto, press, pass, card, leave, inPart, sections: { inbox } } = await overRow(), bar = () => Boolean(row("send-bar-hq"));
+  to("10"); onto("10"); press("choice-10-b"); card("10");
+  inPart("sheet-inbox-part").handlers.on_hover(true, cx); leave("10"); to("9"); card("9");
+  assert.deepEqual([inbox.answering.carded, bar()], [null, false]);
+  inPart("sheet-inbox-part").handlers.on_hover(false, cx); pass(100); card("9");
+  assert.equal(bar(), true);
+});
+
+test("the list's Send is there at once after a press in the list that's meant to bring it", async () => {
+  const { cx, row, to, onto, press, pass, card, leave, open, inPart } = await overRow(), bar = () => Boolean(row("send-bar-hq"));
+  const back = () => { inPart("sheet-inbox-part").handlers.on_hover(true, cx); leave("10"); to("9"); card("9"); assert.equal(bar(), false); };
+  to("10"); onto("10"); press("choice-10-b"); card("10"); back();
+  open("10"); open("10"); pass(400); card("10");
+  assert.equal(bar(), true, "opened and closed again");
+  const other = await overRow(), { row: at } = other;
+  other.to("10"); other.onto("10"); other.press("choice-10-b"); other.card("10");
+  other.inPart("sheet-inbox-part").handlers.on_hover(true, other.cx); other.leave("10"); other.to("9"); other.card("9");
+  click(at("recommend-all"), other.cx); other.card("9");
+  assert.ok(at("send-bar-hq"));
+});
+
+test("a release that's never heard counts once the pointer moves with no button down", async () => {
+  const { cx, row, to, onto, press, pass, card, elsewhere, leave, inPart } = await overRow();
+  to("10"); onto("10"); press("choice-10-b"); leave("10"); elsewhere("10"); pass(400); card("10");
+  const move = (pressed_button) => { inPart("inbox-release").handlers.on_window_mouse_move({ pressed_button }, cx); pass(40); card("10"); return Boolean(row("send-bar-hq")); };
+  assert.deepEqual([move("left"), move(undefined)], [false, true]);
+});
+
+test("a pointer left lying on a card you only read lets go of the list after a minute", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const { cx, to, onto, press, card, sections: { inbox } } = await overRow(); host.state.window = { visible: true, active: true };
+  const beat = (ms) => { for (let left = ms; left > 0; left -= 250) { t.mock.timers.tick(250); inbox.split.still.tick(cx); inbox.closeIfLeft(cx); } return inbox.split.still.held; };
+  to("10"); onto("10"); card("10");
+  assert.deepEqual([beat(50_000), beat(20_000)], [true, false]);
+  press("choice-10-b"); card("10");
+  assert.equal(beat(120_000), true, "one you're answering in keeps it");
+});
+
+test("the list holds still for as long as the pointer is on the card, however long you take", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const files = { [BOARD]: board, [PICKS]: "# Picks" }, page = await overRow({ files }), { cx, row, to, onto, press, card, leave, pass, sections } = page, { inbox } = sections;
+  host.state.window = { visible: true, active: true };
+  const beat = (ms) => { for (let left = ms; left > 0; left -= 250) { t.mock.timers.tick(250); inbox.split.still.tick(cx); inbox.closeIfLeft(cx); } };
+  to("10"); onto("10"); press("choice-10-b"); card("10"); beat(12_000);
+  files[BOARD] = board.replace("## Needs you\n", "## Needs you\n- 8. hq: push it? (a, pick: yes / b: no)\n"); await sections.load(cx); card("10");
+  assert.equal(row("question-8"), null);
+  leave("10"); pass(100); card("10");
+  assert.ok(row("question-8"));
+});
+
+test("a card says a choice's new words before it sends them, and stays where the board has its number twice", async () => {
+  const doc = asking(), id = `${PICKS}-k1`, page = await overRow({ files: {}, terminals: [hq, { address: "t5", state: "live", name: "fix-sign-in", program: claude }], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } }), { row, cx, card, to, onto, press, sent } = page;
+  to(id); onto(id); press(`choice-${id}-b`); card(id);
+  const button = row(`send-${PICKS}-card`), [q] = doc.questions;
+  host.state.shared["tc.docs.questions"] = [{ ...doc, questions: [{ ...q, options: [q.options[0], { ...q.options[1], label: "Delete everything" }] }] }];
+  click(button, cx); await settle(); assert.deepEqual(sent, []);
+  const twice = await overRow({ files: { [BOARD]: `${board}\n- 10. hq: another ten? (a, pick: yes / b: no)\n`, [PICKS]: "# Picks" } });
+  twice.to("10"); twice.onto("10"); twice.press("choice-10-b"); twice.card("10"); twice.pass(400);
+  assert.ok(twice.card("10"));
+});
+
+test("while you answer in a card the list's own Send keeps its room and can't be pressed", async () => {
+  const { row, to, onto, press, card, open } = await overRow();
+  open("9"); press("choice-9-a"); assert.equal(style(row("send-hq"), "opacity"), undefined);
+  to("10"); onto("10"); assert.equal(style(row("send-hq"), "opacity"), undefined, "not for one you only look at");
+  assert.match(text(card("10")), /Pick one to send$/, "nor does the card offer to send another one's answer");
+  press("choice-10-b"); card("10");
+  const { tip, handlers } = row("send-hq");
+  assert.deepEqual([style(row("send-hq"), "opacity"), tip ?? null, handlers.on_click ?? null, text(row("send-hq-card"))], [0, null, null, "Send 9A 10B to hq"]);
+});
+
+test("Send in a card you only just opened, on a pick made in its row, is done with that card too", async () => {
+  const { row, cx, card, to, onto, pass, sent, sections, open, press } = await overRow();
+  open("10"); press("choice-10-b"); open("10");
+  to("10"); onto("10"); card("10"); click(row("send-hq-card"), cx); await settle();
+  assert.match(sent[0][2], /^10b\n/);
+  card("10"); pass(500);
+  assert.equal(card("10"), null, "with the pointer still on it");
+  card("10"); pass(0);
+  assert.equal(sections.inbox.over, false, "nor is the list held still for a pointer on it");
+});
+
+test("going to another tab closes the card and keeps your pick", async () => {
+  const { row, cx, card, to, onto, press, pass, sections: { inbox } } = await overRow();
+  host.state.focused = { space: "s1", tab: "one" };
+  to("10"); onto("10"); press("choice-10-b"); inbox.closeIfLeft(cx);
+  assert.ok(card("10"), "not while you stay");
+  host.state.focused = { space: "s1", tab: "two" }; inbox.closeIfLeft(cx); pass(400);
+  assert.equal(card("10"), null);
+  assert.match(text(row("says-10")), /Your pick 10B: one list$/);
+});
+
+test("a card left with a pick in it closes by itself once that's taken back somewhere else", async () => {
+  const { cx, card, to, onto, press, pass, sections: { inbox }, leave } = await overRow();
+  to("10"); onto("10"); press("choice-10-b"); leave("10"); pass(2000); inbox.closeIfLeft(cx);
+  assert.ok(card("10"));
+  const [group] = inbox.answers().groups; inbox.answering.pick(group, group.asks.find(({ id }) => id === "10"), "b");
+  inbox.closeIfLeft(cx); pass(400);
+  assert.equal(card("10"), null);
+});
+
+test("folding the sidebar takes its card away for good", async () => {
+  const { cx, card, to, onto, press, pass, sections } = await overRow();
+  to("10"); onto("10"); press("choice-10-b"); sections.inbox.part(theme(), true, 48, cx); pass(0);
+  assert.equal(sections.inbox.over, false);
+  assert.equal(card("10"), null);
+});
+
+test("a card whose number HQ gives to another question goes at once, and your pick stays with the first", async () => {
+  const files = { [BOARD]: `## Needs you\n${MENU}\n`, [PICKS]: "# Picks" }, page = await overRow({ files }), { row, cx, card, to, onto, press, pass, sections, sent } = page;
+  menuIn(); card("10"); to("10"); onto("10"); press("choice-10-b"); card("10");
+  const button = row("send-hq-card");
+  files[BOARD] = `## Needs you\n${FONT}\n`; await sections.load(cx);
+  click(button, cx); await settle(); assert.deepEqual(sent, [], "a press as it changed sends nothing");
+  assert.equal(card("10"), null); pass(1000);
+  assert.doesNotMatch(text(row("question-10")), /Your pick/);
+  files[BOARD] = `## Needs you\n${MENU}\n`; await sections.load(cx); card("10");
+  assert.match(text(row("says-10")), /Your pick 10B: One list/);
+});
+
+test("a card offers no Send for a question its doc has dropped", async () => {
+  const [one] = asking().questions, two = { ...one, key: "k2", id: "2", title: "What does it say?" }, asks = (...questions) => { host.state.shared["tc.docs.questions"] = [asking({ questions })]; };
+  const page = await overRow({ files: {}, terminals: [hq, { address: "t5", state: "live", name: "fix-sign-in", program: claude }], shared: { "tc.docs.needs": [], "tc.docs.questions": [asking({ questions: [one, two] })] } }), { row, card, to, onto, press, open } = page;
+  const [a, b] = [`${PICKS}-k1`, `${PICKS}-k2`];
+  open(b); press(`choice-${b}-a`); open(b);
+  to(a); onto(a); press(`choice-${a}-b`); card(a);
+  assert.equal(text(row(`send-${PICKS}-card`)), "Send 1B 2A to fix-sign-in");
+  asks(two); card(a);
+  assert.match(text(row(`says-${a}`)), /No longer asked/);
+  assert.deepEqual([row(`send-${PICKS}-card`), text(row(`send-none-${PICKS}-card`)), row(`choice-${a}-b`).handlers.on_click ?? null], [null, "", null]);
+});
+
+test("a card has the note you wrote in its doc, which goes with the pick", async () => {
+  const { row, card, to } = await overRow(), { say } = await import("../../shared/doc-answers.js");
+  menuIn(); const [doc] = host.state.shared["tc.docs.questions"]; say(doc, doc.questions[0], { pick: "b", note: "for now", sent: null, asked: { id: "10" } });
+  card("10"); to("10");
+  assert.match(text(card("10")), /Your note: for now/);
 });
 
 test("picks go to HQ as one message, then the questions leave the list and stop counting", async () => {

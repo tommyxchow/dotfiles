@@ -50,10 +50,12 @@ const isTheirs = (asked, { who, path }) => (asked?.who === undefined || (asked.w
 const isSameLine = (asked, q) => isReworded(asked, asBoard(q)) && isTheirs(asked, { who: q.who, path: q.doc });
 // What each session is on another round of, by its address or its name.
 export const beingRedone = () => reworking(own().said);
+// Where a question is answered: open in the list, or in the card over its row.
+const PLACES = ["opened", "carded"];
 const recommended = (ask) => ask.options.find((o) => o.recommended);
 
 export class Answering {
-  constructor() { this.outgoing = new Map(); this.failed = null; this.opened = null; this.seen = { id: null, sent: 0 }; }
+  constructor() { this.outgoing = new Map(); this.failed = null; this.opened = this.carded = null; this.seen = {}; }
 
   // The groups of questions, each sent as one message: { id, to, title, asks }, and the paths of
   // the docs drawn this way. `questions` are the board's, and `hq` is { address, name }.
@@ -174,13 +176,14 @@ export class Answering {
 
   // Closes the open question once it's answered elsewhere, in Docs or in chat, and says whether it did. One opened after it
   // was sent stays open, to change what was picked.
-  settle(groups) {
-    const id = this.opened, ask = id && groups.flatMap((group) => group.asks.filter((one) => `${group.id}|${one.boardKey ?? one.key}` === id))[0];
-    if (!id) this.seen = { id: null, sent: 0 };
+  settle(groups) { return PLACES.filter((which) => this.settles(which, groups)).length > 0; }
+  settles(which, groups) {
+    const id = this[which], ask = id && groups.flatMap((group) => group.asks.filter((one) => `${group.id}|${one.boardKey ?? one.key}` === id))[0];
+    if (!id) this.seen[which] = null;
     if (!ask) return false;
-    const answer = this.answer(ask), sent = answer.sent || answer.was?.sent || 0, came = Boolean(answer.sent) && this.seen.id === id && sent > this.seen.sent;
-    this.seen = { id, sent };
-    if (came) this.opened = null;
+    const answer = this.answer(ask), sent = answer.sent || answer.was?.sent || 0, seen = this.seen[which], came = Boolean(answer.sent) && seen?.id === id && sent > seen.sent;
+    this.seen[which] = { id, sent };
+    if (came) this[which] = null;
     return came;
   }
 
@@ -276,7 +279,7 @@ export class Answering {
         leaveEarly(place, ask.id, sentNow(ask, { pick: went[ask.key].pick, note: went[ask.key].note }, { at, ...toldOf(ask, group) }), ask.board);
         tellDocs(`changed=${place.key}`);
       }
-      if (list.some((ask) => idOf(group, ask) === this.opened)) this.opened = null; // Another one opened meanwhile stays.
+      for (const which of PLACES) if (list.some((ask) => idOf(group, ask) === this[which])) this[which] = null; // Another one opened meanwhile stays.
       const paths = new Set(list.map((ask) => ask.path).filter(Boolean));
       cx.spawn(() => logDecision(list.map(asLogged), went, { by: list.every((ask) => ask.who === list[0].who) ? list[0].who : group.to.name, to: group.to.address, path: paths.size === 1 ? [...paths][0] : null }));
       // Docs decides whether the doc still asks for anything.

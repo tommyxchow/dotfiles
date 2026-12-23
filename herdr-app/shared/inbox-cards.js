@@ -75,8 +75,9 @@ export function choiceWords(t, { label, why: whole, recommended }, { on, picked,
 }
 
 // A question: `ask` as { id, title, options }, `answer` as { pick, note, sent, own }, `last` a note that went with the
-// round before. `own` is an answer in your own words, in quotes, and `under` replaces the line of whose it is.
-export function questionCard(t, { ask, answer = {}, owner = {}, doc = "", when = "", last = "", under = null, task = "" }) {
+// round before. `own` is an answer in your own words, in quotes, and `under` replaces the line of whose it is. `choices` are
+// drawn instead of its own where it can be answered on the card (inbox.js).
+export function questionCard(t, { ask, answer = {}, owner = {}, doc = "", when = "", last = "", under = null, task = "", choices = null }) {
   const { faint, corner } = lookOf(t), sent = Boolean(answer.sent), column = columnOf(ask.id), note = answer.note?.trim();
   // What went in your own words, or as a note alone, picks none of them.
   const own = answer.own?.words ?? (!answer.pick && answer.words ? `\u201c${answer.words}\u201d` : ""), counts = answer.pick ?? (sent || own ? null : ask.options.find((option) => option.recommended)?.letter);
@@ -88,7 +89,7 @@ export function questionCard(t, { ask, answer = {}, owner = {}, doc = "", when =
       .child(choiceWords(t, { ...option, why: option.more ?? option.why }, { on, picked: answer.pick === letter, sent, note, room: ROOM - column, id: `card-choice-${letter}` }));
   };
   return v_flex().gap(8).child(cardTop(t, div().whitespace_nowrap().font_semibold().text_color(sent ? faint : t.foreground).child(ask.id ? String(ask.id) : "?"), ask.title, under ?? forWhat(t, task, from(t, owner, { doc, when }, ROOM - column)), column))
-    .children(ask.options.map(row))
+    .children(choices ?? ask.options.map(row))
     .when(Boolean(own), (el) => el.child(surface(h_flex(), true).id("card-own").items_start().child(div().w(column).flex_none()).child(h_flex().flex_1().min_w(0).gap(GAP).items_start().children(sent ? checked(t, div().font_medium().child(own)) : [div().flex_1().min_w(0).font_medium().child(own)]))))
     .when(Boolean(note) && !answer.own && !answer.pick, (el) => el.child(div().pl(column).text_color(t.muted).child(`Your note: ${note}`)))
     .when(Boolean(last), (el) => el.child(div().pl(column).text_color(t.muted).child(last)));

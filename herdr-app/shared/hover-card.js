@@ -43,7 +43,7 @@ const AGAIN = 50;
 // another's place is simply there, since a card that moved on every row would tire the eye.
 export class HoverCards {
   // `close` is how long a card outlasts the pointer, and `open` how long it rests first.
-  constructor(close = CLOSE, open = OPEN) { this.close = close; this.open = open; this.on = null; this.over = new Set(); this.warm = false; this.turn = 0; this.up = false; this.tips = null; this.aim = new Aim(); this.box = null; this.next = null; this.held = 0; this.scroll = ScrollHandle.new(); this.opening = { id: null, count: 0 }; this.had = new Map(); this.rows = new Map(); this.near = null; this.pressed = false; this.place = new Placing(); this.redraw = (cx) => cx.notify(); }
+  constructor(close = CLOSE, open = OPEN) { this.close = close; this.open = open; this.on = null; this.over = new Set(); this.warm = false; this.turn = this.due = 0; this.up = false; this.tips = null; this.aim = new Aim(); this.box = null; this.next = null; this.held = 0; this.scroll = ScrollHandle.new(); this.opening = { id: null, count: 0 }; this.had = new Map(); this.rows = new Map(); this.near = null; this.pressed = false; this.place = new Placing(); this.keeps = () => false; this.ending = false; this.redraw = (cx) => cx.notify(); }
 
   // Which opening of `id`'s card this is, for what is worth fetching again each time, or null until it's about to open.
   openingOf(id) { return this.opening.id === id ? this.opening.count : null; }
@@ -61,8 +61,10 @@ export class HoverCards {
   // none of the rows around it, or with `below` under it, for a row whose own picture is above it. Where it doesn't fit there
   // it's on the other side (place.js).
   // `content` can be a function, which only the card in use calls, since every draw builds what it's given.
-  // `head` is what stands over the words from edge to edge, like a picture: { el, high }, or null.
-  card(id, t, trigger, content, { width = WIDTH, beside = false, below = false, head = null, lights = id } = {}) {
+  // `head` is what stands over the words from edge to edge, like a picture: { el, high }, or null. `foot` draws what stays under
+  // them while they scroll, like a box to type in and its button. `hovers` hears the pointer come onto the card and leave it, and
+  // `outside` a press anywhere else while the card is kept (`keeps`).
+  card(id, t, trigger, content, { width = WIDTH, beside = false, below = false, head = null, foot = null, hovers = null, outside = null, lights = id } = {}) {
     // A row that went from a view of its own into the list, or back, is drawn anew, and Herdr never says the pointer left it.
     if (this.on === id && this.rows.has(id) && this.rows.get(id).own !== t.motion?.own) this.reset();
     const mine = this.on === id;
@@ -74,9 +76,9 @@ export class HoverCards {
     const inside = typeof content !== "function" ? content : mine ? content() : null;
     const want = beside ? "right" : below ? "below" : "above", gap = beside ? BESIDE : OVER;
     const at = inside && this.warm ? this.place.at(id, this.rowBox(id), width, tallest(head?.high) + (head?.high ?? 0), want, { gap }) : { side: want, end: false, sure: true };
-    const drawn = inside && ((over) => pop(v_flex(), this.up, at.sure ? slideFrom(at.side, RISE) : {}).id(`${id}-inside`).on_hover(over).on_mouse_down("left", () => { this.pressed = true; }).w(width)
+    const drawn = inside && ((over) => pop(v_flex(), this.up, at.sure ? slideFrom(at.side, RISE) : {}).id(`${id}-inside`).on_hover((on, cx) => { hovers?.(on, cx); over(on, cx); }).on_mouse_down("left", () => { this.pressed = true; }).when(Boolean(outside), (el) => el.on_mouse_down_out((_e, cx) => { if (this.on === id && this.keeps()) outside(cx); })).w(width)
       .when(at.side === "right", (el) => el.ml(gap)).when(at.side === "below", (el) => el.mt(gap)).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).map(raised.menu)
-      .text_size(TEXT).line_height(1.45).text_color(t.foreground).map(this.place.measures(id, () => !this.up, (cx) => this.tell(cx, id))).when(Boolean(head), (el) => el.child(head.el)).child(this.within(id, t, inside, head?.high)));
+      .text_size(TEXT).line_height(1.45).text_color(t.foreground).map(this.place.measures(id, () => !this.up, (cx) => this.tell(cx, id))).when(Boolean(head), (el) => el.child(head.el)).when(Boolean(foot), (el) => el.max_h(tallest())).child(this.within(id, t, inside, head?.high, Boolean(foot))).when(Boolean(foot), (el) => el.child(foot())));
     // The gap over or left of a row is padding around it, since a margin there isn't counted in where it opens. One whose
     // height isn't known yet is out of sight for that frame.
     const around = at.side === "above" || at.side === "left", draw = drawn && (!around && at.sure ? drawn : (over) => div().when(around, gapTo(at.side, gap)).when(!at.sure, (el) => el.opacity(0)).child(drawn(over)));
@@ -94,12 +96,13 @@ export class HoverCards {
   }
 
   // What a card says, which scrolls once it's taller than a card gets.
-  within(id, t, inside, over) {
-    // It runs to the card's own line, so a row that's cut is cut there and nothing blank is under it.
-    return div().relative().child(v_flex().id(`${id}-says`).max_h(tallest(over) - 2).overflow_y_scroll().track_scroll(this.scroll)
+  within(id, t, inside, over, footed = false) {
+    // It runs to the card's own line, so a row that's cut is cut there and nothing blank is under it. Over a foot it has what that
+    // leaves, however tall the foot grows.
+    return v_flex().relative().when(footed, (el) => el.min_h(0)).child(v_flex().id(`${id}-says`).map((el) => (footed ? el.min_h(0) : el.max_h(tallest(over) - 2))).overflow_y_scroll().track_scroll(this.scroll)
       // Kept at its own height, or it's squeezed to the card's and there's nothing to scroll.
       // The padding is on what scrolls: on the list itself, in a card, some of it counts twice and the end is blank.
-      .child(v_flex().flex_none().px(PAD_X).py(PAD_Y).child(inside)))
+      .child(v_flex().flex_none().px(PAD_X).map((el) => (footed ? el.pt(PAD_Y) : el.py(PAD_Y))).child(inside)))
       .children(scrollBar(t, `${id}-says`, this.scroll, { ends: FLOAT_PAD }));
   }
 
@@ -119,7 +122,7 @@ export class HoverCards {
   live(id) { return this.on === id && (this.warm || this.over.size > 0); }
 
   // For a row that goes away or loses its card under the pointer, which Herdr then never says has left it.
-  reset() { this.on = null; this.over.clear(); this.warm = false; this.up = false; this.next = this.box = null; this.pressed = false; this.place.clear(); this.turn++; }
+  reset() { this.on = null; this.over.clear(); this.warm = false; this.up = false; this.next = this.box = null; this.pressed = this.ending = false; this.place.clear(); this.turn++; }
 
   // The view a row is on its own, where it is one (row-views.js), or null. `tell` draws the row again: that view, or the list
   // it's in, which `redraw` draws from anywhere, since a `cx.notify()` in one row's handler draws that row alone.
@@ -139,10 +142,11 @@ export class HoverCards {
     this.tell(cx, on);
   }
 
-  enter(id, part, cx) {
+  enter(id, part, cx, takes = false) {
     // On its way to the card that's up, this row only waits: it's the next one if the pointer turns or stops here.
     if (this.on !== id && (this.pressed || this.going())) { this.next = { id, part }; return; }
-    this.next = null;
+    if (this.on !== id && !takes && this.warm && this.keeps()) { this.waits(id, part, cx); return; }
+    this.next = null; this.ending = false;
     this.turn++;
     // Each opens at its top, the one you just left included.
     if (this.on !== id || (!this.warm && !this.over.size)) this.scroll = ScrollHandle.new();
@@ -158,12 +162,31 @@ export class HoverCards {
     this.rest(cx);
   }
 
+  // The card that's up stays though the pointer has left it while `keeps` says so, which whoever has one to answer in sets, as
+  // while what you picked in it hasn't gone yet. Another row gets its own once the pointer rests on it for as long as a first
+  // card takes.
+  waits(id, part, cx) {
+    if (this.next?.id === id && this.next.rests) return;
+    const next = this.next = { id, part, rests: true };
+    cx.timer.after(this.open, (cx) => {
+      if (this.next === next) this.enter(id, part, cx, true);
+    });
+  }
+  // It's done with, wherever the pointer is: it fades in `ms`, and the row it's for has to be left before it opens again.
+  finish(cx, ms = GONE_MS) {
+    if (!this.warm) { this.reset(); return; }
+    this.over.clear(); this.next = null; this.pressed = false; this.ending = true;
+    this.closes(cx, ms);
+  }
+  // Whether `id`'s card is there to be seen.
+  shows(id) { return this.on === id && this.warm; }
+
   // Whether the pointer is on its way to the card that's up. Herdr tells the card of each move before it tells a row, so this
   // knows the move that brought it there.
   going() { return this.warm && this.box !== null && this.aim.heads(this.box, Date.now()); }
   // Each move while `id`'s card is up, wherever it is in the window, with the card's box. With no card there's nothing to hear it.
   moved(id, { position, bounds, pressed_button }, cx) {
-    if (this.on !== id) return;
+    if (this.on !== id || this.ending) return;
     this.box = bounds;
     if (!this.aim.to(position, Date.now()) || (this.over.size && !this.pressed)) return;
     // Selecting words in it, the pointer can run past its edge, and it stays until the button is let go.
@@ -177,8 +200,10 @@ export class HoverCards {
     this.closes(cx, this.close + GONE_MS);
   }
 
+  // Whether it's only still up because it was kept when the pointer left, and nothing keeps it any more.
+  get unused() { return this.up && !this.over.size && !this.due && !this.next && !this.pressed && !this.keeps(); }
   // The pointer is on a control in the row that has its own few words (tip.js), and those are the ones wanted.
-  yields() { return Boolean(this.tips?.over.size) && !this.over.has("card"); }
+  yields() { return Boolean(this.tips?.over.size) && !this.over.has("card") && !this.keeps(); }
   // It came onto such a control, or off the last one.
   turned(cx) { if (this.on !== null && this.over.size) this.rest(cx); }
   // How soon the control's words can take the place of a card that's up, or null with none in their way.
@@ -227,12 +252,12 @@ export class HoverCards {
 
   // Takes the card down in `ms` unless the pointer comes back to it, or gives it to the row the pointer has stopped on.
   closes(cx, ms) {
-    const turn = ++this.turn;
+    const turn = this.due = ++this.turn;
     cx.timer.after(ms - GONE_MS, (cx) => {
       if (turn !== this.turn) return;
       if (this.next) this.enter(this.next.id, this.next.part, cx);
-      else if (this.up) { this.up = false; this.tell(cx); }
+      else if (this.up && !this.keeps()) { this.up = false; this.tell(cx); }
     });
-    cx.timer.after(ms, (cx) => { if (turn === this.turn && this.warm) { this.warm = false; this.tell(cx); } });
+    cx.timer.after(ms, (cx) => { if (this.due === turn) this.due = 0; if (turn === this.turn && this.warm && !this.keeps()) { this.warm = this.up = false; this.tell(cx); } });
   }
 }
