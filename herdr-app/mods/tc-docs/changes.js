@@ -4,7 +4,7 @@
 // of it.
 
 import { h_flex } from "gpui-base";
-import { iconButton } from "./shared/buttons.js";
+import { endButton, iconButton } from "./shared/buttons.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { floatCorner, floatSteps, STEPS_ROOM } from "./shared/float-bar.js";
 import { sectionAt } from "./shared/markdown.js";
@@ -115,10 +115,10 @@ export class ChangesBar {
     const says = (i, when) => (i === null ? counted(n) : `${thousands(i)} of ${when ? thousands(n) : counted(n)}`) + when, px = (when) => Math.max(figuresPx(says(null, when), TEXT), figuresPx(says(n, when), TEXT)) + 2;
     // Both end with when, so they're about as long and leave no hole. With no room for it, neither has it.
     const ends = px(when) + buttons > room ? "" : when, slot = px(ends);
-    const button = (id, icon, on, tip, press) => iconButton(id, `mods/tc-docs/${icon}.svg`, on, t, (cx) => { press(cx); cx.notify(); }, tip, corner);
+    const button = (id, icon, on, tip, press, make = iconButton) => make(id, `mods/tc-docs/${icon}.svg`, on, t, (cx) => { press(cx); cx.notify(); }, tip, corner);
     const step = (to) => (cx) => this.step(stops, to, (one) => go(one, cx));
     const words = h_flex().id("changes-words").child(figures(says(stop ? at + 1 : null, ends), TEXT)).map(tipOn(t, "changes-words", stop?.name ?? null));
     return { wide: slot + buttons, el: floatSteps(t, words, slot, button("changes-back", "chevron-up", back >= 0, "Previous change", step(back)),
-      button("changes-next", "chevron-down", next >= 0, "Next change", step(next)), button("changes-close", "x", true, "Hide what changed", hide)).id("changes-bar").flex_none() };
+      button("changes-next", "chevron-down", next >= 0, "Next change", step(next)), button("changes-close", "x", true, "Hide what changed", hide, endButton)).id("changes-bar").flex_none() };
   }
 }

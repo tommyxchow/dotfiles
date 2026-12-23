@@ -89,7 +89,7 @@ import { HANDOFF, PAGES, keptPage, madeFor, sayPage } from "./shared/pages.js";
 import { listOf, codeOf, literal, plain, resolvePath, sectionAt, slugsOf, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, reading, serif, titleSize, imageBox, blockBox, freshFill, HANG, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, pieceAt, blankHeadPx, Counted, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
-import { iconButton, solidButton, textButton, toggleButton, switcher } from "./shared/buttons.js";
+import { endButton, iconButton, solidButton, textButton, toggleButton, switcher } from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
 import { field } from "./shared/field.js";
 import { cheer } from "./shared/cheer.js";
@@ -1212,14 +1212,14 @@ export default class Docs extends View {
 
   findBar(t, doc) {
     const { input, focused, words, at } = this.search, hits = this.hits(doc), some = hits.length > 0;
-    const button = (id, glyph, on, onClick, tip) => iconButton(id, `${ICON}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
+    const button = (id, glyph, on, onClick, tip, make = iconButton) => make(id, `${ICON}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
     return h_flex().id("find-bar").absolute().top(8).right(8).w(Math.min(380, this.width - 16)).h(36).px(3).gap(4).items_center()
       .rounded(lookOf(t).corner + 4).border_1().border_color(t.border).bg(t.popover).shadow_lg().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
       .child(div().flex_1().min_w(0).child(field(t, "find-text", input, focused)))
       .child(findSteps(t, { typed: Boolean(words.trim()), ready: !doc || readyToFind(doc), at, count: hits.length },
         button("find-prev", "chevron-up", some, (cx) => this.step(-1, cx), "Previous match (Shift+Enter)"),
         button("find-next", "chevron-down", some, (cx) => this.step(1, cx), "Next match (Enter)"),
-        button("find-close", "x", true, () => this.closeFind(), "Close (Escape)")));
+        button("find-close", "x", true, () => this.closeFind(), "Close (Escape)", endButton)));
   }
 
   key(e, cx) {

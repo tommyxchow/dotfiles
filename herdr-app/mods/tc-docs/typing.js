@@ -7,7 +7,7 @@ import { h_flex } from "gpui-base";
 import { closeOverlay, focused, hc, notify, openOverlay, props, run, terminals } from "herdr";
 import { goToSession } from "./shared/doc-session.js";
 import { isAgent } from "./shared/sessions.js";
-import { iconButton, solidButton } from "./shared/buttons.js";
+import { endButton, solidButton } from "./shared/buttons.js";
 import { textPx } from "./shared/lines.js";
 import { ROW, TEXT, lookOf } from "./shared/look.js";
 
@@ -101,6 +101,6 @@ export class SendBar {
       .child(h_flex().gap(8).items_center()
         .child(hold(solidButton("send-now", this.sending ? "Sending…" : "Send", t, (cx) => cx.spawn((cx) => this.send(cx)))))
         .child(div().text_color(t.dim).child("Enter")))
-      .child(hold(iconButton("send-close", "mods/tc-docs/x.svg", true, t, (cx) => { cx.stop_propagation(); this.close(); }, "Leave it typed")));
+      .child(hold(endButton("send-close", "mods/tc-docs/x.svg", true, t, (cx) => { cx.stop_propagation(); this.close(); }, "Leave it typed")));
   }
 }

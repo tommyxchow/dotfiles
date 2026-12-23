@@ -13,7 +13,7 @@ import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { settings } from "herdr";
 import { fitted, placed, scaledTo, panned, closer, over, toward, MOST } from "./zoom.js";
-import { iconButton } from "./shared/buttons.js";
+import { endButton, iconButton } from "./shared/buttons.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { floatRule } from "./shared/float-bar.js";
@@ -162,7 +162,7 @@ export class ImageView {
     const under = (e) => (short ? e.bottom(EDGE + BAR + GAP) : e.top(this.room.height - GAP));
     const { corner, box, line } = lookOf(t); // The corners and edge every menu has.
     const quiet = (e) => e.on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_up("left", (_e, cx) => cx.stop_propagation());
-    const button = (id, glyph, tip, onClick, on = true) => iconButton(id, `${icons}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
+    const button = (id, glyph, tip, onClick, on = true, make = iconButton) => make(id, `${icons}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
     const word = (id, label, tip, onClick, on = Boolean(size)) => (!on ? div().id(id).text_color(`${t.dim}80`) : lit(t, id, div()).text_color(t.muted)).h(ROW).px(8).flex().items_center().justify_center().text_size(TEXT).font_medium().when(on, (e) => e.cursor_pointer().map(tipOn(t, id, tip))
       .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); })).child(label);
     // With more pictures, one that can't be copied keeps the button's place, dimmed, or the arrows would move under the pointer.
@@ -185,7 +185,7 @@ export class ImageView {
       .when(Boolean(caption.words && (path || this.loading)), (e) => e.child(under(shade(div().id("zoomed-caption")).absolute()).left(0).right(0).flex().justify_center()
         // Zoomed in, it would lie over the picture, and a comment's box lies over it.
         .child(div().id("zoomed-words").max_w(caption.wide).max_h(LINES * LINE).overflow_hidden().text_size(13).line_height(`${LINE}px`).text_center().text_color(t.muted).opacity(inside || written ? 0 : 1).transition("opacity", 120).child(caption.words))))
-      .child(quiet(shade(div().id("zoomed-close")).absolute().top(12).right(12).rounded(corner + 2).border_1().border_color(line).bg(t.popover).p(1)).child(button("zoomed-x", "x", "Close", close)))
+      .child(quiet(shade(div().id("zoomed-close")).absolute().top(12).right(12).rounded(corner + 2).border_1().border_color(line).bg(t.popover).p(1)).child(button("zoomed-x", "x", "Close", close, true, endButton)))
       // The zoom stays there, dimmed, for a picture that can't be shown, so the arrows hold still.
       .when(Boolean(size || among), (e) => e.child(shade(div().id("zoomed-tools")).absolute().bottom(EDGE).left(0).right(0).flex().justify_center()
         .child(quiet(h_flex().id("zoomed-bar").items_center().gap(2).p(FLOAT_PAD).rounded(box).border_1().border_color(line).bg(t.popover).shadow_lg())
