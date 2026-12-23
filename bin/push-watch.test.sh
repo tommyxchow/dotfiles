@@ -281,8 +281,9 @@ end_hung || fail "a gh that hangs was stopped, which signs you out when it was r
 fresh; look 1 "[$passed]"; jobs 1 "$mac"
 expect 0 'GREEN: *' "a run already finished at the deadline still gives its result" main 0
 
-fresh; look 1 "[$passed]"; look 2 hang; jobs 1 "$mac"
+fresh; look 1 "[$passed]"; look 2 hang; jobs 1 "$mac"; start=$SECONDS
 expect 0 'GREEN: *' "a run seen finished counts when the second look hangs" main 4
+((SECONDS - start < 90)) || fail "it held the output open for $((SECONDS - start))s"
 
 # Checks other apps post on the commit, like a deploy.
 ci_passes() { fresh "$1"; look 1 "[$passed]"; jobs 1 "$mac"; }

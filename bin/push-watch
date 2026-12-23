@@ -430,5 +430,5 @@ done <<<"$others"
 [ -n "$has_ci$good" ] || no_ci "No other service's check had passed on it by then either$(aside)."
 note passed
 after=
-[ -z "$has_ci" ] || after=$(list_after 2>/dev/null)
+[ -z "$has_ci" ] || after=$(exec 2>/dev/null; list_after)  # exec for the same reason as in `note`
 finish 0 "GREEN: $ci${good:+, and ${good#, } passed}$(aside)$urls${after:+ - not waited for: $after}"
