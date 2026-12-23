@@ -2514,6 +2514,14 @@ test("a doc's link has its folder's name too when its own is one word", async ()
   assert.deepEqual(["~/docs/nav/plan.md", "~/docs/nav/nav-plan.md", "~/docs/nav/before.png", "https://a.test/nav/plan.md"].map(linkName), ["nav/plan", "nav-plan", "before.png", "a.test"]);
 });
 
+test("a failed run links each of its runs, and what shipped has one quiet link to its last commit after its docs", async () => {
+  const { linksOf } = await loadMod("../shared/activity-view.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme()), run = (n) => `https://github.com/me/app/actions/runs/${n}`, commit = (n) => `https://github.com/me/app/commit/abc123${n}def`;
+  const names = (entry) => linksOf(t, "x", entry).map(seen);
+  assert.equal(linksOf(t, "x", { kind: "wrong", links: [commit(1), run(1), run(2), run(3)] }).length, 3);
+  assert.equal(linksOf(t, "x", { kind: "shipped", links: ["a", "b", "c", "d"].map((name) => `https://${name}.test/`) }).length, 4);
+  assert.deepEqual(names({ kind: "shipped", links: [commit(1), run(1), "https://a.test/", commit(2)] }), ["a.test", "abc1232"]);
+});
+
 test("the card has the news in short, who and when, what it means, its links, and a line to paste to a session", async () => {
   const title = "A long title that runs well past the two lines a row of the sidebar has for it, so only the card can say all of it", home = tempFolder("side-test-");
   const entry = { id: "a", title, by: "nav", more: "First part.\nSecond part.", report: "2026-12-19-a.md", links: ["https://github.com/me/app/pull/12", "https://github.com/me/app/commit/abc1234def", "https://github.com/me/app/actions/runs/9", `${home.replaceAll("\\", "/")}/docs/nav/nav-plan.md`, "https://five.test/x"] };
@@ -2522,10 +2530,10 @@ test("the card has the news in short, who and when, what it means, its links, an
   const { rest, cx } = await activity([], logged([entry], home));
   const card = () => rest("activity-a");
   layOut(card(), cx); layOut(old, yesterday.cx);
-  assert.equal(seen(card()), "A long title that runs well past the two lines a row of the sidebar has for itShipped 11:59am by navOnly the card can say all of itOpen the report#12abc1234CI runnav-plan");
+  assert.equal(seen(card()), "A long title that runs well past the two lines a row of the sidebar has for itShipped 11:59am by navOnly the card can say all of itOpen the report#12nav-planfive.testabc1234");
   assert.match(seen(old), /^ShortShipped yesterday at 6:00amWhy\.a\.test$/);
   const copied = []; cx.open_url = (url) => copied.push(["open", url]); cx.write_to_clipboard = (words) => copied.push(["copy", words]);
-  for (const id of ["card-a-link-0", "card-a-link-3", "card-a-report", "card-a-copy"]) click(find(card(), id), cx);
+  for (const id of ["card-a-link-0", "card-a-link-1", "card-a-report", "card-a-copy"]) click(find(card(), id), cx);
   click(find(yesterday.rest("activity-b"), "card-b-copy"), cx);
   const day = new Date(NOW), before = new Date(NOW - 30 * 3600_000), short = (d) => `${d.getMonth() + 1}/${d.getDate()}`, base = home.replaceAll("\\", "/");
   assert.deepEqual(copied, [["open", entry.links[0]], ["copy", `About "${title}" (${short(day)}, 11:59am), full report: ${base}/.local/state/activity/reports/2026-12-19-a.md.`], ["copy", `About "Short" (${short(before)}, 6:00am): Why. https://www.a.test/x`]]);

@@ -122,12 +122,20 @@ export function follow(link, cx, other = () => cx.write_to_clipboard(link)) {
   else if (inDocs(doc)) run(`tc-docs.read=${doc}${section.length > 1 ? section : ""}`);
   else other();
 }
-export function linkTo(t, id, label, tip, onClick) {
-  return div().id(id).min_w(0).py(4).truncate().cursor_pointer().font_medium().text_color(t.link).map(tipOn(t, id, tip)).hover((s) => s.text_color(t.foreground)).active((s) => s.opacity(0.7))
+// `quiet` is for one that's only there for whoever looks for it, beside the one most people want.
+export function linkTo(t, id, label, tip, onClick, quiet = false) {
+  return div().id(id).min_w(0).py(4).truncate().cursor_pointer().when(!quiet, (el) => el.font_medium()).text_color(quiet ? lookOf(t).faint : t.link).map(tipOn(t, id, tip)).hover((s) => s.text_color(t.foreground)).active((s) => s.opacity(0.7))
     .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).child(label);
 }
 const LINKS = 4; // A row of them, with the report's. A longer story links the rest from its report.
-export const linksOf = (t, id, entry) => entry.links.slice(0, LINKS).map((link, i) => linkTo(t, `${id}-link-${i}`, linkName(link), /^https?:/i.test(link) || inDocs(link) ? link : `Copy ${link}`, (cx) => follow(link, cx)).max_w(160).text_ellipsis_middle());
+// Commits and their runs on GitHub are the proof, not the news, so there's one, the commit it all ended on, and the report has the rest.
+// What went wrong has no report, and its runs are where to read on, so those are all there.
+const isCommit = (link) => /\/commit\//.test(link), isRun = (link) => /\/actions\/runs\//.test(link);
+const proofOf = ({ kind, links }) => { const runs = links.filter(isRun), commits = links.filter(isCommit); return kind === "wrong" ? (runs.length ? runs : commits).slice(-LINKS) : (commits.length ? commits : runs).slice(-1); };
+export function linksOf(t, id, entry) {
+  const proof = proofOf(entry), links = [...entry.links.filter((link) => !isCommit(link) && !isRun(link)).slice(0, LINKS - proof.length), ...proof];
+  return links.map((link, i) => linkTo(t, `${id}-link-${i}`, linkName(link), /^https?:/i.test(link) || inDocs(link) ? link : `Copy ${link}`, (cx) => follow(link, cx), entry.kind !== "wrong" && proof.includes(link)).max_w(160).text_ellipsis_middle());
+}
 
 // The story's lines, each a paragraph of its own.
 const paragraphs = (entry) => entry.more.split("\n").map((line) => line.trim()).filter(Boolean);
