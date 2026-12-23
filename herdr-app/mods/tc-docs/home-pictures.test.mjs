@@ -10,7 +10,7 @@ import { tempFolder } from "../../test/temp-folder.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { stepsOf } = await loadMod("../shared/steps.js");
-const { PICTURE } = await loadMod("tc-docs/home-style.js");
+const { AGENT_HIGH, PICTURE, SAVED } = await loadMod("tc-docs/home-style.js");
 const agent = (name, more = {}) => ({ address: name, name, app: { icon: "icons/claude.svg", tint: false }, state: "working", since: 1, born: 1000, says: "Moving the menu", task: "A calmer menu", steps: stepsOf({ now: "build", done: ["plan"] }), wrong: false, folder: `/code/${name}`, model: "Opus", work: [], did: [], context: null, finished: null, run: null, ...more });
 
 const base = tempFolder("card-pictures-").replace(/\\/g, "/");
@@ -47,11 +47,11 @@ test("every saved picture is one size in one place, on cards of one height with 
   await until(() => names.every((name) => page.at(`picture-${name}`)));
   for (const name of names) {
     const it = page.at(`picture-${name}`);
-    assert.deepEqual([...px(it), style(it, "right"), style(it, "top")], [192, 152, 6, 6], name);
+    assert.deepEqual([...px(it), style(it, "right"), style(it, "top")], [PICTURE.wide, PICTURE.high, 6, 6], name);
     assert.ok(style(it, "rounded"), "a card doesn't cut what's in it");
   }
   assert.equal(page.at("picture-pic-none"), null);
-  assert.deepEqual([...names, "pic-none"].map((name) => style(page.at(`face-${name}`), "h")), [164, 164, 164, 164]);
+  assert.deepEqual([...names, "pic-none"].map((name) => style(page.at(`face-${name}`), "h")), [AGENT_HIGH, AGENT_HIGH, AGENT_HIGH, AGENT_HIGH]);
   const half = await home([agent("pic-nav"), agent("beside")], { width: 740 });
   await until(() => half.pictures.of(agent("pic-nav"), "small", true));
   assert.equal(half.at("picture-pic-nav"), null, "too narrow for one");
@@ -62,21 +62,27 @@ test("the most a card has to say leaves its steps where every other card's are",
   assert.ok(2 * AGENT_Y + 5 * 20 + 6 + WALK_ROOM <= AGENT_HIGH, "its first line, four under it, and the walk");
 });
 
-test("what picture.mjs saves for a card at rest is twice what's drawn", () => assert.deepEqual(CARD.small, [2 * PICTURE.wide, 2 * PICTURE.high]));
+test("what picture.mjs saves for a card at rest is the shape that's drawn, with pixels for a sharp screen", () => {
+  assert.deepEqual(SAVED, CARD.small);
+  assert.ok(Math.abs(SAVED[0] / SAVED[1] - PICTURE.wide / PICTURE.high) < 0.01 && SAVED[0] >= 2 * PICTURE.wide);
+});
 
-test("with no picture and few words an agent stands on its steps by name, and with more words they're the small ones", async () => {
-  const says = "Full Node tests and a second review of every file it touched, then the push to main and its install on this PC";
+test("every card has its steps the same way in the same place, whatever its words, picture or step, and one with none keeps their room", async () => {
   save("pic-steps");
-  const all = [agent("few"), agent("many", { says, task: "Code blocks get a header row, with no column for buttons beside it, and scroll sideways" }), agent("unknown", { steps: null }), agent("pic-steps")], page = await home(all);
-  page.show("agents");
-  await until(() => page.at("picture-pic-steps"));
-  assert.deepEqual(all.map(({ name }) => Boolean(page.at(`named-${name}`))), [true, false, false, false]);
-  const few = text(page.at("face-few"));
-  for (const { name } of agent("few").steps) assert.ok(few.includes(name), name);
-  assert.doesNotMatch(few, /of 6/, "its step is said once");
-  assert.match(text(page.at("face-many")), /Build2 of 6/);
-  const narrow = await home([agent("few")], { width: 280 });
-  assert.equal(narrow.at("named-few"), null, "too narrow for six names");
+  const done = ["plan", "build", "ci", "review", "uat", "shipped"], long = "Full Node tests and a second review of every file it touched, then the push to main and its install on this PC";
+  const all = [agent("few", { says: null, task: null }), agent("many", { says: long, task: long, finished: { title: long, at: 5 } }), agent("pic-steps"), agent("live", { state: "shipped", steps: stepsOf({ done }) }), agent("unknown", { steps: null })];
+  for (const width of [1490, 740, 300]) {
+    const page = await home(all, { width });
+    page.show("agents");
+    if (width === 1490) await until(() => page.at("picture-pic-steps"));
+    const [first, ...rest] = all.map(({ name }) => {
+      const face = page.at(`face-${name}`), band = findAll(face, (n) => findAll(n, (it) => it.elementId?.startsWith("walker-")).length && style(n, "bottom") != null)[0], room = findAll(band, (n) => style(n, "h") != null)[0];
+      const steps = page.at(`steps-${name}`);
+      return { high: style(face, "h"), left: style(band, "left"), bottom: style(band, "bottom"), room: px(room), steps: steps && px(steps), named: Boolean(page.at(`named-${name}`)) };
+    });
+    for (const it of rest) assert.deepEqual({ ...it, steps: it.steps ?? first.steps }, first, `${width}`);
+    assert.ok(first.steps && !first.named);
+  }
 });
 
 // Each line of an element as it's drawn.
@@ -84,9 +90,9 @@ const drawnLines = (el) => findAll(el, (n) => style(n, "truncate")).map(text);
 const linesOf = (page, name) => ({ title: drawnLines(page.at(`title-${name}`)), said: drawnLines(page.at(`lines-${name}`)) });
 
 test("beside a picture what it does now gets two lines before what it's for gets a third, and both before what it finished", async () => {
-  const task = "Code blocks get a header row, with no column for buttons", finished = { title: "Earlier work", at: 5 };
+  const task = "Code blocks get a header row, with no column for buttons beside it", finished = { title: "Earlier work", at: 5 };
   for (const name of ["pic-long", "pic-brief", "pic-three"]) save(name);
-  const page = await home([agent("pic-long", { task, says: "Full Node tests and a second review, then the push and its install", finished }), agent("pic-brief", { task, says: "On it", finished }), agent("pic-three", { says: "On it", finished })]);
+  const page = await home([agent("pic-long", { task, says: "Full Node tests and a second review of every file, then the push and its install", finished }), agent("pic-brief", { task, says: "On it", finished }), agent("pic-three", { says: "On it", finished })], { width: 1400 });
   await until(() => page.at("picture-pic-long") && page.at("picture-pic-brief") && page.at("picture-pic-three"));
   const long = linesOf(page, "pic-long"), brief = linesOf(page, "pic-brief");
   assert.deepEqual([long.title.length, long.said.length], [2, 2]);
@@ -108,7 +114,7 @@ test("beside a picture one that ended has its time by its state, once, and on a 
   const at = new Date().setHours(0, 5), ended = { finished: { title: "The menu is live", at }, since: at + 60_000, says: null }, later = { ...ended, since: at + 3_600_000, says: "Answered a question about the menu and what comes after it" };
   for (const name of ["pic-shipped", "pic-done", "pic-later"]) save(name);
   const all = [agent("pic-shipped", { state: "shipped", ...ended }), agent("pic-done", { state: "done", ...ended }), agent("pic-later", { state: "shipped", ...later })];
-  const page = await home(all), says = (page, name) => text(page.at(`face-${name}`));
+  const page = await home(all, { width: 1400 }), says = (page, name) => text(page.at(`face-${name}`));
   await until(() => all.every(({ name }) => page.at(`picture-${name}`)));
   assert.match(says(page, "pic-shipped"), /^pic-shippedShipped12:05amA calmer menu/);
   for (const { name } of all) assert.equal(says(page, name).split("12:05am").length, 2, name);

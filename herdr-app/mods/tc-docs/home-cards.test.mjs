@@ -30,10 +30,8 @@ async function home(agents, { found = {}, words = {}, open = true, ...state } = 
   const at = (id) => (id.startsWith("look-") ? find(opened(id.slice(5)), id) : page.at(id));
   return { ...page, asked, opened, at, tick: async () => { const before = asked.length; page.draw(); page.tick(); await page.settle(); if (asked.length > before) await under; } };
 }
-// A page whose cards are too narrow for the six names, so their steps are the small ones.
-const NARROW = { width: 290 };
 // The agent's icon on its steps, whose id has the card's width in it.
-const walker = (page, id) => findAll(page.draw(), (n) => new RegExp(`^walker-(named-)?\\d+-${id}$`).test(n.elementId ?? ""))[0];
+const walker = (page, id) => findAll(page.draw(), (n) => new RegExp(`^walker-\\d+-${id}$`).test(n.elementId ?? ""))[0];
 const cards = (page) => findAll(page.draw(), (n) => /^face-/.test(n.elementId ?? "")).map((n) => n.elementId.slice(5));
 const many = (n) => Array.from({ length: n }, (_, i) => agent(`w${i}`));
 
@@ -55,10 +53,10 @@ test("a card says only what something said: a plain session leads with its name,
 test("one that ended says what it finished and when, once, and one that says it already doesn't say it twice", async () => {
   const at = new Date().setHours(0, 5), last = { finished: { title: "The menu is live", at }, since: at + 60_000 }, later = { ...last, since: at + 3_600_000 };
   const page = await home([agent("a", "shipped", { ...last, says: "Pushed and installed" }), agent("b", "done", { says: "Ready for you to look" }), agent("c", "working", { ...last, says: "The menu is live." }), agent("d", "done", { ...later, says: "Answered your question" })]);
-  assert.equal(text(page.at("face-a")), "aShippedThe menu is live12:05amPlanBuildCIReviewUATShipped", "with one time, the one it finished at");
+  assert.equal(text(page.at("face-a")), "aShippedThe menu is live12:05amBuild2 of 6", "with one time, the one it finished at");
   assert.deepEqual(["a", "b", "c", "d"].map((id) => text(page.at(`lines-${id}`))), ["The menu is live12:05am", "Ready for you to look", "The menu is live.", "Answered your questionThe menu is live12:05am"]);
   const again = await home([agent("e", "shipped", { ...later, says: "Answered your question" })]);
-  assert.equal(text(again.at("face-e")), "eShippedAnswered your questionThe menu is live12:05amPlanBuildCIReviewUATShipped", "and never a later turn's as when it shipped");
+  assert.equal(text(again.at("face-e")), "eShippedAnswered your questionThe menu is live12:05amBuild2 of 6", "and never a later turn's as when it shipped");
 });
 
 test("cards in a row are one height, so their steps are level, and a long goal takes two lines and no more", async () => {
@@ -76,7 +74,7 @@ test("nothing is claimed of what an agent has in front of it before it's known, 
 });
 
 test("one at it again after its work shipped says that, and doesn't call itself shipped", async () => {
-  const steps = stepsOf({ done: ["build", "shipped"] }), page = await home([agent("again-on-it", "working", { steps }), agent("rests-now", "shipped", { steps })], NARROW);
+  const steps = stepsOf({ done: ["build", "shipped"] }), page = await home([agent("again-on-it", "working", { steps }), agent("rests-now", "shipped", { steps })]);
   assert.equal(text(walker(page, "again-on-it")) + text(page.at("ahead-again-on-it")), "");
   assert.equal(text(page.at("ahead-rests-now")), "Shipped");
 });
@@ -432,9 +430,10 @@ test("an agent that only sits there is left to Agents, and with none under way t
 
 test("it stands on the step under way, at the end once shipped, and on no step while nothing is known of its work", async () => {
   const done = ["plan", "build", "ci", "review", "uat"];
-  const page = await home([agent("a", "wrong", { steps: stepsOf({ now: "ci", done: ["build"] }) }), agent("b", "done", { steps: stepsOf({ now: "shipped", done }) }), agent("c", "shipped", { steps: stepsOf({ done: [...done, "shipped"] }) }), agent("d", "working", { steps: null })], NARROW);
+  const page = await home([agent("a", "wrong", { steps: stepsOf({ now: "ci", done: ["build"] }) }), agent("b", "done", { steps: stepsOf({ now: "shipped", done }) }), agent("c", "shipped", { steps: stepsOf({ done: [...done, "shipped"] }) }), agent("d", "working", { steps: null }), agent("e", "working", { app: null })]);
   page.show("agents");
   assert.deepEqual(["a", "b", "c", "d"].map((id) => text(page.at(`ahead-${id}`)) + text(walker(page, id))), ["CI3 of 6", "To ship", "Shipped", "No steps yet"]);
+  assert.equal(findAll(walker(page, "e"), (n) => ["svg", "image"].includes(n.kind)).length, 0, "one with no icon has no body there");
   const left = (id) => style(walker(page, id), "left");
   assert.equal(left("d"), 0);
   assert.ok(left("a") > left("d") && left("b") > left("a"), "where it is on the card, so a walk to the last step goes forward");
@@ -451,36 +450,10 @@ test("it stands on the step under way, at the end once shipped, and on no step w
   assert.equal(feet + WALKERS["icons/claude.svg"].under, STEPS_H + 2, "its feet clear of the mark");
 });
 
-test("a skipped step is a gray circle with a slash on the card, never a filled one", async () => {
-  const page = await home([agent("a", "working", { steps: stepsOf({ now: "ci", done: ["build"] }) })]), slot = page.at("step-a-plan");
-  assert.equal(style(slot, "bg"), undefined);
-  assert.equal(findAll(slot, (n) => n.kind === "svg").length, 1);
-  assert.ok(style(page.at("step-a-build"), "bg"));
-});
-
-test("on steps with their names it stands over its own, clear of the mark, at every one", async () => {
-  const ids = stepsOf({ now: "plan", done: [] }).map(({ id }) => id), page = await home(ids.map((now, i) => agent(`on-${now}`, "working", { steps: stepsOf({ now, done: ids.slice(0, i) }) })), { width: 1490 });
-  page.show("agents");
-  const { NAMED_H } = await loadMod("../shared/steps-view.js"), { WALKERS } = await loadMod("tc-docs/home-style.js");
-  for (const id of ids) {
-    const body = walker(page, `on-${id}`), named = page.at(`named-on-${id}`), now = findAll(named, (n) => n.elementId?.startsWith("now-"))[0], from = style(findAll(named, (n) => style(n, "pl"))[0], "pl");
-    assert.ok(Math.abs(style(body, "left") + 12 - (from + style(now, "left") + style(now, "size") / 2)) <= 1, id);
-    assert.equal(style(body, "bottom") + WALKERS["icons/claude.svg"].under, NAMED_H + 2);
-  }
-});
-test("on steps with their names one that shipped stands at the end, working again or not, one with no icon has no body there, and it all fits", async () => {
-  const steps = stepsOf({ done: ["build", "shipped"] }), page = await home([agent("named-end", "shipped", { steps }), agent("named-again", "working", { steps }), agent("named-plain", "working", { app: null })]);
-  const { AGENT_HIGH, AGENT_Y, WALKER } = await loadMod("tc-docs/home-style.js"), { NAMED_H } = await loadMod("../shared/steps-view.js");
-  for (const id of ["named-end", "named-again", "named-plain"]) { assert.ok(page.at(`named-${id}`), id); assert.equal(text(walker(page, id)) + text(page.at(`ahead-${id}`)), "", "its step is named under its mark"); }
-  assert.equal(style(walker(page, "named-end"), "left"), style(walker(page, "named-again"), "left"));
-  assert.ok(style(walker(page, "named-end"), "left") > style(walker(page, "named-plain"), "left"));
-  assert.equal(findAll(walker(page, "named-plain"), (n) => ["svg", "image"].includes(n.kind)).length, 0);
-  assert.ok(2 * AGENT_Y + 3 * 20 + 6 + NAMED_H + 2 + WALKER.size <= AGENT_HIGH, "its first line, two under it, and the walk");
-});
 test("only a step that changes under your eyes is walked to: not a first draw, a redraw, a new order, or one that changed while Home was hidden", async () => {
   const at = (name, now, state) => agent(name, state, { steps: now && stepsOf({ now, done: ["plan"] }) }), page = await home([at("one", "build"), at("two", "build"), at("new", null)]);
   const turn = (...agents) => { host.state.shared = { ...host.state.shared, [WORK]: { at: Date.now(), loose: [], agents } }; };
-  const paces = () => { const all = page.draw(); return findAll(all, (n) => /^(walker|now|fill|ahead)-(named-)?\d+-/.test(n.elementId ?? "") && n.calls.some(([name]) => name === "transition")).filter((n) => n.calls.find(([name]) => name === "transition")[1][1].duration > 1).map((n) => n.elementId.split("-").at(-1)); };
+  const paces = () => { const all = page.draw(); return findAll(all, (n) => /^(walker|now|fill|ahead)-\d+-/.test(n.elementId ?? "") && n.calls.some(([name]) => name === "transition")).filter((n) => n.calls.find(([name]) => name === "transition")[1][1].duration > 1).map((n) => n.elementId.split("-").at(-1)); };
   const walking = (ms) => later(ms, () => { page.tick(); return [...new Set(paces())]; });
   for (const ms of [0, 1000, 2000, 3000, 4000, 5000]) assert.deepEqual(walking(ms), [], "drawn again");
   later(5000, () => turn(at("two", "build", "wrong"), at("new", "build"), at("one", "build")));

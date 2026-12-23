@@ -10,7 +10,7 @@ import { imageCopier } from "./shared/doc-images.js";
 import { isDark } from "./shared/look.js";
 import { drawnFrom, inTheme, savedIn } from "./shared/spot.js";
 import { foldersOf } from "./home-looks.js";
-import { PICTURE } from "./home-style.js";
+import { SAVED } from "./home-style.js";
 
 // A picture is saved a few times a day, and asking is one small file read for each folder.
 const EVERY_MS = 30_000;
@@ -26,7 +26,7 @@ const COPIES = "card-images", copy = imageCopier(COPIES, () => [...known.values(
 const there = async (it) => { const all = await fs.readdir(`${appHome()}/${COPIES}`).catch(() => []); return copiesOf(it).every((path) => all.includes(path.split("/").at(-1))); };
 
 // One whose small picture isn't the shape a card draws is none.
-const saved = async (folder) => { const it = await savedIn(folder); return it?.small[0] === 2 * PICTURE.wide && it.small[1] === 2 * PICTURE.high ? it : null; };
+const saved = async (folder) => { const it = await savedIn(folder); return it?.small[0] === SAVED[0] && it.small[1] === SAVED[1] ? it : null; };
 
 export class Pictures {
   constructor() { this.wanted = []; this.asked = null; this.at = 0; }

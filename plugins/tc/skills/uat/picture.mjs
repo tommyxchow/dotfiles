@@ -33,8 +33,8 @@
 //
 // `card` is the spot worth a glance, saved in card/ beside the picture, where Herdr's
 // Home finds it when that folder is ~/docs/<your agent name>/ or your plan's in ~/docs. The
-// card that opens shows the spot whole. At rest every card's picture is one size, 192 by
-// 152, so it shows the spot with what's around it in the photo: give a photo of the screen
+// card that opens shows the spot whole. At rest every card's picture is one size, 158 by
+// 125, so it shows the spot with what's around it in the photo: give a photo of the screen
 // and a crop, never one cut to the spot. A tall spot shows its top there and one past
 // 800px wide its left. Pick one thing with a shape or a color to know it by, like a chart,
 // a card, or a colored list, since a page of text is only gray lines at that size. Its edges go

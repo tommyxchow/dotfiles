@@ -109,12 +109,9 @@ function endsOf(steps, room) {
   const half = (step) => Math.round(textPx(step.name, NAME) / 2), left = half(steps[0]) - LARGE.box / 2;
   return { left, long: room - left - half(steps.at(-1)) + LARGE.box / 2 };
 }
-// How tall they are, names and all, and where the middle of step `i` is, for what stands on one.
-export const NAMED_H = 40;
-export const namedMiddleOf = (steps, i, room) => { const { left, long } = endsOf(steps, room); return left + middleOf(i, long, LARGE); };
-export function namedSteps(t, id, steps, now, room, { policy } = {}) {
+export function namedSteps(t, id, steps, now, room) {
   const { faint } = lookOf(t), { left, long } = endsOf(steps, room);
-  return v_flex().id(`named-${id}`).w(room).gap(4).pt(2).child(div().pl(left).child(stepLine(t, id, steps, now, long, { large: true, policy })))
+  return v_flex().id(`named-${id}`).w(room).gap(4).pt(2).child(div().pl(left).child(stepLine(t, id, steps, now, long, { large: true })))
     .child(div().relative().h(18).children(steps.map(({ id: step, name, at }, i) => named(nameOf({ id: step, name, at }), left + middleOf(i, long, LARGE)).id(`name-${id}-${step}`)
       .text_color(at === "now" ? t.foreground : at === "done" ? t.muted : faint).when(at === "now", (el) => el.font_medium()))));
 }

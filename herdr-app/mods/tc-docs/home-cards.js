@@ -1,6 +1,7 @@
 // The agents as cards, each a glance for someone who doesn't follow them: what it's for, what it's doing now, the last thing
 // it finished, and the agent itself standing on the step its work is at. It walks to the next one when the work moves on.
-// Beside its words is the picture the agent saved of its work, when it has one (home-pictures.js).
+// Every card has its steps the same way, across its bottom from edge to edge, whatever else it says. Beside its words is the picture
+// the agent saved of its work, when it has one (home-pictures.js).
 // Resting on one opens the sidebar's own card with the rest, and with what the agent has in front of it, like its last
 // change (home-looks.js).
 
@@ -16,7 +17,7 @@ import { textPx, wordLines } from "./shared/lines.js";
 import { ICON, TEXT, isDark, lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { whereOf } from "./shared/steps.js";
-import { NAMED_H, STEPS_H, isShipped, middleOf, namedMiddleOf, namedSteps, stepLine } from "./shared/steps-view.js";
+import { STEPS_H, isShipped, middleOf, stepLine } from "./shared/steps-view.js";
 import { LIVE, stateColor, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
 import { AGENT_GAP, AGENT_HIGH, AGENT_LEAST, AGENT_LEAST_TWO, AGENT_X, AGENT_Y, CODE, CODE_LINE, GOAL, LOOK, LOOK_NAME, LOOK_X, PICTURE, PICTURE_AT, PICTURE_IN, SMALL, WALKER, WALKERS, WALK_ROOM, addedLine, removedLine } from "./home-style.js";
@@ -83,19 +84,17 @@ const UNKNOWN = { name: "No steps yet", count: "" }, NOTHING = { name: "", count
 const BESIDE = 6; // Between it and the words.
 const CLEAR = 2; // Between its feet and the mark, or an × reads as part of them.
 
-// With room (`names`), its steps are the large ones with each one's name, as on the card that opens, and it stands over its own with nothing to say.
-// It walks with its ring, so only when its step has just changed (`walks` in motion.js).
-function walk(t, agent, room, names = false) {
+// It walks with its ring, so only when its step has just changed (`walks` in motion.js). The six names are on the card that opens.
+function walk(t, agent, room) {
   const { address, steps, state, wrong } = agent, { size, under } = WALKERS[agent.app?.icon] ?? WALKER, body = agent.app && appIcon(agent.app, size, t);
-  const now = steps ? steps.findIndex(({ at }) => at === "now") : -1, at = !steps ? 0 : now < 0 ? 5 : now, stand = (names ? NAMED_H : STEPS_H) + CLEAR - under, middle = names ? namedMiddleOf(steps, at, room) : middleOf(at, room);
-  const again = steps && isShipped(steps) && LIVE.has(state), { name, count } = again || names ? NOTHING : steps ? whereOf(steps) : UNKNOWN; // At it again after it shipped: its state is at the card's top.
+  const now = steps ? steps.findIndex(({ at }) => at === "now") : -1, at = !steps ? 0 : now < 0 ? 5 : now, stand = STEPS_H + CLEAR - under, middle = middleOf(at, room);
+  const again = steps && isShipped(steps) && LIVE.has(state), { name, count } = again ? NOTHING : steps ? whereOf(steps) : UNKNOWN; // At it again after it shipped: its state is at the card's top.
   // It stands over the middle of its step's mark, and within the card at both ends. Its words go ahead of it on the last step, and wherever they don't fit after it.
-  const x = Math.round(Math.max(0, Math.min(room - size, middle - size / 2))), ahead = x + size + BESIDE + textPx(`${name} ${count}`, SMALL) > room, moves = !isStill(), id = `${names ? "named-" : ""}${room}-${address}`;
+  const x = Math.round(Math.max(0, Math.min(room - size, middle - size / 2))), ahead = x + size + BESIDE + textPx(`${name} ${count}`, SMALL) > room, moves = !isStill(), id = `${room}-${address}`;
   const pace = steps ? t.motion?.walks?.(`walker-${id}`, at, WALK) ?? HELD : HELD;
   const says = (id, on) => h_flex().id(`${id}-${address}`).h(size).gap(4).text_size(SMALL).whitespace_nowrap().children(on ? [div().font_medium().text_color(steps ? t.foreground : t.muted).child(name), count && div().text_color(t.muted).child(count)].filter(Boolean) : []);
-  const line = names ? namedSteps : stepLine;
-  return div().relative().w(room).h(names ? NAMED_H + CLEAR + size : WALK_ROOM).flex_none()
-    .when(Boolean(steps), (e) => e.child(div().absolute().left(0).bottom(0).child(line(t, address, steps, stepState(state, wrong), room, { policy: WALK }))))
+  return div().relative().w(room).h(WALK_ROOM).flex_none()
+    .when(Boolean(steps), (e) => e.child(div().absolute().left(0).bottom(0).child(stepLine(t, address, steps, stepState(state, wrong), room, { policy: WALK }))))
     .child(says("ahead", ahead).absolute().bottom(stand).left(0).w(Math.max(0, x - BESIDE)).justify_end().opacity(ahead ? 1 : 0).when(moves, (e) => e.transition("opacity", ahead && pace !== HELD ? ARRIVED : HELD)))
     .child(h_flex().id(`walker-${id}`).absolute().bottom(stand).left(x).gap(BESIDE).items_center()
       .when(moves, (e) => e.transition("left", pace)).children(body ? [body, says("step", !ahead)] : [says("step", !ahead)]));
@@ -140,11 +139,9 @@ const titled = (t, words) => div().h(LINE).truncate().text_size(GOAL).line_heigh
 const LINES = 4, TITLE = 2, TITLE_NARROW = 3;
 // Beside a picture, how much room what it finished needs to have its time on its line. With less the time is up beside its state.
 const TIMED_AT = 240;
-// How much room the six names need side by side, and how many lines leave their steps the height for it.
-const NAMED_AT = 270, NAMED_LINES = 2;
-// What one card shows, laid out: { picture, room, words, lines, timed, named } and what it says. `room` is the words'. Beside a picture they
-// have half the card, so what it does now can take two lines, and what it's for (`words`) a third when that needs only one. `timed` says
-// whether one of the lines has its time, and `named` whether its steps have the room for their names, which a picture would take.
+// What one card shows, laid out: { picture, room, words, lines, timed } and what it says. `room` is the words'. Beside a picture they
+// have about half the card, so what it does now can take two lines, and what it's for (`words`) a third when that needs only one. `timed` says
+// whether one of the lines has its time.
 function laidOut(t, agent, view, width) {
   const says = saysOf(t, agent), picture = width >= PICTURE_AT ? view.pictures.of(agent, "small", isDark(t)) : null;
   const room = width - AGENT_X - (picture ? 12 + PICTURE.wide + PICTURE_IN : AGENT_X), long = says.lines.length > 0 && wordLines(says.lines[0].words, TEXT, room, 2).length > 1;
@@ -157,24 +154,23 @@ function laidOut(t, agent, view, width) {
     left -= shown.length;
     return shown.map((words) => ({ words, color: line.color, at, mark: line.mark }));
   });
-  const named = !picture && Boolean(agent.steps) && room >= NAMED_AT && title.length + lines.length <= NAMED_LINES;
-  return { ...says, picture, room, words: title, lines, timed: lines.some(({ at }) => at), named };
+  return { ...says, picture, room, words: title, lines, timed: lines.some(({ at }) => at) };
 }
 
 // `over` is empty where the title would only say it again, and the title goes up to its line then.
-function card(t, agent, view, width, { over, inFolder, title, picture, room, words, lines, timed, named }) {
+function card(t, agent, view, width, { over, inFolder, title, picture, room, words, lines, timed }) {
   const { box, card: fill, cardOver, cardPress } = lookOf(t), wide = Math.min(CARD_MOST, Math.max(CARD_LEAST, width)), now = Date.now();
   const { address, state } = agent, go = () => goTo(address), id = `agent-${address}`, own = `home-${address}`, loud = state === "blocked" || state === "wrong", since = sinceOf(agent, now, timed);
-  const side = v_flex().w(room).h(AGENT_HIGH).flex_none().py(AGENT_Y)
+  const side = v_flex().w(room).flex_none().pt(AGENT_Y)
     .child(h_flex().h(LINE).flex_none().gap(6).items_center().children(inFolder ? [icon("mods/tc-files/folder.svg", lookOf(t).faint)] : [])
       .child(over ? div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_color(t.muted).child(over) : titled(t, title).flex_1().min_w(0).text_ellipsis_middle())
       .children([stateMark(t, state)].filter(Boolean)).child(div().flex_none().text_color(stateWords(t, state, t.muted)).child(stateName(state))).when(Boolean(since), (e) => e.child(div().flex_none().text_color(lookOf(t).faint).child(since))))
     .when(Boolean(over), (e) => e.child(v_flex().id(`title-${address}`).flex_none().children(words.map((one) => titled(t, one)))))
-    .child(v_flex().id(`lines-${address}`).pt(6).flex_1().children(lines.map(({ words, color, at, mark }) => h_flex().h(LINE).flex_none().gap(8).items_center()
+    .child(v_flex().id(`lines-${address}`).pt(6).children(lines.map(({ words, color, at, mark }) => h_flex().h(LINE).flex_none().gap(8).items_center()
       .child(div().flex_1().min_w(0).truncate().text_color(color).child(words))
-      .when(Boolean(at), (e) => e.child(stateMark(t, mark)).child(div().flex_none().ml(-2).text_color(lookOf(t).faint).child(day(at, { now })))))))
-    .child(walk(t, agent, room, named));
-  const face = h_flex().relative().id(`face-${address}`).w(width).h(AGENT_HIGH).pl(AGENT_X).child(side)
+      .when(Boolean(at), (e) => e.child(stateMark(t, mark)).child(div().flex_none().ml(-2).text_color(lookOf(t).faint).child(day(at, { now })))))));
+  const face = div().relative().id(`face-${address}`).w(width).h(AGENT_HIGH).pl(AGENT_X).child(side)
+    .child(div().absolute().left(AGENT_X).bottom(AGENT_Y).child(walk(t, agent, width - 2 * AGENT_X)))
     .when(Boolean(picture), (e) => e.child(image(picture.image).id(`picture-${address}`).absolute().right(PICTURE_IN).top(PICTURE_IN).w(PICTURE.wide).h(PICTURE.high).rounded(box - PICTURE_IN)));
   // The card that opens on it.
   const drawn = view.pictures.across(t, agent, OPENED - 2, OPENED_PICTURE, box - 1), big = view.cards.asOpened(own, "picture", Boolean(drawn)) ? drawn : null, openWide = big ? OPENED : wide;
