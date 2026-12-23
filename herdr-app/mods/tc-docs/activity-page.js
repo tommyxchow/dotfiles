@@ -10,6 +10,7 @@ import { KEEP_DAYS, KINDS, dayOf, kindOf } from "./shared/activity.js";
 import { textPx } from "./shared/lines.js";
 import { ActivityLog, ChatCopy, NAME_GAP, appOf, follow, joint, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story, tookLine, whose } from "./shared/activity-view.js";
 import { harnessIcon } from "./shared/app-icon.js";
+import { Gists } from "./shared/gist-view.js";
 import { codeFont } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { pageOf } from "./shared/markdown.js";
@@ -53,6 +54,7 @@ export class ActivityPage {
     this.copy = new ChatCopy();
     this.kind = localStorage.getItem("activity.kind") || null;
     this.opened = localStorage.getItem("activity.opened") || null;
+    this.gists = new Gists({ read: (entry) => readTextFile(reportPath(entry)) });
     this.reports = new Map(); // An entry's report file -> its pieces, or null for one that's gone.
     this.reading = null; // The entry whose report is open under it.
     this.wanted = null; // The entry to open once the log is read.
@@ -92,7 +94,10 @@ export class ActivityPage {
   latest() { this.before = null; this.query = ""; this.hits = null; this.turn += 1; this.box.set_value(""); }
   // What's open, for the page to take along when it moves.
   place() { return { id: this.opened, report: Boolean(this.opened) && this.reading === this.opened }; }
-  open(id) { this.opened = id; this.reading = null; localStorage.setItem("activity.opened", id ?? ""); }
+  open(id) {
+    this.opened = id; this.reading = null; localStorage.setItem("activity.opened", id ?? "");
+    this.gists.want(this.log.entries.filter((entry) => entry.id === id)); // At the press, so its words are there as it opens.
+  }
   pick(kind) { this.kind = kind; localStorage.setItem("activity.kind", kind ?? ""); }
 
   read(entry, cx) {
@@ -224,7 +229,7 @@ export class ActivityPage {
     let tops = null, turn = null;
     const now = () => { if (turn !== heights.turn) { tops = topsOf(parts.map(tall)); turn = heights.turn; } return tops; };
     if (this.sizedAs !== size) { this.sizedAs = size; drawnAs.clear(); }
-    const as = ({ key, entry }) => (!entry ? key : entry.id !== this.opened ? entry.title : `${this.reading === entry.id}|open|${entry.title}`), known = (i) => drawnAs.get(parts[i].key) === as(parts[i]) && heights.has(parts[i].key);
+    const as = ({ key, entry }) => (!entry ? key : entry.id !== this.opened ? entry.title : `${this.reading === entry.id}|${this.gists.ready(entry)}|open|${entry.title}`), known = (i) => drawnAs.get(parts[i].key) === as(parts[i]) && heights.has(parts[i].key);
     // One above the view that came out another height would move what's being read, so the page goes along with it.
     const at = was && y > 0 ? pieceAt(was.tops, y) : 0, first = was?.keys[at];
     if (at > 0 && first === parts[at]?.key && Math.abs(now()[at] - was.tops[at]) >= 1) this.goTop(scroll, now()[at] + y - was.tops[at], height);
@@ -278,11 +283,13 @@ export class ActivityPage {
     const small = (el) => el.h(LINE).line_height(`${LINE}px`).flex_none().text_size(TEXT).text_color(t.dim), icon = harnessIcon(t, id, appOf(this.log.apps, entry, this.live), this.live.has(entry.by), id);
     const by = () => small(h_flex()).gap(NAME_GAP).items_center().children(icon.length || tight ? icon : [div().w(ICON).flex_none()]).child(div().id(`${id}-by`).max_w(NAME_MAX).when(!tight, (el) => el.w(this.namesPx)).truncate().text_ellipsis_middle().when(textPx(name, TEXT) + 2 > NAME_MAX, (el) => el.map(tipOn(t, `${id}-by`, name, { within: id }))).child(name)); // Cut in the middle, since names from one job start alike.
     const time = () => small(figures(clock(entry.at), TEXT)).id(`${id}-time`).map(tipOn(t, `${id}-time`, moment(entry.at), { within: id }));
+    // Where the log cut its title short, an open one has the rest of it, from its report.
+    const gist = open && this.gists.ready(entry) ? this.gists.of(entry) : null, said = gist ? this.gists.title(entry) : shownTitle(entry);
     // What the title has, past the session and the time. The button's room is kept while it's closed, and it never turns
     // bold, so its lines break at the same words as it opens.
     const titlePx = column - text - (tight ? 0 : TIME + GAP + (name ? ICON + NAME_GAP + this.namesPx + GAP : 0));
     // Herdr lays out every box of every row on each frame, so a row has no box that only holds another.
-    const title = () => div().text_size(ROW_TEXT).line_height(`${LINE}px`).text_color(t.foreground).when(!open, (el) => el.pr(BESIDE_WORDS)).child(open ? this.copy.titled(t, `${id}-copy`, entry, shownTitle(entry), { width: titlePx, size: ROW_TEXT }) : shownTitle(entry));
+    const title = () => div().text_size(ROW_TEXT).line_height(`${LINE}px`).text_color(t.foreground).when(!open, (el) => el.pr(BESIDE_WORDS)).child(open ? this.copy.titled(t, `${id}-copy`, entry, said, { width: titlePx, size: ROW_TEXT }) : said);
     const row = lit(t, id, h_flex(), { color: open ? NO_FILL : t.hover, press: t.selected }).w(column + 2 * PAD).px(PAD).py(ROW_PAD).gap(GAP).items_start().cursor_pointer()
       .on_click(() => this.onPage(() => this.open(open ? null : entry.id)))
       .child(h_flex().id(`${id}-kind`).h(LINE).flex_none().items_center().map(tipOn(t, `${id}-kind`, kindOf(entry.kind).says, { within: id })).child(kindIcon(t, entry.kind)))
@@ -292,9 +299,15 @@ export class ActivityPage {
     // The line goes on past a title that wraps, and past an open one's story.
     const box = v_flex().id(`${id}-box`).relative().ml(-PAD).w(column + 2 * PAD).rounded(RADIUS + 2).children(joint(t, { last, top: ROW_PAD + (LINE - ICON) / 2, left: PAD }));
     if (!open) return box.child(row);
+    this.gists.want([entry]); // One that was open before a reload.
+    if (!this.gists.ready(entry)) return box.bg(t.hover).child(row); // A few ms, for its report.
     const width = column - text, report = entry.report && linkTo(t, `${id}-report`, this.reading === entry.id ? "Hide the report" : "Open the report", reportPath(entry), () => this.onPage((cx) => this.read(entry, cx))).flex_none();
-    // The report says the same at length, so it takes the story's place.
-    const reading = this.reading === entry.id, inside = [...(reading ? [] : story(t, entry, { size: ROW_TEXT, high: ROW_TEXT * 1.5 })), ...tookLine(t, id, entry).map((el) => el.text_size(TEXT)), ...linkRow([report, ...linksOf(t, id, entry)].filter(Boolean)).map((el) => el.text_size(TEXT)), ...(reading ? [this.report(t, entry, width, layout, docs, cx)] : [])];
+    // The report says the same at length, so it takes the story's place, but not how long it took.
+    const reading = this.reading === entry.id;
+    const took = tookLine(t, id, entry).map((el) => el.text_size(TEXT));
+    const says = reading ? [] : story(t, id, entry, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room: width, past: said });
+    const links = linkRow([report, ...linksOf(t, id, entry)].filter(Boolean)).map((el) => el.text_size(TEXT));
+    const inside = [...says, ...took, ...links, ...(reading ? [this.report(t, entry, width, layout, docs, cx)] : [])];
     return box.bg(t.hover).child(row).when(inside.length > 0, (el) => el.child(v_flex().pl(PAD + text).pr(PAD).pb(10).gap(8).text_size(ROW_TEXT).line_height(1.5).children(inside)));
   }
 

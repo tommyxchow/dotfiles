@@ -5,7 +5,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { run } from "herdr";
+import { readTextFile, run } from "herdr";
 import { GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, dayHeading, goTo, heading, line, nameOf, sized } from "./parts.js";
 import { COLUMN, answeredCard, cardIcon, cardTop, columnOf } from "./shared/inbox-cards.js";
 import { Pipeline, countsOf, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
@@ -14,7 +14,8 @@ import { Work, hueName, hueOf, linesOf } from "./work.js";
 import { dayOf } from "./shared/activity.js";
 import { shownTitle, toldIn } from "./shared/decision.js";
 import { day } from "./shared/format.js";
-import { ActivityLog, ChatCopy, appOf, credit, joint, kindIcon, linkRow, linkTo, linksOf, running, story, tookLine } from "./shared/activity-view.js";
+import { ActivityLog, ChatCopy, appOf, credit, joint, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story, tookLine } from "./shared/activity-view.js";
+import { Gists } from "./shared/gist-view.js";
 import { CARD_SIDE, HoverCards } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
 import { stateColor, stepState } from "./shared/work-states.js";
@@ -65,6 +66,7 @@ export class Sections {
   constructor(cx, persist) {
     this.log = new ActivityLog(DAYS);
     this.copy = new ChatCopy();
+    this.gists = new Gists({ read: (entry) => readTextFile(reportPath(entry)) });
     this.cards = new HoverCards();
     this.clicks = new Clicks();
     this.laid = []; // What the last draw put in the list, in order: { id, section, margin, heading }.
@@ -79,6 +81,7 @@ export class Sections {
     this.reviews = new Reviews(cx, persist, () => this.motion?.has("reviews-more") || [this.cards, this.within].some((cards) => cards?.over.size > 0));
     if (!persist) return;
     cx.spawn((cx) => this.log.watch(cx));
+    cx.spawn((cx) => this.gists.watch(cx));
   }
 
   // The work none of the agents Home shows has, as Home shows it (shared/home-data.js): what's no agent's, and what's
@@ -180,6 +183,7 @@ export class Sections {
     // One column for the times, as wide as the widest of them, or none on a sidebar where it would leave the words no room.
     const times = room >= TIMES_FROM ? Math.ceil(Math.max(0, ...groups.map(([entry]) => textPx(day(entry.at, { now }), TEXT)))) : 0;
     const { shown, more: rest } = this.cut("activity", groups, (entries) => entries.length);
+    this.gists.want(shown.map(([entry]) => entry));
     return this.section(t, "activity", entries.length > 0, today.length, () => [...shown.map(([entry, ...more], i) => this.own(t, `activity-${entry.id}`, (t) => this.entry(t, entry, more, { now, times, address: live.get(entry.by)?.address, app: appOf(this.log.apps, entry, live), first: !i, last: i === shown.length - 1 }))), ...(rest ? [this.moreRow(t, "activity", rest)] : [])]);
   }
   today() { const day = dayOf(Date.now()); return this.log.entries.filter((entry) => dayOf(entry.at) === day).length; }
@@ -285,19 +289,21 @@ export class Sections {
       // the two gaps say which of them it belongs to.
       .child(h_flex().flex_1().min_w(0).gap(COUNT_GAP).items_center().child(line(shownTitle(entry)).min_w(0)).when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(`+${more.length}`, TEXT)))))
       .when(times > 0, (el) => el.child(line(day(entry.at, { now })).w(times).ml(GAP).flex_none().text_right().text_color(lookOf(t).faint)));
-    return div().id(`activity-row-${entry.id}`).flex_none().child(this.cards.card(id, t, row, () => this.entryCard(t, entry, more, now, address, app), { beside: true, width: CARD }));
+    // What's read while its card is up waits for the next one, since a card that grew would move what's under the pointer.
+    const gist = this.cards.asOpened(id, "gist", this.gists.of(entry)), title = this.cards.asOpened(id, "title", this.gists.title(entry));
+    return div().id(`activity-row-${entry.id}`).flex_none().child(this.cards.card(id, t, row, () => this.entryCard(t, entry, more, { now, address, app, gist, title }), { beside: true, width: CARD }));
   }
 
   // The line that says whose it was goes to that session while it's live.
-  entryCard(t, entry, more, now, address, app) {
+  entryCard(t, entry, more, { now, address, app, gist, title }) {
     const id = `card-${entry.id}`, leave = (go) => (_e, cx) => { this.cards.hide(cx); go(); };
     const report = entry.report && linkTo(t, `${id}-report`, "Open the report", "Open it in Docs", (cx) => { this.cards.hide(cx); run(`tc-docs.report=${entry.id}`); }).flex_none();
     // One answer alone looks as it does on the Inbox's card.
     const [one, another] = toldIn(entry) ?? [], alone = one && !another && !one.back, by = div().id(`${id}-by`).text_color(t.dim).when(Boolean(address), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(leave(() => goTo(address)))).child(credit(t, entry, now, app, Boolean(address)));
     // Its words and links start where its title does.
-    const column = alone ? columnOf(one.id) : COLUMN, inset = (el) => el.pl(column), titled = (words) => this.copy.titled(t, `${id}-copy`, entry, words, { width: CARD - 2 * CARD_SIDE - column, size: TEXT });
-    return v_flex().gap(8).child(alone ? answeredCard(t, one, { under: by, titled }) : cardTop(t, cardIcon(kindIcon(t, entry.kind)), titled(shownTitle(entry)), by))
-      .children(alone ? [] : [...story(t, entry), ...tookLine(t, id, entry)].map(inset))
+    const column = alone ? columnOf(one.id) : COLUMN, inset = (el) => el.pl(column), titled = (words) => this.copy.titled(t, `${id}-copy`, entry, words, { width: room, size: TEXT }), room = CARD - 2 * CARD_SIDE - column;
+    return v_flex().gap(8).child(alone ? answeredCard(t, one, { under: by, titled }) : cardTop(t, cardIcon(kindIcon(t, entry.kind)), titled(title), by))
+      .children(alone ? [] : [...story(t, id, entry, gist, { room, past: title }), ...tookLine(t, id, entry)].map(inset))
       .children(linkRow([report, ...linksOf(t, id, entry)].filter(Boolean)).map(inset))
       .when(more.length > 0, (el) => el.child(v_flex().mt(4).pt(8).border_t(1).border_color(t.border).child(div().text_color(t.dim).child("Earlier today")).children(more.slice(0, EARLIER).map((one) => h_flex().id(`${id}-${one.id}`).gap(GAP).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
         .on_click(leave(() => run(`tc-docs.activity=${one.id}`))).child(kindIcon(t, one.kind)).child(line(shownTitle(one)).flex_1().min_w(0)).child(line(day(one.at, { now })).flex_none().text_color(t.dim))))

@@ -8,6 +8,7 @@ import * as fs from "fs/promises";
 import { ACTIVITY_DIR, REPORTS, asksOf, dayIn, entriesOf, kindOf, linesIn, pushesIn } from "./activity.js";
 import { clock, day, daysAgo } from "./format.js";
 import { harnessIcon } from "./app-icon.js";
+import { gistLines } from "./gist-view.js";
 import { answersStory } from "./decided-view.js";
 import { inDocs } from "./docs-open.js";
 import { appsIn } from "./harness.js";
@@ -131,10 +132,14 @@ export const linksOf = (t, id, entry) => entry.links.slice(0, LINKS).map((link, 
 
 // The story's lines, each a paragraph of its own.
 const paragraphs = (entry) => entry.more.split("\n").map((line) => line.trim()).filter(Boolean);
-// The story as it's drawn: a decision's as its questions and choices, and any other in its own words.
-export function story(t, entry, sizes) {
+// The story as it's drawn: a decision's as its questions and choices, and any other as its gist (gist-view.js).
+// `sizes` has the `room` for its words and `past`, what stands over them.
+export function story(t, id, entry, gist, sizes) {
   const answers = answersStory(t, entry, sizes);
-  return answers ? [answers] : paragraphs(entry).map((words) => div().text_color(t.muted).child(words));
+  if (answers) return [answers];
+  // A decision with no question is one you made in your own words, so those stand as they are.
+  if (entry.kind === "decided") return paragraphs(entry).map((words) => div().text_color(t.muted).child(words));
+  return gistLines(t, id, gist, sizes);
 }
 
 // How long what shipped took, on one quiet line under its story, with each of the times on hover. Nothing where the log

@@ -35,6 +35,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   session's `limits` label. On a plan with no such windows,
   `herdr-app do "tc-docs.budget=250"` sets the week's dollars, `tc-docs.budget=0` clears it,
   and the spending comes from `token-spend --json`.
+- **What an Activity entry says at a glance is picked by `shared/gist.js` and drawn by `shared/gist-view.js`**, for the sidebar's card and
+  the Activity page alike: a short headline, then one sentence or up to three points.
+  The words are out of the whole report, without how the work got there (`HOW`), what was checked (`CHECKED`) and lists meant for the next
+  builder (`ASIDE`). When a card says something odd, print what it picks for every report on this machine before changing one of those
+  lists, since a word that fixes one hides another.
 - **"Close finished" on the sidebar's Idle heading is `finished.js` and `finish.mjs` in `tc-side`.** The script judges and closes, and
   the other draws. The reasons a session stays open are `WHY` in `finished.js`, and what counts as finished is in the header of `finish.mjs`,
   which asks as `finished-workers.sh` in the `hq` skill does, so a change to one is worth making in both. Try it on sessions you start in a private window.

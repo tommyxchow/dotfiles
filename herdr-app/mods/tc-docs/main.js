@@ -277,6 +277,7 @@ export default class Docs extends View {
     if (this.row) { this.keepUp(cx); cx.timer.every(1000, (cx) => this.loadAgain(cx)); return; }
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
+    cx.spawn((cx) => this.activity.gists.watch(cx));
     cx.timer.every(TICK, (cx) => { if (playing()) return; saveNext(); namePanes(); dropHandles(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.wasTyping) this.typeOn(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc)) cx.notify(); } this.freeKeys(); });
     cx.timer.every(1000, (cx) => { if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active); });
     cx.timer.every(1000, (cx) => this.loadAgain(cx));

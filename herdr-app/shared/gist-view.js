@@ -1,0 +1,103 @@
+// How an activity entry reads at a glance (gist.js), drawn the same on the sidebar's card and on the Activity page: what
+// it means for you in a few short lines.
+// Whatever reads the reports hands them over, so a Node test draws each without one.
+
+import { div, svg } from "gpui-kit";
+import { h_flex, v_flex, TextView } from "gpui-base";
+import { capital } from "./decision.js";
+import { atFirst, gistOf } from "./gist.js";
+import { wordLines } from "./lines.js";
+import { ICON, TEXT, lookOf } from "./look.js";
+import { literal } from "./markdown.js";
+
+const DOT = 4, BESIDE = 8, CHECK = "mods/tc-docs/check.svg", ALERT = "mods/tc-docs/triangle-alert.svg";
+// Bold letters are wider than the ones a line is measured in.
+const BOLD = 10;
+// One with no place to end sooner still gets to say what it's about.
+const LINES = 3;
+
+// A point as it's drawn: its name in bold with what it says after it, or a plain sentence when that's all it is, since
+// three bold sentences in a row are a block of text again.
+function pointWords(t, id, { lead, words }, size, room) {
+  if (!words || !lead) return div().text_color(t.muted).child(wordLines(lead || capital(words), size, room, LINES).join(" "));
+  const apart = /^[,.;:!?)]/.test(words) ? "" : " ", all = wordLines(`${lead}${apart}${words}`, size, room - BOLD, LINES).join(" ");
+  // A name longer than its lines is cut in the middle of it.
+  return all.startsWith(lead) ? TextView.markdown(id, `**${literal(lead)}**${apart}${literal(all.slice(lead.length + apart.length))}`).selectable(true).text_color(t.muted) : div().font_semibold().text_color(t.muted).child(all);
+}
+
+// Its lines as elements, `room` px wide. `past` is what already stands over them, so nothing is said twice.
+export function gistLines(t, id, gist, { size = TEXT, high = Math.round(TEXT * 1.45), room, past = "" }) {
+  // Words with no report have nowhere else to be read, so only a line that is the title itself goes.
+  const flat = (words) => words.toLowerCase().replace(/\.$/, ""), over = past.toLowerCase(), stands = (words) => (gist.own ? flat(words) === flat(past) : over.includes(words.toLowerCase().slice(0, 40))), says = gist.says.filter((words) => !stands(words));
+  const mark = (el) => h_flex().h(high).w(DOT).flex_none().items_center().child(el);
+  const points = gist.points.map((point, i) => h_flex().gap(BESIDE).items_start().child(mark(div().size(DOT).rounded_full().bg(lookOf(t).faint)))
+    .child(div().flex_1().min_w(0).child(pointWords(t, `${id}-point-${i}`, point, size, room - DOT - BESIDE))));
+  if (gist.state && gist.more) points.push(div().pl(DOT + BESIDE).text_color(lookOf(t).faint).child(`and ${gist.more} more`));
+  return [
+    // The news itself, where what stands over them says something else, like how CI went.
+    ...(past && !stands(gist.title) ? [div().text_color(t.foreground).child(gist.title)] : []),
+    ...says.map((words) => div().text_color(t.muted).child(gist.own ? words : wordLines(words, size, room, LINES).join(" "))),
+    ...(points.length ? [v_flex().gap(6).children(points)] : []),
+    ...(gist.state ? [h_flex().gap(6).items_center().text_color(t.muted).child(svg(gist.state.good ? CHECK : ALERT).size(ICON).flex_none().text_color(gist.state.good ? t.finished : t.wrong)).child(gist.state.words)] : []),
+  ];
+}
+
+// ---- what the reports say
+
+// How long after one whose report couldn't be read is looked at again, and how often at most.
+const AGAIN = 30_000, TRIES = 3, LATE = 1000;
+// A session that closes again keeps its entry, and its report's name when the commit is the same, with other words in it.
+const keyOf = ({ id, report, at, change }) => [id, report, at, change].join("\n"), whole = ({ kind }) => kind === "decided" || kind === "wrong"; // Which have no report to read.
+
+// The entries a view draws, each read once, ahead of its card: one that grew under the pointer would move what's being read.
+export class Gists {
+  constructor({ read }) { Object.assign(this, { read, known: new Map(), asked: new Map(), landed: 0, wake: null }); }
+
+  // Asked for in a draw, where nothing can be read, and read by `watch`.
+  want(entries) {
+    const now = Date.now();
+    for (const entry of entries) {
+      if (whole(entry)) continue;
+      const key = keyOf(entry), was = this.known.get(entry.id), job = this.asked.get(entry.id), again = job?.key === key;
+      // One still asked for this much later was cut off by Herdr on the way, which nothing here is told of.
+      if (again ? now < job.at + AGAIN || job.tries >= TRIES : was?.key === key && now < was.again) continue;
+      this.asked.set(entry.id, { entry, key, at: now, tries: again ? job.tries + 1 : 1, begun: false });
+      this.wake?.();
+    }
+  }
+  // Each in a task of its own and a little apart. Herdr ends one that takes too long, and all of a morning's reports at once can on a
+  // busy computer, which would end this loop with it and leave every later card without its words.
+  async watch(cx) {
+    for (;;) {
+      const job = [...this.asked.values()].find(({ begun }) => !begun);
+      if (!job) { await new Promise((resolve) => { this.wake = resolve; }); continue; }
+      job.begun = true;
+      cx.spawn((cx) => this.look(job, cx));
+      cx.timer.after(LATE, (cx) => { if (this.asked.get(job.entry.id) === job) cx.notify(); });
+      await cx.sleep(1);
+    }
+  }
+  async look(job, cx) {
+    const { entry, key } = job, was = this.known.get(entry.id), tries = was?.key === key ? was.tries + 1 : 1;
+    const report = entry.report ? await this.read(entry).catch(() => null) : null;
+    const gist = gistOf(entry, report); // Here and not in a draw, which has even less time.
+    const unread = entry.report && report === null && tries < TRIES;
+    const again = unread ? Date.now() + AGAIN : Infinity;
+    this.known.set(entry.id, { key, tries, again, gist });
+    if (this.asked.get(entry.id) === job) this.asked.delete(entry.id);
+    // Those that land together are one draw.
+    const turn = ++this.landed;
+    if (this.asked.size) await cx.sleep(50);
+    if (turn === this.landed) cx.notify();
+  }
+
+  // False until its first report is read, for a view that would rather wait a frame than change its words. One that takes longer isn't worth waiting for.
+  ready(entry) { return whole(entry) || this.known.has(entry.id) || Date.now() - this.asked.get(entry.id)?.at >= LATE; }
+  // What to draw of one: its own few words until its report is read, and those of its last report until a newer one is.
+  of(entry) { return this.known.get(entry.id)?.gist ?? atFirst(entry); }
+  // Its headline, the same on its row and its card: the log's, which is there at once, or the report's where the log cut that short.
+  title(entry) {
+    const { title } = atFirst(entry), read = this.of(entry).title;
+    return title.endsWith("…") && read.startsWith(title.slice(0, -1)) ? read : title;
+  }
+}

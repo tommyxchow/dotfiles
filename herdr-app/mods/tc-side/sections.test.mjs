@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { host, loadMod, find, findAll, icons, kids, layOut, seen as visible, style, text as drawn, theme, focus_handle, nested } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -34,7 +34,7 @@ async function open({ files = { [BOARD]: board, [PICKS]: "# Picks" }, ...state }
     terminals: [hq], agents: [{ address: "t1", pane: "p1" }], shared: { "tc.docs.needs": needs },
     readTextFile: async (path) => files[path] ?? null, ...state,
   });
-  const ticks = [], cx = { new: (View, props) => nested(View, props, cx), focus_handle, redraws: 0, after: [], timer: { every: (_ms, fn) => ticks.push(fn), after: (_ms, fn) => cx.after.push(fn) }, notify(row) { if (!row) cx.redraws++; }, stop_propagation() {}, sleep: () => new Promise(() => {}), spawn: (fn) => fn(cx) };
+  const ticks = [], cx = { new: (View, props) => nested(View, props, cx), focus_handle, redraws: 0, after: [], timer: { every: (_ms, fn) => ticks.push(fn), after: (_ms, fn) => cx.after.push(fn) }, notify(row) { if (!row) cx.redraws++; }, stop_propagation() {}, sleep: (ms) => (ms > 100 ? new Promise(() => {}) : new Promise((done) => setImmediate(done))), spawn: (fn) => fn(cx) };
   const sections = latest = await panel(cx, true);
   await sections.load(cx);
   const rows = () => sections.rows(theme(), 362);
@@ -2514,7 +2514,7 @@ test("a doc's link has its folder's name too when its own is one word", async ()
   assert.deepEqual(["~/docs/nav/plan.md", "~/docs/nav/nav-plan.md", "~/docs/nav/before.png", "https://a.test/nav/plan.md"].map(linkName), ["nav/plan", "nav-plan", "before.png", "a.test"]);
 });
 
-test("the card has the whole title, who and when, the story in paragraphs, its links, and a line to paste to a session", async () => {
+test("the card has the news in short, who and when, what it means, its links, and a line to paste to a session", async () => {
   const title = "A long title that runs well past the two lines a row of the sidebar has for it, so only the card can say all of it", home = tempFolder("side-test-");
   const entry = { id: "a", title, by: "nav", more: "First part.\nSecond part.", report: "2026-12-19-a.md", links: ["https://github.com/me/app/pull/12", "https://github.com/me/app/commit/abc1234def", "https://github.com/me/app/actions/runs/9", `${home.replaceAll("\\", "/")}/docs/nav/nav-plan.md`, "https://five.test/x"] };
   // From before today, with nothing today.
@@ -2522,7 +2522,7 @@ test("the card has the whole title, who and when, the story in paragraphs, its l
   const { rest, cx } = await activity([], logged([entry], home));
   const card = () => rest("activity-a");
   layOut(card(), cx); layOut(old, yesterday.cx);
-  assert.equal(seen(card()), `${title}Shipped 11:59am by navFirst part.Second part.Open the report#12abc1234CI runnav-plan`);
+  assert.equal(seen(card()), "A long title that runs well past the two lines a row of the sidebar has for itShipped 11:59am by navOnly the card can say all of itOpen the report#12abc1234CI runnav-plan");
   assert.match(seen(old), /^ShortShipped yesterday at 6:00amWhy\.a\.test$/);
   const copied = []; cx.open_url = (url) => copied.push(["open", url]); cx.write_to_clipboard = (words) => copied.push(["copy", words]);
   for (const id of ["card-a-link-0", "card-a-link-3", "card-a-report", "card-a-copy"]) click(find(card(), id), cx);
@@ -2530,6 +2530,56 @@ test("the card has the whole title, who and when, the story in paragraphs, its l
   const day = new Date(NOW), before = new Date(NOW - 30 * 3600_000), short = (d) => `${d.getMonth() + 1}/${d.getDate()}`, base = home.replaceAll("\\", "/");
   assert.deepEqual(copied, [["open", entry.links[0]], ["copy", `About "${title}" (${short(day)}, 11:59am), full report: ${base}/.local/state/activity/reports/2026-12-19-a.md.`], ["copy", `About "Short" (${short(before)}, 6:00am): Why. https://www.a.test/x`]]);
   assert.deepEqual(host.ran, [[`tc-docs.read=${entry.links[3]}`, undefined], ["tc-docs.report=a", undefined]]);
+});
+
+test("a card says what its report says once that's read, and doesn't change while it's open", async () => {
+  const home = tempFolder("side-test-").replaceAll("\\", "/"), reports = `${home}/.local/state/activity/reports`;
+  mkdirSync(reports, { recursive: true });
+  writeFileSync(`${reports}/2026-12-19-a.md`, "The menu keeps its place.\n\n- **Rows** stay where they are.\n- **Groups** fold.\n");
+  const page = await activity([], logged([{ id: "a", by: "nav", title: "The menu keeps its place", report: "2026-12-19-a.md" }, { id: "d", by: "slow", title: "A slow one", report: "2026-12-19-d.md" }], home)), { gists } = page.side.sections;
+  page.row("activity-a"); for (let i = 0; i < 400 && gists.asked.size; i++) await new Promise((done) => setTimeout(done, 5));
+  assert.match(seen(page.rest("activity-a")), /^The menu keeps its placeShipped 11:59am by nav\*\*Rows\*\* stay where they are\*\*Groups\*\* foldOpen the report$/);
+  assert.match(seen(page.rest("activity-d")), /^A slow one/, "its own words where the report is gone");
+  // One that lands while the card is up waits for the next one.
+  const was = gists.known.get("d");
+  const before = seen(page.rest("activity-d"));
+  gists.known.set("d", { ...was, gist: { ...was.gist, title: "Something else happened" } });
+  assert.equal(seen(page.row("activity-d-inside")), before);
+});
+
+test("an entry with no report has every line of its own under its title, but one that is the title again", async () => {
+  const { gistLines } = await loadMod("../shared/gist-view.js"), { gistOf } = await loadMod("../shared/gist.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme());
+  const under = (title, more) => gistLines(t, "x", gistOf({ kind: "shipped", title, more }), { room: 300, past: title }).map(seen);
+  assert.deepEqual(under("The printer in the office works again for everyone", "The printer in the office works again for everyone but Sam, who has to restart first."), ["The printer in the office works again for everyone but Sam, who has to restart first."]);
+  assert.deepEqual(under("Nothing prints now", "No\nNothing prints now."), ["No"]);
+});
+
+test("a report Herdr cuts off on the way is tried again, and never holds up the others", async () => {
+  const { Gists } = await loadMod("../shared/gist-view.js"), read = [], real = Date.now; let now = NOW, stuck = true;
+  const gists = new Gists({ read: (entry) => { read.push(entry.id); return entry.id === "a" && stuck ? new Promise(() => {}) : Promise.resolve(`${entry.id} is what it says.`); }, find: async () => null });
+  const cx = { spawn: (fn) => { fn(cx); }, timer: { after() {} }, sleep: () => new Promise((done) => setImmediate(done)), notify() {} }, turns = async () => { for (let i = 0; i < 40; i++) await new Promise((done) => setImmediate(done)); };
+  const all = ["a", "b", "c"].map((id) => ({ id, kind: "shipped", title: `Own ${id}`, more: "", report: `${id}.md`, at: NOW - 3600_000 }));
+  Date.now = () => now;
+  try {
+    gists.watch(cx); gists.want(all); await turns();
+    assert.deepEqual(all.map((entry) => gists.of(entry).title), ["Own a", "b is what it says", "c is what it says"]);
+    gists.want(all); await turns(); assert.equal(read.length, 3, "not while it may still come");
+    assert.equal(gists.ready(all[0]), false); now += 1000; assert.equal(gists.ready(all[0]), true, "a view waits a second at most");
+    now += 31_000; stuck = false; gists.want(all); await turns();
+    assert.equal(gists.of(all[0]).title, "a is what it says"); assert.deepEqual(read, ["a", "b", "c", "a"]);
+  } finally { Date.now = real; }
+});
+
+test("a card whose report is written over says the new one", async () => {
+  const home = tempFolder("side-test-").replaceAll("\\", "/"), reports = `${home}/.local/state/activity/reports`, file = `${reports}/2026-12-19-a.md`;
+  mkdirSync(reports, { recursive: true }); writeFileSync(file, "The first thing works.");
+  const page = await activity([], logged([{ id: "a", by: "nav", report: "2026-12-19-a.md" }], home)), { gists } = page.side.sections, read = async () => { for (let i = 0; i < 400 && gists.asked.size; i++) await new Promise((done) => setTimeout(done, 5)); };
+  const entry = { id: "a", kind: "shipped", title: "T", more: "", by: "nav", report: "2026-12-19-a.md", at: NOW };
+  gists.want([entry]); await read(); assert.equal(gists.of(entry).title, "The first thing works");
+  writeFileSync(file, "The second thing works.");
+  const next = { ...entry, at: NOW + 1000 }; gists.want([next]);
+  assert.equal(gists.of(next).title, "The first thing works", "until the new one is read");
+  await read(); assert.equal(gists.of(next).title, "The second thing works");
 });
 
 test("each kind has its own color, and what went wrong is neither the red of what needs you nor the yellow of work", async () => {

@@ -41,7 +41,8 @@ async function open(entries = SOME, { width = 1400, height = 1000, ...state } = 
     while (!docs.activity.log.ready || !docs.docs) await turn();
     cx.spawn = (fn) => { started.add(Promise.resolve(fn(cx))); };
     Object.assign(docs, { width, height });
-    return { docs, cx, draw, at, went, after, tick: async () => { for (const tick of ticks) tick(cx); await settle(); }, click: async (id) => { at(id).handlers.on_click({}, cx); ended(); await settle(); }, ended };
+    const read = async () => { while (docs.activity.gists.asked.size) await turn(); }; // An open entry waits for its report.
+    return { docs, cx, draw, at, went, after, read, tick: async () => { for (const tick of ticks) tick(cx); await settle(); }, click: async (id) => { at(id).handlers.on_click({}, cx); ended(); await settle(); await read(); }, ended };
   };
   return { ...await page(), again: page, home };
 }
@@ -70,7 +71,7 @@ test("an entry opens in place with its story and its whole report, and closes ag
   page.docs.showPage("activity", page.cx);
   await page.click("entry-c");
   const box = () => seen(page.at("entry-c-box"));
-  assert.equal(box(), "Work cin app12:02pmFirst.Second.Open the report");
+  assert.equal(box(), "Work cin app12:02pmAll of it, with bold wordsOpen the report", "in the few words that say what it means");
   await page.click("entry-c-report");
   assert.equal(box(), "Work cin app12:02pmHide the reportAll of it, with **bold** words.CheckedYes.", "which takes the story's place");
   assert.deepEqual(report(page), ["All of it, with **bold** words.", "Yes."]);
@@ -88,6 +89,15 @@ test("an open entry that shipped says how long it took, and only once it's open"
   assert.doesNotMatch(seen(page.at("entry-d-box")), /Live in/);
   await page.click("entry-d");
   assert.match(seen(page.at("entry-d-box")), /Live in 2h with 1h of it waiting to go live/);
+});
+
+test("an open entry has the whole sentence where the log cut its title, and a decision, which has no report, keeps its own", async () => {
+  const start = "A sentence that goes on for so long that the log had to stop in the middle", page = await open([{ id: "l", title: `${start}…`, report: "2026-12-19-l.md" }, { id: "m", kind: "decided", title: "95b: Yes, as it was drawn in Herdr's…" }]);
+  writeFileSync(join(page.home, ".local/state/activity/reports/2026-12-19-l.md"), `${start} of what it says. More.`);
+  page.docs.showPage("activity", page.cx);
+  assert.match(seen(page.at("entry-l-box")), /in the middle…/);
+  await page.click("entry-l"); assert.match(seen(page.at("entry-l-box")), /stop in the middle of what it says/);
+  await page.click("entry-m"); assert.match(seen(page.at("entry-m-box")), /in Herdr's…/);
 });
 
 test("an open entry's copy button is beside its title and leaves the row open, and one with nothing more to say has no room under it", async () => {
@@ -215,7 +225,8 @@ test("a reload comes back to Activity with the same entry open, and moving the p
   const page = await open();
   page.docs.showPage("activity", page.cx); await page.click("entry-c"); await page.click("entry-c-report");
   const again = await page.again();
-  assert.match(text(again.at("entry-c-box")), /First\.Second\./);
+  again.at("entry-c-box"); await again.read();
+  assert.match(seen(again.at("entry-c-box")), /All of it, with bold wordsOpen the report/);
   host.state.focused = { tab: "t1" }; host.state.panes = [{ pane: "p1", mod: "tc-docs", tab: "t1" }, { pane: "p2", terminal: "x", tab: "t1" }];
   page.docs.move("tab");
   assert.deepEqual(host.state.shared["tc.docs.open"].activity, { id: "c", report: true });

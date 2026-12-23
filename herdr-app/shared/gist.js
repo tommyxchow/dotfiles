@@ -1,0 +1,154 @@
+// What an entry's card says, out of a report written for another reader: what happened in a few words and what that means for
+// you. A closing message says all of it in full, with commits, paths and what CI did in between, and the
+// whole of it is a click away, so what's left out here is never lost. Calls nothing of Herdr's, so Node can test it.
+
+import { capital, shownTitle } from "./decision.js";
+import { plain } from "./markdown.js";
+
+// A title past this is over a line and a half of a card, and says its news in its first part. One that starts to be a part
+// has at least this many letters, so "Home, and" isn't one.
+const LONG = 60, PART = 18;
+// As many points as a glance takes in, and sentences where there's no list.
+const POINTS = 3, SENTENCES = 2;
+// How many letters fit on the two lines a point has on the narrowest card, and on the three of a sentence.
+const POINT = 92, SENTENCE = 140;
+
+// How the work got there rather than what it is: commits, pushes, CI, installs, branches, and where a picture or plan is.
+const HOW = /\bCI\b|\bcommit(?:s|ted)?\b|\bpush(?:ed|es|ing)?\b|\binstall(?:s|ed|er)?\b|\bbranch(?:es)?\b|\brebased?\b|\bworktree\b|\bmerged?\b|\b(?:on|to|into|with|from|of) main\b|\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b|[A-Za-z]:[\\/]|(?:^|\s)~?\/[\w.-]+\/|\bgit \w|\b(?:no|any) (?:mod )?(?:errors|warnings)\b|\bred run\b|\bgoes? red\b|\b(?:passed|passes|ran|green) on (?:both )?(?:macOS|Windows|the Mac)\b|\bWindows had already\b|\bmy (?:last|full|earlier) (?:close|report)\b|\b(?:your|HQ's) go\b|\bfor HQ\b|\bHQ (?:to|reads|brings|has)\b|^(?:it's|they're|both are|all of it is) (?:now )?live\b|^look (?:at|first)\b|^the (?:best )?(?:picture|doc|plan)\b/i;
+export const isHow = (words) => HOW.test(words);
+// What a builder adds for whoever checks the work: what was tried and what wasn't, and which calls can still be turned down.
+const CHECKED = /^(?:I|I'm|I've|I'll|Nobody|My|No test)\b|\bprivate window\b|\bveto\b|\breal (?:mouse|window)\b|\buntried\b|\b(?:on|for) a (?:real )?Mac\b|\bis live\b/i;
+const isAside = (words) => isHow(words) || CHECKED.test(words);
+
+// The words a line of Markdown shows, without a commit or a link in brackets after what it's about. What's between two of those is
+// never optional, and a commit ends where its digits do, or a few full ids in a row could be split so many ways that Herdr stops on them.
+const PROOF = "(?:\\[[^\\]]{0,200}\\]\\([^)]{0,300}\\)|`?[0-9a-f]{7,40}(?![0-9a-f])`?)", PROOFS = new RegExp(` ?\\(${PROOF}(?:(?:,? and |, ?| )${PROOF})*\\)`, "g");
+const said = (text) => plain(text.replace(/\s+/g, " ").replace(/!\[[^\]]{0,200}\]\([^)]{0,300}\)/g, "").replace(PROOFS, "")).replace(/ {2,}/g, " ").trim();
+// A sentence ends at a mark before a capital or a digit, so "e.g. this" and "v2.1" don't end one.
+// Nor does the one after a question's number, as in "41. Where does it go?"
+const sentences = (words) => words.split(/(?<=[.!?]["'”’)\]]?)(?<!(?:^|[\s"“(])\d+\.)\s+(?=["'“‘(]?[\p{Lu}\p{N}])/u).filter(Boolean);
+const bare = (words) => words.replace(/(?<![.:;,])[.:;,]+$/, "");
+
+// The parts of a long first sentence that each say something: "The arrows turn with what they open, and it's live".
+const JOINTS = /(?:[:;]\s+|,\s+(?=(?:and|so|but|while|with|where|which|in|as|since|because|pushed|installed)\s))/;
+const parts = (sentence) => {
+  const out = [];
+  for (const part of sentence.split(JOINTS)) if (out.length && out[0].length < PART) out[0] += `, ${part}`; else out.push(part);
+  return out;
+};
+const joined = (part) => capital(part.replace(/^(?:and|so|but|while|with|where)\s+/i, ""));
+// Its icon says it's live, so where that is, and on which commit, goes. So does the path of what's ready to read.
+const LIVE = /\b(is|are) (?:now )?(?:live|on main)\b(?: (?:on|in|and|for|at|to)\b.*)?$/i, WHERE = /\s+(?:for|at|in|as|on|to)\s+(?:(?:[A-Za-z]:[\\/]|~?\/)\S.*|[0-9a-f]{7,40}\b)$/i;
+const short = (part) => { const words = bare(bare(part).replace(LIVE, "$1 live")), cut = bare(words.replace(WHERE, "")); return says(cut) ? cut : words; };
+// A commit's subject without its kind, "fix(tabs): closing Changes waits" as "Closing Changes waits". One GitHub cut short ends at
+// its last whole thought, where it has one.
+export const subject = (change) => { const words = capital(change.replace(/^[a-z]+(?:\([^)]+\))?!?: /, "")), end = words.endsWith("…") ? words.search(/[,;:] [^,;:]*$/) : -1; return end >= PART ? words.slice(0, end) : words; };
+// A path that has to stay in a sentence is only its file and the folder that's in.
+const PATH = /(?<![\w:/\\.-])(?:[A-Za-z]:|~)?[\\/](?:[^\s\\/]+[\\/])+(?=[^\s\\/]+[\\/][^\s\\/]+)/g, hasPath = (words) => words.search(PATH) >= 0;
+
+// A part that only points back, or that lost its end with a path, is no headline.
+const POINTS_BACK = /^(?:it|they|this|that|nothing|i haven't)\b/i, says = (part) => part.split(" ").length > 2 && !/(?<!\bwh\w+ (?:they|it|you) )\b(?:is|are|in|at|to)$/i.test(part);
+// The headline and what's left of its sentence, as a sentence of its own. The first part that says what happened leads, since "CI passed for 1a2b3c4,
+// so the speed work is finished" is about the speed work. Where none does, the commit says it, as on Home.
+export function headline(sentence, change = "") {
+  const whole = short(sentence);
+  if (whole.length <= LONG && !isHow(whole) && !JOINTS.test(whole)) return { title: whole, rest: "" };
+  const all = parts(bare(sentence)).map(short), at = all.findIndex((part, i) => !isHow(part) && (!i || /^(?:and|so|but)\s|^(?!(?:while|with|where|which|in|as|since|because|pushed|installed)\s)/i.test(part)));
+  if (at < 0 || !says(all[at]) || (at && change && POINTS_BACK.test(joined(all[at])))) return { title: change ? subject(change) : says(all[0]) ? all[0] : bare(sentence), rest: "" };
+  if (whole.length <= LONG && !at) return { title: isHow(whole) ? all[0] : whole, rest: "" };
+  const rest = joined(all.slice(at + 1).filter((part) => !isAside(part)).join(", "));
+  return { title: at ? joined(all[at]) : all[0], rest: rest.split(" ").length > 2 ? rest : "" };
+}
+
+// A report as its paragraphs and lists in order, each with the heading it's under, up to its line of checks.
+const CHECKS = /^\W*Checks\W*:/;
+const HEADING = /^(?:#{1,6}\s+(.+)|\*\*([^*]+)\*\*:?)$/, ITEM = /^(?:[-*+]|\d+[.)])\s+(.+)$/;
+function blocks(markdown) {
+  const out = [];
+  let under = "", open = null;
+  let fence = "";
+  for (const line of markdown.replace(/\r/g, "").split("\n")) {
+    const words = line.trim(), item = /^\s{2,}/.test(line) ? null : ITEM.exec(words), [, mark = ""] = /^(`{3,}|~{3,})[^`]*$/.exec(words) ?? [];
+    // Code says nothing at a glance. A block of it that never closes runs to the end.
+    if (fence || mark) { if (!fence) { fence = mark; if (!open?.items) open = null; } else if (mark.startsWith(fence)) fence = ""; continue; }
+    if (CHECKS.test(words)) break;
+    if (!words) { if (open && !open.items) open = null; continue; }
+    const heading = HEADING.exec(words);
+    // Bold words are a heading only on a line of their own, and first of all they're the news itself.
+    if (heading && (heading[1] || (out.length && !open?.text))) { under = said(heading[1] ?? heading[2]); open = null; continue; }
+    if (/^(?:\||>|-{3,}$|!\[)/.test(words)) { open = null; continue; }
+    if (item) {
+      // A line that ends in a colon right over a list is its heading.
+      if (!open?.items) { const over = out.at(-1), names = over?.text?.endsWith(":") && !over.first ? said(over.text) : ""; out.push(open = { under: names || under, items: [] }); }
+      open.items.push(item[1]);
+    }
+    else if (open?.items && /^\s{2,}/.test(line)) continue; // What an item goes on to say.
+    else if (open?.text) open.text += ` ${words}`;
+    else out.push(open = { under, text: words, first: !out.length });
+  }
+  return out;
+}
+// What a report has for whoever builds or reviews next. Its lists aren't what the work means for you.
+const ASIDE = /built this way|turned down|left alone|\bnext\b|still |\bopen\b|not (?:proven|checked|fixed|tried)|unproven|\bcode\b|word(?:s|ing)|mobbin|\bhq\b|lands?\b|review|commits?|picture|options?|question|check|principle|source|leftover|files?\b|for whoever|read first/i;
+
+// Words that end at a whole thought where they'd run past `most` letters, so nothing on a card stops halfway through one. A start
+// like "When it opens," is no thought yet.
+const quoting = (words) => words.split('"').length % 2 === 0; // A quote that has begun and not ended.
+const OPENER = /^(?:when|if|with|after|before|from|while|once|to|in|on|at|for|since|because)\b/i;
+export function whole(words, most) {
+  if (words.length <= most) return words;
+  const ends = [...words.matchAll(/[,;:]\s|\s\(|\s[-–—]\s/g)].map(({ index }) => index).filter((at) => at >= 24 && at <= most && !OPENER.test(words) && !quoting(words.slice(0, at)));
+  return ends.length ? words.slice(0, ends.at(-1)) : words;
+}
+
+// "**Section arrows** turn from right to down" as what it's about and what it says of it. A bold sentence stands by itself.
+function point(item) {
+  // What's right against the bold is the end of its last word, as in "**Home**'s cards".
+  const [, bold = "", end = "", after = ""] = /^\*\*(.+?)\*\*(['’\p{L}\p{N}]*)(.*)$/su.exec(item) ?? [], lead = said(bold + end), rest = said(bold ? after : item).replace(/^[:.]\s*/, "");
+  if (/^[a-z]?\.?$/.test(lead) && bold) return null; // A choice behind its letter.
+  if (/[.!?]$/.test(lead) && lead.split(" ").length > 2) return isHow(lead) ? null : { lead: bare(lead), words: "" };
+  const [first = ""] = sentences(rest);
+  if (!first || isHow(lead) || isAside(first) || quoting(first)) return null; // Words quoted at length have their end in another sentence.
+  return { lead: /^[:.]/.test(after) || /[:.]$/.test(lead) ? `${bare(lead)}:` : lead, words: whole(bare(first), POINT - lead.length) };
+}
+
+// What went wrong, as what was pushed when it did, since its own words don't say why: a line for each commit's subject in the log, and
+// last whether it has passed since.
+function wrong({ title, more, fixed }) {
+  const lines = more.split("\n").filter(Boolean);
+  const state = lines.pop() ?? "", cut = (line) => line.endsWith("…") && lines.some((other) => other !== line && other.startsWith(line.slice(0, -1).trim()));
+  const names = [...new Set(lines.filter((line) => !cut(line)).map(subject))];
+  const [one, another] = names, listed = another ? names : [];
+  return { title, points: listed.slice(0, POINTS).map((lead) => ({ lead, words: "" })), more: Math.max(0, listed.length - POINTS), says: !one ? [] : another ? ["What was pushed:"] : [`What was pushed: ${one}`], state: state ? { words: bare(state), good: Boolean(fixed) } : null };
+}
+
+// One that somebody wrote down has no report to open, so its words stand as they are, all of them.
+const own = ({ kind, title, more = "" }) => ({ title: shownTitle({ kind, title }), points: [], more: 0, says: more.split("\n").map((line) => line.trim()).filter(Boolean), state: null, own: true });
+
+// { title, points: [{ lead, words }], more, says: [sentence], state }: `points` where the report has a list of what changed,
+// `more` how many went unsaid, and `says` what it means. `state` is { words, good } for what went wrong: whether it still is.
+// `report` is its Markdown, or null for one that isn't read yet or is gone, whose first few words in the log are then all there is.
+// `own` is true for one with no report, whose words nobody cuts.
+export function gistOf(entry, report = null) {
+  if (entry.kind === "wrong" && entry.id?.startsWith("failed-")) return wrong(entry);
+  if (entry.kind === "decided" || !entry.report) return own(entry); // A decision that has a report still keeps its own words.
+  const { title, more = "", change = "" } = entry, all = blocks(report ?? `${title.replace(/…$/, "")}\n\n${more}`), at = all.findIndex((block) => block.text), first = all[at]?.text ?? title;
+  const [opening = title, ...after] = sentences(said(first));
+  // A paragraph under a heading, or that starts with a name of its own, is about one part of it.
+  const plainly = all.slice(at + 1).filter((block) => block.text && !block.under && !/^\*\*/.test(block.text)).flatMap((block) => sentences(said(block.text)));
+  // One that only says where a file is leaves the news to the next that says something.
+  let lead = opening, { title: news, rest } = headline(lead, change);
+  if (hasPath(news)) { lead = [...after, ...plainly].find((words) => !isAside(words) && !words.endsWith(":") && !quoting(words)) ?? opening; ({ title: news, rest } = headline(lead)); news = news.replace(PATH, ""); }
+  const lists = all.filter((block) => block.items && !ASIDE.test(block.under)).map(({ items }) => items.map(point).filter(Boolean)), found = lists.find((list) => list.length > 1) ?? [];
+  const says = [...new Set(rest || found.length ? [rest] : [...after, ...plainly])].filter((words) => words && !isAside(words) && !words.endsWith(":") && words !== lead && bare(words) !== news);
+  // The log cuts a long title short, and one that ends where it did still says so until the report has the rest.
+  if (report === null && /[^.!?]…$/.test(title) && bare(title.slice(0, -1).trim()).toLowerCase().endsWith(news.toLowerCase())) news += "…";
+  return { title: news, points: found.slice(0, POINTS), more: Math.max(0, found.length - POINTS), says: says.slice(0, SENTENCES).map((words) => whole(bare(words), SENTENCE)), state: null };
+}
+// The same out of the log alone, for a row, whose words are there at once and never change under the pointer. Kept, since a row is
+// drawn often and an entry the log changes is a new one.
+const kept = new WeakMap();
+export function atFirst(entry) {
+  if (!kept.has(entry)) kept.set(entry, gistOf(entry));
+  return kept.get(entry);
+}
