@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Tests for run-tests.sh, on a small repo of its own. Run: bash .github/run-tests.test.sh
+run="$(cd "$(dirname "$0")" && pwd)/run-tests.sh"
+tmp=$(mktemp -d) || exit 1
+trap 'cd /; rm -rf "${tmp:?}"' EXIT
+failed=0
+fail() { echo "FAIL  $1"; sed 's/^/        /' <<<"$out"; failed=1; }
+export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
+unset BEFORE
+git config --global core.autocrlf input
+mkdir -p "$tmp/repo/a" "$tmp/repo/.b" && cd "$tmp/repo" && git init -q || exit 1
+for each in a/one a/one-more a/two .b/three .b/four five six; do echo 'echo fine' >"$each.test.sh"; done
+echo '# It runs shared.sh.' >>.b/four.test.sh
+touch a/one.sh a/shared.sh notes.md
+git add . && git commit -qm base && base=$(git rev-parse HEAD) && git update-ref refs/remotes/origin/main HEAD
+every=$(git ls-files '*.test.sh' | sort)
+# ran: the suites the output says ran, in order.
+ran() { sed -n 's/^::group::\(.*\) [a-z]* in [0-9]*s$/\1/p' <<<"$out"; }
+# split <what it shows>: three parts run every suite once between them.
+split() {
+  local part all=
+  for part in 1/3 2/3 3/3; do
+    out=$(bash "$run" shell "$part") || fail "$1: part $part passes"
+    all="$all$(ran)"$'\n'
+  done
+  [ "$(grep . <<<"$all" | sort)" = "$every" ] || { out=$all; fail "$1: every suite runs in exactly one part"; }
+}
+
+split "with nothing known of the push"
+out=$(bash "$run" shell); [ "$(ran | sort)" = "$every" ] || fail "with no part named, every suite runs"
+
+echo more >>a/one.sh; echo more >>a/shared.sh; echo more >>notes.md; echo "echo new" >new.test.sh
+out=$(bash "$run" changed)
+[ "$(ran | sort | tr '\n' ' ')" = ".b/four.test.sh a/one-more.test.sh a/one.test.sh new.test.sh " ] ||
+  fail "changed runs the suites named for a script, naming it, or new, and no other"
+rm new.test.sh; git commit -qam change
+BEFORE=$base; export BEFORE
+split "after a push"
+out=$(bash "$run" shell 1/3)
+[ "$(ran | sort | tr '\n' ' ')" = ".b/four.test.sh a/one-more.test.sh a/one.test.sh " ] || fail "the first part holds the suites that cover the push"
+BEFORE=${base//[0-9a-f]/1}; split "with a commit the checkout doesn't have"
+
+printf 'echo "FAIL  it broke"\necho after\nexit 1\n' >six.test.sh
+out=$(bash "$run" shell) && fail "a red suite fails the run"
+grep -qx '::error::six.test.sh failed: FAIL  it broke' <<<"$out" || fail "and says its first failure"
+[ "$(ran | sort)" = "$every" ] || fail "and the rest still run"
+printf 'import test from "node:test";\ntest("adds up", () => {});\ntest("holds", () => { throw new Error("no"); });\n' >a/sum.test.mjs; git add a
+out=$(bash "$run" node 1/1) && fail "a red Node test fails the run"
+[ "$(grep '^::error::' <<<"$out")" = "::error::a Node test failed: holds" ] || fail "and is named, with no other"
+out=$(bash "$run" shell 4/3 2>&1); [ $? = 64 ] || fail "a part past the last is refused"
+
+[ "$failed" = 0 ] && echo "run-tests: all cases pass"
+exit "$failed"

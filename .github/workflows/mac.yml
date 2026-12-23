@@ -45,6 +45,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # As in check.yml.
+          fetch-depth: 50
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -57,6 +59,8 @@ jobs:
         # After a Node failure too, so one run shows both.
         if: ${{ !cancelled() }}
         timeout-minutes: 18
+        env:
+          BEFORE: ${{ github.event.before }}
 
   # With no Mac free for 15 minutes, GitHub gives up and calls the whole run failed,
   # and continue-on-error doesn't change that for a job that never started. So this

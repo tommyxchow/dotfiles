@@ -11,15 +11,17 @@ permissions:
 
 jobs:
   test:
-    name: ${{ matrix.tests }} tests (windows)
+    name: ${{ matrix.tests }} (windows)
     strategy:
-      # Let the other half finish, so one push shows every failure.
+      # Let the others finish, so one push shows every failure.
       fail-fast: false
+      # In parts, since GitHub shows what failed in a job only once that job ends. The first shell part holds the
+      # suites that cover the push. A public repo's jobs cost nothing, and 20 can run at once.
       matrix:
-        tests: [node, shell]
+        tests: [node 1/2, node 2/2, shell 1/5, shell 2/5, shell 3/5, shell 4/5, shell 5/5]
     runs-on: windows-latest
     # The tests' own limit comes first: a step that runs out of time fails the run, and a job that does only cancels it.
-    timeout-minutes: 30
+    timeout-minutes: 20
     defaults:
       run:
         # Git Bash, the shell every machine runs these suites in.
@@ -33,10 +35,14 @@ jobs:
         with:
           # Nothing here pushes, so the token doesn't stay in .git/config.
           persist-credentials: false
+          # Deep enough to hold the commit before the push, which run-tests.sh compares with.
+          fetch-depth: 50
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
       - run: .github/run-tests.sh ${{ matrix.tests }}
-        timeout-minutes: 22
+        timeout-minutes: 14
+        env:
+          BEFORE: ${{ github.event.before }}

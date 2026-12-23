@@ -17,7 +17,7 @@ substitutes for the review step in `.claude/CLAUDE.md`.
 ## CI
 
 `.github/workflows/check.yml` runs every test on Windows on each push to
-`main`, the Node tests and the `*.test.sh` suites side by side. A push here is
+`main`, in parts side by side, the suites that cover the push in the first. A push here is
 watched like any other, as the global push rule says, and `push-watch main`
 pushes and watches in one go. Neither workflow runs the installer, so the check
 above still gates a change. CI runs only on `main`, so a push to any other
@@ -31,7 +31,8 @@ a Mac run for it. Add one of Herdr's files to `paths` when it gains a Mac case. 
 has no Mac free, the run calls itself off and counts as nothing: never rerun it
 or wait for it.
 
-Before a push, run the Node tests and shell suites that cover the changed files;
+Before a push, run the Node tests and shell suites that cover the changed files,
+the suites with `.github/run-tests.sh changed`, riskiest first and side by side;
 a session landing several branches runs every Node test once. Hold the push
 while `main`'s last finished run is red, unless the push fixes it.
 
