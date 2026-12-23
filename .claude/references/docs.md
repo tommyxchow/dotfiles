@@ -18,7 +18,7 @@ Read this before writing or updating a doc in `~/docs`. The global file keeps th
 - **One picture,** when the doc is about how something looks or flows.
 - **Other questions.** Each one is a heading like `## 20. Which font?` with a one-line description and its options under it as `- **a. Name.** Recommended: why.`, as `herdr.md` says. An answered one shrinks to one line with the pick and its why, as does an earlier ask that's finished, and moves into Details, under one `Settled` heading, in the order it was decided.
 - A picture or table that a question depends on goes inside that question: under its heading and its one-line description, right above the options, never above the heading or below the options, so I look first and pick second. The options carry the picture's own letters.
-- A question that takes something away says what goes in a line that opens with `**Takes away:**`, above its options, and marks none of them recommended.
+- A question that takes something away says what goes in a line that opens with `**Takes away:**`, above its options, and marks its pick as usual. One `g` doesn't cover says "can't be undone" there, as `next-block.md` says.
 
 ## The body, by kind
 
