@@ -12,7 +12,7 @@ import { folderIn, overflows, textPx } from "./lines.js";
 import { readingFont } from "./reading-font.js";
 import { SERIFS } from "./serifs.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
-import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, UI_FONT, lookOf } from "./look.js";
+import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, UI_FONT, lookOf, nested } from "./look.js";
 import { tipOn, tipRoom } from "./tip.js";
 
 // Where a full line of docs holds about 81 characters in Allo and 80 in Literata. 45 to 75 is the usual
@@ -171,7 +171,8 @@ export function withButton(id, text, found, { width, size, onSelect, fixed = fal
 // - `act`, { label, tip, click }, is what else its code is for, like typing it into a session.
 // - `side`, { handle, from, to }, is the part of the piece's text to show where it scrolls, like a match far along a line.
 //   The handle's `scroll_to_item(1)` goes to it.
-const CODE_PAD = 13, STRIP = ROW + 8, NAME_LEAST = 56; // Enough of a name to know it by, before a long button takes the rest.
+const CODE_PAD = 13, STRIP_IN = 4, STRIP = ROW + 2 * STRIP_IN, STRIP_ROUND = nested(ROUND, STRIP_IN), // How far its buttons are in from its top and end, and their corners.
+   NAME_LEAST = 56; // Enough of a name to know it by, before a long button takes the rest.
 const AROUND_MATCH = 40; // About five letters on each side, so a match isn't against the edge.
 const SCROLLS = 6; // Under the last line of one that scrolls, so its bar isn't on the words.
 const codeWidth = (block, char) => Math.ceil(codeOf(block).longest * char) + 2 * CODE_PAD;
@@ -194,12 +195,12 @@ function codeBox(t, id, block, width, page, { copy = null, wrap = { on: true }, 
   };
   const code = !sideways ? body : div().relative().px(1).child(under().left(0)).child(under().right(0)).child(div().id(`code-${id}`).relative().w_full().overflow_scroll().child(div().ml(-1).w(longest).child(body).child(div().h(SCROLLS).bg(fill))).when(Boolean(side), spot)).child(Scrollbar.horizontal(`code-${id}`).mode("always").absolute().inset_0());
   const name = file || language || "Text", acts = act ? textPx(act.label, TEXT) + 22 + 4 : 0, room = width - 2 - CODE_PAD - 4 - (copy ? ROW + 4 : 0) - (copy && long ? ROW + 4 : 0) - acts, fits = Math.max(NAME_LEAST, room);
-  const strip = h_flex().map(tipRoom(t, `strip-${id}`, 4)).h(STRIP).pl(CODE_PAD).pr(4).gap(4).items_center().bg(fill).text_size(TEXT)
+  const strip = h_flex().map(tipRoom(t, `strip-${id}`, STRIP_IN)).h(STRIP).pl(CODE_PAD).pr(STRIP_IN).gap(4).items_center().bg(fill).text_size(TEXT)
     // A long path loses its first folders, and then its file's name its middle, since that's what tells two apart.
     .child(div().id(`name-${id}`).flex_1().min_w(Math.min(NAME_LEAST, textPx(name, TEXT))).truncate().text_ellipsis_middle().font_medium().text_color(t.dim).map(tipOn(t, `name-${id}`, overflows(name, fits, TEXT) ? name : null)).child(folderIn(name, fits, TEXT)))
-    .when(Boolean(act), (e) => e.child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true).flex_shrink(1).min_w(0).map(tipOn(t, `type-${id}`, act.tip))))
-    .when(Boolean(copy) && long, (e) => e.child(toggleButton(`wrap-${id}`, "mods/tc-docs/wrap-text.svg", wrap.on, wrap.on ? "Don't wrap long lines" : "Wrap long lines", t, (cx) => { wrap.click(cx); cx.notify(); }, false, FLOAT_RADIUS).when(!wrap.on, (b) => b.text_color(t.dim))))
-    .when(Boolean(copy), (e) => e.child(copyButton(t, `copy-${id}`, { ...copy, on: true, box: ROW, radius: FLOAT_RADIUS }, "Copy")));
+    .when(Boolean(act), (e) => e.child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true, STRIP_ROUND).flex_shrink(1).min_w(0).map(tipOn(t, `type-${id}`, act.tip))))
+    .when(Boolean(copy) && long, (e) => e.child(toggleButton(`wrap-${id}`, "mods/tc-docs/wrap-text.svg", wrap.on, wrap.on ? "Don't wrap long lines" : "Wrap long lines", t, (cx) => { wrap.click(cx); cx.notify(); }, false, STRIP_ROUND).when(!wrap.on, (b) => b.text_color(t.dim))))
+    .when(Boolean(copy), (e) => e.child(copyButton(t, `copy-${id}`, { ...copy, on: true, box: ROW, radius: STRIP_ROUND }, "Copy")));
   return rounded(t, v_flex().p(1).child(strip).child(code), 1, page);
 }
 // A line of code that is one step for the reader, like words to say to a session: the words as they'd
@@ -216,7 +217,7 @@ function stepRow(t, id, block, width, { copy, act, command: isCommand }, marks, 
   const text = div().flex_1().min_w(0).py(under ? 0 : 3).text_size(size).line_height(1.5).when(command, (e) => e.map(codeFont())).child(markedWords(id, words, found, onSelect));
   // A long name is cut short beneath, where it can be wider than the row.
   const acts = h_flex().when(!under, (e) => e.flex_none()).min_w(0).gap(4).items_center()
-    .when(Boolean(act), (e) => e.child(copyButton(t, `copy-${id}`, { ...copy, on: true }, "Copy")).child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true).flex_shrink(1).min_w(0).map(tipOn(t, `type-${id}`, act.tip))))
+    .when(Boolean(act), (e) => e.child(copyButton(t, `copy-${id}`, { ...copy, on: true, radius: FLOAT_RADIUS }, "Copy")).child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true).flex_shrink(1).min_w(0).map(tipOn(t, `type-${id}`, act.tip))))
     .when(!act, (e) => e.child(textButton(`copy-${id}`, "Copy", t, copy.click, checkOver(t, `copy-${id}`, "mods/tc-docs/copy.svg", copy.done), false, true).when(copy.done, tipOn(t, `copy-${id}`, "Copied"))));
   const box = (under ? v_flex().pt(8).gap(6) : h_flex().gap(12).items_center().py(FLOAT_PAD)).pr(FLOAT_PAD).pl(CODE_PAD).rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.hover);
   return under ? box.pb(FLOAT_PAD).child(text.flex_none().w(room)).child(h_flex().justify_end().child(acts)) : box.child(text).child(acts);
