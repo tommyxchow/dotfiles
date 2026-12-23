@@ -69,9 +69,9 @@ export function loose(t, { work, at, clicks }) {
     // Sessions' names can be whole phrases, so those are cut first, then what isn't pushed. A pull request's
     // few words stay whole, and a name keeps a dozen letters.
     return pressable(t, `loose-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo)).h(ROW).gap(8).items_center()
-      .child(icon(row.icon, hueIn(t, row.hue) ?? t.dim)).child(h_flex().min_w(0).gap(8).items_baseline().child(div().id(`loose-name-${row.id}`).min_w(Math.min(NAME_LEAST, Math.ceil(textPx(row.name, LEAD)))).truncate().text_ellipsis_middle().map(tipOn(t, `loose-name-${row.id}`, row.name)).text_size(LEAD).font_medium().text_color(t.foreground).child(row.name))
+      .child(icon(row.icon, hueIn(t, row.hue) ?? t.dim)).child(h_flex().min_w(0).gap(8).items_baseline().child(div().id(`loose-name-${row.id}`).min_w(Math.min(NAME_LEAST, Math.ceil(textPx(row.name, LEAD)))).truncate().text_ellipsis_middle().map(tipOn(t, `loose-name-${row.id}`, row.name, { cut: LEAD })).text_size(LEAD).font_medium().text_color(t.foreground).child(row.name))
       .when(Boolean(counts), (e) => e.child(lineCounts(t, counts, TEXT).mr(-3))) // As far from its words as from each other.
-      .child(div().id(`loose-stands-${row.id}`).map((e) => (row.url && !row.by?.length ? e.flex_none() : e.min_w(0).truncate())).map(tipOn(t, `loose-stands-${row.id}`, stands)).text_color(hue).child(stands))).child(row.url ? leaves(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12));
+      .child(div().id(`loose-stands-${row.id}`).map((e) => (row.url && !row.by?.length ? e.flex_none() : e.min_w(0).truncate())).map(tipOn(t, `loose-stands-${row.id}`, stands, { cut: TEXT })).text_color(hue).child(stands))).child(row.url ? leaves(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12));
   };
   if (work.loose.length === 1 && at.abreast) return section("loose", h_flex().gap(20).items_center().child(heading(t, groups[0].id, groups[0].name)).child(line(work.loose[0]).flex_1().min_w(0)));
   return v_flex().id("section-loose").w_full().flex_none().gap(at.short ? SECTION_SHORT : SECTION).children(groups.map((group) => section(group.id, heading(t, group.id, group.name, group.rows.length), rows((ROW - 20) / 2, ...group.rows.map(line)))));

@@ -5,7 +5,7 @@ import { h_flex } from "gpui-base";
 import { dayOf } from "./shared/activity.js";
 import { figures } from "./shared/figures.js";
 import { day, daysAgo, thousands } from "./shared/format.js";
-import { textPx, wide } from "./shared/lines.js";
+import { textPx } from "./shared/lines.js";
 import { ICON, TEXT } from "./shared/look.js";
 import { stateMark } from "./shared/work-states.js";
 import { LINE, LINE_PAD, heading, line, rows, section } from "./home-parts.js";
@@ -31,13 +31,13 @@ export function repos(t, view) {
   if (!all.length) return null;
   const shown = all.slice(0, view.at.rows.repos), pushed = shown.some(({ push }) => push), widest = (name, words, more = 0) => 2 + Math.max(textPx(name, SMALL), ...shown.map((one) => (words(one) ? textPx(words(one), TEXT) + more : 0)));
   // Both columns are only as wide as what's in them, since a narrow page has little left for the names.
-  const counts = widest("Commits", ({ commits }) => thousands(commits)), ci = pushed ? widest("Last push", ({ push }) => push && day(push.at), ICON + 6) : 0, names = view.at.side - counts - GAP - (ci && ci + GAP);
+  const counts = widest("Commits", ({ commits }) => thousands(commits)), ci = pushed ? widest("Last push", ({ push }) => push && day(push.at), ICON + 6) : 0;
   const named = h_flex().h(18).gap(GAP).items_center().text_size(SMALL).text_color(t.dim).child(div().flex_1()).child(h_flex().w(counts).flex_none().justify_end().child("Commits")).when(pushed, (e) => e.child(h_flex().w(ci).flex_none().justify_end().child("Last push")));
   return section("repos", heading(t, "repos", "Repos", "last 7 days"), rows(LINE_PAD, named, ...shown.map(({ repo, commits, push }) => {
-    const id = `repo-${repo}`, open = push?.link, parts = [div().flex_1().min_w(0).truncate().text_color(t.foreground).child(repo),
+    const id = `repo-${repo}`, open = push?.link, parts = [div().id(`name-${id}`).flex_1().min_w(0).truncate().map(tipOn(t, `name-${id}`, repo, { cut: TEXT })).text_color(t.foreground).child(repo),
       h_flex().w(counts).flex_none().justify_end().text_color(t.muted).child(figures(thousands(commits), TEXT)),
-      pushed && h_flex().w(ci).flex_none().gap(6).justify_end().items_center().children(push ? [stateMark(t, push.passed ? "shipped" : "wrong"), div().text_color(push.passed ? t.muted : t.foreground).child(day(push.at))] : [])].filter(Boolean), cut = wide(repo, TEXT) > names ? repo : null;
+      pushed && h_flex().id(`ci-${repo}`).w(ci).flex_none().map(tipOn(t, `ci-${repo}`, push && `CI ${push.passed ? "passed" : "failed"} on the last push`)).gap(6).justify_end().items_center().children(push ? [stateMark(t, push.passed ? "shipped" : "wrong"), div().text_color(push.passed ? t.muted : t.foreground).child(day(push.at))] : [])].filter(Boolean);
     // Its last run on GitHub is the way on. One with no run known has nothing to open.
-    return (open ? line(t, id, (cx) => cx.open_url(push.link)).gap(GAP).map(tipOn(t, id, `${cut ? `${cut}. ` : ""}CI ${push.passed ? "passed" : "failed"} on the last push. Opens it on GitHub`)) : h_flex().id(id).h(LINE).flex_none().gap(GAP).items_center().map(tipOn(t, id, cut))).children(parts);
+    return (open ? line(t, id, (cx) => cx.open_url(push.link)).gap(GAP) : h_flex().id(id).h(LINE).flex_none().gap(GAP).items_center()).children(parts);
   })));
 }
