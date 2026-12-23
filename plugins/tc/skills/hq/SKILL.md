@@ -26,7 +26,7 @@ The references sit in `references/` in this skill's folder, and the board is `~/
 | I say I'm leaving, or `~/.local/state/hq/autopilot` exists | `autopilot.md` |
 | I ask for status or to see a worker | `status.md` |
 | A worker's job is over, a PR merges, or I say yes to marking ready, merging, a deletion, or a post | `finishing.md` |
-| A busy day's work has landed, or I ask for a retro | "The day's retro" in `finishing.md` |
+| A retro is due, or I ask for one | "The day's retro" in `finishing.md` |
 | You run in OpenCode, or start, reach, or read an OpenCode worker | `opencode.md` |
 
 ## Stay hands-off

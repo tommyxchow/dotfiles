@@ -129,6 +129,20 @@ asked '- **138.** hq: which line? a (pick) dry, since it lasts / b none' "$next"
 asked '' 'Next I will wait. Nothing needs you.' quiet "a message with no question says nothing"
 : >"$board"
 
+# retro <when I last typed> <pattern or quiet> <what the case shows>
+mkdir -p "$tmp/retro"
+echo 'console.log(process.argv[2] === "due" ? "2026-12-22" : "")' >"$tmp/retro/day.mjs"
+retro() {
+  local out
+  printf '{"type":"user","timestamp":"%s","origin":{"kind":"human"}}\n' "$1" >"$tmp/typed.jsonl"
+  out=$(jq -n --arg t "$tmp/typed.jsonl" '{stop_hook_active: false, transcript_path: $t}' | bash "$hq/wait-guard.sh" 2>&1 | jq -r '.hookSpecificOutput.additionalContext // empty')
+  if [ "$2" = quiet ]; then ! printf '%s' "$out" | grep -q retro; else printf '%s' "$out" | grep -qE "$2"; fi ||
+    { echo "FAIL  wait guard, $3: got ${out:-nothing}"; failed=1; }
+}
+retro 2026-01-01T12:00:00.000Z quiet "no retro before I've written that day"
+retro "$(jq -nr 'now | todate | sub("Z$"; ".000Z")')" 'The retro for 2026-12-22 is due' "the last busy day's retro is due once I've written"
+retro "$(jq -nr 'now | todate | sub("Z$"; ".000Z")')" quiet "it says so once a day"
+
 printf '%s' '{"stop_hook_active": fal' | bash "$hq/wait-guard.sh" 2>/dev/null | grep -q 'No background hc wait' ||
   { echo "FAIL  wait guard, HQ still hears of a missing wait when what Claude Code sent can't be read"; failed=1; }
 procs "$claude_exe" "$wrapper" "$inner"

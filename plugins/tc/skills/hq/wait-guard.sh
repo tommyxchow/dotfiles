@@ -7,12 +7,13 @@
 # whose close was read but whose session still sits open, with why
 # finished-workers.sh --apply kept it. And it names each question in HQ's Next
 # block that the sidebar's Inbox can't show, or shows with no reason under the
-# pick, since four sat elsewhere on the board unseen (2026-12-22). With every worker idle and none of
-# those, it says nothing, since HQ then runs no wait and its row in Herdr goes
-# quiet. Quiet in every other session. It adds at most one continuation a
-# turn, since it stays quiet when stop_hook_active is set, and it always exits
-# 0, since a Stop hook that exits 2 keeps Claude working. settings.json runs
-# it; portable to Git Bash and bash 3.2 on macOS.
+# pick, since four sat elsewhere on the board unseen (2026-12-22). And once a
+# day it says when a retro is due. With every worker idle and none of those, it
+# says nothing, since HQ then runs no wait and its row in Herdr goes quiet.
+# Quiet in every other session. It adds at most one continuation a turn, since
+# it stays quiet when stop_hook_active is set, and it always exits 0, since a
+# Stop hook that exits 2 keeps Claude working. settings.json runs it; portable
+# to Git Bash and bash 3.2 on macOS.
 [ -n "$HC_TERMINAL_ID" ] || { cat >/dev/null; exit 0; }
 # One labeled hq in a private test window (herdr-app/try.sh) isn't the real HQ.
 case "${HC_SESSION:-}" in try-*) exit 0 ;; esac
@@ -93,7 +94,23 @@ not_in_inbox() {
     if (bare.length) console.log(`The Inbox shows ${bare.join(", ")} with no reason under the recommended choice. Put the reason after a comma, as in ${shape}. Do not send the message again.`);
   ' 2>/dev/null | tr -d '\r'
 }
-message=$({ bash "$here/reminders.sh" "$root"; left_open; not_in_inbox; } | awk 'NR > 1 { printf " " } { printf "%s", $0 }')
+# Once Tommy has written on a new day, which starts at 5am as the retro's does:
+# that the last busy day's retro is due. `asked` holds the last day this
+# looked, so the rest of a day costs one read.
+retro_due() {
+  local asked="$HOME/.local/state/retro/asked" script="$here/../retro/day.mjs" day start typed due
+  day=$(date -d '5 hours ago' +%F 2>/dev/null || date -v-5H +%F)
+  [ "$(cat "$asked" 2>/dev/null)" != "$day" ] && [ -f "$script" ] || return
+  start=$(date -d "$day 05:00" +%s 2>/dev/null || date -j -f '%Y-%m-%d %H:%M:%S' "$day 05:00:00" +%s)
+  typed=$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null | tr -d '\r')
+  [ -f "$typed" ] || return
+  typed=$(grep -F '"kind":"human"' "$typed" | tail -n 1 | jq -r '.timestamp | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601' 2>/dev/null | tr -d '\r')
+  [ "${typed:-0}" -ge "$start" ] 2>/dev/null || return
+  due=$(node "$script" due 2>/dev/null) || return
+  mkdir -p "${asked%/*}" && echo "$day" >"$asked"
+  [ -z "$due" ] || echo "The retro for ${due%$'\r'} is due. Start it in the background, as \"The day's retro\" in finishing.md says."
+}
+message=$({ bash "$here/reminders.sh" "$root"; left_open; not_in_inbox; retro_due; } | awk 'NR > 1 { printf " " } { printf "%s", $0 }')
 [ -n "$message" ] || exit 0
 jq -n --arg m "$message" '{systemMessage: $m, hookSpecificOutput: {hookEventName: "Stop", additionalContext: $m}}' 2>/dev/null
 exit 0

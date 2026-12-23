@@ -3,8 +3,11 @@
 // printed as a short digest so the retro session reads this instead of the
 // transcripts themselves.
 //
-//   node day.mjs              today, from local midnight to now
-//   node day.mjs 2026-12-06   that local day
+//   node day.mjs              today so far
+//   node day.mjs 2026-12-06   that day
+//   node day.mjs due          the last busy day with no finished retro, or nothing
+//
+// A day runs from 5am to 5am, so work after midnight belongs to the day it began and is never in two.
 //
 // It prints the sessions, leaving out throwaway test sessions, with their time, tokens, and review rounds;
 // subagents by model, with any gathering job on Fable; tool errors
@@ -67,17 +70,41 @@ const REVIEW_CAP = 3;
 // on the review" or "once the reviewer finishes".
 const WAITING = /\b(?:still (?:running|waiting)|waiting (?:on|for)|until (?:it|they|the \w+) (?:finish|finishes|is done|are done)|once (?:it|they|the \w+|its \w+) (?:finish|finishes|is done|are done)|stays unpushed until)\b/i;
 const MAX_ROWS = 15;
+// When a day starts. By then the night's work has stopped and the next day's hasn't begun.
+const DAY_STARTS = 5;
+export const dayName = (at) => {
+  const day = new Date(at - DAY_STARTS * 3600_000);
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+};
 
-export function localDay(arg, now = Date.now()) {
-  const start = arg ? new Date(`${arg}T00:00:00`) : new Date(now);
-  if (Number.isNaN(start.getTime())) return null;
+// `arg` is the day, like 2026-12-06, or the one `now` is in.
+export function localDay(arg = dayName(Date.now()), now = Date.now()) {
+  const start = new Date(`${arg}T00:00:00`);
   // A day past the month's end, like 2026-02-31, rolls over; refuse it.
-  if (arg && start.getDate() !== Number(arg.slice(8, 10))) return null;
-  start.setHours(0, 0, 0, 0);
+  if (Number.isNaN(start.getTime()) || start.getDate() !== Number(arg.slice(8, 10))) return null;
+  start.setHours(DAY_STARTS);
   const end = new Date(start);
   end.setDate(end.getDate() + 1);
   return { since: start.getTime(), until: Math.min(end.getTime(), now) };
 }
+
+// How many things shipping makes a day busy, and how many days back a missed retro is still worth writing.
+const BUSY = 8, DAYS_BACK = 3;
+// The last thing a retro doc gets, so one without it was cut off and is written again.
+const LAST_PART = /^### This retro\s*\n+\s*\S/m;
+const retroDoc = (day) => path.join(os.homedir(), "docs", "retro", `Retro ${day}.md`);
+
+// The latest of the days that have ended with a busy day's work and no finished retro, or null. `shipped` is when each thing did.
+export function dueDay(shipped, isDone, now = Date.now()) {
+  for (let back = 1; back <= DAYS_BACK; back++) {
+    const then = new Date(localDay(dayName(now), now).since);
+    then.setDate(then.getDate() - back);
+    const day = dayName(then.getTime()), { since, until } = localDay(day, now);
+    if (shipped.filter((at) => at >= since && at < until).length >= BUSY && !isDone(day)) return day;
+  }
+  return null;
+}
+export const isFinished = (text) => LAST_PART.test(text.replace(/\r/g, ""));
 
 // Groups errors that differ only in numbers, paths, or ids. A traceback is
 // keyed by its last line, which names the error, not its opening line.
@@ -673,10 +700,10 @@ export function clock(ts) {
 
 export function render(data) {
   const { window } = data;
-  const day = new Date(window.since);
   const lines = [
-    `Retro evidence for ${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}, ${clock(window.since)} to ${clock(window.until)} local (UTC ${new Date(window.since).toISOString()} to ${new Date(window.until).toISOString()})`,
+    `Retro evidence for ${dayName(window.since)}, ${clock(window.since)} to ${clock(window.until)} local (UTC ${new Date(window.since).toISOString()} to ${new Date(window.until).toISOString()})`,
     "Tokens and minutes are whole-session totals; costs come from token-spend.",
+    `Its log: { activity --json ${dayName(window.since)}; activity --json ${dayName(window.since + 86400_000)}; } | jq -c 'select(.at >= ${window.since} and .at < ${window.until})'`,
     "",
     `Sessions (${data.sessions.length}, by tokens)`,
   ];
@@ -735,9 +762,16 @@ export function render(data) {
   return lines;
 }
 
-function main(argv) {
+async function main(argv) {
+  if (argv.length === 1 && argv[0] === "due") {
+    const { allEntries } = await import("../../../../bin/activity.mjs");
+    const done = (day) => { try { return isFinished(fs.readFileSync(retroDoc(day), "utf8")); } catch { return false; } };
+    const day = dueDay(allEntries().filter((entry) => entry.kind === "shipped").map((entry) => entry.at), done);
+    if (day) console.log(day);
+    return 0;
+  }
   if (argv.length > 1 || (argv[0] && !/^\d{4}-\d{2}-\d{2}$/.test(argv[0]))) {
-    console.error("usage: day.mjs [YYYY-MM-DD]");
+    console.error("usage: day.mjs [YYYY-MM-DD | due]");
     return 2;
   }
   const window = localDay(argv[0]);
@@ -756,5 +790,5 @@ function main(argv) {
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 }

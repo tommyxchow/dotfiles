@@ -29,15 +29,17 @@ To end one by hand, or when I say to close a session, which covers the session a
 
 ## The day's retro
 
-Start the retro yourself once a busy day's work has landed, so all I see is its short list of proposed fixes. **A day is busy when eight or more things shipped**, which this counts:
+Start the retro yourself the morning after a busy day, so all I see is its short list. The note at the end of your turn says when one is due: I've written since 5am, and one of the last three days shipped eight or more things and has no finished retro. This prints that day, or nothing:
 
 ```sh
-activity --json <date> | jq -s 'map(select(.kind == "shipped")) | length'
+node ~/.claude/skills/retro/day.mjs due
 ```
 
-Start it when nothing from that day is still building or landing, for the day the work began, even past midnight. Unless I ask, never start a second one for a day that has a `Retro <date>.md` in `~/docs/retro/` or a `retro` line on the board.
+A day runs from 5am to 5am, so it holds the work after midnight, and a retro that was cut off is due again. Run one at a time, and once you've relayed one, ask that again for the next.
 
-It is a worker named `retro` in the dotfiles main checkout, started as `dispatch.md` says, on the daily driver at `medium`, with the brief "run the `retro` skill for <date>". Relay its picks and dispatch only the ones I choose, since it only proposes. Every other manual skill waits for me to ask, `learn debrief` included.
+It is a worker named `retro` in the dotfiles main checkout, started as `dispatch.md` says, on the daily driver at `medium`, with the brief "run the `retro` skill for <date>". Every other manual skill waits for me to ask, `learn debrief` included.
+
+**Its `cut` picks go straight to one worker, without asking me**, each as a commit of its own. The worker's close opens with a plain line for each, like "Cut Mac runs to once a night. They took hours and caught two bugs.", with how to undo it, since Activity shows that. Once one is live it runs `node ~/.claude/skills/retro/overkill.mjs cut <number> <commit> "<that line>"`, so later retros check that it held. Relay the other picks and dispatch only the ones I choose.
 
 **Keep one Activity entry for it, so I can see what the setup learned without opening the doc.** The retro's close has made one already, so change that one, by the id the first command prints, or `retro-<date>` when it prints nothing. Write it when you relay the picks, and again as each fix goes live or I turn one down:
 

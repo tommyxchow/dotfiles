@@ -527,12 +527,13 @@ function answer(args, now = Date.now()) {
 
 // What shipped on a day in a few numbers, for the retro. A session's cost is one thing's only when that's all it shipped, so
 // the others are left out, and so is one with no price here, like OpenCode's.
+const DAY_STARTS = 5; // The retro's day, from 5am, so the work after midnight is in the day it began.
 const SPENT_DAYS = 3; // The day itself, and those before it that work on it can have begun on. What a session spent later is other work.
 export function dayTimes(lines, day, projectsDir, now = Date.now()) {
-  const all = entriesOf(lines).filter((entry) => entry.kind === "shipped"), shipped = all.filter((entry) => dayOf(entry.at) === day), tooks = shipped.map((entry) => entry.took).filter(Boolean);
+  const all = entriesOf(lines).filter((entry) => entry.kind === "shipped"), shipped = all.filter((entry) => dayOf(entry.at - DAY_STARTS * 3600_000) === day), tooks = shipped.map((entry) => entry.took).filter(Boolean);
   if (!shipped.length) return `Nothing shipped on ${day}.`;
   const by = new Map(lines.filter((line) => (line.closed || line.merged) && line.session).map((line) => [line.id, line.session])), whose = ({ id }) => by.get(id) ?? by.get(id.slice(0, -13)), its = Map.groupBy(all, whose); // Work pushed after a pull request merged has the commit at the end of its id.
-  const ids = new Set(shipped.map(whose).filter((id) => id && its.get(id).length === 1)), end = Math.min(now, new Date(`${day}T00:00`).setHours(24) - 1);
+  const ids = new Set(shipped.map(whose).filter((id) => id && its.get(id).length === 1)), end = Math.min(now, new Date(`${day}T00:00`).setHours(24 + DAY_STARTS) - 1);
   const costs = (ids.size ? spent({ projectsDir, days: SPENT_DAYS, now: end, ids }).bySession : []).filter((one) => one.units && !one.unpricedTokens).map((one) => one.units / UNITS_PER_DOLLAR).sort((a, b) => a - b);
   const usual = usualOf(tooks), took = usual && `usually live in ${duration(usual.usual)}, half of them in ${duration(usual.from)} to ${duration(usual.to)}`;
   const went = usual?.parts.map(({ says, share }) => `${says} ${Math.round(share * 100)}%`).join(", "), cost = costs.length > 0 && `usually $${middle(costs).toFixed(2)} each`;

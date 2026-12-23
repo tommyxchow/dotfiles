@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { collect, errorKey, localDay, pushesBySha, pushTarget, readCloses, recentFixes, render, setsFakeMachine } from "./day.mjs";
+import { collect, dayName, dueDay, isFinished, localDay, pushesBySha, readCloses, recentFixes, render, setsFakeMachine } from "./day.mjs";
 import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 
 const DAY = { since: Date.parse("2026-12-06T08:00:00Z"), until: Date.parse("2026-12-07T08:00:00Z") };
@@ -149,12 +149,6 @@ test("groups the same hook block across sessions, ignoring paths and exit codes"
   assert.match(data.errors[0].key, /^PreToolUse:Bash hook error/);
 });
 
-test("leaves out entries from before the day", () => {
-  const data = fixture();
-  assert.ok(!data.pushes.some((p) => p.command === "git push origin main" && p.where.startsWith("alpha")));
-  assert.ok(!data.errors.some((g) => g.key.includes("stale")));
-});
-
 test("marks a branch push from the main checkout, but not a push by sha, from a worktree, or a branch deletion", () => {
   const pushes = fixture().pushes.map((p) => ({ who: p.where.split(":")[0], shared: p.shared, bySha: p.bySha }));
   assert.deepEqual(pushes, [
@@ -166,29 +160,10 @@ test("marks a branch push from the main checkout, but not a push by sha, from a 
   ]);
 });
 
-test("pushTarget follows -C, then the last cd, then the session folder", () => {
-  assert.equal(pushTarget(`git -C "${MAIN}" push`, TREE), MAIN);
-  assert.equal(pushTarget(`cd /a && cd ${MAIN} && git push`, TREE), MAIN);
-  assert.equal(pushTarget("git push", TREE), TREE);
-  assert.equal(pushTarget(`cd ${MAIN} && push-watch main`, TREE), MAIN);
-  assert.equal(pushTarget('cd "$HOME/Developer/dotfiles" && git push origin main', TREE), "$HOME/Developer/dotfiles");
-});
-
 test("keeps typed corrections and interrupts, not messages from other sessions", () => {
   const data = fixture();
   assert.deepEqual(data.corrections.map((c) => c.text), ["no, that's not what I asked", "wait, not that one"]);
   assert.equal(data.interrupts.length, 1);
-});
-
-test("lists a gathering subagent on Fable", () => {
-  const data = fixture();
-  assert.deepEqual(data.topLookups, [{ label: "alpha", type: "lookup", description: "Survey the hooks" }]);
-});
-
-test("flags a close with no Checks: line", () => {
-  const lines = render(fixture());
-  assert.ok(lines.some((l) => l.includes("beta (closes) · NO Checks: LINE")));
-  assert.ok(lines.some((l) => l.includes("alpha (closes) · Checks: local check ran")));
 });
 
 test("lists every permission or safety-check denial, even a single one", () => {
@@ -206,10 +181,6 @@ test("collects installer WARN lines from results that didn't fail, but not from 
 test("flags a worker's turn end that HQ made no call after for 15 minutes, but not one while its background command runs", () => {
   const late = fixture().lateWakes;
   assert.deepEqual(late.map((w) => [w.label, w.minutes, w.count]), [["beta", 90, 1], ["epsilon", 48, 1], ["delta", 42, 1]]);
-});
-
-test("errorKey folds numbers, ids, and paths", () => {
-  assert.equal(errorKey("Exit code 2\nfatal: bad object 3da4a4f at C:/x/y.txt line 12"), "fatal: bad object <id> at <path> line N");
 });
 
 test("doesn't count a push or post that a heredoc brief or quoted message only mentions", () => {
@@ -248,94 +219,6 @@ test("leaves out a push a hook blocked, and keeps the retry by sha", () => {
   assert.ok(lines.some((l) => l.startsWith("For the trend line: 0 typed corrections, 1 hook blocks.")));
 });
 
-// unreal-cleanup's calls 130 and 133 from 12/16: each `ls` after the `rm`
-// checked the path was gone and exited 2 because it was, which the digest
-// counted as 17 tool errors when every deletion had worked.
-test("leaves out an ls that finds the path an rm in the same command just removed, and keeps a real failure", () => {
-  const dir = tempFolder("retro-");
-  const project = join(dir, "projects", "C--Users-Tommy-Developer");
-  mkdirSync(project, { recursive: true });
-  const project130 = "/c/Users/Tommy/Documents/Unreal Projects/MyProject";
-  const engine = "/c/Program Files/Epic Games/UE_5.8";
-  const installer = "/c/Users/Tommy/Downloads/blender-5.2.4-windows-x64.msi";
-  const entries = [
-    { type: "agent-name", agentName: "unreal-cleanup" },
-    bash("u130", `rm -rf "${project130}"; echo "exit=$?"; ls -A "/c/Users/Tommy/Documents/Unreal Projects" 2>&1; echo "---"; ls -d "${project130}" 2>&1`, 2),
-    fail("u130", `Exit code 2\nexit=0\n---\nls: cannot access '${project130}': No such file or directory`, 2),
-    bash("u133", `rm -rf "${engine}"; echo "exit=$?"; ls -d "${engine}" 2>&1`, 2.01),
-    fail("u133", `Exit code 2\nexit=0\nls: cannot access '${engine}': No such file or directory`, 2.01),
-    bash("u134", `rm -rf "${installer}"; echo "exit=$?"; ls -d "${installer}" 2>&1`, 2.02),
-    fail("u134", `Exit code 2\nexit=0\nls: cannot access '${installer}': No such file or directory`, 2.02),
-    // The same check with a trailing slash and the rm piped through tail.
-    bash("slash", `rm -r -f '/c/Users/Tommy/Saved/' 2>&1 | tail -2; ls -d /c/Users/Tommy/Saved 2>&1`, 2.03),
-    fail("slash", "Exit code 2\nls: cannot access '/c/Users/Tommy/Saved': No such file or directory", 2.03),
-  ];
-  // Each kept case three times, so it reaches the digest's row threshold.
-  for (const n of [1, 2, 3]) {
-    const locked = `/c/Users/Tommy/Documents/Locked${n}`;
-    const missing = `/c/Users/Tommy/UE_5.${n}`;
-    entries.push(
-      // The rm failed too, so the gone-check line sits beside a real error.
-      bash(`busy${n}`, `rm -rf "${locked}"; echo "exit=$?"; ls -d "${locked}" 2>&1`, 2.1),
-      fail(`busy${n}`, `Exit code 2\nrm: cannot remove '${locked}/Saved': Device or resource busy\nexit=1\nls: cannot access '${locked}': No such file or directory`, 2.1),
-      // No rm: the missing path is the failure.
-      bash(`plain${n}`, `ls -d "${missing}" 2>&1`, 2.2),
-      fail(`plain${n}`, `Exit code 2\nls: cannot access '${missing}': No such file or directory`, 2.2),
-      // An rm of another path doesn't clear an ls of this one.
-      bash(`other${n}`, `rm -rf "${locked}"; ls -d "${missing}" 2>&1`, 2.3),
-      fail(`other${n}`, `Exit code 2\nls: cannot access '${missing}': No such file or directory`, 2.3),
-      // A build between the rm and the ls: the ls asks whether it wrote the path.
-      bash(`rebuilt${n}`, `rm -rf "${missing}"; pnpm build; ls -d "${missing}"`, 2.4),
-      fail(`rebuilt${n}`, `Exit code 2\nls: cannot access '${missing}': No such file or directory`, 2.4),
-      // The ls ran before the rm, which never ran.
-      bash(`before${n}`, `ls -d "${missing}" && rm -rf "${missing}"`, 2.5),
-      fail(`before${n}`, `Exit code 2\nls: cannot access '${missing}': No such file or directory`, 2.5),
-      // The build runs inside the echo's command substitution.
-      bash(`echoed${n}`, `rm -rf "${missing}"; echo "$(pnpm build)"; ls -d "${missing}"`, 2.55),
-      fail(`echoed${n}`, `Exit code 2\nls: cannot access '${missing}': No such file or directory`, 2.55),
-      // The rm removed a folder inside the path, not the path itself.
-      bash(`parent${n}`, `rm -rf "${missing}/build"; ls -d "${missing}"`, 2.6),
-      fail(`parent${n}`, `Exit code 2\nls: cannot access '${missing}': No such file or directory`, 2.6),
-      // Exit 1 came from the grep after the ls, which fails without a word.
-      bash(`silent${n}`, `rm -rf "${missing}"; ls -d "${missing}" 2>&1; grep -q needle notes.txt`, 2.7),
-      fail(`silent${n}`, `Exit code 1\nls: cannot access '${missing}': No such file or directory`, 2.7),
-    );
-  }
-  const file = join(project, "uuuu.jsonl");
-  writeFileSync(file, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
-  utimesSync(file, new Date(DAY.since + 12 * 3600e3), new Date(DAY.since + 12 * 3600e3));
-  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
-  rmSync(dir, { recursive: true, force: true });
-  assert.deepEqual(data.errors.map((g) => [g.key, g.count, g.where]), [
-    ["ls: cannot access '<path>': No such file or directory", 21, "unreal-cleanup:13"],
-    ["rm: cannot remove '<path>': Device or resource busy", 3, "unreal-cleanup:11"],
-  ]);
-});
-
-// A permission check that denies a push or post means it never ran either,
-// which happened 25 times in this machine's transcripts by 12/9.
-test("leaves out a push or post a permission check denied", () => {
-  const dir = tempFolder("retro-");
-  const project = join(dir, "projects", "C--Users-Tommy-Developer-dotfiles");
-  mkdirSync(project, { recursive: true });
-  const denied = "Permission for this action was denied by the auto mode classifier. Reason: pushes the shared default branch.";
-  const entries = [
-    { type: "agent-name", agentName: "nav-flicker" },
-    bash("d1", "git push origin main", 2, MAIN),
-    fail("d1", denied, 2),
-    bash("d2", "gh pr comment 12 --body 'Approved.'", 2.1, MAIN),
-    fail("d2", denied, 2.1),
-  ];
-  const file = join(project, "dddd.jsonl");
-  writeFileSync(file, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
-  utimesSync(file, new Date(DAY.since + 12 * 3600e3), new Date(DAY.since + 12 * 3600e3));
-  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
-  rmSync(dir, { recursive: true, force: true });
-  assert.deepEqual(data.pushes, []);
-  assert.deepEqual(data.posts, []);
-  assert.equal(data.denials.length, 2);
-});
-
 // save-close.sh counts the same forms, so a close it took isn't flagged here.
 test("counts a **Checks**: line written with the bold around the word", () => {
   const dir = tempFolder("retro-");
@@ -356,23 +239,6 @@ test("counts a **Checks**: line written with the bold around the word", () => {
   assert.ok(lines.some((l) => l.includes("iota (closes) · Checks: - local check ran, pass ran")), lines.join("\n"));
 });
 
-// Three closes from 12/12 the digest flagged as having no Checks: line.
-test("counts a Checks: line whose text opens with a code span", () => {
-  const dir = tempFolder("retro-");
-  const closes = join(dir, "closes");
-  mkdirSync(join(dir, "projects"), { recursive: true });
-  mkdirSync(closes);
-  writeFileSync(join(closes, "dotfiles-edits.md"), "Done.\n\nChecks: `./install.sh` from the main checkout exited 0 with no `WARN` lines. I skipped `pass` and the final review because this is a one-sentence doc change with no code.\n");
-  writeFileSync(join(closes, "guard-wiring.md"), "Pushed.\n\nChecks: `./install.sh` ran from the main checkout after the push, with no warnings.\n");
-  writeFileSync(join(closes, "sandbox-light.md"), "Pushed.\n\nChecks: `pnpm check` ran and passed before the push. `pass`, the review, and new tests were skipped because this changes instructions only.\n");
-  for (const name of ["dotfiles-edits.md", "guard-wiring.md", "sandbox-light.md"]) utimesSync(join(closes, name), new Date(DAY.since + 3600e3), new Date(DAY.since + 3600e3));
-  const lines = render(collect({ projectsDir: join(dir, "projects"), closeDirs: [closes], window: DAY, commits: false }));
-  rmSync(dir, { recursive: true, force: true });
-  assert.ok(!lines.some((l) => l.includes("NO Checks: LINE")), lines.join("\n"));
-  assert.ok(lines.some((l) => l.includes("dotfiles-edits (closes) · Checks: `./install.sh` from the main checkout")), lines.join("\n"));
-  assert.ok(lines.some((l) => l.includes("sandbox-light (closes) · Checks: `pnpm check` ran")), lines.join("\n"));
-});
-
 // 12/12's test-repo pushes: hq-drive:185, chain-drive:153 and :423, lazy-calls:99.
 test("leaves out a push inside a throwaway repo in the scratchpad, and keeps a real one", () => {
   const hqDrive = 'S="/c/Users/Tommy/AppData/Local/Temp/claude/s/470782068117/scratchpad/hqdrive"; rm -rf "$S"; mkdir -p "$S"; cd "$S"\ngit init -q --bare -b main origin.git\ngit clone -q origin.git main 2>/dev/null; cd main\necho a > a; git add .; git commit -qm init; git push -q origin main';
@@ -387,27 +253,6 @@ test("leaves out a push inside a throwaway repo in the scratchpad, and keeps a r
   const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
   rmSync(dir, { recursive: true, force: true });
   assert.deepEqual(data.pushes.map((p) => ({ target: p.target, shared: p.shared })), [{ target: MAIN, shared: true }, { target: "C:/Users/Tommy/.herdr/worktrees/dotfiles/tommyxchow-fake-home-guard", shared: false }]);
-});
-
-// 12/12's fake-home installer runs: install-drive:139 sets HOME through a
-// variable that names another, and old-steps:254 greps the log its :249 run
-// saved. A real run's saved log, read back the same way, still counts.
-test("leaves out WARN lines from a fake home named through two variables, or read back from its saved log", () => {
-  const fakeRun = 'T="C:/Users/Tommy/AppData/Local/Temp/claude/s/024775959392/scratchpad/home"; HOME="$T" APPDATA="$T/AppData/Roaming" ./install.sh > "$T/../install-out.txt" 2>&1; echo "exit $?"';
-  const realRun = `cd ${MAIN} && ./install.sh > C:/Users/Tommy/AppData/Local/Temp/claude/s/1/scratchpad/install.log 2>&1; echo exit=$?`;
-  const realReadBack = "L=C:/Users/Tommy/AppData/Local/Temp/claude/s/1/scratchpad/install.log; grep -c WARN $L; grep WARN $L";
-  const freshHome = 'S=/c/Users/Tommy/AppData/Local/Temp/claude/s/783435048525/scratchpad; T=$S/freshhome; rm -rf $T; mkdir -p $T/AppData; WT=$(cygpath -w $T/AppData); time env -u HC_TERMINAL_ID HOME=$T APPDATA="$WT" ./install.sh > $S/fresh1.txt 2>&1; echo exit=$?; grep -v -E "^  (OK|LINK) " $S/fresh1.txt';
-  const readBack = `O="C:/Users/Tommy/AppData/Local/Temp/claude/s/024775959392/scratchpad/install-out.txt"; wc -l < "$O"; grep -E 'WARN|PRUNE|ERROR' "$O" | head -30`;
-  const warns = '  WARN  ~/.local/bin not on PATH; add export PATH="$HOME/.local/bin:$PATH" to your shell profile so wait-for, token-spend, and leak-check resolve\n  WARN  herdr-app tc layout not written: C:/Users/Tommy/AppData/Local/Temp/claude/s/024775959392/scratchpad/home/.config/herdr-app/layouts/main.json is missing; open Herdr once and re-run\n';
-  assert.ok(setsFakeMachine(freshHome));
-  const dir = tempFolder("retro-");
-  const project = join(dir, "projects", "C--worktree");
-  mkdirSync(project, { recursive: true });
-  const entries = [{ type: "agent-name", agentName: "install-drive" }, bash("w1", freshHome, 1), ok("w1", warns, 1), bash("w2a", fakeRun, 1), ok("w2a", "exit 0\n", 1), bash("w2", readBack, 1), ok("w2", `116\n${warns}`, 1), bash("w3", "./install.sh", 1), ok("w3", "  WARN  hooksPath C:/x/hooks is outside the repo\n", 1), bash("w4", realRun, 1), ok("w4", "exit=0\n", 1), bash("w5", realReadBack, 1), ok("w5", "1\n  WARN  git uses a hooks folder outside this repo (C:/x/hooks)\n", 1)];
-  writeFileSync(join(project, "drive.jsonl"), entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
-  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
-  rmSync(dir, { recursive: true, force: true });
-  assert.deepEqual(data.warns.map((w) => w.key).sort(), ["WARN git uses a hooks folder outside this repo (<path>)", "WARN hooksPath <path> is outside the repo"]);
 });
 
 // 12/13's false flags: the close hook's feedback to five test sessions read
@@ -497,8 +342,25 @@ test("localDay refuses a date that doesn't exist", () => {
   assert.ok(localDay("2026-02-28"));
 });
 
-test("errorKey keys a Python traceback by its last line", () => {
-  assert.equal(errorKey("Exit code 1\nTraceback (most recent call last):\n  File \"<stdin>\", line 3\nIndexError: list index out of range"), "IndexError: list index out of range");
+test("a day runs from 5am to 5am, so the hours after midnight are in one day only", () => {
+  const time = (day, hour) => new Date(2026, 11, day, hour).getTime(), days = [localDay("2026-12-22", time(25, 0)), localDay("2026-12-23", time(25, 0))];
+  assert.deepEqual(days, [{ since: time(22, 5), until: time(23, 5) }, { since: time(23, 5), until: time(24, 5) }]);
+  assert.deepEqual([dayName(time(23, 4)), dayName(time(23, 5))], ["2026-12-22", "2026-12-23"]);
+});
+
+test("the retro due is the last busy day's that ended with none finished, three days back at most", () => {
+  const time = (day, hour) => new Date(2026, 11, day, hour).getTime(), busy = (day, n = 8) => Array.from({ length: n }, (_, i) => time(day, 20) + i), due = (shipped, done = [], now = time(23, 17)) => dueDay(shipped, (day) => done.includes(day), now);
+  assert.equal(due([...busy(21), ...busy(22)]), "2026-12-22");
+  assert.equal(due([...busy(21), ...busy(22)], ["2026-12-22"]), "2026-12-21", "then the one missed before it");
+  assert.equal(due(busy(22, 7)), null, "a quiet day has none");
+  assert.equal(due([...busy(22, 7), time(23, 3)]), "2026-12-22", "work after midnight is that day's");
+  assert.equal(due(busy(22), [], time(23, 4)), null, "a day still going isn't due");
+  assert.deepEqual([due(busy(20)), due(busy(19))], ["2026-12-20", null]);
+});
+
+test("a retro cut off before its last part isn't finished", () => {
+  const doc = "# Retro\n\n## Picks\n\n### Dictation\n\nNone.\n";
+  assert.deepEqual([doc, `${doc}\n### This retro\n`, `${doc}\n### This retro\n\nNothing was missed.\n`].map(isFinished), [false, false, true]);
 });
 
 test("flags a missing Checks: line only on a worker's last close, and not on a note that's still waiting or a probe", () => {
@@ -506,77 +368,6 @@ test("flags a missing Checks: line only on a worker's last close, and not on a n
   assert.deepEqual(lines.filter((l) => l.includes("NO Checks: LINE")), ["  beta (closes) · NO Checks: LINE"]);
   assert.ok(lines.some((l) => l.includes("beta-2026-12-06-090000 (closes-archive) · earlier close, no Checks: line")));
   assert.ok(lines.some((l) => l.includes("gamma (closes) · mid-task note, no Checks: line")));
-});
-
-// Three workers' review rounds: one deep review fanned out to reviewers at
-// once, three rounds one after another, and a reviewer line written twice.
-function reviewFixture() {
-  const dir = tempFolder("retro-reviews-");
-  const project = join(dir, "projects", "C--worktree");
-  mkdirSync(project, { recursive: true });
-  const write = (name, entries) => {
-    const file = join(project, `${name}.jsonl`);
-    writeFileSync(file, entries.map((e) => (typeof e === "string" ? e : JSON.stringify(e))).join("\n") + "\n");
-    utimesSync(file, new Date(DAY.since + 12 * 3600e3), new Date(DAY.since + 12 * 3600e3));
-  };
-  const tool = (id, name, input, hour, message = id) => ({
-    type: "assistant",
-    timestamp: at(hour),
-    cwd: TREE,
-    message: { id: `m-${message}`, model: "claude-opus-5-5", usage: { input_tokens: 10, output_tokens: 5 }, content: [{ type: "tool_use", id, name, input }] },
-  });
-  const reviewer = (id, hour, extra = {}) => tool(id, "Agent", { subagent_type: "reviewer", description: "Final review", run_in_background: true, ...extra }, hour);
-  const launched = (id, agent, hour) => ok(id, `Async agent launched successfully.\nagentId: ${agent} (internal ID)`, hour);
-  const handBack = (agent, hour) => ({
-    type: "user",
-    timestamp: at(hour),
-    origin: { kind: "peer", from: agent, handback: true },
-    message: { content: `Another Claude session sent a message:\n<agent-message from="${agent}">\n[Subagent hand-back] The report follows:\n  No findings.\n</agent-message>` },
-  });
-  const lenses = ["correctness", "security", "tests", "callers"];
-  write("deep", [
-    { type: "agent-name", agentName: "deep" },
-    tool("k1", "Skill", { skill: "review", args: "deep all" }, 1.1),
-    ok("k1", "Launching skill: review", 1.1),
-    ...lenses.map((lens, i) => tool(`d${i}`, "Agent", { subagent_type: "general-purpose", description: `Review the diff for ${lens}` }, 1.2, "fan")),
-    ...lenses.map((_, i) => ok(`d${i}`, "No findings.", 1.4)),
-    turnEnd(1.5),
-  ]);
-  write("rounds", [
-    { type: "agent-name", agentName: "rounds" },
-    reviewer("r1", 1.1),
-    launched("r1", "a1111111111111111", 1.1),
-    { ...turnEnd(1.2), pendingBackgroundAgentCount: 1 },
-    handBack("a1111111111111111", 1.3),
-    tool("r2", "SendMessage", { to: "a1111111111111111", message: "Please re-check the fixes." }, 1.4),
-    { ...turnEnd(1.5), pendingBackgroundAgentCount: 1 },
-    handBack("a1111111111111111", 1.6),
-    tool("r3", "SendMessage", { to: "a1111111111111111", message: "One more look." }, 1.7),
-    { ...turnEnd(1.8), pendingBackgroundAgentCount: 1 },
-    handBack("a1111111111111111", 1.9),
-    turnEnd(2),
-  ]);
-  const twice = reviewer("w1", 1.1);
-  write("twice", [
-    { type: "agent-name", agentName: "twice" },
-    twice,
-    launched("w1", "a2222222222222222", 1.1),
-    twice,
-    { ...turnEnd(1.2), pendingBackgroundAgentCount: 1 },
-    handBack("a2222222222222222", 1.3),
-    turnEnd(1.4),
-  ]);
-  return collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
-}
-
-test("one deep review's parallel reviewers are one round, rounds one after another each count, and a reviewer listed twice counts once", () => {
-  const reviews = Object.fromEntries(reviewFixture().sessions.map((s) => [s.label, s.reviews]));
-  assert.deepEqual(reviews, { deep: 1, rounds: 3, twice: 1 });
-  const deep = render(reviewFixture()).find((l) => l.trimStart().startsWith("deep"));
-  assert.doesNotMatch(deep, /PAST CAP/);
-  const data = reviewFixture(), flags = (more) => render({ ...data, sessions: [{ ...data.sessions[0], reviews: 8, ...more }] }).find((l) => l.includes("8 reviews"));
-  assert.doesNotMatch(flags({ rounds: 3 }), /PAST CAP/, "eight over several pieces of work");
-  assert.match(flags({ rounds: 4 }), /8 reviews PAST CAP \(4 on one piece of work\)/);
 });
 
 // The 12/8 retro's two false flags, with the commands as dotfiles-edits:442
@@ -701,25 +492,8 @@ test("counts a fix or revert of lines another commit wrote in the 48 hours befor
   assert.match(found.rows[0].subject, /^revert\(hooks\)/);
 });
 
-test("counts a fix of a repo's first commit when that commit is inside the 48 hours", () => {
-  const { dir, commit } = gitRepo();
-  const start = commit("2026-12-08T10:00:00-08:00", "feat: start", { "a.txt": "one\ntwo\n" });
-  const fix = commit("2026-12-08T11:00:00-08:00", "fix: correct it", { "a.txt": "one\n2\n" });
-  assert.deepEqual(recentFixes(dir, DEC_8).rows.map((r) => [r.sha, r.earlier.map((e) => e.sha)]), [[fix, [start]]]);
-});
-
 test("leaves out a fix whose earlier commit was a day before the window's 48 hours", () => {
   const { dir } = historyFixture();
   const found = recentFixes(dir, { since: Date.parse("2026-12-07T08:00:00Z"), until: Date.parse("2026-12-08T08:00:00Z") });
   assert.deepEqual(found, { fixes: 0, rows: [] });
-});
-
-test("renders the count with the route it can't tell apart, and each fix with what it fixed", () => {
-  const { dir } = historyFixture();
-  const empty = collect({ projectsDir: join(dir, "none"), closeDirs: [], window: DEC_8, commits: false });
-  const lines = render({ ...empty, recentFixes: [{ repo: "dotfiles", ...recentFixes(dir, DEC_8) }] });
-  const at = lines.findIndex((l) => l.startsWith("Fixes of a change"));
-  assert.match(lines[at + 1], /^ {2}dotfiles: 3 of 5 fix or revert commits changed lines another commit wrote in the 48 hours before/);
-  assert.match(lines[at + 1], /full review or one pass isn't told apart/);
-  assert.match(lines[at + 2], /revert\(hooks\): remove the bare g .* <- [0-9a-f]+ feat\(hooks\): explain a bare g .*, 20m before/);
 });

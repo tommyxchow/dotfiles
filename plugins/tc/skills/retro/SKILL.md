@@ -1,23 +1,23 @@
 ---
 name: retro
-description: 'End-of-day retro: reads one day of agent sessions on this machine (transcripts, closes and their Checks: lines, HQ''s board, token spend, commits) and writes one picks doc of red flags, repeated friction, spend, lasting preferences nobody has written down yet, and proposed fixes, each marked as safe to dispatch or a question for the user. Use when the user says retro, run the retro, or what went wrong today, or when HQ starts it after a busy day. Takes an optional date, like retro 2026-12-06, or `look back` for what the last seven or more retros add up to. Proposes and never edits instructions, code, or the board; it only adds misheard words to the machine''s dictation tool. Not the setup audit (docs/audit.md in dotfiles), a code review (review), or a session summary (tldr session).'
+description: 'Daily retro: reads one day of agent sessions on this machine (transcripts, closes and their Checks: lines, HQ''s board, token spend, commits) and writes one picks doc of what was overdone, red flags, repeated friction, spend, lasting preferences nobody has written down yet, and proposed fixes, each marked as a cut to make without asking, safe to dispatch, or a question for the user. Use when the user says retro, run the retro, or what went wrong today, or when HQ starts it the morning after a busy day. Takes an optional date, like retro 2026-12-06, or `look back` for what the last seven or more retros add up to. Proposes and never edits instructions, code, or the board; it only adds misheard words to the machine''s dictation tool. Not the setup audit (docs/audit.md in dotfiles), a code review (review), or a session summary (tldr session).'
 argument-hint: "[YYYY-MM-DD | look back]"
 ---
 
 # Retro
 
-You read one day of work at once, so the same friction stops repeating across days, and you write what should change. You run in a session of your own so the day's transcripts never fill HQ's context. You propose and never edit: no instruction file, skill, code, board, or memory changes, and no commits. The one exception is the dictation tool's word list, in step 9. HQ acts on your doc, and the user's taste decides the real choices.
+You read one day of work at once, so the same friction stops repeating across days, and you write what should change. You run in a session of your own so the day's transcripts never fill HQ's context. You propose and never edit: no instruction file, skill, code, board, or memory changes, and no commits. The one exception is the dictation tool's word list, in step 9. HQ acts on your doc: it sends your cuts to a worker, and the user's taste decides the real choices.
 
-When the argument is `look back`, do only that section, at the end. Otherwise the day is today unless the argument names a date. It runs from local midnight to the next one; transcripts store UTC timestamps, so convert the window before you grep, which `day.mjs` does for you and prints at the top.
+When the argument is `look back`, do only that section, at the end. Otherwise the day is the one the argument names, or else the one `node <this skill's folder>/day.mjs due` prints, or else today. **It runs from 5am to 5am**, so work after midnight belongs to the day it began and is never counted twice; transcripts store UTC timestamps, so convert the window before you grep, which `day.mjs` does for you and prints at the top.
 
 ## Gather
 
 Collect the evidence with commands, never by reading a transcript whole. Claude Code keeps each session as JSONL at `~/.claude/projects/<project>/<session id>.jsonl` and a subagent's under `<session id>/subagents/`, and a named session is found by `rg -l '"customTitle":"<title>"'` or its `agent-name` line.
 
-1. **`activity --json <date>`** prints the day's log first: what shipped, what the user decided, what went wrong, and what was left to read, each with its story and whose it was. Start from it, so the retro follows what mattered that day and goes to a transcript only for the cause. It fills itself from closes, pushes, and answers, so something it lacks is a gap in the log, not proof that nothing happened.
+1. **The day's log** comes from the command `day.mjs` prints at its top: what shipped, what the user decided, what went wrong, and what was left to read, each with its story and whose it was. Read it first, so the retro follows what mattered that day and goes to a transcript only for the cause. It fills itself from closes, pushes, and answers, so something it lacks is a gap in the log, not proof that nothing happened.
 2. **`node <this skill's folder>/day.mjs [date]`** prints the digest the rest of this skill works from, under its own headings, with a `session:line` pointer on each item. Two sections overcount: a late worker finish is only one HQ's wait likely missed, and a fix of a change from the 48 hours before counts even when it only touched a recent line, so read a row's two commits before calling one shipped broken.
-3. **`token-spend today`** (or `token-spend 1` run on that day) for dollars by session and model. For a past date, read `day.mjs`'s token column instead and say so. Then **`activity times [date]`** for how long the day's shipped things took, where that time went, and what one usually cost. It counts only what the log can prove, and says from how many.
-4. **`node ~/.claude/skills/hq/watch.mjs --hours 24`** only when the date is today and the digest's Rule breaks section looks thin; `day.mjs` already runs the same scan over the day.
+3. **`token-spend today`** (or `token-spend 1` run on that day) for dollars by session and model. For a past date, read `day.mjs`'s token column instead and say so. It counts from midnight, so name that in the doc when it matters. Then **`activity times [date]`** for how long the day's shipped things took, where that time went, and what one usually cost. It counts only what the log can prove, and says from how many.
+4. **`node <this skill's folder>/overkill.mjs [date]`** for what the day overdid, each number beside the line past which it's overkill, and whether earlier cuts held.
 5. **HQ's board**, `~/.local/state/hq/board.md`: its Needs you and Parked lines, so nothing is proposed twice. **The queues**: the newest `Retro *.md` in `~/docs/retro/` from the last few days, any plan file a close names, and open follow-ups in the saved notes, `~/.claude/projects/*/memory/MEMORY.md` for HQ's folder and each repo the day touched.
 6. **Review comments and tester replies** on the day's PRs, when it had any (`gh pr view <number> --json reviews,comments`, plus the PR's inline comments through `gh api`).
 7. **The last seven days**: the picks in that week's `Retro *.md` docs, and the fixes that shipped from them.
@@ -45,15 +45,19 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 - **An ask that isn't there.** Check each thing the user asked for against what was built, in the code or the running app; a started worker, a push, or a close that says done is not proof. A part of it counts as missing, and so does a setting nobody turned on: Docs was asked to pick its own width, got a switch instead, and that passed as done. An ask still being built, parked on the board, or turned down in front of the user isn't one. Its pick is to build what's missing.
 - **An ask made twice**, like "didn't I also ask" or "I swear I asked", even when it has been built since. Find the first time and say where it was lost.
 
-**A rule that costs more than it gives** is the other direction, and it gets the same attention as a break. Look for a session that said it set a rule aside and why, a step or check that sent sessions into extra work and found nothing, two rules that pulled against each other, a rule broken the same sensible way more than once, which is evidence against the rule before it is a red flag, and a workaround whose named retire condition has come true, like its bug closed or its release out, checked with one lookup each. The pick for one of these cuts, loosens, or rewords the rule, naming its file and line, and never adds a check to hold it in place.
+**What was overdone** gets the same attention as a break, since the user is tired of asking for it. Start from `overkill.mjs`: every number marked `OVER` gets a pick that brings it down, and every cut marked `DIDN'T HOLD` gets a stronger one. Then look for what no number shows:
 
-**What could be simpler.** Look at what the day built or touched, and what its sessions tripped over, for anything overbuilt, duplicated, or replaceable by something already here. Name each with what to cut or merge and what would be lost. It needs no second occurrence to be a pick, but check "Rejected, don't propose again" in the dotfiles `docs/audit.md` first, and mark it `ask` when the user chose the thing or would notice it gone.
+- a rule a session said it set aside and why, two rules that pulled against each other, or one broken the same sensible way more than once, which is evidence against the rule before it is a red flag
+- a step, check, or review that sent sessions into extra work and found nothing
+- a workaround whose named retire condition has come true, like its bug closed or its release out, checked with one lookup each
+- anything the day built or touched that is overbuilt, duplicated, or replaceable by something already here
+- a kind of doc written for the user that they never open
+
+**Weigh a check by all it costs, the waiting and the upkeep included, against what it caught that nothing else would.** The retro for 12/21 saw the Mac runs fail for want of a machine and kept them, since it counted only the notices as their cost, and it never saw the tests pass the code in size, since nothing counted them. Having caught something once isn't enough to keep a check. The pick cuts, loosens, or merges, names its file and line and what would be lost, and never adds a check to hold itself in place. It needs no second occurrence, but check "Rejected, don't propose again" in the dotfiles `docs/audit.md` first.
 
 **Where else.** For each red flag, repeat, and bug fixed that day whose cause could sit in other places, search for the same pattern across the repo it came from and, for a lesson about the setup, the dotfiles mods, scripts, skills, and rules. List the real hits as `file:line` with a count under the pick it belongs to, and say when there were none. When there are hits, fixing them is a pick of its own, so the user can take the first fix without the sweep.
 
 **Answered choices.** Count the day's choices the user answered, by kind and whether they took the recommended option. A kind always taken as recommended becomes a pick to build it and list it by default, marked `ask`.
-
-**Docs nobody opened.** Sort the week's docs by kind, like task docs, overviews, and reports, and count how many of each the user opened. `git -C ~/docs log --since=<a week before> --name-only --format= -- '*.md' | sort -u` lists them, and `jq -r '."tc.docs".opened | keys[]' ~/.config/herdr-app/shared.json` the opened ones, with `~/docs/` in front. A kind written for the user with none opened becomes a pick to stop writing it, marked `ask`.
 
 **Review and tester findings.** Each real finding from the day's PRs gets a line naming the check or rule that should have caught it, and becomes a pick on a repeat, under the same bar as other friction.
 
@@ -67,8 +71,9 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 
 **A pick** fixes a red flag or a repeat at the strongest level that works: a hook (name its event and matcher), a test, a type, an installer check, or a script, and a written rule last, since a written rule is what was already broken. A miss that already has a written rule gets a check as its pick, never more wording. A check pick names the real instance it must catch, by its `session:line` in the digest, so the worker that builds it runs the check against that case and shows it fails there before it lands. A rule pick names the file and the line it replaces or sits beside. Before proposing, check the day's commits and the queues: a fix that already landed goes under Already handled. A new hook, script, or always-loaded rule lands only when the problem has shown up twice, here or at work; a first occurrence gets a one-line note, and what it costs every session is named beside it. So a red flag seen once, with no earlier line in a past retro doc, stays a row in the Red flags table, which is that note, and is listed, never dispatched as one of those; a pick that adds one names both occurrences and its cost per session.
 
-Mark every pick with one of two routes, so HQ never has to judge it again:
+Mark every pick with one of three routes, so HQ never has to judge it again:
 
+- **`cut`**: it takes away something overdone, in a repo of the user's, and one revert brings it back. HQ sends it to a worker without asking, and the user sees one plain line in Activity. Never use it for anything that protects data, security, permissions, or approvals, anything the user uses or sees, or anything they chose by name. Those are `ask`.
 - **`dispatch`**: clearly right and cheap, inside a repo of the user's, and touching nothing on the global ask list, like a bug fix in a script, a missing test, a false flag in a check, or new wording for an existing instruction rule. It can go to a worker as written once the user picks it.
 - **`ask`**: anything the global ask list names (a new dependency, a change to how the user works every day, reversing something the user chose, acting on something live outside the repo), a new hook or other gate that could block the user's own sessions, a new always-loaded rule, or a real taste call. HQ brings it to the user as a numbered question.
 
@@ -85,7 +90,7 @@ The shape, with the reasoning in full sentences:
 
 Verdict: needs you: R1 is a question.
 
-**Why you have this:** HQ runs one after a busy day, and eleven things shipped on 12/6.
+**Why you have this:** HQ runs one the morning after a busy day, and eleven things shipped on 12/6.
 
 Two or three sentences on the day: how many sessions and what they shipped, the worst thing that went wrong, and what it cost.
 
@@ -116,9 +121,9 @@ One line each: the failure, the sessions it hit, what it cost, and the pick that
 
 One line each: the quote and its date, the proposed line and where it goes, and the pick that covers it. Then one line on what was left out as a one-off.
 
-### Could be simpler
+### Overdone
 
-One line each: what is overbuilt or duplicated, what to cut or merge, and the pick that covers it.
+What `overkill.mjs` printed, then one line each for what no number shows, with the pick that covers it.
 
 ### Spend and effort
 
@@ -138,16 +143,16 @@ One line each: the word as heard and as meant, and whether it was added. Never a
 
 ### This retro
 
-What the last retro missed or got wrong, and the pick that changes this skill for it.
+Whether its earlier cuts held, what the last retro missed or got wrong, and the pick that changes this skill for it.
 ```
 
-The last section, This retro, covers misses the user found since the last one that it should have caught, and picks that turned out wrong or were turned down. Each edit to this skill it calls for is a pick like any other, with the line it changes, and a check here that keeps finding nothing is a pick to cut. When nothing was missed, say so in one line.
+Write This retro last, since a doc without it counts as cut off and is written again. It says whether each earlier cut held, covers misses the user found since the last one that it should have caught, and picks that turned out wrong or were turned down. Each edit to this skill it calls for is a pick like any other, with the line it changes, and a check here that keeps finding nothing is a pick to cut, as is a number `overkill.mjs` says never led to one in two weeks. When nothing was missed, say so in one line.
 
 Picks go worst first, weighing each pattern by what it took to recover as well as its count, and number `R1`, `R2`, and so on. Each has a recommended `a` that says what it rests on and a `b`, usually leaving it and what that costs. Keep the doc under about 120 lines; past that, cut the weakest picks.
 
 ## Close
 
-End with a short close for HQ: the doc's path, the day in one sentence, then the picks as one line each with their number, route, and few words, `dispatch` ones first, how many outdated notes the doc lists for HQ to correct, and what you couldn't read (OpenCode sessions, a transcript too big). End with the `Checks:` line the global rules ask for; this skill runs no tests, so it names what you read and what you skipped.
+End with a short close for HQ: the doc's path, the day in one sentence, then the picks as one line each with their number, route, and few words, `cut` ones first and `dispatch` next, how many outdated notes the doc lists for HQ to correct, and what you couldn't read (OpenCode sessions, a transcript too big). End with the `Checks:` line the global rules ask for; this skill runs no tests, so it names what you read and what you skipped.
 
 ## Look back
 
