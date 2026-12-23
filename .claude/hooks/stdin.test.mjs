@@ -155,6 +155,12 @@ test("settings: a Bash command that doesn't parse is blocked", () => {
   assert.match(result.stderr, /doesn't parse/);
 });
 
+test("settings: a piped check whose exit code is used is blocked", () => {
+  const result = feed("settings", "node --test a.test.mjs | tail -5 && git commit -m x");
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /set -o pipefail/);
+});
+
 test("settings: a command past the first read is still checked", () => {
   const result = feed("settings", `echo "${"é ".repeat(6000)}"; npm install`, {}, ["pnpm-lock.yaml"]);
   assert.equal(result.status, 2, result.stderr);

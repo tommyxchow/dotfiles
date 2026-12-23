@@ -39,6 +39,9 @@ case "${CLAUDE_CODE_SHELL:-$SHELL}" in *zsh*) guard shell-parse-guard ;; esac
 deletes='(^|\\n|\\t|[^A-Za-z0-9_.-])rm(dir)? [^|;&]*[$*]'
 [[ $input =~ $deletes ]] && guard rm-guard
 case "$input" in *npm* | *npx* | *yarn*) guard pnpm-guard ;; esac
+# A check's name, then a pipe, then something that acts on an exit code.
+checks='(--test|[.]test[.]sh|vitest|jest|pytest|mocha|playwright|tsc|lint|biome|prettier|check|(npm|pnpm|yarn|bun|cargo|go|flutter|dart) [^|]*(test|vet|analyze|clippy))[^|]*[|].*(&&|[|][|]|[$][{]?[?])'
+[[ $input =~ $checks ]] && guard pipe-guard
 case "$input" in *git*push*) guard push-guard ;; esac
 [ "$code" = 2 ] || case "$input" in *gh*merge*) guard merge-guard ;; esac
 exit "$code"
