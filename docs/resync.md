@@ -295,6 +295,16 @@ and the first one on PATH wins. When a new terminal still shows the old
 version, report which folder holds the copy it found, and leave the system
 PATH alone.
 
+## Hex dictation
+
+Skip this when Hex isn't installed: its command is `hex` on a Mac, or
+`/Applications/Hex.app/Contents/MacOS/hex` when Homebrew didn't install it, and
+`"$APPDATA/hex/bin/hex.com"` on Windows. Run `hex vocabulary list`. When most of the words
+in `hex/setup.json` are missing from it, this computer's Hex hasn't been set up yet, so run
+`node hex/setup.mjs` with Hex open and put what it prints in the report. When they are
+there, leave Hex alone: a switch Tommy turned off by hand looks the same to the
+script as one never turned on, so a second run would turn it back on.
+
 ## Third-party skills
 
 Five skills in `~/.claude/skills` come from somewhere other than the

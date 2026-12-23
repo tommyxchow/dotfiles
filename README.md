@@ -105,6 +105,12 @@ on WT. Store path:
 for the skill links above and for `tc@chow` on machines that only install the
 plugin. Nothing else reads the marketplace file locally.
 
+`hex/setup.json` holds my [Hex](https://github.com/anomalyco/hex) dictation settings and
+general tool words. `node hex/setup.mjs`, run once on a new computer with Hex open,
+applies them; the installer never does, so nothing changed in Hex's own window is
+undone. It keeps a setting already picked there and only ever adds words. Test:
+`node --test hex/setup.test.mjs`.
+
 `.claude/CLAUDE.web.md` is the web-chat version of the global instructions for
 claude.ai and grok.com. The installer never touches it; paste it by hand. How
 to keep it in step is in `CLAUDE.md`.

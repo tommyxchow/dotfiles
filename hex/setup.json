@@ -1,0 +1,25 @@
+{
+  "settings": {
+    "dictation_hotkey": { "value": "right-option", "default": { "darwin": "option", "win32": "left-option" } },
+    "recording_audio_behavior": { "value": "duck", "default": "do_nothing" },
+    "indicator_position": { "value": "bottom", "default": "top" },
+    "labs.filler_words": { "value": true, "default": false },
+    "labs.tech_words": { "value": true, "default": false },
+    "labs.hold_through_keys": { "value": true, "default": false },
+    "labs.cancel_any_mode": { "value": true, "default": false },
+    "labs.sound_alike_vocabulary": { "value": true, "default": false }
+  },
+  "launchAtLogin": true,
+  "words": {
+    "Herdr": ["herder", "hurder", "her der"],
+    "HQ": ["h q", "H.Q."],
+    "Claude Code": ["cloud code", "clod code"],
+    "worktree": ["work tree"],
+    "OpenCode": ["open code"],
+    "Mobbin": ["mobin"],
+    "tldr": ["t l d r", "tl dr"],
+    "dotfiles": ["dot files"],
+    "shadcn": ["shad cn", "shad c n", "chad cn"],
+    "Emil": []
+  }
+}
