@@ -8,8 +8,9 @@ import { kindColor, kindIcon } from "./shared/activity-view.js";
 import { openActivity } from "./shared/docs-open.js";
 import { figures } from "./shared/figures.js";
 import { shownTitle } from "./shared/decision.js";
-import { TEXT, lookOf } from "./shared/look.js";
+import { TEXT, lookOf, mix } from "./shared/look.js";
 import { DRIFT, NO_FILL, isStill } from "./shared/motion.js";
+import { down, stretched } from "./shared/shapes.js";
 import { tipOn } from "./shared/tip.js";
 import { WEEKS, cardOf, countOf, strengths, weeksOf } from "./home-grid.js";
 import { weekIn } from "./home-repos.js";
@@ -112,15 +113,25 @@ function limit(t, room, { id, name, used, says, pace = null, line = null, warns 
   return v_flex().id(`limit-${id}`).gap(6)
     .child(h_flex().gap(8).items_center().child(div().flex_none().text_color(t.muted).child(name)).child(div().flex_1())
       .when(used !== null, (e) => e.child(div().flex_none().font_semibold().text_color(limitText(t, used)).child(figures(`${used}%`, TEXT)))).when(Boolean(says), (e) => e.child(div().id(`limit-${id}-says`).flex_none().text_color(t.dim).child(says).map(tipOn(t, `limit-${id}-says`, from)))))
+    // The mark has the page's color round it, so it's never lost beside a gap.
     .child(v_flex().id(`limit-${id}-pace`).gap(6).map(tipOn(t, `limit-${id}-pace`, why))
-      .child(h_flex().relative().h(LIMIT).w(room).gap(GAP).child(track(t, `limit-${id}-bar`, first, used, Math.min(used, 100) / 100)).when(aim < 1, (e) => e.child(track(t, `limit-${id}-beyond`, room - GAP - first, used, beyond)))
-        .when(Boolean(pace), (e) => e.child(div().id(`limit-${id}-even`).absolute().top(-3).left(Math.min(first - 2, Math.round((first * pace.gone) / 100))).w(2).h(LIMIT + 6).rounded(1).bg(t.muted))))
+      .child(h_flex().relative().h(LIMIT).w(room).gap(GAP).children(cells(t, `limit-${id}-bar`, first, used, id === WEEK ? 7 : 1)).when(aim < 1, (e) => e.child(track(t, `limit-${id}-beyond`, room - GAP - first, used, beyond)))
+        .when(Boolean(pace), (e) => e.child(div().id(`limit-${id}-even`).absolute().top(-3).left(Math.min(first - 2, Math.round((first * pace.gone) / 100)) - 1).w(4).h(LIMIT + 6).px(1).bg(t.background).child(div().size_full().rounded(1).bg(t.muted)))))
       .when(Boolean(line), (e) => e.child(div().w(room).text_size(SMALL).text_color(warns ? limitText(t, 100) : t.dim).child(line))));
 }
 
 // The gap where the aim is, wide enough to show at any scale.
 const GAP = 3;
-const track = (t, id, wide, used, share) => div().h(LIMIT).w(wide).flex_none().rounded(LIMIT / 2).bg(lookOf(t).rule).child(div().id(id).h(LIMIT).rounded(LIMIT / 2).bg(limitFill(t, used)).w(share > 0 ? Math.max(LIMIT, Math.round(wide * share)) : 0).when(!isStill(), (e) => e.transition("width", DRIFT)));
+// What's used is lit glass: its color a step lighter at the top, where the light falls on it, and darker where it ends.
+const lit = (color) => stretched(LIMIT, LIMIT / 2, down(mix(color, "#ffffff", 0.24), mix(color, "#000000", 0.16)));
+const track = (t, id, wide, used, share) => div().h(LIMIT).w(wide).flex_none().rounded(LIMIT / 2).bg(lookOf(t).rule).child(div().id(id).relative().h(LIMIT).children(share > 0 ? lit(limitFill(t, used)) : []).w(share > 0 ? Math.max(LIMIT, Math.round(wide * share)) : 0).when(!isStill(), (e) => e.transition("width", DRIFT)));
+// The week's in seven, a seventh of the limit each, so a day's even share is something you can see: the mark for an even pace moves
+// one along each day. Each starts on a whole pixel.
+const WEEK = "7d";
+function cells(t, id, room, used, many) {
+  const starts = Array.from({ length: many + 1 }, (_, i) => Math.round(((room + GAP) * i) / many)), full = (Math.min(used, 100) * many) / 100;
+  return starts.slice(1).map((end, i) => track(t, many > 1 ? `${id}-${i + 1}` : id, end - GAP - starts[i], used, Math.max(0, Math.min(1, full - i))));
+}
 
 // A plan's window as its bar.
 function windowBar({ id, name, used, resets }, now) {

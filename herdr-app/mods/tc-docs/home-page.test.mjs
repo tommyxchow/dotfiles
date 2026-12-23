@@ -378,6 +378,9 @@ test("the usage bars come from the sessions' labels, and with none from the week
   const both = await mod({ ...shared(CLEAR, work()), terminals: [live({ limits: `5h:81:${soon} 7d:12:${soon}` })] });
   assert.match(text(both.at("limit-5h")), /5 hours81%resets in 2h 30m/);
   assert.ok(both.at("limit-7d"));
+  // The week is seven parts of the limit: 12% fills most of the first and nothing after it.
+  const parts = [1, 2, 3, 4, 5, 6, 7].map((n) => style(both.at(`limit-7d-bar-${n}`), "w"));
+  assert.ok(parts[0] > 30 && parts.slice(1).every((w) => w === 0), JSON.stringify(parts)); assert.equal(both.at("limit-7d-bar-8"), null);
 
   const none = await mod({ ...shared(CLEAR, work()), terminals: [live({ model: "Opus" })] });
   none.tick(); await none.settle();

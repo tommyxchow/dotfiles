@@ -81,7 +81,7 @@ export const WALK_ROOM = 33, WALKERS = { "icons/claude.svg": { size: 24, under: 
 // Today's strip: a dot, how far apart they stack, and how tall the stacks run before they close up.
 export const DOT = 6, STACK = 8, STACKS = 34, STACKS_MOST = 58;
 // How thick a limit's bar is.
-export const LIMIT = 4;
+export const LIMIT = 6;
 
 // The commit grid in `room`: { wide, pitch, size, round, tall, left(week), months }. Its squares are as large as fit, in
 // whole pixels so their edges stay sharp, up to 17, past which it outweighs the lists beside it. It ends level with
