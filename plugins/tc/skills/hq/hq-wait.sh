@@ -335,7 +335,9 @@ keep_since() {
 # When HQ stops this task, stop the wait too, though hc 0.1.23 keeps it
 # running in the core until its inner timeout. Before the checker starts,
 # $watch_pid is empty, and the kill skips it.
-trap 'kill "$(cat "$step" 2>/dev/null)" "$watch_pid" 2>/dev/null; hand_off; rm -f "$answers.at"; keep_since; cleanup; exit 143' TERM INT HUP
+# $! is the step under way, known before $step holds it, so a stop just as a
+# wait starts can't leave it running to take the next news.
+trap 'kill "$!" "$watch_pid" 2>/dev/null; hand_off; rm -f "$answers.at"; keep_since; cleanup; exit 143' TERM INT HUP
 
 # An answer from between two runs needs no wait. A child that moved then too is
 # told beside it below.

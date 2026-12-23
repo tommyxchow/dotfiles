@@ -576,6 +576,7 @@ wrapper=$!
 within 30 started
 kill "$wrapper"
 wait "$wrapper" 2>/dev/null
+within 10 gone "$(cat "$stub/hc.pid")" || { echo "FAIL  a wait outlived HQ's stop just as it started, to take later news"; failed=1; }
 children t7g stuck-watch 2 done >"$stub/ls"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a child that moved after HQ stopped a run is reported by the next" 0 "^t7g stuck-watch: turn 1 to 2, done$" "$code" "$out"
