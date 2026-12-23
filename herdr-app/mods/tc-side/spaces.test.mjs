@@ -409,6 +409,18 @@ test("the three lists are one column, Inbox and Spaces each drawn alone, and all
   assert.deepEqual([side.split.total, told], [900, ["all"]]);
 });
 
+test("a machine whose agents stop with you says so with a drawn icon, as its other buttons are", async () => {
+  const { side, draw, cx } = await spacesPart({ spaces: 1 });
+  host.state.spaces.push({ id: "r1", name: "far", folder: "/srv/far", machine: "box", active: false, tabs: [] });
+  host.state.machines = [{ name: "box", state: "connected", layout: "ready" }];
+  side.spaces.machines = [{ name: "box", state: "connected", keeps_running_after_logout: false }]; side.spaces.shown.add("r1");
+  const sign = find(draw(), "machine-logout-box");
+  assert.deepEqual([icons(sign), text(sign)], [["triangle-alert.svg"], ""]);
+  assert.deepEqual(icons(find(draw(), "machine-box")).slice(0, 3), ["server.svg", "triangle-alert.svg", "plus.svg"], "after the name, so its icon stays on the others' column");
+  sign.handlers.on_click({}, cx);
+  assert.equal(host.ran.at(-1)[1].mod, "machine-add");
+});
+
 test("a machine's heading folds its spaces, from the height they have, and turns its arrow", async () => {
   const { side, draw, lay, over, cx, rows } = await spacesPart({ spaces: 2 });
   host.state.spaces.push({ id: "r1", name: "far", folder: "/srv/far", machine: "box", active: false, tabs: [] });

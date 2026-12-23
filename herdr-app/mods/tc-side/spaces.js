@@ -569,6 +569,9 @@ export class SpaceList {
       const folded = this.folded.has(m), under = `machine-under-${m ?? "local"}`;
       const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(ICON).flex_none();
       const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.finished : t.dim);
+      const stops = machine?.keeps_running_after_logout === false, stopsSign = () => h_flex().id(`machine-logout-${m}`).h(ICON + 8).px(4).mx(-4).flex_none().items_center().rounded(4).cursor_pointer().text_color(t.needs)
+        .map(lights(t, `machine-logout-${m}`, { radius: 4 })).map(tipOn(t, `machine-logout-${m}`, "Agents stop when you disconnect. Click to see how to fix that."))
+        .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }); }).child(svg("mods/tc-side/triangle-alert.svg").size(ICON));
       const head = h_flex().id(`machine-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).gap(GAP).items_center().text_color(t.dim)
         .when(collapsed, el => el.mt(4).w(RAIL_W).justify_center().map(tipOn(t, `machine-${m ?? "local"}`, login ? `${m} needs a login: run ${login}. Click to open its settings.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer")))
         .cursor_pointer().map(lights(t, `machine-${m ?? "local"}`, { radius: lookOf(t).corner }))
@@ -579,9 +582,7 @@ export class SpaceList {
           t.motion.fold(under, folded, cx, tallUnder());
           cx.notify();
         })
-        .when(machine?.keeps_running_after_logout === false, el => el.child(div().id(`machine-logout-${m}`)
-          .flex_none().text_color(t.needs).map(tipOn(t, `machine-logout-${m}`, "Agents stop when you disconnect. Click to see how to fix that."))
-          .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }); }).child("⚠")))
+        .when(collapsed && stops, el => el.child(stopsSign()))
         .when(!collapsed, el => el.child(icon))
         .when(collapsed, el => el.child(div().relative().flex_none().child(icon).when(Boolean(m), el => el.child(badge))))
         .when(!collapsed, el => el.child(div().flex_1().truncate().child(m ?? "This computer"))
@@ -593,8 +594,9 @@ export class SpaceList {
               .map(tipOn(t, `machine-connect-${m}`, repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one."))
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
               .child(repair?.busy ? "Connecting…" : "Connect"))))
-          .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).map(lights(t, `machine-add-${m ?? "local"}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
-            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
+          .when(stops, el => el.child(stopsSign()))
+          .when(connected, el => el.child(h_flex().id(`machine-add-${m ?? "local"}`).h(ICON + 8).flex_none().px(4).items_center().rounded(4).map(lights(t, `machine-add-${m ?? "local"}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
+            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child(svg("mods/workspace-chrome/plus.svg").size(ICON))))
           .child(div().size(6).rounded(3).flex_none().bg(connected ? t.finished : t.dim))
           .child(foldArrow(t, `machine-arrow-${m ?? "local"}`, !folded)));
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).gap(GAP).items_center().rounded(lookOf(t).corner)
