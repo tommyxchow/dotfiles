@@ -216,7 +216,8 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** a, a builder's pick I can still veto. The four pages share all the room up to search, each filled and 32 tall. Notion has its pages in a row like this one.
 - **Lost:** b, search as a field on its own row, like Attio and Vercel: 38 pixels less for the lists, for what a shortcut opens. c, the pages as a list, like Linear, ChatGPT, Cursor and Devin: 122 pixels less. d, the bold one, where the lists' own headings open the pages: they move as the lists grow.
 - **Why:** a gap inside a filled button reads as its padding, and the same gap between bare icons reads as a hole.
-- **Source:** 12/22, `top-row`.
+- **Later that day:** the padding is what's equal, not the widths. "Activity has two little horizontal padding, docs, the number to the right of it, has too much padding" was the answer to equal widths with room kept for two digits. The eye measures from the edge to the word, so a short name in a box as wide as a long one's looks loose.
+- **Source:** 12/22, `top-row` and `top-row-pad`.
 
 ### A doc's questions are under its tab
 

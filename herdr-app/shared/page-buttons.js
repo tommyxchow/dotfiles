@@ -10,9 +10,8 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { layout, setShared, shared } from "herdr";
 import { pressPage } from "./docs-open.js";
-import { figures, figuresPx } from "./figures.js";
+import { figures } from "./figures.js";
 import { count } from "./format.js";
-import { textEm } from "./lines.js";
 import { ICON, RAIL_W, ROW, TEXT } from "./look.js";
 import { LIT, isStill, lit, more } from "./motion.js";
 import { PAGES, shownPage } from "./pages.js";
@@ -51,38 +50,44 @@ const UNREAD = "tc.docs.unread";
 const unreadNow = () => shared(UNREAD) ?? 0;
 export function sayUnread(many) { if ((shared(UNREAD) ?? 0) !== many) setShared(UNREAD, many); }
 
-// `room` shared out in whole pixels, all as wide, except one that needs more than that. As the room grows the others catch
-// up with it, so nothing jumps on the way.
-export function shares(least, room) {
-  const wide = [...least], free = new Set(least.keys());
-  let left = room, over;
-  do {
-    over = [...free].filter((i) => least[i] > left / free.size);
-    for (const i of over) { free.delete(i); left -= least[i]; }
-  } while (over.length && free.size);
-  let spare = free.size ? left % free.size : 0;
-  for (const i of free) wide[i] = Math.floor(left / free.size) + (spare-- > 0 ? 1 : 0);
-  return wide;
+// `room` shared out in whole pixels: each is as wide as what it holds, and what's left is the same for all.
+function shares(held, room) {
+  const spare = (room - held.reduce((sum, px) => sum + px, 0)) / held.length;
+  let end = 0, from = 0;
+  return held.map((px) => { end += px + spare; const width = Math.round(end) - from; from += width; return width; });
 }
 
-// The least beside an icon with its name, and what's between the two. Names measure a little over what they draw.
-const PAD = 5, BESIDE = 5;
-const namedPx = ({ name }) => ICON + BESIDE + Math.ceil(textEm(name) * TEXT);
-// There's always room for a number of two digits, so reading a doc moves nothing and never turns names into icons.
-const numberRoom = (page) => (page.id === "docs" ? BESIDE + Math.max(figuresPx(99, TEXT), figuresPx(unreadNow(), TEXT)) : 0);
-const leastPx = (page) => 2 * PAD + namedPx(page) + numberRoom(page);
+// What a name's button holds, by what's drawn and not by its boxes, since an icon has some room of its own in its box and
+// each has more or less of it. `blank` is that at its left, in the icon's own 24ths: where its leftmost line starts, less
+// half of the line. `em` is how wide its name draws at Medium, which lines.test.mjs checks, since the table in lines.js
+// runs up to 2px over and that shows here.
+export const DRAWN = {
+  home: { blank: 2, em: 2.773 },
+  agents: { blank: 1, em: 3.337 },
+  docs: { blank: 3, em: 2.404 },
+  activity: { blank: 2, em: 3.526 },
+};
+// A tabular digit at Medium, and what a last letter or digit leaves blank after it.
+export const DIGIT_EM = 0.618, AFTER = 0.5;
+const BESIDE = 5;
+const blankPx = (page) => (DRAWN[page.id].blank / 24) * ICON;
+const digits = (unread) => (unread > 0 ? String(unread).length : 0);
+const heldPx = (page, many) => ICON - blankPx(page) + BESIDE + DRAWN[page.id].em * TEXT - AFTER + (page.id === "docs" && many ? BESIDE + many * DIGIT_EM * TEXT : 0);
+// The least beside a name. With less, four roomy icons look better than four tight names. It's asked for a number of two
+// digits however many are unread, so reading a doc never turns names into icons.
+const PAD = 7;
 
-// Each page's button in a row of `room`: how wide it is and where its icon starts. With names, those are in the middle with
-// it. The number's room counts half, so Docs looks about centered with one and without.
+// Each page's button in a row of `room`: how wide it is and where its icon starts. With names they all have the same room
+// left and right of what they hold, and without they're all as wide.
 function spots(room, mayName = true) {
-  const free = room - (PAGES.length - 1) * GAP, least = PAGES.map(leastPx), named = mayName && least.reduce((sum, px) => sum + px, 0) <= free;
-  const at = (page, width) => { const number = numberRoom(page), words = namedPx(page); return Math.min(Math.floor((width - words - number / 2) / 2), width - PAD - words - number); };
-  return { named, all: shares(named ? least : PAGES.map(() => 0), free).map((width, i) => ({ width, icon: named ? at(PAGES[i], width) : Math.floor((width - ICON) / 2) })) };
+  const free = room - (PAGES.length - 1) * GAP, all = (many) => PAGES.map((page) => heldPx(page, many));
+  const named = mayName && all(2).reduce((sum, px) => sum + px + 2 * PAD, 0) <= free, held = named ? all(digits(unreadNow())) : PAGES.map(() => 0);
+  return { named, all: shares(held, free).map((width, i) => ({ width, icon: named ? Math.round((width - held[i]) / 2 - blankPx(PAGES[i])) : Math.floor((width - ICON) / 2) })) };
 }
 
 // One page's button. `width` is how wide it is, `icon` where its icon starts, and `fades` what its name is drawn with while it
-// shows or is on its way out. `filled` is for one in a row, and `moves` is how it gets from one width to the next.
-function pageButton(t, page, { width = ROW, icon = (width - ICON) / 2, named = false, fades = null, filled = false, moves = (el) => el } = {}) {
+// shows or is on its way out. `filled` is for one in a row, `makesRoom` says the row is sharing out its room again, and `moves` is how it gets from one width to the next.
+function pageButton(t, page, { width = ROW, icon = (width - ICON) / 2, named = false, fades = null, filled = false, makesRoom = false, moves = (el) => el } = {}) {
   const tall = filled ? TALL : ROW, id = `page-${page.id}`, here = page.id === shownPage(), unread = page.id === "docs" ? unreadNow() : 0, says = count(unread, "unread doc"), whole = unread ? `${page.name}, ${says}` : page.name;
   return lit(t, id, h_flex(), here || filled ? more(t) : {}).relative().h(tall).w(width).flex_none().items_center().cursor_pointer().map((el) => moves(el, "width"))
     .text_size(TEXT).font_medium().text_color(here ? t.foreground : t.muted).hover((s) => s.text_color(t.foreground)).when(here || filled, (e) => e.bg(here ? t.selected : t.hover))
@@ -91,28 +96,31 @@ function pageButton(t, page, { width = ROW, icon = (width - ICON) / 2, named = f
     .map(tipOn(t, id, !named ? whole : unread ? says : null)).accessibility_label(whole)
     .child(moves(div().id(`${id}-face`).absolute().top(0).left(icon).h(tall), "left").flex().items_center().child(svg(page.icon).size(ICON).flex_none())
       .when(Boolean(fades), (e) => e.child(fades(h_flex().id(`${id}-name`)).absolute().top(0).bottom(0).left(ICON + BESIDE).gap(BESIDE).items_center().whitespace_nowrap()
-        .child(page.name).when(unread > 0, (e) => e.child(div().flex_none().text_color(t.unread_words).child(figures(unread, TEXT))))))
+        .child(page.name).when(unread > 0, (e) => e.child(comes(t, div().id(`${id}-count`), makesRoom).flex_none().text_color(t.unread_words).child(figures(unread, TEXT))))))
       .when(unread > 0, (e) => e.child(div().id(`${id}-dot`).absolute().top((tall - ICON) / 2 - 2).left(ICON / 2 + 5).size(6).rounded(3).bg(t.unread).opacity(named ? 0 : 1).transition("opacity", LIT))));
 }
 
 // A name has faded before its icon slides far, and comes once the icon is there, so none is read over the next button.
 const NAME_OUT = { duration: 80, easing: "ease-out" }, NAME_IN = { duration: 100, delay: 120, easing: "ease-out" };
+// So does the number, once Docs has made room for it. Where the row makes none, like in a sidebar just opened, it's there at once.
+const comes = (t, el, room) => { const here = t.motion?.here?.("page-count") ?? true; return el.opacity(here || !room ? 1 : 0).transition("opacity", NAME_IN); };
 
 // The column under the folded top row, and the line under a very narrow one.
 export const pageColumn = (t) => PAGES.map((page) => pageButton(t, page, { width: RAIL_W }));
 export const pageLine = (t, width = sidebarWidth()) => h_flex().gap(GAP).children(spots(width - 2 * EDGE - 1, false).all.map((spot, i) => pageButton(t, PAGES[i], { ...spot, filled: true })));
-// The top row's, each at its own place. They follow a drag of the sidebar at once, and only where the names come or go do
-// they slide, since each icon goes to or from the middle of its button.
+// The top row's, each at its own place. They follow a drag of the sidebar at once. They slide where the names come or
+// go, since each icon goes to or from the middle of its button, and where the number of unread docs comes, goes or gets a
+// digit, since what it takes is shared among all four.
 export function pageRow(t, width) {
   const { named, all } = spots(width - rowStart() - EDGE - ENDS * buttonPx(width) - BREAK);
-  const put = t.motion?.aside?.("page-names", named, "top", (el, up) => el.opacity(up ? 1 : 0).transition("opacity", named ? NAME_IN : NAME_OUT)) ?? (named ? (el) => el : null), slides = t.motion?.asideMoves?.("page-names");
+  const put = t.motion?.aside?.("page-names", named, "top", (el, up) => el.opacity(up ? 1 : 0).transition("opacity", named ? NAME_IN : NAME_OUT)) ?? (named ? (el) => el : null), slides = t.motion?.asideMoves?.("page-names", digits(unreadNow()));
   // With less motion the icons are in the middle at once, so a name on its way out would lie over the next button.
   const fades = isStill() && !named ? null : put;
   const moves = isStill() ? undefined : (el, side) => el.transition(side, slides ?? { duration: 1 });
   let left = 0;
   return div().relative().flex_1().min_w(0).h(TALL).children(all.map((spot, i) => {
     const at = left; left += spot.width + GAP;
-    const el = pageButton(t, PAGES[i], { ...spot, named, fades, filled: true, moves }).absolute().top(0).left(at);
+    const el = pageButton(t, PAGES[i], { ...spot, named, fades, filled: true, makesRoom: Boolean(slides), moves }).absolute().top(0).left(at);
     return moves ? moves(el, "left") : el;
   }));
 }

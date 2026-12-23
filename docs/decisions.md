@@ -498,9 +498,9 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   and Docs has its unread number. It replaces 57a, picked the day before: four
   icons with a wide search box after them, which looked odd in the middle of
   the buttons. A row of their own had taken 36 pixels off the lists under it,
-  so they stay on this one. All four names need 384 pixels, and mine is
+  so they stay on this one. All four names need 386 pixels, and mine is
   392 wide. Under that, and beside macOS's own buttons under about
-  455, all four are icons with a dot for unread docs, sharing the room evenly,
+  457, all four are icons with a dot for unread docs, sharing the room evenly,
   and search stays the icon it is. The box used to come back there, which made
   it pop in and out as the sidebar was dragged. In the narrowest sidebar all
   six buttons get a little narrower. Only beside macOS's own buttons, under
@@ -510,8 +510,12 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   something. Fill the space").** Each is a filled button, 32 tall, and
   together they take all the room up to search, so the row is one bar at every
   width. Before, the free room sat between them and search, and where the names
-  didn't fit it sat between bare icons. Docs always keeps room for a two-digit
-  number, so a count moves nothing. Search on a row of its own (Attio, Vercel)
+  didn't fit it sat between bare icons. With names, what's left is shared as the
+  same padding left and right in all four, 8 to 9 pixels at my width with one
+  digit on Docs, measured from what's drawn. Equal widths came first that day,
+  with room always kept for two digits, and left Activity 6 and Docs 15. So a
+  number that comes, goes or gets a digit moves the row a few pixels, in one
+  short slide. Search on a row of its own (Attio, Vercel)
   takes 38 pixels off the lists, and the pages as a list (Linear, ChatGPT,
   Cursor, Devin) 122. The window is moved by the strip over the buttons and
   the room kept beside the tabs.

@@ -121,6 +121,12 @@ test("text measures at least as wide as the UI font draws it, and at most a tent
   }
 });
 
+test("what the sidebar's page buttons hold is measured as it draws", async () => {
+  const { DRAWN, DIGIT_EM } = await loadMod("../shared/page-buttons.js"), { PAGES } = await loadMod("../shared/pages.js"), em = advances("allo-tt/AlloTT-Medium.ttf");
+  assert.deepEqual(PAGES.map((page) => [page.id, em(page.name).toFixed(2)]), Object.entries(DRAWN).map(([id, { em }]) => [id, em.toFixed(2)]), "a new name needs its width in page-buttons.js");
+  assert.equal(advances("allo-tt/AlloTTTabular-Medium.ttf")("8").toFixed(3), String(DIGIT_EM));
+});
+
 test("a title with an emoji or capitals in another alphabet isn't measured narrower than it draws", () => {
   // Segoe UI Emoji's 1.37em beside Allo's own letters, and Allo's Cyrillic, read from the files.
   for (const [label, em] of [["✅", 1.37], ["⚡⏳", 2.74], ["🚀", 1.37], ["ОБНОВЛЕНИЕ НАСТРОЕК", 164 / 13]]) assert.ok(textPx(label, 100) >= em * 100, label);

@@ -1460,10 +1460,10 @@ test("the four pages have their names, how many docs are unread, and search as a
   assert.deepEqual(tips, [null, null, "12 unread docs", null], "a name isn't said twice");
   assert.deepEqual([style(find(top, "page-docs-dot"), "opacity"), text(find(top, "sheet-search"))], [0, ""]);
   assert.deepEqual(says(await at(0)), ["Home", "Agents", "Docs", "Activity"]);
-  // All four or none, and never by how many are unread, up to 99.
+  // All four or none, and never by how many are unread.
   let least = 430; while (says(await at(0, least - 1))[0]) least--;
   assert.ok(least <= 392, `from ${least}, and mine is 392 wide`);
-  for (const unread of [0, 5, 99]) assert.deepEqual([says(await at(unread, least))[1], says(await at(unread, least - 1)).join("")], ["Agents", ""], `${unread} unread`);
+  for (const unread of [0, 5, 99, 120]) assert.deepEqual([says(await at(unread, least))[1], says(await at(unread, least - 1)).join("")], ["Agents", ""], `${unread} unread`);
   const cx = { stop_propagation() {}, notify() {} };
   host.ran = []; click(find(top, "page-agents"), cx);
   assert.equal(host.state.shared["tc.docs.open"].page, "agents");
@@ -1513,12 +1513,18 @@ test("dragged to any width, the four pages fill the row up to search, and nothin
   }
 });
 
-test("how many docs are unread moves nothing on the row, and every name and number has room", async () => {
-  for (const width of [384, 392, 430, 480]) {
-    const at = async (unread) => drawnRow(await partAt("top", width, WINDOWS, 1, { shared: { "tc.docs.unread": unread } }), width), none = await at(0);
-    for (const unread of [1, 12, 99]) assert.deepEqual(await at(unread), none, `${unread} at ${width}`);
-    const { textPx } = await loadMod("../shared/lines.js"), { figuresPx } = await loadMod("../shared/figures.js");
-    for (const [i, name] of ["Home", "Agents", "Docs", "Activity"].entries()) assert.ok(none.icon[i] + 14 + 5 + textPx(name, 13) + (name === "Docs" ? 5 + figuresPx(99, 13) : 0) + 5 <= none.right[i], `${name} at ${width}`);
+test("named, all four have the same room left and right of what they hold, whatever the width and the number of unread docs", async () => {
+  const { DRAWN, DIGIT_EM, AFTER } = await loadMod("../shared/page-buttons.js");
+  for (const [on, widths] of [[WINDOWS, [386, 387, 389, 392, 401, 430, 480]], [MAC, [470, 480]]]) for (const width of widths) for (const unread of [0, 2, 12, 99, 120]) {
+    const row = drawnRow(await partAt("top", width, on, 1, { shared: { "tc.docs.unread": unread } }), width), says = `${unread} at ${width}`;
+    assert.equal(row.names, 4, says);
+    const sides = Object.values(DRAWN).flatMap(({ blank, em }, i) => {
+      const left = row.icon[i] + (blank / 24) * 14, right = row.icon[i] + 14 + 5 + em * 13 - AFTER + (i === 2 && unread ? 5 + String(unread).length * DIGIT_EM * 13 : 0);
+      return [left - row.left[i], row.right[i] - right];
+    });
+    // Whole pixels, and an icon starts on one, so no two can be closer than that.
+    assert.ok(Math.max(...sides) - Math.min(...sides) <= 1.6, `${says}: ${sides.map((px) => px.toFixed(1))}`);
+    assert.ok(Math.min(...sides) >= (unread > 99 ? 5 : 6.2), `${says}: ${sides.map((px) => px.toFixed(1))}`);
   }
 });
 
@@ -1553,11 +1559,25 @@ test("where the names come or go the icons slide, everywhere else they follow th
   assert.deepEqual([slides(380), slides(378)], [200, 200], "as they go, and while the drag goes on");
   rests(); assert.equal(slides(376), 1);
   assert.equal(slides(390), 200, "as they come back");
+  // A number that comes, gets a digit or goes takes room from all four, and one as wide as the last takes none.
+  const counts = (many) => { rests(); host.state.shared["tc.docs.unread"] = many; return slides(390); };
+  assert.deepEqual([2, 3, 12, 0].map(counts), [200, 1, 200, 200]);
   rests(); setStill(true);
   try {
     assert.equal(slides(380), null);
     assert.equal(find(side.render(cx), "page-agents-name"), null, "gone at once, or it would lie over the next button");
   } finally { setStill(false); }
+});
+
+test("the number of unread docs fades in where it's new, and is there at once in a sidebar that opens", async () => {
+  const at = (px) => ({ id: "root", children: [{ id: "sidebar", size: { px } }] }), timers = [];
+  host.reset({ props: { part: "top" }, window: WINDOWS, settings: { font_size: 14, zoom: 1 }, layout: at(392), shared: { "tc.docs.unread": 3 } });
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), cx = { new: (View, props) => nested(View, props, cx), focus_handle, timer: { every() {}, after(_ms, run) { timers.push(run); } }, notify() {}, spawn() {} };
+  side.init(null, cx);
+  const shows = (px, unread) => { host.state.layout = at(px); host.state.shared["tc.docs.unread"] = unread; const el = find(side.render(cx), "page-docs-count"); for (const run of timers.splice(0)) run(cx); return el && style(el, "opacity"); };
+  assert.equal(shows(392, 3), 1);
+  assert.deepEqual([shows(48, 3), shows(392, 3)], [null, 1], "folded and open again");
+  assert.deepEqual([shows(392, 0), shows(392, 2), shows(392, 2)], [null, 0, 1], "one that's new");
 });
 
 test("folded under macOS's own buttons, the fold button forgets the pointer that was on it", async () => {
