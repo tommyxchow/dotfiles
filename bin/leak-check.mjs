@@ -42,8 +42,8 @@ export const PUBLIC_HOSTS = [
   "conventionalcommits.org", "cursor.com", "openai.com",
   // The licence and the citations in the learn skill's copy of PRINCIPLES.md.
   "creativecommons.org", "doi.org", "fightforthehuman.com",
-  // The licence link in the fonts' OFL.txt files, and Allo's author in its copyright line.
-  "scripts.sil.org", "joshpuckett.me",
+  // The licence link in the fonts' OFL.txt files, and Allo's author and Source Serif's in their copyright lines.
+  "scripts.sil.org", "joshpuckett.me", "www.adobe.com",
   // RFC 2606 names reserved for examples.
   "example.com", "example.org", "example.net", "example", "test", "invalid", "localhost",
 ];

@@ -11,4 +11,5 @@ export const SERIFS = [
   { value: "literata", label: "Literata", family: "Literata", folder: "literata" },
   { value: "plex", label: "IBM Plex Serif", family: "IBM Plex Serif", folder: "ibm-plex-serif" },
   { value: "platypi", label: "Platypi", family: "Platypi", folder: "platypi" },
+  { value: "source", label: "Source Serif 4", family: "Source Serif 4", folder: "source-serif-4" },
 ];

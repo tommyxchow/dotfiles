@@ -1651,10 +1651,10 @@ test("the page's font button saves the same choice Settings > Look does, and lea
 });
 
 test("the list of fonts marks the one the doc is in, whatever was saved", async () => {
-  for (const [saved, wanted] of [[{ docs_font: "allo", docs_serif: "plex" }, "allo"], [{ docs_font: "libron", docs_serif: "plex" }, "plex"], [{ docs_font: "figtree" }, "allo"], [{ docs_font: "libron", docs_serif: "gone" }, "libron"]]) {
+  for (const [saved, wanted] of [[{ docs_font: "allo", docs_serif: "plex" }, "allo"], [{ docs_font: "libron", docs_serif: "plex" }, "plex"], [{ docs_font: "libron", docs_serif: "source" }, "source"], [{ docs_font: "figtree" }, "allo"], [{ docs_font: "libron", docs_serif: "gone" }, "libron"]]) {
     const { docs, row, draw, cx } = await open(DOCS, { ...here, layoutOptions: saved });
     docs.show(key("asks.md"), cx); draw(); row.fonts.setOpen(true, cx);
-    const tree = draw(), marked = ["allo", "libron", "literata", "plex", "platypi"].filter((value) => findAll(find(tree, `font-${value}`), (el) => /check\.svg/.test(String(el[RAW]?.arg))).length > 0);
+    const tree = draw(), marked = ["allo", "libron", "literata", "plex", "platypi", "source"].filter((value) => findAll(find(tree, `font-${value}`), (el) => /check\.svg/.test(String(el[RAW]?.arg))).length > 0);
     assert.deepEqual(marked, [wanted], JSON.stringify(saved));
   }
 });
