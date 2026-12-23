@@ -7,7 +7,7 @@
 //   activity add <kind> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>] [--answers <json>]
 //
 // `--answers` is what was said to a session's questions, for programs: see activity.js. `add` prints the entry's id, and adding with that id again changes the entry: only what is named
-// changes, and it moves to the top. `--more -` reads the text from stdin, which spares it the
+// changes, and it moves to the top. Text given to a session's own entry takes its report's place. `--more -` reads the text from stdin, which spares it the
 // shell's quoting. Git Bash rewrites text that starts with a /, like a slash command, into a path, so
 // such a title is refused: put a word before it.
 //
@@ -157,7 +157,8 @@ function add(args) {
   // Changing an entry doesn't change whose it is.
   const id = oneLine(values.id) || newId(), by = values.by ?? (values.id && allEntries().some((entry) => entry.id === id) ? "" : whoami());
   if (kind === "decided" && !answers && !values.id) answers = answersNamed(title);
-  append({ id, kind, title, ...(more && { more }), ...(by && { by }), ...(links && { links }), ...(answers?.length && { answers }) });
+  // `over` is for words written over a session's own.
+  append({ id, kind, title, ...(more && { more, ...(values.id && { over: true }) }), ...(by && { by }), ...(links && { links }), ...(answers?.length && { answers }) });
   console.log(id);
 }
 

@@ -31,7 +31,8 @@ export const SAME_WORK_MS = 30 * 60_000;
 //   { id, at, kind, title, more, by, repo, links, report }
 // `at` is an ISO time, `more` a few sentences, `by` the session's name, `links` web addresses,
 // docs and commits, and `report` the saved report's file name. A later line with an id already there
-// changes only the fields it names, so nothing is ever rewritten and no writer can undo another.
+// changes only the fields it names, so nothing is ever rewritten and no writer can undo another. One with `over` has text
+// written over a session's own, which takes its report's place.
 //
 // Two kinds of line have no `kind`, since only both together say what happened. A closing message
 // has `closed`, the `session` it came from, the `sha` and `branch` it ended on, `ahead`, how many of
@@ -122,6 +123,7 @@ const FIELDS = {
   ask: (v) => (ASK_STANDS.includes(v) ? v : ""),
   asked: (v) => (typeof v === "string" && Date.parse(v)) || 0,
   closed: (v) => v === true,
+  over: (v) => v === true,
   doc: (v) => (typeof v === "boolean" ? { is: v } : null),
   answers: (v) => (Array.isArray(v) ? v.map(answer).filter(Boolean) : null),
 };
@@ -177,7 +179,8 @@ export function entriesOf(given) {
     // The merge can be told of after that, and then it's the entry already there that moves.
     if (said.merged && one?.live?.commits?.length && said.sha !== one.sha) { apart.set(said.id, own(one)); entries.set(own(one), { ...one, id: own(one) }); entries.delete(said.id); }
     const id = (said.closed && !(one?.merged && said.sha === one.sha) && apart.get(said.id)) || said.id, was = entries.get(id);
-    if (!said.closed) { entries.set(id, { ...was, ...(said.merged && { more: "", last: "", live: { took: merges.get(said) } }), ...said }); continue; }
+    // A card shows the report whenever there is one, so words written over it would never be seen.
+    if (!said.closed) { entries.set(id, { ...was, ...(said.merged && { more: "", last: "", live: { took: merges.get(said) } }), ...said, ...(said.over && { report: "" }) }); continue; }
     // Once something is live, only more said of that same commit changes it, or what went live after it.
     if (was?.live && !went && (was.sha !== said.sha || was.repo !== said.repo)) continue;
     // A doc is still there to read after a message that neither has one nor is live.

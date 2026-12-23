@@ -1490,3 +1490,12 @@ test("a session that lands its own work and what another built on it keeps its o
   land(5);
   assert.deepEqual(said().at(-1).commits.map((one) => [one.title, one.session]), [["feat: tabs", "s2"]]);
 });
+
+test("text written over a session's entry shows in place of its report, and a new title alone keeps it", () => {
+  const home = temp(), dir = join(home, ".local/state/activity"), day = dayOf(Date.now()), entry = () => entriesOn(day, dir).find(({ id }) => id === "retro");
+  append({ id: "retro", closed: true, kind: "read", title: "The retro is written", report: `${day}-retro.md`, doc: true }, Date.now() - 1000, dir);
+  cli(["add", "read", "Retro for 12/21: found 7 things", "--id", "retro"], { home });
+  assert.equal(entry().report, `${day}-retro.md`);
+  cli(["add", "read", "Retro for 12/21: agents learned 4 things", "--id", "retro", "--more", "One script starts every worker."], { home });
+  assert.deepEqual([entry().title, entry().more, entry().report], ["Retro for 12/21: agents learned 4 things", "One script starts every worker.", ""]);
+});
