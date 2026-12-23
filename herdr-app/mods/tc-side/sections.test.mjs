@@ -783,6 +783,12 @@ test("a row says whose it is, and a click on the name goes to that session while
   assert.equal(row(`owner-${doc.path}`).handlers.on_click, undefined);
   assert.equal(row(`needs-${doc.path}`).tip, undefined, "a tooltip would open over the card");
 
+  // A ticket's folder is in capitals and its session isn't.
+  const ticket = { ...doc, path: `${HOME}/docs/ABC-12/plan.md` }, its = await open({ terminals: [hq, { ...menu, name: "abc-12" }], agents: [{ address: "t2", pane: "p2" }], shared: { "tc.docs.needs": [ticket] } });
+  assert.equal(text(its.row(`owner-${ticket.path}`)), "ABC-12");
+  click(its.row(`owner-${ticket.path}`), its.cx);
+  assert.deepEqual(host.ran.at(-1), ["pane.focus", { pane: "p2" }]);
+
   const planner = { address: "t3", state: "live", labels: { "tc.agent": "audit-two", "tc.plan": doc.path.replaceAll("/", "\\") }, program: claude };
   const live = await open({ terminals: [hq, planner, { ...planner, address: "t4", state: "exited" }], agents: [], shared: { "tc.docs.needs": [doc] } });
   assert.equal(text(live.row(`owner-${doc.path}`)), "audit-two", "a live session that calls it its plan comes first");
