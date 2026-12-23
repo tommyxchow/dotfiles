@@ -30,7 +30,7 @@ The worker's own review already judged the work, so pass its result on as it sta
 
 **A screen change comes with one picture.** When a close names one, open it with Read in the same turn, so I see it here without clicking into the worker, and say in a line what it shows. It is one picture per finished task, cut by screen only when it would run past about two screens tall, as `ui.md`'s picture standard says: a pick between looks puts every option in that picture, and the rest stay in the worker's plan file, which you name.
 
-**A worker that reports before pushing** gets your go, without asking me, when its close says its check passed and its review is clean; then tell me in a line what it pushed. The push comes to me as a numbered question when a check failed or is missing, when a criterion is unverified for any reason but needing a real pointer or device, or when it would go past the task's own branch in a repo that isn't mine. The worker watches its own CI run and fixes a red one, so a green run needs nothing from you.
+**A worker that reports before pushing** gets your go, without asking me, when its close says its check passed and its review is clean; then tell me in a line what it pushed. The push comes to me as a numbered question when a check failed or is missing, when its third review round found something, when a criterion is unverified for any reason but needing a real pointer or device, or when it would go past the task's own branch in a repo that isn't mine. The worker watches its own CI run and fixes a red one, so a green run needs nothing from you.
 
 When a close says the worker handed the rest to a fresh session, move its board line to the new name, with its session id for an OpenCode worker, and wait on that one.
 

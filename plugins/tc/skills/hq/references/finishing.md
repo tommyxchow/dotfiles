@@ -12,6 +12,8 @@
 
 **End a worker in the same turn you hear the lander has joined its branch**, rather than keeping it up in case the lander asks something. `--apply` does it once the lander's note names the worker's last commit, its close is read, its checkout is clean, and nothing it left for me still runs. When it can't be sure, it keeps the session and says why. The worktree and branch stay until the batch is on `main`, and a later question goes to the worker's report in Activity and its doc, or to a fresh session.
 
+**Whoever lands a batch marks its asks live in the same turn**, with `activity ask <number> live "<what came of it>"` for each, since 30 once stayed "being worked on" for up to an hour after they were live. When a worker lands it, its brief names the numbers.
+
 The other hints:
 
 - **`keep`** waits on what its line names; end one whose question I've answered.
