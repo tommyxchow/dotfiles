@@ -29,6 +29,31 @@ look 1 "[$passed]"; look 2 "[$passed, {\"databaseId\": 2, \"status\": \"complete
 jobs 1 "$mac"; jobs 2 ''
 expect 1 'RED: *deploy failure*' "a second workflow that shows up late still counts"
 
+# A job that failed while the rest of its run goes on.
+going='{"name": "shell 2", "databaseId": 8, "conclusion": "", "steps": [{}]}'
+broke='{"name": "shell 1", "databaseId": 7, "conclusion": "failure", "completedAt": "2026-01-01T00:00:00Z", "steps": [{}]}'
+fresh; look 1 "[$running]"; jobs 1 "$going,$broke"
+echo '[{"annotation_level": "failure", "message": "Process completed with exit code 1."}, {"annotation_level": "warning", "message": "old"}, {"annotation_level": "failure", "message": "a.test.sh failed: FAIL  it broke"}]' >"$FAKE/notes-7.json"
+expect 1 'RED: *check / shell 1 failed*so run this again*runs/1' "a job that failed is said while the others run"
+has $'\na.test.sh failed: FAIL  it broke\nIts log'; case "$out" in *"exit code 1"* | *old*) fail "says more than the job's own errors" ;; esac
+noted "pushed failed *"
+look 2 "[${passed/success/failure}]"; jobs 1 "$broke,${going/\"conclusion\": \"\"/\"conclusion\": \"success\"}"; echo 0 >"$FAKE/n"
+expect 1 'RED: *check failure (shell 1 failure)*' "and running it again waits for the rest"
+has "check / shell 2: success"
+fresh; look 1 "[$running]"; jobs 1 "$going,$broke"
+expect 1 'RED: *shell 1 failed*' "and when what it said can't be read"
+case "$out" in *"Not Found"*) fail "gives GitHub's error as the test's" ;; esac
+fresh; look 1 "[$running]"; jobs 1 "$going"
+expect 3 "NO RESULT: *hadn't finished*" "jobs that only run say nothing yet" main 1
+# One allowed to fail looks failed, in a run that ends green.
+for allowed in '    "continue-on-error": true' '    "uses": o/shared/.github/workflows/test.yml@v1'; do
+  fresh; printf 'jobs:\n  a:\n%s\n' "$allowed" >>.github/workflows/check.yml; git commit -qam allowed
+  look 1 "[$running]"; look 2 "[$passed]"; jobs 1 "$mac,$broke"
+  expect 0 'GREEN: *' "one that may be allowed to fail isn't red before its run says so"
+done
+look 1 "[${passed/success/failure}, ${running/1/2}]"; rm "$FAKE/looks/2.json"; jobs 2 "$going"; echo more >>README.md; git commit -qam again
+expect 1 'RED: *check / shell 1 failed*' "but a run that ended red is, while another runs"
+
 for bad in cancelled action_required; do
   fresh; look 1 "[${passed/success/$bad}]"; jobs 1 ''
   expect 1 "RED: *check $bad*" "a run that ended $bad is red"

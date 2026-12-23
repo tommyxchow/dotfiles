@@ -8,7 +8,8 @@
 #                        that starts after CI, and a GitHub Pages build, aren't
 #                        waited for, so the line names any it saw.
 #   NO CI       exit 0   pushed, and the commit has no workflow or check to wait for
-#   RED         exit 1   a run or check failed, was cancelled, or timed out
+#   RED         exit 1   a run or check failed, was cancelled, or timed out. It's said as soon as one job has failed,
+#                        while the rest still run, so run this again for their results.
 #   NOT PUSHED  exit 2   origin doesn't have the commit
 #   NO RESULT   exit 3   a run or check wasn't found, finished, or readable in time,
 #                        origin couldn't be asked whether it has the commit, or
@@ -279,6 +280,34 @@ list_others() {
       | @tsv'
 }
 
+# first_red: the first job that failed while another still runs, as `<job id> <workflow / job>`. In a run still
+# going, a job allowed to fail looks the same, so with one of those in a workflow, or a workflow from another
+# repo that could hold one, only a run that has ended counts. A commit this only watches is waited for to the
+# end, so running it again after an early RED gives the rest. A look that fails says nothing, since the next
+# one may work and the run's own result comes anyway.
+early=
+[ -z "$has_ci" ] || git grep -qE "continue-on-error[\"']? *:|uses[\"']? *: *[\"']?[^.\"' ].*/\.github/workflows/" "$sha" -- ':(top).github/workflows' || early=1
+first_red() {
+  local id status conclusion left workflow
+  [ "$there" != 0 ] || return
+  while IFS=$'\t' read -r id status conclusion _ _ workflow; do
+    case "$status/$conclusion" in
+      completed/failure) ;;
+      completed/*) continue ;;
+      *) [ -n "$early" ] || continue ;;
+    esac
+    left=$((deadline - SECONDS))
+    PW_NAME=$workflow limited $((left > 30 ? 30 : left < least ? least : left)) gh run view "$id" -R "$repo" --json jobs \
+      --jq '[.jobs[] | select(.conclusion == "failure")] | sort_by(.completedAt)[0] // empty | "\(.databaseId) \(env.PW_NAME) / \(.name)\n"' 2>/dev/null
+  done <<<"$runs" | grep -m 1 .
+}
+# errors_of <job id>: what the job marked as an error, without GitHub's own last word. Its log would say more, but
+# gh won't print one with colors in it, and a long one takes minutes to read on Windows.
+errors_of() {
+  limited 30 gh api "repos/${repo#*/}/check-runs/$1/annotations" --hostname "${repo%%/*}" \
+    --jq '[.[] | select(.annotation_level == "failure") | .message | select(startswith("Process completed with exit code") | not)] | reverse | .[:20][]' 2>/dev/null
+}
+
 # `finished` means the last look that worked saw every run done, and `looked`
 # that one did work. At the deadline its answer stands, even if a later look failed.
 SECONDS=0 errors=0 runs= before= finished= looked= stuck=
@@ -291,6 +320,16 @@ while [ -n "$has_ci" ]; do
       if ! cut -f2 <<<"$runs" | grep -qvx completed; then
         finished=1
         [ "$runs" != "$before" ] || break
+      else
+        failed=$(first_red)
+        if [ -n "$failed" ]; then
+          urls=" $(cut -f4 <<<"$runs" | tr '\n' ' ')" urls=${urls% }
+          echo "${failed#* }: failure"
+          said=$(errors_of "${failed%% *}") && [ -n "$said" ] && echo "$said"
+          echo "Its log, once the run is over: gh run view --job ${failed%% *} -R $repo --log-failed"
+          note failed
+          finish 1 "RED: CI did not pass on $short ($branch): ${failed#* } failed before the rest was done, so run this again for the rest.$urls"
+        fi
       fi
       before=$runs
     elif ((SECONDS >= appear)); then

@@ -43,6 +43,7 @@ cat >"$tmp/bin/gh" <<'STUB'
 # `api graphql` answers others/1.json the same way: a list of commits, newest
 # first, each shaped as GitHub's history gives it. With none, nothing else posted.
 # Asked for the history of an earlier commit, it starts $FAKE/ahead of them down (1), or has none for `gone`.
+# `api repos/o/r/check-runs/<job id>/annotations` answers notes-<job id>.json.
 # `api repos/o/r/activity` answers activity.json, the branch's own record of its pushes.
 # A file called <name>-once.json is an error the first time it's asked for,
 # which the real one prints on stdout as well.
@@ -52,7 +53,7 @@ args=" $* "
 verb=$2 id=$3 at= repo= commit= branch= filter= looks=looks count=n
 while [ $# -gt 0 ]; do
   case "$1" in
-    repos/*) at=${1#repos/} at=${at%%/activity*} ;;
+    repos/*) at=${1#repos/} at=${at%%/activity*} at=${at%%/check-runs*} ;;
     -R) repo=$2 ;; --commit) commit=$2 ;; --branch) branch=$2 ;; --jq) filter=$2 ;;
     --hostname) repo=$2${at:+/$at} ;; owner=*) repo=$repo/${1#*=} ;; name=*) repo=$repo/${1#*=} ;;
     sha=*) sha=${1#*=} ;; from=*) from=${1#*=} ;;
@@ -61,7 +62,7 @@ while [ $# -gt 0 ]; do
 done
 [ "$repo" = github.com/o/r ] || { echo "gh: wrong repo $repo" >&2; exit 1; }
 if [ "$verb" = view ]; then once "jobs-$id"; jq -r "$filter" "$FAKE/jobs-$id.json" | tr -d '\r'; exit; fi
-case "$verb" in */activity*)
+case "$verb" in */check-runs/*) verb=${verb%/annotations}; [ -e "$FAKE/notes-${verb##*/}.json" ] || { echo '{"message": "Not Found"}'; exit 1; }; jq -r "$filter" "$FAKE/notes-${verb##*/}.json" | tr -d '\r'; exit ;; */activity*)
   jq -r "$filter" "$FAKE/activity.json" | tr -d '\r'; exit ;;
 esac
 [ "$verb" = list ] || { looks=others count=others-n; }
@@ -111,7 +112,7 @@ fresh() {
   local kind=${1:-ci}
   cd "$tmp" || exit 1
   end_hung
-  rm -rf remote.git clone looks others jobs-*.json offline drop-* gh.log noted note-exit note-hang home/.claude
+  rm -rf remote.git clone looks others jobs-*.json notes-*.json offline drop-* gh.log noted note-exit note-hang home/.claude
   if [ ! -d "made-$kind" ]; then
     mkdir looks others; echo 0 >n; echo 1 >ahead; echo '[]' >activity.json; echo 0 >others-n; : >gh.log
     others 1 "$(on)"
