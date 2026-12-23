@@ -347,7 +347,7 @@ test("a session's closing line gives its name an icon, though it adds no entry",
 // Herdr cuts a draw off at about 50ms, and the first one once took every row of the log, each with a headline to work out.
 test("the first draw of a long log takes a screenful and a few more, whose headlines are all worked out before it", async () => {
   const long = "CI passed for 1a2b3c4, so the menu opens at once", page = await open([...Array(300)].map((_, i) => ({ id: `n${i}`, minutes: i % 60, days: 1 + Math.floor(i / 60), title: `${long} ${i}`, report: "2026-12-19-c.md" }))), { activity } = page.docs;
-  Object.assign(activity.pieces, { ahead: 0.25, movedAt: 0 });
+  Object.assign(activity.pieces, { ahead: 0.25, movedAt: 0, enough: Infinity }); // A slow computer stops at the screenful.
   page.docs.showPage("activity", page.cx);
   const rows = () => findAll(page.draw(), (n) => /^entry-n\d+-box$/.test(n.elementId ?? ""));
   const drawn = rows();
