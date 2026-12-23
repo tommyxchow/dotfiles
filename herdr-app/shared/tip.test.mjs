@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { find, findAll, host, loadMod, text } from "../test/fake-host.mjs";
+import { find, findAll, host, kids, loadMod, text } from "../test/fake-host.mjs";
 
 const { tipOn } = await loadMod("../shared/tip.js");
 const { Motion } = await import("./motion.js");
+const { textPx } = await import("./lines.js");
+const { TEXT } = await import("./look.js");
 const { div } = await import("gpui-kit");
 const { theme } = await import("herdr");
 
@@ -137,6 +139,18 @@ test("a tooltip given a whole paragraph stops at about seven lines", () => {
   const r = view({ boxes: { pin: BOX.pin } });
   r.words.pin = "word ".repeat(200); r.at(210, 410); r.pass(600);
   assert.ok(r.says().length <= 361 && r.says().endsWith("word…"), r.says().slice(-20));
+});
+
+test("no line of it is wider than its box, on a name that doesn't wrap or is cut, and it says all of it", () => {
+  const WIDTH = 360, name = "Where the text runs out: a section name far too long for one line, and one that goes on past the end of a second";
+  const path = "C:/Users/someone/worktrees/dotfiles/a-very-long-branch-name-with-no-spaces/herdr-app/mods/tc-docs/changes.test.mjs";
+  for (const [words, whole] of [[name, name], [path, path], [`${name}\n${path}`, `${name} ${path}`]]) {
+    const r = view({ boxes: { pin: BOX.pin } });
+    r.words.pin = words; r.at(210, 410); r.pass(600);
+    const lines = findAll(r.popup(), (n) => kids(n).some((child) => typeof child === "string")).map(text);
+    for (const line of lines) assert.ok(textPx(line, TEXT) * 0.97 < WIDTH - 20, line);
+    assert.equal(lines.join("").replaceAll(" ", ""), whole.replaceAll(" ", ""));
+  }
 });
 
 test("a control in a row takes the pointer only while it's on that row", () => {

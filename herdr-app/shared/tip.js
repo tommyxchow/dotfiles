@@ -5,7 +5,7 @@
 import { div } from "gpui-kit";
 import { Popup } from "gpui-base";
 import { settings } from "herdr";
-import { textPx } from "./lines.js";
+import { textPx, wordLines } from "./lines.js";
 import { TEXT, ROW, UI_FONT, lookOf } from "./look.js";
 import { GONE_MS, Motion, NEXT, pop } from "./motion.js";
 
@@ -14,9 +14,15 @@ import { GONE_MS, Motion, NEXT, pop } from "./motion.js";
 const OPEN = 600, CLOSE = 160;
 // About 55 letters a line, the room each side of the words, and the gap to what they name.
 const WIDTH = 360, PAD = 9, GAP = 6;
+// What a line has of that, less a little for a letter that draws wider than it's counted.
+const LINE = WIDTH - 2 * PAD - 2 - 4;
 // About seven lines, past which it would cover what it's about.
 const MOST = 360;
 const short = (words) => { const letters = typeof words === "string" ? [...words] : []; return letters.length > MOST ? `${letters.slice(0, MOST).join("").trimEnd()}…` : words; };
+// It's drawn inside what it names, and Herdr hands that one's text styles down: a name that doesn't wrap, or is cut with
+// "…", would do the same to its tooltip, and nothing takes a "…" off again. So the lines are broken here, each short enough
+// that neither shows.
+const linesOf = (words) => String(short(words)).split("\n").flatMap((line) => wordLines(line, TEXT, LINE, Infinity));
 // It opens above, except this close to the window's top, where it would cover the tabs or the bar over a panel.
 const HEAD = 100;
 // How near the far side it comes: the window's, or that of a part of it whose view says how wide it is, in
@@ -105,13 +111,13 @@ export class Tips {
     const follows = ({ position }, cx) => { const box = this.over.get(id); if (box && !holds(box, position)) this.leave(id, cx); };
     return div().id(`${id}-tip`).absolute().inset_0().role("tooltip").accessibility_label(words)
       .on_hover((over, cx) => { if (!over) this.leave(id, cx); }).on_mouse_move((e, cx) => this.move(id, e, cx)).on_mouse_down("left", hide).on_mouse_down("right", hide).on_scroll_wheel(hide)
-      .when(this.over.has(id), (el) => el.on_window_mouse_move(follows)).when(on, (el) => el.child(this.shown(t, id, short(words), below)));
+      .when(this.over.has(id), (el) => el.on_window_mouse_move(follows)).when(on, (el) => el.child(this.shown(t, id, linesOf(words), below)));
   }
 
-  shown(t, id, words, below) {
+  shown(t, id, lines, below) {
     const { corner, line } = lookOf(t), zoom = settings()?.zoom ?? 1, box = this.over.get(id), room = t.motion.tipsWithin || edgeOf(zoom);
     const { x = 0, y = Infinity, width = 0 } = box ? { x: box.x / zoom, y: box.y / zoom, width: box.width / zoom } : {};
-    const wide = Math.min(WIDTH, textPx(words, TEXT) + 2 * PAD + 2), beside = room < NARROW, under = below ?? y < HEAD;
+    const wide = Math.min(WIDTH, Math.max(0, ...lines.map((line) => textPx(line, TEXT))) + 2 * PAD + 2), beside = room < NARROW, under = below ?? y < HEAD;
     // From the control's left edge, or up to its right one where that would leave the part it's in.
     const end = !beside && x + wide > room - EDGE && x + width - wide >= EDGE;
     const anchor = beside ? "left_center" : `${under ? "top" : "bottom"}_${end ? "right" : "left"}`;
@@ -121,7 +127,7 @@ export class Tips {
       // It takes the clicks of what it covers, so it goes as soon as the pointer leaves for it.
       .content(div().id(`${id}-tip-over`).on_mouse_move(({ position }, cx) => { if (!box || !position || !holds(box, position)) this.hide(cx); }).when(beside, (e) => e.pl(GAP)).when(!beside && under, (e) => e.pt(GAP)).when(!beside && !under, (e) => e.pb(GAP))
         .child(pop(div(), this.up, from).id(`${id}-tip-words`).min_h(ROW).max_w(WIDTH).px(PAD).py(4).rounded(corner).border_1().border_color(line).bg(t.popover).shadow_md()
-          .font_family(UI_FONT).text_size(TEXT).line_height("18px").text_color(t.foreground).font_normal().child(words)));
+          .font_family(UI_FONT).text_size(TEXT).line_height("18px").text_color(t.foreground).font_normal().whitespace_normal().text_decoration_0().children(lines.map((line) => div().child(line)))));
   }
 }
 // Where the window ends. A test has none.
