@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { Popup } from "gpui-base";
-import { textPx, wordLines } from "./lines.js";
+import { textEm, textPx, wordLines } from "./lines.js";
 import { TEXT, ROW, UI_FONT, lookOf, raised } from "./look.js";
 import { GONE_MS, Motion, NEXT, pop } from "./motion.js";
 import { EDGE, anchorOf, gapTo, placed, slideFrom, unzoomed, windowRoom } from "./place.js";
@@ -26,6 +26,8 @@ const linesOf = (words) => String(short(words)).split("\n").flatMap((line) => wo
 // It opens above, unless that would cover the tabs or the bar over a panel, which are this far down.
 const HEAD = 66;
 const LINE_TALL = 18, SLIDE = 4;
+// Words measure a few percent over what they draw, so ones that fit exactly look a little too long for their control.
+const DRAWN = 0.93;
 // How narrow a part of the window is that has its tooltips beside it, like the folded sidebar. A part whose view says how
 // wide it is, in `motion.tipsWithin`, keeps them inside.
 const NARROW = 100;
@@ -36,7 +38,7 @@ const NARROW = 100;
 export class Tips {
   // `over` has the box of each control under the pointer, in window px, `want` the one it's resting on, and `on` the one that shows.
   // `cards` are the view's hover cards (hover-card.js), which give way to the words of a control in their row.
-  constructor() { this.cards = new Set(); this.told = false; this.over = new Map(); this.quiet = new Set(); this.drawn = new Set(); this.want = null; this.on = null; this.warm = false; this.up = false; this.turn = 0; }
+  constructor() { this.cards = new Set(); this.told = false; this.over = new Map(); this.quiet = new Set(); this.drawn = new Set(); this.needs = new Map(); this.want = null; this.on = null; this.warm = false; this.up = false; this.turn = 0; }
 
   // Before each draw. Herdr never says the pointer left something that went away under it, so what the last draw left out goes,
   // and with the pointer on anything, what this one leaves out goes right after it, since there may be no other. A draw that was
@@ -69,6 +71,8 @@ export class Tips {
 
   // Every move says where the control is, so one that moved or scrolled away is noticed too.
   move(id, { position, bounds }, cx) {
+    // Words that are all there have nothing to add, so it's as if it had no tooltip.
+    if (bounds && this.needs.has(id) && unzoomed(bounds).width >= this.needs.get(id)) { if (this.over.has(id)) this.leave(id, cx); return; }
     const known = this.over.get(id);
     if (known && bounds && known.x === bounds.x && known.y === bounds.y && known.width === bounds.width) return;
     for (const [other, box] of this.over) if (other !== id && box && position && !holds(box, position)) this.gone(other);
@@ -107,6 +111,7 @@ export class Tips {
   // The part that follows the pointer, laid over what the control draws, taking no room and none of its clicks.
   layer(t, id, words, side) {
     this.drawn.add(id);
+    if (side.cut) this.needs.set(id, textEm(words) * side.cut * DRAWN); else this.needs.delete(id);
     const on = this.on === id, hide = (_e, cx) => this.hide(cx);
     // A page left by a key and come back to says nothing of a pointer that left it meanwhile, nor does a row that moved away.
     const follows = ({ position }, cx) => { const box = this.over.get(id); if (box && !holds(box, position)) this.leave(id, cx); };
@@ -132,8 +137,9 @@ const holds = (box, { x, y }) => x >= box.x && x <= box.x + box.width && y >= bo
 
 // With no `words` the control is drawn the same and nothing opens, so one that comes and goes never moves anything.
 // `below` says which side it opens on where the usual one would cover something, and `end` lines it up with the control's
-// right edge, for the last one in a bar, whose tooltip would hang out past the bar's end. `within` is the id of the row it's
+// right edge, for the last one in a bar, whose tooltip would hang out past the bar's end. `cut` is for words that are drawn in
+// the control already, as large as it says: they open only where there's no room for all of them. `within` is the id of the row it's
 // in, one drawn with `lit`: the part that follows the pointer is there only while the pointer is on that row. Herdr lays every one out
 // on each frame, and three or four to a row were most of what a long list cost it. Every view makes a Motion; only a
 // test's bare theme has none.
-export const tipOn = (t, id, words, { below, end, within } = {}) => (el) => (!words || (within && t.motion instanceof Motion && !t.motion.has(within)) ? el : t.motion instanceof Motion ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, { below, end })) : el.tooltip(words));
+export const tipOn = (t, id, words, { below, end, within, cut } = {}) => (el) => (!words || (within && t.motion instanceof Motion && !t.motion.has(within)) ? el : t.motion instanceof Motion ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, { below, end, cut })) : cut ? el : el.tooltip(words));

@@ -53,6 +53,15 @@ test("the first one waits for the pointer to rest, and the next along a row is t
   r.at(210, 410); assert.equal(r.says(), "", "and the wait is back once it has gone");
 });
 
+test("words that are drawn in the control open only where they're cut", () => {
+  const name = "A name as long as this one", drawn = textPx(name, TEXT) * 0.95, box = (width) => ({ name: { x: 200, y: 400, width, height: 18 } });
+  for (const [width, says] of [[drawn, ""], [drawn + 200, ""], [drawn / 2, name]]) {
+    const r = view({ boxes: box(width), cut: TEXT }); r.words.name = name;
+    r.at(205, 405); r.pass(700);
+    assert.deepEqual([r.says(), r.motion.tips.over.size], [says, says ? 1 : 0], `${Math.round(width)}px, where a card needn't give way to it either`);
+  }
+});
+
 test("the gap between two buttons doesn't count as leaving", () => {
   const r = view({ boxes: { pin: BOX.pin, copy: BOX.copy } });
   r.at(210, 410); r.pass(600); r.at(235, 410); r.pass(100); r.at(250, 410);
