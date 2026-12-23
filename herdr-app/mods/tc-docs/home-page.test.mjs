@@ -638,6 +638,22 @@ test("resting on a day says what was made in it, by repo", async () => {
   assert.match(cards()[0], /No commits$/, "and it follows the pointer");
 });
 
+test("Today and the commits, which take longest to draw, are drawn again only for a new log, new commits or another width", async () => {
+  const page = await withCommits({ [dayOf(Date.now())]: { site: 1 } }), told = [], { it } = page, own = () => [it.views.views.get("today"), it.views.views.get("commits")].map((one) => one?.entity);
+  page.cx.timer.after = (_ms, fn) => fn(page.cx); page.cx.notify = (one) => told.push(one);
+  const again = () => { page.draw(); told.length = 0; page.draw(); const views = own(); return told.filter(Boolean).map((one) => views.indexOf(one)).filter((i) => i >= 0); };
+  assert.deepEqual(again(), []);
+  assert.ok(own()[1], "a view of its own");
+  localStorage.setItem("windows", JSON.stringify([{ id: "5h", name: "5 hours", used: 20 }])); page.tick();
+  told.length = 0; page.draw();
+  assert.ok(!told.includes(own()[1]), "not for the plan's limits, or its card would close under the pointer");
+  told.length = 0; page.docs.width = 1200; page.draw();
+  assert.ok(told.includes(own()[1]), "narrower");
+  told.length = 0; localStorage.setItem("commits", JSON.stringify({ ...JSON.parse(localStorage.getItem("commits")), days: { [dayOf(Date.now())]: { site: 7 } } })); page.tick(); page.draw();
+  assert.ok(told.includes(own()[1]), "more commits");
+  assert.match(text(page.at("section-commits")), /^Commits7 in 7 days/);
+});
+
 test("every spot on the grid belongs to a day, the gaps too, so no card is about a day the pointer isn't on", async () => {
   const page = await withCommits({ [dayOf(Date.now())]: { site: 1 } }), days = findAll(page.at("section-commits"), (n) => /^day-/.test(n.elementId ?? ""));
   const { gridOf, layoutOf } = await loadMod("tc-docs/home-style.js"), at = gridOf(layoutOf(1490, 1000).side, 16), columns = findAll(page.at("section-commits"), (n) => kids(n).some((one) => /^day-/.test(one?.elementId ?? "")));

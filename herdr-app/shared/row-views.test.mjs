@@ -196,3 +196,22 @@ test("a scroll bar or a menu's button is a view of its own, and so is what a tur
   assert.equal(kids(under("box"))[0], views.views.get("bar").entity);
   assert.ok(under("the-bar"));
 });
+
+test("a kept view stays while something else shows, so coming back doesn't make it again", () => {
+  const motion = new Motion(), views = new RowViews(["kept"]), told = [], cx = { new: (View, props) => nested(View, props, cx), notify: (one) => told.push(one ?? "view"), spawn() {}, timer: { after: (_ms, fn) => fn(cx) } };
+  const draw = (...ids) => { told.length = 0; return views.drawing(cx, () => { const t = Object.assign(Object.create(theme()), motion.on(theme(), cx)); return div().children(ids.map((id) => views.row(t, id, () => div().child(id), { look: "same" }))); }); };
+  draw("kept", "row"); draw("other");
+  assert.deepEqual([...views.views.keys()], ["kept", "other"]);
+  const back = draw("kept", "other");
+  assert.deepEqual(told, [], "and nothing is drawn after it");
+  assert.equal(text(back), "keptother");
+});
+
+test("what was lit in a kept view is out once it's back, since Herdr never says the pointer left it", () => {
+  const motion = new Motion(), views = new RowViews(["kept"]), told = [], cx = { new: (View, props) => nested(View, props, cx), notify: (one) => told.push(one), spawn() {}, timer: { after: (_ms, fn) => fn(cx) } };
+  const draw = (...ids) => { told.length = 0; return views.drawing(cx, () => { const t = Object.assign(Object.create(theme()), motion.on(theme(), cx)); return div().children(ids.map((id) => views.row(t, id, () => div().child(id), { look: "same" }))); }); };
+  draw("kept"); const { motion: own, entity } = views.views.get("kept");
+  own.over.add("see-all"); views.putOut();
+  assert.equal(own.over.size, 0);
+  draw("kept"); assert.ok(told.includes(entity), "drawn again without it");
+});

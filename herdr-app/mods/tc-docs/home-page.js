@@ -21,10 +21,11 @@ import { HIDDEN } from "./home-parts.js";
 import { repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
 import { loose, steps } from "./home-steps.js";
-import { commits, today, usage } from "./home-side.js";
+import { commits, hasCommits, hasToday, today, usage } from "./home-side.js";
 import { LEAD, SECTION, SECTION_SHORT, WASH, layoutOf } from "./home-style.js";
 import { switchPx, switcher } from "./shared/buttons.js";
 import { factsOf } from "./shared/day-facts.js";
+import { dayOf } from "./shared/activity.js";
 import { NEEDS, STALE_MS, WORK } from "./shared/home-data.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
@@ -65,6 +66,15 @@ const SECTIONS = {
     [decided, repos, commits],
   ],
 };
+// The two that take longest to draw, for their many dots and squares, and seldom change. Each is a view of its own, drawn again
+// only once what it's from is another reading of the log or of the commits, or its room or the hour changes.
+const OWN = new Map([
+  [today, { from: (view) => numberOf(view.log.entries), any: hasToday }],
+  [commits, { from: (view) => JSON.stringify(view.commits), any: hasCommits }], // By what's in them, since they're read anew with the plan's limits.
+]);
+const numbers = new WeakMap();
+let last = 0;
+const numberOf = (it) => { if (!numbers.has(it)) numbers.set(it, ++last); return numbers.get(it); };
 const VIEWS = [{ id: "cards", label: "Cards", draw: cards }, { id: "steps", label: "Steps", draw: steps }];
 const VIEW = "agents.view", viewOf = (id) => VIEWS.find((view) => view.id === id) ?? VIEWS[0];
 // How long the sidebar gets to share after the page comes on screen, which it does within a second, before what it
@@ -78,7 +88,7 @@ const HOLD_MOST = 30_000;
 export class HomePage {
   // `log` is the activity log, which the Activity page reads too.
   constructor(log) {
-    this.log = log; this.data = new HomeData(); this.looks = new Looks(); this.pictures = new Pictures(); this.cards = new HoverCards(); this.views = new RowViews(); this.clicks = new Clicks();
+    this.log = log; this.data = new HomeData(); this.looks = new Looks(); this.pictures = new Pictures(); this.cards = new HoverCards(); this.views = new RowViews([...OWN.keys()].map((part) => part.name).concat([HOME, AGENTS].map((id) => `bar-${id}`))); this.parts = new Map(); this.clicks = new Clicks();
     this.looked = new LastLook(); this.held = new HeldList(); this.heldReviews = new HeldList(); this.allNeeds = this.allAsked = false; this.movedAt = 0; this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
     this.awake = this.ticked = Date.now();
   }
@@ -94,7 +104,7 @@ export class HomePage {
     const minute = Math.floor(Date.now() / 60_000);
     if (minute !== this.minute || this.isStale() !== this.staleDrawn) { this.minute = minute; cx.notify(); }
   }
-  leave() { this.held.drop(); this.heldReviews.drop(); this.cards.reset(); }
+  leave() { this.views.putOut(); this.held.drop(); this.heldReviews.drop(); this.cards.reset(); }
   // A new review moves every row under it, so while the pointer moves over Home the list stays as it was. Never from old or
   // missing facts, which would then stay up.
   holdReviews(cx, now = Date.now()) {
@@ -127,8 +137,16 @@ export class HomePage {
   }
   isStale() { return [NEEDS, WORK].some((key) => this.fresh(key)?.stale); }
 
+  part(t, view, part, cx) {
+    const own = OWN.get(part);
+    if (!own) return part(t, view, cx);
+    const look = [view.at.side, dayOf(Date.now()), new Date().getHours(), own.from(view)].join(" ");
+    if (this.parts.get(part)?.look !== look) this.parts.set(part, { look, any: own.any(view) });
+    return this.parts.get(part).any ? this.views.row(t, part.name, (t) => part(t, view, cx), { look }) : null;
+  }
+
   home(t, view, cx) {
-    const { at } = view, draw = (sections) => sections.map((part) => part(t, view, cx)).filter(Boolean);
+    const { at } = view, draw = (sections) => sections.map((part) => this.part(t, view, part, cx)).filter(Boolean);
     const column = (parts, width) => v_flex().w(width).flex_none().gap(at.short ? SECTION_SHORT : SECTION).children(parts);
     const main = draw(SECTIONS.main), more = draw(SECTIONS.more), sides = (at.abreast ? SECTIONS.halves : [SECTIONS.side]).map(draw).filter((parts) => parts.length);
     // With nothing for the other half, what there is takes both, so no half stands empty beside cut words.
@@ -160,12 +178,12 @@ export class HomePage {
   draw(t, id, page, cx) { return this.views.drawing(cx, () => this.whole(t, id, page, cx)); }
   whole(t, id, { width, height, top, motion, docs, chip, show, actionOn, follow, cheer }, cx) {
     if (window()?.visible) this.look();
-    this.staleDrawn = this.isStale();
+    this.staleDrawn = this.isStale(); this.minute = Math.floor(Date.now() / 60_000);
     const at = layoutOf(width, height), now = Date.now(), { data } = this, scroll = this.scrolls.get(id);
     motion.back = Math.max(motion.back, this.awake); // A step that changed while the page was away isn't walked to.
     this.looks.want([]); this.looks.cx = cx; this.pictures.want([]); // For this draw only.
     const work = this.fresh(WORK, now), reviews = work && !work.stale ? this.heldReviews.asks ?? work.reviews ?? [] : [];
-    const view = { at, motion, looks: this.looks, pictures: this.pictures, needs: this.fresh(NEEDS, now), work, reviews, log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, cheer, looked: this.looked, held: this.held, rests: () => this.movedAt + AIMS - Date.now(), allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
+    const view = { at, motion, looks: this.looks, pictures: this.pictures, needs: this.fresh(NEEDS, now), work, reviews, log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: () => this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, cheer, looked: this.looked, held: this.held, rests: () => this.movedAt + AIMS - Date.now(), allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
     const said = headlineOf(view.needs), tinted = id === HOME && said.clear;
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) motion.forget(LEAVING);

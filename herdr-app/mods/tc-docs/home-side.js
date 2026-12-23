@@ -39,8 +39,10 @@ export function dotsOf(entries, { from, to }, width) {
   return { dots, tallest: Math.max(0, ...piles.values()) };
 }
 
+const isToday = (now) => (entry) => dayOf(entry.at) === dayOf(now);
+export const hasToday = (view) => view.log.entries.some(isToday(Date.now()));
 export function today(t, view) {
-  const now = Date.now(), entries = view.log.entries.filter((entry) => dayOf(entry.at) === dayOf(now)), { side: room } = view.at;
+  const now = Date.now(), entries = view.log.entries.filter(isToday(now)), { side: room } = view.at;
   if (!entries.length) return null;
   const counts = KINDS.map(({ id }) => { const all = entries.filter((entry) => entry.kind === id); return { id, n: all.length, says: WORDS[id](all) }; }).filter(({ n }) => n);
   const hours = hoursOf(entries, now), { dots, tallest } = dotsOf(entries, hours, room), tall = Math.min(STACKS_MOST, Math.max(STACKS, tallest * STACK)), step = tallest > 1 ? Math.min(STACK, (tall - DOT) / (tallest - 1)) : STACK;
@@ -73,6 +75,7 @@ const dayCard = (t, { title, says, rows }) => v_flex().gap(8)
   .child(v_flex().child(div().font_semibold().child(title)).child(div().text_color(t.muted).child(says)))
   .when(rows.length > 0, (e) => e.child(v_flex().gap(2).children(rows.map(([name, n]) => h_flex().items_start().gap(12).child(div().flex_1().min_w(0).child(name)).child(div().flex_none().text_color(t.muted).child(figures(n, TEXT)))))));
 
+export const hasCommits = (view) => Boolean(view.commits) && weeksOf(view.commits.days, Date.now()).some(countOf);
 export function commits(t, view) {
   const weeks = view.commits ? weeksOf(view.commits.days, Date.now()) : [], sum = view.commits ? [...weekIn(view.commits.days, Date.now()).values()].reduce((all, n) => all + n, 0) : 0; // The same seven days as Repos has.
   if (!weeks.some(countOf)) return null;
@@ -83,7 +86,7 @@ export function commits(t, view) {
   const weekday = dayIndex(Date.now());
   // One card for all of them, above the grid and as wide, so it never covers a day and stays put while the pointer moves.
   // What opens it starts a little above the squares, which keeps the card's edge off them.
-  const from = at.left(0), pointed = () => weeks.flatMap(({ days }) => days).find(({ day }) => day === view.day);
+  const from = at.left(0), pointed = () => weeks.flatMap(({ days }) => days).find(({ day }) => day === view.day());
   const squares = div().relative().w(at.wide - from).h(at.tall + CARD_GAP)
     .children(weeks.map(({ days }, week) => column(t, view, days, at, week < WEEKS - 1 ? at.left(week + 1) - at.left(week) : at.size, fill).absolute().top(0).left(at.left(week) - from)));
   const under = () => div().absolute().top(5).whitespace_nowrap();

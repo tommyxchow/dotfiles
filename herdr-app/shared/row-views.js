@@ -10,7 +10,7 @@ import { Motion, NEXT } from "./motion.js";
 import { Tips } from "./tip.js";
 
 class Row extends View {
-  init({ own }) { this.own = own; this.motion = new Motion(); this.motion.own = own; } // Which is how a card knows its row's view.
+  init({ own }) { this.own = own; this.motion = own.motion = new Motion(); this.motion.own = own; } // Which is how a card knows its row's view.
   render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
   draw(cx) {
     const { draw, list } = this.own, { motion } = this;
@@ -43,7 +43,9 @@ export function onView(cx) {
 
 // One view's rows. It draws itself in `drawing`, and each row through `row`.
 export class RowViews {
-  constructor() { this.views = new Map(); this.draws = new Map(); } // By a row's id: { entity, draw, list }, and what the last whole draw drew.
+  // `keeps` are ids whose views stay while the view shows something else, so coming back isn't drawn twice to make them again.
+  // Herdr never says the pointer left one that went, so what was lit in it is put out, and it's drawn again as it comes back.
+  constructor(keeps = []) { this.views = new Map(); this.draws = new Map(); this.keeps = new Set(keeps); } // By a row's id: { entity, draw, list }, and what the last whole draw drew.
 
   drawing(cx, draw) {
     this.now = new Map(); this.colors = JSON.stringify(theme()); // Part of every row's look.
@@ -78,6 +80,9 @@ export class RowViews {
   // left one, and it would come back lit.
   leave(cx) { this.draws = new Map(); cx.timer.after(NEXT, (cx) => this.settle(cx)); }
 
+  // Puts out what's lit in the kept ones, drawn again as they come back. For when another page shows, which draws none of these.
+  putOut() { for (const id of this.keeps) { const own = this.views.get(id); if (own?.motion?.over.size) { own.motion.away(); own.look = null; } } }
+
   settle(cx) {
     let made = false;
     for (const [id, now] of this.draws) {
@@ -87,7 +92,7 @@ export class RowViews {
       next.entity = cx.new(Row, { own: next }); this.views.set(id, next); made = true;
     }
     for (const [id, own] of this.views) {
-      if (this.draws.has(id)) continue;
+      if (this.draws.has(id) || this.keeps.has(id)) continue;
       // Herdr never says the pointer left a row that went.
       own.gone = true;
       for (const cards of own.list.motion.tips?.cards ?? []) { const left = cards.dropped(own); if (left === null) made = true; else if (left && !left.gone) cx.notify(left.entity); }
