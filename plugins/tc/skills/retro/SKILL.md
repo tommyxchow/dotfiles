@@ -1,14 +1,14 @@
 ---
 name: retro
-description: 'End-of-day retro: reads one day of agent sessions on this machine (transcripts, closes and their Checks: lines, HQ''s board, token spend, commits) and writes one picks doc of red flags, repeated friction, spend, lasting preferences nobody has written down yet, and proposed fixes, each marked as safe to dispatch or a question for the user. Use when the user says retro, run the retro, or what went wrong today, or when HQ starts it after a busy day. Takes an optional date, like retro 2026-12-06. Proposes and never edits instructions, code, or the board; it only adds misheard words to the machine''s dictation tool. Not the setup audit (docs/audit.md in dotfiles), a code review (review), or a session summary (tldr session).'
-argument-hint: "[YYYY-MM-DD]"
+description: 'End-of-day retro: reads one day of agent sessions on this machine (transcripts, closes and their Checks: lines, HQ''s board, token spend, commits) and writes one picks doc of red flags, repeated friction, spend, lasting preferences nobody has written down yet, and proposed fixes, each marked as safe to dispatch or a question for the user. Use when the user says retro, run the retro, or what went wrong today, or when HQ starts it after a busy day. Takes an optional date, like retro 2026-12-06, or `look back` for what the last seven or more retros add up to. Proposes and never edits instructions, code, or the board; it only adds misheard words to the machine''s dictation tool. Not the setup audit (docs/audit.md in dotfiles), a code review (review), or a session summary (tldr session).'
+argument-hint: "[YYYY-MM-DD | look back]"
 ---
 
 # Retro
 
 You read one day of work at once, so the same friction stops repeating across days, and you write what should change. You run in a session of your own so the day's transcripts never fill HQ's context. You propose and never edit: no instruction file, skill, code, board, or memory changes, and no commits. The one exception is the dictation tool's word list, in step 9. HQ acts on your doc, and the user's taste decides the real choices.
 
-The day is today unless the argument names a date. It runs from local midnight to the next one; transcripts store UTC timestamps, so convert the window before you grep, which `day.mjs` does for you and prints at the top.
+When the argument is `look back`, do only that section, at the end. Otherwise the day is today unless the argument names a date. It runs from local midnight to the next one; transcripts store UTC timestamps, so convert the window before you grep, which `day.mjs` does for you and prints at the top.
 
 ## Gather
 
@@ -148,3 +148,16 @@ Picks go worst first, weighing each pattern by what it took to recover as well a
 ## Close
 
 End with a short close for HQ: the doc's path, the day in one sentence, then the picks as one line each with their number, route, and few words, `dispatch` ones first, how many outdated notes the doc lists for HQ to correct, and what you couldn't read (OpenCode sessions, a transcript too big). End with the `Checks:` line the global rules ask for; this skill runs no tests, so it names what you read and what you skipped.
+
+## Look back
+
+`look back` asks what one day can't show: whether the setup is getting better. It covers every `Retro <date>.md` later than the date in the newest `Look back <date>.md`, or than 2026-12-22 when there is none, since `~/docs/flow-review/plan.md` covers the ones up to then. Read those docs, the last look back, `~/.local/state/retro/trend.md`, and the commits that shipped their picks. Don't go back to the transcripts, except to settle one claim.
+
+Say four things, each resting on dates and commits:
+
+- **What kept coming back after a fix**, with each fix that didn't hold. Its pick is a stronger kind of fix, or dropping the attempt.
+- **Which fixes held**, so nobody loosens them by accident.
+- **Which rules nobody needs now**: no retro in the stretch shows one helping, or the mistake behind it stopped for another reason. A rule that works also goes quiet, so name what makes you think it's safe to cut.
+- **What the user's taste has settled on**: preferences that held across several retros, and any that later ones reversed.
+
+Write one doc, `~/docs/retro/Look back <date of the last retro it covers>.md`, in the shape above with these four as its sections and at most seven picks, worst first. It only proposes, and closes as a retro does. It isn't the setup audit: `docs/audit.md` in dotfiles checks the setup against what the harnesses and models can do now, and reads outside docs for that. This reads only our own record, and a pick that needs the outside view says "for the audit".

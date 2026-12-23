@@ -52,6 +52,14 @@ EOF
 - **The title counts only what is live**, pushed and installed, never a pick I only said yes to. It starts as "Retro for 12/21: found 7 things, 5 waiting on you", then says "agents learned 2 things, 3 waiting on you", and ends as above. Keep the words "agents learned N things", since Home's line under an all clear reads them.
 - **The text has at most five lines, one for each thing that changed and why**, in plain words with no R numbers, then one `Left alone:` line for what was found and not changed.
 
+**After every seven retros, start a look back yourself**, since I picked that on 12/22 so the setup keeps learning over weeks too. Once a retro is relayed, this counts the ones no look back has covered, and seven or more means it's due. The date in it is where the flow review stopped:
+
+```sh
+ls ~/docs/retro | awk 'BEGIN { last = "2026-12-22.md" } /^Look back / && $3 > last { last = $3 } /^Retro / { day[$2] } END { for (one in day) n += (one > last); print n + 0 }'
+```
+
+It is a worker like the retro's, with the brief "run the `retro` skill with `look back`". Relay its picks and keep its Activity entry the same way, titled "Look back to 12/29: agents learned 3 things", with its own doc in the command and `look-back-<date>` as the id when that prints nothing.
+
 ## Leftovers and deletions
 
 An `orphan` line names a process a worker started outside `hc` and left running where no live terminal works. Tell me each one with its folder and age, and stop it only on my yes, with `taskkill //F //T //PID <pid>` on Windows or `kill <pid>` elsewhere.
