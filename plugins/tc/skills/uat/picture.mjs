@@ -31,8 +31,8 @@
 // What follows that word's comma or colon is set small under it, so keep it short.
 //
 // A mark is [number, x, y, width, height], the box around the thing itself, in the photo's own
-// pixels, or counted from a drawing's corner. The number finds the blankest spot beside the box. For
-// something taken away, mark it in Before.
+// pixels, or counted from a drawing's corner. It gets a ring with a little air, and its number goes on
+// the right of the panel, level with it. For something taken away, mark it in Before.
 //
 // What to give it, by what the picture is about:
 //   a small detail         a tight crop of it before and after, or `zoom: 4` for single pixels
@@ -73,10 +73,12 @@ export const TWO_SCREENS = 2160;
 // on a 16-inch MacBook, so at this width the words stay near their real size. A phone is about 390px across, so its
 // page is narrow enough that they're still about 11px there.
 export const PAGE = 1120, PHONE = 560;
-// Under three quarters of its size, an app's 13px words are too small to read. Half as big again is where a photo goes soft.
+// Under 0.7 of its size, an app's 13px words are too small to read. Half as big again is where a photo goes soft.
 // More than five on a line are strips, however narrow they are.
-// A column is never narrower than its label needs.
-const FIT = { least: 0.75, most: 1.5, across: 5, gap: 24, label: 140 };
+// A column is never narrower than its label needs, and the gap has room for a mark's number with air on both sides.
+const FIT = { least: 0.7, most: 1.5, across: 5, gap: 40, label: 140 };
+// A mark's number, how far it is from its panel, and the page's margin, which numbers stay out of too.
+const PIN = { size: 24, clear: 8, margin: 40 };
 // A card's picture on Home at double density: the most the opened one takes, and the one size of the one at rest, which
 // herdr-app/mods/tc-docs draws at half of what's saved, so no row of pixels is left out.
 export const CARD = { big: [796, 600], small: [384, 304] };
@@ -195,12 +197,12 @@ export function fitRow(widths, room, pairs = false) {
 
 // Runs in the page: waits for every photo and the font, sizes each row to the page, and says how big it came out.
 const ARRANGE = `(async () => {
-  const FIT = ${JSON.stringify(FIT)}, fitRow = ${fitRow}, broken = [], small = [];
+  const FIT = ${JSON.stringify(FIT)}, PIN = ${JSON.stringify(PIN)}, fitRow = ${fitRow}, broken = [], small = [];
   for (const img of document.images) await img.decode().catch(() => broken.push(decodeURI(img.src)));
   await document.fonts.ready;
   if (broken.length) return { broken };
-  const room = document.getElementById('page').clientWidth - 80;
-  const fits = [...document.querySelectorAll('#page>.row')].map((row) => {
+  let room = document.getElementById('page').clientWidth - 2 * PIN.margin;
+  const rows = [...document.querySelectorAll('#page>.row')].map((row) => {
     const panels = [...row.children], views = panels.map((p) => p.querySelector(':scope>.box>.view')), says = panels.map((p) => p.querySelector(':scope>.cap>b').firstChild?.data ?? '');
     for (const view of views) if (!view.style.width) {
       const img = view.querySelector('img'), { zoom } = view.parentElement.dataset;
@@ -208,17 +210,25 @@ const ARRANGE = `(async () => {
       view.style.height = img.naturalHeight * zoom + 'px';
     }
     const widths = views.map((v) => parseFloat(v.style.width)), pairs = panels.length % 2 === 0 && says.every((s, i) => /^before$/i.test(s) === (i % 2 === 0));
-    return { row, panels, views, widths, sizes: views.map((v) => v.style.width + v.style.height), ...fitRow(widths, room, pairs) };
+    return { row, panels, views, widths, sizes: views.map((v) => v.style.width + v.style.height), pairs };
   });
   // Panels of one size are drawn at one size all through the picture, so a row over another compares too.
-  for (const _ of fits) for (const f of fits) f.scale = Math.min(...fits.filter((g) => g.sizes.some((s) => f.sizes.includes(s))).map((g) => g.scale));
-  for (const { row, panels, views, widths, across, scale } of fits) {
-    const columns = Array.from({ length: across }, (_, c) => Math.max(FIT.label, ...widths.filter((_, i) => i % across === c).map((w) => w * scale)));
-    const left = room - columns[0] - FIT.gap;
-    // One narrow panel leaves room beside it, so its notes go there.
+  const fit = () => {
+    const fits = rows.map((row) => ({ ...row, ...fitRow(row.widths, room, row.pairs) }));
+    for (const _ of fits) for (const f of fits) f.scale = Math.min(...fits.filter((g) => g.sizes.some((s) => f.sizes.includes(s))).map((g) => g.scale));
+    for (const f of fits) f.columns = Array.from({ length: f.across }, (_, c) => Math.max(FIT.label, ...f.widths.filter((_, i) => i % f.across === c).map((w) => w * f.scale)));
+    return fits;
+  };
+  let fits = fit();
+  // When a marked panel ends at the page's margin, everything is drawn a bit smaller, so its number has room beside it.
+  const lane = PIN.clear + PIN.size, ends = ({ columns, widths, scale, across }, i) => columns.slice(0, i % across).reduce((a, b) => a + b + FIT.gap, 0) + widths[i] * scale;
+  if (fits.some((f) => f.views.some((v, i) => JSON.parse(v.parentElement.dataset.marks).some((m) => m.length > 3) && ends(f, i) + lane > room))) { room -= lane; fits = fit(); }
+  for (const { row, panels, views, widths, across, scale, columns } of fits) {
+    const left = room - columns[0] - FIT.gap - PIN.size;
+    // One narrow panel leaves room beside it, so its notes go there, past its numbers.
     const beside = panels.length === 1 && left >= 260 && panels[0].querySelector(':scope>.legend');
-    row.style.gridTemplateColumns = columns.concat(beside ? [left] : []).map((c) => c + 'px').join(' ');
-    if (beside) { row.classList.add('beside'); beside.style.cssText = 'grid-column:2;grid-row:2'; row.append(beside); panels[0].style.gridColumn = 1; }
+    row.style.gridTemplateColumns = columns.concat(beside ? [left + PIN.size] : []).map((c) => c + 'px').join(' ');
+    if (beside) { row.classList.add('beside'); beside.style.cssText = 'grid-column:2;grid-row:2;padding-left:' + PIN.size + 'px'; row.append(beside); panels[0].style.gridColumn = 1; }
     panels.forEach((p, i) => { if (i >= across) p.classList.add('next'); views[i].style.zoom = scale; views[i].parentElement.dataset.scale = scale; views[i].parentElement.style.width = widths[i] * scale + 'px'; });
     panels.forEach((p, i) => { const img = views[i].querySelector(':scope>.photo'), real = scale * Math.max(1, views[i].parentElement.dataset.zoom); if (img && real < FIT.least) small.push({ src: img.src, say: p.querySelector(':scope>.cap').innerText.replace(/\\s+/g, ' ').trim(), real }); else if (img) small.push({ src: img.src, real }); });
   }
@@ -226,67 +236,73 @@ const ARRANGE = `(async () => {
   return { broken, small, width: Math.ceil(box.width), height: Math.ceil(box.height) };
 })()`;
 
-// Runs in the page, with a photo of it before any mark is on it: rings each marked thing and puts its number on the
-// blankest spot beside the ring. Gives back the marks with nothing in them, those with no box, and those
-// off their panel.
-const MARK = async (shot) => {
+// Runs in the page, with a photo of it before any mark is on it: rings each marked thing and puts its number in
+// the margin beside it. Gives back the marks with nothing in them, those with no box, those
+// off their panel, and those with no room beside it.
+const MARK = async (shot, { size: SIZE, clear: CLEAR, margin }) => {
   const img = new Image(); img.src = shot; await img.decode();
   const canvas = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }), pen = canvas.getContext('2d', { willReadFrequently: true });
   pen.drawImage(img, 0, 0);
-  // How much goes on in a spot: the furthest any pixel's color is from the average, and how far they are in all.
+  // How much goes on in a spot: the furthest any pixel's color is from the average.
   const busy = (x, y, w, h) => {
     [x, y, w, h] = [x, y, w, h].map(Math.round);
-    if (x < 0 || y < 0 || x + w > img.width || y + h > img.height) return { most: Infinity, all: Infinity };
+    if (x < 0 || y < 0 || x + w > img.width || y + h > img.height) return Infinity;
     const { data } = pen.getImageData(x, y, Math.max(1, w), Math.max(1, h)), mean = [0, 0, 0];
     for (let i = 0; i < data.length; i += 1) if (i % 4 < 3) mean[i % 4] += data[i] / (data.length / 4);
-    let most = 0, all = 0;
-    for (let i = 0; i < data.length; i += 4) { const off = Math.max(...mean.map((m, c) => Math.abs(data[i + c] - m))); most = Math.max(most, off); all += off / (data.length / 4); }
-    return { most, all };
+    let most = 0;
+    for (let i = 0; i < data.length; i += 4) most = Math.max(most, ...mean.map((m, c) => Math.abs(data[i + c] - m)));
+    return most;
   };
-  // A number may hang this far off its panel, which is short of the next one.
-  const empty = [], points = [], outside = [], SIZE = 24, AWAY = 3, OUT = 22, later = [];
+  // AIR is from the thing to the ring's outside, HUG the least of it, and PAST how far a ring may be off its panel.
+  const empty = [], points = [], outside = [], crowded = [], taken = [], AIR = 6, HUG = 2, PAST = 3, NEAR = 3;
+  const pin = (box, n, l, t) => { const it = Object.assign(document.createElement('span'), { className: 'n pin', textContent: n }); it.style.cssText = `left:${l}px;top:${t}px`; box.append(it); };
   for (const box of document.querySelectorAll('#page>.row>.panel>.box')) {
     const scale = Number(box.dataset.scale), edge = box.getBoundingClientRect();
+    const rings = [];
     for (const [n, a, b, wide, high] of JSON.parse(box.dataset.marks)) {
-      if (!wide) { points.push(n); later.push([box, n, a * scale - SIZE / 2, b * scale - SIZE / 2]); continue; }
+      if (!wide) { points.push(n); pin(box, n, a * scale - SIZE / 2, b * scale - SIZE / 2); continue; }
       const ix = Math.max(0, a * scale), iy = Math.max(0, b * scale), iw = Math.min(edge.width, (a + wide) * scale) - ix, ih = Math.min(edge.height, (b + high) * scale) - iy;
       if (iw < 1 || ih < 1) { outside.push(n); continue; }
       // With a little around it, so a block of one color counts as something.
-      const ox = Math.max(0, ix - AWAY), oy = Math.max(0, iy - AWAY);
-      if (busy(edge.x + ox, edge.y + oy, Math.min(edge.width, ix + iw + AWAY) - ox, Math.min(edge.height, iy + ih + AWAY) - oy).most < 6) empty.push(n);
-      let x = Math.max(1, ix - AWAY), y = Math.max(1, iy - AWAY), x2 = Math.min(edge.width - 1, ix + iw + AWAY), y2 = Math.min(edge.height - 1, iy + ih + AWAY);
-      // A side that cuts through a letter goes to the nearest clear line: closer to the box, or further out, and further across
-      // than down, since a word goes on and a row soon meets the next one. With nothing clear it stays.
-      const clear = (from, out, reach, line) => { for (let d = 0; d <= reach; d += 1) for (const at of d <= AWAY ? [from - d * out, from + d * out] : [from + d * out]) if (line(at)) return at; return from; };
-      // Short of the box's ends, since a button's own top and bottom lines aren't letters.
-      const dx = Math.min(AWAY, iw / 4), dy = Math.min(AWAY, ih / 4);
-      const upright = (at) => at >= 1 && at <= edge.width - 1 && busy(edge.x + at - 1, edge.y + iy + dy, 2, ih - 2 * dy).most < 12;
-      const level = (at) => at >= 1 && at <= edge.height - 1 && busy(edge.x + ix + dx, edge.y + at - 1, iw - 2 * dx, 2).most < 12;
-      x = clear(x, -1, 28, upright); x2 = clear(x2, 1, 28, upright); y = clear(y, -1, 8, level); y2 = clear(y2, 1, 8, level);
-      const w = x2 - x, h = y2 - y;
-      const ring = Object.assign(document.createElement('div'), { className: 'ring' });
-      ring.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
-      box.append(ring);
-      // The panel and the page beside it are looked at apart, since a light panel's own edge isn't something to keep off.
-      const around = (l, t) => {
-        const l2 = l + SIZE, t2 = t + SIZE, W = edge.width, H = edge.height;
-        return [[Math.max(l, 0), Math.max(t, 0), Math.min(l2, W), Math.min(t2, H)], [l, t, Math.min(l2, -1), t2], [Math.max(l, W + 1), t, l2, t2], [l, t, l2, Math.min(t2, -1)], [l, Math.max(t, H + 1), l2, t2]]
-          .filter(([x1, y1, x2, y2]) => x2 - x1 >= 1 && y2 - y1 >= 1).reduce((sum, [x1, y1, x2, y2]) => sum + busy(edge.x + x1, edge.y + y1, x2 - x1, y2 - y1).all * (x2 - x1) * (y2 - y1) / SIZE ** 2, 0);
+      const ox = Math.max(0, ix - NEAR), oy = Math.max(0, iy - NEAR);
+      if (busy(edge.x + ox, edge.y + oy, Math.min(edge.width, ix + iw + NEAR) - ox, Math.min(edge.height, iy + ih + NEAR) - oy) < 6) empty.push(n);
+      // A side that cuts through a letter moves up to 4px, out or in, to a clear line. With none it hugs the thing, so it takes
+      // in no word beside it. At the panel's edge it sits just past it, so it never covers the thing either way.
+      const clear = (thing, out, end, line) => {
+        const to = (away) => out > 0 ? Math.min(end + PAST, thing + away) : Math.max(-PAST, thing - away);
+        for (let d = 0; d <= AIR - HUG; d += 1) for (const at of [to(AIR + d), to(AIR - d)]) if (line(at, out)) return at;
+        return to(HUG);
       };
-      // Beside a ring at the panel's own edge it tucks in against the ring.
-      const right = Math.min(x + w + AWAY, edge.width + OUT - SIZE), gone = Math.max(x - SIZE - AWAY, -OUT), up = Math.max(y - SIZE - AWAY, -OUT), down = Math.min(y + h + AWAY, edge.height + OUT - SIZE), mid = y + (h - SIZE) / 2, middle = x + (w - SIZE) / 2;
-      const spots = [[right, mid], [gone, mid], [middle, up], [middle, down], [right - SIZE, up], [x, up], [right - SIZE, down], [x, down], [right, y], [right, y + h - SIZE], [gone, y], [gone, y + h - SIZE]]
-        .filter(([l, t]) => l >= -OUT && t >= -OUT && l + SIZE <= edge.width + OUT && t + SIZE <= edge.height + OUT)
-        .map(([l, t]) => ({ l, t, all: around(l, t) }));
-      // The first of those about as blank as the blankest, so numbers sit at the right when they can.
-      const least = Math.min(...spots.map((s) => s.all)), spot = spots.find((s) => s.all <= least + 1) ?? { l: x + w - SIZE, t: y };
-      later.push([box, n, spot.l, spot.t]);
-      // The next number stays off this one.
-      pen.fillStyle = '#fff'; pen.fillRect(edge.x + spot.l, edge.y + spot.t, SIZE / 2, SIZE); pen.fillStyle = '#000'; pen.fillRect(edge.x + spot.l + SIZE / 2, edge.y + spot.t, SIZE / 2, SIZE);
+      // Short of the box's ends, since a button's own top and bottom lines aren't letters.
+      const dx = Math.min(NEAR, iw / 4), dy = Math.min(NEAR, ih / 4);
+      // The two pixels the ring's own line would cover.
+      const upright = (at, out) => busy(edge.x + at - (out > 0 ? 2 : 0), edge.y + iy + dy, 2, ih - 2 * dy) < 12;
+      const level = (at, out) => busy(edge.x + ix + dx, edge.y + at - (out > 0 ? 2 : 0), iw - 2 * dx, 2) < 12;
+      const x = clear(ix, -1, 0, upright), x2 = clear(ix + iw, 1, edge.width, upright), y = clear(iy, -1, 0, level), y2 = clear(iy + ih, 1, edge.height, level);
+      const ring = Object.assign(document.createElement('div'), { className: 'ring' });
+      ring.style.cssText = `left:${x}px;top:${y}px;width:${x2 - x}px;height:${y2 - y}px`;
+      box.append(ring);
+      rings.push({ n, x, mid: (y + y2) / 2 });
+    }
+    // Every number is on the right of its panel, clear of it and level with its ring, so it covers nothing. When one is there
+    // already it goes on the left if a panel is before this one, or a little up or down, beside the cap and
+    // the blank over it too when the cap is no wider than the panel. With no room left it goes under the panel's end, and that's said. Level ones start
+    // from the last, so they read in order.
+    const cap = box.previousElementSibling.getBoundingClientRect(), low = Math.max(0, edge.height - SIZE);
+    for (const { n, mid } of rings.sort((a, b) => Math.round(a.mid / 8) - Math.round(b.mid / 8) || b.x - a.x)) {
+      const level = mid - SIZE / 2, right = edge.width + CLEAR, left = -CLEAR - SIZE, high = cap.right <= edge.right + CLEAR ? cap.y - edge.y - 12 : Math.min(0, level);
+      const free = (l, t) => taken.every(([tl, tt]) => Math.abs(tl - edge.x - l) >= SIZE + 2 || Math.abs(tt - edge.y - t) >= SIZE + 2);
+      const fits = (l, t) => edge.x + l >= margin && (t === level || (t >= high && t <= low)) && free(l, t);
+      let spot;
+      // The left counts as 8px further, so a small step down on the right wins.
+      for (let d = 0; !spot && d <= edge.height + cap.height + SIZE; d += 1) spot = [[right, level - d], [right, level + d], [left, level - d + 8], [left, level + d - 8]].find(([l, t], i) => (i < 2 || d >= 8) && fits(l, t));
+      if (!spot) { crowded.push(n); let t = level; while (!free(right, t)) t += 1; spot = [right, t]; }
+      const [l, t] = spot;
+      taken.push([edge.x + l, edge.y + t]);
+      pin(box, n, l, t);
     }
   }
-  for (const [box, n, l, t] of later) { const pin = Object.assign(document.createElement('span'), { className: 'n pin', textContent: n }); pin.style.cssText = `left:${l}px;top:${t}px`; box.append(pin); }
-  return { empty, points, outside };
+  return { empty, points, outside, crowded };
 };
 
 // Named for the whole path, so two sessions' report.png don't overwrite each other's.
@@ -393,10 +409,11 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
       return data;
     };
     if (spec.rows.flat().some((p) => p.marks?.length)) {
-      const { empty, points, outside } = await cdp.evaluate(`(${MARK})(${JSON.stringify(`data:image/png;base64,${await shoot(null, 1)}`)})`, 60000);
+      const { empty, points, outside, crowded } = await cdp.evaluate(`(${MARK})(${JSON.stringify(`data:image/png;base64,${await shoot(null, 1)}`)}, ${JSON.stringify(PIN)})`, 60000);
       const name = (list) => `Mark${list.length > 1 ? 's' : ''} ${[...new Set(list)].join(', ')}`;
       if (empty.length) warnings.push(`${name(empty)} ${empty.length > 1 ? 'are' : 'is'} around blank space. Put the box on the thing the note is about, and mark something taken away in Before.`);
       if (outside.length) warnings.push(`${name(outside)} ${outside.length > 1 ? 'are' : 'is'} outside the crop, so there's no ring. Count from the photo's own corner, not the crop's.`);
+      if (crowded.length) warnings.push(`${name(crowded)} ${crowded.length > 1 ? 'have' : 'has'} no room beside the panel. Mark fewer things in it, or split it into two.`);
       if (points.length) warnings.push(`${name(points)} ${points.length > 1 ? 'have' : 'has'} no box, so it isn't clear what ${points.length > 1 ? 'they point' : 'it points'} at. Give [number, x, y, width, height].`);
     }
     const check = checkCopy(out);
