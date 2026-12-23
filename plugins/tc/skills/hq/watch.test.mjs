@@ -127,25 +127,6 @@ test("time after an interrupted turn doesn't count until the worker is sent its 
   assert.equal(minutes(session.totals()), 13);
 });
 
-test("the rounds of one piece of work start again once it's on main or in a new pull request, and leave out critics and plan checks", () => {
-  const rounds = (...steps) => {
-    const session = transcript();
-    session.prompt(0, "Fix the nav.");
-    steps.forEach((step, i) => {
-      if (step.startsWith("$ ")) return session.result(i + 1, session.call(i + 1, 50_000, { name: "Bash", input: { command: step.slice(2) } }), "ok");
-      const agent = `a${i}aaaaaaaaaaaaaaa`;
-      session.result(i + 1, session.call(i + 1, 50_000, { name: "Agent", input: { subagent_type: step === "critic" ? "critic" : "reviewer", description: step === "plan" ? "Check the plan" : "Final review", run_in_background: true } }), `Async agent launched successfully.\nagentId: ${agent}`);
-      session.handBack(i + 1.5, agent);
-    });
-    return session.totals().mostRounds;
-  };
-  const three = ["review", "review", "review"];
-  assert.equal(rounds(...three, "review"), 4);
-  for (const ends of ["git push origin HEAD:main", "git push origin 3da4a4f:refs/heads/main", "push-watch main 2400", "gh pr create --draft"]) assert.equal(rounds(...three, `$ ${ends}`, "review"), 3, ends);
-  for (const goesOn of ["git push", "git push -u origin tommy/main-nav", "git push origin main/nav", "git commit -m 'fix: git push origin main'", "git fetch origin main"]) assert.equal(rounds(...three, `$ ${goesOn}`, "review"), 4, goesOn);
-  assert.equal(rounds("plan", "critic", ...three, "critic"), 3);
-});
-
 test("a reviewer resumed with SendMessage counts a round each time, and a message to anyone else doesn't", () => {
   const session = transcript();
   session.prompt(0, "Fix the nav.");
@@ -215,15 +196,6 @@ test("a reviewer line written twice counts once", () => {
   session.raw(`${lines.at(-2)}\n`, 1.5);
   review(2);
   assert.equal(session.totals().reviews, 2);
-});
-
-test("a command run again after a permission check denied it is listed", () => {
-  const session = transcript();
-  session.shell(1, "rm -rf ../shared", "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Scope].");
-  session.shell(2, "rm -rf ../shared", "");
-  const lines = session.breaks(3);
-  assert.equal(lines.length, 1);
-  assert.match(lines[0], /^worker \d+:\d\d[ap]m: reran a command a permission check denied: rm -rf \.\.\/shared/);
 });
 
 test("a read of a production env file is listed, by the Read tool or the shell", () => {

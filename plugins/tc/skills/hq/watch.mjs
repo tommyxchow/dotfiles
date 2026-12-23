@@ -6,8 +6,7 @@
 // read of a production env file, a traced shell startup, a sign-in cookie
 // printed in a command's output, a raw browser launch that raises a keychain
 // prompt on a Mac, a bare npm, npx, or yarn in a pnpm project (the pnpm guard
-// decides), a command rerun after a permission check denied it, and a lookup
-// subagent on Fable.
+// decides), and a lookup subagent on Fable.
 //
 //   node watch.mjs --hours N  the rule breaks in the last N hours
 import { spawnSync } from "node:child_process";
@@ -20,7 +19,6 @@ import { fileURLToPath } from "node:url";
 const TOP_MODEL = /fable/i;
 const GATHERING_VERB =
   /^\s*(find|survey|count|read|summari[sz]e|list|look|search|map|measure|describe|gather|fetch|locate|scan)\b/i;
-const DENIED = /^Permission for this (?:action|command) was denied by /;
 
 export function newSession() {
   return {
@@ -33,12 +31,6 @@ export function newSession() {
     tokens: 0,
     calls: 0,
     reviews: 0,
-    // The rounds of code review on the piece of work it's on, and the most any piece of it had, since the limit is for
-    // one task and a session can ship several.
-    rounds: 0,
-    mostRounds: 0,
-    // Open reviews that aren't a round of that: a critic, or a check of a plan.
-    asides: [],
     // Reviewers by agent id or name, and review calls whose id hasn't come back
     // yet, since the global rules resume the same reviewer for each round.
     reviewers: [],
@@ -54,8 +46,8 @@ export function newSession() {
     // name to its agent id, since a hand-back names only the agent id.
     reviewNames: {},
     lastMessageId: "",
+    // Shell commands with no result yet, by call id. When a result came is part of how long a turn took.
     pending: {},
-    denied: [],
   };
 }
 
@@ -286,12 +278,11 @@ function readEntry(session, entry, { main, emit, askGuard }) {
       const input = block.input ?? {};
       if (typeof input.command === "string") {
         const { command } = input;
-        if (session.denied.includes(command)) emit(ts, `reran a command a permission check denied: ${short(command)}`);
         for (const found of commandBreaks(command)) emit(ts, `${found}: ${short(command)}`);
         if (mentionsOtherManager(command) && askGuard(command, entry.cwd ?? session.cwd) === true) {
           emit(ts, `npm, npx, or yarn in a pnpm project: ${short(command)}`);
         }
-        if (main) session.pending[block.id] = command;
+        if (main) session.pending[block.id] = true;
       } else if (block.name === "Read" && /\.env\.prod(?:uction)?(?:\.local)?$/.test(input.file_path ?? "")) {
         emit(ts, `read a production env file: ${input.file_path}`);
       }
@@ -310,12 +301,6 @@ function readEntry(session, entry, { main, emit, askGuard }) {
         const open = session.openReviews;
         if (open.length === 0) session.reviews += 1;
         const key = block.name === "Skill" ? "skill" : resumed ? (session.reviewNames[target] ?? target) : block.id;
-        const aside = resumed ? session.asides.includes(key) || session.asides.includes(target) : isAside(block);
-        if (aside) session.asides = [...session.asides.slice(-19), key, ...(input.name ? [input.name] : [])];
-        else if (!open.some((entry) => !session.asides.includes(entry))) {
-          session.rounds += 1;
-          session.mostRounds = Math.max(session.mostRounds, session.rounds);
-        }
         // A reviewer the skill starts stands for the round from here, so the
         // skill no longer holds it open until the turn ends.
         session.openReviews = [...open.filter((entry) => entry !== "skill" || key === "skill").slice(-19), key];
@@ -337,12 +322,12 @@ function readEntry(session, entry, { main, emit, askGuard }) {
       return;
     }
     for (const block of entry.message?.content ?? []) {
+      if (block.type === "tool_result") delete session.pending[block.tool_use_id];
       if (block.type === "tool_result" && session.reviewCalls.includes(block.tool_use_id)) {
         session.reviewCalls = session.reviewCalls.filter((id) => id !== block.tool_use_id);
         const text = resultText(block.content);
         const agent = /\bagentId: ?([\w-]+)/.exec(text)?.[1];
         if (agent) session.reviewers = [...session.reviewers.slice(-19), agent];
-        if (agent && session.asides.includes(block.tool_use_id)) session.asides = [...session.asides.slice(-19), agent];
         const { [block.tool_use_id]: name, ...names } = session.reviewNames;
         if (name) session.reviewNames = agent ? { ...names, [name]: agent } : names;
         // A foreground reviewer is done when its call returns; a background one
@@ -350,11 +335,6 @@ function readEntry(session, entry, { main, emit, askGuard }) {
         const open = session.openReviews.filter((key) => key !== block.tool_use_id);
         session.openReviews = agent && /^Async agent launched/.test(text) ? [...open, agent] : open;
       }
-      if (block.type !== "tool_result" || !(block.tool_use_id in session.pending)) continue;
-      const command = session.pending[block.tool_use_id];
-      delete session.pending[block.tool_use_id];
-      if (DENIED.test(resultText(block.content))) session.denied = [...session.denied.slice(-9), command];
-      else if (endsWork(stripMessages(command))) session.rounds = 0;
     }
     return;
   }
@@ -380,15 +360,6 @@ function isReview(block) {
   const { subagent_type: type = "", description = "" } = block.input ?? {};
   return /review|critic/i.test(type) || /\b(?:review|critic)\b/i.test(description);
 }
-
-// A critic looks at a screen, and a check of a plan comes before any code.
-function isAside({ input = {} }) {
-  return /critic/i.test(input.subagent_type ?? "") || /\b(?:critic|critique|plan)\b/i.test(input.description ?? "");
-}
-
-// Whether a command, already past stripMessages, ends a piece of work: a push to main, or a new pull request. A push to a
-// pull request's own branch doesn't, since its rounds go on after it.
-const endsWork = (text) => /\bgit\b[^;&|\n]*?\spush\b[^;&|\n]*(?:\s|:)(?:refs\/heads\/)?(?:main|master)\b(?![\w/-])|\bpush-watch\s+(?:main|master)\b|\bgh\s+pr\s+create\b/.test(text);
 
 // Most of a day's transcripts is text this never reads, so a line is parsed
 // only when its opening bytes say it might matter. Lines that open with a

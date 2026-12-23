@@ -9,7 +9,7 @@
 //
 // A day runs from 5am to 5am, so work after midnight belongs to the day it began and is never in two.
 //
-// It prints the sessions, leaving out throwaway test sessions, with their time, tokens, and review rounds;
+// It prints the sessions, leaving out throwaway test sessions, with their time, tokens, and reviews;
 // subagents by model, with any gathering job on Fable; tool errors
 // and hook blocks seen in more than one session or three times; every hook
 // block on its own, since one is often a miss caught in time; the user's
@@ -64,8 +64,6 @@ const HOOK_BLOCKED = /^PreToolUse:\w+ hook error:(?: \[[^\]]*\]:)?\s*/;
 // A worker's turn end that HQ made no call after for this long is a wake-up
 // HQ's wait missed.
 const LATE_WAKE_MINUTES = 15;
-// Review rounds per task, the reviewer agent's own cap.
-const REVIEW_CAP = 3;
 // The end of a close saved while its worker still waits, like "still waiting
 // on the review" or "once the reviewer finishes".
 const WAITING = /\b(?:still (?:running|waiting)|waiting (?:on|for)|until (?:it|they|the \w+) (?:finish|finishes|is done|are done)|once (?:it|they|the \w+|its \w+) (?:finish|finishes|is done|are done)|stays unpushed until)\b/i;
@@ -656,7 +654,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
     const models = readMain(file, label, window, out, { isHq: label === "hq" }) ?? [];
     // No model call inside the window means the session didn't run that day.
     if (!models.length) continue;
-    sessions.push({ label, id, cwd: session.cwd, models, minutes: Math.round(minutes(session)), tokens: session.tokens, calls: session.calls, reviews: session.reviews, rounds: session.mostRounds });
+    sessions.push({ label, id, cwd: session.cwd, models, minutes: Math.round(minutes(session)), tokens: session.tokens, calls: session.calls, reviews: session.reviews });
   }
   sessions.sort((a, b) => b.tokens - a.tokens);
   const { turnEnds, hqCalls, ...rest } = out;
@@ -709,7 +707,7 @@ export function render(data) {
   ];
   data.sessions.slice(0, 25).forEach((s, i) => {
     const hq = s.label === "hq" ? `  <- HQ, #${i + 1} by tokens` : "";
-    lines.push(`  ${s.label.padEnd(18)} ${s.models.join("+").padEnd(16)} ${String(s.minutes).padStart(4)}m ${millions(s.tokens).padStart(6)} ${String(s.calls).padStart(4)} calls ${s.reviews} reviews${s.rounds > REVIEW_CAP ? ` PAST CAP (${s.rounds} on one piece of work)` : ""}${hq}`);
+    lines.push(`  ${s.label.padEnd(18)} ${s.models.join("+").padEnd(16)} ${String(s.minutes).padStart(4)}m ${millions(s.tokens).padStart(6)} ${String(s.calls).padStart(4)} calls ${s.reviews} reviews${hq}`);
   });
   if (data.sessions.length > 25) lines.push(`  ...and ${data.sessions.length - 25} more`);
   if (data.leftOut?.length) {
