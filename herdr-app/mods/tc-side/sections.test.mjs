@@ -1156,6 +1156,17 @@ test("a question's arrow and doc button take room from the first line of its tit
   assert.match(text(row), /it can't read when the customer/);
 });
 
+test("what only some rows have goes before what each has, so a row without a doc has no blank at its end", async () => {
+  // What follows the words on a row's first line: each one's icon, or its words, or "blank".
+  const parts = (el) => (kids(el).length > 1 ? kids(el).flatMap(parts) : icons(el).length ? icons(el) : [text(el) || "blank"]);
+  const after = (el, words) => kids(findAll(el, (n) => kids(n).length > 1 && text(kids(n)[0]) === words).at(-1)).slice(1).flatMap(parts);
+  const { row } = await open();
+  assert.deepEqual([after(row("question-row-10"), "Menu look"), after(row("question-row-9"), "Save the rule")], [["file-text.svg", "chevron-right.svg"], ["chevron-right.svg"]]);
+
+  const { inbox } = latest, now = new Date(2026, 11, 22, 15, 40).getTime(), ends = (doc) => after(inbox.decision(theme(), { row: "x", id: "7", title: "Which day?", doc, by: "nav", at: now, pick: "a", says: "Monday" }, now, 308, false), "Which day?");
+  assert.deepEqual([ends(PICKS), ends(null)], [["file-text.svg", "3:40pm"], ["3:40pm"]]);
+});
+
 test("a title that starts with a long path has words on both of its lines", async () => {
   const title = "herdr-app/mods/tc-docs/comments-and-answers.test.mjs keeps failing on Windows", doc = asking({ questions: asking().questions.map((one) => ({ ...one, title })) });
   const { sections } = await open({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } });
