@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # For hq: ends a terminal the way that lets a Claude Code session archive
 # itself. A Claude Code session that quits on /exit closes its Remote Control
-# session, so it leaves the claude.ai session list; one ended with hc kill
-# stays there as offline until someone archives it by hand. So for an idle or
+# session, so it leaves the claude.ai session list; one ended with hc kill, or
+# that crashed, stays there under its name (tried 2026-12-22). So for an idle or
 # done Claude Code session this types /exit and waits for its process to exit,
 # and for anything else, or a session still running at the deadline, it falls
 # back to hc kill. OpenCode, servers, and a busy session go straight to hc kill.
+# A Claude Code session it killed is then taken off the list with --unlist, by a
+# helper this doesn't wait for.
 # It never runs hc rm or notes the address in ended; the caller does both,
 # noting it first so hq's wait doesn't take the exit for news.
 # It must stay portable to Git Bash on Windows and bash 3.2 on macOS.
@@ -13,6 +15,7 @@
 #   quit.sh [--unless-moved <turn>] <address> [seconds, default 15]
 #   quit.sh --look <address>
 #   quit.sh --to-shell <address> [seconds]
+#   quit.sh --unlist <session id>
 #
 # Prints "exited" when the session quit on /exit, else "killed".
 #
@@ -25,6 +28,12 @@
 # from stays, so nothing is ever killed. It prints "exited" once the session is
 # gone, or "stayed" and exits 3.
 #
+# --unlist takes a session that was killed or crashed off the claude.ai list: it
+# resumes it, which connects it to the same entry there, and quits it on /exit.
+# No turn runs, so it costs no tokens. It goes by unlist-<id> meanwhile, so no
+# message meant for its old name reaches it. It prints "unlisted", or why not with
+# exit 1, and notes that in ~/.local/state/hq/unlist.log, since the helper has no reader.
+#
 # finished-workers.sh passes --unless-moved, since it ends workers without
 # asking and spends seconds stopping their leftovers first, when a message can
 # start one on a new turn. Then an agent that is at work, at a turn other than
@@ -32,10 +41,58 @@
 # checks again right before any hc kill, since a message can reach the session
 # while /exit waits. A session whose input can't be read, like one with a menu
 # open, is left as "typed".
+# hc starts the --unlist helper with no login shell, so Git Bash's own tools aren't on its path.
+command -v dirname >/dev/null 2>&1 || PATH="/usr/bin:$PATH"
 here="$(cd "$(dirname "$0")" && pwd -P)"
 turn="" look="" pid=""
 pid_now() { hc get "$address" --json 2>/dev/null | jq -r '.foreground.pid // empty' | tr -d '\r'; }
-if [ "$1" = --look ]; then
+# The id of the live Claude Code session whose process is $1.
+session_of() { claude agents --json 2>/dev/null </dev/null | jq -r --arg p "$1" '.[] | select((.pid | tostring) == $p) | .sessionId // empty' 2>/dev/null | tr -d '\r'; }
+
+# Whether process $1 is connected to an entry on the claude.ai list, as Claude Code
+# notes in a file of its own.
+listed() { [ -n "$(jq -r '.bridgeSessionId // empty' "$HOME/.claude/sessions/$1.json" 2>/dev/null)" ]; }
+
+if [ "$1" = --unlist ]; then
+  id=$2
+  end() {
+    mkdir -p "$HOME/.local/state/hq" && echo "$(date '+%Y-%m-%d %H:%M:%S') $id $1" >>"$HOME/.local/state/hq/unlist.log"
+    echo "$1"
+    [ "$1" = unlisted ]
+    exit
+  }
+  case "$id" in "" | *[!0-9a-f-]*) echo "usage: quit.sh --unlist <session id>" >&2; exit 2 ;; esac
+  # A session open twice would write one transcript from both. One just killed
+  # can take a moment to be gone.
+  for _ in 1 2 3 4 5; do
+    live=$(claude agents --json 2>/dev/null </dev/null | jq -r --arg s "$id" 'any(.[]; .sessionId == $s)' 2>/dev/null | tr -d '\r')
+    [ "$live" = true ] || break
+    sleep 1
+  done
+  [ "$live" = false ] || end "not unlisted: it still runs, or Claude Code didn't say"
+  # From this repo, whose folder is trusted; the session's own may be gone.
+  folder="$(cd "$here/../../../.." && { pwd -W 2>/dev/null || pwd; })"
+  address=$(hc run --bg --json --no-parent --no-notify --cwd "$folder" claude --resume "$id" --name "unlist-${id%%-*}" --settings '{"autoContinueAtUsageLimit":false}' 2>/dev/null </dev/null | jq -r '.address // empty' 2>/dev/null | tr -d '\r')
+  [ -n "$address" ] || end "not unlisted: hc didn't start it"
+  # Quitting before it has connected would leave the entry.
+  tries=60 how=""
+  while [ "$tries" -gt 0 ]; do
+    sleep 0.5
+    tries=$((tries - 1))
+    pid=$(pid_now)
+    listed "$pid" || continue
+    [ "$(hc get "$address" --json 2>/dev/null | jq -r '.status.state // empty' | tr -d '\r')" = idle ] || continue
+    sleep 2
+    how=$(QUIT_NO_UNLIST=1 bash "$here/quit.sh" "$address")
+    break
+  done
+  # Words typed there meanwhile are someone's.
+  [ "$how" != typed ] || end "not unlisted: someone typed in it, so $address stays open"
+  [ -n "$how" ] || hc kill "$address" >/dev/null 2>&1
+  hc rm "$address" >/dev/null 2>&1
+  [ "$how" = exited ] || end "not unlisted: it didn't connect or quit"
+  end unlisted
+elif [ "$1" = --look ]; then
   look=1
   shift
 elif [ "$1" = --to-shell ]; then
@@ -102,8 +159,15 @@ kill_it() {
   [ -z "$pid" ] || { echo stayed; exit 3; }
   # A leftover /exit is this script's own.
   [ "$app" != claude-code ] || ! read_words || [ -z "$words" ] || [ "$words" = /exit ] || leave_typed
+  local id=""
+  [ "$app" != claude-code ] || [ -n "$QUIT_NO_UNLIST" ] || ! listed "$(pid_now)" || id=$(session_of "$(pid_now)")
   [ -z "$turn" ] || read_it
   hc kill "$address" >/dev/null 2>&1
+  if [ -n "$id" ]; then
+    local bash=$BASH script="$here/quit.sh"
+    [ -z "$WINDIR" ] || { bash=$(cygpath -m "$BASH") script=$(cygpath -m "$script"); }
+    MSYS_NO_PATHCONV=1 hc run --bg --json --no-parent --no-notify --rm "$bash" "$script" --unlist "$id" >/dev/null 2>&1 </dev/null
+  fi
   echo killed
   exit 0
 }

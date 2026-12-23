@@ -25,7 +25,7 @@ To end one by hand, or when I say to close a session, which covers the session a
 1. Run `quit.sh --look <t>` from this skill's folder on it and on each agent it started. When one prints `typed`, words wait unsent in that input, or it can't be read, so stop here and tell me. Then read its close for anything it left running for someone else, like an editor or a server. Its own shell's processes die with it, so have it restart those with `hc run --bg --outlive-parent` first.
 2. Stop its child terminals (their `parent` in `hc ls --json` is the worker) and, in its own worktree with no live session in it, run `orphans.sh --end <its folder> <its pid> <its address> <the terminals you stopped>` from this skill's folder, with the `pid` from `hc get <t> --json`.
 3. Note its address, like `t7n`, never its name, so your wait doesn't wake for its exit: `echo "<address> $(date +%s)" >>~/.local/state/hq/ended`.
-4. Run `quit.sh <t>`, which types `/exit` so the session leaves my claude.ai list and falls back to `hc kill`, then `hc rm <t>`, and move its close file to `closes-archive/<name>-<when>.md` (`mkdir -p` that folder first). When it prints `typed`, someone has typed there since and it was left open: take its line back out of `ended` and tell me.
+4. Run `quit.sh <t>`, which types `/exit` so the session leaves my claude.ai list, and falls back to `hc kill` and then takes it off that list itself, then `hc rm <t>`, and move its close file to `closes-archive/<name>-<when>.md` (`mkdir -p` that folder first). When it prints `typed`, someone has typed there since and it was left open: take its line back out of `ended` and tell me.
 
 ## The day's retro
 

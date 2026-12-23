@@ -579,7 +579,7 @@ end_worker() {
   [ -n "$swept" ] && printf '%s\n' "$swept" | sed 's/^/        /'
   [ "$hint" = pause ] || file_report "$(task_folder "$plan")" "$archive"
   if [ "$agent" = claude-code ] && [ "$how" = killed ]; then
-    echo "        it didn't quit on /exit, so it was killed and stays on the claude.ai session list as offline"
+    echo "        it didn't quit on /exit, so it was killed; if it was on the claude.ai session list, a helper tries to take it off, and unlist.log says how that went"
   fi
 }
 

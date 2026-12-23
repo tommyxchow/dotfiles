@@ -61,10 +61,11 @@ case "$1" in
     [ -n "$child" ] && grep -qx "kill $child" "$STUB/log" 2>/dev/null && resumed=true
     jq --arg t "$2" --argjson busy "$busy" --argjson quit "$quit" --argjson resumed "$resumed" '.terminals[] | select(.address == $t)
       | if $resumed then .status = "working" | .turn += 1 else . end
-      | {address, status: (if $quit then null else {state: .status, app: .agent} end), turn, status_ms, pid: (1000 + (.address[1:] | tonumber)),
+      | {address, status: (if $quit then null else {state: .status, app: .agent} end), turn, status_ms, pid: (1000 + (.address[1:] | tonumber)), foreground: {pid: (1000 + (.address[1:] | tonumber))},
          state: (if $quit then "finished" else "live" end),
          labels: (.labels // {}), records: (if $busy then {job1: {state: "working", title: "Watch CI"}} else {} end)}' "$STUB/ls.json" ;;
   kill | rm) echo "$1 $2" >>"$STUB/log" ;;
+  run) echo "$*" >>"$STUB/log" ;;
   keys)
     shift
     echo "keys $*" >>"$STUB/log"
@@ -111,6 +112,12 @@ shift
 printf '%s\n' "$@" >>"$STUB/killed"
 EOF
 chmod +x "$stub/bin/uname" "$stub/bin/ps" "$stub/bin/lsof" "$stub/bin/kill"
+# The Claude Code sessions of t10 and t91, by their process.
+cat >"$stub/bin/claude" <<'EOF'
+#!/bin/bash
+[ "$1" = agents ] && echo '[{"pid": 1010, "sessionId": "aa-10"}, {"pid": 1091, "sessionId": "aa-91"}]'
+EOF
+chmod +x "$stub/bin/claude"
 # gh: pr view answers from $stub/prs ("<url> <state> <number> [<branch> [<commit>
 # [<author>]]]", by me unless it says); pr list finds nothing.
 cat >"$stub/bin/gh" <<'EOF'
@@ -877,6 +884,7 @@ printf 'An old one.\n\nChecks: none.\n' >"$state/closes/reports/clean-t9.md"
 # and the turn-ok worker never quitting on /exit.
 echo t20 >"$stub/moved"
 echo t91 >"$stub/stuck"
+mkdir -p "$HOME/.claude/sessions" && echo '{"bridgeSessionId": "session_1"}' | tee "$HOME/.claude/sessions/1010.json" >"$HOME/.claude/sessions/1091.json"
 rm -f "$stub/ls-calls"
 out=$(bash "$script" --apply)
 log=$(cat "$stub/log")
@@ -910,6 +918,9 @@ printf '%s\n' "$out" | grep -A2 '^      ended turn-ok (t91)' | grep -q "didn't q
   { echo "FAIL  --apply says when a Claude Code worker had to be killed"; failed=1; }
 printf '%s\n' "$out" | grep -A2 '^      ended clean (t10)' | grep -q "didn't quit" &&
   { echo "FAIL  --apply says nothing extra for a worker that quit"; failed=1; }
+# A killed one stays on the claude.ai list, so a helper takes it off.
+[ "$(printf '%s\n' "$log" | grep -c -- '^run .*quit.sh --unlist ')" = 1 ] && printf '%s\n' "$log" | grep -q -- 'quit.sh --unlist aa-91$' ||
+  { echo "FAIL  --apply takes a killed Claude Code worker, and no other, off the claude.ai list"; failed=1; }
 for t in t12 t30; do
   printf '%s\n' "$log" | grep -q "^keys $t " && { echo "FAIL  --apply types nothing into $t, which isn't Claude Code"; failed=1; }
   printf '%s\n' "$log" | grep -qx "kill $t" || { echo "FAIL  --apply kills $t"; failed=1; }
