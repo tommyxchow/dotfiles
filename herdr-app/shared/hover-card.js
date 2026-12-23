@@ -12,9 +12,9 @@ import { Placing, anchorOf, gapTo, slideFrom, unzoomed } from "./place.js";
 import { scrollBar } from "./scroll-bar.js";
 import { Tips, tipRoom } from "./tip.js";
 
-// Wide enough for a sentence to run about eight words a line, narrower than a half-window pane, and what makes the six
+// Wide enough for a sentence to run about eight words a line, narrower than a half-window pane, and what makes the five
 // steps in an agent's card come out one width, to the pixel.
-const WIDTH = 339;
+const WIDTH = 340;
 // Past the 8px a sidebar keeps beside its rows, and 4 more, as the card above a row keeps. Then how far it slides in.
 const BESIDE = 12, OVER = 4, RISE = 6;
 // As tall as one gets, about 22 lines, and the room it leaves above and below in a window shorter than that. What says

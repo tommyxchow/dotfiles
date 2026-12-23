@@ -206,7 +206,7 @@ test("the folded sidebar counts a push with no agent's row only when its CI fail
   }
 });
 
-const STEPS_SAY = "PlanBuildCIReviewUATShipped";
+const STEPS_SAY = "PlanBuildReviewUATTo ship";
 // The words of the card that resting on a row opens, which are only there while the pointer is.
 const rest = ({ side, row, cx }, id) => { row(`row-${id}`).handlers.on_hover(true, cx); for (const { cards } of [side.sections, side.agents]) cards.warm = Boolean(cards.on); return row(`${id}-inside`); };
 const { stateColor } = await loadMod("../shared/work-states.js");
@@ -223,41 +223,41 @@ test("resting on a row shows whose work it could be, its whole title, its steps,
 test("a row's steps fill up to the one it's at, and none is done that nothing says is", () => {
   const drawn = (row, more) => stepsFor(row, more).map(({ at }) => ({ done: "✓", now: "●", next: "○", skipped: "–" })[at]).join("");
   const at = (state, more = {}, known) => drawn({ state, ...more }, known);
-  assert.deepEqual(["lines", "push", "running", "failed", "stopped", "passed"].map((state) => at(state)), ["–●○––○", "–●○––○", "–✓●––○", "–✓●––○", "–✓●––○", "–✓✓––●"]);
-  assert.equal(at("passed", { main: true }), "–✓✓––✓", "live");
+  assert.deepEqual(["lines", "push", "running", "failed", "stopped", "passed"].map((state) => at(state)), ["–●––○", "–●––○", "–✓––●", "–✓––●", "–✓––●", "–✓––●"]);
+  for (const state of ["passed", "checking", "failed", "stopped", "unrun"]) assert.equal(at(state, { main: true }), "–✓––✓", `live, whatever CI says: ${state}`);
   const pr = (state, ci = "passed") => at(state, { number: 7, ci });
-  assert.deepEqual(["running", "failed", "draft", "open", "changes", "rereview", "approved"].map((state) => pr(state, state === "running" || state === "failed" ? state : "passed")), ["–✓●○–○", "–✓●○–○", "–✓✓●–○", "–✓✓●–○", "–✓✓●–○", "–✓✓●–○", "–✓✓✓–●"]);
-  assert.deepEqual([pr("changes", "running"), pr("open", null)], ["–✓–●–○", "–✓–●–○"], "CI that hasn't passed isn't behind it");
-  assert.equal(at("running", {}, { plan: true }), "✓✓●––○");
+  assert.deepEqual(["running", "failed", "draft", "open", "changes", "rereview", "approved"].map((state) => pr(state, state === "running" || state === "failed" ? state : "passed")), ["–✓●–○", "–✓●–○", "–✓●–○", "–✓●–○", "–✓●–○", "–✓●–○", "–✓✓–●"]);
+  assert.equal(at("running", {}, { plan: true }), "✓✓––●");
 });
 
 test("what a session says of itself counts unless GitHub says something worse, or later", () => {
   const drawn = (row, more) => stepsFor(row, more)?.map(({ at }) => ({ done: "✓", now: "●", next: "○", skipped: "–" })[at]).join("");
-  assert.equal(drawn({ state: "lines" }, { label: "build,review" }), "–✓–●–○", "reviewed before any CI ran");
-  assert.equal(drawn({ state: "failed" }, { label: "build,ci,review" }), "–✓●––○", "a failed run is where it stands");
-  assert.equal(drawn({ state: "running" }, { label: "plan" }), "✓✓●––○", "it named that step and is past it");
-  assert.equal(drawn(null, { plan: true }), "●○○––○");
-  assert.equal(drawn(null, { plan: true, shipped: { live: "passed" } }), "✓✓✓––✓");
-  assert.equal(drawn(null, { shipped: { live: "merged" } }), "–✓–––✓", "a merge says nothing of CI");
-  assert.equal(drawn(null, { shipped: {} }), "–––––✓", "and one written by hand only that it shipped");
-  assert.equal(drawn(null, { label: "plan,build,review,uat", shipped: { live: "passed" } }), "✓✓✓✓✓✓");
+  assert.equal(drawn({ state: "lines" }, { label: "build,review" }), "–✓●–○");
+  assert.equal(drawn({ state: "failed" }, { label: "build,review" }), "–✓●–○", "a run on its own branch doesn't take it off its step");
+  assert.equal(drawn({ state: "changes", number: 7 }, { label: "build,review,uat" }), "–✓●–○", "but someone who asked for changes does");
+  assert.equal(drawn({ state: "open", number: 7 }, { label: "plan" }), "✓✓●–○", "it named that step and is past it");
+  assert.equal(drawn({ state: "checking", main: true }, { label: "build,review" }), "–✓✓–✓", "pushed and live is shipped");
+  assert.equal(drawn(null, { plan: true }), "●○––○");
+  assert.equal(drawn(null, { plan: true, shipped: { live: "passed" } }), "✓✓––✓");
+  assert.equal(drawn(null, { shipped: { live: "merged" } }), "–✓––✓");
+  assert.equal(drawn(null, { shipped: {} }), "––––✓", "one written by hand says only that it shipped");
+  assert.equal(drawn(null, { label: "plan,build,review,uat", shipped: { live: "passed" } }), "✓✓✓✓✓");
   assert.equal(drawn(null), undefined, "nothing is known, so there's no bar");
 });
 
-test("CI is claimed when only the session says it passed, and not once GitHub does", () => {
-  const claimed = (row, more) => stepsFor(row, more).filter((step) => step.claimed).map(({ id }) => id), label = "plan,build,ci,review";
-  assert.deepEqual([claimed(null, { label }), claimed({ state: "lines" }, { label }), claimed({ state: "open", number: 7, ci: null }, { label }), claimed(null, { label, shipped: { live: "merged" } })], [["ci"], ["ci"], ["ci"], ["ci"]]);
-  assert.deepEqual([claimed({ state: "passed" }, { label }), claimed({ state: "open", number: 7, ci: "passed" }, { label }), claimed(null, { label, shipped: { live: "passed" } })], [[], [], []]);
-  assert.deepEqual([claimed({ state: "lines", also: [{ state: "passed" }] }, { label }), claimed({ state: "push", also: [{ state: "open", number: 7, ci: "passed" }] }, { label }), claimed({ state: "lines" }, { label, shipped: { live: "passed" } })], [[], [], []], "a stray change on top doesn't undo it");
-  assert.deepEqual(claimed(null, { label: "plan,build,review" }), [], "and one nobody named is skipped");
+test("what CI came to is on the last step in words, and says so where a merge waits on it", () => {
+  const ci = (row, more) => stepsFor(row, more).at(-1).ci?.says ?? null;
+  assert.deepEqual([ci({ state: "passed", main: true }), ci({ state: "checking", main: true }), ci({ state: "failed", main: true, where: ["Windows"] }), ci({ state: "failed", main: true, where: ["Mac", "Windows"] }), ci({ state: "failed", main: true })], ["CI passed", "CI running", "CI failed on Windows", "CI failed on Mac and Windows", "CI failed"]);
+  assert.deepEqual([["Mac"], ["Windows"], undefined].map((where) => ci({ state: "unrun", main: true, where })), ["GitHub had no Mac for CI", "GitHub had no Windows machine for CI", "GitHub had no machine for CI"]);
+  assert.deepEqual([ci({ state: "approved", number: 7, ci: "running" }), ci({ state: "running", number: 7, ci: "running" }), ci({ state: "running" }), ci({ state: "approved", number: 7, ci: "passed" })], ["Waiting on GitHub for CI", "Waiting on GitHub for CI", "Waiting on GitHub for CI", "CI passed"]);
+  assert.deepEqual([ci({ state: "lines" }), ci(null, { shipped: { live: "merged" } }), ci(null, { shipped: { live: "passed" } })], [null, null, "CI passed"]);
 });
 
 test("the card names each step under its mark, and one nobody has asked for is ahead like the rest", async () => {
   const id = "push-/code/app/.git-main-a", card = rest(await sidebar(() => answer([fresh("a", "failed")])), `work-${id}`), t = theme();
   const fill = (step) => { const mark = find(card, `step-${id}-${step}`); return mark && (style(mark, "bg") ?? style(mark, "border_color") ?? style(findAll(mark, (n) => n.kind === "svg")[0], "text_color")); };
-  assert.deepEqual(["build", "ci", "shipped"].map(fill), [done, stateColor(t, "wrong"), ahead]);
-  assert.deepEqual(["plan", "review", "uat"].map(fill), [skipped, ahead, ahead]);
-  assert.equal(text(find(card, `name-${id}-ci`)), "CI");
+  assert.deepEqual(["build", "shipped"].map(fill), [done, stateColor(t, "wrong")]);
+  assert.deepEqual(["plan", "review", "uat"].map(fill), [skipped, skipped, skipped]);
   assert.doesNotMatch(text(card), /skipped|planned/);
 });
 
@@ -371,4 +371,29 @@ test("a folder git can't read this time keeps its counts and its repo's rows", a
   says = { code: 0, stderr: "", stdout: JSON.stringify({ folders: { "/code/nav": { error: "index.lock" } }, repos: {} }) };
   minute(); await settle();
   assert.match(text(rest(page, "work-push-/code/app/.git-main-a")), /\+3not committed/);
+});
+
+test("a failed push still shows after one GitHub had no machine for, until one passes", () => {
+  const folders = { "/code/nav": folder("/code/nav", { made: made("c", "b", "a") }) }, on = (...pushes) => told({ folders, pushes }).map((row) => [row, ...row.also].map((one) => wordsOf(one)));
+  const [c, b, a] = [push("c", "unrun", 1, { main: true, where: ["Mac"] }), push("b", "unrun", 5, { main: true }), push("a", "failed", 9, { main: true, where: ["Windows"] })];
+  assert.deepEqual(on(c, a), [["CI failed on Windows", "GitHub had no Mac for CI"]]);
+  assert.deepEqual(on(c, b, a), [["CI failed on Windows", "GitHub had no Mac for CI"]], "and only the newest of those with no machine");
+  assert.deepEqual(on({ ...c, state: "passed" }, b, a), [["CI passed"]]);
+});
+
+test("a session's push that a newer one took the place of has still shipped, quietly", () => {
+  const folders = { "/code/nav": folder("/code/nav", { made: made("b") }) }, mine = push("b", "stopped", 5, { main: true });
+  for (const state of ["running", "failed"]) {
+    const row = told({ folders, pushes: [push("c", state, 1, { main: true }), mine] }).find((one) => whoOf(one) === "nav");
+    assert.deepEqual([wordsOf(row), Boolean(STATES.find(({ id }) => id === row.state).loud)], ["CI went to a newer push", false]);
+    const last = stepsFor(row).at(-1); assert.deepEqual([last.at, last.ci.state, last.ci.says], ["done", "unrun", "CI went to a newer push"]);
+  }
+  const both = { "/code/nav": folder("/code/nav", { made: made("b", "a") }) }, failed = push("a", "failed", 9, { main: true });
+  assert.ok(rows({ folders: both, pushes: [push("c", "unrun", 1, { main: true }), mine, failed] }).includes("nav: CI failed"), "and a failure before it still shows");
+  assert.deepEqual(told({ folders, pushes: [mine] }).map(wordsOf), ["CI cancelled"], "cancelled on its own is still said out loud");
+});
+
+test("an approved pull request whose CI failed has its review behind it", () => {
+  const [row] = told({ prs: [pr(7, "approved", { ci: "failed" })] }), steps = stepsFor(row);
+  assert.deepEqual([wordsOf(row), steps.find(({ id }) => id === "review").at, steps.at(-1).at, steps.at(-1).ci.state], ["#7 CI failed", "done", "now", "failed"]);
 });

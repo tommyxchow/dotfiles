@@ -1,4 +1,4 @@
-// The agents by how far each has got: a table with a row each, the six steps across it, and how it stands now. Under it,
+// The agents by how far each has got: a table with a row each, the five steps across it, and how it stands now. Under it,
 // and under the cards on Home and on Agents, the work no agent here has, as the sidebar lists it. A session's name is cut in the middle, since those of one job start alike.
 
 import { div } from "gpui-kit";
@@ -31,9 +31,9 @@ export function nowOf(t, { state, says, since, finished }) {
 const NAME_LEAST = 90; // As in the sidebar.
 const MEDIUM = 1.04; // How much wider the weight of a name is than plain words, as in answers.js.
 const AFTER_STEPS = 16; // Between the last column and how it stands, so the two don't touch.
-// A mark under each of the table's columns, joined. A skipped one says why on hover, and so does CI only its agent says passed. With no step known it says so,
-// since six empty marks would read as none of them done.
-const stepsOf = (t, row, step, now) => !row.steps ? div().w(6 * step).flex_none().text_color(t.dim).child("No steps yet") : stepColumns(t, row.id, row.steps, now, step, { tall: 20, each: ({ name, why, claimed }, cell) => cell.when(Boolean(why || claimed), (e) => e.map(tipOn(t, `why-${row.id}-${name}`, claimed ? `${name}: only the agent says it passed` : `${name} skipped: ${why}`))) });
+// A mark under each of the table's columns, joined. A skipped one says why on hover, and Shipped what CI came to. With no step known it says so,
+// since five empty marks would read as none of them done.
+const stepsOf = (t, row, step, now) => !row.steps ? div().w(STEPS.length * step).flex_none().text_color(t.dim).child("No steps yet") : stepColumns(t, row.id, row.steps, now, step, { tall: 20, each: ({ name, why, ci }, cell) => cell.when(Boolean(why || ci), (e) => e.map(tipOn(t, `why-${row.id}-${name}`, ci ? ci.says : `${name} skipped: ${why}`))) });
 
 function line(t, row, columns, table, room, clicks) {
   const [stands, color] = nowOf(t, row), who = clicks.says(row.id) ?? stands, app = row.app && appIcon(row.app, ICON, t), under = columns.who > 0 ? row.task : who; // Never the same words twice on a row.

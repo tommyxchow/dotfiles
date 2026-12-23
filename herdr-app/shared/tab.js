@@ -51,7 +51,8 @@ export function liveTerminals() {
 export function paneState(pane, k) {
   const told = k?.told ?? pane.status, status = told === "working" && waitingOnly(k) ? "waiting" : told;
   // At rest by its own word, its work can still say more, and only the sidebar knows that (shared/work-states.js).
-  if (status === "done" || status === "idle") return shared(MARKS)?.[pane.terminal] ?? (status === "done" ? "done" : null);
+  // One that only waits on a command can have shipped, or its CI failed.
+  if (["done", "idle", "waiting"].includes(status)) return shared(MARKS)?.[pane.terminal] ?? (status === "idle" ? null : status);
   return status === "error" ? "blocked" : status ?? null;
 }
 

@@ -103,12 +103,14 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   `check-themes.mjs` checks. A test fails on a hue in a mod. A job with no name yet gets one, there and in each theme file. Only code, spaces,
   file icons and a doc's kind keep the terminal's colors.
 - **A step of the work has one set of names and one drawing.** The names are in `shared/steps.js`, and `shared/steps-view.js`
-  draws them wherever they show: six marks on a line that fills in up to the one the work is at. A green dot is done, a gray one is CI only its session says passed, a ring in the
+  draws them wherever they show: five marks on a line that fills in up to the one the work is at. A green dot is done, a ring in the
   state's color is where it's at, an × is where it went wrong, a small faint dot is ahead, planned or not, and a hollow one was
-  passed without being done, which on the large one is a gray circle with a slash. `stepLine` is the small one for a row and for every card on Home, `stepColumns` and `namedSteps` the large
+  passed without being done, which on the large one is a gray circle with a slash. CI is no step: work has shipped once it's live, and
+  the mark on Shipped is what CI came to, a check, a dashed ring while it runs, a red × or a gray dash where GitHub had no machine for it. It's `ci` on
+  the last step, with the words for it, and before the work is live only a failure shows there. `stepLine` is the small one for a row and for every card on Home, `stepColumns` and `namedSteps` the large
   one with names, for the table and the card that opens. Its ring slides only when the step changed while it was on screen (`walks` in `shared/motion.js`), so anything
   else that stands on a step moves by that too. Hand them a state from `stepState`, never a color, and never draw steps by hand.
-- **How an agent stands is said one way everywhere**: its state's mark, then the step and its count, like "Review 4 of 6", or the
+- **How an agent stands is said one way everywhere**: its state's mark, then the step and its count, like "Review 3 of 5", or the
   state's name when no step is known. `statusWords` and `statusBlock` in `shared/steps-view.js` draw it, and the names and marks are in
   `shared/work-states.js`. A resting agent has no mark.
 - **What an agent is for comes from its `tc.goal` label**, one plain line HQ sets when it starts a worker, then its plan's title, then

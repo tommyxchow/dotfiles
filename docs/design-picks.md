@@ -137,7 +137,11 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Lost:** a line that ended at the current step, seven steps with Git's own, and four.
 - **Why:** "it should have like the next steps but like muted or faded or something to signify what's left".
 - **Since then** (44a, 12/21): the bars became dots joined by a line that fills in up to the current step, an × where one failed: "dots seem good but i feel like the small dots between or between the dots shoud have lines to signify it connects no?" A skipped step is a small hollow dot on that line.
-- **Source:** 12/20, my words, then `home-page`. Live.
+- **Then five** (152a, 12/23): Plan, Build, Review, UAT, Shipped. CI lost its own step, since a push is live before CI ends and an agent that only watched it kept reading as working. What CI came to is the mark on Shipped: "i'll still value and want to see ci status somehow tho in case of a failed job".
+
+![Shipped with CI passed, running, failed, and with no Mac to run on, beside the six steps it replaced](design-picks/five-steps.webp)
+
+- **Source:** 12/20, my words, then `home-page`; question 152 (`time-left`). Live.
 
 ## Whole screens
 

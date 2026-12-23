@@ -17,13 +17,13 @@ import { waitingOnly } from "./shared/waiting.js";
 const OWN = "mods/tc-side";
 // Worst first. `color` is a theme color's name, for the icon; `loud` gives it to the words too, and
 // `folded` counts it on the folded sidebar, where only what you'd act on or wait for is.
-// `step` is the one of the six (shared/steps.js) that the state is at.
+// `step` is the one of the five (shared/steps.js) that the state is at.
 export const STATES = [
-  { id: "failed", says: "CI failed", step: "ci", icon: `${OWN}/circle-x.svg`, color: "error_words", loud: true, folded: true },
-  { id: "stopped", says: "CI cancelled", step: "ci", icon: `${OWN}/circle-x.svg`, color: "error_words", loud: true, folded: true },
+  { id: "failed", says: "CI failed", step: "shipped", icon: `${OWN}/circle-x.svg`, color: "error_words", loud: true, folded: true },
+  { id: "stopped", says: "CI cancelled", step: "shipped", icon: `${OWN}/circle-x.svg`, color: "error_words", loud: true, folded: true },
   { id: "changes", says: "changes requested", step: "review", icon: `${OWN}/git-pull-request.svg`, color: "error_words", loud: true, folded: true },
   { id: "approved", says: "approved", step: "review", icon: `${CHROME}/circle-check.svg`, color: "finished", folded: true },
-  { id: "running", says: "CI running", step: "ci", icon: `${OWN}/circle-dashed.svg`, color: "working", folded: true },
+  { id: "running", says: "CI running", step: "shipped", icon: `${OWN}/circle-dashed.svg`, color: "working", folded: true },
   // The changes someone asked for are in, and they've been asked to look again.
   { id: "rereview", says: "waiting on re-review", step: "review", icon: `${OWN}/git-pull-request.svg`, color: "muted" },
   { id: "open", says: "in review", step: "review", icon: `${OWN}/git-pull-request.svg`, color: "muted" },
@@ -32,7 +32,13 @@ export const STATES = [
   // Taken by the session that lands several branches together, which has it from here.
   { id: "joined", says: "in another branch", step: "shipped", icon: `${CHROME}/circle-check.svg`, color: "muted" },
   { id: "lines", says: "not committed", step: "build", icon: `${CHROME}/square-pen.svg`, color: "muted" },
-  { id: "passed", says: "CI passed", step: "ci", icon: `${CHROME}/circle-check.svg`, color: "finished" },
+  // Live on the main branch already, so CI there is news and nothing waits on it. New work in its folder says more.
+  { id: "checking", says: "CI running", step: "shipped", icon: `${OWN}/circle-dashed.svg`, color: "muted" },
+  // GitHub had no machine for it, like none of its Macs, and nothing failed.
+  { id: "unrun", says: "GitHub had no machine for CI", step: "shipped", icon: "mods/tc-docs/minus.svg", color: "muted" },
+  // Someone's next push took its place, and CI there says how both are.
+  { id: "replaced", says: "CI went to a newer push", step: "shipped", icon: "mods/tc-docs/minus.svg", color: "muted" },
+  { id: "passed", says: "CI passed", step: "shipped", icon: `${CHROME}/circle-check.svg`, color: "finished" },
 ];
 // Long enough to be seen between two looks at the sidebar; after that Activity tells it.
 const PASSED_MS = 60 * 60_000;
@@ -85,24 +91,29 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
     if (!live.has(repo)) continue;
     for (const pr of prs) {
       const checkout = checkouts.find(({ at }) => at.repo === repo && at.branch === pr.branch);
-      rows.push({ id: `pr-${repo}-${pr.number}`, state: prStateOf(pr), checkout, whose: checkout?.sessions.map((s) => s.address), title: pr.title, number: pr.number, ci: pr.ci, url: pr.url, at: pr.at });
+      rows.push({ id: `pr-${repo}-${pr.number}`, state: prStateOf(pr), checkout, whose: checkout?.sessions.map((s) => s.address), title: pr.title, number: pr.number, review: pr.review, ci: pr.ci, where: pr.where, url: pr.url, at: pr.at });
     }
-    // On main already: pushed there, merged since, or a tag on a commit that passed there.
-    const onMain = (push) => Boolean(push.main) || merged.some((pr) => pr.branch === push.branch && pr.at >= (push.pushed ?? push.at)) || pushes.some((one) => one.main && one.state === "passed" && one.sha === push.sha);
+    // On main already: pushed there, merged since, or a tag on a commit that's there.
+    const onMain = (push) => Boolean(push.main) || merged.some((pr) => pr.branch === push.branch && pr.at >= (push.pushed ?? push.at)) || pushes.some((one) => one.main && one.sha === push.sha);
     // A pull request says what its branch's pushes would.
     const inReview = new Set(prs.map((pr) => pr.branch)), passed = new Set(), later = new Set(), told = new Set();
     for (const push of pushes) {
       if (inReview.has(push.branch)) continue;
       const own = made.get(commitIn(repo, push.sha)), mine = own && `${own.checkout.at.checkout} ${push.branch}`;
       // Once a later push passed, everything in the ones before it did too.
-      const old = now - push.at >= (push.state === "passed" ? PASSED_MS : FAILED_MS);
-      const over = push.state !== "running" && (passed.has(push.branch) || old || (push.state === "stopped" && later.has(push.branch)));
+      const old = now - push.at >= (push.state === "passed" ? PASSED_MS : FAILED_MS), settled = passed.has(push.branch);
+      // What a session put on the main branch is still what it shipped after others pushed: with nothing wrong left of it once one of
+      // those passed, and with no word of CI where GitHub had no machine or a newer push took its place, which nothing else would say.
+      const replaced = push.state === "stopped" && later.has(push.branch), stands = mine && onMain(push) && (settled ? now - push.at < PASSED_MS && push.state !== "running" : (push.state === "unrun" || replaced) && !old);
+      const over = !stands && push.state !== "running" && (settled || old || (["stopped", "unrun"].includes(push.state) && later.has(push.branch)));
       if (push.state === "passed") passed.add(push.branch);
       later.add(push.branch);
-      // A checkout's newest push is the one that tells where its work stands.
-      if (over || told.has(mine)) { if (mine) told.add(mine); continue; }
-      if (mine) told.add(mine);
-      rows.push({ id: `push-${repo}-${push.branch}-${push.sha}`, state: push.state, checkout: own?.checkout, whose: own?.whose, title: push.title, url: push.url, at: push.at, main: onMain(push) });
+      // A checkout's newest push is the one that tells where its work stands. One whose CI never ran proves nothing of those before it,
+      // so a failure there still shows.
+      const tells = mine && (push.state === "unrun" || (stands && replaced) ? `${mine} unrun` : mine), said = told.has(mine) || told.has(tells);
+      if (tells) told.add(tells);
+      if (over || said) continue;
+      rows.push({ id: `push-${repo}-${push.branch}-${push.sha}`, state: stands && settled ? "passed" : stands && replaced ? "replaced" : push.state === "running" && onMain(push) ? "checking" : push.state, where: push.where, checkout: own?.checkout, whose: own?.whose, title: push.title, url: push.url, at: push.at, pushed: push.pushed, main: onMain(push) });
     }
   }
   for (const checkout of checkouts) {
@@ -129,7 +140,12 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
 export function wordsOf(row) {
   if (row.state === "lines") return [row.added, row.removed].filter(Boolean).join(" ") || stateOf("lines").says; // A changed picture has no lines.
   if (row.state === "push") return `${thousands(row.count)} ${stateOf("push").says}`;
-  return row.number ? `#${row.number} ${stateOf(row.state).says}` : stateOf(row.state).says;
+  return row.number ? `#${row.number} ${named(row.state, row.where)}` : named(row.state, row.where);
+}
+// A state's words with the systems it was on, where that's known, like "CI failed on Windows".
+function named(state, where) {
+  const { says } = stateOf(state), on = where?.join(" and ");
+  return !on ? says : state === "failed" ? `${says} on ${on}` : state === "unrun" ? says.replace("machine", on === "Mac" ? on : `${on} machine`) : says;
 }
 // How many lines a checkout changed, whole, { added: "+12,345", removed: "−40" }, from what the badge script said of it, for
 // shared/figures.js to draw. The short counts have to do for one kept since before it gave the exact ones.
@@ -148,27 +164,36 @@ export function spelled(row) {
   return wordsOf(row);
 }
 
-// The six steps for a row, or for a session with no row of its own (null). `plan` is whether it has a plan
+// What CI came to for a row, or null for one with no run of its own, as { state, says, url } for the last step. `holds` is
+// whether the work can't go in until it passes.
+const RUNS = { running: "running", checking: "running", failed: "failed", stopped: "stopped", unrun: "unrun", replaced: "unrun", passed: "passed" };
+function ciOf(row, holds = false) {
+  const its = row?.number ? row.ci : row?.state, state = RUNS[its];
+  if (!state) return null;
+  return { state, says: holds && state === "running" ? "Waiting on GitHub for CI" : named(its, row.where), url: row.url };
+}
+
+// The five steps for a row, or for a session with no row of its own (null). `plan` is whether it has a plan
 // file, `label` what its session said of itself, and `shipped` what it did last, when that's live, as its log entry.
-// Any row is proof of a change, and only a run that passed is proof of CI. A step its session named is behind it
-// once the work has got past it.
-// A review can start before CI passes, which then isn't done. CI that only the session says passed is `claimed`, since that's the
-// one step GitHub would know of. Its proof can be behind the row, under changes not pushed yet. The rest are the session's own doing, so its word is the best there is.
+// Any row is proof of a change, and one on the main branch has shipped, whatever CI says of it: that goes on the last step. A step
+// its session named is behind it once the work has got past it.
 // `ready` is work at rest that's only left to push, which is at the last step, as an approved pull request is, and not still at Build.
-export function stepsFor(row, { plan = false, label = null, shipped = null, ready = false } = {}) {
-  const said = labelled(label), done = [plan && "plan", ...(said?.done ?? [])].filter(Boolean), passed = row ? (row.number ? row.ci : row.state) === "passed" : shipped?.live === "passed", proven = passed || shipped?.live === "passed" || row?.also?.some((one) => (one.number ? one.ci : one.state) === "passed"), claimed = proven ? [] : ["ci"];
+// `anew` is a session that went back to the start since it pushed the row, so that's behind it, and only a failure there still counts.
+export function stepsFor(given, { plan = false, label = null, shipped = null, ready = false, anew = false } = {}) {
+  const row = anew && given?.main ? given.also?.find((one) => !one.url) ?? null : given, kept = anew && given?.main && !stateOf(given.state).loud ? null : given;
+  const said = labelled(label), done = [plan && "plan", ...(said?.done ?? [])].filter(Boolean);
   // `live` is there for one pushed or merged, and says whether CI passed.
-  if (!row) return shipped ? stepsOf({ now: null, done: [...done, said?.now, shipped.live && "build", passed && "ci"], claimed }) : said || plan ? stepsOf({ now: said?.now ?? "plan", done, claimed }) : null;
-  const { state, number, main } = row, its = stateOf(state);
+  if (!row) return shipped ? stepsOf({ now: null, done: [...done, said?.now, shipped.live && "build"], ci: shipped.live === "passed" ? { state: "passed", says: stateOf("passed").says } : null }) : said || plan ? stepsOf({ now: said?.now ?? "plan", done, ci: ciOf(kept) }) : null;
+  const { state, number, main } = row, its = stateOf(state), approved = state === "approved" || row.review === "approved"; // One whose CI failed is still approved.
   done.push("build");
-  if (passed) done.push("ci");
-  if (state === "approved") done.push("review");
-  // Passed on the main branch is live, and on another it still has to get there.
-  const now = state === "passed" ? (main ? null : "shipped") : state === "approved" || ready ? "shipped" : its.step;
-  // Trouble is where the work stands, whatever its session said before.
-  const at = now && said && !its.loud ? laterOf(now, said.now) : now;
+  if (approved) done.push("review");
+  // On the main branch it's live. On another it still has to get there: a pull request through its review, and any other push as
+  // soon as CI passes, unless its session is still on something else.
+  const now = main && state !== "joined" ? null : approved || state === "passed" || ready ? "shipped" : number ? "review" : RUNS[state] ? said?.now ?? "shipped" : its.step;
+  // Changes someone asked for are where the work stands, whatever its session said before.
+  const at = now && said && state !== "changes" ? laterOf(now, said.now) : now;
   if (said && (!at || laterOf(at, said.now) !== said.now)) done.push(said.now);
-  return stepsOf({ now: at, done, expected: number ? ["review"] : [], claimed });
+  return stepsOf({ now: at, done, expected: number ? ["review"] : [], ci: ciOf(kept, Boolean(number) || at === "shipped") });
 }
 
 // What the activity log should hear of, from what the script answered: each push CI is done with, and

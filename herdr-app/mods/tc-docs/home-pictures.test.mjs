@@ -69,7 +69,7 @@ test("what picture.mjs saves for a card at rest is the shape that's drawn, with 
 
 test("every card has its steps the same way in the same place, whatever its words, picture or step, and one with none keeps their room", async () => {
   save("pic-steps");
-  const done = ["plan", "build", "ci", "review", "uat", "shipped"], long = "Full Node tests and a second review of every file it touched, then the push to main and its install on this PC";
+  const done = ["plan", "build", "review", "uat", "shipped"], long = "Full Node tests and a second review of every file it touched, then the push to main and its install on this PC";
   const all = [agent("few", { says: null, task: null }), agent("many", { says: long, task: long, finished: { title: long, at: 5 } }), agent("pic-steps"), agent("live", { state: "shipped", steps: stepsOf({ done }) }), agent("unknown", { steps: null })];
   for (const width of [1490, 740, 300]) {
     const page = await home(all, { width });

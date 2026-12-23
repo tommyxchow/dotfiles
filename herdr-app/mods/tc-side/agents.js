@@ -11,10 +11,10 @@
 //   orange when its work went wrong; "Reworking question 20" while it reworks a question; with no report, where it runs (a
 //   named tab, the space when no space header is above, or a paneless worker's branch and uncommitted lines,
 //   since it has no space row of its own); and failing those, the model and effort, like "Fable · medium".
-//   The six steps its work goes through sit at its end (shared/steps-view.js, work.js).
+//   The five steps its work goes through sit at its end (shared/steps-view.js, work.js).
 // - HQ (`tc.agent=hq`) leads the list with no pin, and by priority the sessions it started have rows of their own,
 //   grouped by state like the rest (Herdr nests them under it). Its row is like any other, with what shipped today where
-//   theirs have the six steps, and a line more while it holds new work back. By space they stay under it.
+//   theirs have the five steps, and a line more while it holds new work back. By space they stay under it.
 // - The state headings are quiet, with only the count of what needs you or went wrong in color (Herdr colors the
 //   whole heading). Working folds like Idle, though it starts open, and its choice is kept as working.open. Every
 //   group folds all its rows, whatever is in them, to its name, its count and an arrow, and says who's in it on hover.
@@ -189,7 +189,7 @@ function modelLine(k) {
 }
 
 // The states of its work whose CI run is worth looking into: one still going, and one that didn't pass.
-const RUNS = new Set(["running", "failed", "stopped"]);
+const RUNS = new Set(["running", "checking", "failed", "stopped"]);
 
 const open = a => a.pane ? run("pane.focus", { pane: a.pane }) : run("terminal.peek", { terminal: a.address });
 
@@ -343,9 +343,11 @@ export class AgentList {
 
   // One that stopped with its work in trouble, like a failed CI run, isn't finished, and one whose CI or review is
   // still going, or that's approved and not merged, or whose commits only wait to be pushed, waits.
+  // One whose work is live and that only has a command running, like the watch on its CI, is at rest too: what's left is GitHub's part, which its last step shows.
   shownAs(k, status) {
-    if (!this.work || (status !== "done" && status !== "idle")) return status;
-    const { row, wrong, ready } = this.work.of(k);
+    if (!this.work || !["done", "idle", "waiting"].includes(status)) return status;
+    const { row, steps, wrong, ready } = this.work.of(k);
+    if (status === "waiting") return !steps || !isShipped(steps) ? status : wrong ? "wrong" : "idle";
     return wrong ? "wrong" : ready || ["running", "open", "rereview", "approved"].includes(row?.state) ? "waiting" : status;
   }
   // Its mark: work that's live keeps its check once the session rests.
@@ -354,7 +356,7 @@ export class AgentList {
   // Work it stopped partway through, in words, like "3 commits to push", or null: anything short of live.
   unfinished(k) {
     const row = this.work?.of(k).row;
-    if (!row || row.main) return null; // On main it passed, since one that failed or still runs there isn't at rest.
+    if (!row || row.main) return null; // On main it's live, since one that failed there isn't at rest.
     if ([row, ...row.also].some((one) => one.state === "lines")) return "Not committed"; // Before its commits, since they can't go yet.
     const says = row.state === "passed" ? "not merged" : spelled(row);
     return says[0].toUpperCase() + says.slice(1);
@@ -394,7 +396,7 @@ export class AgentList {
   }
 
   // The line under the name: what the agent says it's doing, or last said, or what went wrong; failing that
-  // where it runs, and failing both, its model and effort. The six steps sit at its end, while its work is known.
+  // where it runs, and failing both, its model and effort. The five steps sit at its end, while its work is known.
   // Null with nothing to say, so the row is its name line alone. `room`: how wide it is, and `end`, as { el, px }, what goes in the steps' place on a row with none.
   status(t, k, status, { room, beside = 0, where = null, focused = false, end = null }) {
     const g = (k?.parent && this.git[k.cwd]) || {}, id = k?.address ?? "none", work = this.work?.of(k) ?? {};
@@ -570,7 +572,7 @@ export class AgentList {
       const k = this.byAddr.get(address), work = this.work?.of(k) ?? {}, state = this.marked(k, status), { icon, tint } = k?.program ?? {};
       return { address, name, app: icon ? { icon, tint: Boolean(tint) } : null, state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state, since: this.changed[address]?.at ?? null, says: this.says(k, status)?.replace(/\s+/g, " ") ?? null,
         task: this.work?.task(work) ?? null, steps: work.steps ?? null, wrong: Boolean(work.wrong),
-        folder: k?.cwd ?? null, born: k?.created_ms ?? 0, plan: work.plan?.path ?? null, run: work.row?.url && RUNS.has(work.row.state) ? work.row.url : null, going: work.row?.state === "running",
+        folder: k?.cwd ?? null, born: k?.created_ms ?? 0, plan: work.plan?.path ?? null, run: work.row?.url && RUNS.has(work.row.state) ? work.row.url : null, going: ["running", "checking"].includes(work.row?.state),
         said: (k && this.work?.said(k)) || null, model: modelLine(k), ...(k && this.work ? this.work.more(k, work) : { finished: null, work: [], context: null, did: [] }) };
     }).sort((a, b) => urgency(b.state) - urgency(a.state) || (b.since ?? 0) - (a.since ?? 0) || b.born - a.born);
   }

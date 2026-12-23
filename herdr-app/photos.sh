@@ -230,7 +230,7 @@ open_window() {
   agent hq working "Two sessions building, one waiting on you" --label tc.agent=hq
   if [ "$set_name" = few ]; then sessions=1; else
     agent nav-flicker blocked "Push it to main?" --label tc.step=build
-    agent invoice-export working "Running the tests" --label tc.step=ci
+    agent invoice-export working "Running the tests" --label tc.step=build,review
     agent customer-email-verification-run idle "The banner is live" --label tc.step=shipped
   fi
   until [ "$(listed '[.spaces[].tabs[].terminals[].status | select(. != null)] | length')" = "$sessions" ]; do
@@ -361,7 +361,7 @@ more_agents() {
   local n
   [ "$set_name" != few ] || return 0
   agent_in="$work/home/Developer/billing" agent export-retry working "Trying the export again with a longer limit, and writing down which invoices it skips" \
-    --label tc.step=plan,build,ci --label "ctx=62% 124K/200K" --label "model=Opus 5.6" --label effort=high --label "limits=5h:82: 7d:40:"
+    --label tc.step=plan,build,review --label "ctx=62% 124K/200K" --label "model=Opus 5.6" --label effort=high --label "limits=5h:82: 7d:40:"
   agent checkout-copy idle "Waiting for a word on the button" --label tc.step=plan --label "ctxhigh=91% 182K/200K" --label "model=Sonnet 5.6"
   [ "$set_name" = heavy ] || return 0
   agent move-saved-cards-to-new-checkout blocked "Run node scripts/backfill.mjs --from=2024-01-01 --to=2026-12-31 --tables=customers,addresses,cards,invoices --write against the shared database, or stop here so you can look at the 1,204 rows it would change first?" --label tc.step=plan,build

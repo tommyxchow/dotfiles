@@ -2,6 +2,7 @@
 // from the look every panel wears (shared/look.js). Only the small gaps between words and icons are written where they
 // are. Sizes are pixels at zoom 1.
 
+import { STEPS } from "./shared/steps.js";
 import { mix } from "./shared/wash.js";
 
 // The page's text sizes over the shared 13: the headline, and what a card asks. `SMALL` is under a chart.
@@ -51,9 +52,9 @@ export function layoutOf(width, height) {
 
 // The table's columns in `room`: each step's, how it stands now (0 where the row says that under its name), and the name's.
 export function columnsOf(room) {
-  const wide = room >= NAME_LEAST + 6 * STEP + WHO, step = wide ? STEP : Math.max(STEP_LEAST, Math.min(STEP, Math.floor((room - NAME_LEAST) / 6)));
-  const name = wide ? Math.min(NAME_MOST, room - 6 * step - WHO) : room - 6 * step;
-  return { step, name, who: wide ? room - 6 * step - name : 0 };
+  const wide = room >= NAME_LEAST + STEPS.length * STEP + WHO, step = wide ? STEP : Math.max(STEP_LEAST, Math.min(STEP, Math.floor((room - NAME_LEAST) / STEPS.length))), all = STEPS.length * step;
+  const name = wide ? Math.min(NAME_MOST, room - all - WHO) : room - all;
+  return { step, name, who: wide ? room - all - name : 0 };
 }
 
 // A row of the table, the same with or without a second line, so the marks keep one rhythm, and how far a pressed
@@ -102,8 +103,8 @@ export const addedLine = (t) => `${t.added}1f`;
 export const removedLine = (t) => `${t.removed}1f`;
 // A day's square by how strong it is, from none to the most, and the edge of one still to come. Solid steps of the page
 // toward green, each about as far from the last, in light and in dark. The edge is one that shows on an OLED at night too.
-const STEPS = [0.4, 0.62, 0.82, 1];
-export const dayFill = (t, strength) => (strength ? mix(t.background, t.finished, STEPS[strength - 1]) : t.selected);
+const SHADES = [0.4, 0.62, 0.82, 1];
+export const dayFill = (t, strength) => (strength ? mix(t.background, t.finished, SHADES[strength - 1]) : t.selected);
 export const ahead = (t) => mix(t.background, t.dim, 0.4);
 // A limit's bar, amber from where hq asks before it starts more. Red is only for what needs you.
 const NEARLY = 75;

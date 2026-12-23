@@ -36,7 +36,7 @@ test("Home gets every agent but HQ with the state its own row shows, worst first
   const { agents, loose } = host.state.shared[WORK];
   assert.deepEqual(agents.map(({ address, state }) => [address, state]), [["docs", "blocked"], ["nav", "wrong"], ["menu", "working"]]);
   assert.equal(agents[1].wrong, true);
-  assert.equal(agents[1].steps.find(({ at }) => at === "now").id, "ci");
+  assert.deepEqual([agents[1].steps.at(-1).at, agents[1].steps.at(-1).ci.says], ["done", "CI failed"]);
   assert.deepEqual(agents[1].app, { icon: "claude.svg", tint: true });
   assert.deepEqual(loose.map(({ state, says, url }) => [state, says, url]), [["wrong", "CI failed", "https://ci/gone"]], "and not one that only runs");
   for (const { address } of agents) assert.ok(find(side.render(cx), `mark-${address}`), `${address} has a row in the sidebar too`);

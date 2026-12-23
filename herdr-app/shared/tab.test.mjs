@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, kids, loadMod, text } from "../test/fake-host.mjs";
 
-const { tabFace, tabMark, markPx, folderName, liveTerminals } = await loadMod("../shared/tab.js"), { ICON } = await loadMod("../shared/look.js");
+const { MARKS } = await loadMod("../shared/work-states.js"), { paneState, tabFace, tabMark, markPx, folderName, liveTerminals } = await loadMod("../shared/tab.js"), { ICON } = await loadMod("../shared/look.js");
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" }, shell = { name: "pwsh", shell: true, icon: "shell.svg", tint: true }, vim = { name: "vim", icon: "vim.svg" };
 const pane = (over) => ({ tab: "t", terminal: "k1", program: claude, ...over });
 const face = (panes, { tab = {}, live = [], ...state } = {}) => {
@@ -139,4 +139,10 @@ test("an agent at rest takes the mark of its row, and one that's busy again does
 test("Files and Changes in a tab have the icons their buttons have, and another mod has none", () => {
   const icon = (mod) => tabFace({ id: "t", named: true, name: "It" }, [{ pane: "p", tab: "t", mod }], new Map()).icon;
   assert.deepEqual(["tc-files", "tc-changes", "someone-elses"].map(icon), ["mods/files/file.svg", "mods/tc-tabs/git-branch.svg", null]);
+});
+
+test("an agent that only waits on a command shows what its work came to, like a failed run", () => {
+  const k = { address: "k1", told: "working", status: "working", report: { app: "claude-code", state: "done" }, records: { b1: { state: "working", app: "claude-code", title: "Watch CI" } } };
+  const as = (mark) => { host.reset({ shared: mark ? { [MARKS]: { k1: mark } } : {} }); return paneState(pane(), k); };
+  assert.deepEqual([as(null), as("wrong"), as("shipped")], ["waiting", "wrong", "shipped"]);
 });

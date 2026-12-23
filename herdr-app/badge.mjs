@@ -51,13 +51,14 @@ function askedAgain({ reviews = [], reviewRequests = [] }) {
 }
 
 // The worst state across a set of checks: ✗ when any failed, ◌ while any is
-// still running, ⊘ when one was cancelled, ✓ when all passed, and null when
-// there are none.
+// still running, ⊘ when one was cancelled, – when GitHub only had no machine
+// for one (`lost`), ✓ when all passed, and null when there are none.
 function ciMark(checks) {
   if (checks.length === 0) return null;
   if (checks.some((check) => FAILED_CHECKS.has(check.conclusion ?? check.state))) return "✗";
   const running = checks.some((check) => (check.status ? check.status !== "COMPLETED" : PENDING_STATES.has(check.state)));
-  return running ? "◌" : checks.some((check) => check.conclusion === "CANCELLED") ? "⊘" : "✓";
+  const cancelled = checks.filter((check) => check.conclusion === "CANCELLED");
+  return running ? "◌" : !cancelled.length ? "✓" : cancelled.every((check) => check.lost) ? "–" : "⊘";
 }
 
 // Short on purpose: the sidebar clips long values. A PR number under 10000 keeps
@@ -114,7 +115,7 @@ async function prBadge({ checkout, branch, sha }) {
   const fields = "number,state,isDraft,reviewDecision,reviews,reviewRequests,statusCheckRollup";
   // gh reads the repository from its working directory, so run it in the checkout.
   const found = await ask(["pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", fields], checkout);
-  const [pr] = JSON.parse(found);
+  const [pr] = await lostChecks(checkout, JSON.parse(found));
   return pr ? formatBadge(pr) : null;
 }
 
@@ -291,8 +292,9 @@ async function pushes(checkout) {
 }
 
 // GitHub calls a run failed when it found no machine for one of its jobs, though nothing in it
-// failed. Such a run is given back as cancelled, which is what its job says. Only the job's note
-// tells it from one cancelled for another reason, and bin/push-watch goes by the same note.
+// failed. Such a run is given back as cancelled, which is what its job says, and as `lost`. Only the job's note
+// tells it from one cancelled for another reason, and bin/push-watch goes by the same note. `where` is the
+// systems its bad jobs were on, without the ones cancelled when another failed.
 // Asked only when a run failed, all of them at once, and with no answer they stay failed.
 const NO_RUNNER = "was not acquired by Runner";
 // GitHub charges by how many jobs a query could return, and the sidebar asks every minute. A run
@@ -301,21 +303,36 @@ const JOBS = 20;
 async function excused(checkout, runs) {
   const failed = runs.filter((one) => one.conclusion === "failure");
   if (!failed.length) return runs;
-  const bad = "conclusions: [ACTION_REQUIRED, CANCELLED, FAILURE, STALE, STARTUP_FAILURE, TIMED_OUT]", jobsOf = `checkRuns(first: ${JOBS}, filterBy: {${bad}}) { totalCount nodes { conclusion annotations(first: 20) { nodes { message } } } }`;
+  const bad = "conclusions: [ACTION_REQUIRED, CANCELLED, FAILURE, STALE, STARTUP_FAILURE, TIMED_OUT]", jobsOf = `checkRuns(first: ${JOBS}, filterBy: {${bad}}) { totalCount nodes { name conclusion annotations(first: 20) { nodes { message } } } }`;
   const query = `query(${failed.map((_, i) => `$u${i}: URI!`)}) { ${failed.map((_, i) => `r${i}: resource(url: $u${i}) { ... on WorkflowRun { checkSuite { ${jobsOf} } } }`).join(" ")} }`;
   const answer = await ask(["api", "graphql", "--hostname", placeOf(failed[0].url).split("/")[0], "-f", `query=${query}`, ...failed.flatMap((one, i) => ["-f", `u${i}=${one.url}`])], checkout).then(JSON.parse).catch(() => null);
-  const lost = new Set(failed.filter((_, i) => {
-    const { totalCount, nodes: jobs } = answer?.data?.[`r${i}`]?.checkSuite?.checkRuns ?? {};
-    return totalCount > 0 && totalCount === jobs.length && jobs.every((job) => job.conclusion === "CANCELLED" && job.annotations.nodes.some((note) => note.message.includes(NO_RUNNER)));
+  const noMachine = (job) => job.conclusion === "CANCELLED" && job.annotations.nodes.some((note) => note.message.includes(NO_RUNNER));
+  const known = new Map(failed.map((one, i) => {
+    const { totalCount, nodes: jobs = [] } = answer?.data?.[`r${i}`]?.checkSuite?.checkRuns ?? {}, lost = totalCount > 0 && totalCount === jobs.length && jobs.every(noMachine);
+    return [one, { ...one, where: systemsOf(jobs.filter((job) => lost || job.conclusion !== "CANCELLED")), ...(lost && { conclusion: "cancelled", lost }) }];
   }));
-  return runs.map((one) => (lost.has(one) ? { ...one, conclusion: "cancelled" } : one));
+  return runs.map((one) => known.get(one) ?? one);
 }
+
+// Pull requests with each check GitHub had no machine for marked `lost`, by the run it's in. Asked only for one whose checks were
+// cancelled and nothing worse, since a failed one says more.
+async function lostChecks(checkout, prs) {
+  const runOf = (check) => /^https?:.*\/actions\/runs\/\d+/.exec(check.detailsUrl ?? "")?.[0], cancelled = (check) => check.conclusion === "CANCELLED" && runOf(check);
+  const urls = new Set(prs.filter((pr) => pr.state === "OPEN").map((pr) => standingChecks(pr.statusCheckRollup ?? [])).filter((checks) => ciMark(checks) === "⊘").flatMap((checks) => checks.filter(cancelled).map(runOf)));
+  if (!urls.size) return prs;
+  const lost = new Set((await excused(checkout, [...urls].map((url) => ({ url, conclusion: "failure" })))).filter((one) => one.lost).map((one) => one.url));
+  return prs.map((pr) => ({ ...pr, statusCheckRollup: pr.statusCheckRollup?.map((check) => (cancelled(check) && lost.has(runOf(check)) ? { ...check, lost: true } : check)) }));
+}
+
+// The systems some jobs ran on, by what their names say, like "test (macos-latest)".
+const SYSTEMS = [["Mac", /\bmac(os)?\b/i], ["Windows", /windows/i], ["Linux", /ubuntu|linux/i]];
+const systemsOf = (jobs) => SYSTEMS.filter(([, named]) => jobs.some((job) => named.test(job.name ?? ""))).map(([system]) => system);
 
 // Without the failed pushes of branches since deleted, like one merged anyway: no later push there
 // can pass. A tag's push has the tag's name as its branch. Asked only when there is one, and with
 // no answer they stay.
 async function stillThere(checkout, all) {
-  const bad = (push) => push.state === "failed" || push.state === "stopped", refs = (push) => [`refs/heads/${push.branch}`, `refs/tags/${push.branch}`], asked = all.filter(bad);
+  const bad = (push) => ["failed", "stopped", "unrun"].includes(push.state), refs = (push) => [`refs/heads/${push.branch}`, `refs/tags/${push.branch}`], asked = all.filter(bad);
   // In a fork's checkout GitHub can answer for the repo it was forked from, so the runs' own repo is the one to ask.
   const remote = asked.length && remoteAt(checkout, asked[0].from);
   if (!remote) return all;
@@ -333,8 +350,8 @@ function remoteAt(checkout, place) {
 }
 
 // What a set of checks comes to: "failed", "running", "stopped" when one was cancelled, "passed",
-// or null with none.
-const STATES = { "✗": "failed", "◌": "running", "⊘": "stopped", "✓": "passed" };
+// "unrun" when GitHub had no machine for one and nothing failed, or null with none.
+const STATES = { "✗": "failed", "◌": "running", "⊘": "stopped", "–": "unrun", "✓": "passed" };
 const checksState = (checks) => STATES[ciMark(checks)] ?? null;
 
 // The pushes behind a list of runs, newest first: each commit on a branch once, with the worst
@@ -347,17 +364,20 @@ export function pushesFrom(runs) {
   }
   return [...found.values()].map((all) => {
     const checks = all.map((one) => ({ ...one, status: one.status.toUpperCase(), conclusion: (one.conclusion ?? "").toUpperCase() || null }));
-    const state = checksState(checks), stopped = checks.find((check) => check.conclusion === "CANCELLED");
+    const state = checksState(checks), stopped = checks.find((check) => check.conclusion === "CANCELLED" && !check.lost), lost = checks.find((check) => check.lost);
     // The run to open is the one that says why.
-    const shown = { failed: checks.find((check) => FAILED_CHECKS.has(check.conclusion)), running: checks.find((check) => check.status !== "COMPLETED"), stopped }[state] ?? checks[0];
-    return { sha: shown.headSha, from: runsIn(shown), branch: shown.headBranch, title: shown.displayTitle, state, url: shown.url, pushed: Math.min(...all.map((one) => Date.parse(one.createdAt))), at: Math.max(...all.map((one) => Date.parse(one.updatedAt))) };
+    const shown = { failed: checks.find((check) => FAILED_CHECKS.has(check.conclusion)), running: checks.find((check) => check.status !== "COMPLETED"), stopped, unrun: lost }[state] ?? checks[0];
+    return { sha: shown.headSha, from: runsIn(shown), branch: shown.headBranch, title: shown.displayTitle, state, ...(shown.where?.length && { where: shown.where }), url: shown.url, pushed: Math.min(...all.map((one) => Date.parse(one.createdAt))), at: Math.max(...all.map((one) => Date.parse(one.updatedAt))) };
   }).sort((a, b) => b.pushed - a.pushed);
 }
 
 async function openPrs(checkout) {
   const fields = "number,title,state,isDraft,reviewDecision,reviews,reviewRequests,statusCheckRollup,headRefName,url,updatedAt";
-  const found = JSON.parse(await ask(["pr", "list", "--author", "@me", "--state", "open", "--limit", String(PRS), "--json", fields], checkout));
-  return found.map((pr) => ({ number: pr.number, title: pr.title, branch: pr.headRefName, review: prState(pr), ci: checksState(standingChecks(pr.statusCheckRollup ?? [])), url: pr.url, at: Date.parse(pr.updatedAt) }));
+  const found = await lostChecks(checkout, JSON.parse(await ask(["pr", "list", "--author", "@me", "--state", "open", "--limit", String(PRS), "--json", fields], checkout)));
+  return found.map((pr) => {
+    const checks = standingChecks(pr.statusCheckRollup ?? []), ci = checksState(checks), where = systemsOf(checks.filter((check) => (ci === "unrun" ? check.lost : FAILED_CHECKS.has(check.conclusion ?? check.state))));
+    return { number: pr.number, title: pr.title, branch: pr.headRefName, review: prState(pr), ci, ...(where.length && { where }), url: pr.url, at: Date.parse(pr.updatedAt) };
+  });
 }
 
 // The ones that went in, for the activity log. The newest by number, so one opened long before

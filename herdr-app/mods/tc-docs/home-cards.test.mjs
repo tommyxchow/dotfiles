@@ -38,7 +38,7 @@ const many = (n) => Array.from({ length: n }, (_, i) => agent(`w${i}`));
 test("a card says what its agent is for, what it's doing, what it finished and where it is, and no code", async () => {
   const page = await home([agent("nav", "working", { task: "A calmer menu", says: "Moving the menu", finished: { title: "The menu has a test", at: new Date().setHours(0, 33) }, since: Date.now() - 65 * 60_000 })], { found: { nav: { seen: change, run: null } } });
   await page.tick();
-  assert.equal(text(page.at("face-nav")), "navWorking1h 5mA calmer menuMoving the menuThe menu has a test12:33amBuild2 of 6");
+  assert.equal(text(page.at("face-nav")), "navWorking1h 5mA calmer menuMoving the menuThe menu has a test12:33amBuild2 of 5");
   assert.equal(text(page.at("look-nav")), "−old+newnav.js+12−3", "that's on the card that opens on it");
 });
 
@@ -53,10 +53,10 @@ test("a card says only what something said: a plain session leads with its name,
 test("one that ended says what it finished and when, once, and one that says it already doesn't say it twice", async () => {
   const at = new Date().setHours(0, 5), last = { finished: { title: "The menu is live", at }, since: at + 60_000 }, later = { ...last, since: at + 3_600_000 };
   const page = await home([agent("a", "shipped", { ...last, says: "Pushed and installed" }), agent("b", "done", { says: "Ready for you to look" }), agent("c", "working", { ...last, says: "The menu is live." }), agent("d", "done", { ...later, says: "Answered your question" })]);
-  assert.equal(text(page.at("face-a")), "aShippedThe menu is live12:05amBuild2 of 6", "with one time, the one it finished at");
+  assert.equal(text(page.at("face-a")), "aShippedThe menu is live12:05amBuild2 of 5", "with one time, the one it finished at");
   assert.deepEqual(["a", "b", "c", "d"].map((id) => text(page.at(`lines-${id}`))), ["The menu is live12:05am", "Ready for you to look", "The menu is live.", "Answered your questionThe menu is live12:05am"]);
   const again = await home([agent("e", "shipped", { ...later, says: "Answered your question" })]);
-  assert.equal(text(again.at("face-e")), "eShippedAnswered your questionThe menu is live12:05amBuild2 of 6", "and never a later turn's as when it shipped");
+  assert.equal(text(again.at("face-e")), "eShippedAnswered your questionThe menu is live12:05amBuild2 of 5", "and never a later turn's as when it shipped");
 });
 
 test("cards in a row are one height, so their steps are level, and a long goal takes two lines and no more", async () => {
@@ -429,10 +429,10 @@ test("an agent that only sits there is left to Agents, and with none under way t
 });
 
 test("it stands on the step under way, at the end once shipped, and on no step while nothing is known of its work", async () => {
-  const done = ["plan", "build", "ci", "review", "uat"];
-  const page = await home([agent("a", "wrong", { steps: stepsOf({ now: "ci", done: ["build"] }) }), agent("b", "done", { steps: stepsOf({ now: "shipped", done }) }), agent("c", "shipped", { steps: stepsOf({ done: [...done, "shipped"] }) }), agent("d", "working", { steps: null }), agent("e", "working", { app: null })]);
+  const done = ["plan", "build", "review", "uat"];
+  const page = await home([agent("a", "wrong", { steps: stepsOf({ now: "review", done: ["build"] }) }), agent("b", "done", { steps: stepsOf({ now: "shipped", done }) }), agent("c", "shipped", { steps: stepsOf({ done: [...done, "shipped"] }) }), agent("d", "working", { steps: null }), agent("e", "working", { app: null })]);
   page.show("agents");
-  assert.deepEqual(["a", "b", "c", "d"].map((id) => text(page.at(`ahead-${id}`)) + text(walker(page, id))), ["CI3 of 6", "To ship", "Shipped", "No steps yet"]);
+  assert.deepEqual(["a", "b", "c", "d"].map((id) => text(page.at(`ahead-${id}`)) + text(walker(page, id))), ["Review3 of 5", "To ship", "Shipped", "No steps yet"]);
   assert.equal(findAll(walker(page, "e"), (n) => ["svg", "image"].includes(n.kind)).length, 0, "one with no icon has no body there");
   const left = (id) => style(walker(page, id), "left");
   assert.equal(left("d"), 0);
@@ -441,7 +441,7 @@ test("it stands on the step under way, at the end once shipped, and on no step w
   const { AGENT_X } = await loadMod("tc-docs/home-style.js"), room = style(page.at("face-b"), "w") - 2 * AGENT_X;
   assert.equal(left("b") + 24, room);
   assert.equal(Math.round(style(page.at("steps-b"), "w")), room, "the steps end where the card's words do");
-  assert.equal(page.at("step-d-plan"), null, "no steps, since six empty marks would say none of them is done");
+  assert.equal(page.at("step-d-plan"), null, "no steps, since five empty marks would say none of them is done");
   const now = findAll(page.at("steps-a"), (n) => n.elementId?.startsWith("now-"))[0], pace = (n) => JSON.stringify(n.calls.find(([name]) => name === "transition"));
   assert.equal(left("a") + 12, style(now, "left") + style(now, "size") / 2, "its middle over the ring's");
   assert.equal(pace(walker(page, "a")), pace(now), "and they walk together");
@@ -458,9 +458,9 @@ test("only a step that changes under your eyes is walked to: not a first draw, a
   for (const ms of [0, 1000, 2000, 3000, 4000, 5000]) assert.deepEqual(walking(ms), [], "drawn again");
   later(5000, () => turn(at("two", "build", "wrong"), at("new", "build"), at("one", "build")));
   assert.deepEqual(walking(6000), [], "in another order, with one's steps known at last");
-  later(6000, () => turn(at("two", "build"), at("new", "build"), at("one", "ci")));
+  later(6000, () => turn(at("two", "build"), at("new", "build"), at("one", "review")));
   assert.deepEqual([walking(7000), walking(9000)], [["one"], []], "the one that moved on, once");
-  later(9000, () => turn(at("two", "review"), at("new", "build"), at("one", "ci")));
+  later(9000, () => turn(at("two", "uat"), at("new", "build"), at("one", "review")));
   assert.deepEqual([walking(60_000), walking(61_000), walking(64_000)], [[], [], []], "nobody saw it change");
 });
 

@@ -944,10 +944,10 @@ test("a step that changed while the window was hidden is simply there on the fir
   const show = (visible) => { host.state.window = { visible, active: visible }; }, wait = (ms) => { for (const end = now + ms; now < end;) { now += 250; every.forEach((fn) => fn(cx)); } };
   const slides = () => findAll(side.render(cx), (n) => /^now-\d+-nav/.test(n.elementId ?? "")).map((n) => n.calls.find(([name]) => name === "transition")[1][1].duration > 1);
   show(true); slides(); wait(5000); slides();
-  nav.labels = { "tc.step": "plan,build,ci" };
+  nav.labels = { "tc.step": "plan,build,review" };
   assert.deepEqual(slides(), [true]);
   show(false); wait(60_000);
-  nav.labels = { "tc.step": "plan,build,ci,review" };
+  nav.labels = { "tc.step": "plan,build,review,uat" };
   show(true);
   assert.deepEqual(slides(), [false]);
 });

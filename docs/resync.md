@@ -380,7 +380,7 @@ into it. Its spaces list shows each space's branch, PR or CI badge, and
 uncommitted lines. Its agents list groups the agents by state, with a running
 `hq` session on top. Each has its name and mark, its context once that is
 nearly full, and one line for what it is doing (from Claude Code's own status
-report), or what went wrong, or where it runs, with the six steps of its work at
+report), or what went wrong, or where it runs, with the five steps of its work at
 the end. Resting on a row opens its card. Inbox, at the top
 under the page buttons and search, lists the agents stopped on a prompt, the numbered
 questions on a running `hq` session's board, and the docs from today or yesterday

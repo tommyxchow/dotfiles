@@ -277,23 +277,26 @@ test("a push GitHub lists for a fork's checkout as well is only its own repo's, 
   assert.deepEqual(shas(source, fork), { "work/me/source": ["a"], "work/me/forked": [] });
 });
 
-test("a push whose only trouble is a job GitHub found no machine for is cancelled, not failed", () => {
+test("a push whose only trouble is a job GitHub found no machine for isn't failed, and one that failed says on what", () => {
   const { mine } = repos("machine"), sha = git(mine, "rev-parse", "HEAD");
-  const lost = { conclusion: "CANCELLED", annotations: { nodes: [{ message: "The job was not acquired by Runner of type hosted even after multiple attempts" }, { message: "Due to capacity constraints, jobs may experience longer queue times." }] } };
-  const plain = (conclusion) => ({ conclusion, annotations: { nodes: [{ message: "Process completed with exit code 1." }] } });
+  const lost = { name: "test (macos-latest)", conclusion: "CANCELLED", annotations: { nodes: [{ message: "The job was not acquired by Runner of type hosted even after multiple attempts" }, { message: "Due to capacity constraints, jobs may experience longer queue times." }] } };
+  const plain = (conclusion, name = "lint") => ({ name, conclusion, annotations: { nodes: [{ message: "Process completed with exit code 1." }] } });
   const failed = (url) => run(sha, "completed", "failure", 0, { url, workflowName: "check" }), one = failed("https://example.com/me/app/actions/runs/1"), other = { ...failed("https://example.com/me/app/actions/runs/2"), headSha: "b" };
   const answer = (...jobs) => JSON.stringify({ data: Object.fromEntries(jobs.map((nodes, i) => [`r${i}`, nodes && { checkSuite: { checkRuns: { totalCount: nodes.length, nodes } } }])) });
   const said = (name, runs, graphql) => {
     const gh = withGh(`machine-${name}`, { "config get": "someone", "run list": JSON.stringify(runs), "pr list": "[]", "api graphql": graphql });
-    return [Object.values(gh.look(mine).repos)[0].pushes.map((push) => push.state), gh.badge(mine), gh.asked().filter((line) => line.startsWith("api graphql"))];
+    return [Object.values(gh.look(mine).repos)[0].pushes.map((push) => (push.where ? `${push.state} ${push.where}` : push.state)), gh.badge(mine), gh.asked().filter((line) => line.startsWith("api graphql"))];
   };
   const [states, badge, asked] = said("lost", [one], answer([lost]));
-  assert.deepEqual([states, badge], [["stopped"], "CI ⊘"]);
+  assert.deepEqual([states, badge], [["unrun Mac"], "CI –"]);
   assert.match(asked[0], /--hostname example\.com .*actions\/runs\/1/);
-  assert.deepEqual(said("each", [other, one], answer([plain("FAILURE")], [lost]))[0], ["failed", "stopped"], "each run has its own answer");
+  assert.deepEqual(said("each", [other, one], answer([plain("FAILURE")], [lost]))[0], ["failed", "unrun Mac"], "each run has its own answer");
   assert.deepEqual(said("both", [one], answer([lost, plain("FAILURE")])).slice(0, 2), [["failed"], "CI ✗"]);
+  assert.deepEqual(said("named", [one], answer([lost, plain("FAILURE", "test (windows-latest)")]))[0], ["failed Windows"], "and not the one with no machine");
+  assert.deepEqual(said("fail-fast", [one], answer([plain("CANCELLED", "test (macos-latest)"), plain("FAILURE", "test (windows-latest)")]))[0], ["failed Windows"], "one cancelled because another failed didn't");
+  assert.deepEqual(said("machine-word", [one], answer([plain("FAILURE", "state-machine tests")]))[0], ["failed"]);
   assert.deepEqual(said("by-hand", [one], answer([plain("CANCELLED")]))[0], ["failed"]);
-  assert.deepEqual(said("quoted", [one], answer([{ ...lost, conclusion: "FAILURE" }]))[0], ["failed"]);
+  assert.deepEqual(said("quoted", [one], answer([{ ...lost, conclusion: "FAILURE" }]))[0], ["failed Mac"]);
   assert.deepEqual(said("no-jobs", [one], answer([]))[0], ["failed"], "a workflow that couldn't start has no job to excuse it");
   assert.deepEqual(said("many", [one], answer([lost]).replace('"totalCount":1', '"totalCount":21'))[0], ["failed"], "one with more bad jobs than it read may hide a real failure");
   assert.deepEqual(said("unknown", [one], answer(null))[0], ["failed"]);
@@ -334,4 +337,20 @@ test("a failed push stays while its branch or tag is there, asked of the repo it
   process.env.GIT_CONFIG_GLOBAL = config;
   try { assert.match(git(mine, "remote"), /nowhere/); assert.deepEqual(left("global", ...one), ["v1"]); }
   finally { if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = before; }
+});
+
+test("a pull request whose only trouble is a check GitHub found no machine for isn't cancelled, on its row or its badge", () => {
+  const { mine } = repos("pr-machine"), note = (message) => ({ annotations: { nodes: [{ message }] } }), lost = "The job was not acquired by Runner of type hosted";
+  git(mine, "checkout", "-b", "topic");
+  const check = (name, conclusion, id) => ({ name, workflowName: name, status: "COMPLETED", conclusion, startedAt: "2026-12-19T10:00:00Z", detailsUrl: `https://example.com/me/app/actions/runs/${id}/job/5` });
+  const said = (id, message, ...more) => {
+    const list = JSON.stringify([{ number: 7, title: "Seven", state: "OPEN", isDraft: false, reviewDecision: "APPROVED", headRefName: "topic", url: "https://example.com/7", updatedAt: "2026-12-19T10:00:00Z", statusCheckRollup: [check("test (macos-latest)", "CANCELLED", 1), ...more] }]);
+    const nodes = [{ name: "test (macos-latest)", conclusion: "CANCELLED", ...note(message) }];
+    const gh = withGh(`pr-machine-${id}`, { "config get": "someone", "run list": "[]", "pr list": list, "api graphql": JSON.stringify({ data: { r0: { checkSuite: { checkRuns: { totalCount: 1, nodes } } } } }) });
+    const [pr] = Object.values(gh.look(mine).repos)[0].prs;
+    return [pr.ci, pr.where ?? null, gh.badge(mine), gh.asked().filter((line) => line.startsWith("api graphql")).length];
+  };
+  assert.deepEqual(said("lost", lost), ["unrun", ["Mac"], "#7 approved –", 2]);
+  assert.deepEqual(said("by-hand", "Canceled by someone"), ["stopped", null, "#7 approved ⊘", 2]);
+  assert.deepEqual(said("failed", lost, check("lint", "FAILURE", 2)), ["failed", null, "#7 approved ✗", 0], "a real failure is said, and nothing is asked");
 });

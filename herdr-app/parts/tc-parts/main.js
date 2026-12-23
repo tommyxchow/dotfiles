@@ -98,11 +98,14 @@ Then stop.
 ![A picture that is gone](gone.png)
 `;
 
-// The six steps at each point: begun, partway, stuck, shipped, with CI only its session says passed, and shipped with some skipped.
+// The five steps at each point: begun, partway, stuck, shipped with some skipped, and shipped with each thing CI can come to.
+const ci = (state, says) => ({ state, says, url: null });
 const STEPS = [
   ["Plan", stepsOf({ now: "plan" }), "working"], ["Build", stepsOf({ now: "build", done: ["plan"], expected: ["review", "uat"] }), "working"],
-  ["CI, needs you", stepsOf({ now: "ci", done: ["build"] }), "blocked"], ["Review, went wrong", stepsOf({ now: "review", done: ["plan", "build", "ci"] }), "idle", true],
-  ["Shipped", stepsOf({ now: null, done: ["plan", "build", "ci", "review", "uat"] }), "idle"], ["CI only claimed", stepsOf({ now: "uat", done: ["plan", "build", "ci", "review"], claimed: ["ci"] }), "working"], ["Shipped, some skipped", stepsOf({ now: null, done: ["build"] }), "idle"],
+  ["Review, needs you", stepsOf({ now: "review", done: ["build"] }), "blocked"], ["UAT, went wrong", stepsOf({ now: "uat", done: ["plan", "build", "review"] }), "idle", true],
+  ["To ship, waits on CI", stepsOf({ now: "shipped", done: ["plan", "build", "review"], ci: ci("running", "Waiting on GitHub for CI") }), "idle"], ["Review, CI failed", stepsOf({ now: "review", done: ["plan", "build"], ci: ci("failed", "CI failed on Windows") }), "idle", true],
+  ["Shipped, some skipped", stepsOf({ now: null, done: ["build"] }), "idle"],
+  ...[["passed", "CI passed"], ["running", "CI running"], ["failed", "CI failed on Windows"], ["unrun", "GitHub had no Mac for CI"]].map(([state, says]) => [says, stepsOf({ now: null, done: ["plan", "build", "review", "uat"], ci: ci(state, says) }), "idle", state === "failed"]),
 ];
 const AGENT = {
   id: "full", name: LONG, icon: null, state: "blocked", now: "blocked", says: "Needs you since 11:20pm", task: "Stop the nav flicker on sign-in", steps: STEPS[2][1], doing: "Push it to main?", said: SENTENCE,

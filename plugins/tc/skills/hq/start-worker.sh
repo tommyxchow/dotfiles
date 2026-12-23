@@ -166,7 +166,7 @@ elif [ -z "$continue" ]; then
 fi
 # Git Bash otherwise rewrites what looks like a Unix path, in the brief too.
 [ -z "$windows" ] || folder=$(cygpath -m "$folder")
-# New work starts at its plan, so its row reads "Plan, 1 of 6" until it says more.
+# New work starts at its plan, so its row reads "Plan 1 of 5" until it says more.
 # A session in a folder already there may only answer a question, which has no steps.
 step=()
 [ -z "$made" ] || step=(--label tc.step=plan)

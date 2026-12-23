@@ -16,8 +16,7 @@ import { laterThan } from "./shared/home-data.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { ICON, TEXT, isDark, lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
-import { whereOf } from "./shared/steps.js";
-import { STEPS_H, isShipped, middleOf, stepLine } from "./shared/steps-view.js";
+import { STEPS_H, middleOf, stepLine, whereIn } from "./shared/steps-view.js";
 import { LIVE, stateColor, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
 import { AGENT_GAP, AGENT_HIGH, AGENT_LEAST, AGENT_LEAST_TWO, AGENT_X, AGENT_Y, CODE, CODE_LINE, GOAL, LOOK, LOOK_NAME, LOOK_X, PICTURE, PICTURE_AT, PICTURE_IN, SMALL, WALKER, WALKERS, WALK_ROOM, addedLine, removedLine } from "./home-style.js";
@@ -79,16 +78,16 @@ function look(t, id, it, wide) {
 
 // ---- the agent on its steps
 
-// Nothing is known of its work, so there are no steps: six empty marks would read as none of them done.
+// Nothing is known of its work, so there are no steps: five empty marks would read as none of them done.
 const UNKNOWN = { name: "No steps yet", count: "" }, NOTHING = { name: "", count: "" };
 const BESIDE = 6; // Between it and the words.
 const CLEAR = 2; // Between its feet and the mark, or an × reads as part of them.
 
-// It walks with its ring, so only when its step has just changed (`walks` in motion.js). The six names are on the card that opens.
+// It walks with its ring, so only when its step has just changed (`walks` in motion.js). The five names are on the card that opens.
 function walk(t, agent, room) {
   const { address, steps, state, wrong } = agent, { size, under } = WALKERS[agent.app?.icon] ?? WALKER, body = agent.app && appIcon(agent.app, size, t);
-  const now = steps ? steps.findIndex(({ at }) => at === "now") : -1, at = !steps ? 0 : now < 0 ? 5 : now, stand = STEPS_H + CLEAR - under, middle = middleOf(at, room);
-  const again = steps && isShipped(steps) && LIVE.has(state), { name, count } = again ? NOTHING : steps ? whereOf(steps) : UNKNOWN; // At it again after it shipped: its state is at the card's top.
+  const now = steps ? steps.findIndex(({ at }) => at === "now") : -1, at = !steps ? 0 : now < 0 ? steps.length - 1 : now, stand = STEPS_H + CLEAR - under, middle = middleOf(at, room);
+  const { name, count } = steps ? whereIn(steps, state) ?? NOTHING : UNKNOWN; // At it again after it shipped: its state is at the card's top.
   // It stands over the middle of its step's mark, and within the card at both ends. Its words go ahead of it on the last step, and wherever they don't fit after it.
   const x = Math.round(Math.max(0, Math.min(room - size, middle - size / 2))), ahead = x + size + BESIDE + textPx(`${name} ${count}`, SMALL) > room, moves = !isStill(), id = `${room}-${address}`;
   const pace = steps ? t.motion?.walks?.(`walker-${id}`, at, WALK) ?? HELD : HELD;

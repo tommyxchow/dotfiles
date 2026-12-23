@@ -21,9 +21,14 @@ import { stateSaid, stepState } from "./shared/work-states.js";
 export const hueName = (row) => { const { color, loud } = stateOf(row.state); return loud ? "wrong" : color; };
 export const hueOf = (t, row) => hueIn(t, hueName(row));
 
-// A row and the rest of its checkout's work, a line each, for a card.
-const plainLines = (row) => [row, ...row.also].map((one) => ({ icon: stateOf(one.state).icon, hue: hueName(one), says: spelled(one), counts: one.state === "lines" ? countsOf(one) : null, url: one.url }));
-export const linesOf = (t, row) => drawn(t, { work: plainLines(row) }).work;
+// A row and the rest of its checkout's work, a line each, for a card. What CI came to is the first of them, as the last of its `steps`
+// says it, and a pull request's own line says the rest of it.
+function plainLines(row, steps) {
+  const ci = steps?.at(-1).ci, line = (one) => ({ icon: stateOf(one.state).icon, hue: hueName(one), says: spelled(one), counts: one.state === "lines" ? countsOf(one) : null, url: one.url });
+  const rest = (row ? [row, ...row.also] : []).filter((one) => !ci || one.number || one.url !== ci.url || !one.url).map((one) => (ci && one === row && one.number && one.review ? { ...one, state: one.review } : one));
+  return [...(ci ? [{ ...line({ state: row?.url && !row.number ? row.state : ci.state, also: [] }), says: ci.says, url: ci.url }] : []), ...rest.map(line)];
+}
+export const linesOf = (t, row, steps) => drawn(t, { work: plainLines(row, steps) }).work;
 
 const LATELY = 3;
 // The terminal label that says what a session's work is for, in a sentence. HQ gives its workers one, and a session can
@@ -33,7 +38,7 @@ export const goalOf = (k) => oneLine(k?.labels?.[GOAL_LABEL]);
 // What counts as something it finished, of what the log has.
 const FINISHED = new Set(["shipped", "read"]);
 // When each agent's step label last changed, kept for the next copy of the sidebar. More than run in a day.
-const LABELS = "work.labels", LABELS_MOST = 100;
+const LABELS = "work.labels", LABELS_MOST = 100, START = new Set(["plan", "build"]);
 // How long after an agent stops or starts its words are read, for what it's still writing.
 const SETTLE_MS = 1000;
 const LIVE = new Set(["working", "waiting", "blocked"]), turnOf = (k) => `${k.status}|${k.turn ?? ""}`;
@@ -75,13 +80,14 @@ export class Work {
       if (!owner) this.loose.push({ ...left, address, by, opens: running.has(address) ? nameOf(running.get(address)) : null });
       this.all.push({ row: { ...left, address }, owner, by });
     }
-    // When each one's step label last changed. One that was there from the start could be from any time.
+    // When each one's step label last changed, and when it last went `back` to the start, which a later step keeps. One that was there from the start could be from any time.
     let changed = false;
     for (const [at, k] of live) {
       const value = k.labels?.[STEP_LABEL] ?? "", had = this.labels.get(at);
       if (had && had.value === value) continue;
       this.labels.delete(at); // Last, so the oldest go first.
-      this.labels.set(at, { value, at: had ? now : 0 });
+      const since = had ? now : 0;
+      this.labels.set(at, { value, at: since, back: START.has(labelled(value)?.now) ? since : had?.back });
       changed = true;
     }
     if (changed && this.persist) localStorage.setItem(LABELS, JSON.stringify([...this.labels].slice(-LABELS_MOST)));
@@ -107,13 +113,14 @@ export class Work {
     // Another session can have had the name before this one started. One at work on another day than it shipped is on
     // the next thing, whether or not it has said so.
     const last = this.went.get(nameOf(k))?.find((entry) => entry.at >= (k.created_ms ?? 0) && (k.status !== "working" || dayOf(entry.at) === this.today)), label = k.labels?.[STEP_LABEL];
-    // Back at the start since then, it's on the next thing.
-    const anew = ["plan", "build"].includes(labelled(label)?.now) && this.labels.get(k.address)?.at > last?.at;
+    // Back at the start since then, it's on the next thing, whether or not it has got further with that. A step marked done
+    // later, as HQ does for a review it knows of, isn't that.
+    const back = this.labels.get(k.address)?.back, anew = row?.state !== "joined" && back > (row?.main ? row.pushed ?? row.at : last?.at);
     // Its turn is over and its commits only wait to be pushed. One that never had a turn made none of them.
     const ready = ["idle", "done"].includes(k.status) && k.turn > 0 && readyToPush(row);
     // Nor did it make the edits there, so they don't put it at Build.
     const found = ["idle", "done"].includes(k.status ?? "idle") && k.turn === 0 && ["lines", "push"].includes(row?.state);
-    return { row, plan, did, ready, goal: goalOf(k), wrong: Boolean(row && stateOf(row.state).loud), steps: stepsFor(found ? null : row, { plan: Boolean(plan), label, ready, shipped: last?.kind === "shipped" && !anew ? last : null }) };
+    return { row, plan, did, ready, goal: goalOf(k), wrong: Boolean(row && stateOf(row.state).loud), steps: stepsFor(found ? null : row, { plan: Boolean(plan), label, ready, anew, shipped: last?.kind === "shipped" && !anew ? last : null }) };
   }
 
   // What it's for, by its label, else its plan's title, else its change's.
@@ -146,11 +153,11 @@ export class Work {
 
   // The part of its card that has no words of its own: how full it is, where its work stands and what it did
   // lately, as plain data, since the Home page draws it too (shared/home-data.js).
-  more(k, { row, did } = this.of(k), now = Date.now()) {
+  more(k, { row, did, steps } = this.of(k), now = Date.now()) {
     const label = k.labels ?? {}, high = Boolean(label.ctxhigh), [, percent] = /^(\d+)% \S+\/\S+$/.exec(label.ctxhigh || label.ctx || "") ?? [];
     const last = this.ended.get(nameOf(k))?.find((entry) => entry.at >= (k.created_ms ?? 0)); // A session of the same name before it can have finished others.
     return {
-      finished: last ? { title: last.title, at: last.at, kind: last.kind } : null, work: row ? plainLines(row) : [], context: percent ? { percent: Number(percent), high, says: `Context ${percent}% full` } : null,
+      finished: last ? { title: last.title, at: last.at, kind: last.kind } : null, work: plainLines(row, steps), context: percent ? { percent: Number(percent), high, says: `Context ${percent}% full` } : null,
       did: did.slice(0, LATELY).map((entry) => ({ id: entry.id, kind: entry.kind, title: titleOf(entry), at: day(entry.at, { now }) })),
     };
   }

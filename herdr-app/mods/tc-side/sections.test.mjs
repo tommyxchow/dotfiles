@@ -3438,7 +3438,7 @@ test("resting on a doc shows what it asks whole, then the questions it holds, or
 
 test("resting on an agent that's stopped shows the agents list's card, and what Herdr says of it until the list has", async () => {
   const stopped = { address: "t9", name: "csv", status: "blocked", program: claude, state: "live", report: { msg: "Which name?" } };
-  const steps = ["plan", "build", "ci", "review", "uat", "shipped"].map((id) => ({ id, name: id, at: id === "ci" ? "now" : "next" })), told = { address: "t9", name: "csv", state: "blocked", task: "Fewer columns", steps, since: Date.now() - 5 * 60000 };
+  const steps = ["plan", "build", "review", "uat", "shipped"].map((id) => ({ id, name: id, at: id === "review" ? "now" : "next" })), told = { address: "t9", name: "csv", state: "blocked", task: "Fewer columns", steps, since: Date.now() - 5 * 60000 };
   const card = async (shared) => (await open({ terminals: [hq, stopped], agents: [{ address: "t1", pane: "p1" }, stopped], shared })).rest("stopped-t9");
   const full = await card({ "tc.side.stopped": [told] });
   assert.match(text(full), /^csvNeeds you since \d+:\d\d[ap]mFewer columnsWhich name\?/);

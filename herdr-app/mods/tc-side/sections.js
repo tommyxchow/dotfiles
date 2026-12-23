@@ -61,7 +61,7 @@ const KEPT_SHARE = 1 / 3;
 const DAYS = 7;
 
 // Where work with no agent stands, as one of the states an agent has.
-const standing = ({ state }) => { const { loud, step } = stateOf(state); return loud ? "wrong" : (step === "ci" && state === "running") || state === "rereview" ? "waiting" : "idle"; };
+const standing = ({ state }) => { return stateOf(state).loud ? "wrong" : state === "running" || state === "rereview" ? "waiting" : "idle"; };
 
 // How it stands at its step, for the mark there in its card.
 const nowOf = ({ state }) => stepState(state === "running" ? "working" : null, stateOf(state).loud);
@@ -176,7 +176,7 @@ export class Sections {
 
   workCard(t, row, steps) {
     return agentCard(t, { id: row.id, name: row.name, icon: svg(stateOf(row.state).icon).size(ICON).flex_none().text_color(hueOf(t, row)), who: whoAre(row.by), note: [byline(row.by), !row.url && row.opens && `opens ${row.opens}`].filter(Boolean).join(", ") || null, steps, now: nowOf(row),
-      work: linesOf(t, row) });
+      work: linesOf(t, row, steps) });
   }
 
   rows(t, width) {

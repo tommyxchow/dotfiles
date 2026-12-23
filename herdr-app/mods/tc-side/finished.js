@@ -16,6 +16,7 @@ import { lights } from "./shared/motion.js";
 import { openMenu, shaded } from "./shared/open-menu.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { tipOn } from "./shared/tip.js";
+import { waitingOnly } from "./shared/waiting.js";
 
 const CLOSE = "Close finished";
 // How much of the heading its button takes, with the space on both sides.
@@ -61,7 +62,7 @@ function plainly(k, { tab, helpers = 0 }) {
   // A doc of its own with a question still open, or a plan that needs you: what you say to it goes to the session.
   const plan = shared(PLANS)?.find((one) => one.address === k.address)?.path;
   if (shared(DOC_QUESTIONS)?.some((doc) => doc.needs && doc.to?.address === k.address) || (plan && shared(NEEDS_DOCS)?.some(({ path }) => path === plan))) return "asks";
-  return !["idle", "done", undefined, null].includes(k.status) ? "working" : helpers ? "running" : null;
+  return !["idle", "done", undefined, null].includes(k.status) ? (waitingOnly(k) ? "running" : "working") : helpers ? "running" : null; // One that watches CI is under Idle too.
 }
 
 // What's known of the sessions under the Idle heading, kept by the sidebar.

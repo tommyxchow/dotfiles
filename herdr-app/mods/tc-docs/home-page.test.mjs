@@ -353,10 +353,10 @@ test("Agents has every agent, as cards or by their steps, and is on the one it w
 });
 
 test("the table's steps are the marks a row has: filled when done, a gray slash when skipped, and the state's color on the one it's at", async () => {
-  const page = await mod({ page: "agents", ...shared(CLEAR, work([agent("a", "blocked", { steps: stepsOf({ now: "ci", done: ["build"] }) }), agent("b", "shipped", { steps: stepsOf({ done: ["build", "shipped"] }) })])) });
+  const page = await mod({ page: "agents", ...shared(CLEAR, work([agent("a", "blocked", { steps: stepsOf({ now: "review", done: ["build"] }) }), agent("b", "shipped", { steps: stepsOf({ done: ["build", "shipped"] }) })])) });
   localStorage.setItem("agents.view", "steps");
   const t = theme(), drawn = page.draw(), fill = (id, step) => { const mark = find(drawn, `step-${id}-${step}`); return mark && (style(mark, "bg") ?? style(mark, "border_color") ?? style(findAll(mark, (n) => n.kind === "svg")[0], "text_color")); };
-  assert.deepEqual(["plan", "build", "ci", "review", "shipped"].map((step) => fill("a", step)), [skipped, done, stateColor(t, "blocked"), ahead, ahead]);
+  assert.deepEqual(["plan", "build", "review", "uat", "shipped"].map((step) => fill("a", step)), [skipped, done, stateColor(t, "blocked"), ahead, ahead]);
   assert.equal(fill("b", "shipped"), t.finished);
 });
 
@@ -371,18 +371,18 @@ test("a row of the table has a tooltip only for what's cut", async () => {
   }
 });
 
-test("a step nothing proves says why under the pointer, and one that's proven says nothing", async () => {
-  const page = await mod({ page: "agents", ...shared(CLEAR, work([agent("a", "working", { steps: stepsOf({ now: "uat", done: ["build", "ci", "review"], claimed: ["ci"] }) })])) });
+test("a skipped step says why under the pointer, Shipped says what CI came to, and the rest say nothing", async () => {
+  const page = await mod({ page: "agents", ...shared(CLEAR, work([agent("a", "working", { steps: stepsOf({ now: "uat", done: ["build", "review"], ci: { state: "failed", says: "CI failed on Windows", url: null } }) })])) });
   localStorage.setItem("agents.view", "steps");
   const drawn = page.draw();
-  const tips = (n) => n.tip ?? style(n, "accessibility_label"), said = findAll(drawn, tips).map(tips).filter((words) => /skipped:|only the agent/.test(words));
-  assert.deepEqual(said, ["Plan skipped: no plan file", "CI: only the agent says it passed"]);
+  const tips = (n) => n.tip ?? style(n, "accessibility_label"), said = findAll(drawn, tips).map(tips).filter((words) => /skipped:|CI/.test(words));
+  assert.deepEqual(said, ["Plan skipped: no plan file", "CI failed on Windows"]);
 });
 
 test("with no room for the table's columns, a row says its step in words over the bar, as the sidebar does", async () => {
   const page = await mod({ page: "agents", width: 500, ...shared(CLEAR, work([agent("a", "working", { says: "On it" }), agent("b", "idle", { steps: null }), agent("c", "working", { steps: null, since: Date.now() - 12.5 * 60_000 })])) });
   localStorage.setItem("agents.view", "steps");
-  assert.deepEqual(["a", "b", "c"].map((id) => text(page.at(`status-block-${id}`))), ["Build2 of 6", "Idle", "Working12m"]);
+  assert.deepEqual(["a", "b", "c"].map((id) => text(page.at(`status-block-${id}`))), ["Build2 of 5", "Idle", "Working12m"]);
 });
 
 test("a card shows a check only for what was dealt with, never for a question that was taken back", async () => {
@@ -726,7 +726,7 @@ test("every width puts its columns inside the page, and two of them only where b
     const at = layoutOf(width, 900), across = at.two ? at.main + at.gap + at.side : Math.max(at.main, at.abreast ? at.side * 2 + at.gap : at.side);
     assert.ok(at.left + across <= width, `${width}: ${at.left + across}`);
     if (at.two) assert.ok(at.main > at.side, `${width}`);
-    if (at.main >= TABLE_AT) { const { name, step, who } = columnsOf(at.main); assert.ok(name + 6 * step + who <= at.main && name >= 180, `${width}: ${name}`); }
+    if (at.main >= TABLE_AT) { const { name, step, who } = columnsOf(at.main); assert.ok(name + 5 * step + who <= at.main && name >= 180, `${width}: ${name}`); }
   }
 });
 

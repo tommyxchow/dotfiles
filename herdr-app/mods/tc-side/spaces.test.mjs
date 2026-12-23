@@ -69,6 +69,7 @@ test("a cancelled check says so on hover, in the color of one to act on", async 
   assert.equal(badgeColor(t, "#12 rereview ✓"), badgeColor(t, "#12 open ✓"));
   assert.equal(badgeColor(t, "CI ⊘"), badgeColor(t, "CI ✗"));
   assert.notEqual(badgeColor(t, "CI ⊘"), badgeColor(t, "CI ✓"));
+  assert.deepEqual([badgeTip("CI –"), badgeColor(t, "CI –")], ["Default branch: GitHub had no machine for CI", badgeColor(t, "CI ✓")], "and one with no machine isn't trouble");
   assert.equal(badgeColor(t, "#12 open ◌"), t.working_words, "checks still running");
 });
 
