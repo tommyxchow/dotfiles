@@ -1354,8 +1354,8 @@ test("a Markdown page is set in the font picked for docs", async () => {
   const font = () => fontOf(draw(), "One.");
   assert.equal(font(), "Allo TT", "a layout without the setting");
   host.state.layoutOptions = { docs_font: "libron" };
-  assert.equal(font(), "Libron H");
-  assert.equal(fontOf(draw(), "Plan"), "Libron H");
+  assert.equal(font(), "Literata");
+  assert.equal(fontOf(draw(), "Plan"), "Literata");
   host.state.layoutOptions = {};
 });
 

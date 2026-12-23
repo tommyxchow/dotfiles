@@ -148,6 +148,16 @@ version_older() {
   [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ] &&
     [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]
 }
+# Font files an earlier install put in Herdr's fonts folder, each with its checksum: Libron and Platypi, taken out in
+# December 2026. The test adds one of its own.
+DROPPED_FONTS="Libron_H-Regular.ttf 991601392
+Libron_H-Italic.ttf 2821519466
+Libron_H-Bold.ttf 949023861
+Libron_H-BoldItalic.ttf 3022332401
+Platypi-Regular.ttf 3101093710
+Platypi-Italic.ttf 2064103906
+Platypi-Bold.ttf 3539905133
+Platypi-BoldItalic.ttf 3969292851"
 copy_herdr_app_mods() {
   local dir name file files from to src target shared same app_version mod_version dropped held=""
   if ! command -v herdr-app >/dev/null 2>&1; then
@@ -250,6 +260,12 @@ copy_herdr_app_mods() {
         printf "  COPY  %s -> %s\n" "$target" "${src#"$MODS_FROM"/}"
       fi
     done
+  done
+  # The serifs taken out leave too, but only the very files put there from here: one you added yourself can have the same name.
+  printf '%s\n' "$DROPPED_FONTS" | while read -r name sum; do
+    target="$HERDR_APP_DIR/fonts/$name"
+    [ -f "$target" ] && [ "$(cksum < "$target" | cut -d' ' -f1)" = "$sum" ] || continue
+    rm -f "$target" 2>/dev/null || true
   done
   # Under set -e an unguarded node failure would end the whole install here.
   if command -v node >/dev/null 2>&1 && ! node "$MODS_FROM/herdr-app/check-themes.mjs" "$HERDR_APP_DIR" "$app_version" "$MODS_FROM"/herdr-app/themes/*.json; then

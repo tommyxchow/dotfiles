@@ -51,7 +51,7 @@ export const isZoomed = (tab) => Boolean(spaces().flatMap((s) => s.tabs).find((o
 // The fonts a doc can be read in, as the arrow beside Aa lists them. A narrow row has no room for it, and Aa and Settings still do.
 const FONTS = [{ value: "allo", label: "Sans", family: UI_FONT }, ...SERIFS];
 // How far up each name goes to share its row's line with the check mark, since every font sits at its own height (measured on Windows at 1x).
-const UP = { libron: -1, literata: 2, plex: 1, platypi: 1 };
+const UP = { literata: 2, plex: 1 };
 const listsFonts = (width) => width >= TIGHT;
 // That arrow is narrower than a tool and touches Aa, so the two read as one.
 const ARROW = 20;

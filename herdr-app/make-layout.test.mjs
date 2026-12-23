@@ -56,11 +56,11 @@ test("what a doc is set in is Sans or Serif in Settings > Look, Sans at first, w
   assert.ok(allo.includes("OFL.txt"));
 });
 
-test("which serif Serif means is a second choice under it, Libron at first, and each one ships in four styles with its license", () => {
+test("which serif Serif means is a second choice under it, Literata at first, and each one ships in four styles with its license", () => {
   const { options } = tcLayout(main(), "0.1.20"), { docs_serif: serif } = options, names = Object.keys(options);
 
   assert.equal(names.indexOf("docs_serif"), names.indexOf("docs_font") + 1);
-  assert.equal(serif.default, "libron", "so nothing changes until another is picked");
+  assert.equal(serif.default, "literata", "which is also what a saved one that was taken out reads as");
   assert.deepEqual(serif.choices, SERIFS.map(({ value, label }) => ({ value, label })));
   assert.ok(serif.choices.length >= 2 && serif.choices.length <= 6, "as many as Herdr's Settings takes");
   for (const { family, folder } of SERIFS) {

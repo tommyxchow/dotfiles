@@ -14,7 +14,7 @@ import { lit, checkOver, isStill, loadedIn } from "./motion.js";
 import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, UI_FONT, lookOf } from "./look.js";
 import { tipOn } from "./tip.js";
 
-// Where a full line of docs holds about 81 characters in Allo and 78 in Libron. 45 to 75 is the usual
+// Where a full line of docs holds about 81 characters in Allo and 80 in Literata. 45 to 75 is the usual
 // advice for reading at length (Bringhurst), and 80 the most (WCAG 1.4.8), but docs are mostly short
 // bullets to skim, and 560, at 71, felt narrow (question 264, December 2026). Text is 16 to
 // read, 14 in tables and code, 18 and 22 in headings, and 30 in a title, 24 in a narrow pane.
@@ -23,7 +23,7 @@ export const titleSize = (width) => (width < 560 ? 24 : 30);
 
 // The font a page's running text is set in: its title, headings, paragraphs and lists. The rest of it, like tables,
 // captions and buttons, is in UI_FONT, which reads better small. Settings > Look offers two (make-layout.mjs): Serif,
-// saved as "libron" whichever serif it means, and Sans, which is also what a layout without the
+// saved as "libron", the first one there was, whichever serif it means now, and Sans, which is also what a layout without the
 // setting gets, and "figtree", a third choice until December 2026. The setting under it says which serif.
 export const serif = () => layoutOptions().docs_font === "libron";
 const serifFont = () => (SERIFS.find((s) => s.value === layoutOptions().docs_serif) ?? SERIFS[0]).family;

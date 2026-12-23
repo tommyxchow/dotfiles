@@ -214,7 +214,7 @@ test("a narrow bar drops its counts before they'd cut the file's name, however l
 test("in Serif the page's running text is set in it, and its file rows and captions aren't", async () => {
   const { panel, draw } = await open({ layoutOptions: { docs_font: "libron" } }), page = draw();
 
-  assert.equal(fontOf(page, panel.reader.page.summary.title), "Libron H");
+  assert.equal(fontOf(page, panel.reader.page.summary.title), "Literata");
   assert.equal(fontOf(page, "save.js"), "Allo TT");
   assert.equal(fontOf(page, /^Line \d+$/), "Allo TT", "the caption over a piece of code too");
 });
@@ -638,7 +638,7 @@ test("another serif picked in Settings measures the whole page again", async (ct
   const { panel, draw, measure } = await open({ layoutOptions: { docs_font: "libron" } });
   measure(); panel.reader.height = 100; panel.reader.page.heights.forEach((_h, key, map) => map.set(key, 1000));
   const drawn = () => findAll(draw(), (n) => String(n.elementId ?? "").startsWith("item-")).length, near = drawn();
-  host.state.layoutOptions = { docs_font: "libron", docs_serif: "literata" };
+  host.state.layoutOptions = { docs_font: "libron", docs_serif: "plex" };
 
   assert.ok(near < panel.reader.page.items.length);
   assert.equal(drawn(), panel.reader.page.items.length);

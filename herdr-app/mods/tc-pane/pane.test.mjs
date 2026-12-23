@@ -59,7 +59,7 @@ test("the arrow beside Aa lists every reading font, each in its own, and stays o
   // The same with the arrow keys, and it goes with the keyboard.
   const list = pane.bar.fonts, press = (key) => find(pane.render(at), "fonts-list").handlers.on_key_down({ key }, { ...at, stop_propagation() {} });
   host.ran = []; press("down"); press("down"); press("enter");
-  assert.deepEqual([host.ran, list.open], [[["tc-docs.press=font=libron", undefined]], true]);
+  assert.deepEqual([host.ran, list.open], [[["tc-docs.press=font=literata", undefined]], true]);
   let focused = true;
   list.handle = { ...list.handle, is_focused: () => focused };
   const tick = () => ticks.forEach((fn) => fn(at));

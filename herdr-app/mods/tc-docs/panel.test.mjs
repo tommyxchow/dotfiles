@@ -1641,9 +1641,9 @@ test("the page's font button saves the same choice Settings > Look does, and lea
   assert.equal(saved.expected, was, "a change made meanwhile isn't overwritten");
   assert.deepEqual(saved.body, { theme: "x", layouts: { tc: { docs_open: "tab", docs_font: "libron" }, other: { docs_font: "allo" } } });
   host.state.layoutOptions = { docs_font: "libron" };
-  assert.deepEqual(button(), ["Switch to sans", "Libron H", true], "lit while the page is in serif");
-  host.state.layoutOptions = { docs_font: "libron", docs_serif: "literata" };
-  assert.deepEqual(button(), ["Switch to sans", "Literata", true]);
+  assert.deepEqual(button(), ["Switch to sans", "Literata", true], "lit while the page is in serif");
+  host.state.layoutOptions = { docs_font: "libron", docs_serif: "plex" };
+  assert.deepEqual(button(), ["Switch to sans", "IBM Plex Serif", true]);
   click(find(draw(), "font"), cx); await settle();
   assert.equal(saved.body.layouts.tc.docs_font, "allo");
   host.state.layoutOptions = { docs_font: "figtree" };
@@ -1651,10 +1651,10 @@ test("the page's font button saves the same choice Settings > Look does, and lea
 });
 
 test("the list of fonts marks the one the doc is in, whatever was saved", async () => {
-  for (const [saved, wanted] of [[{ docs_font: "allo", docs_serif: "plex" }, "allo"], [{ docs_font: "libron", docs_serif: "plex" }, "plex"], [{ docs_font: "libron", docs_serif: "source" }, "source"], [{ docs_font: "figtree" }, "allo"], [{ docs_font: "libron", docs_serif: "gone" }, "libron"]]) {
+  for (const [saved, wanted] of [[{ docs_font: "allo", docs_serif: "plex" }, "allo"], [{ docs_font: "libron", docs_serif: "plex" }, "plex"], [{ docs_font: "libron", docs_serif: "source" }, "source"], [{ docs_font: "figtree" }, "allo"], ...["libron", "platypi"].map((gone) => [{ docs_font: "libron", docs_serif: gone }, "literata"])]) {
     const { docs, row, draw, cx } = await open(DOCS, { ...here, layoutOptions: saved });
     docs.show(key("asks.md"), cx); draw(); row.fonts.setOpen(true, cx);
-    const tree = draw(), marked = ["allo", "libron", "literata", "plex", "platypi", "source"].filter((value) => findAll(find(tree, `font-${value}`), (el) => /check\.svg/.test(String(el[RAW]?.arg))).length > 0);
+    const tree = draw(), marked = ["allo", "libron", "literata", "plex", "platypi", "source"].filter((value) => find(tree, `font-${value}`)).filter((value) => findAll(find(tree, `font-${value}`), (el) => /check\.svg/.test(String(el[RAW]?.arg))).length > 0);
     assert.deepEqual(marked, [wanted], JSON.stringify(saved));
   }
 });
@@ -1683,9 +1683,9 @@ test("a font from the list is one save, and leaves the keyboard with the list", 
   host.state.writeTextFile = async (_path, body) => { saves.push(JSON.parse(body).layouts.tc); };
   docs.handle.focus = () => { focused++; };
   const press = async (command) => { saves = []; focused = 0; docs.runCommand(`press=${command}`, cx); await settle(); return [saves, focused]; };
-  assert.deepEqual(await press("font=platypi"), [[{ docs_open: "tab", docs_font: "libron", docs_serif: "platypi" }], 0]);
+  assert.deepEqual(await press("font=source"), [[{ docs_open: "tab", docs_font: "libron", docs_serif: "source" }], 0]);
   assert.deepEqual(await press("font=allo"), [[{ docs_open: "tab", docs_font: "allo" }], 0], "Sans keeps which serif was picked");
-  assert.deepEqual(await press("font=comic"), [[], 0], "one that isn't listed");
+  for (const gone of ["comic", "libron", "platypi"]) assert.deepEqual(await press(`font=${gone}`), [[], 0], "one that isn't listed");
   assert.deepEqual(await press("font"), [[{ docs_open: "tab", docs_font: "libron" }], 1], "Aa itself still swaps in one press");
 });
 
@@ -1969,13 +1969,15 @@ test("the font picked for docs sets its running text, and what's small or presse
   host.state.layoutOptions = { docs_font: "figtree" };
   assert.deepEqual(fonts(), split("Allo TT"), "a choice saved before there were two");
   host.state.layoutOptions = { docs_font: "libron" };
-  assert.deepEqual(fonts(), split("Libron H"), "a layout without a choice of serif");
+  assert.deepEqual(fonts(), split("Literata"), "a layout without a choice of serif");
   const laid = docs.lies(docs.doc());
-  host.state.layoutOptions = { docs_font: "libron", docs_serif: "literata" };
-  assert.deepEqual(fonts(), split("Literata"));
+  host.state.layoutOptions = { docs_font: "libron", docs_serif: "plex" };
+  assert.deepEqual(fonts(), split("IBM Plex Serif"));
   assert.notEqual(docs.lies(docs.doc()), laid, "its pieces are measured again");
-  host.state.layoutOptions = { docs_font: "libron", docs_serif: "gone" };
-  assert.deepEqual(fonts(), split("Libron H"), "a serif no longer listed");
+  for (const gone of ["libron", "platypi"]) {
+    host.state.layoutOptions = { docs_font: "libron", docs_serif: gone };
+    assert.deepEqual(fonts(), split("Literata"), `${gone}, which was taken out and can still be saved`);
+  }
   host.state.layoutOptions = { docs_font: "allo", docs_serif: "literata" };
   assert.deepEqual(fonts(), split("Allo TT"), "Sans, whatever Serif means");
   host.state.layoutOptions = {};
@@ -1987,7 +1989,7 @@ test("a font changed in Settings keeps what's being read in place, as the Aa but
   for (let i = 0; i <= 8; i++) docs.heights.set(`${id}|${i}`, 300);
   Object.assign(docs.scrolls.get(id), { viewport: 400, content: 2700, y: 1067 }); docs.held = null; draw();
   assert.equal(docs.held, null);
-  host.state.layoutOptions = { docs_font: "libron", docs_serif: "literata" }; draw();
+  host.state.layoutOptions = { docs_font: "libron", docs_serif: "plex" }; draw();
   assert.equal(docs.held?.piece, 4);
   host.state.layoutOptions = {};
 });
