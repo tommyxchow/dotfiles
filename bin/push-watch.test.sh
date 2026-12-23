@@ -14,6 +14,7 @@ failed=0
 mkdir -p "$tmp/bin" "$tmp/home"
 cmd="$tmp/push-watch"
 sed -e 's/^least=12 /least=4 /' -e 's/^told=20 /told=4 /' "$real" >"$cmd"
+chmod +x "$cmd"
 [ "$(grep -cE '^(least|told)=4 ' "$cmd")" = 2 ] || { echo "FAIL  push-watch's limits have moved, so its waits can't be shortened" >&2; exit 1; }
 
 cat >"$tmp/bin/ssh" <<'STUB'

@@ -14,7 +14,8 @@ trap 'rm -rf "${out:?}"' EXIT
 export out
 # Each suite's output is kept until it ends, so two never mix.
 one() {
-  local name=${1//\//_} start=$SECONDS end=passed
+  # Never a name that starts with a dot, like .claude's, which ls and * skip.
+  local name=suite-${1//\//_} start=$SECONDS end=passed
   bash "$1" >"$out/$name.log" 2>&1 </dev/null || { end=failed; echo "$1" >"$out/$name.failed"; }
   : >"$out/$name.ran"
   { echo "::group::$1 $end in $((SECONDS - start))s"; cat "$out/$name.log"; echo "::endgroup::"; } >"$out/$name.said"
