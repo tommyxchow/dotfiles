@@ -10,6 +10,7 @@ import { KEEP_DAYS, KINDS, dayOf, kindOf } from "./shared/activity.js";
 import { textPx } from "./shared/lines.js";
 import { ActivityLog, ChatCopy, NAME_GAP, appOf, follow, joint, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story, whose } from "./shared/activity-view.js";
 import { harnessIcon } from "./shared/app-icon.js";
+import { atFirst } from "./shared/gist.js";
 import { Gists } from "./shared/gist-view.js";
 import { codeFont } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -27,7 +28,6 @@ import { dayWords, has, searchWords } from "./docs.js";
 import { clock, daysAgo, longDay, moment } from "./shared/format.js";
 import { field } from "./shared/field.js";
 import { RowViews, onView } from "./shared/row-views.js";
-import { shownTitle } from "./shared/decision.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { keeps } from "./keeps.js";
 
@@ -234,7 +234,7 @@ export class ActivityPage {
     let tops = null, turn = null;
     const now = () => { if (turn !== heights.turn) { tops = topsOf(parts.map(tall)); turn = heights.turn; } return tops; };
     if (this.sizedAs !== size) { this.sizedAs = size; drawnAs.clear(); }
-    const as = ({ key, entry }) => (!entry ? key : entry.id !== this.opened ? entry.title : `${this.reading === entry.id}|${this.gists.ready(entry)}|open|${entry.title}`), known = (i) => drawnAs.get(parts[i].key) === as(parts[i]) && heights.has(parts[i].key);
+    const as = ({ key, entry }) => (!entry ? key : entry.id !== this.opened ? `${entry.change}|${entry.title}|${entry.more}` : `${this.reading === entry.id}|${this.gists.ready(entry)}|open|${entry.title}`), known = (i) => drawnAs.get(parts[i].key) === as(parts[i]) && heights.has(parts[i].key);
     // One above the view that came out another height would move what's being read, so the page goes along with it.
     const at = was && y > 0 ? pieceAt(was.tops, y) : 0, first = was?.keys[at];
     if (at > 0 && first === parts[at]?.key && Math.abs(now()[at] - was.tops[at]) >= 1) this.goTop(scroll, now()[at] + y - was.tops[at], height);
@@ -254,7 +254,7 @@ export class ActivityPage {
   drawnIn(t, wanted, line, now, size) {
     const { parts } = this.listed(), list = [];
     // What a row's looks come from, or null for the open one, whose copy button changes by itself.
-    const look = ({ entry, last }) => (entry.id === this.opened ? null : [entry.id, entry.kind, entry.at, entry.title, whose(entry), appOf(this.log.apps, entry, this.live)?.name, this.live.has(entry.by), last].join("|"));
+    const look = ({ entry, last }) => (entry.id === this.opened ? null : [entry.id, entry.kind, entry.at, atFirst(entry).title, whose(entry), appOf(this.log.apps, entry, this.live)?.name, this.live.has(entry.by), last].join("|"));
     for (const i of [...wanted]) for (const j of parts[i].block ?? []) wanted.add(j);
     for (let i = 0, from = 0; i <= parts.length; i++) {
       if (i < parts.length && !wanted.has(i)) continue;
@@ -289,7 +289,7 @@ export class ActivityPage {
     const by = () => small(h_flex()).gap(NAME_GAP).items_center().children(icon.length || tight ? icon : [div().w(ICON).flex_none()]).child(div().id(`${id}-by`).max_w(NAME_MAX).when(!tight, (el) => el.w(this.namesPx)).truncate().text_ellipsis_middle().when(textPx(name, TEXT) + 2 > NAME_MAX, (el) => el.map(tipOn(t, `${id}-by`, name, { within: id }))).child(name)); // Cut in the middle, since names from one job start alike.
     const time = () => small(figures(clock(entry.at), TEXT)).id(`${id}-time`).map(tipOn(t, `${id}-time`, moment(entry.at), { within: id }));
     // Where the log cut its title short, an open one has the rest of it, from its report.
-    const gist = open && this.gists.ready(entry) ? this.gists.of(entry) : null, said = gist ? this.gists.title(entry) : shownTitle(entry);
+    const gist = open && this.gists.ready(entry) ? this.gists.of(entry) : null, said = gist ? this.gists.title(entry) : atFirst(entry).title;
     // What the title has, past the session and the time. The button's room is kept while it's closed, and it never turns
     // bold, so its lines break at the same words as it opens.
     const titlePx = column - text - (tight ? 0 : TIME + GAP + (name ? ICON + NAME_GAP + this.namesPx + GAP : 0));

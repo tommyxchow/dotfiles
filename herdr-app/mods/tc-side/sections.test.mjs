@@ -2555,6 +2555,18 @@ test("a card says what its report says once that's read, and doesn't change whil
   assert.equal(seen(page.row("activity-d-inside")), before);
 });
 
+test("a row has the same short headline as its card, there before its report is, and one the log cut short gets the rest", async () => {
+  const home = tempFolder("side-test-").replaceAll("\\", "/"), reports = `${home}/.local/state/activity/reports`, long = "The list of everything your sessions did last week keeps its place while";
+  mkdirSync(reports, { recursive: true });
+  writeFileSync(`${reports}/2026-12-19-c.md`, `${long} more comes in.`);
+  const page = await activity([], logged([{ id: "b", by: "one", title: "The two-tabs fix is live on this PC: 2b2e530b is on main, and ./install.sh finished", more: "Why.", report: "2026-12-19-b.md" }, { id: "c", by: "two", title: `${long}…`, report: "2026-12-19-c.md" }, { id: "d", by: "three", kind: "decided", title: "95b: Yes, and it's live: as drawn" }], home)), { gists } = page.side.sections;
+  const says = (id) => seen(page.row(`row-activity-${id}`));
+  assert.match(says("b"), /^The two-tabs fix is live(?! on)/); assert.ok(says("c").startsWith(`${long}…`));
+  for (let i = 0; i < 400 && gists.asked.size; i++) await new Promise((done) => setTimeout(done, 5));
+  assert.ok(says("c").startsWith(`${long} more comes in`)); assert.match(says("d"), /^95B: Yes, and it's live: as drawn/, "a decision keeps its own words");
+  assert.match(seen(page.rest("activity-b")), /^The two-tabs fix is liveShipped/);
+});
+
 test("an entry with no report has every line of its own under its title, but one that is the title again", async () => {
   const { gistLines } = await loadMod("../shared/gist-view.js"), { gistOf } = await loadMod("../shared/gist.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme());
   const under = (title, more) => gistLines(t, "x", gistOf({ kind: "shipped", title, more }), { room: 300, past: title }).map(seen);

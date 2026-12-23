@@ -35,6 +35,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   session's `limits` label. On a plan with no such windows,
   `herdr-app do "tc-docs.budget=250"` sets the week's dollars, `tc-docs.budget=0` clears it,
   and the spending comes from `token-spend --json`.
+- **A row in Activity has its card's headline**, out of the log alone (`atFirst` in `shared/gist.js`), so it's there at once.
 - **What an Activity entry says at a glance is picked by `shared/gist.js` and drawn by `shared/gist-view.js`**, for the sidebar's card and
   the Activity page alike: a short headline, then one sentence or up to three points.
   Under them `shared/took-view.js` draws how long it took, to scale.

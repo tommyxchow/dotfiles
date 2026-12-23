@@ -12,7 +12,7 @@ import { Pipeline, countsOf, spelled, stateOf, stepsFor, wordsOf } from "./pipel
 import { Reviews } from "./reviews.js";
 import { Work, hueName, hueOf, linesOf } from "./work.js";
 import { dayOf } from "./shared/activity.js";
-import { shownTitle, toldIn } from "./shared/decision.js";
+import { toldIn } from "./shared/decision.js";
 import { day } from "./shared/format.js";
 import { ActivityLog, ChatCopy, appOf, credit, joint, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story } from "./shared/activity-view.js";
 import { Gists } from "./shared/gist-view.js";
@@ -294,7 +294,7 @@ export class Sections {
       .child(h_flex().relative().h_full().w(ICON).flex_none().items_center().children(joint(t, { last, top: (ROW - ICON) / 2 })).child(kindIcon(t, entry.kind)))
       // The count goes with the title, whose it is, and stands off from the time: a title that's cut fills its place, so only
       // the two gaps say which of them it belongs to.
-      .child(h_flex().flex_1().min_w(0).gap(COUNT_GAP).items_center().child(line(shownTitle(entry)).min_w(0)).when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(`+${more.length}`, TEXT)))))
+      .child(h_flex().flex_1().min_w(0).gap(COUNT_GAP).items_center().child(line(this.gists.title(entry)).min_w(0)).when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(`+${more.length}`, TEXT)))))
       .when(times > 0, (el) => el.child(line(day(entry.at, { now })).w(times).ml(GAP).flex_none().text_right().text_color(lookOf(t).faint)));
     // What's read while its card is up waits for the next one, since a card that grew would move what's under the pointer.
     const gist = this.cards.asOpened(id, "gist", this.gists.of(entry)), title = this.cards.asOpened(id, "title", this.gists.title(entry));
@@ -315,7 +315,7 @@ export class Sections {
       .children(alone ? [] : [...story(t, id, entry, gist, { room, past: title }), ...tookLine(t, id, entry, room).map((line) => div().child(line))].map(inset))
       .children(linkRow([report, ...linksOf(t, id, entry)].filter(Boolean)).map(inset))
       .when(more.length > 0, (el) => el.child(v_flex().mt(4).pt(8).border_t(1).border_color(t.border).child(div().text_color(t.dim).child("Earlier today")).children(more.slice(0, EARLIER).map((one) => h_flex().id(`${id}-${one.id}`).gap(GAP).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
-        .on_click(leave(() => run(`tc-docs.activity=${one.id}`))).child(kindIcon(t, one.kind)).child(line(shownTitle(one)).flex_1().min_w(0)).child(line(day(one.at, { now })).flex_none().text_color(t.dim))))
+        .on_click(leave(() => run(`tc-docs.activity=${one.id}`))).child(kindIcon(t, one.kind)).child(line(this.gists.title(one)).flex_1().min_w(0)).child(line(day(one.at, { now })).flex_none().text_color(t.dim))))
         .when(more.length > EARLIER, (list) => list.child(div().pl(INDENT_PX).text_color(t.dim).child(`and ${more.length - EARLIER} more in Activity`)))));
   }
 }
