@@ -369,17 +369,17 @@ export class Answering {
     }
     return null;
   }
-  // The rest of them, whose answer no question in `groups` has now: { says, ask } for each. It says which question it was for, so
+  // The rest of them, whose answer no question in `groups` has now: { says, ask, to, at } for each, `at` being the address of the one it was for. It says which question it was for, so
   // it's never told of under another, and stays until that one is answered or it's dismissed.
   missed(groups) {
     const asked = groups.flatMap((group) => group.asks);
-    return this.fails().filter((one) => !one.maybe).flatMap(({ to, asks, why }) => asks.map(whereNow).flatMap((was) => {
+    return this.fails().filter((one) => !one.maybe).flatMap(({ to, at, asks, why }) => asks.map(whereNow).flatMap((was) => {
       const ask = asked.find((one) => isOne(was, one)), kept = was.doc && answersTo(was.doc).said[was.key], answer = ask ? this.answer(ask) : kept;
       // Sent another way since the press, like in Docs or in chat, or it has another answer now.
       if (ask ? answer.sent || (was.picked ? answer.pick : isAnswered(answer)) : answer?.sent >= was.at || (was.picked && answer?.pick && answer.pick !== was.picked)) return [];
       if (this.isTakenBack(was, ask)) return [];
       const name = was.picked ? `${was.id ?? ""}${shownLetter(was.picked)}` : was.id ? `note on ${was.id}` : "note";
-      return [{ ask: was, says: `Your ${name} for \u201c${capital(titleOf(was))}\u201d didn't go to ${to}: ${why}.${!ask && isUnsent(kept || undefined) ? " It's still in the doc." : ""}` }];
+      return [{ ask: was, to, at, says: `Your ${name} for \u201c${capital(titleOf(was))}\u201d didn't go to ${to}: ${why}.${!ask && isUnsent(kept || undefined) ? " It's still in the doc." : ""}` }];
     }));
   }
   // Whether its pick was taken back, in Docs or another window, rather than lost with its question: that leaves an answer without
@@ -391,7 +391,7 @@ export class Answering {
   fail(group, asks, why) {
     this.unfail(asks);
     const left = asks.filter((ask) => !ask.typed);
-    if (left.length) this.failed.push({ to: called(group.to.name, group.to.address), asks: left, why });
+    if (left.length) this.failed.push({ to: called(group.to.name, group.to.address), at: group.to.address, asks: left, why });
   }
   // Nor is it said of one asked again with other choices, once that is answered.
   unfail(asks) {
@@ -410,7 +410,7 @@ export class Answering {
       if (this.outgoing.has(id) || Date.now() - (own().sending[id] ?? 0) < LOST_MS) { this.quiet.delete(was.id); continue; }
       if (!this.quiet.delete(was.id)) { this.quiet.add(was.id); continue; }
       this.unfail([...was.asks, ...was.next]);
-      keepOwn({ out: without(own().out, id), lost: [...own().lost, { to: was.to, asks: was.asks, why: "", maybe: true }, ...(was.next.length ? [{ to: was.to, asks: was.next, why: "the sidebar reloaded before its turn came" }] : [])] });
+      keepOwn({ out: without(own().out, id), lost: [...own().lost, { to: was.to, at: was.at, asks: was.asks, why: "", maybe: true }, ...(was.next.length ? [{ to: was.to, at: was.at, asks: was.next, why: "the sidebar reloaded before its turn came" }] : [])] });
       this.markSending({ group: { id, asks: was.asks }, id: was.id }, null);
       cx.notify();
     }

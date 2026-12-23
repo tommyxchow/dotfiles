@@ -29,6 +29,7 @@ import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { NEXT, lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { Clicks, byline, grouped } from "./shared/work-rows.js";
+import { whoAre } from "./shared/session-line.js";
 import { TOP } from "./top-heading.js";
 
 // From an Activity row's title to how much more its session did: about a space, so it reads as the title's.
@@ -174,7 +175,7 @@ export class Sections {
   }
 
   workCard(t, row, steps) {
-    return agentCard(t, { id: row.id, name: row.name, icon: svg(stateOf(row.state).icon).size(ICON).flex_none().text_color(hueOf(t, row)), note: [byline(row.by), !row.url && row.opens && `opens ${row.opens}`].filter(Boolean).join(", ") || null, steps, now: nowOf(row),
+    return agentCard(t, { id: row.id, name: row.name, icon: svg(stateOf(row.state).icon).size(ICON).flex_none().text_color(hueOf(t, row)), who: whoAre(row.by), note: [byline(row.by), !row.url && row.opens && `opens ${row.opens}`].filter(Boolean).join(", ") || null, steps, now: nowOf(row),
       work: linesOf(t, row) });
   }
 

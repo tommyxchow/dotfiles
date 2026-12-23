@@ -11,6 +11,7 @@ import { textButton } from "./shared/buttons.js";
 import { day, daysAgo } from "./shared/format.js";
 import { called } from "./shared/hq.js";
 import { textPx, wide } from "./shared/lines.js";
+import { named, namedPx } from "./shared/session-line.js";
 import { TEXT } from "./shared/look.js";
 import { lit } from "./shared/motion.js";
 import { tipFor } from "./shared/red-card.js";
@@ -83,7 +84,7 @@ export function asked(t, view) {
     // An open one with nothing to show yet opens the session that has it, or HQ, which keeps the list, to ask about it there.
     const session = !links.length && STANDS.get(ask.stands).open && (sessions.get(ask.by) ?? keeper)?.address, follow = (go) => (cx) => { view.looked.open(ask); go(cx); };
     const go = links.length ? follow((cx) => view.follow(links[0], cx)) : session ? follow(() => goTo(session)) : null, ends = links.length ? links.map(opens) : session ? ["arrow-right"] : [];
-    const stands = ask.stands === "working" && ask.by ? `${says} in ${called(ask.by, sessions.get(ask.by)?.address)}` : says, at = day(ask.at), words = room - MARK - 10, cut = wide(ask.title, LEAD) > words - wide(at, TEXT) - 10 || textPx(stands, TEXT) > words / 2 || textPx(stands, TEXT) + 12 + wide(ask.more, TEXT) > words - ends.length * END;
+    const stands = ask.stands === "working" && ask.by ? `${says} in ${called(ask.by, sessions.get(ask.by)?.address)}` : says, who = ask.stands === "working" && ask.by ? [{ name: called(ask.by, sessions.get(ask.by)?.address), app: sessions.get(ask.by)?.program ?? view.log.apps?.names.get(ask.by.toLowerCase()) }] : [], at = day(ask.at), words = room - MARK - 10, cut = wide(ask.title, LEAD) > words - wide(at, TEXT) - 10 || namedPx(stands, who) > words / 2 || namedPx(stands, who) + 12 + wide(ask.more, TEXT) > words - ends.length * END;
     const el = h_flex().py(6).gap(10).items_start(), own = go ? pressable(t, id, el, go) : el.id(id).mx(-REACH).px(REACH);
     const end = (name, i) => { const face = h_flex().size(END).flex_none().items_center().justify_center().child(icon(`mods/tc-docs/${name}.svg`, t.dim)); return links.length < 2 ? face : lit(t, `${id}-link-${i}`, face, {}).cursor_pointer().map(tipOn(t, `${id}-link-${i}`, `Open ${nameOf(links[i])}`)).on_click((_e, cx) => { cx.stop_propagation(); follow((cx) => view.follow(links[i], cx))(cx); cx.notify(); }); };
     return own.relative().map(tipOn(t, id, cut ? tipFor([ask.title, [stands, ask.more].filter(Boolean).join(". ")].join("\n")) : null))
@@ -92,7 +93,7 @@ export function asked(t, view) {
       .child(h_flex().size(MARK).h(20).flex_none().items_center().justify_center().child(mark ? stateMark(t, mark) : icon("mods/tc-docs/minus.svg", t.dim, 12)))
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().h(20).gap(10).items_center().child(div().flex_1().min_w(0).truncate().text_size(LEAD).when(isNew, (e) => e.font_medium()).text_color(t.foreground).child(ask.title)).child(div().flex_none().text_color(t.dim).child(at)))
-        .child(h_flex().h(20).gap(12).items_center().child(div().flex_none().max_w("50%").truncate().text_color(ask.stands === "needs-you" ? t.foreground : t.dim).child(stands)).child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(ask.more))
+        .child(h_flex().h(20).gap(12).items_center().child(h_flex().flex_none().max_w("50%").text_color(ask.stands === "needs-you" ? t.foreground : t.dim).children(named(t, stands, who))).child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(ask.more))
           // The icon ends where the time above it does.
           .when(ends.length > 0, (e) => e.child(h_flex().flex_none().mr(-3).children(ends.map(end))))));
   };

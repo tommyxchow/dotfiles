@@ -56,6 +56,7 @@ import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
 import { loadDocs, lastDocs, state, firstRun, setDone, setAllDone, askAgain, markRead, markUnread, markSent, markOpened, forgetMarks, marks, lastRead, copyImage, folderThere, isMissing, openDocs, staleDocs, lookedAt, saveNext } from "./store.js";
 import { nextOf } from "./next.js";
+import { named as naming, programAt } from "./shared/session-line.js";
 import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { SendBar, typeInto } from "./typing.js";
 import { asksNow } from "./shared/docs-page.js";
@@ -1448,7 +1449,7 @@ export default class Docs extends View {
           .child(div().id(`title-${doc.key}`).map((e) => (action.does ? e.flex_none().max_w(Math.round(room * TITLE)) : e.min_w(0))).truncate().text_size(13).text_color(t.muted).when(Boolean(name), (e) => e.map(tipOn(t, `title-${doc.key}`, `From ${name}`))).child(doc.title))
           .when(!(under && action.does), (e) => e.child(this.timed(t, div(), `when-${doc.key}`, doc.at).flex_none().text_size(13).text_color(t.dim).child(tight || action.does ? this.dated(doc.at) : `${this.lasts(doc)}, ${whenIn(doc.at)}`)))
           // What the button acts on, since its own words never say. In a narrow pane it has the time's room.
-          .when(Boolean(action.does), (e) => e.child(div().min_w(0).truncate().text_size(13).text_color(t.muted).child(action.does))))
+          .when(Boolean(action.does), (e) => e.child(h_flex().min_w(0).text_size(13).text_color(t.muted).children(naming(t, action.does, action.who ?? [])))))
         .when(under, (e) => e.child(acts(h_flex()).pt(8).gap(6).child(go).when(room >= buttons, (e) => e.child(mark)))))
       .when(!under, (e) => e.child(besideAsk(acts(h_flex()).flex_none().gap(6)).child(mark).child(go))), open);
   }
@@ -1466,9 +1467,9 @@ export default class Docs extends View {
     if (this.answers.sending(doc)) return { ...of, kind: "send", now: "Sending…", press: () => {} };
     if (!next) return { ...of, kind: questionsIn(doc).length ? "answer" : "open", press: (cx) => this.turn(1, doc.key, cx) };
     const copied = next.kind === "copy" && this.copies.at(`next-${doc.key}`, next.words).done;
-    return { ...of, kind: next.kind, does: tipFor(next.does), now: copied ? "Copied" : null, press: (cx) => this.doNext(doc, next, cx) };
+    return { ...of, kind: next.kind, does: tipFor(next.does), who: next.to ? [{ name: called(next.to.name, next.to.address), app: programAt(next.to.address) }] : [], now: copied ? "Copied" : null, press: (cx) => this.doNext(doc, next, cx) };
   }
-  mainButton(t, doc, { kind, does, now, press }, off = false) { return actionButton(t, `act-${doc.key}`, kind, (cx) => { if (!off) press(cx); cx.notify(); }, { does, now }); }
+  mainButton(t, doc, { kind, does, now, press, who }, off = false) { return actionButton(t, `act-${doc.key}`, kind, (cx) => { if (!off) press(cx); cx.notify(); }, { does, now, who }); }
   doNext(doc, next, cx) {
     if (next.kind === "copy") this.copies.at(`next-${doc.key}`, next.words).click(cx);
     else if (next.kind === "type") cx.spawn((cx) => typeInto(next.to, next.words, questionsIn(doc).length ? null : { path: doc.path, hash: doc.hash }, cx, this.press));
@@ -2391,7 +2392,7 @@ export default class Docs extends View {
     const room = column - 2 * FLOAT_PAD - 2, was = this.floated.key === doc.key ? this.floated : (this.floated = { key: doc.key, tall: 0, most: 0, last: null });
     const steps = (now, start) => this.changed.row(t, now, { read: lastRead(doc), room, start, hide: () => this.setHighlighted(doc, false), go: (stop, cx) => this.goToChange(doc, stop, cx) });
     const asks = this.askSteps.now, changes = now && steps(now, Boolean(asks)), rule = 9 + 2 * 4, arrows = asks && this.askSteps.arrows(t, "answers", asks, "question", (stop, cx) => this.goToChange(doc, stop, cx));
-    const answers = this.answers.bar(t, doc, { room, short: this.short(), arrows, next: (room) => this.wayOn(t, doc, room), comment: (cx) => this.onWhole(doc, cx) }, (id, label, onClick) => this.button(t, id, label, onClick));
+    const answers = this.answers.bar(t, doc, { room, short: this.short(), arrows, next: (room) => this.wayOn(t, doc, room), comment: (cx) => this.onWhole(doc, cx), closed: this.whose(doc).app }, (id, label, onClick) => this.button(t, id, label, onClick));
     const one = changes && answers && !answers.steps && changes.wide + rule + answers.wide <= room;
     // Alone in the bar, the changes fade out with it.
     const put = this.motion.aside("float", Boolean(changes || answers), doc.key, (el, up) => pop(el, up)), parts = changes || answers ? null : was.last;

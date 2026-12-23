@@ -3,10 +3,11 @@
 // page's cards are made of the same parts. `facts` is plain data, so any view can fill it in:
 // { id, name, icon, state, says, task, note, steps, now, work: [{ icon, color, says, counts, url }], doing, said, model, context: { percent, says, high },
 //   did: [{ id, icon, title, at }] }, and every one but `id` and `name` can be missing.
-// `counts` are the lines a change has, drawn before what `says` of them. `task` is what it's for, `note` a quiet line under the name, like whose work it is, and `shows` an element of the view's own.
+// `counts` are the lines a change has, drawn before what `says` of them. `task` is what it's for, `note` a quiet line under the name, like whose work it is, with the sessions it names in `who` (session-line.js), and `shows` an element of the view's own.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { namedLines } from "./session-line.js";
 import { kindIcon } from "./activity-view.js";
 import { appIcon } from "./app-icon.js";
 import { lineCounts } from "./figures.js";
@@ -32,13 +33,13 @@ const label = (t, words) => div().text_color(t.dim).child(words);
 // next to someone who doesn't follow them. Without it the name leads.
 export const goalOf = ({ task, name }) => (task && task.trim().toLowerCase() !== name.trim().toLowerCase() ? task : null);
 // In a card that opens, `picks` lets the words be selected. A card on the page is one button, which that would take the press from.
-export function cardHead(t, { id, name, icon, state, says, task, note }, picks = false) {
+export function cardHead(t, { id, name, icon, state, says, task, note, who = [] }, picks = false) {
   const goal = goalOf({ task, name }), words = (what, said, color) => (picks ? selectable(`card-${what}-${id}`, said, color) : said);
   return v_flex().id(`card-head-${id}`).gap(2)
     .child(h_flex().gap(GAP).items_center().when(Boolean(icon), (el) => el.child(icon)).child(div().flex_1().min_w(0).when(Boolean(goal), (el) => el.text_color(t.muted)).when(!goal, (el) => el.font_semibold()).child(words("name", name, goal ? t.muted : null)))
       .when(Boolean(says), (el) => el.child(h_flex().flex_none().gap(6).items_center().text_color(stateWords(t, state, t.muted)).children([stateMark(t, state), div().child(says)].filter(Boolean)))))
     .when(Boolean(goal), (el) => el.child(div().text_size(LEAD).font_semibold().child(words("goal", goal))))
-    .when(Boolean(note), (el) => el.child(div().text_color(t.muted).child(words("note", note, t.muted))));
+    .when(Boolean(note), (el) => el.child(div().text_color(t.muted).child(who.length ? namedLines(t, note, who) : words("note", note, t.muted))));
 }
 
 // How full an agent is, as a bar.

@@ -214,6 +214,7 @@ import { compact, count, thousands } from "./shared/format.js";
 import { codeFont } from "./shared/code-font.js";
 import { folderIn, textEm, textPx } from "./shared/lines.js";
 import { failed, notice, quoted } from "./shared/notice.js";
+import { iconPx, namedLines, programAt, tipNaming } from "./shared/session-line.js";
 import { iconButton, sendWords, textButton, solidButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
@@ -1365,10 +1366,10 @@ export default class Changes extends View {
         const sent = new Map(list.map(c => [c.id, c.text]));
         this.setPending(this.pending(root, on).flatMap(c => sent.get(c.id) !== c.text ? [c] : c.id === this.editing && this.draft.trim() !== c.text ? [{ ...c, went: c.text }] : []), root, on);
         this.removed = this.removed.filter(r => r.key !== this.commentsKey(root, on));
-        if (here()) this.sent = `Sent ${count(list.length, "comment", "comments")} to ${called(target.label, target.address)}`;
+        if (here()) this.sentTo = target; if (here()) this.sent = `Sent ${count(list.length, "comment", "comments")} to ${called(target.label, target.address)}`;
       } catch (e) {
         const failed = `Couldn't send to ${called(target.label, target.address)}`;
-        if (here()) this.sendError = `${failed}: ${e?.message ?? e}. Your comments are still here.`;
+        if (here()) this.sentTo = target; if (here()) this.sendError = `${failed}: ${e?.message ?? e}. Your comments are still here.`;
         else notify({ title: failed, body: `${e?.message ?? e}. Your comments are still in Changes.`, level: "error" });
       } finally {
         this.outgoing.delete(key); this.noteSend(key, null);
@@ -3017,8 +3018,9 @@ export default class Changes extends View {
     const filtered = this.filter.trim(), stateLine = !this.files.length && this.stateLine(t);
     // Past BESIDE_AT the Filter box and file list become a column beside the diff, which gets the
     // full height; in a narrower panel they stack above it and the list shrinks while a file is open.
-    const columned = this.columned() && !reading, names = target && !columned && textPx(sendsTo, TEXT) <= SEND_MOST, slots = this.countSlots(shown);
+    const columned = this.columned() && !reading, names = target && !columned && textPx(sendsTo, TEXT) + iconPx(programAt(target.address)) <= SEND_MOST, slots = this.countSlots(shown);
     // Removing the last comment keeps the header row while it can be undone, folded or not, so Undo stays where it was.
+    const got = this.sentTo, whoGot = got ? [{ name: called(got.label, got.address), app: programAt(got.address) }] : [];
     const kept = this.withRemoved(comments, "list"), drawer = this.motion.part("comments", "comments-drawer", this.commentsOpen, 6), listed = drawer ? kept : [], listing = kept.length > 0;
     const sendBar = [
       (listing || Boolean(this.sent || this.sendError)) && v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)
@@ -3030,9 +3032,9 @@ export default class Changes extends View {
             .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; this.motion.fold("comments", this.commentsOpen, cx); cx.notify(); })
             .child(div().flex_none().text_color(t.dim).child(foldArrow(t, "comments-arrow", this.commentsOpen)))
             .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(comments.length ? count(comments.length, "comment", "comments") : "No comments"))
-            .child(solidButton("comments-send", sending ? "Sending…" : names ? sendWords(t, who, canSend) : "Send", t, (cx) => this.send(cx), !canSend)
+            .child(solidButton("comments-send", sending ? "Sending…" : names ? sendWords(t, who, canSend, programAt(target.address)) : "Send", t, (cx) => this.send(cx), !canSend)
               // A long session name, and any in the narrow column, is left to the tooltip.
-              .map(tipOn(t, "comments-send", target && !names && sendsTo)))))
+              .map(tipOn(t, "comments-send", target && !names && sendsTo, tipNaming(t, target ? [{ name: who, app: programAt(target.address) }] : []))))))
         // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
         // Folded, the 6px under the row stays, so it grows from there.
         .when(listing && !drawer, (e) => e.child(div().h(6)))
@@ -3044,8 +3046,8 @@ export default class Changes extends View {
               .child(div().truncate().child(c.text.replace(/\s*\n\s*/g, " "))))
             .child(div().id(`comment-remove-${c.id}`).size(ROW).flex_none().flex().items_center().justify_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.dim).map(tipOn(t, `comment-remove-${c.id}`, "Remove this comment")).map(lights(t, `comment-remove-${c.id}`, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, "list", cx); }).child(svg("mods/workspace-chrome/x.svg").size(ICON)))))))))
         .when(listing && !target, (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.dim).child(`${sessions.some((s) => s.root === this.root && s.on === this.on) ? "" : "No agent runs in this folder. "}Pick a session above to send comments to.`)))
-        .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.finished_words).child(this.sent)))
-        .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.error).child(this.sendError))),
+        .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.finished_words).child(namedLines(t, this.sent, whoGot))))
+        .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.error).child(namedLines(t, this.sendError, whoGot)))),
     ].filter(Boolean);
     if (reading) return panel.children([this.reader.page?.items.length && this.files.length ? this.reader.render(t, cx) : div().flex_1().min_h(0).child(stateLine || (this.error ? this.stateLine(t) : notice("Loading changes…", t.dim))), ...sendBar]);
     const listSide = [

@@ -17,6 +17,7 @@ import { inDocs } from "./docs-open.js";
 import { appsIn } from "./harness.js";
 import { ICON, lookOf } from "./look.js";
 import { copyButton, withButton } from "./page.js";
+import { NAME_GAP } from "./session-line.js";
 import { tipOn } from "./tip.js";
 import { ownTitle } from "./titles.js";
 
@@ -100,8 +101,6 @@ export class ActivityLog extends LogReader {
 export const kindColor = (t, kind) => t[kindOf(kind).color];
 export const kindIcon = (t, kind) => svg(kindOf(kind).icon).size(ICON).flex_none().text_color(kindColor(t, kind));
 
-// Between a session's harness and its name, about a space, so the two read as one thing.
-export const NAME_GAP = 4;
 // The sessions running now, by the name the agents list gives each: { address, program }. The newest of a name, since a
 // session started again keeps it. Asked once for a draw, since every row looks in it.
 export const running = () => new Map(terminals().filter((k) => k.state === "live" && k.program?.agent).sort((a, b) => (a.created_ms ?? 0) - (b.created_ms ?? 0)).map((k) => [k.name || k.labels?.["tc.agent"] || ownTitle(k.title, k.program, k.address), k]));

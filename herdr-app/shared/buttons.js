@@ -6,6 +6,8 @@ import { h_flex } from "gpui-base";
 import { TEXT, ROW, FLOAT_RADIUS, ICON, edge, lookOf } from "./look.js";
 import { textPx } from "./lines.js";
 import { NO_FILL, lights, lit, more } from "./motion.js";
+import { NAME_GAP } from "./session-line.js";
+import { appIcon } from "./app-icon.js";
 import { tipOn } from "./tip.js";
 
 // Every button is flat: one fill at rest, a step more under the pointer and another while it's pressed. Nothing
@@ -44,7 +46,11 @@ export function solidButton(id, label, t, onClick, off = false, ends = false) {
 }
 
 // What the solid one says when it sends: who it goes to is the quieter half, since what a press does is Send.
-export const sendWords = (t, who, on = true) => h_flex().child("Send").child(div().font_medium().when(on, (e) => e.text_color(`${t.solid_foreground}a6`)).child(` to ${who}`));
+// `app` is its harness, where that's known.
+export function sendWords(t, who, on = true, app = null) {
+  const quiet = (words) => div().font_medium().whitespace_nowrap().when(on, (e) => e.text_color(`${t.solid_foreground}a6`)).child(words), icon = appIcon(app, ICON, on ? { ...t, foreground: t.solid_foreground } : { ...t, foreground: t.dim });
+  return h_flex().items_center().child("Send").children(icon ? [quiet(" to\u00a0"), div().mr(NAME_GAP).flex_none().when(!on, (e) => e.opacity(0.65)).child(icon), quiet(who)] : [quiet(` to ${who}`)]);
+}
 
 // A button with words, and an icon before them when it has one. Its click goes no further, so
 // it can sit on a row that has a click of its own. `quiet` leaves its fill off until it's pointed at, for one beside

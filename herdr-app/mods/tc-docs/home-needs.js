@@ -9,7 +9,7 @@ import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { textButton } from "./shared/buttons.js";
 import { cheer } from "./shared/cheer.js";
 import { openList } from "./shared/docs-open.js";
-import { NAME_GAP } from "./shared/activity-view.js";
+import { NAME_GAP, named as naming } from "./shared/session-line.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
 import { textPx, twoLines } from "./shared/lines.js";
@@ -128,7 +128,8 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
   // One that fits on its line without that room gets it, and then Mark as done comes up on the line under it.
   const runs = !under && marked && textPx(asks, ASK) <= whole && twoLines(asks, ASK, apart).rest, words = runs ? whole : apart;
   const most = Math.round(words * 0.4); // Of its line, for a doc's title beside what the button does.
-  const { lines, tip } = askIn(t, asks, words, one && item.kind === "doc" && SEVERAL.test(asks));
+  const own = item.kind === "agent" && item.from && asks.startsWith(item.from) && icon.length > 0; // It says who, so that has its icon.
+  const { lines, tip } = askIn(t, asks, words - (own ? ICON + 6 : 0), one && item.kind === "doc" && SEVERAL.test(asks));
   const { box } = lookOf(t), red = (part) => mix(t.background, t.needs, part), button = () => actionButton(t, `${name}-go`, action.kind, (cx) => { if (!done) action.press(cx); cx.notify(); }, { ...action, quiet: !first });
   // What it's from. After what's recommended it ends the line, and gives Mark as done its place under the pointer.
   const from = () => h_flex().min_w(0).gap(10).items_center().when(Boolean(led), (e) => e.id(`${name}-from`).w(ends).flex_none().justify_end().opacity(mark && over && !done ? 0 : 1).transition("opacity", PICK))
@@ -139,10 +140,10 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
     .child(glow(t, box - 1))
     .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `${name}-mark`, div().size(8).rounded_full().bg(t.needs), done, CHECK).mx(-3)))
     .child(v_flex().flex_1().min_w(0)
-      .child(clear(v_flex()).children(lines))
+      .child(own ? clear(h_flex()).gap(6).items_center().children(icon).child(v_flex().min_w(0).children(lines)) : clear(v_flex()).children(lines))
       .when(Boolean(pick) && under, (e) => e.child(div().h(20).truncate().text_color(t.muted).child(pick)))
       .when(Boolean(led || does || facts.length), (e) => e.child((led ? h_flex() : clear(h_flex())).h(20).gap(10).items_center().text_color(t.dim).when(Boolean(led), (e) => e.child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(pick))).child(from())
-        .when(Boolean(does), (row) => row.child(div().min_w(0).truncate().text_color(t.muted).child(does)))))
+        .when(Boolean(does), (row) => row.child(h_flex().min_w(0).text_color(t.muted).children(naming(t, does, action.who ?? []))))))
       .when(listed, (e) => e.child(asksTable(t, name, item, still, words, done)))
       .when(under, (e) => e.child(buttons(h_flex()).pt(8).child(button()).when(Boolean(mark) && words >= besides, (row) => row.child(mark)))))
     .when(!under, (e) => e.child(besideAsk(buttons(h_flex()), !led && !does && !facts.length).relative().when(Boolean(mark), (row) => row.child(div().absolute().top(runs ? 14 : 0).right(ACTION_WIDTH + 6).child(mark))).child(button()))), (cx) => { go(cx); cx.notify(); });

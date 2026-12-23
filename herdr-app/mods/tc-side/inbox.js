@@ -19,7 +19,8 @@ import { openList, slash } from "./shared/docs-open.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
 import { asksStill, isDealtWith, taskOf, DOC_LIST, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
-import { LogReader, NAME_GAP } from "./shared/activity-view.js";
+import { LogReader } from "./shared/activity-view.js";
+import { NAME_GAP, namedLines, programAt, tipNaming } from "./shared/session-line.js";
 import { answersOf, dayOf } from "./shared/activity.js";
 import { sameQuestion } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
@@ -913,18 +914,18 @@ export class Inbox {
     if (parts.length) this.saysIt.set(of, this.saysOf(parts));
     return h_flex().id(id).h(SEND_PX).my((LINE_PX - SEND_PX) / 2).px(9).flex_none().items_center().rounded(radius).font_medium().bg(t.solid).text_color(t.solid_foreground)
       .when(sending, (el) => el.opacity(0.6).on_click((_e, cx) => cx.stop_propagation()))
-      .when(!sending, (el) => el.cursor_pointer().map(tipOn(t, id, tip ?? (parts.length ? `To ${called(parts[0][0].to.name, parts[0][0].to.address)}` : null))).map(lights(t, id, { radius, color: solidOver, press: solidPress })).on_click((e, cx) => { cx.stop_propagation(); if (!isTwice(e)) cx.spawn((cx) => this.send(of, cx, card)); }))
+      .when(!sending, (el) => el.cursor_pointer().map(tipOn(t, id, tip ?? (parts.length ? `To ${called(parts[0][0].to.name, parts[0][0].to.address)}` : null), tipNaming(t, (tip ? parts : parts.slice(0, 1)).map(([{ to }]) => ({ name: called(to.name, to.address), app: programAt(to.address) }))))).map(lights(t, id, { radius, color: solidOver, press: solidPress })).on_click((e, cx) => { cx.stop_propagation(); if (!isTwice(e)) cx.spawn((cx) => this.send(of, cx, card)); }))
       .child(label);
   }
   // Why one didn't go, under the question it was for.
   failure(t, group, ask, name) {
     const why = this.answering.failure(group, ask);
-    return why ? [div().id(`send-failed-${name}`).text_color(t.error_words).line_height(`${LINE_PX}px`).child(why)] : [];
+    return why ? [div().id(`send-failed-${name}`).text_color(t.error_words).line_height(`${LINE_PX}px`).child(namedLines(t, why, [{ name: called(group.to.name, group.to.address), app: programAt(group.to.address) }]))] : [];
   }
   // One whose question is gone or changed has no row to say it on, so it's over them all until it's dismissed.
   missed(t) {
-    return this.answering.missed(this.answers().groups).map(({ ask, says }, i) => this.lay(`missed-${i}`, h_flex().id(`send-missed-${i}`).pl(8).py(6).gap(GAP).flex_none().items_start()
-      .child(div().flex_1().min_w(0).text_color(t.error_words).line_height(`${LINE_PX}px`).child(says))
+    return this.answering.missed(this.answers().groups).map(({ ask, says, to, at }, i) => this.lay(`missed-${i}`, h_flex().id(`send-missed-${i}`).pl(8).py(6).gap(GAP).flex_none().items_start()
+      .child(div().flex_1().min_w(0).text_color(t.error_words).line_height(`${LINE_PX}px`).child(namedLines(t, says, [{ name: to, app: programAt(at) }])))
       .child(h_flex().h(LINE_PX).flex_none().items_center().child(iconButton(`dismiss-${i}`, "mods/tc-docs/x.svg", true, t, (cx, e) => { if (isTwice(e)) return; this.answering.unfail([ask]); cx.notify(); }, "Dismiss")))));
   }
 
@@ -932,7 +933,7 @@ export class Inbox {
   leftOvers(t) {
     return this.answers().left.map((one, i) => this.lay(`left-${i}`, h_flex().id(`left-over-${i}`).px(8).py(6).gap(6).flex_none().items_start().line_height(`${LINE_PX}px`)
       .child(h_flex().w(this.lead || ICON + 2).h(LINE_PX).flex_none().items_center().child(svg(PENCIL).size(ICON).text_color(t.muted)))
-      .child(v_flex().flex_1().min_w(0).child(div().text_color(t.muted).child(capital(one.title))).child(div().text_color(lookOf(t).faint).child(LEFT[one.why](one))).child(selectable(`left-over-${i}-says`, one.note.trim(), t.foreground)))
+      .child(v_flex().flex_1().min_w(0).child(div().text_color(t.muted).child(capital(one.title))).child(div().text_color(lookOf(t).faint).child(namedLines(t, LEFT[one.why](one), [{ name: one.why === "hq" ? "HQ" : one.to, app: programAt(one.at) }]))).child(selectable(`left-over-${i}-says`, one.note.trim(), t.foreground)))
       .child(h_flex().h(LINE_PX).flex_none().items_center().child(iconButton(`put-away-${i}`, "mods/tc-docs/x.svg", true, t, (cx, e) => { if (isTwice(e)) return; this.answering.putAway(one); cx.notify(); }, "Dismiss")))));
   }
 

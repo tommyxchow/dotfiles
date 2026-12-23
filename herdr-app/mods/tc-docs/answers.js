@@ -31,6 +31,7 @@ import { LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { shownLetter } from "./shared/decision.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { iconButton, sendWords, solidButton, textButton } from "./shared/buttons.js";
+import { iconPx, named as naming, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
 import { tipOn } from "./shared/tip.js";
 import { keeps } from "./keeps.js";
 
@@ -699,21 +700,21 @@ export class Answers {
   // many are answered as they step: that's what is left to do, and the page shows which one they're at. A short pane leaves
   // the arrows out before it gives up its one row, and so does one too narrow for them beside the count. `steps` says
   // whether they're there.
-  bar(t, doc, { room, short, arrows = null, next = () => ({}), comment }, button) {
+  bar(t, doc, { room, short, arrows = null, next = () => ({}), comment, closed = null }, button) {
     if (!this.shows(doc)) return null;
     const told = this.told?.key === doc.key ? this.told : null, questions = questionsIn(doc), asks = questions.length > 0 && needsYou(doc, state()), comments = this.comments.waiting(doc).length;
     const words = (el) => el.px(FLOAT_WORDS).flex_none().whitespace_nowrap().font_medium().text_color(t.foreground);
     // Once the answers have all gone, the way on to the next doc that needs you, or that there's none.
     if (!asks && !comments) {
-      const px = (words) => textPx(words, TEXT) + ICON + 6 + 2 * FLOAT_WORDS, when = ` at ${clock(told.at)}`, way = told.went ? next(Math.max(room - px(told.text + when) - FLOAT_GAP, NEXT_LEAST)) : {}, on = way.el ? way : null;
+      const its = told.to?.address ? [{ name: called(told.to.name, told.to.address), app: programAt(told.to.address) }] : [], twice = its.reduce((sum, { app }) => sum + iconPx(app), 0), px = (words) => namedPx(words, its) + ICON + 6 + 2 * FLOAT_WORDS, when = ` at ${clock(told.at)}`, way = told.went ? next(Math.max(room - px(told.text + when) - FLOAT_GAP, NEXT_LEAST)) : {}, on = way.el ? way : null;
       // What came of it only once that's so, and where there's room for all of it.
       const most = room - (on ? on.wide + FLOAT_GAP : 0), ends = [begun(told) && `${called(told.to.name, told.to.address)} is on it.`, way.last && "No other doc needs you."].filter(Boolean);
-      while (ends.length > 1 && px(told.text + when + `. ${ends.join(" ")}`) > most) ends.shift();
-      const after = when + (ends.length ? `. ${ends.join(" ")}` : ""), says = told.text + after, full = px(says), wide = Math.min(full, most);
-      return { wide: wide + (on ? on.wide + FLOAT_GAP : 0), rows: [floatRow().id("answer-bar").child(words(h_flex()).id("answer-told").max_w(most).gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(full > most ? div().min_w(0).truncate().child(says) : h_flex().child(told.text).child(div().whitespace_nowrap().font_normal().text_color(t.muted).child(after))).when(full > most, (e) => e.map(tipOn(t, "answer-told", says)))).children(on ? [on.el] : [])] };
+      while (ends.length > 1 && px(told.text + when + `. ${ends.join(" ")}`) + twice > most) ends.shift();
+      const after = when + (ends.length ? `. ${ends.join(" ")}` : ""), says = told.text + after, full = px(says) + (ends.length > 1 || begun(told) ? twice : 0), wide = Math.min(full, most);
+      return { wide: wide + (on ? on.wide + FLOAT_GAP : 0), rows: [floatRow().id("answer-bar").child(words(h_flex()).id("answer-told").max_w(most).gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(full > most ? h_flex().min_w(0).children(naming(t, says, its)) : h_flex().children(naming(t, told.text, its)).child(h_flex().whitespace_nowrap().font_normal().text_color(t.muted).children(naming(t, after, its)))).when(full > most, (e) => e.map(tipOn(t, "answer-told", says)))).children(on ? [on.el] : [])] };
     }
     const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), picked = asks && this.waiting(doc).length > 0, ready = !sending && (picked || comments > 0);
-    const asked = asker(doc), to = sendsTo(doc), who = called(to.name, to.address), failed = this.failed?.key === doc.key ? this.failed.text : null;
+    const asked = asker(doc), to = sendsTo(doc), who = called(to.name, to.address), app = programAt(to.address), failed = this.failed?.key === doc.key ? this.failed.text : null;
     const gone = asked.address ? null : asked.name ? `${called(asked.name)} has closed${to.instead ? `, so ${who} gets these` : ready ? ", so copy these instead" : ""}.` : `Can't tell which session ${asks ? "asked" : "wrote this"}${to.instead ? `, so ${who} gets these` : ready ? ", so copy these and paste them there" : ""}.`;
     // Not once it has closed: whoever gets these next isn't the one that stopped.
     const back = asked.address ? questions.filter((q) => said[q.key]?.returned) : [];
@@ -721,20 +722,20 @@ export class Answers {
     // What went wrong or to look out for is on a line above, or on the button in a pane too short for one.
     const rest = (asks && sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped, aside = failed ?? rest ?? gone, hint = short && !failed && !rest ? gone : null;
     const counted = (does) => [asks && `${answered} of ${questions.length} ${does}`, comments && `${comments} unsent comment${comments === 1 ? "" : "s"}`].filter(Boolean).join(", "), counts = counted(sent && sent === answered ? "sent" : "answered");
-    const named = to.address && `Send to ${who}`, long = named && textPx(named, TEXT) > SEND_MOST - 26, name = long ? "Send" : named || (!comments ? "Copy answers" : picked ? "Copy both" : "Copy comments");
+    const named = to.address && `Send to ${who}`, long = named && textPx(named, TEXT) + iconPx(app) > SEND_MOST - 26, name = long ? "Send" : named || (!comments ? "Copy answers" : picked ? "Copy both" : "Copy comments");
     const recommends = asks && !sending && this.leftToRecommend(doc).length > 0 && (questions.length === 1 ? "Use recommended" : "Use all recommended");
-    const sendPx = (label) => Math.max(72, Math.ceil(textPx(label, TEXT) * BOLDER) + 26), sayPx = figuresPx(counted("answered"), TEXT) + 2 * FLOAT_WORDS, px = (label) => sendPx(label) + (recommends ? textPx(recommends, TEXT) + 22 + FLOAT_GAP : 0) + (short ? 0 : ROW + FLOAT_GAP);
+    const sendPx = (label) => Math.max(72, Math.ceil(textPx(label, TEXT) * BOLDER) + 26 + (label === named ? iconPx(app) : 0)), sayPx = figuresPx(counted("answered"), TEXT) + 2 * FLOAT_WORDS, px = (label) => sendPx(label) + (recommends ? textPx(recommends, TEXT) + 22 + FLOAT_GAP : 0) + (short ? 0 : ROW + FLOAT_GAP);
     const led = sayPx + STEPS_ROOM - 2 * FLOAT_WORDS, over = sayPx + 2 * ROW + 4, steps = Boolean(arrows) && (short ? led + px(named ? "Send" : name) : over) <= room, lead = steps ? led : sayPx + FLOAT_GAP;
     const fits = (label) => lead + px(label) <= room, whole = fits(name), cuts = !whole && ((short && fits("Send")) || px(name) > room), label = cuts && named ? "Send" : name, one = whole || (short && fits(label));
     // Each as wide as it was before the send, so nothing beside it moves.
     const count = figures(counts, TEXT), says = (ends) => (steps ? floatSteps(t, h_flex().id("answer-counts").child(count), sayPx - 2 * FLOAT_WORDS, ...arrows, ends, true) : floatRow().child(words(div()).id("answer-counts").min_w(sayPx).child(count)).children(ends ? [ends] : []));
-    const face = sending ? "Sending…" : told && !ready && named && sent && sent === answered ? "Sent" : label === named ? sendWords(t, who, ready) : label;
-    const go = solidButton("answers-send", face, t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready).min_w(sendPx(label)).map(tipOn(t, "answers-send", [label === "Send" && named, hint].filter(Boolean).join(". ") || null));
+    const face = sending ? "Sending…" : told && !ready && named && sent && sent === answered ? "Sent" : label === named ? sendWords(t, who, ready, app) : label;
+    const go = solidButton("answers-send", face, t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready).min_w(sendPx(label)).map(tipOn(t, "answers-send", [label === "Send" && named, hint].filter(Boolean).join(". ") || null, tipNaming(t, [{ name: who, app }])));
     const buttons = () => floatRow().when(!one, (e) => e.w_full().justify_end()).when(Boolean(recommends), (e) => e.child(button("recommend", recommends, () => this.recommend(doc)).when(!one, (b) => b.flex_1().justify_center()).map(tipOn(t, "recommend", "Nothing goes out until you press Send"))))
       .children(short ? [] : [iconButton("comment-end", BUBBLE, true, t, (cx) => comment(cx), "Comment on the whole doc", floatCorner(t))]).child(go);
     const wide = one ? lead + px(label) : Math.max(steps ? over : sayPx, px(label));
     return { wide, steps, rows: [
-      ...(aside && !hint ? [div().id("answer-aside").max_w(Math.min(room, Math.max(wide, ASIDE))).px(FLOAT_WORDS).pt(4).pb(6).font_medium().line_height(20 / 13).text_color(failed ? t.error_words : t.muted).child(aside)] : []),
+      ...(aside && !hint ? [div().id("answer-aside").max_w(Math.min(room, Math.max(wide, ASIDE))).px(FLOAT_WORDS).pt(4).pb(6).font_medium().line_height(20 / 13).text_color(failed ? t.error_words : t.muted).child(namedLines(t, aside, [{ name: who, app }, { name: called(asked.name), app: closed }]))] : []),
       ...(one ? [says(buttons()).id("answer-bar")] : [says().id("answer-says").h(ROW).mb(FLOAT_GAP), buttons().id("answer-bar")]),
     ] };
   }

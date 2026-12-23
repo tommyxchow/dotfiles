@@ -3,7 +3,7 @@
 // go. Herdr's own can't be given our look, so it's left for the rows of a virtual list, which take no handlers.
 
 import { div } from "gpui-kit";
-import { Popup } from "gpui-base";
+import { Popup, h_flex } from "gpui-base";
 import { textEm, textPx, wordLines } from "./lines.js";
 import { TEXT, ROW, UI_FONT, lookOf, raised } from "./look.js";
 import { GONE_MS, Motion, NEXT, pop } from "./motion.js";
@@ -23,7 +23,7 @@ const short = (words) => { const letters = typeof words === "string" ? [...words
 // It's drawn inside what it names, and Herdr hands that one's text styles down: a name that doesn't wrap, or is cut with
 // "…", would do the same to its tooltip, and nothing takes a "…" off again. So the lines are broken here, each short enough
 // that neither shows.
-const linesOf = (words) => String(short(words)).split("\n").flatMap((line) => wordLines(line, TEXT, LINE, Infinity));
+const linesOf = (words, adds = 0) => String(short(words)).split("\n").flatMap((line) => wordLines(line, TEXT, LINE - adds, Infinity)); // `adds` is what else a line has to fit.
 // It opens above, unless that would cover the tabs or the bar over a panel, which are this far down.
 const HEAD = 66;
 const LINE_TALL = 18, SLIDE = 4;
@@ -119,7 +119,7 @@ export class Tips {
     const follows = ({ position }, cx) => { const box = this.over.get(id); if (box && !holds(box, position)) this.leave(id, cx); };
     return div().id(`${id}-tip`).absolute().inset_0().role("tooltip").when(!side.cut, (el) => el.accessibility_label(words))
       .on_hover((over, cx) => { if (!over) this.leave(id, cx); }).on_mouse_move((e, cx) => this.move(id, e, cx)).on_mouse_down("left", hide).on_mouse_down("right", hide).on_scroll_wheel(hide)
-      .when(this.over.has(id), (el) => el.on_window_mouse_move(follows)).when(on, (el) => el.child(this.shown(t, id, linesOf(words), side)));
+      .when(this.over.has(id), (el) => el.on_window_mouse_move(follows)).when(on, (el) => el.child(this.shown(t, id, linesOf(words, side.adds), side)));
   }
 
   // The boxes around a control, smallest first. They're read once for each time it shows, while the pointer is on it: a box
@@ -135,9 +135,9 @@ export class Tips {
   // One the pointer has left fades out where it was, by the box it had. A view says how wide its part of the window is in
   // `motion.tipsWithin`, which keeps its tooltips inside. One narrower than an open sidebar has them beside it, since its buttons
   // stand one under another and one over a button would cover the next. A card it opens over the page isn't in that strip.
-  shown(t, id, lines, { below = false, cut = null }) {
+  shown(t, id, lines, { below = false, cut = null, draws = null, adds = 0 }) {
     const { corner, line } = lookOf(t), box = this.over.get(id) ?? (this.spot?.id === id ? this.spot.box : undefined), rooms = box && this.around(id, box), within = t.motion.tipsWithin, its = box && unzoomed(box), beside = within < OPENS_AT && !(its && its.x + its.width > within), view = windowRoom();
-    const wide = Math.min(WIDTH, Math.max(0, ...lines.map((line) => textPx(line, TEXT))) + 2 * PAD + 2), tall = Math.max(ROW, lines.length * LINE_TALL + 10);
+    const wide = Math.min(WIDTH, Math.max(0, ...lines.map((line) => textPx(line, TEXT))) + adds + 2 * PAD + 2), tall = Math.max(ROW, lines.length * LINE_TALL + 10);
     const want = beside ? "right" : below ? "below" : "above";
     // Beside one it's level with its middle, since both are about a row tall.
     const side = !box ? want : beside ? placed(its, { width: wide, height: tall }, want, { gap: GAP, room: view }).side : sideOf(want, tall + GAP, { above: its.y - HEAD, below: view.bottom - its.y - its.height });
@@ -148,7 +148,7 @@ export class Tips {
       // It takes the clicks of what it covers, so it goes as soon as the pointer leaves for it.
       .content(div().id(`${id}-tip-over`).on_mouse_move(({ position }, cx) => { if (!box || !position || !holds(box, position)) this.hide(cx); }).map(gapTo(side, GAP))
         .child(pop(div(), this.up, slideFrom(side, SLIDE)).id(`${id}-tip-words`).min_h(ROW).max_w(WIDTH).px(PAD).py(4).rounded(corner).border_1().border_color(line).bg(t.popover).map(raised.tip)
-          .font_family(UI_FONT).text_size(TEXT).line_height(`${LINE_TALL}px`).text_color(t.foreground).font_normal().whitespace_normal().text_decoration_0().children(lines.map((line) => div().child(line)))));
+          .font_family(UI_FONT).text_size(TEXT).line_height(`${LINE_TALL}px`).text_color(t.foreground).font_normal().whitespace_normal().text_decoration_0().children(lines.map((line) => (draws ? h_flex().children(draws(line)) : div().child(line))))));
   }
 }
 const holds = (box, { x, y }) => x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
@@ -159,7 +159,9 @@ const holds = (box, { x, y }) => x >= box.x && x <= box.x + box.width && y >= bo
 // in, one drawn with `lit`: the part that follows the pointer is there only while the pointer is on that row. Herdr lays every one out
 // on each frame, and three or four to a row were most of what a long list cost it. Every view makes a Motion; only a
 // test's bare theme has none.
-export const tipOn = (t, id, words, { below, within, cut } = {}) => (el) => (!words || (within && t.motion instanceof Motion && !t.motion.has(within)) ? el : t.motion instanceof Motion ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, { below, cut })) : cut ? el : el.tooltip(words));
+export const tipOn = (t, id, words, { below, within, cut, draws, adds } = {}) => (el) => (!words || (within && t.motion instanceof Motion && !t.motion.has(within)) ? el : t.motion instanceof Motion ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, { below, cut, draws, adds })) : cut ? el : el.tooltip(words));
+
+// `draws` gives what stands on each line in place of its words, and `adds` how much wider that is (session-line.js).
 
 // Goes on a bar, a dialog or a panel: the tooltips of what's in it stay inside it, `pad` in from its own line, which is how far
 // in its own first and last button stand, so one at an end lines up with those. `end` is for a bar whose last stands in by another amount.
