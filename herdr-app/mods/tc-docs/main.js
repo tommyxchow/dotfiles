@@ -1744,26 +1744,22 @@ export default class Docs extends View {
   }
 
   // Where things stand, as one bar the search box's width, in the colors of the rows' dots: what
-  // needs you, what is unread and the rest of today's docs. Each part is as long as its share,
-  // and never too short to see. The title has the first one's number, so the words under the bar
-  // have the other two.
-  dayBar(t, { needs, unread, more }, width) {
+  // needs you and what is unread. Each part is as long as its share, and never too short to see.
+  // The title has the first one's number, so the words under the bar have the other.
+  dayBar(t, { needs, unread }, width) {
     const parts = [
       ["needs", needs, t.needs, count(needs, "doc needs you", "docs need you")],
       ["unread", unread, t.unread, count(unread, "unread doc", "unread docs")],
-      ["more", more, `${t.dim}80`, `${count(more, "more doc", "more docs")} from today, read or with nothing for you`],
-    ].filter(([, n]) => n);
+    ];
     // Set in pixels, since a share of the room can't slide to its new length.
-    const all = needs + unread + more, spare = width - 2 * (parts.length - 1) - 6 * parts.length;
+    const all = needs + unread, spare = width - 2 * (parts.length - 1) - 6 * parts.length;
     let left = 0;
     const spots = parts.map(([, n]) => { const spot = { left, wide: 6 + spare * (n / all) }; left += spot.wide + 2; return spot; });
     return v_flex().id("day").pt(5)
       .child(div().relative().w(width).h(16).children(parts.map(([is, , color, tip], i) => div().id(`day-${is}`).absolute().top(0).h(16).flex().items_center().map(tipOn(t, `day-${is}`, tip))
         .left(spots[i].left).w(spots[i].wide).when(!isStill(), (e) => e.transition("left", DRIFT).transition("width", DRIFT))
         .child(div().w_full().h(6).rounded(3).bg(color)))))
-      .child(h_flex().gap(12).text_size(12).line_height(1.3).text_color(t.muted)
-        .when(unread > 0, (e) => e.child(h_flex().gap(4).child(div().font_semibold().text_color(t.unread).child(String(unread))).child("unread")))
-        .when(more > 0, (e) => e.child(h_flex().gap(4).child(div().font_semibold().text_color(t.foreground).child(String(more))).child("more today"))));
+      .child(h_flex().gap(4).text_size(12).line_height(1.3).text_color(t.muted).child(div().font_semibold().text_color(t.unread).child(String(unread))).child("unread"));
   }
   // The list's shape while the first read runs, seconds long with a few hundred docs: a title, and rows as high as the real ones.
   skeleton(t, { big, edge, short }) {

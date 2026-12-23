@@ -505,14 +505,10 @@ const MIDDAY = new Date(2026, 11, 19, 16, 30).getTime(), hours = (h) => MIDDAY +
 const saved = (name, h, kind = "good") => ({ key: name, hash: name, title: name, path: name, at: hours(h), verdict: { kind, text: name } });
 const BEFORE = { since: 0, seen: {}, opened: {}, done: {} };
 
-test("the bar counts every ask and unread doc but only the rest of today's, and is gone when it's all one kind", () => {
-  const now = new Date(2026, 11, 20, 15).getTime(), today = D("a", { at: now - 3600000 }), before = D("b", { at: now - 2 * 86400000 });
-  const of = (needs, updated, rest) => tally({ needs, updated, rest }, now);
-  assert.deepEqual(of([before], [today, before], [today, before, before]), { needs: 1, unread: 2, more: 1 });
-  assert.deepEqual(of([before], [], [today]), { needs: 1, unread: 0, more: 1 });
-  const midnight = new Date(2026, 11, 20).getTime();
-  assert.equal(of([before], [], [D("c", { at: midnight }), D("d", { at: midnight - 1 })]).more, 1, "today starts at midnight");
-  for (const one of [[[], [], [today, before]], [[], [today], [before]], [[today], [], []], [[], [], []]]) assert.equal(of(...one), null);
+test("the bar counts every ask and unread doc, never the rest, and is gone without both", () => {
+  const doc = D("a", { at: Date.now() }), of = (needs, updated, rest) => tally({ needs, updated, rest });
+  assert.deepEqual(of([doc], [doc, doc], [doc, doc, doc]), { needs: 1, unread: 2 });
+  for (const one of [[[], [], [doc]], [[], [doc], [doc]], [[doc], [], [doc]], [[], [], []]]) assert.equal(of(...one), null);
 });
 
 test("a step in a block of code is read with the line above it", () => {

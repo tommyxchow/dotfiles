@@ -526,11 +526,11 @@ export function byDay(docs, now = Date.now()) {
 }
 
 // What the bar under the search box draws, from groupDocs: every doc that needs you and every
-// unread one, as the list has them, and the rest of the docs saved today. Null when that's all
-// one kind, which the title already says.
-export function tally({ needs, updated, rest }, now = Date.now()) {
-  const counts = { needs: needs.length, unread: updated.length, more: rest.filter((doc) => daysAgo(doc.at, now) <= 0).length };
-  return Object.values(counts).filter(Boolean).length > 1 ? counts : null;
+// unread one, as the list has them. Null without both, since the title or a heading already
+// says one alone. The rest of today's docs aren't counted: that number was always high and
+// asked for nothing.
+export function tally({ needs, updated }) {
+  return needs.length && updated.length ? { needs: needs.length, unread: updated.length } : null;
 }
 
 // Every way a person would write the day a doc was saved.

@@ -2564,15 +2564,15 @@ async function standing() {
 }
 const unreadHeading = (tree) => text(find(tree, "docs-list")).match(/Worth reading ?(\d*)/)[1];
 
-test("the bar under the search box shows what needs you, what's unread and the rest of today's, and takes no click", async () => {
-  const { draw } = await standing(), t = theme(), tree = draw(), bar = find(tree, "day"), parts = ["needs", "unread", "more"].map((is) => find(bar, `day-${is}`));
+test("the bar under the search box shows what needs you and what's unread, not the rest, and takes no click", async () => {
+  const { draw } = await standing(), t = theme(), tree = draw(), bar = find(tree, "day"), parts = ["needs", "unread"].map((is) => find(bar, `day-${is}`));
   assert.deepEqual(parts.map((part) => [part.tip, style(kids(part)[0], "bg")]), [
-    ["1 doc needs you", t.needs], ["2 unread docs", t.unread], ["1 more doc from today, read or with nothing for you", `${t.dim}80`]]);
-  const [needs, unread, more] = parts.map((part) => ({ from: style(part, "left"), to: style(part, "left") + style(part, "w"), wide: style(part, "w") }));
-  assert.ok(needs.wide >= 6 && needs.wide === more.wide && unread.wide > needs.wide, "each as long as its share");
-  assert.deepEqual([needs.from, unread.from - needs.to, Math.round(more.from - unread.to), Math.round(more.to)], [0, 2, 2, 210], "and together as wide as the search box");
+    ["1 doc needs you", t.needs], ["2 unread docs", t.unread]]);
+  const [needs, unread] = parts.map((part) => ({ from: style(part, "left"), to: style(part, "left") + style(part, "w"), wide: style(part, "w") }));
+  assert.ok(needs.wide >= 6 && unread.wide > needs.wide, "each as long as its share");
+  assert.deepEqual([needs.from, unread.from - needs.to, Math.round(unread.to)], [0, 2, 210], "and together as wide as the search box");
   assert.ok(parts.every((part) => !part.handlers?.on_click));
-  assert.match(text(bar), /^2 ?unread ?1 ?more today$/, "the title already says how many need you");
+  assert.match(text(bar), /^2 ?unread$/, "the title already says how many need you");
   assert.equal(unreadHeading(tree), "2");
 });
 
