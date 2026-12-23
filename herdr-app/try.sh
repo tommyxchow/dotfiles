@@ -37,7 +37,11 @@
 #   try.sh hc <dir> <hc arguments...>
 #                                     run hc against the window's private core,
 #                                     like `run --bg --no-parent --label
-#                                     herdr.space=try ...` for one more terminal
+#                                     herdr.space=try ...` for one more terminal.
+#                                     A Claude session there gets --settings
+#                                     '{"remoteControlAtStartup":false}', since
+#                                     down kills it, and a killed one would stay
+#                                     on the person's claude.ai list
 #   try.sh down <dir>                 close the window, wait until it's gone,
 #                                     and stop the app process and the private
 #                                     core up started, with its terminals
@@ -68,7 +72,7 @@ poll="${TRY_POLL:-0.2}"
 here="$(cd "$(dirname "$0")" && pwd)"
 
 usage() {
-  sed -n '6,60p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '6,64p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
