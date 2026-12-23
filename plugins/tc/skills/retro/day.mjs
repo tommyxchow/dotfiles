@@ -629,7 +629,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
     const models = readMain(file, label, window, out, { isHq: label === "hq" }) ?? [];
     // No model call inside the window means the session didn't run that day.
     if (!models.length) continue;
-    sessions.push({ label, id, cwd: session.cwd, models, minutes: Math.round(minutes(session)), tokens: session.tokens, calls: session.calls, reviews: session.reviews });
+    sessions.push({ label, id, cwd: session.cwd, models, minutes: Math.round(minutes(session)), tokens: session.tokens, calls: session.calls, reviews: session.reviews, rounds: session.mostRounds });
   }
   sessions.sort((a, b) => b.tokens - a.tokens);
   const { turnEnds, hqCalls, ...rest } = out;
@@ -682,7 +682,7 @@ export function render(data) {
   ];
   data.sessions.slice(0, 25).forEach((s, i) => {
     const hq = s.label === "hq" ? `  <- HQ, #${i + 1} by tokens` : "";
-    lines.push(`  ${s.label.padEnd(18)} ${s.models.join("+").padEnd(16)} ${String(s.minutes).padStart(4)}m ${millions(s.tokens).padStart(6)} ${String(s.calls).padStart(4)} calls ${s.reviews} reviews${s.reviews > REVIEW_CAP ? " PAST CAP" : ""}${hq}`);
+    lines.push(`  ${s.label.padEnd(18)} ${s.models.join("+").padEnd(16)} ${String(s.minutes).padStart(4)}m ${millions(s.tokens).padStart(6)} ${String(s.calls).padStart(4)} calls ${s.reviews} reviews${s.rounds > REVIEW_CAP ? ` PAST CAP (${s.rounds} on one piece of work)` : ""}${hq}`);
   });
   if (data.sessions.length > 25) lines.push(`  ...and ${data.sessions.length - 25} more`);
   if (data.leftOut?.length) {

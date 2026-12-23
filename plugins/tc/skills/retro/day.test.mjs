@@ -574,6 +574,9 @@ test("one deep review's parallel reviewers are one round, rounds one after anoth
   assert.deepEqual(reviews, { deep: 1, rounds: 3, twice: 1 });
   const deep = render(reviewFixture()).find((l) => l.trimStart().startsWith("deep"));
   assert.doesNotMatch(deep, /PAST CAP/);
+  const data = reviewFixture(), flags = (more) => render({ ...data, sessions: [{ ...data.sessions[0], reviews: 8, ...more }] }).find((l) => l.includes("8 reviews"));
+  assert.doesNotMatch(flags({ rounds: 3 }), /PAST CAP/, "eight over several pieces of work");
+  assert.match(flags({ rounds: 4 }), /8 reviews PAST CAP \(4 on one piece of work\)/);
 });
 
 // The 12/8 retro's two false flags, with the commands as dotfiles-edits:442

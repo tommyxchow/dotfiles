@@ -33,6 +33,12 @@ export function newSession() {
     tokens: 0,
     calls: 0,
     reviews: 0,
+    // The rounds of code review on the piece of work it's on, and the most any piece of it had, since the limit is for
+    // one task and a session can ship several.
+    rounds: 0,
+    mostRounds: 0,
+    // Open reviews that aren't a round of that: a critic, or a check of a plan.
+    asides: [],
     // Reviewers by agent id or name, and review calls whose id hasn't come back
     // yet, since the global rules resume the same reviewer for each round.
     reviewers: [],
@@ -304,6 +310,12 @@ function readEntry(session, entry, { main, emit, askGuard }) {
         const open = session.openReviews;
         if (open.length === 0) session.reviews += 1;
         const key = block.name === "Skill" ? "skill" : resumed ? (session.reviewNames[target] ?? target) : block.id;
+        const aside = resumed ? session.asides.includes(key) || session.asides.includes(target) : isAside(block);
+        if (aside) session.asides = [...session.asides.slice(-19), key, ...(input.name ? [input.name] : [])];
+        else if (!open.some((entry) => !session.asides.includes(entry))) {
+          session.rounds += 1;
+          session.mostRounds = Math.max(session.mostRounds, session.rounds);
+        }
         // A reviewer the skill starts stands for the round from here, so the
         // skill no longer holds it open until the turn ends.
         session.openReviews = [...open.filter((entry) => entry !== "skill" || key === "skill").slice(-19), key];
@@ -330,6 +342,7 @@ function readEntry(session, entry, { main, emit, askGuard }) {
         const text = resultText(block.content);
         const agent = /\bagentId: ?([\w-]+)/.exec(text)?.[1];
         if (agent) session.reviewers = [...session.reviewers.slice(-19), agent];
+        if (agent && session.asides.includes(block.tool_use_id)) session.asides = [...session.asides.slice(-19), agent];
         const { [block.tool_use_id]: name, ...names } = session.reviewNames;
         if (name) session.reviewNames = agent ? { ...names, [name]: agent } : names;
         // A foreground reviewer is done when its call returns; a background one
@@ -341,6 +354,7 @@ function readEntry(session, entry, { main, emit, askGuard }) {
       const command = session.pending[block.tool_use_id];
       delete session.pending[block.tool_use_id];
       if (DENIED.test(resultText(block.content))) session.denied = [...session.denied.slice(-9), command];
+      else if (endsWork(stripMessages(command))) session.rounds = 0;
     }
     return;
   }
@@ -366,6 +380,15 @@ function isReview(block) {
   const { subagent_type: type = "", description = "" } = block.input ?? {};
   return /review|critic/i.test(type) || /\b(?:review|critic)\b/i.test(description);
 }
+
+// A critic looks at a screen, and a check of a plan comes before any code.
+function isAside({ input = {} }) {
+  return /critic/i.test(input.subagent_type ?? "") || /\b(?:critic|critique|plan)\b/i.test(input.description ?? "");
+}
+
+// Whether a command, already past stripMessages, ends a piece of work: a push to main, or a new pull request. A push to a
+// pull request's own branch doesn't, since its rounds go on after it.
+const endsWork = (text) => /\bgit\b[^;&|\n]*?\spush\b[^;&|\n]*(?:\s|:)(?:refs\/heads\/)?(?:main|master)\b(?![\w/-])|\bpush-watch\s+(?:main|master)\b|\bgh\s+pr\s+create\b/.test(text);
 
 // Most of a day's transcripts is text this never reads, so a line is parsed
 // only when its opening bytes say it might matter. Lines that open with a
