@@ -10,16 +10,22 @@ test("waiting is how long the day's usual piece sat with nobody building it, wha
   const entries = [shipped(100, took(0, 10, 20, 100)), shipped(200, took(100, 110, 190, 200)), shipped(300, took(0, 10, 20, 300)), shipped(900, took(0, 1, 2, 900)), { kind: "read", at: 100 * MINUTE }, shipped(150)];
   assert.deepEqual(waiting(entries, { since: 0, until: 500 * MINUTE }), { of: 3, value: 90 });
   assert.deepEqual(waiting([], { since: 0, until: 1 }), { of: 0, value: 0 });
+  // Pushed by the worker itself, so its last commit is when it was done: one that waited, one that didn't, and one whose commit is from before it began.
+  const { ready, ...pushed } = took(0, 10, 0, 100), byItself = [shipped(100, pushed), shipped(101, pushed), shipped(102, pushed)], wrote = { 100: 40, 101: 100, 102: 5 };
+  assert.deepEqual(waiting(byItself, { since: 0, until: 500 * MINUTE }, (one) => wrote[one.at / MINUTE] * MINUTE), { of: 2, value: 70 });
 });
 
 test("a failed run is a real bug only when a job ran and failed for good", () => {
-  const run = (conclusion, jobs, minutes = 10) => ({ conclusion, startedAt: "2026-12-22T10:00:00Z", updatedAt: new Date(Date.parse("2026-12-22T10:00:00Z") + minutes * MINUTE).toISOString(), ...(jobs && { jobs: jobs.map((one) => ({ conclusion: one })) }) });
-  const said = runsSay([run("success"), run("failure", ["success", "failure"]), run("failure", ["success", "cancelled"], 15), run("timed_out", ["timed_out"], 25), run("success", ["failure"]), run("cancelled")]);
-  assert.deepEqual(said, { alarms: { of: 4, value: 75 }, minutes: { of: 5, value: 70 } });
+  const run = (conclusion, jobs) => ({ conclusion, ...(jobs && { jobs: jobs.map((one) => ({ conclusion: one })) }) });
+  const said = runsSay([run("success"), run("failure", ["success", "failure"]), run("failure", ["success", "cancelled"]), run("timed_out", ["timed_out"]), run("success", ["failure"]), run("cancelled")]);
+  assert.deepEqual(said, { of: 4, value: 75 });
 });
 
-test("a review says in its first mark whether anything has to be fixed", () => {
-  assert.deepEqual(["✅ No blockers.", "❌ 2 issues, worst first.", "1 issue left."].map(foundNothing), [true, false, false]);
+test("a review found nothing when its opening says so, or calls all it found small", () => {
+  const openings = { "✅ No blockers.": true, "❌ 2 issues, worst first.": false, "1 issue left.": false, "❌ 1 issue, minor. The code is right.": true, "❌ 2 issues, both low, worst first.": true,
+    "❌ 2 issues, worst first. Both are small.": true, "❌ 2 small issues, worst first.": true, "❌ 3 issues, worst first. All three are low severity.": true, "❌ 1 issue, in the tests. It's small.": true,
+    "❌ 7 issues, worst first. Fix 1 and 2 before the push: both break something, and both are small.": false, "❌ 3 issues, worst first. None is serious: one medium, two small.": false, "❌ 2 issues, worst first.\n\nBoth are small.": false };
+  for (const [opening, nothing] of Object.entries(openings)) assert.equal(foundNothing(opening), nothing, opening);
 });
 
 test("the report marks what's past its line, says whether each cut held, and names a number that led to none in two weeks", () => {

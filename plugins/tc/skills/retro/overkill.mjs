@@ -23,12 +23,11 @@ const TRIAL_DAYS = 14;
 
 // Each number, and the line it's overkill past, set from 12/15 to 12/22 so the days Tommy complained about are past it. `least` is how many it takes to say anything.
 export const LINES = [
-  { id: "waiting", over: 45, unit: "", says: "minutes the usual piece waited with nobody building it", least: 5 },
+  { id: "waiting", over: 20, unit: "", says: "minutes the usual piece waited with nobody building it", least: 5 },
   { id: "tests", over: 85, unit: "", says: "lines of test for every 100 of code in dotfiles", least: 0 },
   { id: "test-growth", over: 90, unit: "", says: "lines of test added for every 100 of code that day", least: 500 },
   { id: "false-alarms", over: 50, unit: "%", says: "of the failed CI runs were no real bug", least: 3 },
-  { id: "ci-minutes", over: 250, unit: "", says: "minutes of CI for each real bug it caught", least: 5 },
-  { id: "clean-reviews", over: 50, unit: "%", says: "of the reviews found nothing", least: 5 },
+  { id: "clean-reviews", over: 50, unit: "%", says: "of the reviews found nothing, or only small things", least: 5 },
   { id: "unread-docs", over: 50, unit: "%", says: "of the docs written for you that week were never opened", least: 5 },
 ];
 
@@ -37,9 +36,20 @@ const git = (args, cwd = REPO) => spawnSync("git", ["-C", cwd, ...args], { encod
 const isTest = (file) => /\.test\.(mjs|js|sh|ts|tsx)$/.test(file), isCode = (file) => /\.(mjs|js|sh|ts|tsx|css|html|jq)$/.test(file) || /^bin\/[^.]+$/.test(file);
 const inside = ({ since, until }) => (at) => at >= since && at < until;
 
-// The usual one's wait, since a piece left overnight would drown the rest in a sum.
-export function waiting(entries, window) {
-  const waits = entries.filter((one) => one.kind === "shipped" && one.took && inside(window)(one.at)).map((one) => partsOf(one.took)).filter((some) => some.length > 1)
+// When the commit a piece ended on was written, for one in this repo. One amended or rebased since is left out, since Git
+// doesn't say which it was: an amend is more building, and a rebase isn't.
+function wroteAt({ repo, links = [] }) {
+  const sha = links.map((link) => /\/commit\/([0-9a-f]{40})$/.exec(link)?.[1]).find(Boolean);
+  const [wrote, last] = repo === "dotfiles" && sha ? git(["log", "-1", "--format=%at %ct", sha]).split(" ").map(Number) : [];
+  return last - wrote <= 60 ? wrote * 1000 : 0;
+}
+// The usual one's wait, since a piece left overnight would drown the rest in a sum. A worker that pushes by itself never
+// says it's ready first, so its last commit stands for that.
+export function waiting(entries, window, wrote = wroteAt) {
+  const waits = entries.filter((one) => one.kind === "shipped" && one.took && inside(window)(one.at)).map((one) => {
+    const { asked, started, ready, live } = one.took, at = ready ? 0 : wrote(one);
+    return at >= (started ?? asked).at && at <= live.at ? { ...one.took, ready: { at } } : one.took;
+  }).filter((took) => took.ready).map(partsOf)
     .map((parts) => parts.filter(({ wait }) => wait).reduce((n, { ms }) => n + ms, 0)).sort((a, b) => a - b);
   return { of: waits.length, value: waits.length ? Math.round(waits[Math.floor(waits.length / 2)] / 60_000) : 0 };
 }
@@ -56,10 +66,15 @@ function tests({ until }) {
 }
 function growth({ since, until }) {
   const sums = { test: 0, code: 0 };
-  for (const line of git(["log", "origin/main", "--no-merges", "--numstat", "--format=", `--since=@${Math.floor(since / 1000)}`, `--until=@${Math.floor(until / 1000)}`]).split("\n")) {
+  let test = 0, code = false;
+  // A commit that only takes tests out is a cut, and would hide what the rest of the day added.
+  const add = () => { if (code || test > 0) sums.test += test; test = 0; code = false; };
+  for (const line of git(["log", "origin/main", "--no-merges", "--numstat", "--format=%x01", `--since=@${Math.floor(since / 1000)}`, `--until=@${Math.floor(until / 1000)}`]).split("\n")) {
+    if (line === "\x01") { add(); continue; }
     const [added, gone, file] = line.split("\t");
-    if (file && isTest(file)) sums.test += added - gone || 0; else if (file && isCode(file)) sums.code += added - gone || 0;
+    if (file && isTest(file)) test += added - gone || 0; else if (file && isCode(file)) { sums.code += added - gone || 0; code = true; }
   }
+  add();
   return { of: sums.code, value: share(Math.max(0, sums.test), sums.code) };
 }
 
@@ -67,19 +82,24 @@ function growth({ since, until }) {
 // was one that passed when it ran again.
 export function runsSay(runs) {
   const failed = runs.filter((run) => run.jobs), real = failed.filter((run) => run.conclusion !== "success" && run.jobs.some((job) => job.conclusion === "failure"));
-  const counted = runs.filter((run) => run.conclusion !== "cancelled"), minutes = counted.reduce((n, run) => n + Math.max(0, Date.parse(run.updatedAt) - Date.parse(run.startedAt)), 0) / 60_000;
-  return { alarms: { of: failed.length, value: failed.length ? share(failed.length - real.length, failed.length) : 0 }, minutes: { of: counted.length, value: Math.round(minutes / Math.max(1, real.length)) } };
+  return { of: failed.length, value: failed.length ? share(failed.length - real.length, failed.length) : 0 };
 }
 async function ci({ since, until }) {
   const gh = async (...args) => JSON.parse((await promisify(execFile)("gh", args, { cwd: REPO, timeout: 20_000, maxBuffer: 1 << 26 })).stdout), utc = (at) => new Date(at).toISOString().slice(0, 19) + "Z";
-  const runs = await gh("run", "list", "--limit", "300", "--created", `${utc(since)}..${utc(until)}`, "--json", "databaseId,conclusion,status,attempt,event,startedAt,updatedAt");
-  // One cancelled by a newer push says nothing, and one still going has no answer yet.
+  const runs = await gh("run", "list", "--limit", "300", "--created", `${utc(since)}..${utc(until)}`, "--json", "databaseId,conclusion,status,attempt");
+  // One still going has no answer yet.
   const ended = runs.filter((run) => run.status === "completed");
   return Promise.all(ended.map(async (run) => (run.conclusion === "failure" || run.conclusion === "timed_out" || run.attempt > 1 ? { ...run, jobs: (await gh("run", "view", String(run.databaseId), "--json", "jobs")).jobs } : run)));
 }
 
-// The review skill opens a report with ❌ and a count, or with ✅ when nothing has to be fixed.
-export const foundNothing = (report) => /^\s*✅/.test(report);
+// The review skill opens a report with ❌ and a count, or with ✅ when nothing has to be fixed. One whose opening calls all
+// it found small counts with those, unless it also names something bigger.
+const LITTLE = "(?:small|minor|low)\\b";
+const SMALL = new RegExp(`\\b\\d+ ${LITTLE}(?:[- ]severity)? issues?\\b|\\bissues?, (?:(?:both|all) )?${LITTLE}|\\b2 issues\\b.*\\bboth(?: of them)? are ${LITTLE}|\\ball(?: of them| \\w+)? are ${LITTLE}|\\b1 issue\\b.*\\bit(?:'s| is) ${LITTLE}`, "i");
+export function foundNothing(report) {
+  const opening = report.trim().split("\n")[0].slice(0, 300);
+  return /^✅/.test(opening) || (SMALL.test(opening) && !/\b(?:medium|high|serious)\b/i.test(opening));
+}
 function reviews(window) {
   const during = inside(window), found = [];
   for (const { file, main } of listTranscripts(path.join(os.homedir(), ".claude", "projects"), window.since)) {
@@ -109,7 +129,7 @@ export async function measure(window, entries = allEntries()) {
   await Promise.all([
     put("waiting", () => waiting(entries, window)), put("tests", () => tests(window)), put("test-growth", () => growth(window)),
     put("clean-reviews", () => reviews(window)), put("unread-docs", () => unread(window)),
-    ci(window).then((runs) => { const { alarms, minutes } = runsSay(runs); said["false-alarms"] = alarms; said["ci-minutes"] = minutes; }, () => {}),
+    put("false-alarms", async () => runsSay(await ci(window))),
   ]);
   return said;
 }
