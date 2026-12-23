@@ -12,6 +12,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 
 - **Minimal, with a bit more character** (12/19): "i like and enjoy the minimalism and design of it, but just feels a bit TOO boring you know". How much more: "small-medium amount".
 - **Real feel, now and then** (12/23): a few parts drawn like real objects, with real light, material and weight, while clean stays the everyday look. "This really cool, unique, hyper-realistic, detailed. Like even the lighting is covered, reflections and all that, and the interactions feel great ... I love this direction." How much: "I still want a well-balanced UI, but something like this I'll occasionally want and really play around with, have fun with, trying to be more fun and less boring, less minimal." Not only buttons, and not "too gimmicky examples that like are way too flashy". That was about six pieces on a private page, Shader buttons: an enamel button, a glass marble switch, a glass tab bar, a spun metal dial, flip dots, and a letter that folds and seals.
+- **The best of its own kind** (12/23): a developer tool can look like one and a consumer app stays consumer. "All these developer focused sites, I want like more developer oriented styling designs too in these in my UIs when I'm dealing with ... dev related apps", and "just depending on the app and its vibes, we want to generally match or be top tier in the category of design."
 - **Frosted glass is fine again** (12/23): "I used to do a lot of frosted glass, and sometimes frosted glass is actually like fine to use." It "goes well with the fade effect sometimes too".
 - **Richer parts where they tell me something** (12/20): "i like this timeline view thing, like the richer more details or creative components and visuals like that". That was about [the line of steps](#every-step-shows-even-the-ones-ahead).
 - **Nothing odd for its own sake** (12/19): "things that are like borderline useless or odd or weird like that we shouldn't have". That was a chart whose bars each opened a doc it had picked for me. The click came out.
@@ -82,6 +83,13 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Lost:** Figtree: "feels more like ui/marketing page font than like readability". Wix Madefor Text, Schibsted Grotesk and Commissioner were on the same sheet.
 - **Why:** "i really like allo tbh it's a shame it doesn't work". The font was right and only its file format was wrong, so the fix was the file.
 - **Source:** 12/19, `sans-ranking` and `allo-everywhere`. Live, from `fonts/allo-tt` in this repo.
+
+### The terminal's font for branches, commits, commands and a file's path
+
+- **Won:** 153, a branch in the terminal's font. Then the same for commit ids, commands, and the path over a file's code, a pixel smaller than the words beside them.
+- **Lost:** lists of files, repo names and commit titles in it too. GitHub keeps those in its app's font, and a whole column of it is hard to skim.
+- **Why:** "anything that's traditionally like monospace font, like on the sites you see, dev sites like GitHub, even down to Vercel, Cloudflare". Where those sites disagree, the calmer one won.
+- **Source:** 12/23, `dev-type`. Live: `codeWords` in `herdr-app/shared/code-font.js`, where one line turns it all off.
 
 ### Two reading fonts, and a serif sets only what's read
 
