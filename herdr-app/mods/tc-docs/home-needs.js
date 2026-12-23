@@ -114,8 +114,9 @@ const fromPx = (item) => [item.doc ?? item.from, item.kind === "question" && ite
 // `one` keeps several questions to one line, the rest on hover, so what's under the cards stays in sight. `still` is what a
 // doc still asks and how many of those to list, { list, most }, and `ends` how wide what a card is from can be. Only the
 // `first` card has the solid button, so there's one place to start and not a column of equal ones. `marked` is whether any card has a Mark as done,
-// and `lean` leaves out the doc's name on a line too narrow for that and what's recommended.
-function card(t, item, room, tight, done, one, actionOn, still, first, ends, marked, lean) {
+// `lean` leaves out the doc's name on a line too narrow for that and what's recommended, and `holds` is what a session that stopped has in
+// hand (shared/home-data.js), so "Push it to main?" says how much that is. `keeps` gives back where those go, as it was under a resting pointer.
+function card(t, item, room, tight, done, one, actionOn, still, first, ends, marked, lean, holds, keeps) {
   const { go: act, action } = actOf(item, actionOn), go = done ? () => {} : act, name = `needs-${item.id}`, listed = still?.most > 0;
   // Words that only spell out the questions give way to the doc's name where those are listed under it.
   const spelled = listed && item.doc && SEVERAL.test(item.title), asks = spelled ? item.doc : item.number ? `${item.number}. ${item.title}` : item.title;
@@ -137,6 +138,11 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
   // What it's from. After what's recommended it ends the line, and gives Mark as done its place under the pointer.
   const from = () => h_flex().min_w(0).gap(10).items_center().when(Boolean(led), (e) => e.id(`${name}-from`).w(ends).flex_none().justify_end().opacity(mark && over && !done ? 0 : 1).transition("opacity", PICK))
     .children(facts.map((fact, i) => { const words = i && fact !== item.from ? div().flex_none() : (!does ? div().min_w(0) : div().flex_none().max_w(most)).truncate().when(!led, (e) => e.text_color(t.muted)); return fact === item.from && icon.length ? h_flex().min_w(0).gap(NAME_GAP).items_center().children(icon).child(words.child(fact)) : words.child(fact); }));
+  // After its name where they all fit there, and else on a line of their own, as many as fit, which a short page has no room for.
+  // A session has no Mark as done, so its line runs on to the button.
+  const runsOn = item.kind === "agent", line = (el) => (led || runsOn ? el : clear(el)), across = runsOn && !under ? whole : words;
+  const holdsPx = (some) => some.reduce((sum, says) => sum + textPx(says, TEXT) + 10, 0), spot = keeps(!holds.length ? null : holdsPx(holds) + (facts.length ? fromPx(item) + 8 : 0) <= across ? "after" : tight ? null : "alone");
+  const after = spot === "after", alone = spot === "alone", some = holdsPx(holds) <= across ? holds : holds.slice(0, 1), says = after ? holds.map((words) => div().min_w(0).truncate().child(words)) : [];
   const clear = (el) => el.when(!under && marked && !runs, (e) => e.pr(MARK + 6)); // Of Mark as done, which sits over the end of these lines.
   return lifted(t, name, lit(t, `${name}-card`, h_flex().bg(t.background), { radius: box - 1, color: red(0.06), press: red(0.1), layer: name }).w_full().px(CARD_X).py(tight ? CARD_Y_SHORT : CARD_Y).gap(12).items_start().rounded(box).border_1().border_color(edgeRed(t)).cursor_pointer()
     .map(tipOn(t, `${name}-card`, tip ?? (slim ? item.doc : null))).on_click((_e, cx) => { go(cx); cx.notify(); })
@@ -145,11 +151,12 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
     .child(v_flex().flex_1().min_w(0)
       .child(own ? clear(h_flex()).gap(6).items_center().children(icon).child(v_flex().min_w(0).children(lines)) : clear(v_flex()).children(lines))
       .when(Boolean(pick) && under, (e) => e.child(div().h(20).truncate().text_color(t.muted).child(pick)))
-      .when(Boolean(led || does || facts.length), (e) => e.child((led ? h_flex() : clear(h_flex())).h(20).gap(10).items_center().text_color(t.dim).when(Boolean(led), (e) => e.child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(pick))).child(from())
+      .when(Boolean(led || does || facts.length || after), (e) => e.child(line(h_flex()).h(20).gap(10).items_center().text_color(t.dim).when(Boolean(led), (e) => e.child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(pick))).when(Boolean(led || facts.length), (e) => e.child(from())).children(says)
         .when(Boolean(does), (row) => row.child(h_flex().min_w(0).text_color(t.muted).children(naming(t, does, action.who ?? []))))))
+      .when(alone, (e) => e.child(h_flex().id(`${name}-holds`).h(20).gap(10).text_color(t.dim).children(some.map((words) => div().min_w(0).truncate().child(words)))))
       .when(listed, (e) => e.child(asksTable(t, name, item, still, words, done)))
       .when(under, (e) => e.child(buttons(h_flex()).pt(8).child(button()).when(Boolean(mark) && words >= besides, (row) => row.child(mark)))))
-    .when(!under, (e) => e.child(besideAsk(buttons(h_flex()), !led && !does && !facts.length).relative().when(Boolean(mark), (row) => row.child(div().absolute().top(runs ? 14 : 0).right(ACTION_WIDTH + 6).child(mark))).child(button()))), (cx) => { go(cx); cx.notify(); });
+    .when(!under, (e) => e.child(besideAsk(buttons(h_flex()), !led && !does && !facts.length && !after && !alone).relative().when(Boolean(mark), (row) => row.child(div().absolute().top(runs ? 14 : 0).right(ACTION_WIDTH + 6).child(mark))).child(button()))), (cx) => { go(cx); cx.notify(); });
 }
 
 export function needs(t, view, cx) {
@@ -179,6 +186,8 @@ export function needs(t, view, cx) {
   // Where a card's line ends on what it's from, that has one width on all of them, so what's recommended runs as far on each.
   const lean = room < LEAN, ends = Math.min(Math.round(room * 0.3), Math.max(MARK, ...drawn.filter((item) => item.pick || asksOf.get(item.id).pick).map((item) => fromPx(lean ? { ...item, doc: null } : item))));
   const marked = cards.some(({ item }) => item.kind === "doc");
+  // It can come a while after its card, once Git was asked, and that's no time for the ones under it to move. The words are always as they are now.
+  const holdsIn = (item) => [item.kind === "agent" ? work?.agents.find(({ address }) => address === item.address)?.holds ?? [] : [], (spot) => rest.keep(`holds ${item.id} ${item.title}`, spot, room)];
   // The words change at once, but what's over the cards keeps its height under a pointer.
   const beside = rest.keep("beside", (can ? leavePx(can, LEAD) : textPx(stands, LEAD)) <= left, room), lined = rest.keep("stands", Boolean(stands), room);
   const under = rest.keep("under", cards.length ? null : said.clear ? "cheer" : said.older ? "older" : null);
@@ -194,6 +203,6 @@ export function needs(t, view, cx) {
       .children([under === "cheer" && (said.clear ? view.cheer() : BLANK)].filter(Boolean).map((line) => div().id("cheer").opacity(line === BLANK ? 0 : 1).transition("opacity", DRIFT).text_size(ASK).text_color(t.muted).child(line)))
       .when(under === "older", (e) => e.child(h_flex().pt(6).child(textButton("older-docs", "Open Docs", t, () => openList())))))
     .child(motion.room(LEAVING, short ? 6 : 10))
-    .children(cards.flatMap(({ item, open, done }) => motion.folded(`needs-${item.key}`, open, () => [card(t, item, room, short, done, !at.tall && !at.two && cards.length > 1, view.actionOn, asksOf.get(item.id), item.key === shown[0]?.key, ends, marked, lean)], 8)))
+    .children(cards.flatMap(({ item, open, done }) => motion.folded(`needs-${item.key}`, open, () => [card(t, item, room, short, done, !at.tall && !at.two && cards.length > 1, view.actionOn, asksOf.get(item.id), item.key === shown[0]?.key, ends, marked, lean, ...holdsIn(item))], 8)))
     .when(more !== null, (e) => e.child(h_flex().pt(8).opacity(more ? 1 : 0).child(textButton("needs-more", more || "Show more", t, () => more && view.showAll(!view.allNeeds), null, true).ml(-10).mb(-4))));
 }

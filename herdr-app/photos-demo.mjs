@@ -80,6 +80,14 @@ function build(home) {
   git("init", "-b", "main");
   git("add", ".");
   git("commit", "-m", "feat(shop): add the nav and the invoice total", "--date", when.toISOString());
+  // nav-flicker has a worktree of its own with a commit nobody has pushed, so what it asks about is there to count.
+  git("remote", "add", "origin", "https://example.com/shop.git");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  const own = join(home, "Developer/nav-flicker");
+  git("worktree", "add", "-b", "nav-flicker", own);
+  for (const name of ["src/nav.js", "src/skeleton.js"]) put(join(own, name), CHANGED[name]);
+  git("-C", own, "add", ".");
+  git("-C", own, "commit", "-m", "fix(nav): wait for the session");
   for (const [name, text] of Object.entries(CHANGED)) put(join(repo, name), text);
   rmSync(join(repo, "src/old-export.js"));
 }

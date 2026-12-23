@@ -230,7 +230,7 @@ open_window() {
   first="$(listed '.spaces[0].tabs[0].id')"
   agent hq working "Two sessions building, one waiting on you" --label tc.agent=hq
   if [ "$set_name" = few ]; then sessions=1; else
-    agent nav-flicker blocked "Push it to main?" --label tc.step=build
+    agent_in="$work/home/Developer/nav-flicker" agent nav-flicker blocked "Push it to main?" --label tc.step=build
     agent invoice-export working "Running the tests" --label tc.step=build,review
     agent customer-email-verification-run idle "The banner is live" --label tc.step=shipped
   fi

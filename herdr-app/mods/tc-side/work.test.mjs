@@ -253,3 +253,10 @@ test("a step is only trusted once Git and GitHub have answered since the window 
   host.state.window = { visible: false }; work.time(now + 10_000); assert.equal(blind("a"), true);
   host.state.window = { visible: true }; work.time(now + 15_000); assert.equal(blind("a"), true, "what it said before is old");
 });
+
+test("work with no lines to count, like a renamed file, has no counts on its card, so nothing holds an empty place", async () => {
+  const { linesOf } = await loadMod("tc-side/work.js"), { dress } = await loadMod("../shared/look.js");
+  const of = (row) => linesOf(dress(theme()), { also: [], ...row })[0].counts;
+  assert.deepEqual([of({ state: "push", count: 1, lines: [0, 0] }), of({ state: "push", count: 1, lines: null }), of({ state: "lines", added: null, removed: null, lines: [0, 0] })].map(Boolean), [false, false, false]);
+  assert.equal(of({ state: "push", count: 1, lines: [4, 0] }).added, "+4");
+});

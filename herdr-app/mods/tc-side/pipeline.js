@@ -113,12 +113,12 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
       const tells = mine && (push.state === "unrun" || (stands && replaced) ? `${mine} unrun` : mine), said = told.has(mine) || told.has(tells);
       if (tells) told.add(tells);
       if (over || (said && !push.nightly)) continue;
-      rows.push({ id: `push-${repo}-${push.branch}-${push.sha}`, state: stands && settled ? "passed" : stands && replaced ? "replaced" : push.state === "running" && onMain(push) ? "checking" : push.state, where: push.where, checkout: own?.checkout, whose: own?.whose, title: push.title, url: push.url, at: push.at, pushed: push.pushed, main: onMain(push) });
+      rows.push({ id: `push-${repo}-${push.branch}-${push.sha}`, state: stands && settled ? "passed" : stands && replaced ? "replaced" : push.state === "running" && onMain(push) ? "checking" : push.state, where: push.where, checkout: own?.checkout, whose: own?.whose, title: push.title, url: push.url, at: push.at, pushed: push.pushed, main: onMain(push), older: Boolean(own?.checkout.at.newest) && own.checkout.at.newest !== push.sha });
     }
   }
   for (const checkout of checkouts) {
-    const { ahead, added, removed, lines, loose = Boolean(added || removed) } = checkout.at, row = { checkout, name: checkout.at.checkout.split("/").at(-1), address: checkout.sessions[0].address, whose: checkout.sessions.map((s) => s.address), at: 0 };
-    if (ahead) rows.push({ ...row, id: `to-push-${checkout.at.checkout}`, state: "push", count: ahead, loose });
+    const { ahead, sending, added, removed, lines, loose = Boolean(added || removed) } = checkout.at, row = { checkout, name: checkout.at.checkout.split("/").at(-1), address: checkout.sessions[0].address, whose: checkout.sessions.map((s) => s.address), at: 0 };
+    if (ahead) rows.push({ ...row, id: `to-push-${checkout.at.checkout}`, state: "push", count: ahead, lines: sending, loose });
     if (loose) rows.push({ ...row, id: `lines-${checkout.at.checkout}`, state: "lines", added, removed, lines });
   }
 
@@ -162,6 +162,14 @@ export function spelled(row) {
   if (row.state === "push") return `${count(row.count, "commit")} to push`;
   if (row.state === "joined") return `${count(row.count, "commit")} in ${row.into}`;
   return wordsOf(row);
+}
+
+// What a session has in hand, in a few words each, for the card that says it stopped on you: "+20 −11 in 2 commits to push". Only
+// what Git and GitHub said, and what CI came to only while nothing newer was made here, pushed or not, that it never ran on.
+export function holdsOf(row) {
+  const all = row ? [row, ...row.also] : [], here = all.filter(({ state }) => ["push", "lines"].includes(state)), first = all.find((one) => !one.older);
+  if (here.length) return here.map((one) => { const { added, removed } = countsOf(one); return [[added, removed].filter(Boolean).join(" "), spelled(one)].filter(Boolean).join(one.state === "push" ? " in " : " "); });
+  return first ? [spelled(first), first.number && RUNS[first.ci] && first.ci !== first.state && named(first.ci, first.where)].filter(Boolean) : [];
 }
 
 // What CI came to for a row, or null for one with no run of its own, as { state, says, url } for the last step. `holds` is

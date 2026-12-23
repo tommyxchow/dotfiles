@@ -6,7 +6,7 @@
 // sidebar's Spaces list runs it as `node badge.mjs <folder>`.
 //
 // `node badge.mjs --pipeline <folder>...` prints what the sidebar's Pipeline section shows:
-// `folders`, each one's branch, uncommitted lines, commits to push, the branch that took them, if one did, and the commits made in it,
+// `folders`, each one's branch, uncommitted lines, commits to push and their lines, the branch that took them, if one did, and the commits made in it,
 // and `repos`, my recent pushes with their CI and my open pull requests, asked once per repo.
 import { spawnSync } from "node:child_process";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
@@ -22,9 +22,11 @@ const FAILED_CHECKS = new Set(["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE
 // Commit statuses have only a state; check runs have a status and a conclusion.
 const PENDING_STATES = new Set(["PENDING", "EXPECTED"]);
 const MAX_UNTRACKED_BYTES = 1_000_000;
+// How much a command may say. Node's own 1 MB is 25,000 commits, one a line.
+const MOST_SAID = 32e6;
 
 function run(command, args, cwd) {
-  const result = spawnSync(command, args, { cwd, encoding: "utf8" });
+  const result = spawnSync(command, args, { cwd, encoding: "utf8", maxBuffer: MOST_SAID });
   if (result.error) throw new Error(`${command}: ${result.error.message}`);
   if (result.status !== 0) {
     throw new Error(`${command} ${args.join(" ")} failed: ${result.stderr.trim() || result.stdout.trim()}`);
@@ -137,6 +139,19 @@ export function compact(count) {
   return `${of < 9.95 ? Math.round(of * 10) / 10 : Math.round(of)}${unit}`;
 }
 
+// Lines added and removed in what `git diff` shows for `what`.
+function linesIn(checkout, ...what) {
+  let added = 0;
+  let removed = 0;
+  for (const line of run("git", ["-C", checkout, "diff", "--numstat", ...what]).split("\n").filter(Boolean)) {
+    // A binary file reports "-" for both counts, which Number turns into NaN.
+    const [plus, minus] = line.split("\t").map(Number);
+    added += plus || 0;
+    removed += minus || 0;
+  }
+  return [added, removed];
+}
+
 // Lines added and removed across all uncommitted work: staged and unstaged
 // edits against the last commit, plus new files git doesn't track yet, which
 // count as added the way a pull request shows them.
@@ -155,15 +170,7 @@ function diffCounts({ checkout, sha }) {
   const changed = status.stdout.split("\0").filter((line) => line && !/^\?\? (.*\/)?\.DS_Store$/.test(line));
   const fresh = changed.filter((line) => line.startsWith("?? ")).map((line) => line.slice(3));
   // A repo with no commits yet has no HEAD, so there only staged files count.
-  const numstat = changed.length > fresh.length ? run("git", ["-C", checkout, "diff", "--numstat", sha ? "HEAD" : "--cached"]) : "";
-  let added = 0;
-  let removed = 0;
-  for (const line of numstat.split("\n").filter(Boolean)) {
-    // A binary file reports "-" for both counts, which Number turns into NaN.
-    const [plus, minus] = line.split("\t").map(Number);
-    added += plus || 0;
-    removed += minus || 0;
-  }
+  let [added, removed] = changed.length > fresh.length ? linesIn(checkout, sha ? "HEAD" : "--cached") : [0, 0];
   for (const file of fresh) {
     const path = join(checkout, file);
     // Undefined when a watcher or test run deleted the file after git listed it.
@@ -237,11 +244,14 @@ function madeHere(checkout) {
 // Commits no remote has. None in a repo with no remote, where every commit would count, or on a
 // branch whose own remote branch is gone, as it is once a squash merge has cleaned up. Git only
 // remembers that branch for one pushed with -u, and not for a detached HEAD, so those still count.
+// `sending` is the lines they add and remove together, from the commit they start at. It's null where they start at several,
+// as after a merge, or at none: a diff from any one of those would count work that's on the remote already.
 function toPush(checkout, branch, hasRemote) {
-  if (!hasRemote) return 0;
-  const ahead = Number(run("git", ["-C", checkout, "rev-list", "--count", "HEAD", "--not", "--remotes"]));
-  if (ahead && branch && run("git", ["-C", checkout, "for-each-ref", "--format=%(upstream:track)", `refs/heads/${branch}`]) === "[gone]") return 0;
-  return ahead;
+  const none = { ahead: 0, sending: null };
+  if (!hasRemote) return none;
+  const found = lines(run("git", ["-C", checkout, "rev-list", "--boundary", "HEAD", "--not", "--remotes"])), starts = found.filter((sha) => sha.startsWith("-")), ahead = found.length - starts.length;
+  if (!ahead || (branch && run("git", ["-C", checkout, "for-each-ref", "--format=%(upstream:track)", `refs/heads/${branch}`]) === "[gone]")) return none;
+  return { ahead, sending: starts.length === 1 ? linesIn(checkout, starts[0].slice(1), "HEAD") : null };
 }
 
 // Where a repo is on its server, so two clones of one are one repo, however each was cloned, and
@@ -268,8 +278,10 @@ export function folderState(folder, repos = new Map()) {
   const { checkout, gitFolder, branch, sha } = at;
   if (!repos.has(gitFolder)) repos.set(gitFolder, { repo: repoOf(checkout, gitFolder), hasRemote: run("git", ["-C", checkout, "remote"]) !== "" });
   const { repo, hasRemote } = repos.get(gitFolder);
-  const ahead = toPush(checkout, branch, hasRemote), joined = ahead ? joinedInto(checkout, sha, branch) : null;
-  return { checkout, repo, branch, ...diffCounts(at), ahead, joined, made: madeHere(checkout) };
+  const { ahead, sending } = toPush(checkout, branch, hasRemote), joined = ahead ? joinedInto(checkout, sha, branch) : null;
+  const made = madeHere(checkout);
+  // `newest` is the last of them, which `made` loses when no run is known for it.
+  return { checkout, repo, branch, ...diffCounts(at), ahead, sending, joined, made, newest: made[0]?.[0] ?? null };
 }
 
 // A network that drops packets can hold a call for minutes, and the line counts wait with it, as do

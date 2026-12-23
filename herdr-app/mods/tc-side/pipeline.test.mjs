@@ -11,7 +11,7 @@ const made = (...shas) => shas.map((sha) => [sha, (NOW - HOUR) / 1000]);
 const push = (sha, state, minutes, more = {}) => ({ sha, branch: "main", title: `feat(app): add ${sha}`, state, from: "github.com/me/app", url: `https://ci/${sha}`, pushed: NOW - minutes * MIN, at: NOW - minutes * MIN, ...more });
 const pr = (number, review, more = {}) => ({ number, title: `Title ${number}`, branch: `pr-${number}`, review, ci: "passed", url: `https://pr/${number}`, at: NOW - number * MIN, ...more });
 
-const { STATES, newsOf, pipelineRows, stepsFor, untold, wordsOf } = await loadMod("tc-side/pipeline.js");
+const { STATES, holdsOf, newsOf, pipelineRows, stepsFor, untold, wordsOf } = await loadMod("tc-side/pipeline.js");
 // Each row as "whose: words", or by what it is when it's no session's. With no folders given, one session sits in the repo with nothing to show.
 const told = ({ folders = { "/code/idle": folder("/code/idle") }, sessions = Object.keys(folders).map((f) => session(f.split("/").at(-1), f)), pushes = [], prs = [], repos = { [REPO]: { pushes, prs } } }) =>
   pipelineRows({ folders, repos }, sessions, NOW);
@@ -24,6 +24,18 @@ test("the worst comes first, whatever order it was found in", () => {
     pushes: [push("a", "running", 1), push("b", "passed", 5, { branch: "other" }), push("c", "failed", 9, { branch: "third" })],
     prs: [pr(1, "draft"), pr(2, "open"), pr(3, "approved"), pr(4, "changes"), pr(5, "rereview")],
   }), ["Add c: CI failed", "Title 4: #4 changes requested", "Title 3: #3 approved", "Add a: CI running", "Title 5: #5 waiting on re-review", "Title 2: #2 in review", "Title 1: #1 draft", "ahead: 2 to push", "lines: +88 −12", "Add b: CI passed"]);
+});
+
+test("what a stopped session has in hand is only what Git and GitHub said, and CI only of work nothing newer is over", () => {
+  const holds = (at, more) => holdsOf(told({ folders: { "/code/nav": folder("/code/nav", { branch: "pr-1", ...at }) }, ...more })[0]);
+  assert.deepEqual(holds({ ahead: 2, sending: [1204, 11] }), ["+1,204 −11 in 2 commits to push"]);
+  assert.deepEqual(holds({ ahead: 1, sending: null, added: "+3", lines: [3, 0], loose: true }), ["1 commit to push", "+3 not committed"], "lines it can't tell aren't said");
+  assert.deepEqual([holds({}, { prs: [pr(1, "open")] }), holds({}, { prs: [pr(1, "approved", { ci: null })] }), holds({}, { prs: [pr(1, "open", { ci: "failed" })] })], [["#1 in review", "CI passed"], ["#1 approved"], ["#1 CI failed"]]);
+  assert.deepEqual(holds({ ahead: 1, sending: [4, 0] }, { prs: [pr(1, "open")] }), ["+4 in 1 commit to push"], "CI hasn't run on that one");
+  // Pushed too, to a branch CI doesn't run on, or so lately that GitHub has no run of it yet: then nothing says how that one did.
+  const ran = (newest) => holds({ made: made("a"), newest }, { pushes: [push("a", "passed", 5)] });
+  assert.deepEqual([ran("a"), ran("b"), ran(undefined)], [["CI passed"], [], ["CI passed"]]);
+  assert.deepEqual(holdsOf(null), []);
 });
 
 test("a pull request's failed CI outranks its review, and a running one only shows with no review in yet", () => {

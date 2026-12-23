@@ -91,6 +91,27 @@ test("a card goes where its answer is given: the doc at its question, the agent,
   assert.deepEqual(said(), [["tc-docs.read=/docs/1.md"], ["tc-docs.read=/docs/r.md#165"], ["pane.focus", { pane: "p9" }], ["terminal.peek", { terminal: "hq" }], ["tc-docs.read=/docs/1.md"], [`tc-docs.asked-done=${JSON.stringify({ path: "/docs/1.md", ask: "Pick 1" })}`]]);
 });
 
+test("a stopped agent's card says what it has in hand, and nothing where that isn't known", async () => {
+  const item = { id: "agent nav", kind: "agent", title: "Push it to main?", from: "nav", address: "nav" }, card = async (holds, more) => { const page = await mod({ ...shared(asks([item]), work([agent("nav", "blocked", { holds })])), ...more }); return [text(page.at("needs-agent nav-card")), Boolean(page.at("needs-agent nav-holds"))]; };
+  const [says, under] = await card(["+20 −11 in 1 commit to push"]); assert.match(says, /Push it to main\?nav\+20 −11 in 1 commit to push/); assert.equal(under, false);
+  assert.match((await card([]))[0], /^Push it to main\?navGo to session$/);
+  assert.equal((await card(undefined))[1], false, "a sidebar from before this");
+  const long = ["+12,345 −6,789 in 12 commits to push", "+345 −67 not committed"];
+  assert.deepEqual([(await card(long, { width: 420 }))[1], (await card(long, { width: 420, height: 500 }))[1]], [true, false], "on its own line where the name's has no room, but for a short page");
+});
+
+test("what a stopped agent has in hand is as it is now under a resting pointer, and only its place waits", async () => {
+  const item = { id: "agent nav", kind: "agent", title: "Push it to main?", from: "nav", address: "nav" }, page = await mod(shared(asks([item]), work([agent("nav", "blocked", { holds: ["+20 −11 in 1 commit to push"] })])));
+  const says = (holds) => { host.state.shared[WORK] = { at: Date.now(), ...work([agent("nav", "blocked", { holds })]) }; return text(page.at("needs-agent nav-card")); };
+  assert.match(text(page.at("needs-agent nav-card")), /nav\+20 −11 in 1 commit to push/); page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  assert.match(says(["+900 −4 in 7 commits to push"]), /nav\+900 −4 in 7 commits to push/); assert.doesNotMatch(says([]), /commit/);
+});
+
+test("what a stopped agent has in hand gets its own line on a narrow page, whether or not a doc's card is there too", async () => {
+  const item = { id: "agent nav", kind: "agent", title: "Push it to main?", from: "nav", address: "nav" }, holds = ["+345 −67 in 2 commits to push", "+3 −1 not committed"];
+  for (const more of [[], [doc(1)]]) { const page = await mod({ ...shared(asks([item, ...more]), work([agent("nav", "blocked", { holds })])), width: 460 }); assert.ok(page.at("needs-agent nav-holds"), `${more.length} docs`); }
+});
+
 const PR = { id: "pr", name: "Fix uploads", number: 3, state: "idle", icon: "mods/tc-side/git-pull-request.svg", url: "https://x/pull/3", address: null, says: "#3 in review", by: [] };
 
 // Docs as the page has them, read from their own words.

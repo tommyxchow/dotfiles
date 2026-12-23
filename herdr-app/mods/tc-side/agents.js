@@ -73,7 +73,7 @@ import { HoverCards } from "./shared/hover-card.js";
 import { ROW_PX, STATUS_PX, isShipped, statusBlock, statusWords, stepLine } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { rowMark, stateColor, stateMark, stateName, stepState, urgency } from "./shared/work-states.js";
-import { spelled, wordsOf } from "./pipeline.js";
+import { holdsOf, spelled, wordsOf } from "./pipeline.js";
 
 // A status's color as text: the darker amber, which reads at this size, and none for what needs you, which has a dot: on
 // its row, or in the group's heading while that's folded.
@@ -592,7 +592,7 @@ export class AgentList {
     return [...own, ...hqs].filter(some).map(({ address, status, name }) => {
       const k = this.byAddr.get(address), work = this.work?.of(k) ?? {}, state = this.marked(k, status), { icon, tint } = k?.program ?? {};
       return { address, name, app: icon ? { icon, tint: Boolean(tint) } : null, state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state, since: this.changed[address]?.at ?? null, says: this.says(k, status)?.replace(/\s+/g, " ") ?? null,
-        task: this.work?.task(work) ?? null, steps: work.steps ?? null, time: (k && this.work?.timeOn(k, work.steps)) ?? null, wrong: Boolean(work.wrong),
+        task: this.work?.task(work) ?? null, steps: work.steps ?? null, time: (k && this.work?.timeOn(k, work.steps)) ?? null, wrong: Boolean(work.wrong), holds: holdsOf(work.row),
         folder: k?.cwd ?? null, born: k?.created_ms ?? 0, plan: work.plan?.path ?? null, run: work.row?.url && RUNS.has(work.row.state) ? work.row.url : null, going: ["running", "checking"].includes(work.row?.state),
         said: (k && this.work?.said(k)) || null, model: modelLine(k), ...(k && this.work ? this.work.more(k, work) : { finished: null, work: [], context: null, did: [] }) };
     }).sort((a, b) => urgency(b.state) - urgency(a.state) || (b.since ?? 0) - (a.since ?? 0) || b.born - a.born);

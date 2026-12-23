@@ -42,7 +42,7 @@ test("a commit counts as made in the checkout that made it, not in one that move
   commit(theirs, "fourth");
   git(theirs, "push", "origin", "main");
   git(mine, "pull", "--rebase");
-  assert.ok(madeIn(mine).includes(git(mine, "rev-parse", "HEAD")), "a rebase makes the commit again under a new name");
+  assert.ok(madeIn(mine).includes(git(mine, "rev-parse", "HEAD")), "a rebase makes the commit again under a new name"); assert.equal(folderState(mine).newest, git(mine, "rev-parse", "HEAD"));
   git(theirs, "checkout", "-b", "side");
   commit(theirs, "fifth");
   git(theirs, "checkout", "main");
@@ -57,8 +57,8 @@ test("commits no remote has are the ones to push, and uncommitted lines count ap
   git(mine, "checkout", "-b", "topic");
   commit(mine, "third");
   writeFileSync(join(mine, "first"), "one\ntwo\nthree\n");
-  const { ahead, added, removed, lines, branch } = folderState(mine);
-  assert.deepEqual({ ahead, added, removed, lines, branch }, { ahead: 2, added: "+2", removed: null, lines: [2, 0], branch: "topic" });
+  const { ahead, sending, added, removed, lines, branch } = folderState(mine);
+  assert.deepEqual({ ahead, sending, added, removed, lines, branch }, { ahead: 2, sending: [2, 0], added: "+2", removed: null, lines: [2, 0], branch: "topic" });
   writeFileSync(join(mine, "long"), "line\n".repeat(12345));
   assert.deepEqual([folderState(mine).added, folderState(mine).lines], ["+12K", [12347, 0]], "a big one is short for its row and exact for the tooltip");
 
@@ -117,7 +117,17 @@ test("a branch merged as one commit and deleted there has nothing to push, and n
   assert.equal(folderState(root), null, "not a repo");
   // A remote nothing was ever sent to has none of it.
   git(alone, "remote", "add", "origin", join(root, "nowhere"));
-  assert.equal(folderState(alone).ahead, 1);
+  assert.deepEqual([folderState(alone).ahead, folderState(alone).sending], [1, null]);
+});
+
+test("commits to push say their lines from where they start, and nothing where a merge gives them two starts", () => {
+  const { mine, theirs } = repos("sending");
+  writeFileSync(join(mine, "first"), "two\nthree\n"); git(mine, "commit", "-am", "fix: first");
+  assert.deepEqual(folderState(mine).sending, [2, 1]);
+  commit(theirs, "theirs"); git(theirs, "push", "origin", "main"); git(mine, "fetch");
+  assert.deepEqual(folderState(mine).sending, [2, 1], "what others pushed since isn't taken for lines removed");
+  git(mine, "merge", "origin/main", "-m", "merge");
+  assert.deepEqual([folderState(mine).ahead, folderState(mine).sending], [2, null]);
 });
 
 test("two clones of one repo are one repo, however each was cloned", () => {
