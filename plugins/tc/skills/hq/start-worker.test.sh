@@ -114,6 +114,21 @@ start --from other --branch ABC-12 --model haiku --chrome --continue search "$tm
 start --workflow --in "$tmp/app" audit "$tmp/brief.md" high "g"
 [ "$code" = 0 ] && [ "$(word_after --settings)" = '{"ultracode":true}' ] && [ ! -e "$worktrees/me-audit" ] || fail "--workflow, and --in makes no worktree: $said"
 case "$(word_after --disallowedTools)" in *Workflow*) fail "--workflow lets it run one" ;; esac
+printf '%s\n' "$ran" | grep -q "tc.step" && fail "a session in a folder already there says no step"
+
+# The repo's own servers, which Claude Code asks about in every new checkout.
+echo '{"mcpServers": {"docs": {}, "browser": {}}}' >"$tmp/app/.mcp.json"
+start --in "$tmp/app" servers "$tmp/brief.md" high "g"
+case "$said" in *"(browser, docs)"*) ;; *) fail "it says which servers wait for a yes: $said" ;; esac
+[ "$code" = 0 ] && [ "$(printf '%s\n' "$said" | tail -1)" = t9 ] || fail "it still starts, and prints the address last: $code $said"
+mkdir -p "$tmp/app/.claude"
+echo '{"enabledMcpjsonServers": ["docs"], "disabledMcpjsonServers": ["browser"]}' >"$tmp/app/.claude/settings.local.json"
+start --in "$tmp/app" servers "$tmp/brief.md" high "g"
+case "$said" in *"own servers"*) fail "servers answered here wait for nothing: $said" ;; esac
+echo '{"enableAllProjectMcpServers": true}' >"$tmp/app/.claude/settings.local.json"
+start --in "$tmp/app" servers "$tmp/brief.md" high "g"
+case "$said" in *"own servers"*) fail "nor where all are allowed: $said" ;; esac
+rm -rf "$tmp/app/.mcp.json" "$tmp/app/.claude"
 
 # refused <exit code> <words it says> <what the case shows> <arguments>: nothing
 # is started or made, and a close under the name stays.

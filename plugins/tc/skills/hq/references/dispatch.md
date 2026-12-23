@@ -25,7 +25,7 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
    bash <this skill's folder>/start-worker.sh --repo <checkout> <name> <brief file> <effort> "<goal>"
    ```
 
-   It samples the computer, makes the worktree from origin's default branch, moves an old close under that name to the archive, starts the worker under you, and prints its address. Exit 3 means the computer is full, so wait, or add `--anyway` when I say to go ahead. When it says Claude Code doesn't trust the repo, ask me to open Claude Code there once and trust it, since that prompt is mine to answer.
+   It samples the computer, makes the worktree from origin's default branch, moves an old close under that name to the archive, starts the worker under you, and prints its address. Exit 3 means the computer is full, so wait, or add `--anyway` when I say to go ahead. When it says Claude Code doesn't trust the repo, ask me to open Claude Code there once and trust it, since that prompt is mine to answer. When it says the worker waits at a prompt about its repo's own servers, from `.mcp.json`, tell me right away to open the worker and answer that.
 
    Its options are `--from <ref>` to start from another branch, `--branch <branch>` for a ticket or a name of its own, `--in <folder>` to work in a folder that's already there, and `--model <alias>`, which is Opus without it. Add `--chrome` for a worker that only researches, since sites sometimes block the search and fetch tools; it opens tabs of its own in my Chrome and leaves mine alone.
 
