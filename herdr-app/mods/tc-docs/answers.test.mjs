@@ -89,6 +89,8 @@ test("a doc opened at a question starts at the picture above it, or above the fi
   assert.equal(await lands("2"), piece("new.png"));
   assert.equal(await lands("3"), piece("new.png"), "the second of two that share it");
   assert.equal(docs.jumpedTo, piece("Second") - 1, "and the outline marks the one it was opened at");
+  docs.runCommand(`ask=${KEY}#3`, cx); docs.arrive(cx); await settle();
+  assert.equal(scrolled.at(-1), piece("Second"), "but from the list under its tab each has its own place, as with the arrows");
   assert.equal(await lands("4"), piece("After"), "nothing above it");
   assert.equal(await lands("5"), piece("| a | b |"));
 });

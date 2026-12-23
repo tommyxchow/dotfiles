@@ -461,7 +461,7 @@ export default class Docs extends View {
     else if (command === "next-ask" && this.doc()) { const next = this.nextUp(this.doc()); if (next) this.goNext(this.doc(), next.doc, cx, clicked); }
     else if (command.startsWith("ask=") && command.includes("#")) {
       const at = command.lastIndexOf("#"), doc = this.named(command.slice(4, at));
-      if (doc) { if (doc !== this.doc()) this.show(doc.key, cx); this.arriving = { question: command.slice(at + 1), until: Date.now() + HANDOFF_MS }; }
+      if (doc) { if (doc !== this.doc()) this.show(doc.key, cx); this.arriving = { question: command.slice(at + 1), own: true, until: Date.now() + HANDOFF_MS }; }
     }
     else if (command.startsWith("next-ask=") && this.doc()) { const to = this.named(command.slice(9)); if (to && to !== this.doc()) this.goNext(this.doc(), to, cx, clicked); }
     // The list, at Worth reading, which has to have been drawn to go to.
@@ -554,13 +554,14 @@ export default class Docs extends View {
   // Goes to the question or the section it was opened at, once the doc has been drawn and where that is is known.
   arrive(cx) {
     if (!this.arriving) return;
-    const doc = this.doc(), { question, section, until } = this.arriving;
+    const doc = this.doc(), { question, section, own, until } = this.arriving;
     if (!doc || Date.now() > until) { this.arriving = null; return; }
     if (!this.scrolls.get(doc.key).viewport_size().height || !this.measured(doc)) return;
     this.arriving = null;
     if (section) { this.toSection(doc, section, cx); return; }
-    const asked = questionsIn(doc).find((q) => q.id === question || q.key === question);
-    if (asked) this.jump(doc, asked.at, cx, startOf(doc, asked));
+    const all = questionsIn(doc), asked = all.find((q) => q.id === question || q.key === question);
+    // Picked from the list under its tab, each has its own place, as with the arrows. From outside, a picture it shares comes first.
+    if (asked) this.jump(doc, asked.at, cx, own ? startsIn(doc)[all.indexOf(asked)] : startOf(doc, asked));
     else this.toSection(doc, `#${question}`, cx);
   }
 
