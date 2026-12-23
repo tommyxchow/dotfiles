@@ -18,6 +18,7 @@ import { ICON, TEXT, isDark, lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { STEPS_H, middleOf, stepLine, whereIn } from "./shared/steps-view.js";
 import { LIVE, stateColor, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
+import { character } from "./characters.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
 import { AGENT_GAP, AGENT_HIGH, AGENT_LEAST, AGENT_LEAST_TWO, AGENT_X, AGENT_Y, CODE, CODE_LINE, GOAL, LOOK, LOOK_NAME, LOOK_X, PICTURE, PICTURE_AT, PICTURE_IN, SMALL, WALKER, WALKERS, WALK_ROOM, addedLine, removedLine } from "./home-style.js";
 
@@ -84,8 +85,8 @@ const BESIDE = 6; // Between it and the words.
 const CLEAR = 2; // Between its feet and the mark, or an × reads as part of them.
 
 // It walks with its ring, so only when its step has just changed (`walks` in motion.js). The five names are on the card that opens.
-function walk(t, agent, room) {
-  const { address, steps, state, wrong } = agent, { size, under } = WALKERS[agent.app?.icon] ?? WALKER, body = agent.app && appIcon(agent.app, size, t);
+function walk(t, agent, room, view) {
+  const { address, steps, state, wrong } = agent, { size, under } = WALKERS[agent.app?.icon] ?? WALKER, body = Boolean(agent.app?.icon);
   const now = steps ? steps.findIndex(({ at }) => at === "now") : -1, at = !steps ? 0 : now < 0 ? steps.length - 1 : now, stand = STEPS_H + CLEAR - under, middle = middleOf(at, room);
   const { name, count } = steps ? whereIn(steps, state) ?? NOTHING : UNKNOWN; // At it again after it shipped: its state is at the card's top.
   // It stands over the middle of its step's mark, and within the card at both ends. Its words go ahead of it on the last step, and wherever they don't fit after it.
@@ -96,7 +97,7 @@ function walk(t, agent, room) {
     .when(Boolean(steps), (e) => e.child(div().absolute().left(0).bottom(0).child(stepLine(t, address, steps, stepState(state, wrong), room, { policy: WALK }))))
     .child(says("ahead", ahead).absolute().bottom(stand).left(0).w(Math.max(0, x - BESIDE)).justify_end().opacity(ahead ? 1 : 0).when(moves, (e) => e.transition("opacity", ahead && pace !== HELD ? ARRIVED : HELD)))
     .child(h_flex().id(`walker-${id}`).absolute().bottom(stand).left(x).gap(BESIDE).items_center()
-      .when(moves, (e) => e.transition("left", pace)).children(body ? [body, says("step", !ahead)] : [says("step", !ahead)]));
+      .when(moves, (e) => e.transition("left", pace)).children(body ? [character(t, agent, () => appIcon(agent.app, size, t), { size, id: `walker-${id}`, card: `agent-${address}`, turn: view.crew.busy.indexOf(agent), entries: view.log.entries }), says("step", !ahead)] : [says("step", !ahead)]));
 }
 
 // ---- the card
@@ -169,7 +170,7 @@ function card(t, agent, view, width, { over, inFolder, title, picture, room, wor
       .child(div().flex_1().min_w(0).truncate().text_color(color).child(words))
       .when(Boolean(at), (e) => e.child(stateMark(t, mark)).child(div().flex_none().ml(-2).text_color(lookOf(t).faint).child(day(at, { now })))))));
   const face = div().relative().id(`face-${address}`).w(width).h(AGENT_HIGH).pl(AGENT_X).child(side)
-    .child(div().absolute().left(AGENT_X).bottom(AGENT_Y).child(walk(t, agent, width - 2 * AGENT_X)))
+    .child(div().absolute().left(AGENT_X).bottom(AGENT_Y).child(walk(t, agent, width - 2 * AGENT_X, view)))
     .when(Boolean(picture), (e) => e.child(image(picture.image).id(`picture-${address}`).absolute().right(PICTURE_IN).top(PICTURE_IN).w(PICTURE.wide).h(PICTURE.high).rounded(box - PICTURE_IN)));
   // The card that opens on it.
   const drawn = view.pictures.across(t, agent, OPENED - 2, OPENED_PICTURE, box - 1), big = view.cards.asOpened(own, "picture", Boolean(drawn)) ? drawn : null, openWide = big ? OPENED : wide;
