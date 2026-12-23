@@ -250,7 +250,7 @@ export default class Docs extends View {
       this.find.on("focus", (_e, cx) => { this.finding = true; finding(); cx.notify(); });
       this.find.on("blur", (_e, cx) => { this.finding = false; keeps.off(this.find); cx.notify(); });
       this.links = new SectionLinks(({ doc, block }) => sectionLink(doc.title, block.text, doc.path));
-      this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); this.marked = new Set(); this.stillWaiting = []; this.movedAt = 0; this.lastMark = {}; this.allNeeds = false; this.back = 0; this.cleared = null; this.changed = new ChangesBar(); this.floated = { key: null, tall: 0, most: 0, last: null }; // `picked` is the words selected in the doc, by piece.
+      this.copies = new SectionLinks((words) => words); this.picked = this.quoted = null; this.cards = new HoverCards(); this.marked = new Set(); this.stillWaiting = []; this.movedAt = 0; this.lastMark = {}; this.allNeeds = false; this.back = 0; this.cleared = null; this.changed = new ChangesBar(); this.floated = { key: null, tall: 0, most: 0, last: null }; // `picked` is the words selected in the doc, by piece.
       this.code = new CodeButtons(this.copies, () => this.holdPlace());
       this.handle = cx.focus_handle();
       this.said = new Said(); this.opening = null;
@@ -2116,20 +2116,29 @@ export default class Docs extends View {
       cx.notify();
     };
   }
-  // By the end of a selection, a button that copies it with where it's from. It scrolls with the words.
-  quoteButton(t, doc) {
+  // Where the button for what's selected goes and what it copies, or null with nothing selected on the page.
+  quoteAt(doc) {
     const picked = this.picked, { hash, parts, at, y } = picked ?? {};
-    if (hash !== doc.hash || !at || !this.pane) return [];
+    if (hash !== doc.hash || !at || !this.pane) return null;
     const zoom = settings().zoom ?? 1, copy = this.copies.at(`quote-${doc.key}`, quoteLink(doc.title, [...parts].sort(([a], [b]) => a - b).map(([, words]) => words).join("\n\n"), doc.path, this.sectionOf(doc, Math.min(...parts.keys()) - 1)));
     const done = copy.done && picked.copied; // Not when what was copied is the selection before this one.
-    if (picked.gone && !(picked.copied ? done : picked.over)) return [];
+    if (picked.gone && !(picked.copied ? done : picked.over)) return null;
     const wide = textPx("Copy with path", TEXT_PX) + 2 * ICON_PX + 26, left = (at.x - this.pane.x) / zoom + 6, top = (at.y - this.pane.y) / zoom + 14 - (this.scrolls.get(doc.key).offset().y - y);
-    // Scrolled off the page it isn't under the pointer any more, which Herdr doesn't say.
-    if (top < 0 || top > this.height - ROW) { picked.over = false; return []; }
-    return [div().id("quote").absolute().top(top).left(Math.max(8, Math.min(left, this.width - wide - 8)))
-      .on_hover((over, cx) => { picked.over = over; cx.notify(); }).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .child(pop(div(), this.motion.here("quote"), { top: 4 }).id("quote-in").rounded(lookOf(t).corner + 1).border_1().border_color(t.border).bg(t.popover).map(raised.menu)
-        .child(textButton("copy-quote", done ? "Copied" : "Copy with path", t, (cx) => { picked.copied = true; copy.click(cx); }, checkOver(t, "copy-quote", `${ICON}/copy.svg`, done), true)))];
+    return top < 0 || top > this.height - ROW ? null : { picked, copy, done, top, left: Math.max(8, Math.min(left, this.width - wide - 8)) };
+  }
+  // By the end of a selection, a button that copies it with where it's from. It scrolls with the words, and fades out
+  // where it was with what it said.
+  quoteButton(t, doc) {
+    const now = this.quoteAt(doc), put = this.motion.aside("quote", Boolean(now), doc.key, (el, up) => pop(el, up, { top: 4 }));
+    if (now) this.quoted = now;
+    // Gone from under the pointer, which Herdr doesn't say, so the next one would count as pointed at and stay without its words.
+    else if (this.picked) this.picked.over = false;
+    if (!put) return [];
+    const { picked, copy, done, top, left } = this.quoted;
+    return [div().id("quote").absolute().top(top).left(left)
+      .when(Boolean(now), (e) => e.on_hover((over, cx) => { picked.over = over; cx.notify(); }).on_mouse_down("left", (_e, cx) => cx.stop_propagation()))
+      .child(put(div()).id("quote-in").rounded(lookOf(t).corner + 1).border_1().border_color(t.border).bg(t.popover).map(raised.menu)
+        .child(textButton("copy-quote", done ? "Copied" : "Copy with path", t, (cx) => { if (now) { picked.copied = true; copy.click(cx); } }, checkOver(t, "copy-quote", `${ICON}/copy.svg`, done), true)))];
   }
   // The heading a block is under, or nothing above the first.
   sectionOf(doc, index) { return doc.blocks.slice(0, Math.max(0, index + 1)).findLast((b) => b.kind === "h2" || b.kind === "h3")?.text ?? null; }

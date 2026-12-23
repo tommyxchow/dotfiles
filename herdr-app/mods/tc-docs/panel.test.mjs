@@ -4407,10 +4407,46 @@ test("a title's copy button shows only under the pointer and while it says it co
   assert.equal(shows(), 0, "not still up from the last look");
 });
 
+// The button by a selection, while it can be pressed: one on its way out is still drawn for a moment.
+const quoted = (root, id = "copy-quote") => (find(root, "quote")?.handlers.on_hover ? find(root, id) : null);
+
+test("the button by a selection goes with its words when an earlier one went from under the pointer", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# Plan\n\nVerdict: good, done.\n\nIt is quick.\n\nIt is small.\n" });
+  let wake;
+  const copy = { ...cx, write_to_clipboard() {}, sleep: () => new Promise((resolve) => { wake = resolve; }) };
+  copy.spawn = (fn) => { fn(copy); };
+  docs.show(key("a.md"), cx); docs.pane = { x: 0, y: 0 }; docs.height = 900; draw();
+  const select = (piece, words) => docs.selects(docs.doc(), piece)(words && { text: words, position: { x: 200, y: 300 } }, cx), hover = () => find(draw(), "quote").handlers.on_hover(true, cx);
+  const pressPage = () => find(draw(), "docs").handlers["on_mouse_down left"]({ position: { x: 5, y: 5 }, bounds: { x: 0, y: 0 } }, cx);
+  select(2, "quick"); hover(); select(2, null); click(quoted(draw()), copy);
+  // The next sweep starts while it says Copied and passes over it, and it goes with the pointer there, which Herdr doesn't say.
+  pressPage(); hover(); wake(); await settle(); draw();
+  select(3, "small"); assert.ok(quoted(draw()), "the new words have theirs");
+  select(3, null); // A click in the sidebar, which this page doesn't hear.
+  assert.equal(quoted(draw()), null);
+});
+
+test("the button by a selection fades out where it was, saying what it said, and can't be pressed on its way", async (t) => {
+  const { docs, draw, cx } = await open({ "a.md": "# Plan\n\nVerdict: good, done.\n\nIt is quick.\n" });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  let copied = 0, wake;
+  const copy = { ...cx, write_to_clipboard() { copied++; }, sleep: () => new Promise((resolve) => { wake = resolve; }) };
+  copy.spawn = (fn) => { fn(copy); };
+  docs.show(key("a.md"), cx); docs.pane = { x: 0, y: 0 }; docs.height = 900; draw();
+  const waits = keeps(cx), select = (words) => docs.selects(docs.doc(), 2)(words && { text: words, position: { x: 200, y: 300 } }, cx), seen = () => style(find(draw(), "quote-in"), "opacity");
+  select("quick"); assert.equal(seen(), 0, "a step away first, so it comes in"); runs(waits, draw, cx); assert.equal(seen(), 1);
+  const at = style(find(draw(), "quote"), "top");
+  find(draw(), "quote").handlers.on_hover(true, cx); select(null); click(quoted(draw()), copy); assert.equal(seen(), 1);
+  wake(); await settle();
+  assert.deepEqual([seen(), text(find(draw(), "copy-quote")), style(find(draw(), "quote"), "top")], [0, "Copied", at]);
+  click(find(draw(), "copy-quote"), copy); assert.equal(copied, 1);
+  t.mock.timers.tick(500); assert.equal(find(draw(), "quote"), null);
+});
+
 test("pressing the button by a selection copies it though the press clears it, and then says so", async () => {
   const { docs, draw, cx } = await open({ "a.md": "# Plan\n\nVerdict: good, done.\n\n## Why\n\nIt is quick.\n\nIt is small.\n" });
   let copied = null, wake;
-  const copy = { ...cx, write_to_clipboard: (words) => { copied = words; }, sleep: () => new Promise((resolve) => { wake = resolve; }) }, button = () => find(draw(), "copy-quote");
+  const copy = { ...cx, write_to_clipboard: (words) => { copied = words; }, sleep: () => new Promise((resolve) => { wake = resolve; }) }, button = () => quoted(draw());
   copy.spawn = (fn) => { fn(copy); };
   docs.show(key("a.md"), cx); docs.pane = { x: 0, y: 0 }; docs.height = 900; draw();
   const at = docs.doc().blocks.findIndex((b) => b.text === "It is quick.") + 1, select = (piece, words) => docs.selects(docs.doc(), piece)(words && { text: words, position: { x: 200, y: 300 } }, cx);
@@ -4433,7 +4469,7 @@ test("pressing the button by a selection copies it though the press clears it, a
 test("the button by a selection knows where the pointer is and which selection was copied", async () => {
   const { docs, draw, cx } = await open({ "a.md": "# Plan\n\nVerdict: good, done.\n\nIt is quick.\n" });
   const wakes = []; let copied = [];
-  const copy = { ...cx, write_to_clipboard: (words) => { copied.push(words.split("> ")[1]); }, sleep: () => new Promise((resolve) => { wakes.push(resolve); }) }, button = () => find(draw(), "copy-quote");
+  const copy = { ...cx, write_to_clipboard: (words) => { copied.push(words.split("> ")[1]); }, sleep: () => new Promise((resolve) => { wakes.push(resolve); }) }, button = () => quoted(draw());
   copy.spawn = (fn) => { fn(copy); };
   docs.show(key("a.md"), cx); docs.pane = { x: 0, y: 0 }; docs.height = 900; draw();
   const select = (words, position = { x: 200, y: 300 }) => docs.selects(docs.doc(), 2)(words && { text: words, ...(position && { position }) }, cx);
@@ -4486,7 +4522,7 @@ test("a doc's title, its row on the list and words selected in it each copy wher
   click(find(draw(), "copy-quote"), copy);
   assert.equal(copied, `${link}\n\n> first\n>\n> second\n> lines`);
   docs.selects(docs.doc(), 3)(null, cx); docs.selects(docs.doc(), 1)(null, cx);
-  assert.equal(find(draw(), "copy-quote"), null);
+  assert.equal(quoted(draw()), null);
 });
 
 test("a red dot isn't a button and says nothing of its own, and goes blue or gray with one that is", async () => {
