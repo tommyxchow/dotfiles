@@ -36,6 +36,8 @@ const COUNT_GAP = 5;
 // The space over a section's line, which its measured height leaves out.
 const RULE_TOP = 10;
 const ACTIVITY = "Activity";
+// How long the sidebar holds still before Activity takes its room or gives it back.
+const SETTLE_MS = 150;
 // How many from before today a day with nothing yet shows, and how many of a session's earlier ones its card lists.
 const BEFORE = 3, EARLIER = 6;
 // From this much room on, each entry says when.
@@ -48,6 +50,7 @@ const CARD = 360;
 const PICTURED = 400;
 // How many rows of a section show before the rest are a press away: a morning's worth of reviews, with your own work still
 // in sight under them, and what Activity had since you last looked.
+// A tall window has room for more of Activity (`fits`), and never shows fewer than this.
 const MOST = { [REVIEWS.id]: 5, activity: 7 };
 // What `<section>.all` holds while a section shows all of its rows. Activity's is the day, so each one starts short.
 const allOf = (id) => (id === "activity" ? String(dayOf(Date.now())) : "true");
@@ -141,7 +144,7 @@ export class Sections {
   // A team can be asked for more than there's room for, and a busy day's Activity would bury the rest. It never folds
   // just one, since the button takes its room. `many` is how many things a row stands for, as the heading counts them.
   cut(id, rows, many = () => 1) {
-    const most = MOST[id] ?? Infinity;
+    const most = id === "activity" ? this.fit ?? MOST.activity : MOST[id] ?? Infinity;
     if (rows.length <= most + 1) return { shown: rows, more: null };
     const all = localStorage.getItem(`${id}.all`) === allOf(id);
     return { shown: all ? rows : rows.slice(0, most), more: all ? "Show fewer" : `Show ${rows.slice(most).reduce((sum, row) => sum + many(row), 0)} more` };
@@ -260,10 +263,32 @@ export class Sections {
       .children(headings.map((id) => this.heading(t, id, counts[id], true, (cx) => { localStorage.setItem(`${id}.folded`, "false"); t.motion.fold(`rows-${id}`, true, cx); this.reveal = id; cx.notify(); }, "-kept")));
   }
 
+  // How many rows of Activity fill what's left of the list under everything over it, less the one that shows the rest.
+  fits() {
+    const { above, room } = this.look ?? {}, start = above !== undefined && room && this.placed(above).find((row) => row.heading && row.section === "activity")?.end;
+    return start ? Math.max(MOST.activity, Math.floor((room - start) / ROW) - 1) : null;
+  }
+  // Takes that on once it has held for a moment, so a fold or a drag over it adds no rows on the way, and never while the
+  // pointer is on Activity.
+  settle(cx) {
+    const start = this.fits();
+    if (start === null || start === this.fit || this.settling) return;
+    if (this.fit === undefined) { this.fit = start; if (start !== MOST.activity) cx.notify(); return; }
+    this.settling = true;
+    const look = (last) => cx.timer.after(SETTLE_MS, (cx) => {
+      const now = this.fits();
+      if (now !== null && now !== this.fit && (now !== last || this.motion?.has("activity-more") || this.cards.over.size > 0)) return look(now);
+      this.settling = false;
+      if (now !== null && now !== this.fit) { this.fit = now; cx.notify(); }
+    });
+    look(start);
+  }
+
   // Redraws only when what is kept there changes, not on every wheel step.
   // `now` is what changed since: the height above them or the room for them all.
   moved(cx, now = {}) {
     Object.assign(this.look ?? {}, now);
+    if (cx.timer) this.settle(cx);
     if (this.look && this.below(this.look.scroll, this.look.above, this.look.room).join("|") !== this.kept) cx.notify();
   }
 

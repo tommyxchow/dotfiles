@@ -2932,6 +2932,33 @@ test("Activity has today with a row for each session, which says how much more i
   assert.equal(text(row("activity-e8")), "Work e810:28am");
 });
 
+test("a tall sidebar fills its room with Activity, and gives it back once the agents need it, but not under the pointer", async () => {
+  const page = await activity([...Array(40)].map((_, i) => ({ id: `e${i}`, by: `agent-${i}`, minutes: 10 + i }))), { sections } = page.side, after = [], cx = { ...page.cx, timer: { after: (_ms, fn) => after.push(fn) } };
+  const rows = () => page.ids().filter((id) => id.startsWith("activity-row-")).length, waits = () => { for (const fn of after.splice(0)) fn(cx); };
+  const sizes = (above, room) => { Object.assign(page.side, { agentsHeight: above, listHeight: room }); sections.moved(cx, { above, room }); };
+  rows(); sizes(300, 1200);
+  const tall = rows();
+  assert.ok(tall > 20 && tall < 40, `${tall} rows`);
+  assert.equal(text(page.row("activity-more")), `Show ${40 - tall} more`);
+  sizes(500, 1200); assert.equal(rows(), tall, "on its way");
+  sizes(600, 1200); waits(); assert.equal(rows(), tall, "still moving"); sizes(600, 1200);
+  sections.cards.over.add("activity-e3"); waits(); sizes(600, 1200); assert.equal(rows(), tall, "under the pointer");
+  sections.cards.over.clear(); waits();
+  assert.ok(rows() < tall && rows() > 7, `${rows()} rows`);
+  sizes(600, 500); waits(); assert.equal(rows(), 7, "a short one keeps its seven");
+});
+
+test("rows of Activity that share a time say it once, on the first of them, and each keeps it in its card", async () => {
+  const { row, rest } = await activity([...[1, 2, 3].map((i) => ({ id: `e${i}`, by: `agent-${i}`, minutes: 9 })), { id: "last", by: "nav", minutes: 20 }]);
+  assert.deepEqual(["e1", "e2", "e3", "last"].map((id) => text(row(`activity-${id}`)).replace(`Work ${id}`, "")), ["11:51am", "", "", "11:40am"]);
+  assert.match(text(rest("activity-e3")), /11:51am/);
+});
+
+test("a cut title in Activity ends one gap before its time, which is only as wide as it is", async () => {
+  const { row } = await activity([{ id: "long", by: "nav", minutes: 5, title: "The nav waits for the session before it draws any of its links on the page" }]), time = findAll(row("activity-long"), (el) => text(el) === "11:55am")[0];
+  assert.deepEqual([style(time, "w"), style(time, "ml")], [undefined, undefined]);
+});
+
 test("a busy day's Activity shows its newest seven until it's asked for the rest, and starts short again the next day", async () => {
   const day = (n) => [...Array(n)].map((_, i) => ({ id: `e${i}`, by: `agent-${i}`, minutes: 10 + i })), joined = (page, id) => findAll(page.row(id), (el) => style(el, "w") === 1).length;
   const eight = await activity(day(8));
@@ -2956,17 +2983,6 @@ test("the button under Activity counts what the heading does, so the two add up"
   assert.match(text(row("section-activity")), /^Activity20 today/);
   assert.equal(text(row("activity-more")), "Show 6 more", "three sessions with two each, under seven with two each");
 });
-test("rows of Activity that share a time say it once, on the first of them, and each keeps it in its card", async () => {
-  const { row, rest } = await activity([...[1, 2, 3].map((i) => ({ id: `e${i}`, by: `agent-${i}`, minutes: 9 })), { id: "last", by: "nav", minutes: 20 }]);
-  assert.deepEqual(["e1", "e2", "e3", "last"].map((id) => text(row(`activity-${id}`)).replace(`Work ${id}`, "")), ["11:51am", "", "", "11:40am"]);
-  assert.match(text(rest("activity-e3")), /11:51am/);
-});
-
-test("a cut title in Activity ends one gap before its time, which is only as wide as it is", async () => {
-  const { row } = await activity([{ id: "long", by: "nav", minutes: 5, title: "The nav waits for the session before it draws any of its links on the page" }]), time = findAll(row("activity-long"), (el) => text(el) === "11:55am")[0];
-  assert.deepEqual([style(time, "w"), style(time, "ml")], [undefined, undefined]);
-});
-
 
 test("two entries with no session known stay apart, and before today has anything the last three show", async () => {
   const { ids } = await activity([{ id: "a" }, { id: "b" }]);
