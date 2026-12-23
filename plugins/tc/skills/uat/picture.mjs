@@ -11,7 +11,7 @@
 // the labels, the marks, and each mark's note under its own panel.
 //
 //   export default {
-//     title: 'The file list keeps its place',
+//     title: 'Files: the list keeps its place',   // the thing and what changed, never praise or "before and after"
 //     note: 'A line under the title.',            // optional
 //     rows: [
 //       '250. Where does the list go?',           // a string is a section's heading
@@ -32,7 +32,8 @@
 //
 // A mark is [number, x, y, width, height], the box around the thing itself, in the photo's own
 // pixels, or counted from a drawing's corner. It gets a ring with a little air, and its number goes on
-// the right of the panel, level with it. For something taken away, mark it in Before.
+// the right of the panel, level with it. Count from 1 in every picture. For something taken away, mark it in Before.
+// Crop with some room around the thing, so nothing touches the frame.
 //
 // What to give it, by what the picture is about:
 //   a small detail         a tight crop of it before and after, or `zoom: 4` for single pixels
