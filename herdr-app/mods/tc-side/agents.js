@@ -18,7 +18,8 @@
 // - The state headings are quiet, with only the count of what needs you or went wrong in color (Herdr colors the
 //   whole heading). Working folds like Idle, though it starts open, and its choice is kept as working.open. Every
 //   group folds all its rows, whatever is in them, to its name, its count and an arrow, and says who's in it on hover.
-//   Folded, Idle adds how many in it left work partway, like "Idle 14 · 12 unfinished", and its card has those first.
+//   Folded, Idle says at its right end how many in it left work partway, or by its name when they all did, like "Idle 2 unfinished",
+//   so two counts never read as one number. Its card says the same, and has those first.
 // - A helper has the same row, its icon under its parent's name, one step in per level,
 //   with no tree lines. One that is a plain program, like a shell, takes the name line alone.
 // - Pinned agents lead the list with no heading.
@@ -170,7 +171,8 @@ function labelsFor(list, ownName) {
 }
 
 // How many of a folded Idle have work left, after its count.
-const UNFINISHED = "unfinished", leftOver = (t, n) => h_flex().flex_none().ml(-2).gap(4).text_color(t.dim).child("·").child(figures(n, TEXT)).child(UNFINISHED);
+// `CLEAR` is what keeps those words off the button after them, or the two read as one phrase.
+const UNFINISHED = "unfinished", CLEAR = 8, leftOver = (t, n) => h_flex().flex_none().gap(4).text_color(t.dim).child(figures(n, TEXT)).child(UNFINISHED);
 // How many a folded group's card names, and one line of a card's words.
 const GROUP_MOST = 8, CARD_LINE = 19;
 
@@ -423,8 +425,8 @@ export class AgentList {
 
   // What a folded group holds: who, and what each says, as its row would have it.
   groupCard(t, label, everyone) {
-    const more = everyone.length - GROUP_MOST, partway = (list) => list.filter(({ left }) => left).length, left = partway(everyone), past = partway(everyone.slice(GROUP_MOST));
-    return v_flex().gap(10).child(h_flex().gap(6).child(div().font_semibold().child(label)).child(div().text_color(t.dim).child(figures(everyone.length, TEXT))).when(left > 0, el => el.child(leftOver(t, left))))
+    const more = everyone.length - GROUP_MOST, partway = (list) => list.filter(({ left }) => left).length, left = partway(everyone), whole = left === everyone.length, past = partway(everyone.slice(GROUP_MOST));
+    return v_flex().gap(10).child(h_flex().gap(6).child(div().font_semibold().child(label)).when(!whole, el => el.child(div().text_color(t.dim).child(figures(everyone.length, TEXT))).child(div().flex_1())).when(left > 0, el => el.child(leftOver(t, left))))
       .children(everyone.slice(0, GROUP_MOST).map(({ k, address, program, status, name, since, left }) => {
         const says = [left, this.says(k, status)].filter(Boolean).join(" · "), work = this.work?.of(k) ?? {}, state = this.marked(k, status);
         return h_flex().id(`group-${address}`).gap(GAP).items_start().child(h_flex().w(ICON).h(CARD_LINE).flex_none().items_center().children([appIcon(program, ICON, t)].filter(Boolean)))
@@ -705,15 +707,16 @@ export class AgentList {
       if (left) everyone.sort((a, b) => !a.left - !b.left);
       const close = idle ? this.finished.button(t, { arrow: !all, tip: !this.within, reset: () => this.cards.reset(), hide: cx => this.within?.hide(cx) }) : [];
       // Beside that button on a narrow sidebar there's no room for it, and the card has it.
-      const fits = figuresPx(`${label} ${count} · ${left} ${UNFINISHED}`, TEXT) + ICON + 12 <= this.width - SIDES_PX - (close.length ? closePx() : 0);
+      const fits = figuresPx(`${label} ${left < count ? `${count} ` : ""}${left} ${UNFINISHED}`, TEXT) + ICON + 18 <= this.width - SIDES_PX - (close.length ? closePx() + CLEAR : 0), says = left > 0 && fits && leftOver(t, left), whole = left === count;
       const header = h_flex().id(`agent-section-${id}`).h(GROUP_H).px(8).gap(6).flex_none().items_center().rounded(lookOf(t).corner)
         .text_color(t.dim).child(div().font_medium().truncate().child(label))
         // Quiet, since the rows' marks have the color. Only a count of what's yours to act on takes it.
         .when(!open && state === "blocked", el => el.child(rowMark(t, state)))
-        .when(byPriority || !open, el => el.child(div().text_color(state === "blocked" || state === "wrong" ? statusText(t, state) : t.dim).child(figures(count, TEXT))))
-        .when(left > 0 && fits, el => el.child(leftOver(t, left)))
+        .when((byPriority || !open) && !(says && whole), el => el.child(div().text_color(state === "blocked" || state === "wrong" ? statusText(t, state) : t.dim).child(figures(count, TEXT))))
+        .when(says && whole, el => el.child(says))
         .when(!all, el => el.cursor_pointer().map(lights(t, `agent-section-${id}`, idle && this.finished.over ? { color: NO_FILL } : {})).on_click(toggle))
         .child(div().flex_1())
+        .when(says && !whole, el => el.child(says.when(close.length > 0, one => one.mr(CLEAR))))
         .children(close)
         // A space's name doesn't say how its agents are, as a state's does.
         .when(!open && !byPriority && top && top !== "idle", el => el.child(mark(t, top)))
