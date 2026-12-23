@@ -39,7 +39,7 @@ test("the headline counts what waits by its kind, and says so when nothing can b
 });
 
 test("Home's lamp is the Inbox's, and dark for what Home has no line for", async () => {
-  const lit = (page) => ["needs", "clear"].filter((hue) => style(page.at(`lamp-home-${hue}`), "opacity") > 0), light = (hue, waiting = 0) => ({ light: { hue, waiting } });
+  const lit = (page) => { page.cx.timer.after = (ms, then) => { if (!ms) then(page.cx); }; page.draw(); return ["needs", "clear"].filter((hue) => style(page.at(`lamp-home-${hue}`), "opacity") > 0); }, light = (hue, waiting = 0) => ({ light: { hue, waiting } });
   assert.deepEqual(lit(await mod(shared(asks([doc(1)], light("needs", 1)), work()))), ["needs"]);
   assert.deepEqual(lit(await mod(shared({ ...CLEAR, ...light("clear") }, work()))), ["clear"]);
   assert.deepEqual(lit(await mod(shared({ ...CLEAR, ...light("needs", 1) }, work()))), [], "a send that failed, which only the Inbox shows");

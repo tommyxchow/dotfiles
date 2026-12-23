@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findAll, style } from "../test/fake-host.mjs";
 
-const { theme } = await import("herdr"), { dress } = await import("./look.js"), { lamp, levelOf } = await import("./lamp.js");
+const { theme } = await import("herdr"), { dress } = await import("./look.js"), { headLamp, lamp, levelOf, pageLamp } = await import("./lamp.js");
 
 test("more waiting is a stronger light, up to five", () => {
   const levels = [1, 2, 3, 4, 5, 6, 40].map(levelOf);
@@ -20,6 +20,15 @@ test("each light is there before it's lit, so one can go as the other comes", ()
 test("red and green never mix: what comes waits for what goes, either way around", () => {
   const policy = (hue, flares) => Object.fromEntries(findAll(lamp(dress(theme()), "l", { hue, flares, x: 40, reach: 100 }), (one) => /^l-(needs|clear)$/.test(one.elementId)).map((one) => [one.elementId.slice(2), style(one, "transition")[1]]));
   for (const [hue, other] of [["needs", "clear"], ["clear", "needs"]]) for (const flares of [false, true]) { const its = policy(hue, flares); assert.ok(its[hue].delay > 0 && !its[other].delay && its[other].duration <= 400, `${hue} ${flares}`); }
+});
+
+test("a page and the row over it draw one lamp between them, from the row's top, and neither has a lit line where they meet", () => {
+  const light = { id: "l", hue: "needs", waiting: 2, left: 40 }, t = dress(theme()), page = pageLamp(t, light), head = headLamp(t, light);
+  const box = (el) => findAll(el, (one) => one.elementId === "l-lamp")[0], places = (el) => findAll(box(el), (one) => style(one, "w") !== undefined).map((one) => ["left", "top", "w", "h", "opacity"].map((name) => style(one, name)));
+  assert.deepEqual(places(page), places(head)); assert.ok(places(page).length > 3);
+  assert.equal(style(box(head), "top"), -0); assert.ok(style(box(page), "top") < 0, "it starts over the page");
+  assert.ok(!places(page).some(([, , , h]) => h === 1), "a line there would cut the light in two");
+  assert.deepEqual([true, false].map((off) => style(box(pageLamp(t, { ...light, off })), "opacity")), [0, 1]);
 });
 
 test("what needs you with nothing to count is still lit", () => {

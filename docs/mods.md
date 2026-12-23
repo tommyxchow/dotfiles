@@ -109,7 +109,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   pressed, with a light where the pointer is. So depth means "this is the one to press", and every other button is flat, one that's off too. One
   group has one, and where many show at once the first has it and the rest are flat, as on Home. Its width is its words', so it's drawn from pieces that stretch (`stretched` in `shapes.js`).
 - **The lamp means something waits on you** (`lamp.js`): over the Inbox, Home and Docs, red, a little stronger the more that waits, and green once nothing does. No other page has it,
-  and it never moves unless that changes.
+  and it never moves unless that changes. A page and the row over it are two mods, so each draws its part of the one lamp, from what `sayLamp` says, and it's out while the page is scrolled down.
 - **An agent that finishes has a moment, and only from the real event** (`finish.js`): in front of you, its ring turns into a bead that cools to green, once. One that ended
   while Herdr wasn't in front has a still light behind its check. The check stays until you've opened it. The agent you have open has neither, since you're watching it. Herdr says "done" of one with
   no tab, like what HQ runs, for as long as it rests, so there `focused().terminal` is what says you've opened it. A private window is never in front, so there every one leaves the light.

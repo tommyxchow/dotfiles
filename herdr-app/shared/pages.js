@@ -59,6 +59,11 @@ export function turnBar(tab, page) {
   setShared(BAR, { ...stillOpen(all), [tab]: { ...now, page, back: true, forward: false, docs: (now.docs ?? []).map((doc) => ({ ...doc, on: false })), tools: null, pile: null } });
 }
 
+// A tab's id -> the lamp over the page in it (lamp.js), for the row over the page to draw its own part of.
+const LAMPS = "tc.docs.lamp";
+export const lampIn = (tab) => shared(LAMPS)?.[tab] ?? null;
+export function sayLamp(tab, lamp) { if (JSON.stringify(lampIn(tab)) !== JSON.stringify(lamp)) setShared(LAMPS, { ...stillOpen(shared(LAMPS)), [tab]: lamp }); }
+
 // What a tab that has a page showed last, or null for one that never said.
 export const keptPage = (tab) => shared(SHOWS)?.[tab] ?? null;
 export const pageIn = (tab) => (panes().some((p) => p.mod === MOD && p.tab === tab) ? keptPage(tab) ?? unsaid(tab) : null);

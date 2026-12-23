@@ -95,7 +95,7 @@ import { sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
 import { HERE, folders, slash, shownDocs, cameFrom, dropHandles, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, onHalf, tidyTwins, turnTo } from "./shared/docs-open.js";
 import { docIn, docShown, leftIn, sayDoc } from "./shared/doc-tab.js";
-import { HANDOFF, PAGES, keptPage, madeFor, sayPage } from "./shared/pages.js";
+import { HANDOFF, PAGES, keptPage, lampIn, madeFor, sayLamp, sayPage } from "./shared/pages.js";
 import { listOf, codeOf, literal, plain, resolvePath, sectionAt, slugsOf, inShort, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { setReadingFont, takeOverFont } from "./shared/reading-font.js";
 import { TEXT_WIDTH, pageFont, reading, titleSize, imageBox, blockBox, freshFill, HANG, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, pieceAt, blankHeadPx, Counted, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
@@ -108,13 +108,13 @@ import { selectable } from "./shared/select.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { Resting } from "./shared/held-list.js";
-import { GOES_MS, NO_FILL, PICK, Motion, more, DRIFT, entered, foldArrow, isStill, lit, lifted, pop, swap, checkOver, STEP_IN, fadedIn, slid } from "./shared/motion.js";
+import { GOES_MS, NO_FILL, PICK, Motion, more, DRIFT, entered, foldArrow, isStill, lit, lifted, pop, swap, checkOver, fadedIn, slid } from "./shared/motion.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
 import { clock, count, datesOf, day, daysAgo, thousands } from "./shared/format.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
-import { lamp, overWords } from "./shared/lamp.js";
+import { pageLamp } from "./shared/lamp.js";
 import { quoted } from "./shared/notice.js";
 import { glow, edgeRed } from "./glow.js";
 import { isNewSection, outlineOf, readingAt } from "./outline.js";
@@ -126,6 +126,7 @@ import { TEXT as TEXT_PX, ROW, FLOAT_PAD, ICON as ICON_PX, UI_FONT, WORDS_TALL, 
 import { scrollBar } from "./shared/scroll-bar.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
+const DOWN = 8; // How far a page is scrolled, in px, for its lamp to go out.
 const RESTED = 1000; // How long a page holds still before other sessions are told where in it you are.
 const HOUR = 3_600_000; // How often tabs that have grown old are looked for.
 const SLOW = 400; // How long the first read of the docs takes before the list shows that it's coming.
@@ -295,7 +296,7 @@ export default class Docs extends View {
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
     cx.spawn((cx) => this.activity.gists.watch(cx));
-    cx.timer.every(TICK, (cx) => { if (playing()) { if (hushed()) this.takeHandoff(cx); return; } saveNext(); namePanes(); dropHandles(); this.nameOwnTab(cx); this.activity.find(cx); this.comeBack(); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.wasTyping) this.typeOn(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc) || this.answers.heard(doc)) cx.notify(); } this.freeKeys(); });
+    cx.timer.every(TICK, (cx) => { if (playing()) { if (hushed()) this.takeHandoff(cx); return; } saveNext(); namePanes(); dropHandles(); this.nameOwnTab(cx); this.activity.find(cx); this.comeBack(); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.followLamp(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.wasTyping) this.typeOn(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc) || this.answers.heard(doc)) cx.notify(); } this.freeKeys(); });
     cx.timer.every(1000, (cx) => { if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active, this.looking()); });
     cx.timer.every(1000, (cx) => { if (this.cheers && this.looking() && seeing()) cx.notify(); });
     cx.timer.every(1000, (cx) => this.loadAgain(cx));
@@ -1901,7 +1902,8 @@ export default class Docs extends View {
     const parts = [...(emptied && !searching ? gone() : section ? [{ key: "waiting", body: v_flex().children(this.motion.folded("section-waiting", section.open, () => [above("waiting", "Still waiting", waiting, leaves, t.foreground, older.length, clearAll, true)])) }] : []),
       ...(reading.length ? [{ key: "reading", body: above("reading", "Worth reading", reading, (docs) => lines(docs, false), t.unread) }] : []), ...everything, ...results];
     // Each is a child of its own in the scroll area, which is what it takes to go to one.
-    const part = (i, el, behind = []) => div().id(`list-${i}`).w_full().flex_none().relative().pl(left - edge).on_size_change((size) => { this.listed.set(i, size.height / (settings().zoom ?? 1)); }).children(behind).child(v_flex().w(column + edge + pad).child(el));
+    const part = (i, el) => div().id(`list-${i}`).w_full().flex_none().relative().pl(left - edge).on_size_change((size) => { this.listed.set(i, size.height / (settings().zoom ?? 1)); }).child(v_flex().w(column + edge + pad).child(el));
+    this.light = { id: "lamp-docs", hue: !known ? null : all.needs.length ? "needs" : olds ? null : "clear", waiting: all.needs.length, left };
     this.sections = ["top", ...parts.map(({ key }) => key)];
     return div().relative().size_full().child(this.resting.on(v_flex().id("docs-list"), (cx) => { if (this.hushed && !closing) { this.hushed = false; cx.notify(); } }).size_full().overflow_y_scroll().track_scroll(this.scrolls.get("list")).relative().on_scroll_wheel(() => this.glide.stop())
       // Text starts at the column's edge, like a doc's, after the mark.
@@ -1920,8 +1922,7 @@ export default class Docs extends View {
         .when(Boolean(this.error), (e) => e.child(h_flex().pl(edge).pt(16).child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx))))))
         .when(!searching, (e) => e.child(this.motion.room("needs", 12))).when(cards.length > 0, (e) => e.child(v_flex().when(this.tight(), (e) => e.mr(pad - 14)).children(cards.flatMap(({ item, open, done }) => this.motion.folded(`needs-${item.key}`, open, () => [this.needsCard(t, item, done)], 8)))))
         .when(!searching && folds !== null, (e) => e.child(h_flex().pl(edge - 10).pt(8).opacity(folds ? 1 : 0).child(this.button(t, "needs-more", folds || "Show more", () => { if (!folds) return; this.allNeeds = !this.allNeeds; this.motion.forget("needs"); }, null, true))))
-        .when(searching && !matched.length, (e) => e.child(div().pl(edge).pt(36).child(div().text_size(16).text_color(t.muted).child(`No docs match ${quoted(this.query)}`)).child(h_flex().pt(12).child(this.button(t, "none-found", "Clear the search", (cx) => this.clearSearch(cx)))))),
-      known ? [lamp(t, "lamp-docs", { hue: all.needs.length ? "needs" : olds ? null : "clear", waiting: all.needs.length, ...overWords(left) })] : []))
+        .when(searching && !matched.length, (e) => e.child(div().pl(edge).pt(36).child(div().text_size(16).text_color(t.muted).child(`No docs match ${quoted(this.query)}`)).child(h_flex().pt(12).child(this.button(t, "none-found", "Clear the search", (cx) => this.clearSearch(cx))))))))
       .children(parts.map(({ body }, i) => part(i + 1, body)))
       .child(div().h(64).flex_none())
       .children([this.glide.anchor(this.scrolls.get("list"))].filter(Boolean).map(scrollAnchor)))
@@ -2397,11 +2398,11 @@ export default class Docs extends View {
     this.tinted = this.tintedIn(doc); this.asks = this.answers.shown(doc); this.foldAnswers(doc, cx); this.comments.look(doc, this.tight()); // Asked once a draw, not for every piece.
     // An ask marked done has nothing left to say, so its color goes, slowly: both are there, and one fades as the other comes.
     const needs = this.answers.asking(doc), hue = !doc.verdict ? null : needs ? "needs" : doc.verdict.kind === "good" ? "clear" : null;
-    const child = (i, el, behind = []) => slid(div().id(`piece-${doc.key}|${i}`), !this.entering, this.entering?.way).pl(left).w_full().flex_none()
+    const child = (i, el) => slid(div().id(`piece-${doc.key}|${i}`), !this.entering, this.entering?.way).pl(left).w_full().flex_none()
       .on_size_change((size, cx) => {
         this.heights.set(`${doc.key}|${i}`, size.height / zoom);
         if (this.holding()) { this.held.moved = true; cx.notify(); } else if (i && i - 1 === this.answers.typingAt(doc)) this.answers.grew(cx);
-      }).children(behind).child(el);
+      }).child(el);
     // A line and a wide gap between two questions. The line goes with what's above it, so a jump to a
     // question lands on the question.
     const breaks = breaksIn(doc), heads = (i) => /^h\d$/.test(doc.blocks[i].kind);
@@ -2409,7 +2410,9 @@ export default class Docs extends View {
     const under = new Set(questionsIn(doc).map((q) => q.at).filter((i) => heads(i) && doc.blocks[i - 1]?.kind === "image" && !breaks.has(i)));
     const apart = (i, el) => (!breaks.has(i) && !breaks.has(i + 1) && !under.has(i) ? el
       : v_flex().when(breaks.has(i), (e) => e.pt(heads(i) ? 12 : 36)).child(under.has(i) ? div().mt(-20).child(el) : el).when(breaks.has(i + 1), (e) => e.child(div().w(column).pt(40).border_b(1).border_color(t.border))));
-    const header = () => child(0, div().w(column).pt(this.top()).child(this.header(t, doc, column)), [lamp(t, `lamp-${doc.key}`, { hue, waiting: needs ? asksIn(doc).length : 1, over: STEP_IN, ...overWords(left) })]); // Past the pane by as far as a piece slides, so it never bares an edge.
+    const header = () => child(0, div().w(column).pt(this.top()).child(this.header(t, doc, column)));
+    // Here and not in the header, which isn't drawn far down.
+    this.light = { id: `lamp-${doc.key}`, hue, waiting: needs ? asksIn(doc).length : 1, left };
     const pieces = this.inTime(doc, cx, (i) => (i ? child(i, apart(i - 1, this.commented(t, doc, i - 1, across, this.piece(t, doc, doc.blocks[i - 1], i - 1, across, cx)))) : header())), [anchor] = this.anchors(doc);
     return this.comes(v_flex(), (el, id, ...how) => fadedIn(el, `${id}|${LOADED}`, ...how)).flex_1().min_h(0).w_full()
       .when(Boolean(put), (e) => e.child(put(this.outline(t, doc, this.listAt ?? across.list, shows))))
@@ -2673,6 +2676,17 @@ export default class Docs extends View {
   // The picture in the doc that a flying one stands in for, so it isn't there twice.
   away() { const view = this.leaving ?? this.zoomed; return view?.from ? view.id : null; }
 
+  // The lamp over the page, behind all of it, and the row above it draws the rest of the same one. That row can't scroll, so once the page
+  // does, both go out, and come back at its top. Both draw what was said and not what the page has just worked out, so they change in the same
+  // frame: with the page first, the light was cut at the row for a moment each time it turned.
+  lamp(t, cx) {
+    const { light } = this, says = light && { ...light, off: this.isDown() }, said = this.at ? lampIn(this.at) : says;
+    if (JSON.stringify(says) !== JSON.stringify(said)) cx.timer.after(0, () => sayLamp(this.at, says)); // Not in a draw, since every mod draws again.
+    return said ? [pageLamp(t, said)] : [];
+  }
+  isDown() { const at = this.here(), scroll = at === HOME ? this.home.scrolls.get(HOME) : this.scrolls.get(at ?? "list"); return (scroll?.offset().y ?? 0) > DOWN; }
+  followLamp(cx) { if (this.at && this.light && this.isDown() !== Boolean(lampIn(this.at)?.off)) cx.notify(); }
+
   render(cx) {
     // A draw that Herdr cuts off gets no further, and nothing it drew was measured, so what it noted counts from here.
     this.sized.drawn = [];
@@ -2700,6 +2714,12 @@ export default class Docs extends View {
     this.resting.waits = false;
     const doc = this.doc();
     const menu = () => this.menus().find((one) => one.open);
+    // First, since each page says its lamp as it's drawn. Agents and Activity have none.
+    if (!covered) this.light = null;
+    const shows = this.width <= 0 ? null : [HOME, AGENTS].includes(this.here())
+      ? this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height, top: this.top(), motion: this.motion, docs: this.docs, chip: (t, doc) => this.chip(t, doc), show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); }, follow: (link, cx) => this.openLink(link, NOWHERE)(cx), cheer: () => this.cheer(), looking: this.looking() }, cx))
+      : doc ? (covered ? div() : this.page(t, doc, cx)) : this.comes(div()).flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx));
+    if (this.here() === HOME) this.light = this.home.light;
     return v_flex().id("docs").map(tipRoom(t, "docs", 8)).size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (e) => {
       // A press that gets here isn't on the button by a selection. Herdr doesn't say so when that scrolled away from under the pointer.
       if (this.picked) this.picked.over = false;
@@ -2720,8 +2740,7 @@ export default class Docs extends View {
       // Heard wherever it's let go of, over another pane too.
       .child(div().id("press").absolute().size(0).on_window_mouse_up("left", () => { this.sweeping = null; }))
       .children(this.wasTyping ? [keeps.stand(this.wasTyping, cx, () => { this.wasTyping = null; })] : [])
-      .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height, top: this.top(), motion: this.motion, docs: this.docs, chip: (t, doc) => this.chip(t, doc), show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); }, follow: (link, cx) => this.openLink(link, NOWHERE)(cx), cheer: () => this.cheer(), looking: this.looking() }, cx))))
-      .when(this.width > 0 && ![HOME, AGENTS].includes(this.here()), (e) => e.child(doc ? (covered ? div() : this.page(t, doc, cx)) : this.comes(div()).flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx))))
+      .children(shows ? [...this.lamp(t, cx), shows] : [])
       .child(this.code.ruler(cx))
       .children(doc ? this.contentsMenu(t, doc) : [])
       .when(Boolean(shown), (e) => e.child(shown.draw(t, { width: this.width, height: this.height }, ICON, (cx) => this.closeImage(cx), this.enlarged(t, shown))))

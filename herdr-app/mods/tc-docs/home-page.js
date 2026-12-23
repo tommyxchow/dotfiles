@@ -33,7 +33,6 @@ import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { RowViews } from "./shared/row-views.js";
-import { lamp, overWords } from "./shared/lamp.js";
 import { Clicks } from "./shared/work-rows.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
@@ -199,7 +198,9 @@ export class HomePage {
     const view = { at, motion, looks: this.looks, pictures: this.pictures, needs: this.fresh(NEEDS, now), work, reviews, crew: crewOf(work, kept?.agents), loose: kept?.loose ?? work?.loose ?? [], log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: () => this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, cheer, looked: this.looked, held: this.held, rest: this.rest, asks: this.asks, allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
     const said = headlineOf(view.needs), light = view.needs?.light;
     // The Inbox's own light, unless it's for something Home has no line for.
+    // Docs draws it, over the row above the page too.
     const hue = id === HOME && light?.hue && (light.hue === "needs" ? said.needs : said.clear) ? light.hue : null;
+    this.light = id === HOME ? { id: "lamp-home", hue, waiting: light?.waiting, flares: true, left: at.left } : null;
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) motion.forget(LEAVING);
     // In the room over the headline, which a short page doesn't have. A view of its own, since what turns there would redraw the page.
@@ -207,7 +208,6 @@ export class HomePage {
     this.parade.across(marching, width, cx);
     return div().relative().size_full().text_size(TEXT).text_color(t.foreground).child(this.rest.on(div().id(`page-${id}`)).size_full().overflow_y_scroll().track_scroll(scroll)
       .child(div().relative().w_full().flex_none()
-        .children(id === HOME ? [lamp(t, "lamp-home", { hue, waiting: light?.waiting, flares: true, ...overWords(at.left) })] : [])
         .children(marching ? [this.views.part(t, "parade", (t) => parade(t, marching, { width, left: at.left }), div().absolute().top(top - HIGH - 2).left(0).right(0).h(HIGH).overflow_hidden())] : [])
         .child(div().id("page-rows").pl(at.left).pt(top).pb(64)
           .on_mouse_move((_e, cx) => this.holdRows(cx)).on_hover((over, cx) => (over ? this.holdRows(cx) : this.freeRows(cx)))

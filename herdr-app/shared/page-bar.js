@@ -11,9 +11,10 @@ import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
 import { textPx } from "./lines.js";
 import { ICON, ROW, TEXT, UI_FONT, lookOf, nested } from "./look.js";
+import { headLamp } from "./lamp.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, lit } from "./motion.js";
-import { BAR, pageIn, pageOf, stillOpen } from "./pages.js";
+import { BAR, lampIn, pageIn, pageOf, stillOpen } from "./pages.js";
 import { SERIFS } from "./serifs.js";
 import { findKey } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
@@ -101,8 +102,9 @@ export class PageBar {
         // Next is last, so it's under the pointer again on the next doc, whatever tools that one has.
         .when(Boolean(pile && doc), (e) => e.child(this.needing(t, pile, width, half, nextStays(bar)))));
     // An even line height, or the words sit a pixel above their icons.
-    return h_flex().id("page-bar").map(tipRoom(t, "page-bar", 8, END)).size_full().pl(8).pr(END).gap(2).items_center().line_height("20px").bg(t.background)
-      .on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); cx.notify(); }).child(row)
+    const light = lampIn(tab);
+    return h_flex().id("page-bar").relative().map(tipRoom(t, "page-bar", 8, END)).size_full().pl(8).pr(END).gap(2).items_center().line_height("20px").bg(t.background)
+      .on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); cx.notify(); }).children(light ? [headLamp(t, light)] : []).child(row)
       .when(Boolean(zoomed), (e) => e.child(iconButton("unzoom", "mods/pane/unzoom.svg", true, t, () => run("pane.zoom", { pane }), "Show all panes")))
       // At the end, where every × of a pane or a window is, and apart from the rest, so what runs over in a sliver never
       // takes it along. A page in its own tab has the tab's.

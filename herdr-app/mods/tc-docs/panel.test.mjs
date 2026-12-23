@@ -1190,6 +1190,19 @@ test("the title and the bar count only what was asked today or yesterday, and ol
   assert.ok(says(draw(), "Nothing needs you")); assert.deepEqual([red(), green()], [false, true]);
 });
 
+test("the row over a page has the page's own lamp, on the list, on a doc and on none, and both go out while it's scrolled down", async () => {
+  const files = { "ask.md": "# Ask\n\nVerdict: needs you: pick one.\n\nWords.\n", "good.md": "# Good\n\nVerdict: good, nothing for you.\n" }, { docs, draw, cx, row } = await open(files, here); docs.at = "tab1";
+  const tick = () => { for (const fn of cx.ticks) fn(cx); }, settled = () => { hurry(cx); draw(); hurry(cx); draw(); };
+  const lamps = (id) => { const page = find(docs.render(cx), `${id}-lamp`), head = find(row.draw(row.motion.on(theme(), cx), { pane: "p2", tab: docs.at }, docs.bar(), cx), `${id}-lamp`); return [page, head].map((one) => one && style(one, "opacity")); };
+  settled(); assert.deepEqual(lamps("lamp-docs"), [1, 1]);
+  const waits = keeps(cx); docs.scrolls.get("list").y = 300; docs.render(cx); assert.deepEqual(lamps("lamp-docs"), [1, 1], "neither before the other");
+  for (const then of waits.splice(0)) then(cx); assert.deepEqual(lamps("lamp-docs"), [0, 0], "and both at once");
+  docs.scrolls.get("list").y = 300; tick(); settled(); assert.deepEqual(lamps("lamp-docs"), [0, 0]);
+  docs.scrolls.get("list").y = 0; tick(); settled(); assert.deepEqual(lamps("lamp-docs"), [1, 1]);
+  docs.show(key("ask.md"), cx); settled(); assert.deepEqual([lamps(`lamp-${key("ask.md")}`), lamps("lamp-docs")], [[1, 1], [null, null]]);
+  docs.show("activity", cx); settled(); assert.deepEqual(lamps(`lamp-${key("ask.md")}`), [null, null]);
+});
+
 test("Mark all as done clears what still waits into one line, whose Undo brings back just those", async () => {
   const files = { "old.md": "# Old\n\nVerdict: needs you: pick one.\n", "older.md": "# Older\n\nVerdict: needs you: pick two.\n", "oldest.md": "# Oldest\n\nVerdict: needs you: pick three.\n", "new.md": "# New\n\nVerdict: needs you: pick now.\n" };
   const { docs, draw, cx, point, button, list } = await waiting(files), needs = () => host.state.shared["tc.docs.needs"].map((d) => d.title).sort();
