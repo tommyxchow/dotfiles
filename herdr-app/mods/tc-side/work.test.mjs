@@ -187,6 +187,15 @@ test("an agent at rest whose CI still runs waits on it, and one still working ke
   assert.match(text(working.row("status-nav")), /^Fixing the test/);
 });
 
+test("an agent at rest whose fixes are in waits on the re-review, and one with changes still to make went wrong", async () => {
+  const look = async (review) => { const { row, markOf } = await sidebar({ workers: [worker("nav")], prs: [PR("nav", review)] }); return [markOf("nav")[0], text(row("status-nav")).replace(/^#\d+ /, ""), ["waiting", "wrong"].map((state) => row(`agent-section-status-${state}`)).filter(Boolean).map(text).join()]; };
+  assert.deepEqual(await look("rereview"), ["mods/tc-side/circle-dashed.svg", "waiting on re-review", "Waiting1"]);
+  assert.deepEqual(await look("changes"), ["mods/tc-side/triangle-alert.svg", "changes requested", "Went wrong1"]);
+  const { side, row } = await sidebar({ workers: [worker("nav")], prs: [PR("gone", "rereview")] });
+  row("agent-nav");
+  assert.deepEqual(side.sections.forHome([]).map((one) => [one.says, one.state]), [["#41 waiting on re-review", "waiting"]], "and on Home with no agent of its own");
+});
+
 test("work that's live keeps a green check and a green bar once its agent rests", async () => {
   const t = theme(), { slots, markOf, rest } = await sidebar({ workers: [worker("nav")], pushes: [push("nav", "passed")] });
   assert.deepEqual(slots("nav"), [skipped, t.finished, t.finished, skipped, skipped, t.finished]);

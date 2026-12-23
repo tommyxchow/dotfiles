@@ -24,6 +24,8 @@ export const STATES = [
   { id: "changes", says: "changes requested", step: "review", icon: `${OWN}/git-pull-request.svg`, color: "error_words", loud: true, folded: true },
   { id: "approved", says: "approved", step: "review", icon: `${CHROME}/circle-check.svg`, color: "finished", folded: true },
   { id: "running", says: "CI running", step: "ci", icon: `${OWN}/circle-dashed.svg`, color: "working", folded: true },
+  // The changes someone asked for are in, and they've been asked to look again.
+  { id: "rereview", says: "waiting on re-review", step: "review", icon: `${OWN}/git-pull-request.svg`, color: "muted" },
   { id: "open", says: "in review", step: "review", icon: `${OWN}/git-pull-request.svg`, color: "muted" },
   { id: "draft", says: "draft", step: "review", icon: `${OWN}/git-pull-request-draft.svg`, color: "muted" },
   { id: "push", says: "to push", step: "build", icon: `${OWN}/arrow-up.svg`, color: "muted" },

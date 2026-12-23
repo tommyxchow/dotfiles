@@ -57,7 +57,7 @@ const KEPT_SHARE = 1 / 3;
 const DAYS = 7;
 
 // Where work with no agent stands, as one of the states an agent has.
-const standing = ({ state }) => { const { loud, step } = stateOf(state); return loud ? "wrong" : step === "ci" && state === "running" ? "waiting" : "idle"; };
+const standing = ({ state }) => { const { loud, step } = stateOf(state); return loud ? "wrong" : (step === "ci" && state === "running") || state === "rereview" ? "waiting" : "idle"; };
 
 // How it stands at its step, for the mark there in its card.
 const nowOf = ({ state }) => stepState(state === "running" ? "working" : null, stateOf(state).loud);

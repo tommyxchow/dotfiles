@@ -65,6 +65,8 @@ test("a space row shows its branch, ahead and behind, PR badge and uncommitted l
 test("a cancelled check says so on hover, in the color of one to act on", async () => {
   const { badgeColor, badgeTip } = await loadMod("tc-side/tc.js"), t = theme();
   assert.deepEqual([badgeTip("#12 open ⊘"), badgeTip("CI ⊘").endsWith("CI cancelled")], ["Pull request #12: open, CI cancelled", true]);
+  assert.equal(badgeTip("#12 rereview ✓"), "Pull request #12: waiting on re-review, CI passed");
+  assert.equal(badgeColor(t, "#12 rereview ✓"), badgeColor(t, "#12 open ✓"));
   assert.equal(badgeColor(t, "CI ⊘"), badgeColor(t, "CI ✗"));
   assert.notEqual(badgeColor(t, "CI ⊘"), badgeColor(t, "CI ✓"));
   assert.equal(badgeColor(t, "#12 open ◌"), t.working_words, "checks still running");

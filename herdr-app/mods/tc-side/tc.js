@@ -26,7 +26,7 @@ export function badgeTip(text) {
   if (text.startsWith("CI")) return `Default branch: ${ci ?? "no CI"}`;
   const [, number, state] = text.match(/^#(\d+) (\w+)/) ?? [];
   if (!number) return text;
-  const words = state === "changes" ? "changes requested" : state;
+  const words = { changes: "changes requested", rereview: "waiting on re-review" }[state] ?? state;
   return `Pull request #${number}: ${[words, ci].filter(Boolean).join(", ")}`;
 }
 

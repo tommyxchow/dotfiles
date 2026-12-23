@@ -36,8 +36,17 @@ function prState(pr) {
   if (pr.state === "CLOSED") return "closed";
   if (pr.isDraft) return "draft";
   if (pr.reviewDecision === "APPROVED") return "approved";
-  if (pr.reviewDecision === "CHANGES_REQUESTED") return "changes";
+  if (pr.reviewDecision === "CHANGES_REQUESTED") return askedAgain(pr) ? "rereview" : "changes";
   return "open";
+}
+
+// GitHub goes on saying changes are requested until that reviewer looks again, so what tells is whether each one who
+// wants changes has been asked to. A comment since doesn't take their review back, so only the ones that decide count.
+const DECIDES = new Set(["CHANGES_REQUESTED", "APPROVED", "DISMISSED"]);
+function askedAgain({ reviews = [], reviewRequests = [] }) {
+  const last = new Map(reviews.filter((one) => DECIDES.has(one.state)).sort((a, b) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt)).map((one) => [one.author?.login, one.state]));
+  const want = [...last].filter(([, state]) => state === "CHANGES_REQUESTED").map(([login]) => login), asked = new Set(reviewRequests.map((one) => one.login));
+  return want.length > 0 && want.every((login) => login && asked.has(login));
 }
 
 // The worst state across a set of checks: ✗ when any failed, ◌ while any is
@@ -101,7 +110,7 @@ async function defaultBranchBadge(checkout, sha) {
 async function prBadge({ checkout, branch, sha }) {
   if (!branch || !sha) return null; // A detached HEAD, or no commits yet.
   if (branch === "main" || branch === "master" || branch === defaultBranch(checkout)) return defaultBranchBadge(checkout, sha);
-  const fields = "number,state,isDraft,reviewDecision,statusCheckRollup";
+  const fields = "number,state,isDraft,reviewDecision,reviews,reviewRequests,statusCheckRollup";
   // gh reads the repository from its working directory, so run it in the checkout.
   const found = await ask(["pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", fields], checkout);
   const [pr] = JSON.parse(found);
@@ -345,7 +354,7 @@ export function pushesFrom(runs) {
 }
 
 async function openPrs(checkout) {
-  const fields = "number,title,state,isDraft,reviewDecision,statusCheckRollup,headRefName,url,updatedAt";
+  const fields = "number,title,state,isDraft,reviewDecision,reviews,reviewRequests,statusCheckRollup,headRefName,url,updatedAt";
   const found = JSON.parse(await ask(["pr", "list", "--author", "@me", "--state", "open", "--limit", String(PRS), "--json", fields], checkout));
   return found.map((pr) => ({ number: pr.number, title: pr.title, branch: pr.headRefName, review: prState(pr), ci: checksState(standingChecks(pr.statusCheckRollup ?? [])), url: pr.url, at: Date.parse(pr.updatedAt) }));
 }

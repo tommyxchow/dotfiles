@@ -151,6 +151,24 @@ test("a badge says a cancelled check was cancelled, unless a newer run took its 
   assert.equal(runsBadge([made("cancelled", "2026-12-19T10:00:00Z"), made("success", "2026-12-19T10:05:00Z")]), "CI ✓");
 });
 
+test("a pull request waits on a re-review once each reviewer who wants changes is asked again, and not before", () => {
+  const review = (login, state, minute) => ({ author: { login }, state, submittedAt: `2026-12-19T10:0${minute}:00Z` }), asked = (...logins) => logins.map((login) => ({ login }));
+  const says = (reviews, reviewRequests, more) => formatBadge({ number: 12, state: "OPEN", reviewDecision: "CHANGES_REQUESTED", reviews, reviewRequests, ...more }).split(" ")[1];
+  const wants = review("ann", "CHANGES_REQUESTED", 1);
+  assert.equal(says([wants], asked("ann")), "rereview");
+  assert.equal(says([wants], []), "changes", "nobody asked yet");
+  assert.equal(says([wants], asked("bob")), "changes", "only someone else is asked");
+  assert.equal(says([wants, review("ann", "COMMENTED", 2)], asked("bob")), "changes", "a comment since doesn't take it back");
+  assert.equal(says([wants, review("ann", "COMMENTED", 2)], asked("ann")), "rereview");
+  assert.equal(says([wants, review("bob", "CHANGES_REQUESTED", 2)], asked("ann")), "changes", "one of two");
+  assert.equal(says([wants, review("bob", "CHANGES_REQUESTED", 2)], asked("ann", "bob")), "rereview");
+  assert.equal(says([review("bob", "APPROVED", 3), wants, review("bob", "CHANGES_REQUESTED", 2)], asked("ann")), "rereview", "one who approved since, in any order");
+  assert.equal(says([], asked("ann")), "changes", "with no review to go by");
+  assert.equal(says([wants], [{ slug: "team" }]), "changes", "a team that was asked is nobody by name");
+  assert.equal(says([wants], asked("ann"), { isDraft: true }), "draft");
+  assert.equal(says([wants], asked("ann"), { reviewDecision: "APPROVED" }), "approved");
+});
+
 test("a push is as bad as its worst run, and opens that one", () => {
   const states = (...runs) => pushesFrom(runs).map(({ sha, state, url }) => [sha, state, url.split("/").at(-1)]);
   assert.deepEqual(states(run("b", "in_progress", "", 2), run("b", "completed", "success", 2), run("a", "completed", "success", 1), run("a", "completed", "failure", 1), run("a", "queued", "", 1)),

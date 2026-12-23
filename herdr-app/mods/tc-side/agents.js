@@ -344,7 +344,7 @@ export class AgentList {
   shownAs(k, status) {
     if (!this.work || (status !== "done" && status !== "idle")) return status;
     const { row, wrong, ready } = this.work.of(k);
-    return wrong ? "wrong" : ready || ["running", "open", "approved"].includes(row?.state) ? "waiting" : status;
+    return wrong ? "wrong" : ready || ["running", "open", "rereview", "approved"].includes(row?.state) ? "waiting" : status;
   }
   // Its mark: work that's live keeps its check once the session rests.
   marked(k, status) { const steps = status === "idle" && this.work?.of(k).steps; return steps && isShipped(steps) ? "shipped" : status; }
