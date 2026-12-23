@@ -59,6 +59,9 @@
 // a card, or a colored list, since a page of text is only gray lines at that size. Its edges go
 // around whole things: Herdr shows the spot as it's saved, and a row or a word cut in two reads
 // as broken. `light` is the same spot in the light theme. Without the line your card is words, which is fine.
+//
+// The picture also carries where each panel and each mark is, with their words, so when I click a spot on it in Docs
+// the agent is told which of them that is.
 
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
@@ -66,6 +69,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { crc32 } from 'node:zlib';
 
 import { isMain, launchChrome } from './walk.mjs';
 
@@ -288,6 +292,7 @@ const MARK = async (shot, { size: SIZE, clear: CLEAR, margin }) => {
       const level = (at, out) => busy(edge.x + ix + dx, edge.y + at - (out > 0 ? 2 : 0), iw - 2 * dx, 2) < 12;
       const x = clear(ix, -1, 0, upright), x2 = clear(ix + iw, 1, edge.width, upright), y = clear(iy, -1, 0, level), y2 = clear(iy + ih, 1, edge.height, level);
       const ring = Object.assign(document.createElement('div'), { className: 'ring' });
+      Object.assign(ring.dataset, { n, shown: shown[i] });
       ring.style.cssText = `left:${x}px;top:${y}px;width:${x2 - x}px;height:${y2 - y}px`;
       box.append(ring);
       if (shown[i] !== '') rings.push({ n, say: shown[i], x, mid: (y + y2) / 2 });
@@ -312,6 +317,24 @@ const MARK = async (shot, { size: SIZE, clear: CLEAR, margin }) => {
   }
   return { empty, points, outside, crowded };
 };
+
+// Runs in the page once the marks are on it: each panel's words and box, and each ring's number, the one it shows and its box.
+const PLACES = `(() => {
+  const at = (el) => { const { x, y, width, height } = el.getBoundingClientRect(); return [x, y, width, height]; };
+  const boxes = [...document.querySelectorAll('#page>.row>.panel>.box')];
+  return {
+    panels: boxes.map((box) => { const [name, more] = box.parentElement.querySelector(':scope>.cap').children; return { cap: [name.firstChild?.data, more?.textContent].filter(Boolean).join(': '), box: at(box) }; }),
+    marks: [...document.querySelectorAll('.box>.ring[data-n]')].map((ring) => ({ ...ring.dataset, box: at(ring) })),
+  };
+})()`;
+
+// The PNG with `note` in it, in a chunk of text of its own, which whatever shows a picture skips. Docs reads it
+// (herdr-app/mods/tc-docs/close-up.mjs).
+export function withNote(png, note) {
+  const body = Buffer.concat([Buffer.from('iTXtherdr\0\0\0\0\0', 'latin1'), Buffer.from(JSON.stringify(note))]), length = Buffer.alloc(4), sum = Buffer.alloc(4), first = 33; // After the header every PNG starts with.
+  length.writeUInt32BE(body.length - 4); sum.writeUInt32BE(crc32(body));
+  return Buffer.concat([png.subarray(0, first), length, body, sum, png.subarray(first)]);
+}
 
 // Named for the whole path, so two sessions' report.png don't overwrite each other's.
 const checkCopy = (out) =>
@@ -425,7 +448,8 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
       if (points.length) warnings.push(`${name(points)} ${points.length > 1 ? 'have' : 'has'} no box, so it isn't clear what ${points.length > 1 ? 'they point' : 'it points'} at. Give [number, x, y, width, height].`);
     }
     const check = checkCopy(out);
-    await shoot(out, 2);
+    const { panels, marks } = await cdp.evaluate(PLACES), sized = ({ box, ...rest }) => ({ ...rest, box: box.map((px) => Math.round(px * 2)) });
+    await writeFile(out, withNote(Buffer.from(await shoot(null, 2), 'base64'), { panels: panels.map(sized), marks: marks.map(({ n, shown, box }) => ({ ...sized({ n: shown, box }), says: spec.legend?.[n - 1] ?? '' })) }));
     await shoot(check, 1);
     if (card) {
       const show = (html) => cdp.evaluate(`document.body.innerHTML = ${JSON.stringify(html)}; document.images[0].decode().then(() => document.images[0].naturalWidth)`);
