@@ -189,7 +189,7 @@ Platypi-Italic.ttf 2064103906
 Platypi-Bold.ttf 3539905133
 Platypi-BoldItalic.ttf 3969292851"
 copy_herdr_app_mods() {
-  local dir name file files from to src target shared same app_version mod_version dropped held=""
+  local dir name file files from to src target shared same app_version mod_version dropped held="" checked=""
   if ! command -v herdr-app >/dev/null 2>&1; then
     printf "  SKIP  herdr-app mods (herdr-app not on PATH)\n"
     # Still repoint the badge link in tc-side's folder if an earlier run made it, so
@@ -209,6 +209,21 @@ copy_herdr_app_mods() {
   mkdir -p "$HERDR_APP_DIR"
   aside="$(mktemp -d "$HERDR_APP_DIR/.install.XXXXXX")"
   use_herdr_custom "$aside"
+  # What each mod is made of, all worked out at once and read below, and at the end every mod's check: one after the
+  # other, both took half of an install on Windows.
+  from="$MODS_FROM/herdr-app"
+  for dir in "$from"/mods/*/; do
+    [ -f "${dir}mod.json" ] || continue
+    name="${dir%/}" name="${name##*/}"
+    (
+      shared="$(herdr_shared_imports "$from/mods/$name")"
+      files="$(herdr_mod_files "$dir")"
+      printf '%s\n' "$shared" > "$aside/$name.shared"
+      printf '%s\n' "$files" > "$aside/$name.files"
+      same_herdr_files "$name" "$HERDR_APP_DIR/mods/$name" > "$aside/$name.same"
+    ) &
+  done
+  wait
   for dir in "$MODS_FROM"/herdr-app/mods/*/; do
     # A mod deleted from the repo can leave its gitignored typings behind.
     [ -f "${dir}mod.json" ] || continue
@@ -228,15 +243,14 @@ copy_herdr_app_mods() {
       held="$held $name"
       continue
     fi
-    from="$MODS_FROM/herdr-app"
     to="$HERDR_APP_DIR/mods/$name"
     # The helpers the mods share go into each one's shared/ folder, since the app
     # refuses a mod's import from outside its own folder. Only the ones it imports,
     # since the app reloads a mod when any file in its folder changes, and before
     # the mod's own files, so a new import never loads ahead of its file.
-    shared="$(herdr_shared_imports "$from/mods/$name")"
-    files="$(herdr_mod_files "$dir")"
-    same="$(same_herdr_files "$name" "$to")"
+    shared="$(cat "$aside/$name.shared")"
+    files="$(cat "$aside/$name.files")"
+    same="$(cat "$aside/$name.same")"
     mkdir -p "$aside/$name/shared"
     copy_herdr_file "$from/mods/$name/mod.json" "$to/mod.json" "herdr-app/mods/$name/mod.json" "$aside/$name/mod.json"
     if version_older "$mod_version" "$app_version"; then
@@ -260,8 +274,11 @@ copy_herdr_app_mods() {
     done
     prune_herdr_mod_files "$name" "$dropped"
     link_herdr_badge "$name"
-    check_herdr_mod "$name"
+    check_herdr_mod "$name" > "$aside/$name.check" &
+    checked="$checked $name"
   done
+  wait
+  for name in $checked; do cat "$aside/$name.check"; done
   # Themes are copied like the mods; a linked theme reloading is untested.
   mkdir -p "$HERDR_APP_DIR/themes"
   for src in "$MODS_FROM"/herdr-app/themes/*.json; do
