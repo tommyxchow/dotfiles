@@ -144,6 +144,26 @@ async function measured({ tall = 500, body, ...more } = {}) {
   return { ...page, scroll, down, step, on };
 }
 
+test("a doc that ends over the foot has its bar right under the last line, and one that grows past it has the bar at the foot", async () => {
+  const page = await measured({ tall: 9000 }), { docs, cx } = page, doc = docs.doc(), at = () => { const bar = page.at(`float-${KEY}`); return [style(bar, "top"), style(bar, "bottom"), style(bar, "opacity")]; };
+  const end = docs.tops(doc).at(-1), [top, bottom] = at(); let drew = 0;
+  assert.ok(top > end && top < end + 60, `${top} is right under ${end}`); assert.equal(bottom, undefined);
+  assert.ok(end + docs.after(doc) <= 9000, "and it doesn't scroll"); assert.equal(page.at("comment-end"), null, "the box for a comment is right over it");
+  cx.notify = () => { drew++; };
+  page.at(`piece-${KEY}|3`).handlers.on_size_change({ height: 300 }, cx); assert.equal(drew, 1, "drawn again to go along");
+  assert.equal(at()[0], top + 200);
+  page.at(`piece-${KEY}|3`).handlers.on_size_change({ height: 9000 }, cx);
+  const foot = at(); assert.equal(foot[0], undefined); assert.ok(foot[1] >= 0); assert.ok(page.at("comment-end"));
+});
+
+test("the bar of a doc that has just opened isn't seen until it's known where it goes, and never stays unseen", async () => {
+  const page = await open(), { docs, cx } = page, seen = () => style(page.at(`float-${KEY}`), "opacity") !== 0, timers = [];
+  cx.timer = { ...cx.timer, after: (ms, fn) => timers.push([ms, fn]) }; docs.floated = {};
+  assert.equal(seen(), false); let drew = 0; cx.notify = () => { drew++; };
+  const due = timers.filter(([ms]) => ms === 1000); assert.equal(due.length, 1, "it's drawn again by itself"); page.at("answers-send"); assert.equal(timers.filter(([ms]) => ms === 1000).length, 1);
+  docs.floated.from -= 1000; due[0][1](cx); assert.equal(drew, 1); assert.equal(seen(), true);
+});
+
 test("the bar's arrows step through every question, the answered ones too, and stop at both ends", async () => {
   const page = await measured(), shown = (n) => { const at = page.down(`Question ${n}`); return at >= 0 && at < 250; };
   assert.deepEqual([page.on("answers-back"), page.on("answers-next")], [false, true]);

@@ -182,6 +182,8 @@ const CARD_SIDE = 18; // The top card's, left and right.
 const ASKS = { pad: 14, under: 10 }, QUIET = { pad: 9, under: 4 };
 const CARD_FOOT = 12, HEAD_FOOT = 14; // Under the last line of the TL;DR, in its card and then under that.
 const AFTER = 96; // The space after a doc's last piece.
+const UNDER_LAST = 20; // From there to the bar over the page, on one too short to reach the bar's own place.
+const BAR_WAITS = 1000; // The longest that bar stays unseen for a doc that's still being measured.
 const SINCE = 300, LISTED = 4; // The card on what changed: its width and the most sections it names, which leaves it room over the words that open it.
 const APART = 16, PILL = 33, OWNER = 120, NAMED = 60; // Between two facts under a title, what a button there has around its words, and what a session's name with its icon keeps before the length goes, and before the time does.
 const factPx = (words) => textPx(words, 13); // How wide a fact there draws.
@@ -1135,7 +1137,24 @@ export default class Docs extends View {
   }
   // The space after a doc's last piece, which has the room for that to scroll clear of the bar whether or not it's there, so
   // the page's last lines hold still as it comes and goes. One that grew more rows keeps their room until the doc is left.
-  after(doc) { return Math.max(AFTER, FLOAT_UP + (this.floated.key === doc.key ? this.floated.most : 0) + 2 * OVER_BAR); }
+  // One that ends over the bar's own place has all it needs on screen, so it takes no more than what's left of that and doesn't scroll.
+  after(doc) {
+    const after = Math.max(AFTER, FLOAT_UP + (this.floated.key === doc.key ? this.floated.most : 0) + 2 * OVER_BAR);
+    return this.barAt(doc)?.top == null ? after : Math.min(after, Math.max(0, this.scrolls.get(doc.key).viewport_size().height - this.endOf(doc)));
+  }
+  endOf(doc) { return this.tops(doc).at(-1) + (this.heights.get(`${doc.key}|whole`) ?? 0); }
+  // Where the bar over the page goes, as { top }: right under the last line while that's higher than its own place at the foot, for which
+  // `top` is null. So it never sits a screen away from a short doc, and as one grows it moves down with it until it's at the foot. Null while
+  // a doc that has just opened isn't measured as far as the foot yet or still loads a picture, or the bar would show there first and then move.
+  barAt(doc) {
+    const was = this.floated.key === doc.key ? this.floated : null, tall = this.scrolls.get(doc.key).viewport_size().height, top = this.endOf(doc) + UNDER_LAST, foot = tall - FLOAT_UP - (was?.tall || FLOAT_TALL);
+    if (tall > 0 && top >= foot) return { top: null };
+    if (tall > 0 && this.measured(doc) && (!this.loading(doc) || this.waited(was))) return { top };
+    return was?.at ?? null;
+  }
+  waited(was) { return Boolean(was) && Date.now() - was.from >= BAR_WAITS; }
+  // What's over the bar changed height, so it goes along.
+  follow(doc, cx) { if (this.floated.key === doc.key && this.barAt(doc)?.top !== this.floated.at?.top) cx.notify(); }
   // As tall as the view, it lands exactly. One past the end would stretch the page.
   heldAt(doc, held) {
     const tall = this.scrolls.get(doc.key).viewport_size().height, tops = this.tops(doc);
@@ -2402,6 +2421,7 @@ export default class Docs extends View {
       .on_size_change((size, cx) => {
         this.heights.set(`${doc.key}|${i}`, size.height / zoom);
         if (this.holding()) { this.held.moved = true; cx.notify(); } else if (i && i - 1 === this.answers.typingAt(doc)) this.answers.grew(cx);
+        this.follow(doc, cx);
       }).child(el);
     // A line and a wide gap between two questions. The line goes with what's above it, so a jump to a
     // question lands on the question.
@@ -2420,24 +2440,26 @@ export default class Docs extends View {
         .font_family(UI_FONT).on_scroll_wheel((_e, cx) => { this.letGo(); this.glide.stop(); this.pieces.movedAt = Date.now(); this.followScroll(cx); })
         .child(anchor ? scrollAnchor(anchor) : div().absolute().size(0))
         .children(pieces)
-        .child(div().id(`end-${doc.key}`).pl(left).w_full().flex_none().on_size_change((size) => { this.heights.set(`${doc.key}|whole`, size.height / zoom); }).child(this.comments.atEnd(t, doc, column)))
+        .child(div().id(`end-${doc.key}`).pl(left).w_full().flex_none().on_size_change((size, cx) => { this.heights.set(`${doc.key}|whole`, size.height / zoom); this.follow(doc, cx); }).child(this.comments.atEnd(t, doc, column)))
         .child(div().h(this.after(doc)).flex_none()))
         .children(scrollBar(t, `scroll-${doc.key}`, this.scrolls.get(doc.key))))
-      .children(this.floats(t, doc, now, across))
+      .children(this.floats(t, doc, now, across, cx))
       .children(this.quoteButton(t, doc))
       .when(this.search.open, (e) => e.child(this.findBar(t, doc)));
   }
 
-  // All that floats over the page's foot, in one bar under the text: the way through what changed (`now`), then your answers,
+  // All that floats over the page's foot, or right under a short doc's last line, in one bar under the text: the way through what changed (`now`), then your answers,
   // on one row where they fit and else one over the other. With arrows in both they always are, so each pair starts a line and
   // the words right after it say what it steps through.
-  floats(t, doc, now, { left, column }) {
+  floats(t, doc, now, { left, column }, cx) {
     if (this.height > 0 && this.height < FLAT) return [];
-    const room = column - 2 * FLOAT_PAD - 2, was = this.floated.key === doc.key ? this.floated : (this.floated = { key: doc.key, tall: 0, most: 0, last: null });
+    const room = column - 2 * FLOAT_PAD - 2, was = this.floated.key === doc.key ? this.floated : (this.floated = { key: doc.key, tall: 0, most: 0, last: null, at: null, from: Date.now() });
+    const at = was.at = this.barAt(doc), above = at?.top != null; // The box for a comment on the whole doc is right over it then, so it has no button of its own for one.
     const steps = (now, start) => this.changed.row(t, now, { read: lastRead(doc), room, start, hide: () => this.setHighlighted(doc, false), go: (stop, cx) => this.goToChange(doc, stop, cx) });
     const asks = this.askSteps.now, changes = now && steps(now, Boolean(asks)), rule = 9 + 2 * 4, arrows = asks && this.askSteps.arrows(t, "answers", asks, "question", (stop, cx) => this.goToChange(doc, stop, cx));
-    const answers = this.answers.bar(t, doc, { room, short: this.short(), arrows, next: (room) => this.wayOn(t, doc, room), comment: (cx) => this.onWhole(doc, cx), closed: this.whose(doc).app }, (id, label, onClick) => this.button(t, id, label, onClick));
+    const answers = this.answers.bar(t, doc, { room, short: this.short(), above, arrows, next: (room) => this.wayOn(t, doc, room), comment: (cx) => this.onWhole(doc, cx), closed: this.whose(doc).app }, (id, label, onClick) => this.button(t, id, label, onClick));
     const one = changes && answers && !answers.steps && changes.wide + rule + answers.wide <= room;
+    if (!at) was.shows ??= cx.timer.after(BAR_WAITS, (cx) => { if (this.floated === was) cx.notify(); }); // Nothing else may draw it by then.
     // Alone in the bar, the changes fade out with it.
     const put = this.motion.aside("float", Boolean(changes || answers), doc.key, (el, up) => pop(el, up)), parts = changes || answers ? null : was.last;
     was.last = changes && !answers ? now : null;
@@ -2445,7 +2467,7 @@ export default class Docs extends View {
     if (parts) was.last = parts;
     const rows = one ? [...answers.rows.slice(0, -1), floatRow().child(changes.el).child(floatRule(t)).child(answers.rows.at(-1))]
       : [...(changes ? [changes.el] : parts ? [steps(parts).el] : []), ...(changes && answers ? [floatRule(t, true)] : []), ...(answers?.rows ?? [])];
-    return [floatBar(t, `float-${doc.key}`, rows, { left, width: column, put, onSize: (size, cx) => { const tall = size.height / (settings().zoom ?? 1); if (tall !== was.tall) { was.tall = tall; was.most = Math.max(was.most, tall); cx.notify(); } } })];
+    return [floatBar(t, `float-${doc.key}`, rows, { left, width: column, top: at?.top ?? null, waits: !at && !this.waited(was), put, onSize: (size, cx) => { const tall = size.height / (settings().zoom ?? 1); if (tall !== was.tall) { was.tall = tall; was.most = Math.max(was.most, tall); cx.notify(); } } })];
   }
 
   // ---- a question's picture, opened from the Inbox (shared/ask-picture.js): only the picture view, with no page under it

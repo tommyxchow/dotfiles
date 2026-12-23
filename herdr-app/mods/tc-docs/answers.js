@@ -868,7 +868,7 @@ export class Answers {
   // many are answered as they step: that's what is left to do, and the page shows which one they're at. A short pane leaves
   // the arrows out before it gives up its one row, and so does one too narrow for them beside the count. `steps` says
   // whether they're there.
-  bar(t, doc, { room, short, arrows = null, next = () => ({}), comment, closed = null }, button) {
+  bar(t, doc, { room, short, above = false, arrows = null, next = () => ({}), comment, closed = null }, button) {
     if (!this.shows(doc)) return null;
     const told = this.told?.key === doc.key ? this.told : null, questions = questionsIn(doc), asks = questions.length > 0 && this.asking(doc), late = isHeld(told), comments = this.comments.waiting(doc).length;
     const words = (el) => el.px(FLOAT_WORDS).flex_none().whitespace_nowrap().font_medium().text_color(t.foreground);
@@ -900,7 +900,7 @@ export class Answers {
     const face = sending ? "Sending…" : told && !ready && named && sent && sent === answered ? "Sent" : label === named ? sendWords(t, who, ready, app) : label;
     const go = solidButton("answers-send", face, t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready).min_w(sendPx(label)).map(tipOn(t, "answers-send", [label === "Send" && named, hint].filter(Boolean).join(". ") || null, tipNaming(t, [{ name: who, app }])));
     const buttons = () => floatRow().when(!one, (e) => e.w_full().justify_end()).when(Boolean(recommends), (e) => e.child(button("recommend", recommends, () => this.recommend(doc)).when(!one, (b) => b.flex_1().justify_center()).map(tipOn(t, "recommend", "Nothing goes out until you press Send"))))
-      .children(short ? [] : [iconButton("comment-end", BUBBLE, true, t, (cx) => comment(cx), "Comment on the whole doc", floatCorner(t))]).child(go);
+      .children(short || above ? [] : [iconButton("comment-end", BUBBLE, true, t, (cx) => comment(cx), "Comment on the whole doc", floatCorner(t))]).child(go);
     const wide = one ? lead + px(label) : Math.max(steps ? over : sayPx, px(label));
     return { wide, steps, rows: [
       ...(aside && !hint ? [div().id("answer-aside").max_w(Math.min(room, Math.max(wide, ASIDE))).px(FLOAT_WORDS).pt(4).pb(6).font_medium().line_height(20 / 13).text_color(failed ? t.error_words : t.muted).child(namedLines(t, aside, [{ name: who, app }, { name: called(asked.name), app: closed }]))] : []),

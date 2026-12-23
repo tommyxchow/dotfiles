@@ -44,10 +44,12 @@ export function findSteps(t, { typed, ready = true, at, count, more = "" }, back
     Math.max(figuresPx(`${most} of ${most}${more}`, TEXT), textPx(NONE, TEXT)), back, next, close).flex_none();
 }
 
-// `rows` go over each other in it. `left` and `width` are what it's centered on, or the whole page. `put` is how it comes
+// `rows` go over each other in it. `left` and `width` are what it's centered on, or the whole page. `top` is where it starts, for one that
+// goes right under a page's last line, and without it the bar is at the page's foot. `waits` is while that isn't known,
+// when it's there and can't be seen. `put` is how it comes
 // and goes. A press on it isn't one on the page under it, unless `through` says so.
-export function floatBar(t, id, rows, { left = 0, width = null, put = (el) => el, through = false, onSize = null } = {}) {
-  const { box, line } = lookOf(t), at = h_flex().id(id).absolute().bottom(FLOAT_UP).left(left).justify_center();
+export function floatBar(t, id, rows, { left = 0, width = null, top = null, waits = false, put = (el) => el, through = false, onSize = null } = {}) {
+  const { box, line } = lookOf(t), at = h_flex().id(id).absolute().map((e) => (top === null ? e.bottom(FLOAT_UP) : e.top(top))).left(left).justify_center().when(waits, (e) => e.opacity(0));
   return (width === null ? at.w_full() : at.w(width))
     .child(put(v_flex()).id(`${id}-in`).map(tipRoom(t, id, FLOAT_PAD)).max_w_full().p(FLOAT_PAD).rounded(box).border_1().border_color(line).bg(t.popover).map(raised.menu).text_size(TEXT).line_height(WORDS_TALL)
       .when(Boolean(onSize), (e) => e.on_size_change(onSize))
