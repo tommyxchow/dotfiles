@@ -37,8 +37,9 @@
 // 152, so it shows the spot with what's around it in the photo: give a photo of the screen
 // and a crop, never one cut to the spot. A tall spot shows its top there and one past
 // 800px wide its left. Pick one thing with a shape or a color to know it by, like a chart,
-// a card, or a colored list, since a page of text is only gray lines at that size. `light`
-// is the same spot in the light theme. Without the line your card is words, which is fine.
+// a card, or a colored list, since a page of text is only gray lines at that size. Its edges go
+// around whole things: Herdr shows the spot as it's saved, and a row or a word cut in two reads
+// as broken. `light` is the same spot in the light theme. Without the line your card is words, which is fine.
 
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
