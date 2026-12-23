@@ -153,10 +153,32 @@ export function gistOf(entry, report = null) {
   if (report === null && /[^.!?]…$/.test(title) && bare(title.slice(0, -1).trim()).toLowerCase().endsWith(news.toLowerCase())) news += "…";
   return { title: news, points: found.slice(0, POINTS), more: Math.max(0, found.length - POINTS), says: says.slice(0, SENTENCES).map((words) => whole(bare(words), SENTENCE)), state: null };
 }
-// The same out of the log alone, for a row, whose words are there at once and never change under the pointer. Kept, since a row is
-// drawn often and an entry the log changes is a new one.
-const kept = new WeakMap();
+// The same out of the log alone, which is there at once. Working one out takes Herdr about a millisecond, and a tall page's worth
+// is more than a draw may take, so whoever loads the log has them ready first (`ready`), and a draw only looks (`glance`).
+// Kept by what the entry says, since each load of the log makes every entry anew.
+const SPARE = 500, SLICE = 8, kept = new Map(), keys = new WeakMap();
+const keyOf = (entry) => { if (!keys.has(entry)) keys.set(entry, JSON.stringify(entry)); return keys.get(entry); };
 export function atFirst(entry) {
-  if (!kept.has(entry)) kept.set(entry, gistOf(entry));
-  return kept.get(entry);
+  const key = keyOf(entry);
+  if (!kept.has(key)) kept.set(key, gistOf(entry));
+  return kept.get(key);
+}
+// The same for a draw, which can ask for any number, since it never works one out: one that isn't ready yet has the log's own words.
+export const glance = (entry) => kept.get(keyOf(entry)) ?? { title: entry.title, points: [], more: 0, says: [], state: null };
+export const titleOf = (entry) => glance(entry).title;
+// Lets go of those no entry in the log has any more, once there are enough of them.
+export function forget(entries) {
+  if (kept.size <= entries.length + SPARE) return;
+  const now = new Set(entries.map(keyOf));
+  for (const key of [...kept.keys()]) if (!now.has(key)) kept.delete(key);
+}
+// Works out those of `entries` that aren't yet, a few milliseconds at a time, and says whether there were any.
+export async function ready(entries, cx) {
+  let since = Date.now(), any = false;
+  for (const entry of entries) {
+    if (kept.has(keyOf(entry))) continue;
+    atFirst(entry); any = true;
+    if (Date.now() - since >= SLICE) { await cx.sleep(1); since = Date.now(); }
+  }
+  return any;
 }

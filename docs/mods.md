@@ -119,7 +119,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   `shared()` is called, so work that asks for one again for each doc or piece goes inside `oneRead` from
   `shared/one-read.js`. The limit is about 50ms, and a busy computer uses some of it. A view draws
   inside `this.motion.drawing(cx, …)`, which reads that way and tries a draw that was cut off again,
-  and a long page draws its pieces through `Pieces` in `shared/page.js`. Nothing in a cut-off draw runs
+  and a long page draws its pieces through `Pieces` in `shared/page.js`. That stops by the clock,
+  so a page that only notes what `Pieces` picks and draws it after sets `most`, or its first draw takes everything. A headline
+  from Activity's log is worked out as the log is read (`ready` in `shared/gist.js`), and a draw only looks it up (`glance`). Nothing in a cut-off draw runs
   after it, a `finally` included.
 - **Herdr lays out all a mod drew again for each step of a scroll**, so a long page costs by how much it
   draws, not by how much shows. `Pieces` draws what's on screen and half a screen past it, with one empty space for the rest on each

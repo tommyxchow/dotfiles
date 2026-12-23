@@ -8,6 +8,7 @@ import * as fs from "fs/promises";
 import { ACTIVITY_DIR, REPORTS, asksOf, dayIn, entriesOf, kindOf, linesIn, pushesIn } from "./activity.js";
 import { clock, day, daysAgo } from "./format.js";
 import { harnessIcon } from "./app-icon.js";
+import { forget, ready } from "./gist.js";
 import { gistLines } from "./gist-view.js";
 import { answersStory } from "./decided-view.js";
 import { goToSession } from "./doc-session.js";
@@ -72,16 +73,24 @@ export class LogReader {
   }
 }
 
+export const SCREENFUL = 120; // Rows, on the tallest screen, with those drawn past its end.
 export class ActivityLog extends LogReader {
-  constructor(days) { super(days); this.entries = []; this.pushes = new Map(); this.asks = []; this.apps = appsIn([]); this.more = false; this.ready = false; }
+  // `shows` picks what of the log its view lists first.
+  constructor(days, shows = (entries) => entries) { super(days); this.shows = shows; this.entries = []; this.pushes = new Map(); this.asks = []; this.apps = appsIn([]); this.more = false; this.ready = false; }
 
   async load(cx) {
     const lines = await this.lines(), from = this.from(), entries = entriesOf(lines).filter((entry) => !from || entry.at >= from), more = Boolean(this.before);
     // A session's closing line can say its harness and add no entry.
     const apps = appsIn(lines), pushes = pushesIn(lines), asks = asksOf(lines), told = JSON.stringify([...apps.names, ...pushes, ...asks]);
     if (this.ready && this.more === more && this.told === told && JSON.stringify(entries) === JSON.stringify(this.entries)) return;
+    // The headlines a screen can show are there before its rows are, and the rest follow (gist.js).
+    const turn = this.turn = (this.turn ?? 0) + 1;
+    await ready(this.shows(entries).slice(0, SCREENFUL), cx);
+    if (turn < this.shown) return; // A later load was done first.
+    this.shown = turn;
     Object.assign(this, { entries, pushes, asks, more, apps, told, ready: true });
     cx.notify();
+    cx.spawn(async (cx) => { const any = await ready(entries, cx); if (this.entries === entries) forget(entries); if (any) cx.notify(); });
   }
   watch(cx) { return super.watch(cx, (cx) => this.load(cx)); }
 }

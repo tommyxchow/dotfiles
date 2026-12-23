@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView } from "gpui-base";
 import { capital } from "./decision.js";
-import { atFirst, gistOf } from "./gist.js";
+import { gistOf, glance, titleOf } from "./gist.js";
 import { wordLines } from "./lines.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { literal } from "./markdown.js";
@@ -98,10 +98,10 @@ export class Gists {
   // False until its first report is read, for a view that would rather wait a frame than change its words. One that takes longer isn't worth waiting for.
   ready(entry) { return whole(entry) || this.known.has(entry.id) || Date.now() - this.asked.get(entry.id)?.at >= LATE; }
   // What to draw of one: its own few words until its report is read, and those of its last report until a newer one is.
-  of(entry) { return this.known.get(entry.id)?.gist ?? atFirst(entry); }
+  of(entry) { return this.known.get(entry.id)?.gist ?? glance(entry); }
   // Its headline, the same on its row and its card: the log's, which is there at once, or the report's where the log cut that short.
   title(entry) {
-    const { title } = atFirst(entry), read = this.of(entry).title;
+    const title = titleOf(entry), read = this.known.get(entry.id)?.gist.title ?? "";
     return title.endsWith("…") && read.startsWith(title.slice(0, -1)) ? read : title;
   }
   picture(entry) { return this.known.get(entry.id)?.picture ?? null; }

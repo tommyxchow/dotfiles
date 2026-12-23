@@ -344,6 +344,61 @@ test("a session's closing line gives its name an icon, though it adds no entry",
   assert.deepEqual([page.docs.activity.log.entries.length, known()], [1, "OpenCode"]);
 });
 
+// Herdr cuts a draw off at about 50ms, and the first one once took every row of the log, each with a headline to work out.
+test("the first draw of a long log takes a screenful and a few more, whose headlines are all worked out before it", async () => {
+  const long = "CI passed for 1a2b3c4, so the menu opens at once", page = await open([...Array(300)].map((_, i) => ({ id: `n${i}`, minutes: i % 60, days: 1 + Math.floor(i / 60), title: `${long} ${i}`, report: "2026-12-19-c.md" }))), { activity } = page.docs;
+  Object.assign(activity.pieces, { ahead: 0.25, movedAt: 0 });
+  page.docs.showPage("activity", page.cx);
+  const rows = () => findAll(page.draw(), (n) => /^entry-n\d+-box$/.test(n.elementId ?? ""));
+  const drawn = rows();
+  assert.ok(drawn.length > 20 && drawn.length < 100, `${drawn.length} rows`);
+  assert.match(text(drawn[0]), /The menu opens at once \d+/);
+  // A draw works none out itself, however it comes to one that isn't ready.
+  const [first] = activity.log.entries; activity.log.entries = [{ ...first, title: `${long} today` }, ...activity.log.entries.slice(1)];
+  assert.match(text(rows()[0]), /CI passed for 1a2b3c4/);
+});
+
+// Herdr lays the page out as its rows really are and scrolls a draw or two after it's asked to, while the rows over the one
+// asked for are still being measured.
+test("the page opened at an entry far down stops right at it, and stays with the person who scrolls meanwhile", async () => {
+  const wraps = (i) => i % 10 === 0, high = (key) => (key === "head" ? 140 : key === "foot" ? 110 : key.startsWith("day-") ? 60 : wraps(Number(key.slice(7))) ? 54 : 32);
+  const real = Date.now;
+  for (const [late, wheels] of [[0, false], [2, false], [2, true]]) {
+    const page = await open([...Array(300)].map((_, i) => ({ id: `n${i}`, kind: "decided", minutes: i % 60, days: 1 + Math.floor(i / 60) }))), { cx, docs } = page, { activity } = docs, timers = [], landing = [];
+    let now = real(), dirty = true, tree = null; Date.now = () => now;
+    try {
+      Object.assign(activity.pieces, { ahead: 0.25, movedAt: 0 });
+      cx.timer.after = (ms, then) => timers.push({ at: now + ms, then }); cx.notify = () => { dirty = true; };
+      docs.showPage("activity", cx);
+      const scroll = docs.scrolls.get("activity"); scroll.viewport = 1000; scroll.scroll_to_item = () => landing.push(late);
+      activity.ask("n290", false, cx);
+      for (let frame = 0; frame < 120; frame++) {
+        now += 16;
+        for (const timer of timers.filter(({ at }) => at <= now)) { timers.splice(timers.indexOf(timer), 1); timer.then(cx); }
+        if (wheels && frame === 8) { find(tree, "activity-list").handlers.on_scroll_wheel({}, cx); landing.length = 0; scroll.y = 500; }
+        if (dirty) { dirty = false; tree = page.draw(); }
+        landing.forEach((left, i) => { landing[i] = left - 1; });
+        while (landing.length && landing[0] < 0) { landing.shift(); if (activity.anchor) scroll.y = activity.anchor.top; }
+        for (const line of findAll(tree, (n) => /^line-/.test(n.elementId ?? ""))) line.handlers.on_size_change({ height: high(line.elementId.replace(/^line-\d+-/, "")) }, cx);
+      }
+      const at = activity.stood.keys.indexOf("entry-n290"), off = Math.round(activity.stood.tops[at] - scroll.y);
+      assert.equal(activity.heights.size, activity.stood.keys.length, "all measured");
+      if (wheels) assert.ok(scroll.y < 1500, `${scroll.y}`); else assert.equal(off, 0, `a scroll that lands ${late} draws late`);
+    } finally { Date.now = real; }
+  }
+});
+
+test("what a search finds in the older days has its headline from the first draw", async () => {
+  const page = await open([...Array(900)].map((_, i) => ({ id: `n${i}`, minutes: i % 60, days: 1 + Math.floor(i / 30), title: `CI passed for 1a2b3c4, so step ${i} is ${i < 600 ? "quick" : "slow"}`, report: "2026-12-19-c.md" }))), { activity } = page.docs, first = [];
+  const { notify } = page.cx, real = Date.now; let now = real();
+  page.cx.notify = () => { if (activity.hits?.length && !first.length) first.push(...findAll(page.draw(), (n) => /^entry-n\d+-box$/.test(n.elementId ?? "")).slice(0, 20).map(text)); };
+  Object.assign(activity.pieces, { ahead: 0.25 }); page.docs.showPage("activity", page.cx);
+  Date.now = () => (now += 0.2); // Slow enough that the rest of the log is still being worked out.
+  try { activity.search("slow", page.cx); for (let i = 0; i < 400 && !first.length; i++) await turn(); } finally { Date.now = real; page.cx.notify = notify; }
+  assert.equal(first.length, 20);
+  assert.deepEqual(first.filter((row) => !/^Step \d+ is slow/.test(row)), []);
+});
+
 test("a long page draws only the rows near the view, and says where the rest are", async () => {
   const page = await open([...Array(300)].map((_, i) => ({ id: `n${i}`, minutes: i % 60, days: 1 + Math.floor(i / 60) }))), { activity } = page.docs;
   page.docs.showPage("activity", page.cx);

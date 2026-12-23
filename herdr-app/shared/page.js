@@ -394,7 +394,7 @@ export function pieceAt(tops, y) {
 }
 
 export class Pieces {
-  constructor() { this.enough = ENOUGH; this.ahead = AHEAD; this.span = null; this.looking = false; this.where = null; this.y = null; this.movedAt = 0; this.of = null; this.sent = []; this.bottom = null; this.strayed = null; }
+  constructor() { this.enough = ENOUGH; this.ahead = AHEAD; this.most = Infinity; this.span = null; this.looking = false; this.where = null; this.y = null; this.movedAt = 0; this.of = null; this.sent = []; this.bottom = null; this.strayed = null; }
 
   // What to draw. `rows` is the page in order: `{ i, el }` for a piece, with what `make(i)` gave, and `{ from, to }` for a
   // run left out. `unseen` is the ones to draw where nobody sees them, only to learn how tall they are: in the page
@@ -434,7 +434,7 @@ export class Pieces {
     const unseen = [];
     if (rest && !this.moving()) {
       let few = FEW;
-      const measure = (i) => { if (known(i) || made.has(i)) return true; if (motion.spent >= this.enough && few <= 0) return false; few--; unseen.push(make(i)); return true; };
+      const measure = (i) => { if (known(i) || made.has(i)) return true; if (unseen.length >= this.most || (motion.spent >= this.enough && few <= 0)) return false; few--; unseen.push(make(i)); return true; };
       // What's just above comes first, so scrolling up finds it there, and then what's below.
       const near = aim.length ? Math.max(...aim) : from;
       let i = near, up = near - 1;

@@ -124,3 +124,26 @@ test("work told by its commits keeps their title and first words, with the repor
   assert.deepEqual(said(of("Pushed and live.", { ...entry, more: "Also: A test." })), [entry.title, "Pushed and live"], "with nothing else said, the last step is");
   assert.equal(of(null, entry).title, entry.title, "and before its report is read");
 });
+
+test("headlines are worked out a little at a time, and kept when the log is read again", async () => {
+  const { atFirst, ready, titleOf } = await loadMod("../shared/gist.js"), made = () => [...Array(400)].map((_, i) => ({ id: `r${i}`, kind: "shipped", title: `CI passed for 1a2b3c4, so step ${i} is quick`, more: "It waits for the session.", report: "r.md" }));
+  const slept = [], cx = { sleep: async (ms) => { slept.push(ms); } }, clock = Date.now; let at = clock();
+  const [one] = made();
+  assert.equal(titleOf(one), one.title, "a row only looks");
+  Date.now = () => (at += 1); // As if each took a while.
+  try { assert.equal(await ready(made(), cx), true); } finally { Date.now = clock; }
+  assert.ok(slept.length > 20, "it lets go of the thread on the way");
+  assert.equal(titleOf(made()[7]), "Step 7 is quick");
+  assert.equal(atFirst(made()[7]), atFirst(made()[7]));
+  assert.equal(await ready(made(), cx), false);
+});
+
+test("a log of any length keeps the headlines of all it has, and lets go of the ones it had", async () => {
+  const { forget, ready, titleOf } = await loadMod("../shared/gist.js"), made = (from, many) => [...Array(many)].map((_, i) => ({ id: `r${from + i}`, kind: "shipped", title: `CI passed for 1a2b3c4, so step ${from + i} is quick`, more: "", report: "r.md" }));
+  const cx = { sleep: async () => {} }, long = made(0, 7000), isReady = (entry) => titleOf(entry) !== entry.title;
+  await ready(long, cx); forget(long);
+  assert.equal(long.filter(isReady).length, 7000);
+  const week = made(6900, 300);
+  await ready(week, cx); forget(week);
+  assert.deepEqual([week.every(isReady), isReady(long[0])], [true, false]);
+});

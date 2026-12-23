@@ -7,7 +7,7 @@ import { countsOf, readyToPush, spelled, stateOf, stepsFor } from "./pipeline.js
 import { dayOf, oneLine } from "./shared/activity.js";
 import { day } from "./shared/format.js";
 import { drawn, hueIn } from "./shared/agent-card.js";
-import { atFirst } from "./shared/gist.js";
+import { titleOf } from "./shared/gist.js";
 import { PLANS } from "./shared/docs-page.js";
 import { bare } from "./shared/titles.js";
 import { lastWords } from "./shared/last-words.js";
@@ -151,7 +151,7 @@ export class Work {
     const last = this.ended.get(nameOf(k))?.find((entry) => entry.at >= (k.created_ms ?? 0)); // A session of the same name before it can have finished others.
     return {
       finished: last ? { title: last.title, at: last.at, kind: last.kind } : null, work: row ? plainLines(row) : [], context: percent ? { percent: Number(percent), high, says: `Context ${percent}% full` } : null,
-      did: did.slice(0, LATELY).map((entry) => ({ id: entry.id, kind: entry.kind, title: atFirst(entry).title, at: day(entry.at, { now }) })),
+      did: did.slice(0, LATELY).map((entry) => ({ id: entry.id, kind: entry.kind, title: titleOf(entry), at: day(entry.at, { now }) })),
     };
   }
 

@@ -8,9 +8,9 @@ import { InputState, h_flex, v_flex } from "gpui-base";
 import { home, readTextFile, settings } from "herdr";
 import { KEEP_DAYS, KINDS, dayOf, kindOf } from "./shared/activity.js";
 import { textPx } from "./shared/lines.js";
-import { ActivityLog, ChatCopy, NAME_GAP, appOf, follow, joint, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story, whose } from "./shared/activity-view.js";
+import { ActivityLog, ChatCopy, NAME_GAP, SCREENFUL, appOf, follow, joint, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story, whose } from "./shared/activity-view.js";
 import { harnessIcon } from "./shared/app-icon.js";
-import { atFirst } from "./shared/gist.js";
+import { ready, titleOf } from "./shared/gist.js";
 import { Gists } from "./shared/gist-view.js";
 import { codeFont } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -36,6 +36,7 @@ export const ACTIVITY = "activity";
 // A week at a time, and fewer of its days once they come to this many entries.
 const DAYS = 7, MOST = 400;
 const LOADED = Date.now(); // In each row's id, as in a doc's page: Herdr doesn't say the size of one it knew before a reload.
+const MEASURED = 24; // Rows measured out of sight in one draw. They're drawn after they're picked, so the time that takes can't stop it.
 const BLOCK = 8, AHEAD = 0.25; // Rows to a view (`drawnIn`), and how much of a screen is drawn past each end of what shows.
 const BATCH = 200; // Entries a search goes through at once.
 // What a row says, a step under a doc's own text, as the list's rows have it.
@@ -55,7 +56,7 @@ const copyPicture = imageCopier("activity-images");
 export class ActivityPage {
   constructor(cx) {
     this.onPage = onView(cx); this.views = new RowViews();
-    this.log = new ActivityLog(DAYS);
+    this.log = new ActivityLog(DAYS, (entries) => this.listing(entries));
     this.copy = new ChatCopy();
     this.kind = localStorage.getItem("activity.kind") || null;
     this.opened = localStorage.getItem("activity.opened") || null;
@@ -67,7 +68,8 @@ export class ActivityPage {
     this.query = ""; this.hits = null; this.turn = 0; this.finding = false;
     // Only the rows near the view are drawn. How tall each came out, and as what; the place the page was sent to; and
     // where each row stood in the last draw.
-    this.pieces = Object.assign(new Pieces(), { ahead: AHEAD }); this.heights = new Counted(); this.drawnAs = new Map(); this.anchor = null; this.stood = null; this.list = null;
+    this.pieces = Object.assign(new Pieces(), { ahead: AHEAD, most: MEASURED }); this.heights = new Counted(); this.drawnAs = new Map(); this.anchor = null; this.stood = null; this.list = null;
+    this.aim = null; this.pieces.strayed = () => { this.aim = null; }; // The part an entry asked for starts at, till all over it are measured.
     this.box = InputState.new({ placeholder: "Search activity" });
     const typing = () => keeps.on(this.box, () => ({ page: ACTIVITY, box: "activity" }));
     this.box.on("change", (_e, cx) => this.search(this.box.value(), cx));
@@ -103,7 +105,7 @@ export class ActivityPage {
     this.opened = id; this.reading = null; localStorage.setItem("activity.opened", id ?? "");
     this.gists.want(this.log.entries.filter((entry) => entry.id === id)); // At the press, so its words are there as it opens.
   }
-  pick(kind) { this.kind = kind; localStorage.setItem("activity.kind", kind ?? ""); }
+  pick(kind) { this.kind = kind; this.aim = null; localStorage.setItem("activity.kind", kind ?? ""); }
 
   read(entry, cx) {
     if (this.reading === entry.id) { this.reading = null; return; }
@@ -141,10 +143,14 @@ export class ActivityPage {
       await cx.sleep(0);
       if (this.turn !== turn) return; // A newer search has started.
     }
+    await ready(found.slice(0, SCREENFUL), cx); // Its words are there from its first draw.
+    if (this.turn !== turn) return;
     this.hits = found;
     cx.notify();
   }
 
+  // What of the log the page lists, from its top.
+  listing(entries, before = this.before) { return entries.filter((entry) => (before === null || entry.at < before) && (!this.kind || entry.kind === this.kind)); }
   // The entries on this page, as whole days, and whether any are older. What a search finds takes as
   // many days as fit.
   week() {
@@ -166,6 +172,7 @@ export class ActivityPage {
     const older = () => this.log.entries.some((entry) => before === null || entry.at < before);
     cx.spawn(async (cx) => {
       do { this.log.days += DAYS; await this.log.load(cx); } while (this.log.more && !older());
+      await ready(this.listing(this.log.entries, before).slice(0, SCREENFUL), cx);
       if (older()) this.goTo(before, cx); else cx.notify();
     });
   }
@@ -216,11 +223,12 @@ export class ActivityPage {
       this.scrollTo = null;
       // Twice: a request made as the page is first drawn has no layout to go by yet. The day's heading
       // comes along where the entry is its first.
+      if (at >= 0) this.aim = parts[rows[at - 2].day ? at - 1 : at].key;
       if (at >= 0) for (const ms of [0, 60]) cx.timer.after(ms, (cx) => { this.goTop(scroll, this.stood.tops[rows[at - 2].day ? at - 1 : at], height); cx.notify(); });
     }
-    if (this.toTop) { this.toTop = false; cx.timer.after(0, (cx) => { this.goTop(scroll, 0, height); cx.notify(); }); }
+    if (this.toTop) { this.toTop = false; this.aim = null; cx.timer.after(0, (cx) => { this.goTop(scroll, 0, height); cx.notify(); }); }
     return div().relative().size_full().child(v_flex().id("activity-list").size_full().overflow_y_scroll().track_scroll(scroll)
-      .on_scroll_wheel((_e, cx) => { this.anchor = null; this.pieces.movedAt = Date.now(); if (this.pieces.near(scroll.offset().y)) cx.notify(); })
+      .on_scroll_wheel((_e, cx) => { this.anchor = this.aim = null; this.pieces.movedAt = Date.now(); if (this.pieces.near(scroll.offset().y)) cx.notify(); })
       .child(this.anchor ? scrollAnchor(this.anchor) : div().absolute().size(0)) // What the page scrolls to.
       .children(list))
       .children(scrollBar(t, "activity-list", scroll));
@@ -234,10 +242,15 @@ export class ActivityPage {
     let tops = null, turn = null;
     const now = () => { if (turn !== heights.turn) { tops = topsOf(parts.map(tall)); turn = heights.turn; } return tops; };
     if (this.sizedAs !== size) { this.sizedAs = size; drawnAs.clear(); }
-    const as = ({ key, entry }) => (!entry ? key : entry.id !== this.opened ? `${entry.change}|${entry.title}|${entry.more}` : `${this.reading === entry.id}|${this.gists.ready(entry)}|open|${entry.title}`), known = (i) => drawnAs.get(parts[i].key) === as(parts[i]) && heights.has(parts[i].key);
+    const as = ({ key, entry }) => (!entry ? key : entry.id !== this.opened ? `${entry.change}|${titleOf(entry)}|${entry.more}` : `${this.reading === entry.id}|${this.gists.ready(entry)}|open|${entry.title}`), known = (i) => drawnAs.get(parts[i].key) === as(parts[i]) && heights.has(parts[i].key);
     // One above the view that came out another height would move what's being read, so the page goes along with it.
     const at = was && y > 0 ? pieceAt(was.tops, y) : 0, first = was?.keys[at];
-    if (at > 0 && first === parts[at]?.key && Math.abs(now()[at] - was.tops[at]) >= 1) this.goTop(scroll, now()[at] + y - was.tops[at], height);
+    const aim = this.aim && this.anchor ? parts.findIndex(({ key }) => key === this.aim) : -1;
+    if (aim >= 0) {
+      const top = Math.max(0, Math.min(Math.round(now()[aim]), now().at(-1) - (scroll.viewport_size().height || height)));
+      if (Math.abs(top - this.anchor.top) >= 1) this.goTop(scroll, top, height);
+      if (parts.every((_part, i) => known(i))) this.aim = null;
+    } else if (at > 0 && first === parts[at]?.key && Math.abs(now()[at] - was.tops[at]) >= 1) this.goTop(scroll, now()[at] + y - was.tops[at], height);
     this.stood = { keys, tops: now() };
     // A shorter list than the one it was sent into would keep room for the old place.
     if (this.anchor) this.anchor.top = Math.max(0, Math.min(this.anchor.top, now().at(-1) - this.anchor.tall));
@@ -254,7 +267,7 @@ export class ActivityPage {
   drawnIn(t, wanted, line, now, size) {
     const { parts } = this.listed(), list = [];
     // What a row's looks come from, or null for the open one, whose copy button changes by itself.
-    const look = ({ entry, last }) => (entry.id === this.opened ? null : [entry.id, entry.kind, entry.at, atFirst(entry).title, whose(entry), appOf(this.log.apps, entry, this.live)?.name, this.live.has(entry.by), last].join("|"));
+    const look = ({ entry, last }) => (entry.id === this.opened ? null : [entry.id, entry.kind, entry.at, titleOf(entry), whose(entry), appOf(this.log.apps, entry, this.live)?.name, this.live.has(entry.by), last].join("|"));
     for (const i of [...wanted]) for (const j of parts[i].block ?? []) wanted.add(j);
     for (let i = 0, from = 0; i <= parts.length; i++) {
       if (i < parts.length && !wanted.has(i)) continue;
@@ -289,7 +302,7 @@ export class ActivityPage {
     const by = () => small(h_flex()).gap(NAME_GAP).items_center().children(icon.length || tight ? icon : [div().w(ICON).flex_none()]).child(div().id(`${id}-by`).max_w(NAME_MAX).when(!tight, (el) => el.w(this.namesPx)).truncate().text_ellipsis_middle().when(textPx(name, TEXT) + 2 > NAME_MAX, (el) => el.map(tipOn(t, `${id}-by`, name, { within: id }))).child(name)); // Cut in the middle, since names from one job start alike.
     const time = () => small(figures(clock(entry.at), TEXT)).id(`${id}-time`).map(tipOn(t, `${id}-time`, moment(entry.at), { within: id }));
     // Where the log cut its title short, an open one has the rest of it, from its report.
-    const gist = open && this.gists.ready(entry) ? this.gists.of(entry) : null, said = gist ? this.gists.title(entry) : atFirst(entry).title;
+    const gist = open && this.gists.ready(entry) ? this.gists.of(entry) : null, said = gist ? this.gists.title(entry) : titleOf(entry);
     // What the title has, past the session and the time. The button's room is kept while it's closed, and it never turns
     // bold, so its lines break at the same words as it opens.
     const titlePx = column - text - (tight ? 0 : TIME + GAP + (name ? ICON + NAME_GAP + this.namesPx + GAP : 0));
