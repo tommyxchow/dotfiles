@@ -46,9 +46,11 @@ export class Confetti {
 
   sent(key) { this.went.add(key); }
   // What of `items`, all that asks for you now, is no longer there and was dealt with. While an answer is `going` it may still come back.
-  count(items, isDealtWith, going) {
+  // One that's now asked in another row, as `isSame` says, is counted as that one goes.
+  count(items, isDealtWith, going, isSame = () => false) {
     const before = [...this.dealt.keys()].join("\n"), now = new Map(items.map((item) => [item.key, item]));
     for (const [key, item] of this.here) if (!now.has(key)) this.gone.set(key, item);
+    for (const [key, item] of this.gone) if (items.some((one) => isSame(item, one))) this.gone.delete(key);
     for (const key of now.keys()) { this.gone.delete(key); this.dealt.delete(key); this.went.delete(key); }
     if (!going) { for (const [key, item] of this.gone) if (this.went.has(key) || isDealtWith(item)) this.dealt.set(key, item.path ?? null); this.gone.clear(); this.went.clear(); }
     this.here = now;
@@ -58,11 +60,11 @@ export class Confetti {
   get many() { const own = [...this.dealt], isDoc = (key) => key.startsWith("doc "); return own.filter(([key, path]) => !isDoc(key) || !own.some(([other, its]) => !isDoc(other) && its === path)).length; }
 
   // Called with every draw. `items` are what asks for you, each with a `key`, and a `path` where it's in a doc, `isDealtWith(item)` says it of
-  // one that's gone, and `going` whether an answer is still on its way. `needs` is whether anything asks for you, `clear` whether nothing does
+  // one that's gone, `isSame(item, one)` that a gone one is asked on as `one`, and `going` whether an answer is still on its way. `needs` is whether anything asks for you, `clear` whether nothing does
   // and the last of it has left the list, and `shows` whether there's a place to throw it.
-  look({ items, isDealtWith, going, needs, clear, shows }, cx, now = Date.now()) {
+  look({ items, isDealtWith, isSame, going, needs, clear, shows }, cx, now = Date.now()) {
     const day = dayOf(now);
-    this.count(items, isDealtWith, going);
+    this.count(items, isDealtWith, going, isSame);
     if (needs) { this.asked = true; if (this.kept?.day === day && !this.kept.swept) { this.keep({ day, swept: true }); this.sweptAt = now; } return; }
     if (!clear || going) return;
     const { many, asked } = this;

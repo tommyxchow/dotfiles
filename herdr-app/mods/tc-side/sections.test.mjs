@@ -891,6 +891,24 @@ test("two answers throw the confetti also when HQ drops their questions before t
   assert.deepEqual([answering.onWay(), sends()], [false, true], "one from its doc's page is waited for too");
 });
 
+for (const how of ["is asked by its doc instead", "moves with its doc"]) test(`one question that ${how} while its answer is on its way is still one, so no confetti`, async (t) => {
+  for (const key of ["confetti", "confetti-dealt"]) localStorage.removeItem(key);
+  const doc = asking(), [q] = doc.questions, moves = how.startsWith("moves"), ends = [];
+  const files = { [BOARD]: moves ? "## Needs you\n" : `## Needs you\n- ${q.id}. nav: ${q.title} (${q.options.map((o) => `${o.letter}${o.recommended ? ", pick" : ""}: ${o.label}`).join(" / ")}). In ~/.claude/plans/picks.md.\n`, [PICKS]: "# Picks" };
+  const page = await moving(t, { files, readTextFile: async (path) => files[path] ?? null, shared: { "tc.docs.needs": [], "tc.docs.questions": [{ ...doc, questions: [q] }] }, hc: () => new Promise((resolve) => ends.push(resolve)) }), { row, press, later } = page, n = moves ? `${PICKS}-k1` : "1";
+  row("inbox-list"); press(`question-row-${n}`, `choice-${n}-a`, `send-${n}`); await settle(); row("inbox-list");
+  if (moves) {
+    const to = { ...doc, questions: [q], key: "/moved/picks.md", path: "/moved/picks.md" }, { [doc.key]: kept, ...rest } = host.state.shared["tc.docs.answers"];
+    host.state.shared["tc.docs.answers"] = { ...rest, [to.key]: kept }; docsHas(to);
+  } else { files[BOARD] = "## Needs you\n"; await page.side.inbox.load(page.cx); }
+  row("inbox-list"); later(1000); row("inbox-list");
+  assert.equal(ends.length, 1);
+  ends.forEach((end) => end({ code: 0, stdout: "", stderr: "" })); await settle(); await settle();
+  for (let i = 0; i < 6; i++) { row("inbox-list"); later(1000); }
+  assert.ok(!localStorage.getItem("confetti"));
+  assert.equal(page.side.inbox.confetti.many, 0, "the Inbox is clear, so it starts over");
+});
+
 test("folded, agents that stop asking count as they do open: each empty Inbox starts over, and one that was closed isn't dealt with", async (t) => {
   const stopped = (...names) => names.map((name) => ({ address: `t-${name}`, name, state: "live", status: "blocked", pane: `p-${name}`, program: claude })), at = (...names) => names.map((name) => ({ ...stopped(name)[0], status: "working" }));
   const files = { [BOARD]: "## Needs you\n" }, lies = async (...steps) => {

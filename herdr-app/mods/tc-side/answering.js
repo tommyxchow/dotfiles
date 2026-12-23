@@ -589,6 +589,8 @@ function inDocs(wrote) {
     return have.length || there?.sent || (one.inDoc && there?.note != null) ? list : [...list, one];
   }, []);
 }
+// Whether `b` is `a` asked on in another row: by its doc once HQ dropped its line, or in the place its doc moved to.
+export const isAskedOn = (a, b) => follows(a, b) || (isInDoc(a, b) && a.key === b.key);
 const isInDoc = (a, b) => Boolean(a.doc && b.doc) && a.doc.key === b.doc.key;
 // A question as far as it's needed to know it by later.
 export const briefly = ({ id, key, boardKey, title, inDoc, options, board, doc, path, who, apart }) => ({ id, key, boardKey, title, inDoc, options, board, doc: doc && { key: doc.key }, path, who, apart });

@@ -9,7 +9,7 @@ import { h_flex, v_flex, Popover, ScrollHandle, Textarea } from "gpui-base";
 import { focused, machines, readTextFile, run, setShared, settings, shared, terminals, watchFolder, window } from "herdr";
 import { AskPictures } from "./ask-picture.js";
 import { heldOn, questionsOn, unreadable } from "./asks.js";
-import { Answering, idOf } from "./answering.js";
+import { Answering, idOf, isAskedOn } from "./answering.js";
 import { Confetti } from "./confetti.js";
 import { listedAgents, needingYou } from "./agents.js";
 import { OwnWords, keeps, opens } from "./own-words.js";
@@ -644,7 +644,7 @@ export class Inbox {
     const answers = this.answers(), needs = answers.open > 0 || answers.missed.length > 0;
     const items = [...[answers.only, ...answers.stopped].filter(Boolean).map((agent) => ({ key: `stopped ${agent.address}`, agent })), ...answers.groups.flatMap((group) => group.asks.filter((ask) => answers.waiting.includes(ask)).map((ask) => ({ key: rowOf(group, ask), path: ask.path, ask }))), ...answers.docs.map((doc) => ({ key: `doc ${doc.path}`, path: doc.path, doc }))];
     if (this.narrow) this.sessions = this.agents(); // Folded, the list that keeps them isn't drawn, and nor is what's in it.
-    this.confetti.look({ items, isDealtWith: (item) => this.isSettled(item), going: this.answering.onWay(), needs, clear: this.quiet(answers)?.kind === "clear" && !this.leaves.length && (this.narrow || !this.laid.length), shows: !this.narrow }, cx);
+    this.confetti.look({ items, isDealtWith: (item) => this.isSettled(item), isSame: ({ ask }, one) => Boolean(ask && one.ask) && isAskedOn(ask, one.ask), going: this.answering.onWay(), needs, clear: this.quiet(answers)?.kind === "clear" && !this.leaves.length && (this.narrow || !this.laid.length), shows: !this.narrow }, cx);
   }
   thrown(t, width, past) {
     return this.confetti.draw(t, { width, high: HEAD_PX + (past ? PAST_PX : END_PX) - 1, x: SIDES_PX / 2 + textPx(TITLE, TEXT) + GAP + ICON / 2, y: 1 + HEADING_TOP + ROW / 2 });
