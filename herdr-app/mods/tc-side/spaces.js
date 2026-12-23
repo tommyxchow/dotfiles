@@ -474,7 +474,7 @@ export class SpaceList {
     const at = row && this.area && popupSpot({ x: press.position.x, y: row.y, width: 0, height: row.height }, this.area,
       { width: width * zoom, height: menuHeight(g) * zoom }, { gap: 4 * zoom, inset: 8 * zoom });
     // Tall enough for the colors, which open inside it.
-    openMenu(at, { width, height: menuHeight(g) + ROW + 4 }, { tab: "space", target: { id: w.id, git: g && (g.linked ? "linked" : "main") } });
+    openMenu(at, { width, height: menuHeight(g) + ROW + 4 }, { tab: "space", target: { id: w.id, git: g && (g.linked ? "linked" : "main") } }, undefined, { spot: Boolean(at) });
   }
 
   orderingDue(now, ms) {

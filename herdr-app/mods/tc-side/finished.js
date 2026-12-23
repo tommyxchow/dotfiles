@@ -103,8 +103,8 @@ export class Finished {
         cx.stop_propagation(); hide(cx);
         this.over = false; reset(); t.motion?.away?.(); cx.notify();
         // Its right edge on the button's, so it stays over the sidebar where that's wide enough, and not over a terminal.
-        const zoom = settings()?.zoom ?? 1, { under } = this, at = under ? { x: Math.max(EDGE, under.x + under.width - WIDE * zoom), y: under.y + under.height + lookOf(t).drop * zoom } : e?.position;
-        openMenu(at, { width: WIDE, height: tall(this.idle) }, { finished: this.idle.map(({ key, helpers, ...one }) => one) }, "tc-side");
+        const zoom = settings()?.zoom ?? 1, { under } = this, at = under ? { x: Math.max(EDGE, under.x + under.width - WIDE * zoom), y: under.y, height: under.height } : e?.position;
+        openMenu(at, { width: WIDE, height: tall(this.idle) }, { finished: this.idle.map(({ key, helpers, ...one }) => one) }, "tc-side", { gap: under ? lookOf(t).drop : 0 });
       }).child(CLOSE)];
   }
 }
