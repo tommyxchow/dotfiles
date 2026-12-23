@@ -3,9 +3,11 @@
 //
 // To change it: a day is one line in HOLIDAYS. `on` is its dates, as month-day, or whether a date is one, on this computer's own
 // clock. `wears` is what goes on the character or `behind` it: a drawing in this folder, how many px wide and tall it is, and where
-// its corner sits on the standing one, whose head is 5px down a 24px square. `cheering` moves it aside for raised arms. `is` is a drawing in
-// place of the character, with one for each pose.
+// its corner sits on Claude's standing one, whose head is `HEAD` px down a 24px square. `cheering` moves it aside for raised arms, and `asleep` for
+// one lying down. Another harness's says in characters.js where one fits it differently. `is` is a drawing in place of the character, with one for
+// each harness and pose.
 
+export const HEAD = 5;
 const on = (...days) => (d) => days.includes(`${d.getMonth() + 1}-${d.getDate()}`);
 // The first day of the year in China, from the Hong Kong Observatory's tables (hko.gov.hk/en/gts/time/conversion.htm). A calendar built
 // into a system is no help: Herdr's engine has none, and the usual one is a day off in 2027 and 2030, whose new moons are minutes from midnight.

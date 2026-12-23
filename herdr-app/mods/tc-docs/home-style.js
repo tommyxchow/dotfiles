@@ -78,8 +78,8 @@ export const LOOK = 126, LOOK_NAME = 26, LOOK_X = 9;
 // A line of code in it, small so about 50 letters fit.
 export const CODE = 12, CODE_LINE = 18;
 // The agent on its steps: the room it walks in, its icon's square, and how far the drawing in it ends above the
-// square's bottom, so it stands on the line. Claude's is a low, wide one in the middle of its square; the rest fill theirs.
-export const WALK_ROOM = 33, WALKERS = { "icons/claude.svg": { size: 24, under: 4 }, "icons/opencode.svg": { size: 20, under: 2 } }, WALKER = { size: 18, under: 0 };
+// square's bottom, so it stands on the line. Those with a character (characters.js) have feet that end there; the rest fill theirs.
+export const WALK_ROOM = 33, WALKERS = { "icons/claude.svg": { size: 24, under: 4 }, "icons/opencode.svg": { size: 24, under: 4 } }, WALKER = { size: 18, under: 0 };
 // Today's strip: a dot, how far apart they stack, and how tall the stacks run before they close up.
 export const DOT = 6, STACK = 8, STACKS = 34, STACKS_MOST = 58;
 // How thick a limit's bar is.

@@ -6,17 +6,26 @@
 // To change it: DOZES is how long until it falls asleep, LONG how long a job has to take to be worth a hop, and CHEERS who hops:
 // "own" is the one whose work it was, and "all" every one that's awake, one after the other like a wave in a stadium.
 
-import { div, image } from "gpui-kit";
-import { holiday } from "./holidays.js";
+import { div, image, svg } from "gpui-kit";
+import { HEAD, holiday } from "./holidays.js";
 import { HELD, isStill } from "./shared/motion.js";
 import { lookOf } from "./shared/look.js";
 import { lengthOf } from "./shared/ship-times.js";
 
 const DOZES = 5 * 60_000, LONG = 3 * 3_600_000, CHEERS = "own";
-// The one with a face. Any other harness's icon has the hop and the zs.
-const FACE = "icons/claude.svg", pose = (name) => `mods/tc-docs/claude-${name}.svg`;
-// Asleep it lies this much lower.
-const LOW = { nap: 3, peek: 3 };
+// The harnesses with a character, by their icon. Any other's icon has the hop and the zs. `art` starts the name of its drawings here, one
+// for each pose, for the parade and for the Halloween sheet, and it `stands` as its own icon unless it has a drawing for that. `tinted`
+// ones are drawn in the color of the words, as their icon is. `head` is how far down its 24px square its head starts, `low` how much lower
+// it lies asleep, and `fits` moves what it wears, by its drawing, from where it sits on Claude's (holidays.js).
+export const CHARACTERS = {
+  "icons/claude.svg": { art: "claude", head: 5, low: 3 },
+  "icons/opencode.svg": {
+    art: "opencode", stands: true, tinted: true, head: 2, low: 5,
+    // It has no arm to hold the lantern with until it cheers, and its beak goes inside its face.
+    fits: { lantern: { left: 2, cheering: { left: 0.5 } }, "santa-hat": { left: 9 }, beak: { top: 13, asleep: { top: 12 } } },
+  },
+};
+export const drawing = (t, { art, tinted }, name, size) => { const file = `mods/tc-docs/${art}${name === "stands" ? "" : `-${name}`}.svg`; return (tinted ? svg(file).text_color(t.foreground) : image(file)).size(size); };
 const RESTS = new Set(["idle", "shipped"]);
 // After the walk to its last step, in ms from there: up and down, then a smaller one. Then its arms come down.
 const AFTER_WALK = 620, APART = 90, HOPS = [{ high: 13, from: 0, ms: 170 }, { high: 5, from: 350, ms: 110 }], ARMS_DOWN = 1100;
@@ -37,16 +46,20 @@ const between = (id, on, from, to, el) => {
 };
 
 // One of its poses, or how it `stands`, with what it wears today over and behind it.
-function dressed(name, stands, size, today) {
-  const { is, wears = [] } = today ?? {}, own = is ? image(`mods/tc-docs/${is}${name === "stands" ? "" : `-${name}`}.svg`).size(size) : name === "stands" ? stands() : image(pose(name)).size(size);
+function dressed(t, who, name, body, size, today) {
+  const { is, wears = [] } = today ?? {}, pose = name === "stands" ? "" : `-${name}`, lies = name === "nap" || name === "peek";
+  const own = is ? image(`mods/tc-docs/${who.art}-${is}${pose}.svg`).size(size) : name === "stands" && !who.stands ? body() : drawing(t, who, name, size);
   if (!wears.length) return own;
-  const put = (behind) => wears.filter((one) => Boolean(one.behind) === behind).map(({ art, w, h, left, top, cheering }) => div().absolute().left(name === "cheer" ? cheering?.left ?? left : left).top(top + (LOW[name] ?? 0)).child(image(`mods/tc-docs/${art}.svg`).w(w).h(h)));
+  const put = (behind) => wears.filter((one) => Boolean(one.behind) === behind).map((one) => {
+    const { art, w, h, left, top, cheering, asleep } = { ...one, ...who.fits?.[one.art] }, at = { left, top, ...(name === "cheer" ? cheering : lies ? asleep : null) };
+    return div().absolute().left(at.left).top(at.top + who.head - HEAD + (lies ? who.low : 0)).child(image(`mods/tc-docs/${art}.svg`).w(w).h(h));
+  });
   return div().relative().size_full().children([...put(true), div().absolute().inset_0().child(own), ...put(false)]);
 }
 
 // `body()` draws its icon as it is, `size` its square, `id` its own on this page, `card` its card's, and `turn` its place among them.
 export function character(t, agent, body, { size, id, card, turn, entries, arrived = true }) {
-  const faced = agent.app?.icon === FACE, box = div().relative().size(size).flex_none(), today = faced ? holiday() : null, drawn = (name) => dressed(name, body, size, today), stands = () => drawn("stands");
+  const who = CHARACTERS[agent.app?.icon], faced = Boolean(who), box = div().relative().size(size).flex_none(), today = faced ? holiday() : null, drawn = (name) => dressed(t, who, name, body, size, today), stands = () => drawn("stands");
   const hop = `hop-${id}`, live = cheeredAt(entries, agent.name), fresh = (t.motion?.walks?.(`live-${id}`, live, { duration: WAITS }) ?? HELD) !== HELD;
   // Asked every time, or one that woke would hop for something it slept through.
   const pace = t.motion?.walks?.(hop, fresh && !arrived ? t.motion.places.get(hop)?.place ?? null : live, { duration: LASTS }) ?? HELD, sleeps = asleep(agent), hops = !sleeps && pace !== HELD;

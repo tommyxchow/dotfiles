@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { loadMod } from "../../test/fake-host.mjs";
 
-const { HOLIDAYS, LUNAR, holiday } = await loadMod("tc-docs/holidays.js");
+const { HOLIDAYS, LUNAR, holiday } = await loadMod("tc-docs/holidays.js"), { CHARACTERS } = await loadMod("tc-docs/characters.js");
 const at = (...date) => holiday(new Date(...date))?.name ?? null;
 
 test("each holiday starts and ends at this computer's own midnight, wherever it is", () => {
@@ -35,7 +35,9 @@ test("the lunar dates are the first of the first month", () => {
   }
 });
 
-test("every drawing is there, for each pose where it takes the character's place", () => {
-  const files = HOLIDAYS.flatMap(({ is, wears = [] }) => [...wears.map(({ art }) => art), ...(is ? ["", "-nap", "-peek", "-cheer"].map((pose) => is + pose) : [])]);
+test("every drawing is there, for each harness's character in each pose", () => {
+  const poses = ["-nap", "-peek", "-cheer"], who = Object.values(CHARACTERS);
+  const files = [...who.flatMap(({ art, stands }) => [...poses, "-body", "-carries", "-legs-1", "-legs-2", ...(stands ? [""] : [])].map((pose) => art + pose)),
+    ...HOLIDAYS.flatMap(({ is, wears = [] }) => [...wears.map(({ art }) => art), ...(is ? who.flatMap(({ art }) => ["", ...poses].map((pose) => `${art}-${is}${pose}`)) : [])])];
   assert.deepEqual(files.filter((name) => !existsSync(new URL(`${name}.svg`, import.meta.url))), []);
 });

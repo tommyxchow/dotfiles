@@ -1,9 +1,9 @@
 // Tests for parade.js. Run: node --test herdr-app/mods/tc-docs/parade.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { host, loadMod } from "../../test/fake-host.mjs";
+import { findAll, host, loadMod, theme } from "../../test/fake-host.mjs";
 
-const { Parade, bigDay } = await loadMod("tc-docs/parade.js");
+const { Parade, bigDay, parade } = await loadMod("tc-docs/parade.js");
 const NOON = new Date(2026, 11, 22, 12).getTime(), DAY = 86_400_000, cx = { timer: { after() {} }, notify() {} };
 const day = (back, n) => Array.from({ length: n }, (_, i) => ({ kind: "shipped", at: NOON - back * DAY - i * 1000, by: `job-${i % 4}` }));
 const log = (entries, ready = true) => ({ entries, ready, apps: { names: new Map() } });
@@ -28,4 +28,11 @@ test("it comes once that day, also for a page that's started over, and not while
   assert.equal(one.look(log(big), cx, true, NOON).says, "24 shipped, the most in a week"); assert.equal(one.waits, false);
   assert.equal(other.look(log(big), cx, true, NOON + 1000), null, "another Home that was open all along");
   assert.equal(new Parade().look(log(big), cx, true, NOON + 1000), null);
+});
+
+test("each walks as its own harness's character, one that isn't known as Claude's, and one without a character as its icon", () => {
+  const icon = (name) => ({ icon: `icons/${name}.svg` }), crew = [icon("claude"), icon("opencode"), null, icon("opencode"), icon("codex")];
+  const drawn = findAll({ children: [parade(theme(), { says: "24 shipped", crew, walks: true }, { width: 900, left: 0 })] }, (n) => n.kind === "image" || n.kind === "svg").map((n) => /([\w-]+)\.svg$/.exec(n.arg)[1]);
+  const legs = (who) => [`${who}-legs-1`, `${who}-legs-2`];
+  assert.deepEqual(drawn.sort(), [...legs("claude"), "claude-body", ...legs("opencode"), "opencode-carries", ...legs("claude"), "claude-carries", ...legs("opencode"), "opencode-body", "codex"].sort());
 });

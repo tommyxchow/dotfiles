@@ -8,6 +8,7 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { shared } from "herdr";
+import { CHARACTERS, drawing } from "./characters.js";
 import { SMALL } from "./home-style.js";
 import { dayOf } from "./shared/activity.js";
 import { textPx } from "./shared/lines.js";
@@ -16,7 +17,7 @@ import { HELD, isStill } from "./shared/motion.js";
 import { MARKS } from "./shared/work-states.js";
 
 const LEAST = 20, BEATS = 1.5, STANDS = false, MOST = 12;
-const KEY = "parade", FACE = "icons/claude.svg";
+const KEY = "parade";
 const SIZE = 36, PITCH = 44, PX_A_SECOND = 170, LATE = 150, SIGN_PAD = 10;
 // They wait out of sight this long, since they're drawn in a view of their own, which takes a moment to be there (row-views.js).
 const READY = 250;
@@ -60,11 +61,11 @@ export class Parade {
   }
 }
 
-// One of them. Its legs take turns and the whole of it bobs with each step. Any but Claude's has no legs and only bobs.
+// One of them. Its legs take turns and the whole of it bobs with each step. One with no character (characters.js) has no legs and only bobs.
 function walker(t, app, i, walks, holds = false) {
-  const step = (name, up) => image(`mods/tc-docs/claude-${name}.svg`).size(SIZE).absolute().left(0).id(`parade-${name}-${i}`).when(walks, (e) => e.loop("top", { from: up ? -3 : 0, to: up ? 0 : -3, period: 320 }));
+  const who = CHARACTERS[app?.icon ?? "icons/claude.svg"], step = (name, up) => drawing(t, who, name, SIZE).absolute().left(0).id(`parade-${name}-${i}`).when(walks, (e) => e.loop("top", { from: up ? -3 : 0, to: up ? 0 : -3, period: 320 }));
   const box = (el) => div().id(`parade-bob-${i}`).absolute().left(0).top(0).size(SIZE).when(walks, (e) => e.loop("top", { from: i % 2 ? 0 : -2, to: i % 2 ? -2 : 0, period: 320 })).children(el);
-  if (!app || app.icon === FACE) return div().relative().size(SIZE).flex_none().children([step("legs-1", false), step("legs-2", true), box([image(`mods/tc-docs/claude-${holds ? "carries" : "body"}.svg`).size(SIZE)])]);
+  if (who) return div().relative().size(SIZE).flex_none().children([step("legs-1", false), step("legs-2", true), box([drawing(t, who, holds ? "carries" : "body", SIZE)])]);
   return div().relative().size(SIZE).flex_none().child(box([app.tint ? svg(app.icon).size(22).mt(8).ml(7).text_color(t.foreground) : image(app.icon).size(22).mt(8).ml(7)]));
 }
 

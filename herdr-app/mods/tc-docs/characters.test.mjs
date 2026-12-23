@@ -22,21 +22,22 @@ test("a hop is for its own job of three hours or more", () => {
   assert.equal(cheeredAt([{ ...entries[3], at: NOW }], "nav"), NOW - 9 * MINUTE, "said again later, it's still the same job");
 });
 
-test("on a holiday Claude's character is dressed for it, awake or asleep, and any other harness's stays as it is", (t) => {
+test("on a holiday each harness's character is dressed for it, awake or asleep, and an icon that isn't one stays as it is", (t) => {
   t.mock.timers.enable({ apis: ["Date"] });
   const drawn = (icon, state, date) => {
     t.mock.timers.setTime(date.getTime());
     const agent = { address: "t1", name: "nav", app: { icon }, state, since: date.getTime() - 60 * MINUTE };
     return { children: [character(new Motion().on(theme(), null), agent, () => ({ children: [] }), { size: 24, id: "w", card: "c", turn: 0, entries: [] })] };
   };
-  const drawings = (...of) => [...new Set(findAll(drawn(...of), (n) => n.kind === "image").map((n) => /([\w-]+)\.svg$/.exec(n.arg)?.[1]))], zs = (icon, date) => text(drawn(icon, "idle", date).children[0]).length;
-  const claude = "icons/claude.svg", eve = new Date(2026, 11, 31, 23, 59, 59), day = new Date(2027, 0, 1), after = new Date(2027, 0, 2), spooky = new Date(2027, 9, 31, 12);
+  const drawings = (...of) => [...new Set(findAll(drawn(...of), (n) => n.kind === "image" || n.kind === "svg").map((n) => /([\w-]+)\.svg$/.exec(n.arg)?.[1]))], zs = (icon, date) => text(drawn(icon, "idle", date).children[0]).length;
+  const claude = "icons/claude.svg", opencode = "icons/opencode.svg", codex = "icons/codex.svg", eve = new Date(2026, 11, 31, 23, 59, 59), day = new Date(2027, 0, 1), after = new Date(2027, 0, 2), spooky = new Date(2027, 9, 31, 12);
   for (const date of [eve, day]) assert.ok(drawings(claude, "working", date).includes("party-hat"));
   assert.ok(!drawings(claude, "working", after).includes("party-hat"));
   assert.deepEqual(drawings(claude, "idle", eve), ["claude-nap", "party-hat"]);
-  assert.deepEqual(drawings(claude, "idle", spooky), ["ghost-nap"]);
-  assert.deepEqual(drawings("icons/opencode.svg", "working", eve), []);
-  assert.equal(zs("icons/opencode.svg", eve), 2, "its zs keep their places too");
+  assert.deepEqual(drawings(claude, "idle", spooky), ["claude-ghost-nap"]);
+  assert.deepEqual([drawings(opencode, "working", eve), drawings(opencode, "idle", eve), drawings(opencode, "idle", spooky)], [["opencode", "party-hat", "opencode-cheer"], ["opencode-nap", "party-hat"], ["opencode-ghost-nap"]]);
+  assert.deepEqual(drawings(codex, "working", eve), []);
+  assert.equal(zs(codex, eve), 2, "its zs keep their places too");
 });
 
 test("it hops once it stands on its last step, whether its ship is logged before or after it gets there", (t) => {
