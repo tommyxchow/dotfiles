@@ -118,7 +118,16 @@ test("nothing is sent before Send, and then every answer goes as one message and
   await page.click("answers-send");
   assert.deepEqual(page.sent, [["send", "t14", "20b\n21: both, for now\n\nAnswered in Docs, on \"Picks\"."]]);
   assert.match(text(page.draw()), /Done.*BThe readerSent \S+.*both, for nowSent \S+/s);
-  assert.match(bar(page), /^All sent to HQ. No other doc needs you.$/);
+  assert.match(bar(page), /^All sent to HQ at \d+:\d\d[ap]m\. No other doc needs you\.$/);
+  const hq = host.state.terminals.find((k) => k.address === "t14");
+  hq.turn = 1; assert.doesNotMatch(bar(page), /is on it/, "not known when it went, so nothing is claimed");
+});
+
+test("it says HQ is on what was sent only once HQ has begun a turn since", async () => {
+  const page = await open({ body: PICKS }), hq = host.state.terminals.find((k) => k.address === "t14"); hq.turn = 4;
+  await page.click("recommend"); await page.click("answers-send");
+  assert.doesNotMatch(bar(page), /on it/);
+  hq.turn = 5; assert.match(bar(page), /^All sent to HQ at \S+\. HQ is on it\. No other doc needs you\.$/);
 });
 
 test("an answered question folds with the code and words that go with its choices", async () => {

@@ -4189,13 +4189,14 @@ test("what was just sent has the way on beside it with where it goes, and says w
   const p = await stepping(), after = () => find(p.draw(), "next-after"), told = () => text(find(p.draw(), "answer-told"));
   p.docs.runCommand("answer=1a", p.cx);
   assert.equal(after(), null);
-  p.docs.answers.told = { key: p.docs.active, text: "Sent to nav", went: true }; p.docs.runCommand("done", p.cx);
-  assert.deepEqual([told(), text(after())], ["Sent to nav", "Next: Three"]);
+  const at = new Date(2026, 0, 1, 15, 40).getTime(), sent = (more) => { p.docs.answers.told = { key: p.docs.active, text: "Sent to nav", at, to: { name: "nav", address: "t2" }, turn: null, ...more }; };
+  sent({ went: true }); p.docs.runCommand("done", p.cx);
+  assert.deepEqual([told(), text(after())], ["Sent to nav at 3:40pm", "Next: Three"]);
   click(after(), p.cx); assert.equal(p.title(), "Three");
   for (const name of ["two.md", "three.md"]) { p.docs.show(key(name), p.cx); p.docs.runCommand("done", p.cx); }
-  p.docs.answers.told = { key: p.docs.active, text: "Sent to nav", went: true };
-  assert.deepEqual([told(), after()], ["Sent to nav. No other doc needs you.", null]);
-  p.docs.answers.told = { key: p.docs.active, text: "Sent to nav" }; assert.equal(told(), "Sent to nav", "comments alone answer nothing");
+  sent({ went: true });
+  assert.deepEqual([told(), after()], ["Sent to nav at 3:40pm. No other doc needs you.", null]);
+  sent(); assert.equal(told(), "Sent to nav at 3:40pm", "comments alone answer nothing");
 });
 
 test("one that asked days ago, or was marked done before you opened it, keeps its tab, and one you just answered doesn't", async () => {

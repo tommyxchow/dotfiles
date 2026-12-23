@@ -21,6 +21,7 @@ import { askedAgain, cameBack, hasBegun, hasStopped, isOnIt, isOut, isReworded, 
 import { sendFailure } from "./shared/send.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
+import { clock } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { FLOAT_GAP, FLOAT_WORDS, STEPS_ROOM, floatRow, floatSteps } from "./shared/float-bar.js";
 import { slash } from "./shared/docs-open.js";
@@ -321,6 +322,11 @@ let goes = 0;
 // A clock set back in the middle doesn't make it longer.
 export const playing = () => { const left = goes - Date.now(); return left > 0 && left <= GOES_MS ? left : 0; };
 
+// Each turn a session begins is counted, so one it began since a message went to it is one with that message in it.
+// Only for one that was at rest: the turn after a busy one can be about anything that was waiting.
+const turnOf = (address) => terminals().find((k) => address && k.address === address)?.turn ?? null;
+const begun = (told) => (told.begun ||= told.turn != null && turnOf(told.to.address) > told.turn);
+
 export class Answers {
   // `latest` reads the doc again and gives it back, or null once it's gone or when it can't be read.
   // `comments` are the ones on the doc's other parts (comments.js), which go in the same message.
@@ -459,6 +465,8 @@ export class Answers {
   about(doc, q) { return { ...answersTo(doc).said[q.key]?.asked, ...knownBy(asSidebar(q)) }; }
   // A note typed in a doc that isn't on screen any more, like one that moved, is kept all the same.
   rest(here) { this.move(); for (const note of this.notes.values()) if (note.doc.key !== here?.key && note.typed && Date.now() - note.typed >= NOTE_IDLE) this.keepNote(note.doc, note.q, note); }
+  // Whether the session has only now begun on what was sent, which the bar then says.
+  heard(doc) { return this.told?.key === doc.key && !this.told.begun && begun(this.told); }
   tick(doc) {
     this.move();
     if (keyNow(doc.key) !== doc.key) return; // The page finds out in a moment, and a blank box would take the place of the one that went.
@@ -495,7 +503,7 @@ export class Answers {
     this.failed = null; this.told = null; this.outgoing.set(doc.key, { doc, id }); this.busy++;
     keepAnswers(doc, { sending: Date.now(), sendId: id });
     cx.notify();
-    const drawn = cx.sleep(2 * NEXT); // The page gets it ready to move in that draw.
+    const turn = isOnIt({ to: to.address }) ? null : turnOf(to.address), drawn = cx.sleep(2 * NEXT); // The page gets it ready to move in that draw.
     try {
       if (to.address) {
         const result = await hc(["send", to.address, text]);
@@ -525,7 +533,7 @@ export class Answers {
       // At once, since the tab can be closed from here on, and that would end this.
       const path = known?.path ?? (places.at(-1) ?? doc.key).replace(/^~(?=\/)/, slash(home()));
       const logged = list.length ? logDecision(list, went, { by: asker(doc).name ?? to.name ?? "", to: to.address, path }) : null;
-      this.told = { key: doc.key, text: to.address ? `Sent to ${called(to.name, to.address)}` : "Copied" };
+      this.told = { key: doc.key, text: to.address ? `Sent to ${called(to.name, to.address)}` : "Copied", at, to, turn };
       if (!list.length) { this.busy--; cx.notify(); return gone; } // Comments answer nothing, so the doc asks what it did.
       this.told.went = true;
       if (known?.key === doc.key) settle(known);
@@ -692,13 +700,16 @@ export class Answers {
   // whether they're there.
   bar(t, doc, { room, short, arrows = null, next = () => ({}) }, button) {
     if (!this.shows(doc)) return null;
-    const told = this.told?.key === doc.key ? this.told.text : null, questions = questionsIn(doc), asks = questions.length > 0 && needsYou(doc, state()), comments = this.comments.waiting(doc).length;
+    const told = this.told?.key === doc.key ? this.told : null, questions = questionsIn(doc), asks = questions.length > 0 && needsYou(doc, state()), comments = this.comments.waiting(doc).length;
     const words = (el) => el.px(FLOAT_WORDS).flex_none().whitespace_nowrap().font_medium().text_color(t.foreground);
     // Once the answers have all gone, the way on to the next doc that needs you, or that there's none.
     if (!asks && !comments) {
-      const px = (words) => textPx(words, TEXT) + ICON + 6 + 2 * FLOAT_WORDS, way = this.told.went ? next(Math.max(room - px(told) - FLOAT_GAP, NEXT_LEAST)) : {}, on = way.el ? way : null;
-      const says = way.last ? `${told}. No other doc needs you.` : told, most = room - (on ? on.wide + FLOAT_GAP : 0), full = px(says), wide = Math.min(full, most);
-      return { wide: wide + (on ? on.wide + FLOAT_GAP : 0), rows: [floatRow().id("answer-bar").child(words(h_flex()).id("answer-told").max_w(most).gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(div().min_w(0).truncate().child(says)).when(full > most, (e) => e.map(tipOn(t, "answer-told", says)))).children(on ? [on.el] : [])] };
+      const px = (words) => textPx(words, TEXT) + ICON + 6 + 2 * FLOAT_WORDS, when = ` at ${clock(told.at)}`, way = told.went ? next(Math.max(room - px(told.text + when) - FLOAT_GAP, NEXT_LEAST)) : {}, on = way.el ? way : null;
+      // What came of it only once that's so, and where there's room for all of it.
+      const most = room - (on ? on.wide + FLOAT_GAP : 0), ends = [begun(told) && `${called(told.to.name, told.to.address)} is on it.`, way.last && "No other doc needs you."].filter(Boolean);
+      while (ends.length > 1 && px(told.text + when + `. ${ends.join(" ")}`) > most) ends.shift();
+      const after = when + (ends.length ? `. ${ends.join(" ")}` : ""), says = told.text + after, full = px(says), wide = Math.min(full, most);
+      return { wide: wide + (on ? on.wide + FLOAT_GAP : 0), rows: [floatRow().id("answer-bar").child(words(h_flex()).id("answer-told").max_w(most).gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(full > most ? div().min_w(0).truncate().child(says) : h_flex().child(told.text).child(div().whitespace_nowrap().font_normal().text_color(t.muted).child(after))).when(full > most, (e) => e.map(tipOn(t, "answer-told", says)))).children(on ? [on.el] : [])] };
     }
     const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), picked = asks && this.waiting(doc).length > 0, ready = !sending && (picked || comments > 0);
     const asked = asker(doc), to = sendsTo(doc), who = called(to.name, to.address), failed = this.failed?.key === doc.key ? this.failed.text : null;
@@ -716,7 +727,7 @@ export class Answers {
     const fits = (label) => lead + px(label) <= room, whole = fits(name), cuts = !whole && ((short && fits("Send")) || px(name) > room), label = cuts && named ? "Send" : name, one = whole || (short && fits(label));
     // Each as wide as it was before the send, so nothing beside it moves.
     const count = figures(counts, TEXT), says = (ends) => (steps ? floatSteps(t, h_flex().id("answer-counts").child(count), sayPx - 2 * FLOAT_WORDS, ...arrows, ends, true) : floatRow().child(words(div()).id("answer-counts").min_w(sayPx).child(count)).children(ends ? [ends] : []));
-    const face = sending ? "Sending…" : told && !ready && named ? "Sent" : label === named ? sendWords(t, who, ready) : label;
+    const face = sending ? "Sending…" : told && !ready && named && sent && sent === answered ? "Sent" : label === named ? sendWords(t, who, ready) : label;
     const go = solidButton("answers-send", face, t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready).min_w(sendPx(label)).map(tipOn(t, "answers-send", [label === "Send" && named, hint].filter(Boolean).join(". ") || null));
     const buttons = () => floatRow().when(!one, (e) => e.w_full().justify_end()).when(Boolean(recommends), (e) => e.child(button("recommend", recommends, () => this.recommend(doc)).when(!one, (b) => b.flex_1().justify_center()).map(tipOn(t, "recommend", "Nothing goes out until you press Send")))).child(go);
     const wide = one ? lead + px(label) : Math.max(steps ? over : sayPx, px(label));

@@ -86,7 +86,7 @@ test("every comment goes in one message to the doc's session, and then says when
   await page.click("answers-send");
   assert.deepEqual(page.sent, [["send", "t14", `My comments on "Plan", from Docs (${DIR}/plan.md):\n\nComment 1: on the paragraph in "One"\n   > First part.\n   Why first?\n\nComment 2: on the paragraph in "One"\n   > Second part.\n   Drop it.`]]);
   assert.match(under(page, page.part("First")), /First part\.Why first\?Sent \d+:\d\d[ap]m/);
-  assert.match(text(page.at("answer-bar")), /^Sent to HQ$/);
+  assert.match(text(page.at("answer-bar")), /^Sent to HQ at \d+:\d\d[ap]m$/);
   await page.click("answers-send").catch(() => {});
   assert.equal(page.sent.length, 1, "and not again");
 });
