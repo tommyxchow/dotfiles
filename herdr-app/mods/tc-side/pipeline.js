@@ -264,6 +264,8 @@ export class Pipeline {
         // Awaited with no folders too: a draw can start this, and Herdr refuses a redraw asked for during one.
         const found = await (folders.length ? this.look(folders) : { folders: {}, repos: {} });
         if (!found) return;
+        // One that couldn't be asked, though it could before, leaves what it said then, which is no news.
+        if (!Object.values(found.folders).some((x) => x?.error) && !Object.entries(found.repos).some(([repo, x]) => x.error && this.found.repos?.[repo]?.prs)) this.answered = Date.now();
         for (const { error } of [...Object.values(found.folders), ...Object.values(found.repos)].filter((x) => x?.error)) warn("pipeline", error);
         // Signed out or offline: what GitHub said last still stands, beside the new counts.
         const repos = Object.fromEntries(Object.entries(found.repos).map(([repo, said]) => [repo, said.error ? this.found.repos?.[repo] ?? {} : said]));

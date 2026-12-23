@@ -35,6 +35,7 @@ import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, icon } from "./menus.js";
 import { CARD_AS, HEADING_TOP, HOLDING, isHq, loading, sized } from "./parts.js";
 import { Rail } from "./rail.js";
+import { EVERY_MS } from "./step-times.js";
 import { Sections } from "./sections.js";
 import { TOP, TopHeading } from "./top-heading.js";
 import { SpaceList } from "./spaces.js";
@@ -100,6 +101,7 @@ export default class SheetSide extends View {
       if (this.sections) this.sections.top = this.top = new TopHeading(cx, this.scroll, this.sections, onList);
       const home = this.agents && new HomeShare(WORK, () => { if (loading()) return null; const agents = this.agents.forHome(); return { agents, loose: this.sections.forHome(agents), reviews: this.sections.reviews.rows }; });
       const marks = this.agents ? [new MarkShare(() => (loading() ? null : this.agents.tabMarks())), new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED), new MarkShare(() => (loading() ? null : this.agents.forHome()), TAB_AGENTS, () => shared(TAB_ASKS))] : [];
+      if (persist && this.agents) cx.timer.every(EVERY_MS, () => this.sections.work.time());
       if (persist) cx.timer.every(250, cx => {
         if (!window()?.visible) return;
         this.motion.seen();

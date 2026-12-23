@@ -110,6 +110,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   the last step, with the words for it, and before the work is live only a failure shows there. `stepLine` is the small one for a row and for every card on Home, `stepColumns` and `namedSteps` the large
   one with names, for the table and the card that opens. Its ring slides only when the step changed while it was on screen (`walks` in `shared/motion.js`), so anything
   else that stands on a step moves by that too. Hand them a state from `stepState`, never a color, and never draw steps by hand.
+- **How long an agent has been on its step is worked out in one place**, `tc-side/step-times.js`, and reaches every card as `time`.
+  It keeps the last 40 lengths of a step and counts only time at work. It never says when a job will be done: past jobs were
+  too uneven for that to hold.
 - **How an agent stands is said one way everywhere**: its state's mark, then the step and its count, like "Review 3 of 5", or the
   state's name when no step is known. `statusWords` and `statusBlock` in `shared/steps-view.js` draw it, and the names and marks are in
   `shared/work-states.js`. A resting agent has no mark.

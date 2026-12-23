@@ -1,7 +1,7 @@
 // Whose work is whose, and how far along: what joins the pipeline (pipeline.js), the plans Docs found and the
 // activity log to one agent, for its row and its card.
 
-import { hc, shared, terminals } from "herdr";
+import { hc, shared, terminals, window } from "herdr";
 import { isHq, loading, nameOf, sayOf, spoken } from "./parts.js";
 import { countsOf, readyToPush, spelled, stateOf, stepsFor } from "./pipeline.js";
 import { dayOf, oneLine } from "./shared/activity.js";
@@ -14,6 +14,7 @@ import { lastWords } from "./shared/last-words.js";
 import { STEP_LABEL, labelled } from "./shared/steps.js";
 import { waitingOn } from "./shared/waiting.js";
 import { isShipped } from "./shared/steps-view.js";
+import { StepTimes } from "./step-times.js";
 import { stateSaid, stepState } from "./shared/work-states.js";
 
 // The color a row's state takes, by its name: trouble has the one that says something went wrong, everywhere.
@@ -41,6 +42,7 @@ const FINISHED = new Set(["shipped", "read"]);
 const LABELS = "work.labels", LABELS_MOST = 100, START = new Set(["plan", "build"]);
 // How long after an agent stops or starts its words are read, for what it's still writing.
 const SETTLE_MS = 1000;
+const stepAt = (steps) => steps.find(({ at }) => at === "now")?.id ?? null;
 const LIVE = new Set(["working", "waiting", "blocked"]), turnOf = (k) => `${k.status}|${k.turn ?? ""}`;
 
 // What is left to do of a row no session's own row has. A push whose CI runs or passed is nothing to act on, so only its
@@ -52,7 +54,7 @@ function toDo(row) {
 
 export class Work {
   constructor(pipeline, log, persist) {
-    this.pipeline = pipeline; this.log = log; this.persist = persist; this.words = new Map(); this.opened = new Map(); this.due = new Set(); this.live = new Map(); this.loose = [];
+    this.pipeline = pipeline; this.log = log; this.persist = persist; this.words = new Map(); this.opened = new Map(); this.due = new Set(); this.live = new Map(); this.loose = []; this.times = new StepTimes(persist);
     try { this.labels = new Map(JSON.parse(localStorage.getItem(LABELS)) ?? []); } catch { this.labels = new Map(); }
   }
 
@@ -123,6 +125,21 @@ export class Work {
     return { row, plan, did, ready, goal: goalOf(k), wrong: Boolean(row && stateOf(row.state).loud), steps: stepsFor(found ? null : row, { plan: Boolean(plan), label, ready, anew, shipped: last?.kind === "shipped" && !anew ? last : null }) };
   }
 
+  // Which step each agent is at and whether it's at work on it, for how long that takes. A command left running is work too. While the
+  // window is hidden nobody asks Git or GitHub, so until they've answered again only a session's own label is news, and so it
+  // is for one whose checkout has work that could be another's.
+  time(now = Date.now()) {
+    if (!this.did || loading()) return;
+    const agents = terminals().filter((k) => k.state === "live" && k.program?.agent && !isHq(k));
+    this.shownAt = window()?.visible ? this.shownAt ?? now : null;
+    const fresh = this.shownAt != null && this.pipeline.answered > this.shownAt, shared = new Set(this.loose.flatMap(({ whose }) => whose ?? []));
+    this.times.look(agents.map((k) => {
+      const { steps, row } = this.of(k);
+      return { address: k.address, step: steps ? stepAt(steps) : "", said: labelled(k.labels?.[STEP_LABEL])?.now, sure: fresh && (Boolean(row) || !shared.has(k.address)), busy: k.status === "working", born: k.created_ms ?? 0 };
+    }), now);
+  }
+  timeOn(k, steps) { return steps && LIVE.has(k.status) ? this.times.says(k.address, stepAt(steps)) : null; }
+
   // What it's for, by its label, else its plan's title, else its change's.
   task({ goal, plan, row }) { return goal || (plan?.title ?? (row?.title ? bare(row.title) : null)); }
 
@@ -166,7 +183,7 @@ export class Work {
   facts(t, k, { name, status, since, model, icon, opened }, cx) {
     const work = this.of(k), { steps, wrong } = work, live = status === "idle" && steps && isShipped(steps), more = this.more(k, work);
     return {
-      id: k.address, name, icon, state: live ? "shipped" : status, says: stateSaid(live ? "shipped" : status, { since, finished: more.finished }), model, steps,
+      id: k.address, name, icon, state: live ? "shipped" : status, says: stateSaid(live ? "shipped" : status, { since, finished: more.finished }), model, steps, time: this.timeOn(k, steps),
       task: this.task(work), now: stepState(status, wrong),
       doing: spoken((status === "waiting" && waitingOn(k)) || sayOf(k)), said: this.said(k, cx, opened), ...drawn(t, more),
     };

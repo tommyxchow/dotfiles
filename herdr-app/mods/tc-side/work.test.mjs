@@ -585,10 +585,32 @@ test("two cards drawn at once, as one takes the other's place, read each session
   work.said(up, cx, 3); assert.deepEqual(read, ["t1", "t2", "t1"], "and again the next time it opens");
 });
 
+test("the card says how long its agent has been on its step, and one that waits for you or has shipped doesn't", async () => {
+  const now = Date.now(), label = { "tc.step": "build,review" }, on = (address, step, more) => [address, { step, ms: 6 * 60_000, from: null, known: true, at: now, ...more }];
+  const kept = { on: [on("a", "review"), on("b", "review"), on("c", null)], past: {} };
+  const { side, rest } = await sidebar({ workers: [worker("a", { status: "working", labels: label }), worker("b", { labels: label }), worker("c", { status: "working" })], pushes: [push("c", "passed")], localStorageMore: { "step.times": JSON.stringify(kept) } });
+  const timeOf = (id) => { const card = find(rest(id), `time-${id}`); return card && text(card); };
+  assert.match(timeOf("a"), /^Review for 6m, usually \d+ to \d+m$/);
+  assert.equal(timeOf("b"), null); assert.equal(timeOf("c"), null);
+  side.sections.work.time(now + 5000); side.sections.work.time(now + 65_000);
+  assert.equal(side.sections.work.times.on.get("a").step, "review"); assert.equal(side.sections.work.times.on.get("a").from, now + 5000);
+  assert.equal(side.sections.work.times.on.get("b").from, null);
+});
+
 test("a card says a failed pull request beside a failed push, and CI still running on live work quietly", async () => {
   const pr = { number: 5, title: "Add tax", branch: "nav", review: "open", ci: "failed", url: "https://pr/5", at: Date.now() - 1000 };
   const both = await sidebar({ workers: [worker("nav")], pushes: [push("nav", "failed")], prs: [pr] });
   assert.match(text(both.rest("nav")), /CI failed.*#5 CI failed/);
   const live = await sidebar({ workers: [worker("nav")], pushes: [push("nav", "running")] });
   assert.equal(style(findAll(find(live.rest("nav"), "fact-nav-0"), (n) => n.kind === "svg")[0], "text_color"), theme().muted);
+});
+
+test("a step is only trusted once Git and GitHub have answered since the window came back", async () => {
+  const { side, cx } = await sidebar({ workers: [worker("a", { status: "working" }), worker("b", { status: "working", cwd: "/code/both" }), worker("c", { status: "working", cwd: "/code/both", labels: { "tc.step": "plan" } })], folders: { a: { added: "+3" }, both: { added: "+3" } }, window: { visible: true } });
+  const { work, pipeline } = side.sections, now = Date.now(), blind = (id) => work.times.on.get(id).blind;
+  side.render(cx); work.time(now); assert.equal(blind("a"), true, "nothing has answered yet");
+  pipeline.answered = now + 1000; work.time(now + 5000);
+  assert.deepEqual([blind("a"), work.times.on.get("a").step, blind("b"), blind("c")], [false, "build", true, true], "and edits two agents share are neither's");
+  host.state.window = { visible: false }; work.time(now + 10_000); assert.equal(blind("a"), true);
+  host.state.window = { visible: true }; work.time(now + 15_000); assert.equal(blind("a"), true, "what it said before is old");
 });

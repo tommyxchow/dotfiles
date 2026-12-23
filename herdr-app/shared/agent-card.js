@@ -1,9 +1,9 @@
 // What a card about one agent says, in the order it's asked: what it's for, what it's doing now, how far it got, then
 // what it said last, what it did lately and how full it is. The sidebar's rows open it on hover, and the Home
 // page's cards are made of the same parts. `facts` is plain data, so any view can fill it in:
-// { id, name, icon, state, says, task, note, steps, now, work: [{ icon, color, says, counts, url }], doing, said, model, context: { percent, says, high },
+// { id, name, icon, state, says, task, note, steps, time, now, work: [{ icon, color, says, counts, url }], doing, said, model, context: { percent, says, high },
 //   did: [{ id, icon, title, at }] }, and every one but `id` and `name` can be missing.
-// `counts` are the lines a change has, drawn before what `says` of them. `task` is what it's for, `note` a quiet line under the name, like whose work it is, with the sessions it names in `who` (session-line.js), and `shows` an element of the view's own.
+// `counts` are the lines a change has, drawn before what `says` of them. `task` is what it's for, `time` how long it's been at its step, `note` a quiet line under the name, like whose work it is, with the sessions it names in `who` (session-line.js), and `shows` an element of the view's own.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -25,8 +25,8 @@ export const hueIn = (t, name) => (name === "wrong" ? stateColor(t, "wrong") : t
 // Facts another mod sent as plain data, with this theme's colors: `work` lines have a `hue` and `did` a `kind`.
 export const drawn = (t, { work = [], did = [], ...rest }) => ({ ...rest, work: work.map(({ hue, ...one }) => ({ ...one, color: hueIn(t, hue) })), did: did.map(({ kind, ...one }) => ({ ...one, icon: kindIcon(t, kind) })) });
 // The same for one agent as the sidebar shares it (home-data.js). `said` is its last words, where the view has them.
-export const cardFacts = (t, { address, name, app, state, wrong, says, task, steps, model, work, context, did, since, finished }, said) => ({ id: address, name, icon: app && appIcon(app, ICON, t), state, says: stateSaid(state, { since, finished }),
-  task, steps, model, now: stepState(state, wrong), doing: says, said, ...drawn(t, { work, context, did }) });
+export const cardFacts = (t, { address, name, app, state, wrong, says, task, steps, time, model, work, context, did, since, finished }, said) => ({ id: address, name, icon: app && appIcon(app, ICON, t), state, says: stateSaid(state, { since, finished }),
+  task, steps, time, model, now: stepState(state, wrong), doing: says, said, ...drawn(t, { work, context, did }) });
 const label = (t, words) => div().text_color(t.dim).child(words);
 
 // What it's for leads where that's known, with whose it is small above it, since that's what tells one agent from the
@@ -58,11 +58,11 @@ export const cardWords = (t, id, title, words, { color = t.foreground, copies = 
   .child(selectable(id, words, color));
 
 export function agentCard(t, facts) {
-  const { id, state, steps, now, work = [], doing, said, model, context, did = [], shows, room = CARD_ROOM } = facts;
+  const { id, state, steps, time, now, work = [], doing, said, model, context, did = [], shows, room = CARD_ROOM } = facts;
   return v_flex().gap(10).children([
     cardHead(t, facts, true),
     doing && cardWords(t, `card-doing-${id}`, DOING[state] ?? "Status", doing),
-    steps && namedSteps(t, id, steps, now, room),
+    steps && v_flex().gap(6).children([time && div().id(`time-${id}`).text_color(t.muted).child(time), namedSteps(t, id, steps, now, room)].filter(Boolean)),
     work.length > 0 && v_flex().gap(2).children(work.map((one, i) => h_flex().id(`fact-${id}-${i}`).gap(GAP).items_center().when(Boolean(one.url), (el) => el.cursor_pointer().hover((s) => s.underline()).on_click((_e, cx) => cx.open_url(one.url))).child(svg(one.icon).size(ICON).flex_none().text_color(one.color)).when(Boolean(one.counts), (el) => el.child(lineCounts(t, one.counts, TEXT))).child(div().flex_1().min_w(0).when(Boolean(one.counts), (el) => el.text_color(t.muted)).child(one.says)))),
     said && said !== doing && cardWords(t, `card-said-${id}`, "Last said", said, { copies: true }),
     did.length > 0 && v_flex().gap(2).child(label(t, "Lately")).children(did.map((one) => h_flex().id(`did-${id}-${one.id}`).gap(GAP).items_center().child(one.icon).child(div().flex_1().min_w(0).truncate().child(one.title)).child(div().flex_none().text_color(t.dim).child(one.at)))),

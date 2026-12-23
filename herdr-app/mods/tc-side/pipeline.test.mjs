@@ -397,3 +397,13 @@ test("an approved pull request whose CI failed has its review behind it", () => 
   const [row] = told({ prs: [pr(7, "approved", { ci: "failed" })] }), steps = stepsFor(row);
   assert.deepEqual([wordsOf(row), steps.find(({ id }) => id === "review").at, steps.at(-1).at, steps.at(-1).ci.state], ["#7 CI failed", "done", "now", "failed"]);
 });
+
+test("an answer counts as new only when GitHub could be asked, or never could", async () => {
+  const offline = JSON.parse(answer([]).stdout); for (const repo of Object.keys(offline.repos)) offline.repos[repo] = { error: "offline" };
+  let said = { code: 0, stdout: JSON.stringify(offline), stderr: "" };
+  const { side, minute, settle } = await sidebar(() => said), { pipeline } = side.sections;
+  await settle(); assert.ok(pipeline.answered, "one never answered for, like a repo kept elsewhere, holds nothing back");
+  said = answer([]); minute(); await settle(); pipeline.answered = 0;
+  said = { code: 0, stdout: JSON.stringify(offline), stderr: "" }; minute(); await settle(); assert.equal(pipeline.answered, 0);
+  said = answer([]); minute(); await settle(); assert.ok(pipeline.answered);
+});
