@@ -146,7 +146,7 @@ One line each: the word as heard and as meant, and whether it was added. Never a
 Whether its earlier cuts held, what the last retro missed or got wrong, and the pick that changes this skill for it.
 ```
 
-Write This retro last, since a doc without it counts as cut off and is written again. It says whether each earlier cut held, covers misses the user found since the last one that it should have caught, and picks that turned out wrong or were turned down. Each edit to this skill it calls for is a pick like any other, with the line it changes, and a check here that keeps finding nothing is a pick to cut, as is a number `overkill.mjs` says never led to one in two weeks. When nothing was missed, say so in one line.
+Write This retro last, since a doc without it counts as cut off and is written again. It says whether each earlier cut held, covers misses the user found since the last one that it should have caught, and picks that turned out wrong or were turned down. Each edit to this skill it calls for is a pick like any other, with the line it changes, and a check here that keeps finding nothing, or whose warning was wrong in two retros, is a pick to delete, never to repair again, as is a number `overkill.mjs` says never led to one in two weeks. When nothing was missed, say so in one line.
 
 Picks go worst first, weighing each pattern by what it took to recover as well as its count, and number `R1`, `R2`, and so on. Each has a recommended `a` that says what it rests on and a `b`, usually leaving it and what that costs. Keep the doc under about 120 lines; past that, cut the weakest picks.
 
