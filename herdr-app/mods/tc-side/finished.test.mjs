@@ -47,6 +47,11 @@ test("the Idle heading has its button only once a session under it can be closed
   assert.equal(find((await sidebar([front, { address: "t2" }], () => null)).draw(), "close-finished"), null, "when it couldn't look");
 });
 
+test("the button is shorter where the heading has no room for it beside Idle and its count", async () => {
+  const one = await sidebar([front, { address: "t2" }], { t2: DONE }), says = (width) => { one.list.width = width; return text(find(one.draw(), "close-finished")); };
+  assert.deepEqual([160, 180, 268, 430].map(says), ["Close", "Close", "Close finished", "Close finished"]);
+});
+
 test("one that's plainly not finished is never looked into: on screen, pinned, HQ, another program's, another computer's, or with a helper", async () => {
   const { asked } = await sidebar([front, { address: "t2", row: { pinned: true }, labels: { "herdr.pinned": "1" } }, { address: "t3", labels: { "tc.agent": "hq" } }, { address: "t4", program: { name: "OpenCode", key: "opencode", agent: true } },
     { address: "vps/t5" }, { address: "t6" }, { address: "t7", parent: "t6", program: { name: "bash", agent: false }, status: null, row: null }, { address: "t8" }], {});

@@ -707,9 +707,11 @@ export class AgentList {
       const everyone = open ? [] : members.flatMap(({ agent: a }) => [counted(a.status) && { k: this.byAddr.get(a.address), address: a.address, program: a.program, status: a.status, name: titles.get(a.address).detail || a.program?.name || a.tab_name, since: this.changed[a.address].at }, ...helpers.get(a.address).map(({ terminal: k, status }) => counted(status, k) && { k, address: k.address, program: k.program, status, name: helperName(k) })]).filter(Boolean).map((one) => ({ ...one, left: idle ? this.unfinished(one.k) : null }));
       const left = everyone.filter((one) => one.left).length;
       if (left) everyone.sort((a, b) => !a.left - !b.left);
-      const close = idle ? this.finished.button(t, { arrow: !all, tip: !this.within, reset: () => this.cards.reset(), hide: cx => this.within?.hide(cx) }) : [];
+      // How wide the heading is with `words` in it, and what it has.
+      const needs = (words) => figuresPx(words, TEXT) + ICON + 18, room = this.width - SIDES_PX, short = needs(`${label} ${count}`) > room - closePx() - CLEAR;
+      const close = idle ? this.finished.button(t, { arrow: !all, tip: !this.within, short, reset: () => this.cards.reset(), hide: cx => this.within?.hide(cx) }) : [];
       // Beside that button on a narrow sidebar there's no room for it, and the card has it.
-      const fits = figuresPx(`${label} ${left < count ? `${count} ` : ""}${left} ${UNFINISHED}`, TEXT) + ICON + 18 <= this.width - SIDES_PX - (close.length ? closePx() + CLEAR : 0), says = left > 0 && fits && leftOver(t, left), whole = left === count;
+      const fits = needs(`${label} ${left < count ? `${count} ` : ""}${left} ${UNFINISHED}`) <= room - (close.length ? closePx(short) + CLEAR : 0), says = left > 0 && fits && leftOver(t, left), whole = left === count;
       const header = h_flex().id(`agent-section-${id}`).h(GROUP_H).px(8).gap(6).flex_none().items_center().rounded(lookOf(t).corner)
         .text_color(t.dim).child(div().font_medium().truncate().child(label))
         // Quiet, since the rows' marks have the color. Only a count of what's yours to act on takes it.

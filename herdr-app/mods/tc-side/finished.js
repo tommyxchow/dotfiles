@@ -18,9 +18,9 @@ import { scrollBar } from "./shared/scroll-bar.js";
 import { tipOn } from "./shared/tip.js";
 import { waitingOnly } from "./shared/waiting.js";
 
-const CLOSE = "Close finished";
+const CLOSE = "Close finished", SHORT = "Close"; // The short one where the heading has no room for both.
 // How much of the heading its button takes, with the space on both sides.
-export const closePx = () => textPx(CLOSE, TEXT) + 24;
+export const closePx = (short = false) => textPx(short ? SHORT : CLOSE, TEXT) + (short ? 18 : 24);
 
 // Why one stays open, by what finish.mjs answers and by what's plain from here. `note` in it is the pull request's number, or the program's name.
 const WHY = {
@@ -91,11 +91,11 @@ export class Finished {
 
   // The heading's button, there once at least one can be closed. `reset` puts away the card the heading had open, and
   // `hide` the one the whole list is in, beside the folded sidebar, where there's no `tip`.
-  button(t, { arrow, tip, reset, hide }) {
+  button(t, { arrow, tip, short, reset, hide }) {
     const n = this.idle.filter(({ why }) => !why).length;
     if (!n) { this.over = false; return []; } // Herdr never says the pointer left one that went.
     // Apart from the arrow the heading ends with, which is the heading's own.
-    return [h_flex().id("close-finished").h(20).px(6).mr(arrow ? 6 : -6).flex_none().items_center().rounded(6).text_color(lookOf(t).faint).cursor_pointer()
+    return [h_flex().id("close-finished").h(20).px(6).mr(!arrow ? -6 : short ? 0 : 6).flex_none().items_center().rounded(6).text_color(lookOf(t).faint).cursor_pointer()
       .map(lights(t, "close-finished", { radius: 6 })).hover((s) => s.text_color(t.foreground))
       .when(tip, (el) => el.map(tipOn(t, "close-finished", `Close ${count(n, "finished session")}`)))
       .on_hover((over, cx) => { this.over = over; if (over) reset(); cx.notify(); }) // The heading around it neither lights nor opens its card then.
@@ -106,7 +106,7 @@ export class Finished {
         // Its right edge on the button's, so it stays over the sidebar where that's wide enough, and not over a terminal.
         const zoom = settings()?.zoom ?? 1, { under } = this, at = under ? { x: Math.max(EDGE, under.x + under.width - WIDE * zoom), y: under.y, height: under.height } : e?.position;
         openMenu(at, { width: WIDE, height: tall(this.idle) }, { finished: this.idle.map(({ key, helpers, ...one }) => one) }, "tc-side", { gap: under ? lookOf(t).drop : 0 });
-      }).child(CLOSE)];
+      }).child(short ? SHORT : CLOSE)];
   }
 }
 
