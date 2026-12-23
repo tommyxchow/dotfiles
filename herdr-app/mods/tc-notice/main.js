@@ -9,7 +9,7 @@ import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, panes, props, run, terminals, theme } from "herdr";
 import { appIcon } from "./shared/app-icon.js";
-import { iconButton, textButton } from "./shared/buttons.js";
+import { endButton, textButton } from "./shared/buttons.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { ICON, TEXT, dress } from "./shared/look.js";
 import { Motion, lights } from "./shared/motion.js";
@@ -57,6 +57,6 @@ export default class Notice extends View {
           .when(Boolean(body) && !login, (el) => el.child(v_flex().text_color(t.muted).children(lines.map((line) => div().truncate().child(line)))))
           .when(Boolean(login), (el) => el.child(h_flex().gap(8).child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(command))
             .child(textButton("notice-copy", this.copied ? "Copied" : "Copy", t, (cx) => { cx.write_to_clipboard(command); this.copied = true; cx.notify(); })))))
-        .child(h_flex().h(18).flex_none().items_center().mr(-6).child(iconButton("notice-close", "mods/tc-docs/x.svg", true, t, close, "Close"))));
+        .child(h_flex().h(18).flex_none().items_center().mr(-6).child(endButton("notice-close", "mods/tc-docs/x.svg", true, t, close, "Close"))));
   }
 }

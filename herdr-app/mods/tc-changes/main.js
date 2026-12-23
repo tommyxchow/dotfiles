@@ -213,7 +213,7 @@ import { compact, count, thousands } from "./shared/format.js";
 import { codeFont } from "./shared/code-font.js";
 import { folderIn, textEm, textPx } from "./shared/lines.js";
 import { failed, notice, quoted } from "./shared/notice.js";
-import { iconButton, textButton, solidButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
+import { endButton, iconButton, textButton, solidButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
 import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, dress, lookOf } from "./shared/look.js";
@@ -2842,7 +2842,7 @@ export default class Changes extends View {
       .child(findSteps(t, { typed: Boolean(this.query), at: this.findAt, count, more: limited ? "+" : "" },
         iconButton("find-prev", "mods/tc-changes/chevron-up.svg", count > 0, t, (cx) => { this.stepFind(-1); cx.notify(); }, "Previous match (Shift+Enter)"),
         iconButton("find-next", "mods/workspace-chrome/chevron-down.svg", count > 0, t, (cx) => { this.stepFind(1); cx.notify(); }, "Next match (Enter)"),
-        iconButton("find-close", "mods/workspace-chrome/x.svg", true, t, (cx) => this.closeFind(cx), "Close (Escape)")));
+        endButton("find-close", "mods/workspace-chrome/x.svg", true, t, (cx) => this.closeFind(cx), "Close (Escape)")));
   }
 
   clearFilter(cx) { this.filter = ""; this.filterInput.set_value(""); cx.notify(); }
@@ -3000,8 +3000,8 @@ export default class Changes extends View {
           width: merged ? Math.max(VIEW_WIDTH, Math.min(MERGED_WIDTH, this.width - ROW - HEADER_GAP - 12)) : VIEW_WIDTH, align: "right", tip: merged ? "Compare and view options" : undefined,
         }))
         .child(reviewTab
-          ? iconButton("close-tab", "mods/tc-changes/minimize-2.svg", true, t, () => this.toggleTab(), "Close the Changes tab")
-          : iconButton("open-tab", "mods/tc-changes/maximize-2.svg", true, t, () => this.toggleTab(), "Open in a tab")));
+          ? endButton("close-tab", "mods/tc-changes/minimize-2.svg", true, t, () => this.toggleTab(), "Close the Changes tab")
+          : endButton("open-tab", "mods/tc-changes/maximize-2.svg", true, t, () => this.toggleTab(), "Open in a tab")));
     // What the list says when it has no rows: empty, loading, an error or no folder. Beside the
     // column it sits over the diff, which would otherwise stand blank, rather than wrapping in
     // the column.

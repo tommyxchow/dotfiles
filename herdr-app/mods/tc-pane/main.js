@@ -53,7 +53,7 @@ function programInk(theme, background) {
 export default class Pane extends View {
   init(_e, cx) { this.hovered = false; this.bar = new PageBar(cx); }
 
-  button(t, id, icon, says, command, args, act = run) {
+  button(t, id, icon, says, command, args, act = run, end = false) {
     return div()
       .id(id)
       .accessibility_label(says)
@@ -67,7 +67,7 @@ export default class Pane extends View {
         act(command, args);
       })
       .child(svg(`mods/pane/${icon}.svg`).size(14))
-      .map(tipOn(this.dressed, id, says)); // In the theme's colors, whatever a program draws under the strip.
+      .map(tipOn(this.dressed, id, says, { end })); // In the theme's colors, whatever a program draws under the strip.
   }
 
   render(cx) { return this.bar.motion.drawing(cx, () => this.draw(cx)); }
@@ -108,6 +108,6 @@ export default class Pane extends View {
         .child(this.button(t, `ph-r-${pane}`, "split-right", "Split right", "pane.split", { direction: "right", pane }))
         .child(this.button(t, `ph-d-${pane}`, "split-down", "Split down", "pane.split", { direction: "down", pane }))
         .child(this.button(t, `ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", p.zoomed ? "Show all panes" : "Zoom", "pane.zoom", { pane }))
-        .child(this.button(t, `ph-x-${pane}`, "close", "Close pane", "pane.close", { pane }, () => closePane(pane))));
+        .child(this.button(t, `ph-x-${pane}`, "close", "Close pane", "pane.close", { pane }, () => closePane(pane), true)));
   }
 }

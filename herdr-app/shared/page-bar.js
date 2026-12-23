@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { layoutOptions, run, setShared, settings, shared, spaces } from "herdr";
-import { iconButton, textButton, toggleButton } from "./buttons.js";
+import { endButton, iconButton, textButton, toggleButton } from "./buttons.js";
 import { PLACES, canOpen, closeHalf, onHalf, shownPlace } from "./docs-open.js";
 import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
@@ -103,10 +103,10 @@ export class PageBar {
     // An even line height, or the words sit a pixel above their icons.
     return h_flex().id("page-bar").size_full().pl(8).pr(END).gap(2).items_center().line_height("20px").bg(t.background)
       .on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); cx.notify(); }).child(row)
-      .when(Boolean(zoomed), (e) => e.child(iconButton("unzoom", "mods/pane/unzoom.svg", true, t, () => run("pane.zoom", { pane }), "Show all panes")))
+      .when(Boolean(zoomed), (e) => e.child(endButton("unzoom", "mods/pane/unzoom.svg", true, t, () => run("pane.zoom", { pane }), "Show all panes")))
       // At the end, where every × of a pane or a window is, and apart from the rest, so what runs over in a sliver never
       // takes it along. A page in its own tab has the tab's.
-      .when(half, (e) => e.child(line()).child(iconButton("close-half", glyph("x"), true, t, () => closeHalf(), `Close ${page.name}`)));
+      .when(half, (e) => e.child(line()).child(endButton("close-half", glyph("x"), true, t, () => closeHalf(), `Close ${page.name}`)));
   }
 
   // How many docs need you, which opens the pile of them, each with why it's where it is. Its rows stay as they were while
@@ -125,7 +125,7 @@ export class PageBar {
   }
   next(t, { title, back }, width, half) {
     const arrow = svg(`${OWN}/arrow-right.svg`).size(ICON).flex_none(), says = `${back ? "Back to one you skipped" : "Next"}: ${title}`, press = () => this.press("next-ask");
-    return (width < ARROWED ? textButton("next-ask", arrow, t, press).px(0).w(ROW).justify_center() : textButton("next-ask", "Next", t, press).child(arrow)).ml(GAP - 2).mr(half ? APART : 0).accessibility_label(says).map(tipOn(t, "next-ask", says));
+    return (width < ARROWED ? textButton("next-ask", arrow, t, press).px(0).w(ROW).justify_center() : textButton("next-ask", "Next", t, press).child(arrow)).ml(GAP - 2).mr(half ? APART : 0).accessibility_label(says).map(tipOn(t, "next-ask", says, { end: true }));
   }
 
   // Which page it is, and with a doc open the way back to all of them.

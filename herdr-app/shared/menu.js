@@ -88,7 +88,7 @@ export class Menu {
     const button = lit(t, `${this.id}-button`, h_flex(), { color: this.open ? NO_FILL : t.hover }).h(ROW).when(Boolean(icon), (e) => e.w(icon === true ? ROW : icon).justify_center()).when(!icon, (e) => e.px(8).gap(4)).flex_none().items_center().cursor_pointer().on_mouse_down("left", ({ bounds }) => { if (bounds) this.box = bounds; })
       .text_size(TEXT).font_medium().text_color(this.open || tint ? t.foreground : t.muted).when(this.open || Boolean(tint), (e) => e.bg(this.open ? t.selected : tint))
       .hover((s) => s.text_color(t.foreground))
-      .when(Boolean(tip) && !this.open, (e) => e.map(tipOn(t, `${this.id}-button`, tip)))
+      .when(Boolean(tip) && !this.open, (e) => e.map(tipOn(t, `${this.id}-button`, tip, { end: align === "right" })))
       .child(face)
       .when(!icon, (e) => e.child(svg("mods/workspace-chrome/chevron-down.svg").size(ICON).flex_none().text_color(t.dim)));
     // Under its button, or over it where there's more room, with their edges lined up (place.js).

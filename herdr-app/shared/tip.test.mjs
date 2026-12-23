@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { find, findAll, host, kids, loadMod, text } from "../test/fake-host.mjs";
+import { find, findAll, host, kids, loadMod, style, text } from "../test/fake-host.mjs";
 
 const { tipOn } = await loadMod("../shared/tip.js");
 const { Motion } = await import("./motion.js");
@@ -160,4 +160,16 @@ test("a control in a row takes the pointer only while it's on that row", () => {
   assert.deepEqual(hears(), []);
   over("one", true); assert.deepEqual(hears(), ["one"]);
   over("one", false); over("two", true); assert.deepEqual(hears(), ["two"]);
+});
+
+test("the last button in a bar has its tooltip end where it does, unless that runs off the left", async () => {
+  const { endButton, iconButton } = await loadMod("../shared/buttons.js"), { Motion } = await import("./motion.js");
+  const { theme } = await import("herdr"), { dress } = await import("./look.js");
+  const opens = (make, x) => {
+    const motion = new Motion(), cx = { notify() {}, spawn() {}, timer: { after() {} } }, t = dress(motion.on(theme(), cx));
+    const draw = () => make("x", "x.svg", true, t, () => {}, "Close (Escape)"), tips = () => motion.tips;
+    draw(); tips().over.set("x", { x, y: 400, width: 28, height: 28 }); tips().on = "x";
+    return style(findAll(findAll(draw(), (n) => Boolean(n.tipLayer))[0].tipLayer, (n) => n.kind === "popup")[0], "anchor");
+  };
+  assert.deepEqual([opens(iconButton, 400), opens(endButton, 400), opens(endButton, 20)], ["bottom_left", "bottom_right", "bottom_left"]);
 });
