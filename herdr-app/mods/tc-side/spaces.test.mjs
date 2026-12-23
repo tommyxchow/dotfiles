@@ -399,7 +399,7 @@ test("a list in a block of its own, as an older layout has them, is as tall as t
   assert.deepEqual([most(), side.split.below()], [900, 900], "up to the window's height");
   assert.equal(find(draw(), "spaces-grip"), null, "with nothing beside it to give room to");
   assert.equal(kids(draw()).length, 1);
-  assert.equal(draw().elementId, undefined, "in a box that fills it, past which it scrolls");
+  assert.equal(draw().elementId, "sheet-alone", "in a box that fills it, past which it scrolls");
 });
 
 test("the lists in the sidebar's column draw again whenever Herdr draws the column", async () => {
@@ -424,6 +424,11 @@ test("the three lists are one column, Inbox and Spaces each drawn alone, and all
   assert.ok(find(column, "sheet-agents"), "and Agents is the column's own");
   column.handlers.on_size_change({ width: 700, height: 1800 }, cx);
   assert.deepEqual([side.split.total, told], [900, ["all"]]);
+  // The pointer counts as on the lists anywhere in it, Spaces and the reviews too, since a row that leaves the Inbox moves them.
+  column.handlers.on_hover(true, cx); assert.equal(side.split.still.here.size, 1);
+  column.handlers.on_hover(false, cx); assert.equal(side.split.still.here.size, 0);
+  column.handlers.on_mouse_move({}, cx); assert.equal(side.split.still.here.size, 1);
+  side.split.narrow = true; column.handlers.on_mouse_move({}, cx); assert.equal(side.split.still.here.size, 0, "folded, only its card counts");
 });
 
 test("a machine whose agents stop with you says so with a drawn icon, as its other buttons are", async () => {

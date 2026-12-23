@@ -1239,17 +1239,19 @@ test("a question opened from elsewhere comes in while the pointer is on the Inbo
 async function pointed(t, width = 362, more = {}) {
   const files = { [BOARD]: board, [PICKS]: "# Picks" }, page = await moving(t, { files, readTextFile: async (path) => files[path] ?? null, ...more }, width), { row, cx, side, later } = page;
   host.state.window = { visible: true, active: true };
-  const over = (on) => row("sheet-inbox-part").handlers.on_hover(on, cx), move = () => row("sheet-inbox-part").handlers.on_mouse_move({}, cx);
+  const over = (on) => { side.split.still.rests("lists", on && width > 48, cx); row("sheet-inbox-part").handlers.on_hover(on, cx); }, move = () => row("sheet-inbox-part").handlers.on_mouse_move({}, cx);
   over(true); move();
   return { ...page, over, wait: (ms) => { for (; ms > 0; ms -= 500) { move(); later(500); row("inbox-list"); } }, write: async (...lines) => { files[BOARD] = `## Needs you\n${lines.join("\n")}\n`; await side.inbox.load(cx); } };
 }
 const [NINE, TEN] = board.split("\n").slice(1);
 
 test("what you answered doesn't come back unanswered under the pointer once HQ or its session has dropped it", async (t) => {
-  const { row, press, wait, write } = await pointed(t);
+  const { row, press, wait, write, over, later, checked } = await pointed(t);
   press("question-row-10", "choice-10-b", "send-10"); await settle(); wait(3000);
-  assert.equal(row("question-row-10"), null);
+  assert.ok(checked("10"), "it waits for the pointer");
   await write(NINE); wait(1000);
+  assert.ok(checked("10"));
+  over(false); later(50); row("question-row-10"); later(500);
   assert.equal(row("question-row-10"), null);
   t.mock.timers.reset();
 
@@ -1329,14 +1331,105 @@ test("once the lists let go both are drawn, whichever saw it", async () => {
 });
 
 const { SEEN_IN_A_ROW } = await loadMod("../shared/motion.js");
-test("nothing closes up while the pointer is still on its way over the Inbox", async (t) => {
-  const { row, later, press, cx } = await moving(t), part = () => row("sheet-inbox-part").handlers;
-  press("question-row-10", "choice-10-b", "send-10"); await settle();
-  row("question-row-10"); part().on_hover(true, cx); later(SEEN_IN_A_ROW - 100); part().on_mouse_move({}, cx); later(200);
-  row("question-row-10"); later(200);
+test("a sent question holds its place while the pointer is on the Inbox, however long it rests, so a click lands where it was aimed", async (t) => {
+  const { row, later, press, cx, tick, side } = await moving(t), part = () => row("sheet-inbox-part").handlers;
+  host.state.window = { visible: true, active: true };
+  part().on_hover(true, cx); part().on_mouse_move({}, cx); side.split.still.rests("lists", true, cx);
+  press("question-row-10", "choice-10-b", "send-10"); await settle(); press("question-row-9");
+  for (let i = 0; i < 16; i++) { later(500); tick(); assert.ok(row("question-row-10"), `still there ${(i + 1) / 2}s on`); }
+  assert.equal(side.split.still.held, false, "the list itself let go after five seconds");
+  let drew = 0; side.split.still.told = () => { drew++; };
+  part().on_hover(false, cx); side.split.still.rests("lists", false, cx); later(50);
+  assert.ok(drew, "and leaving asks for the draw it goes in");
+  row("question-row-10"); later(500);
+  assert.equal(row("question-row-10"), null);
+});
+
+test("a sent question goes once you're in another window, since Herdr never says the pointer went past the edge", async (t) => {
+  const { row, later, press, cx, side } = await moving(t);
+  host.state.window = { visible: true, active: true }; row("sheet-inbox-part").handlers.on_hover(true, cx); side.split.still.rests("lists", true, cx);
+  press("question-row-10", "choice-10-b", "send-10"); await settle(); row("question-row-10"); later(2000);
   assert.ok(row("question-row-10"));
-  later(500); row("question-row-10"); later(500); row("question-row-10"); later(500);
-  assert.equal(row("question-row-10"), null, "once it rests, it does");
+  host.state.window = { visible: true, active: false };
+  const { still } = side.split; still.free(); // The list itself let go long ago.
+  let drew = 0; still.told = () => { drew++; }; still.tick(cx);
+  assert.ok(drew); row("question-row-10"); later(500);
+  assert.equal(row("question-row-10"), null);
+  host.state.window = { visible: true, active: true };
+  assert.equal(still.here.size, 0, "back by keyboard, it counts once it moves here");
+});
+
+test("a sent question waits while a card is up beside any of the lists, since the card moves with its row", async (t) => {
+  const { row, later, press, cx, tick, side } = await moving(t), { still } = side.split;
+  host.state.window = { visible: true, active: true };
+  press("question-row-10", "choice-10-b", "send-10"); await settle(); row("question-row-10");
+  const reviews = { warm: true }; still.cards.add(reviews); still.rests("lists", true, cx); still.rests("lists", false, cx); // Onto it from its row.
+  for (let i = 0; i < 16; i++) { later(500); tick(); assert.ok(row("question-row-10"), `still there ${(i + 1) / 2}s on`); }
+  assert.ok(row(`needs-${needs[1].path}`));
+  let drew = 0; still.told = () => { drew++; }; still.tick(cx); assert.equal(drew, 0, "and nothing draws meanwhile");
+  reviews.warm = false; still.tick(cx); assert.equal(drew, 1);
+  row("question-row-10"); still.tick(cx); assert.equal(drew, 1, "once, not all the way out"); later(500);
+  assert.equal(row("question-row-10"), null);
+});
+
+test("a sent question goes though Herdr never says the pointer went from the lists into a card and on from there", async (t) => {
+  const { row, later, press, cx, side } = await moving(t), { still } = side.split, was = globalThis.window, at = { x: 200, y: 600 };
+  host.state.window = { visible: true, active: true }; globalThis.window = { ...was, mouse_position: () => ({ ...at }) }; t.after(() => { globalThis.window = was; });
+  press("question-row-10", "choice-10-b", "send-10"); await settle(); row("question-row-10");
+  const agents = { warm: true }; still.cards.add(agents); still.rests("lists", true, cx, { x: 0, y: 40, width: 430, height: 1000 });
+  later(2000); assert.ok(row("question-row-10"));
+  at.x = 520; later(500); assert.ok(row("question-row-10"), "in the card");
+  let drew = 0; still.told = () => { drew++; }; at.x = 1300; agents.warm = false; still.tick(cx);
+  assert.equal(drew, 1); row("question-row-10"); later(500);
+  assert.equal(row("question-row-10"), null);
+});
+
+test("every list's cards count for that", async () => {
+  const { side } = await sidebar(362), { cards } = side.split.still;
+  assert.deepEqual([cards.has(side.agents.cards), cards.has(side.sections.cards)], [true, true]);
+  const { side: { inbox, split } } = await sidebar(362, {}, "inbox"); assert.ok(split.still.cards.has(inbox.cards));
+});
+
+test("a sent question also waits while the pointer rests on what's under the Inbox", async (t) => {
+  const { row, later, press, cx, tick, side } = await moving(t), { still } = side.split;
+  host.state.window = { visible: true, active: true };
+  press("question-row-10", "choice-10-b", "send-10"); await settle(); row("question-row-10"); still.rests("lists", true, cx);
+  for (let i = 0; i < 16; i++) { later(500); tick(); assert.ok(row("question-row-10"), `still there ${(i + 1) / 2}s on`); }
+  still.rests("lists", false, cx); later(50); row("question-row-10"); later(500);
+  assert.equal(row("question-row-10"), null);
+});
+
+test("a sent question waits in the folded sidebar's card, whether its cell hears that the pointer went first, last or never", async (t) => {
+  for (const order of ["cell", "card", "never"]) {
+    const { row, later, press, cx, tick } = await moving(t, {}, 48), cell = (on) => row("sheet-inbox-part").handlers.on_hover(on, cx), card = (on) => row("answer-card-inside").handlers.on_hover(on, cx);
+    host.state.window = { visible: true, active: true };
+    cell(true); row("answer-card").handlers.on_open_change(true, cx); row("answer-card-inside");
+    if (order === "cell") cell(false);
+    card(true); if (order === "card") cell(false);
+    press("question-row-10", "choice-10-b", "send-10"); await settle();
+    for (let i = 0; i < 16; i++) { later(500); tick(); assert.ok(row("question-row-10"), `${order} first, still there ${(i + 1) / 2}s on`); }
+    card(false); later(50); row("question-row-10"); later(500);
+    assert.equal(row("question-row-10"), null);
+    t.mock.timers.reset();
+  }
+});
+
+test("a sidebar folded under the pointer doesn't go on counting it as on the Inbox", async (t) => {
+  const { row, cx, side, draw } = await moving(t), { inbox } = side;
+  row("sheet-inbox-part").handlers.on_hover(true, cx); assert.equal(inbox.over, true);
+  host.state.sidebarWidth = 48; draw();
+  assert.equal(inbox.over, false);
+  // Nor does its card, once that closes under it.
+  row("answer-card").handlers.on_open_change(true, cx); row("answer-card-inside").handlers.on_hover(true, cx); assert.equal(inbox.over, true);
+  inbox.shut();
+  assert.equal(inbox.over, false);
+});
+
+test("with the pointer elsewhere a sent question leaves by itself", async (t) => {
+  const { row, later, press } = await moving(t);
+  press("question-row-10", "choice-10-b", "send-10"); await settle(); row("question-row-10"); later(SEEN_IN_A_ROW - 100);
+  assert.ok(row("question-row-10")); later(150); row("question-row-10"); later(500);
+  assert.equal(row("question-row-10"), null);
 });
 
 test("an agent you answered and a doc that's settled leave with a check too, and one whose terminal died without", async (t) => {

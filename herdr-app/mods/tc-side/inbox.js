@@ -42,7 +42,7 @@ import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
 import { goalOf } from "./work.js";
 import { TEXT, ROW, ICON, lookOf, nested } from "./shared/look.js";
-import { AIMS, Motion, NEXT, NO_FILL, PICK, SEEN_IN_A_ROW, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
+import { Motion, NEXT, NO_FILL, PICK, SEEN_IN_A_ROW, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { needsHue, wash } from "./shared/wash.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -137,13 +137,13 @@ export class Inbox {
     this.scroll = ScrollHandle.new();
     this.look = null; // Where you were just after you opened Decided, "" until that's known, or null while it's closed, as it always starts.
     this.on = new Set(); // What of this the pointer is on: its list, or the card you answer in over it.
-    this.moving = 0; // When it last moved there.
     this.cardAt = 0; // When it came onto that card.
     this.answering = new Answering(() => this.answers().groups);
     this.own = new OwnWords(this.answering, { groups: () => this.answers().groups, send: (id, cx) => this.send(id, cx), where: () => ({ card: this.card.open }), left: () => { if (this.card.open) this.card.handle.focus(); } });
     this.saysIt = new Map(); // What each Send was drawn for (`saysOf`), by its question, or null for the one that sends all.
     this.asking = null; // The card over a row you're answering in, once you've pressed something in it: { name, from }, `from` being where you were.
     this.cards.keeps = () => this.keepsCard();
+    this.split.still.cards.add(this.cards);
     // The card the folded sidebar's count opens, to answer from: whether it's open, whether it has come all the way in, and its keyboard.
     this.card = { open: false, up: true, handle: cx.focus_handle(), rows: new CardRows(), heights: new Map() };
     this.wasTyping = persist ? keeps.back() : null; // What was being typed as the sidebar was started over.
@@ -386,6 +386,8 @@ export class Inbox {
   pointed(over, cx, part = "list") {
     if (over) this.on.add(part); else this.on.delete(part);
     if (over && part === "card") this.cardAt = Date.now();
+    if (over && part === "folded") this.on.delete("list"); // Its cell isn't told.
+    if (part === "folded") this.split.still.rests(part, over, cx);
     if (this.over) this.split.still.moves("inbox"); else this.split.still.leaves("inbox", cx);
   }
   get over() { return this.on.size > 0; }
@@ -405,15 +407,17 @@ export class Inbox {
   render(t, narrow, width, cx) {
     this.asOf = null; // A draw Herdr cut off left its own.
     this.asOf = { at: Date.now(), answers: this.answers() };
+    this.split.still.waits = false;
     try { return this.part(t, narrow, width, cx); } finally { this.asOf = null; }
   }
   part(t, narrow, width, cx) {
+    if (this.narrow === !narrow) { this.on.clear(); this.split.still.here.clear(); } // Herdr never says the pointer left what a fold took away.
     this.narrow = narrow; this.motion = motionOf(t);
     if (this.answering.settle(this.answers().groups)) this.asOf = null; // What's open changed with it.
     this.cardLeft(narrow, cx);
     if (!narrow && this.card.open) this.shut();
     if (this.wasTyping || this.own.strays(this.answers().groups) || this.answering.owes(this.answers().groups)) cx?.timer.after(0, (cx) => this.write(cx));
-    const part = v_flex().id("sheet-inbox-part").w_full().text_size(TEXT).on_hover((over, cx) => this.pointed(over, cx)).on_mouse_move(() => { this.moving = Date.now(); this.split.still.moves("inbox"); })
+    const part = v_flex().id("sheet-inbox-part").w_full().text_size(TEXT).on_hover((over, cx) => this.pointed(over, cx)).on_mouse_move(() => this.split.still.moves("inbox"))
       .children(this.wasTyping ? [keeps.stand(this.wasTyping, cx, () => { this.wasTyping = null; })] : []);
     if (narrow) {
       const cell = this.rail(t, cx);
@@ -516,6 +520,7 @@ export class Inbox {
     const { card, answering } = this;
     if (card.first && answering.opened === card.first) answering.opened = null;
     Object.assign(card, { open: false, up: true, first: null });
+    this.on.delete("folded"); this.split.still.here.delete("folded"); // Nor what a card that closes takes with it.
   }
   // From the part's timer, as an open menu is (shared/menu.js): one that lost the keyboard was left behind, like by a
   // switch to another tab.
@@ -539,7 +544,7 @@ export class Inbox {
   answerCard(t, rows, cx) {
     const { card } = this, most = grownRoom() - ROW - 2 * CARD_PAD;
     if (this.reveal) this.scrollTo(cx, card.rows.scroll);
-    return grownCard(t, pop(v_flex(), card.up, { left: -6 }).id("answer-card-inside").track_focus(card.handle).on_hover((over, cx) => this.pointed(over, cx)).on_mouse_move(() => { this.moving = Date.now(); this.split.still.moves("inbox"); }))
+    return grownCard(t, pop(v_flex(), card.up, { left: -6 }).id("answer-card-inside").track_focus(card.handle).on_hover((over, cx) => this.pointed(over, cx, "folded")).on_mouse_move((_e, cx) => { this.split.still.moves("inbox"); this.split.still.rests("folded", true, cx); }))
       .child(this.heading(t, CARD_AS, true)).child(card.rows.draw(t, "answer-card-list", most, rows));
   }
 
@@ -559,9 +564,9 @@ export class Inbox {
     const items = this.asHeld([...stopped.map((agent) => ({ key: `stopped ${agent.address}`, agent })), ...shown.flatMap((group) => group.asks.map((ask) => ({ key: rowOf(group, ask), group, ask }))), ...docs.map((doc) => ({ key: `doc ${doc.path}`, doc }))]);
     this.split.still.drew("inbox", items);
     this.inSight = new Set(items.map(({ key }) => key));
-    // What you answered closes up under a pointer once it rests, whether that's on it or on the button that sent it. Anything
-    // else that was dealt with shows its check in place until the list lets go, and so does that with the pointer on the agents.
-    const held = ({ ask }) => (ask && this.over ? this.moving + AIMS - Date.now() : this.split.still.of("inbox") ? Infinity : 0), drawn = motion ? motion.leaving(list, items, cx, { done: (item) => this.isSettled(item), held, seen: SEEN_IN_A_ROW }) : items.map((item) => ({ item, open: true, done: false }));
+    // What you answered shows its check until the pointer is off the sidebar's lists and their cards, however long it rests. Leaving moves
+    // everything under it, and a click on the next one's A landed on its B. Anything else that was dealt with waits until the list lets go.
+    const { still } = this.split, held = ({ ask }) => { const rests = ask && still.resting; if (rests) still.waits = true; return rests || still.of("inbox") ? Infinity : 0; }, drawn = motion ? motion.leaving(list, items, cx, { done: (item) => this.isSettled(item), held, seen: SEEN_IN_A_ROW }) : items.map((item) => ({ item, open: true, done: false }));
     const before = new Set(this.leaves.map(({ key }) => key));
     this.leaves = drawn.filter(({ going }) => going).map(({ item }) => item);
     for (const item of this.leaves) if (!before.has(item.key)) this.left(item, motion, cx);

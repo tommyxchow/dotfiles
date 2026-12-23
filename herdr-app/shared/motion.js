@@ -31,8 +31,7 @@ export const GOES_MS = CLOSE_UP.delay + CLOSE_UP.duration + 220;
 export const DRIFT = { duration: 400, easing: "ease-out" };
 // How long something finished shows its check before it folds away: long enough to read what was sent.
 export const SEEN = 1500;
-// The same in the Inbox, where several are answered in a row: the list has closed up by the time you're reading the next one,
-// and a rest of the pointer (`AIMS`) still comes first.
+// The same in the Inbox, where several are answered in a row. It waits for the pointer to be off the list too.
 export const SEEN_IN_A_ROW = 800;
 // How long a pointer has to rest before rows above it close up, or it would press another one than it was going to.
 export const AIMS = 500;

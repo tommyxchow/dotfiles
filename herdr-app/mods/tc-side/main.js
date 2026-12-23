@@ -95,7 +95,7 @@ export default class SheetSide extends View {
       if (persist) cx.timer.every(250, (cx) => { if (hushed()) return; if (window()?.visible) { this.split.still.tick(cx); this.inbox.tick(cx); this.inbox.closeIfLeft(cx); home.tick(); } else this.inbox.card.without = 0; });
     }
     if (this.part === "spaces") { this.spaces = new SpaceList(cx, persist); this.rowHeights = new Map(); this.rowKeys = []; }
-    else if (this.part === "agents") { this.agents = new AgentList(cx, persist); this.sections = new Sections(cx, persist); this.agents.work = this.sections.work; this.agents.still = this.split.still; this.views = this.agents.views = this.sections.views = new RowViews(); onList = onView(cx); this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = redraw; this.rail = new Rail(this.split); this.sortMenu = new Menu("sheet-agent-sort-menu", cx); }
+    else if (this.part === "agents") { this.agents = new AgentList(cx, persist); this.sections = new Sections(cx, persist); this.agents.work = this.sections.work; this.agents.still = this.split.still; for (const { cards } of [this.agents, this.sections]) this.split.still.cards.add(cards); this.views = this.agents.views = this.sections.views = new RowViews(); onList = onView(cx); this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = redraw; this.rail = new Rail(this.split); this.sortMenu = new Menu("sheet-agent-sort-menu", cx); }
     if (this.part === "spaces" || this.part === "agents") {
       this.scroll = ScrollHandle.new();
       if (this.sections) this.sections.top = this.top = new TopHeading(cx, this.scroll, this.sections, onList);
@@ -182,12 +182,16 @@ export default class SheetSide extends View {
       .child(settings);
   }
 
+  // Says when the pointer is on the lists, for what waits for it to go. Folded, only the card beside them counts, and with that
+  // up Herdr doesn't tell what's behind it that the pointer went.
+  rested(e) { const { still } = this.split, on = (over, cx, box) => still.rests("lists", over && !this.split.narrow, cx, box); return e.on_hover(on).on_mouse_move(({ bounds }, cx) => on(true, cx, bounds)); }
   // The column all three are in. One that grows or shrinks moves the ones under it as it does.
   // `flips` is for the draw that folds or opens it: Herdr has the old ones of the two views over it at hand, and tells them only
   // after, so for that one frame they're drawn right here.
   column(agents, flips, cx) {
     const [inbox, spaces] = flips ? this.flipped(cx) : this.over;
     return v_flex().id("sheet-lists").size_full().min_h(0).overflow_hidden()
+      .map((e) => this.rested(e))
       .on_size_change((size, cx) => { const tall = size.height / (settings().zoom ?? 1); if (tall === this.split.total) return; this.split.total = tall; cx.notify(); }) // Not for its width, which each step of a drag changes.
       .child(div().w_full().flex_none().child(inbox)).child(div().w_full().flex_none().child(spaces)).child(v_flex().w_full().flex_1().min_h(0).child(agents));
   }
@@ -362,7 +366,7 @@ export default class SheetSide extends View {
 
   render(cx) {
     const drawn = this.motion.drawing(cx, () => this.draw(cx));
-    return LISTS.includes(this.part) && this.split.alone ? v_flex().size_full().min_h(0).child(drawn) : drawn; // As tall as its block, past which it scrolls.
+    return LISTS.includes(this.part) && this.split.alone ? this.rested(v_flex().id("sheet-alone").size_full().min_h(0)).child(drawn) : drawn; // As tall as its block, past which it scrolls.
   }
   draw(cx) {
     if (window()?.visible) this.motion.seen(); // Before the steps are drawn, since the first draw back can come before the tick.
@@ -371,7 +375,7 @@ export default class SheetSide extends View {
     const root = layout();
     const node = findNode(root, SIDEBAR.id);
     const width = node?.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
-    const narrow = !expanded(width);
+    const narrow = this.split.narrow = !expanded(width);
     this.motion.tipsWithin = width; // Its tooltips keep to the sidebar.
     if (this.part === "top") rememberWidth(root, node);
     switch (this.part) {

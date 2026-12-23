@@ -25,7 +25,7 @@ export const CARD_ROOM = WIDTH - 2 * CARD_SIDE; // And what that leaves for what
 // `over` is how tall what stands above the words is.
 const tallest = (over = 0) => { const high = globalThis.window?.viewport_size?.().height; return high ? Math.max(120, Math.min(TALL, Math.floor(high / (settings()?.zoom ?? 1)) - 2 * CLEAR - over)) : TALL; };
 
-const within = (at, box) => at.x >= box.x && at.x <= box.x + box.width && at.y >= box.y && at.y <= box.y + box.height;
+export const within = (at, box) => at.x >= box.x && at.x <= box.x + box.width && at.y >= box.y && at.y <= box.y + box.height;
 
 // How long a pointer rests on a row before its card opens, and how long the card outlasts it.
 // `SOON` into the rest it's likely to open, which is when to fetch what it says, so it's there by then.
