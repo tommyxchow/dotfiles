@@ -63,7 +63,7 @@ export function choiceWords(t, { label, why: whole, recommended }, { on, picked,
   const { faint } = lookOf(t), { why, drops } = label ? reasonOf(whole) : { why: whole, drops: "" }, tag = picked ? (sent ? "" : "Your pick") : recommended ? "Recommended" : "", name = capital(label || why);
   const words = (part, said, color) => (id ? selectable(`${id}-${part}`, said, color) : said);
   // Beside a name of more than one line the tag would squeeze every line, so it goes over it.
-  const named = div().text_color(on || !sent ? t.foreground : faint).when(on, (el) => el.font_medium()).child(sent && on ? name : words("name", name, on || !sent ? t.foreground : faint)), over = Boolean(tag) && Boolean(twoLines(name, TEXT, room - TAG).rest), tagged = () => div().flex_none().text_color(faint).child(tag);
+  const named = div().text_color(on || !sent ? t.foreground : faint).when(on, (el) => el.font_medium()).child(sent && on ? name : words("name", name, on || !sent ? t.foreground : faint)), over = Boolean(tag) && Boolean(twoLines(name, TEXT, room - TAG).rest), tagged = () => div().flex_none().truncate().text_color(faint).child(tag);
   return v_flex().flex_1().min_w(0).children(over ? [tagged()] : [])
     .child(h_flex().gap(GAP).items_start().children(sent && on ? checked(t, named, high) : [named.flex_1().min_w(0)])
       .when(Boolean(tag) && !over, (el) => el.child(tagged())))
