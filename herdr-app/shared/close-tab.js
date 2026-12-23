@@ -1,13 +1,16 @@
 // Closes a tab, a pane or a space. One with an agent still working or waiting on your answer asks first, since closing ends its
 // session for good and its question with it, and so does one that takes its space along. The shortcuts come here too, through tc-tabs (own-keys.js). A command from a shell
 // or an agent never asks. The question is ours (tc-ask), and stays true while it's open, so it's worked out here on each draw.
+// A space that holds only idle shells and our own pages is the exception, and closes at once.
 
-import { notify, openOverlay, panes, run, spaces } from "herdr";
+import { notify, openOverlay, panes, run, spaces, terminals } from "herdr";
 import { openDialog } from "./dialog.js";
 import { pageSending } from "./doc-answers.js";
 import { count } from "./format.js";
+import { idleShells } from "./idle-shells.js";
+import { LISTENS } from "./own-keys.js";
 import { MOD } from "./pages.js";
-import { changesSending } from "./panel-tab.js";
+import { PANELS, changesSending } from "./panel-tab.js";
 import { liveTerminals, paneName, tabFace } from "./tab.js";
 
 // The most of a name the title takes, about two lines: a session's own title can be a whole sentence.
@@ -20,7 +23,7 @@ const agentIn = (pane, k, state) => { const says = k?.report?.msg ?? k?.report; 
 // What closing it would come to, as { title, says, name, action, asks, panes, agents, command }, or null once it's gone. `agents` is
 // each one it would end in the middle of something, at work or waiting on you, and any of those makes it ask.
 export function closing(what, id) {
-  if (what === "worktree") { const it = closing("space", id); return it && { ...it, title: `Remove worktree “${short(it.name)}”?`, action: "Remove worktree…", asks: it.agents.length > 0, command: { overlay: removal(id) } }; }
+  if (what === "worktree") { const it = closing("space", id); return it && { ...it, title: `Remove worktree “${short(it.name)}”?`, action: "Remove worktree…", asks: it.agents.length > 0, whole: false, command: { overlay: removal(id) } }; }
   const all = panes(), live = liveTerminals(), pane = what === "pane" ? all.find((one) => one.pane === id) : null;
   const space = spaces().find((one) => (what === "space" ? one.id === id : one.tabs?.some((tab) => tab.id === (pane?.tab ?? id)))), tabs = space?.tabs ?? [];
   if (!(what === "pane" ? pane : space)) return null;
@@ -37,17 +40,46 @@ export function closing(what, id) {
     title: what === "space" ? `Close ${short(name)}?` : `Close ${what} “${short(name)}”?`, name, says: last ? `${loses} It's the last tab in ${short(space.name)}, so the space closes too.` : loses, action: last ? `Close ${what} and space` : `Close ${what}`, asks: agents.length > 0 || last || what === "space",
     panes: own.map((one) => one.pane), agents,
     command: pane && !last ? { name: "pane.close", args: { pane: id } } : { name: what === "space" ? "space.close" : "tab.close", args: { id: what === "pane" ? pane.tab : id, confirmed: true } },
+    whole: last || what === "space", space, // Whether the space goes with it, and which one that is.
   };
 }
 
 // Closing one of these while it sends stops it before it notes what went, so the same could go again (closeHalf in docs-open.js
 // asks it for half a page).
 const SENDERS = [{ mod: MOD, name: "Docs", sending: pageSending }, { mod: "tc-changes", name: "Changes", sending: changesSending }];
-const close = (what, id) => {
+
+// The terminals a space would lose, when all that's plain from here says they're shells with nobody in them, else null.
+const PAGES = new Set([MOD, ...PANELS.map(({ mod }) => mod)]);
+function shellsIn({ space, panes: ids }) {
+  const own = panes().filter((one) => ids.includes(one.pane)), here = new Set(own.map((one) => one.terminal).filter(Boolean));
+  if (space.machine || !own.every((one) => (one.terminal ? one.program?.shell && !one.program.agent && !one.status : PAGES.has(one.mod)))) return null;
+  // One with no pane can still belong to it: a helper a shell started, or one kept in the space out of sight.
+  return terminals().some((k) => (k.state ?? "live") === "live" && !here.has(k.address) && (here.has(k.parent) || k.labels?.["herdr.space"] === space.id)) ? null : [...here];
+}
+// The look takes about a second, and a menu or a list that closed has stopped by then, so tc-tabs does it, which stays. Without
+// it there's no telling, so it asks. A second press during a look is the same question.
+export const LOOK = "look=";
+const looking = new Map(), LOOK_MS = 10_000;
+function handOver(what, id) { try { run(`${LISTENS}.${LOOK}${what} ${id}`); } catch { openDialog({ close: what, id }); } }
+export async function look(asked, timer) {
+  const [, what, id] = /^(\w+) (.+)$/.exec(asked), it = closing(what, id), shells = it && shellsIn(it);
+  if (Date.now() - (looking.get(id) ?? 0) < LOOK_MS) return;
+  looking.set(id, Date.now());
+  const idle = Boolean(shells) && await idleShells(shells, timer);
+  looking.delete(id);
+  close(what, id, { idle, shells: shells?.join() });
+}
+
+// `looked` is what the look just found. By then it can hold something else, and that is asked about.
+const close = (what, id, looked = null) => {
   const it = closing(what, id);
+  if (!it && looked) return;
   const busy = it && SENDERS.find(({ mod, sending }) => sending() && panes().some((one) => one.mod === mod && it.panes.includes(one.pane)));
   if (busy) { notify({ title: `${busy.name} is still sending`, body: "Close it once that's done.", level: "info" }); return; }
-  if (it?.asks) openDialog({ close: what, id });
+  const shells = it?.whole && !it.agents.length ? shellsIn(it) : null;
+  if (shells && !looked) handOver(what, id);
+  else if (shells && looked.idle && looked.shells === shells.join()) run(it.command.name, it.command.args);
+  else if (it?.asks) openDialog({ close: what, id });
   else if (what === "worktree") openOverlay(removal(id));
   else run(`${what}.close`, what === "pane" ? { pane: id } : { id });
 };

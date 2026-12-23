@@ -38,7 +38,7 @@ import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { STOPPED, TAB_AGENTS, TAB_ASKS } from "./shared/home-data.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { cutName, liveTerminals, picture, tabFace, tabMark, worst } from "./shared/tab.js";
-import { closeHere, closeTab } from "./shared/close-tab.js";
+import { LOOK, closeHere, closeTab, look } from "./shared/close-tab.js";
 import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
@@ -124,9 +124,11 @@ export default class Tabs extends View {
     this.order = ""; this.drawnAt = new Map(); this.slides = null; this.turn = 0;
     this.sent = null; // The order a drop asked for, until Herdr has it.
     // The keys that close or rename something, which ask as the × and a second press do.
-    if (!checking()) cx.spawn(async () => {
+    if (!checking()) cx.spawn(async (cx) => {
       for (;;) {
-        const command = OWN_KEYS[String(await nextCommand()).replace(`${LISTENS}.`, "")];
+        const said = String(await nextCommand()).replace(`${LISTENS}.`, ""), command = OWN_KEYS[said];
+        // Not waited for, so a key pressed meanwhile is heard.
+        if (said.startsWith(LOOK)) { look(said.slice(LOOK.length), cx.timer).catch((e) => console.log(`tc-tabs: ${said} failed: ${e?.message ?? e}`)); continue; }
         // One Herdr refuses, as with no pane in front, mustn't end the loop that listens for the rest.
         try { if (command) (command.endsWith(".rename") ? renameHere : closeHere)(command); } catch (e) { console.log(`tc-tabs: ${command} failed: ${e?.message ?? e}`); }
       }
