@@ -89,7 +89,7 @@ test("work another session took to land has nothing left, so it rests under Idle
   const some = { workers: [worker("nav", { turn: 1 })], folders: { nav: { ahead: 3, joined: "landing" } } }, page = await sidebar(some), idle = "agent-section-status-idle";
   assert.deepEqual([page.row("agent-section-status-waiting"), text(page.row(idle))], [null, "Idle1"]);
   assert.equal(text(page.row("mark-nav")), "To ship");
-  assert.match(text(page.rest("nav")), /3 commits in landing/);
+  assert.match(text(page.rest("nav")), /3 commits in\slanding/);
   // It went through its steps while the sidebar ran, as nearly every one does.
   const labels = JSON.stringify([["nav", { value: "build,review", at: 9, back: 5 }]]), been = await sidebar({ ...some, workers: [worker("nav", { turn: 1, labels: { "tc.step": "build,review" } })], localStorageMore: { "work.labels": labels } });
   assert.equal(text(been.row("mark-nav")), "To ship");

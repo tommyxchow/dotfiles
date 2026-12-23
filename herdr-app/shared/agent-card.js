@@ -1,9 +1,9 @@
 // What a card about one agent says, in the order it's asked: what it's for, what it's doing now, how far it got, then
 // what it said last, what it did lately and how full it is. The sidebar's rows open it on hover, and the Home
 // page's cards are made of the same parts. `facts` is plain data, so any view can fill it in:
-// { id, name, icon, state, says, task, note, steps, time, now, work: [{ icon, color, says, counts, url }], doing, said, model, context: { percent, says, high },
+// { id, name, icon, state, says, task, note, steps, time, now, work: [{ icon, color, says, code, counts, url }], doing, said, model, context: { percent, says, high },
 //   did: [{ id, icon, title, at }] }, and every one but `id` and `name` can be missing.
-// `counts` are the lines a change has, drawn before what `says` of them. `task` is what it's for, `time` how long it's been at its step, `note` a quiet line under the name, like whose work it is, with the sessions it names in `who` (session-line.js), and `shows` an element of the view's own.
+// `code` is the end of what `says` says that's typed as it is, like a branch. `counts` are the lines a change has, drawn before what `says` of them. `task` is what it's for, `time` how long it's been at its step, `note` a quiet line under the name, like whose work it is, with the sessions it names in `who` (session-line.js), and `shows` an element of the view's own.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -11,6 +11,7 @@ import { namedLines } from "./session-line.js";
 import { kindIcon } from "./activity-view.js";
 import { appIcon } from "./app-icon.js";
 import { lineCounts } from "./figures.js";
+import { codeFont } from "./code-font.js";
 import { CARD_ROOM } from "./hover-card.js";
 import { ICON, TEXT } from "./look.js";
 import { copyMark, selectable } from "./select.js";
@@ -57,13 +58,23 @@ const DOING = { blocked: "", working: "Now", waiting: "Now" };
 export const cardWords = (t, id, title, words, { color = t.foreground, copies = false } = {}) => v_flex().when(Boolean(title), (el) => el.child(h_flex().justify_between().child(label(t, title)).children(copies ? copyMark(t, `${id}-copy`, words) : [])))
   .child(selectable(id, words, color));
 
+// A branch is copied and typed letter for letter, so it's in the terminal's font, a pixel smaller since that font's letters run bigger.
+// Each part up to a slash or a dash is its own, so a long one goes on to the next line there. 1.45 is the card's own line height
+// (hover-card.js), kept at the smaller size so the line stays as tall as the others.
+function withCode({ says, code }) {
+  if (!code || !says.endsWith(code)) return says;
+  const inCode = codeFont();
+  return h_flex().flex_wrap().items_baseline().child(div().flex_none().child(`${says.slice(0, -code.length).trimEnd()}\u00a0`))
+    .children(code.match(/[^/-]*[/-]?/g).filter(Boolean).map((part) => div().max_w("100%").map(inCode).text_size(TEXT - 1).line_height((1.45 * TEXT) / (TEXT - 1)).child(part)));
+}
+
 export function agentCard(t, facts) {
   const { id, state, steps, time, now, work = [], doing, said, model, context, did = [], shows, room = CARD_ROOM } = facts;
   return v_flex().gap(10).children([
     cardHead(t, facts, true),
     doing && cardWords(t, `card-doing-${id}`, DOING[state] ?? "Status", doing),
     steps && v_flex().gap(6).children([time && div().id(`time-${id}`).text_color(t.muted).child(time), namedSteps(t, id, steps, now, room)].filter(Boolean)),
-    work.length > 0 && v_flex().gap(2).children(work.map((one, i) => h_flex().id(`fact-${id}-${i}`).gap(GAP).items_center().when(Boolean(one.url), (el) => el.cursor_pointer().hover((s) => s.underline()).on_click((_e, cx) => cx.open_url(one.url))).child(svg(one.icon).size(ICON).flex_none().text_color(one.color)).when(Boolean(one.counts), (el) => el.child(lineCounts(t, one.counts, TEXT))).child(div().flex_1().min_w(0).when(Boolean(one.counts), (el) => el.text_color(t.muted)).child(one.says)))),
+    work.length > 0 && v_flex().gap(2).children(work.map((one, i) => h_flex().id(`fact-${id}-${i}`).gap(GAP).items_center().when(Boolean(one.url), (el) => el.cursor_pointer().hover((s) => s.underline()).on_click((_e, cx) => cx.open_url(one.url))).child(svg(one.icon).size(ICON).flex_none().text_color(one.color)).when(Boolean(one.counts), (el) => el.child(lineCounts(t, one.counts, TEXT))).child(div().flex_1().min_w(0).when(Boolean(one.counts), (el) => el.text_color(t.muted)).child(withCode(one))))),
     said && said !== doing && cardWords(t, `card-said-${id}`, "Last said", said, { copies: true }),
     did.length > 0 && v_flex().gap(2).child(label(t, "Lately")).children(did.map((one) => h_flex().id(`did-${id}-${one.id}`).gap(GAP).items_center().child(one.icon).child(div().flex_1().min_w(0).truncate().child(one.title)).child(div().flex_none().text_color(t.dim).child(one.at)))),
     shows,

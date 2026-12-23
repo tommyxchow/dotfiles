@@ -25,7 +25,7 @@ export const hueOf = (t, row) => hueIn(t, hueName(row));
 // A row and the rest of its checkout's work, a line each, for a card. What CI came to is the first of them, as the last of its `steps`
 // says it, and a pull request's own line says the rest of it.
 function plainLines(row, steps) {
-  const ci = steps?.at(-1).ci, line = (one) => ({ icon: stateOf(one.state).icon, hue: hueName(one), says: spelled(one), counts: one.state === "lines" ? countsOf(one) : null, url: one.url });
+  const ci = steps?.at(-1).ci, line = (one) => ({ icon: stateOf(one.state).icon, hue: hueName(one), says: spelled(one), code: one.state === "joined" ? one.into : null, counts: one.state === "lines" ? countsOf(one) : null, url: one.url });
   const rest = (row ? [row, ...row.also] : []).filter((one) => !ci || one.number || one.url !== ci.url || !one.url).map((one) => (ci && one === row && one.number && one.review ? { ...one, state: one.review } : one));
   return [...(ci ? [{ ...line({ state: row?.url && !row.number ? row.state : ci.state, also: [] }), says: ci.says, url: ci.url }] : []), ...rest.map(line)];
 }
