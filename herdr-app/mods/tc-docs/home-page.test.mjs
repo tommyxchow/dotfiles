@@ -55,6 +55,8 @@ test("whether you can go takes the counts' place only while Home agrees and it's
   assert.match(await line(CLEAR, { fact: null }), /1 agent working/);
   assert.doesNotMatch(await line(asks([doc(1)])), /You can go/, "Home knows of something the Inbox hasn't told of yet");
   assert.match(await line(asks([doc(1)]), { clear: false, stops: [{ name: "nav", number: "7" }] }), /Stay a minute\.nav is stuck until you answer 7\./);
+  host.state.layout = { id: "root", children: [{ id: "sidebar", size: { px: 268 } }] };
+  assert.match(await line(CLEAR, {}, { ...its, reviews: [{ id: "review-1", name: "Tax", number: 8, asked: Date.now(), state: "open" }], listed: ["review-1"] }), /1 to review/, "one only the sidebar lists still counts");
 });
 
 test("a sidebar that stopped is said to be hidden, soon after, and its last facts are gone", async () => {
@@ -374,6 +376,20 @@ test("under a moving pointer no agent's card or row moves on either page when on
     const drew = it.drew(); it.at("page-rows").handlers.on_hover(false, it.cx);
     assert.ok(it.drew() > drew); assert.equal(listed(), page === "home" ? "dc" : "dbc", `${page} ${view} once it has gone`);
   }
+});
+
+test("what the open sidebar lists isn't said again on Home or Agents, and is there once it's folded, hidden or closed", async () => {
+  const pr = (n) => ({ ...PR, id: `pr${n}`, name: `Part ${n}`, number: n }), asked = { id: "review-1", name: "Tax on orders", number: 8, url: "https://x/pull/8", asked: Date.now(), state: "open" };
+  const side = (more) => ({ id: "root", children: [{ id: "sidebar", size: { px: 268 }, ...more }] });
+  const page = await mod({ layout: side(), ...shared(CLEAR, { ...work([], [pr(1), pr(2)]), reviews: [asked], listed: ["review-1", "pr1"] }) });
+  const has = () => [/Tax on orders/, /Part 1/, /Part 2/].map((says) => says.test(text(page.at("page-rows")))).join();
+  assert.equal(has(), "false,false,true", "one only Home has stays");
+  assert.match(text(page.at("section-needs")), /1 to review/, "still counted beside the headline");
+  page.show("agents"); assert.equal(has(), "false,false,true"); page.show("home");
+  for (const more of [{ size: { px: 48 } }, { hidden: true }]) { host.state.layout = side(more); assert.equal(has(), "true,true,true", JSON.stringify(more)); }
+  host.state.layout = side(); page.it.awake = 0; page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  host.state.shared[WORK] = { ...host.state.shared[WORK], listed: [] }; assert.equal(has(), "false,false,true", "not under a moving pointer");
+  page.at("page-rows").handlers.on_hover(false, page.cx); assert.equal(has(), "true,true,true", "its section was closed");
 });
 
 test("a pull request no agent has keeps its place under a moving pointer once it's merged", async () => {

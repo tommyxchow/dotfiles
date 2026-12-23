@@ -52,7 +52,7 @@ export function agentsLine(work, all = false) {
 
 // The same beside the headline, and how many pull requests wait for your review: that isn't in its number, since no work
 // of yours is stuck on them, and without it Home would say all is clear over a list of them.
-const standsIn = (work, reviews) => [agentsLine(work), reviews.length > 0 && `${reviews.length} to review`].filter(Boolean).join(", ");
+const standsIn = (work, toReview) => [agentsLine(work), toReview > 0 && `${toReview} to review`].filter(Boolean).join(", ");
 
 // What pressing a card opens, and its button's action. That's the one the doc's own card has in Docs, on a doc's card and on
 // one for a doc's only question. Any other answer goes where the question is asked in full, and so does one to a doc that was
@@ -158,8 +158,8 @@ export function needs(t, view, cx) {
   const { clear } = lookOf(dress(t)), tick = Math.round(headline * clear.of), hangs = at.left >= tick + 8;
   // Whether you can go says more than how many are at work, so it takes the counts' place while that's known (shared/leave.js). Of its words the
   // most that fit beside the headline are said, and where there's no room there to say why, those that fit under it.
-  const words = [said.lead, said.says].filter(Boolean).join(" "), left = room - textPx(words, headline) - HEAD_GAP - (said.clear && !hangs ? headline : 0), can = leave && leave.go === Boolean(said.clear) ? [left, room].map((px) => leaveWords(leave, px, LEAD, view.reviews.length)).find((said, i) => said.why || i) : null;
-  const stands = needs?.stale ? HIDDEN : can ? [can.lead, can.rest].filter(Boolean).join(" ") : standsIn(work, view.reviews);
+  const words = [said.lead, said.says].filter(Boolean).join(" "), left = room - textPx(words, headline) - HEAD_GAP - (said.clear && !hangs ? headline : 0), can = leave && leave.go === Boolean(said.clear) ? [left, room].map((px) => leaveWords(leave, px, LEAD, view.toReview)).find((said, i) => said.why || i) : null;
+  const stands = needs?.stale ? HIDDEN : can ? [can.lead, can.rest].filter(Boolean).join(" ") : standsIn(work, view.toReview);
   const items = (needs?.items ?? []).map((item) => ({ key: item.id, ...item })), { shown, more } = cardsUnder(rest, motion, LEAVING, items, at, view.allNeeds);
   // Only what was dealt with shows a check. Neither that nor one that was taken back goes while the pointer is on the page, since the cards
   // under it would move up. One the cards have no more room for goes at once, as a new one took its place.

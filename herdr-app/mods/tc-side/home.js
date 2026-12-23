@@ -1,6 +1,6 @@
 // What the tab bar needs of the sidebar, at the end, and before it what the Home and Agents pages show of it, put in
 // Herdr's shared state for them (shared/home-data.js) while either is on screen. Once a second, sooner as the Inbox's lamp
-// turns, and only when something in it changed or a minute has gone by, since each change there redraws every mod.
+// turns or the rows in sight here change, and only when something in it changed or a minute has gone by, since each change there redraws every mod.
 
 import { setShared, shared } from "herdr";
 import { shownPage } from "./shared/pages.js";

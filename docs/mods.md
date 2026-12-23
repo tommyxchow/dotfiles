@@ -42,7 +42,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   in front of it, for the card that opens on hover, and `look.mjs` finds that with Git and GitHub only while the card is open.
   `home-pictures.js` finds the picture an agent saved for its card, in `card/` in a folder of its own, which `picture.mjs`
   writes from a `card` line in its list. They work out no agent or Inbox facts themselves: `tc-side` shares what its lists show under the two keys in
-  `shared/home-data.js`, so Home and the sidebar can't disagree. The usage bars read each
+  `shared/home-data.js`, so Home and the sidebar can't disagree. Rows the open sidebar has in sight aren't said again there:
+  it shares their ids as `listed`, and `sidebarOpen` in `home-page.js` looks whether it's open. The usage bars read each
   session's `limits` label. On a plan with no such windows,
   `herdr-app do "tc-docs.budget=300 month"` sets a month's dollars, `tc-docs.budget=300 500 month` what you aim for and the
   limit past it, `tc-docs.budget=250` a week's, and `tc-docs.budget=0` clears it. The spending comes from `token-spend --json`,

@@ -55,6 +55,8 @@ const PICTURED = 400;
 // in sight under them, and what Activity had since you last looked.
 // A tall window has room for more of Activity (`fits`), and never shows fewer than this.
 const MOST = { [REVIEWS.id]: 5, activity: 7 };
+// How many rows of a longer one in sight are enough for Home to leave it to this list.
+const FEW = 3;
 // What `<section>.all` holds while a section shows all of its rows. Activity's is the day, so each one starts short.
 const allOf = (id) => (id === "activity" ? String(dayOf(Date.now())) : "true");
 // How much of the list its headings take at most, the one over it and the ones under it together, since the rows matter more.
@@ -239,6 +241,18 @@ export class Sections {
   spots() {
     const { above } = this.look ?? {};
     return [{ id: "agents", at: 0 }, ...(above === undefined ? [] : this.placed(above).filter((row) => row.heading).map((row) => ({ id: row.section, at: row.end })))];
+  }
+
+  // The ids of the rows a section has in sight, which Home leaves out while this is open beside it. As the list is at its
+  // top, or each turn of the wheel here would move what's on Home. A section with its first few in sight counts whole,
+  // since its count is over them and the rest are right under, and Home would say those few again. One that folds is told once it's done.
+  inSight() {
+    const { above, room } = this.look ?? {};
+    if (above === undefined || !room) return [];
+    if (this.motion?.folds.size) return this.sighted ?? [];
+    const placed = this.placed(above), end = room + 1 - this.below({ offset: () => ({ y: 0 }) }, above, room).length * ROW;
+    const shows = (row) => Boolean(row) && row.end - Math.max(0, (this.heights.get(row.id) ?? ROW) - FEW * ROW) <= end;
+    return (this.sighted = this.groups().filter(({ id }) => shows(placed.find((row) => row.id === `rows ${id}`))).flatMap(({ rows }) => rows.map(({ id }) => id)));
   }
 
   // What stays at the list's bottom edge: each heading that is below it, so a section never goes

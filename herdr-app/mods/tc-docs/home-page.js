@@ -7,7 +7,7 @@
 
 import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
-import { shared, window } from "herdr";
+import { layout, shared, window } from "herdr";
 import { LastLook, asked } from "./home-asked.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";
@@ -32,6 +32,7 @@ import { NEEDS, STALE_MS, WORK } from "./shared/home-data.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { HoverCards } from "./shared/hover-card.js";
+import { SIDEBAR, expanded, findNode } from "./shared/sidebar.js";
 import { RowViews } from "./shared/row-views.js";
 import { Clicks } from "./shared/work-rows.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -86,6 +87,10 @@ const SAID_MS = 70_000;
 // The longest the reviews stay as they were under a pointer that keeps moving. The sidebar's rows have the same limit.
 const HOLD_MOST = 30_000;
 
+// Whether the sidebar shows its lists beside the page, so Home doesn't say the same rows again. It's looked up at each draw, since the
+// sidebar shares nothing the moment it's folded.
+const sidebarOpen = () => { const it = findNode(layout(), SIDEBAR.id); return Boolean(it) && !it.hidden && expanded(it.size?.px); };
+
 export class HomePage {
   // `log` is the activity log, which the Activity page reads too.
   constructor(log) {
@@ -114,7 +119,7 @@ export class HomePage {
   holdRows(cx, now = Date.now()) {
     const work = this.fresh(WORK, now), held = this.heldRows;
     if (!work || work.stale || now - this.awake < AWAKE_MS) return;
-    if (!held.asks) { this.holdFrom = now; held.hold({ reviews: work.reviews ?? [], agents: work.agents, loose: work.loose }, now); }
+    if (!held.asks) { this.holdFrom = now; held.hold({ reviews: work.reviews ?? [], agents: work.agents, loose: work.loose, listed: work.listed }, now); }
     else if (now - this.holdFrom < HOLD_MOST) held.hold(held.asks, now);
     else this.freeRows(cx);
   }
@@ -124,7 +129,7 @@ export class HomePage {
     this.heldRows.drop();
     // Drawn again only for what changed meanwhile, since the pointer goes on and off the page all through a drag of its edge.
     const work = this.fresh(WORK), places = (agents = []) => agents.map((agent) => [agent.address, busy(agent)]);
-    if (JSON.stringify([held.reviews, places(held.agents), held.loose]) !== JSON.stringify([work?.reviews ?? [], places(work?.agents), work?.loose])) cx.notify();
+    if (JSON.stringify([held.reviews, places(held.agents), held.loose, held.listed]) !== JSON.stringify([work?.reviews ?? [], places(work?.agents), work?.loose, work?.listed])) cx.notify();
   }
   pick(id) { localStorage.setItem(VIEW, id); this.cards.reset(); this.scrolls.get(AGENTS).scroll_to_item(0); }
 
@@ -194,8 +199,8 @@ export class HomePage {
     const at = layoutOf(width, height), now = Date.now(), { data } = this, scroll = this.scrolls.get(id);
     motion.back = Math.max(motion.back, this.awake); // A step that changed while the page was away isn't walked to.
     this.looks.want([]); this.looks.cx = cx; this.pictures.want([]); // For this draw only.
-    const work = this.fresh(WORK, now), kept = work && !work.stale ? this.heldRows.asks : null, reviews = kept?.reviews ?? work?.reviews ?? [];
-    const view = { at, motion, looks: this.looks, pictures: this.pictures, needs: this.fresh(NEEDS, now), work, reviews, crew: crewOf(work, kept?.agents), loose: kept?.loose ?? work?.loose ?? [], log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: () => this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, cheer, looked: this.looked, held: this.held, rest: this.rest, asks: this.asks, allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
+    const work = this.fresh(WORK, now), kept = work && !work.stale ? this.heldRows.asks : null, reviews = kept?.reviews ?? work?.reviews ?? [], beside = new Set(sidebarOpen() ? (kept ?? work)?.listed : []), only = (rows) => rows.filter(({ id }) => !beside.has(id));
+    const view = { at, motion, looks: this.looks, pictures: this.pictures, needs: this.fresh(NEEDS, now), work, reviews: only(reviews), toReview: reviews.length, crew: crewOf(work, kept?.agents), loose: only(kept?.loose ?? work?.loose ?? []), log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: () => this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, cheer, looked: this.looked, held: this.held, rest: this.rest, asks: this.asks, allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
     const said = headlineOf(view.needs), light = view.needs?.light;
     // The Inbox's own light, unless it's for something Home has no line for.
     // Docs draws it, over the row above the page too.

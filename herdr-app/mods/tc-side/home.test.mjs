@@ -8,7 +8,7 @@ const { cheer } = await loadMod("../shared/cheer.js");
 const REPO = "/code/app/.git", claude = { name: "Claude Code", key: "claude", agent: true, icon: "claude.svg", tint: "#d97757" };
 const hq = { address: "hq", name: "hq", state: "live", status: "working", program: claude, cwd: "/code/hq", labels: { "tc.agent": "hq" }, created_ms: 1 };
 const worker = (name, more = {}) => ({ address: name, name, parent: "hq", state: "live", status: "idle", program: claude, cwd: `/code/${name}`, created_ms: 1, ...more });
-const push = (sha, state) => ({ sha, branch: "main", main: true, title: `feat(app): add ${sha}`, state, url: `https://ci/${sha}`, pushed: Date.now(), at: Date.now() });
+const push = (sha, state, more) => ({ sha, branch: "main", main: true, title: `feat(app): add ${sha}`, state, url: `https://ci/${sha}`, pushed: Date.now(), at: Date.now(), ...more });
 
 // One part of the sidebar with its timers in hand: `tick` is a second going by.
 async function part(name, { files = {}, pushes = [], workers = [], ...state } = {}) {
@@ -25,7 +25,7 @@ async function part(name, { files = {}, pushes = [], workers = [], ...state } = 
   side.init(null, cx);
   let now = Date.now();
   const settle = () => new Promise((resolve) => setImmediate(resolve)), realNow = Date.now;
-  const tick = () => { now += 1500; Date.now = () => now; try { for (const fn of every) fn(cx); } finally { Date.now = realNow; } };
+  const tick = (ms = 1500) => { now += ms; Date.now = () => now; try { for (const fn of every) fn(cx); } finally { Date.now = realNow; } };
   await settle(); await settle();
   return { side, cx, tick };
 }
@@ -40,6 +40,21 @@ test("Home gets every agent but HQ with the state its own row shows, worst first
   assert.deepEqual(agents[1].app, { icon: "claude.svg", tint: true });
   assert.deepEqual(loose.map(({ state, says, url }) => [state, says, url]), [["wrong", "CI failed", "https://ci/gone"]], "and not one that only runs");
   for (const { address } of agents) assert.ok(find(side.render(cx), `mark-${address}`), `${address} has a row in the sidebar too`);
+});
+
+test("Home is told which rows the sidebar has in sight: whole sections, wherever it's scrolled, and none folded, too far down, or on the rail", async () => {
+  const { side, cx, tick } = await part("agents", { workers: [worker("nav")], pushes: ["gone", "lost"].map((branch) => push(branch, "failed", { branch })) });
+  const listed = () => { side.render(cx); tick(); const { listed, loose } = host.state.shared[WORK]; assert.equal(loose.length, 2, "it has them either way"); return listed.length; };
+  side.render(cx); side.agentsHeight = 100; side.listHeight = 600;
+  assert.equal(listed(), 2);
+  side.scroll.offset = () => ({ x: 0, y: 90 }); assert.equal(listed(), 2, "scrolled past them");
+  side.listHeight = 150; assert.equal(listed(), 0, "only its heading shows, at the bottom edge");
+  side.sections.heights.set("rows pushes", 900); side.listHeight = 300; assert.equal(listed(), 2, "a long one with its first few in sight"); side.sections.heights.delete("rows pushes");
+  side.listHeight = 600; localStorage.setItem("pushes.folded", "true"); assert.equal(listed(), 0, "folded");
+  localStorage.setItem("pushes.folded", "false"); assert.equal(listed(), 2);
+  host.state.sidebarWidth = 48; side.width = 48; assert.equal(listed(), 0, "on the rail");
+  host.state.sidebarWidth = 362; side.width = 362; side.agentsHeight = 100; side.listHeight = 600; side.render(cx); tick(250);
+  assert.equal(host.state.shared[WORK].listed.length, 2, "told at the next look once it's opened, not up to a second on");
 });
 
 test("a finished turn is only shipped once its work is pushed", async () => {

@@ -101,7 +101,7 @@ export default class SheetSide extends View {
     if (this.part === "spaces" || this.part === "agents") {
       this.scroll = ScrollHandle.new();
       if (this.sections) this.sections.top = this.top = new TopHeading(cx, this.scroll, this.sections, onList);
-      const home = this.agents && new HomeShare(WORK, () => { if (loading()) return null; const agents = this.agents.forHome(); return { agents, loose: this.sections.forHome(agents), reviews: this.sections.reviews.rows }; });
+      const home = this.agents && new HomeShare(WORK, () => { if (loading()) return null; const agents = this.agents.forHome(); return { agents, loose: this.sections.forHome(agents), reviews: this.sections.reviews.rows, listed: this.sections.inSight() }; });
       const marks = this.agents ? [new MarkShare(() => (loading() ? null : this.agents.tabMarks())), new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED), new MarkShare(() => (loading() ? null : this.agents.forHome()), TAB_AGENTS, () => shared(TAB_ASKS))] : [];
       if (persist && this.agents) cx.timer.every(EVERY_MS, () => this.sections.work.time());
       if (persist) cx.timer.every(250, cx => {
@@ -109,7 +109,10 @@ export default class SheetSide extends View {
         this.motion.seen();
         if (hushed()) return;
         this.split.still.tick(cx);
-        home?.tick();
+        // Home leaves out what's in sight here, so it hears of that at once: a second on, its rows would go long after the sidebar opened.
+        const sight = this.sections?.inSight().join();
+        home?.tick(Date.now(), sight !== this.sight);
+        this.sight = sight;
         for (const one of marks) one.tick();
         if (this.agents) { fitRail(); this.sections.work.ahead(cx); }
         this.sortMenu?.closeIfLeft(cx);
