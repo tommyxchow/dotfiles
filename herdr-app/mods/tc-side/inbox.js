@@ -38,7 +38,7 @@ import { called } from "./shared/hq.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
 import { goalOf } from "./work.js";
-import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
+import { TEXT, ROW, ICON, lookOf, nested } from "./shared/look.js";
 import { AIMS, Motion, NEXT, NO_FILL, PICK, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { needsHue, wash } from "./shared/wash.js";
@@ -75,8 +75,11 @@ const CHECK = "mods/tc-side/check-bold.svg", PENCIL = "mods/tc-side/pencil.svg";
 // the tag leads its reason instead, so it never takes a line of its own.
 // What a question's row and the parts of it are named after.
 const nameOfAsk = (group, ask) => (ask.boardKey ? ask.id : `${group.id}-${ask.key}`);
-// A Send beside what it sends: how tall it is, 2px past its line on both sides, and what it takes of that line with the gap before it.
-const SEND = "Send", SEND_PX = LINE_PX + 4, SEND_ROOM = Math.ceil(textPx(SEND, TEXT)) + 18 + GAP;
+// A Send in the box of what it sends: how tall it is, and how far from the box's edge, the same over it, under it and at its end.
+// The choices and the box under them are as tall as that makes them (BOX_Y), with a Send or without, and a closed question has SEND_UNDER below its last line. SEND_ROOM is what it takes of its line with the gap before it.
+const SEND = "Send", SEND_PX = 22, SEND_X = 9, SEND_GAP = 4, SEND_UNDER = SEND_GAP + (SEND_PX - LINE_PX) / 2, BOX_X = 7, BOX_Y = SEND_UNDER - 1;
+const SEND_OUT = SEND_GAP - BOX_X - 1; // From the end of the words out to there.
+const SEND_ROOM = Math.ceil(textPx(SEND, TEXT)) + 2 * SEND_X + GAP;
 // In the empty box under the choices: with nothing picked, on a pick, and with no choices to read.
 const OWN = "Write your own answer", NOTE = "Add a note", ANSWER = "Write your answer";
 const WRAP_PX = 10; // What a box keeps free at the end of its lines, so its words wrap the same once they're only drawn.
@@ -668,7 +671,7 @@ export class Inbox {
     const waits = this.takes(null, true), ready = this.takes(null), many = (parts) => parts.reduce((sum, [, asks]) => sum + asks.length, 0), n = many(ready) || many(waits);
     if (n < 2) return null;
     const label = `${SEND} ${n}`, says = (ready.length ? ready : waits).map(([group, asks]) => `${asks.map((ask) => `${ask.id ?? ""}${shownLetter(this.answering.answer(ask).pick)}`).join(" ")} to ${called(group.to.name, group.to.address)}`).join(", ");
-    return { px: textPx(label, TEXT) + 18, el: this.sendButton(t, "send-all", null, { label, sending: !ready.length, tip: `Sends ${says}` }) };
+    return { px: textPx(label, TEXT) + 2 * SEND_X, el: this.sendButton(t, "send-all", null, { label, sending: !ready.length, tip: `Sends ${says}` }) };
   }
   // What "g" is in chat: it picks the recommended choice wherever there's no answer yet, and each then has its Send.
   // Not for one that waits out of sight until the pointer goes, which would be answered unread.
@@ -760,7 +763,7 @@ export class Inbox {
       if (can) { answering.opened = open ? null : id; answering.carded = this.asking = null; this.cards.reset(); if (!open) this.reveal = rowOf(group, ask); cx.notify(); return; }
       this.leave(cx, () => openDoc(ask.path, ask));
     };
-    const row = h_flex().id(`question-row-${name}`).px(8).pt(6).pb(open ? 4 : 6).gap(6).items_start().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `question-row-${name}`))
+    const row = h_flex().id(`question-row-${name}`).px(8).pt(6).pb(open ? 4 : SEND_UNDER).gap(6).items_start().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `question-row-${name}`))
         .when(cut && !open && this.card.open, (el) => el.map(tipOn(t, `question-row-${name}`, ask.title)))
         .on_click((_e, cx) => click(cx))
         .child(this.start(t, name, number(t, ask.id ?? "?", done || gone ? lookOf(t).faint : t.muted), Boolean(answer.sent)))
@@ -772,7 +775,7 @@ export class Inbox {
             .when(can, (el) => el.child(h_flex().h(LINE_PX).flex_none().items_center().opacity(gone && !open ? 0 : 1).text_color(lookOf(t).faint).child(foldArrow(t, `question-arrow-${name}`, open))))).when(Boolean(rest), (el) => el.child(open ? div().line_height(`${LINE_PX}px`).child(rest) : line(rest))) // All of it on the one you're answering.
           .child(this.says(t, name, owner, says, room, { color: state && !gone && (done || answer.sent) ? t.foreground : t.muted,
             // Not while its card has it, on the one you picked, or there'd be two of them side by side.
-            end: waits && !open && !(answering.carded === id && answer.pick) ? this.sendButton(t, `send-${name}`, id, { sending }) : null })));
+            end: waits && !open && !(answering.carded === id && answer.pick) ? this.sendButton(t, `send-${name}`, id, { sending }).mr(SEND_OUT) : null })));
     const body = () => [this.choices(t, group, ask, name, answer, room, gone)];
     const about = { ask, answer, owner, task: owner.goal, doc: this.docTitle(ask.path), last: this.lastNote(ask, answer) ?? "" };
     const card = () => (ask.options.length ? this.askCard(t, group, about, name, gone || Boolean(went), row) : this.cards.card(`question-${name}`, t, row, () => questionCard(t, about), { beside: true, lights: `question-row-${name}` }));
@@ -837,7 +840,7 @@ export class Inbox {
     const live = own.at?.id === id && answering.opened === id && !own.behind && !gone && !sending, on = live && own.focused;
     const words = live ? own.input.value() : answer.note ?? "", hint = answer.pick ? NOTE : ask.options.length ? OWN : ANSWER;
     if (live) this.saysIt.set(id, this.saysOf([[group, [ask]]])); // Enter sends it, where no Send is drawn too.
-    return h_flex().id(`own-${name}`).mt(2).px(7).py(4).gap(GAP).items_start().rounded(corner).border_1().border_color(on ? t.focus : fieldLine).bg(field)
+    return h_flex().id(`own-${name}`).mt(2).px(BOX_X).py(BOX_Y).gap(GAP).items_start().rounded(corner).border_1().border_color(on ? t.focus : fieldLine).bg(field)
       .when(live, (el) => el.cursor_text().when(!on, (el) => el.hover((s) => s.border_color(fieldLineOver))).on_click(() => own.input.focus())
         .on_key_down((e, cx) => { if (e.key !== "escape") return; cx.stop_propagation(); own.leave(); own.keep(); cx.notify(); }))
       .child(h_flex().w(LETTER_PX).h(LINE_PX).flex_none().items_center().child(svg(PENCIL).size(ICON).text_color(on ? t.foreground : faint)))
@@ -845,13 +848,14 @@ export class Inbox {
         .when(!words, (el) => el.child(line(hint).id(`own-hint-${name}`).absolute().top(0).left(0).right(0).text_color(faint)))
         .child(live ? Textarea.new(own.input).w_full().text_size(TEXT).line_height(`${LINE_PX}px`).text_color(t.foreground) : div().id(`own-says-${name}`).pr(WRAP_PX).child(words)))
       // Its room is there from the start, so Send moves no words as it comes.
-      .when(!answer.pick, (el) => el.child(h_flex().w(SEND_ROOM - GAP).mr(-3).flex_none().self_end().justify_end().when(!gone && answering.waiting(group).includes(ask), (end) => end.child(this.sendButton(t, `send-${name}`, id, { sending })))));
+      .when(!answer.pick, (el) => el.child(h_flex().w(SEND_ROOM - GAP).mr(SEND_OUT).flex_none().self_end().justify_end().when(!gone && answering.waiting(group).includes(ask), (end) => end.child(this.sendButton(t, `send-${name}`, id, { sending })))));
   }
 
   // The way to its doc, on every row that has one, whatever a click on the row itself does.
   docButton(t, id, tip, go) {
-    return h_flex().id(id).h(LINE_PX + 4).my(-2).px(4).mx(-4).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.muted).map(tipOn(t, id, tip))
-      .map(lights(t, id, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.leave(cx, () => go(cx)); })
+    const radius = nested(lookOf(t).corner, 4); // It's 4 in from its row's top, and from the end where it's last. It looks the same everywhere.
+    return h_flex().id(id).h(LINE_PX + 4).my(-2).px(4).mx(-4).flex_none().items_center().rounded(radius).cursor_pointer().text_color(t.muted).map(tipOn(t, id, tip))
+      .map(lights(t, id, { radius, color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.leave(cx, () => go(cx)); })
       .child(svg("mods/tc-docs/file-text.svg").size(ICON));
   }
 
@@ -874,7 +878,7 @@ export class Inbox {
   choice(t, group, ask, option, name, picked, room, answer, gone, inCard = null) {
     // As it was sent while it closes, since the check is on the question's number by then.
     const { corner } = lookOf(t), sent = Boolean(answer.sent) && this.answering.opened === idOf(group, ask), its = idOf(group, ask), sending = this.answering.holds(group, ask), locked = gone || sending, id = `choice-${name}-${option.letter}`;
-    return h_flex().id(id).px(7).py(4).gap(GAP).items_start().rounded(corner).border_1().border_color(`${t.foreground}00`)
+    return h_flex().id(id).px(BOX_X).py(BOX_Y).gap(GAP).items_start().rounded(corner).border_1().border_color(`${t.foreground}00`)
       .when(!locked, (el) => el.map(lights(t, id, { radius: corner - 1, color: picked ? NO_FILL : t.hover })))
       .relative().child(div().id(`${id}-picked`).absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(corner).border_1().border_color(`${t.foreground}90`).bg(t.selected).opacity(picked ? 1 : 0).transition("opacity", PICK))
       .when(Boolean(option.more), (el) => el.map(tipOn(t, `${id}-picked`, option.more)))
@@ -883,7 +887,7 @@ export class Inbox {
       .child(letterAt(LINE_PX, letterBox(t, id, option.letter, picked, SMALL_LETTER)).map((el) => (inCard ? el.w(inCard.column - GAP) : el.mx((LETTER_PX - SMALL_LETTER.box) / 2))))
       .child(choiceWords(t, option, { on: picked, picked, sent, note: inCard ? answer.note : "", room, high: LINE_PX,
         // It stays, dimmed, while the choices close up behind what it sent.
-        ends: SEND_ROOM, end: picked && !sent && !gone ? this.sendButton(t, `send-${name}${inCard ? "-card" : ""}`, its, { sending: sending || Boolean(answer.sent), card: inCard?.name }).mr(-3) : null }).id(`${id}-words`).line_height(`${LINE_PX}px`));
+        ends: SEND_ROOM, end: picked && !sent && !gone ? this.sendButton(t, `send-${name}${inCard ? "-card" : ""}`, its, { sending: sending || Boolean(answer.sent), card: inCard?.name }).mr(SEND_OUT) : null }).id(`${id}-words`).line_height(`${LINE_PX}px`));
   }
 
   // What a Send sends, as [group, its questions]: the one it's on, or with none all of them in sight. `held` counts those on
@@ -912,9 +916,9 @@ export class Inbox {
   // Send, right beside what it sends: the question `of`, or all of them. It's dim while that's on its way, and as wide, so
   // nothing moves. A board's question goes to HQ whoever asked it, which its tooltip says.
   sendButton(t, id, of, { label = SEND, sending = false, card = null, tip = null } = {}) {
-    const { corner, solidOver, solidPress } = lookOf(t), radius = corner - 2, parts = this.takes(of);
+    const { corner, solidOver, solidPress } = lookOf(t), radius = nested(corner, SEND_GAP), parts = this.takes(of);
     if (parts.length) this.saysIt.set(of, this.saysOf(parts));
-    return h_flex().id(id).h(SEND_PX).my((LINE_PX - SEND_PX) / 2).px(9).flex_none().items_center().rounded(radius).font_medium().bg(t.solid).text_color(t.solid_foreground)
+    return h_flex().id(id).h(SEND_PX).my((LINE_PX - SEND_PX) / 2).px(SEND_X).flex_none().items_center().rounded(radius).font_medium().bg(t.solid).text_color(t.solid_foreground)
       .when(sending, (el) => el.opacity(0.6).on_click((_e, cx) => cx.stop_propagation()))
       .when(!sending, (el) => el.cursor_pointer().map(tipOn(t, id, tip ?? (parts.length ? `To ${called(parts[0][0].to.name, parts[0][0].to.address)}` : null), tipNaming(t, (tip ? parts : parts.slice(0, 1)).map(([{ to }]) => ({ name: called(to.name, to.address), app: programAt(to.address) }))))).map(lights(t, id, { radius, color: solidOver, press: solidPress })).on_click((e, cx) => { cx.stop_propagation(); if (!isTwice(e)) cx.spawn((cx) => this.send(of, cx, card)); }))
       .child(label);
