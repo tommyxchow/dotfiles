@@ -2322,10 +2322,10 @@ test("a narrow card gives Show more a line of its own, so Edit and Remove stay w
   }
 });
 
-test("a card's lines go under its words once they'd leave those less than half of it, so none is cut for its label", async () => {
+test("a card's lines go under its words only once those don't fit beside them, so none is cut for its label", async () => {
   const panel = await withComments([1, "why a constant?"]);
   const at = (lines, width) => { panel.setPending(panel.pending().map((c) => ({ ...c, lines }))); panel.inlineBox = () => ({ left: 10, width }); panel.render(cx); return panel.inline.cards.get(1)[0]; };
-  assert.deepEqual([at("7", 370).stacked, at("41-43 (old numbering, removed)", 370).stacked, at("41-43 (old numbering, removed)", 600).stacked], [false, true, false]);
+  assert.deepEqual([at("7", 370).stacked, at("41-43 (old numbering, removed)", 370).stacked, at("41-43 (old numbering, removed)", 440).stacked], [false, true, false]);
   for (const width of [300, 370, 440, 600]) assert.ok(at("141-143 (old numbering, removed)", width).lines.every((line) => !line.endsWith("…")), `${width}px wide`);
 });
 
@@ -2431,7 +2431,7 @@ test("cancelling an edit leaves the comment as it was and brings back a comment 
 
   assert.equal(panel.pending()[0].text, "why a constant?");
   assert.deepEqual([panel.sel.a, panel.draft, panel.comment.value()], [4, "half a thought", "half a thought"], "the other box is back with its text");
-  assert.ok(text(find(panel.render(cx), "comment-box")).includes("Add comment"));
+  assert.ok(text(find(panel.render(cx), "comment-box")).includes("CancelAdd"));
 });
 
 test("Escape in an edit leaves the comment as it was", async () => {

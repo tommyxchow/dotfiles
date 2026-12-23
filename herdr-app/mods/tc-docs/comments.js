@@ -312,25 +312,24 @@ export class Comments {
       .child(h_flex().h(LINE).flex_1().min_w(0).pr(BUTTON).gap(6).items_center().child(div().min_w(0).truncate().text_color(t.muted).child(removedWords(c.text)))
         .child(textButton(`undo-${c.id}`, "Undo", t, () => this.undo(doc, c.id), null, true).h(24)));
   }
-  // As tall as the comment it becomes while it holds one line, with its buttons on that line. Any more has the full width,
-  // and the buttons go under it: beside it they'd hold a column that's empty down to its last line.
+  // As tall as the comment it becomes while it holds one line, with its buttons at the end of that line. Any more has the
+  // full width, and the buttons share the width under it, so neither leaves an empty strip beside it.
   // On the fill (`filled`) it's the page's own color, since a text box's in light is nearly the same as that fill. Over a
   // picture (`floats`) it has the color and corners of the bar there.
   writer(t, doc, { changed }, width, filled, floats = false) {
-    const { box } = this, edits = commentsOn(doc).list.some((c) => c.id === box.id), adds = edits ? "Save" : "Add comment";
+    const { box } = this, edits = commentsOn(doc).list.some((c) => c.id === box.id), adds = edits ? "Save" : "Add";
     const inside = width - WORDS_AT - SIDE, ends = textPx("Cancel", TEXT) + 20 + 2 + Math.max(72, textPx(adds, TEXT) + 30) - (SIDE - TUCK);
     this.beside = width < STACKED || changed ? -1 : inside - BETWEEN - ends - CARET;
-    const stacked = !this.oneLine(box.text), was = changed && this.was(t, box, inside - ends - FOOT_GAP);
-    const buttons = h_flex().flex_none().gap(2).items_center().justify_end()
-      .child(textButton("comment-cancel", "Cancel", t, (cx) => { this.closes(t, doc, cx); this.cancel(doc); this.done?.(); }, null, true))
-      .child(solidButton("comment-add", adds, t, (cx) => { this.add(doc); this.done?.(); cx.notify(); }, !saysOf(box)));
+    const stacked = !this.oneLine(box.text), half = (el) => (stacked ? el.flex_1().px(0).justify_center() : el);
+    const buttons = [half(textButton("comment-cancel", "Cancel", t, (cx) => { this.closes(t, doc, cx); this.cancel(doc); this.done?.(); }, null, !stacked)),
+      half(solidButton("comment-add", adds, t, (cx) => { this.add(doc); this.done?.(); cx.notify(); }, !saysOf(box)))];
     return commentRow(commentBox(h_flex().id("comment-box").relative().cursor_text(), t, this.focused, true, floats ? lookOf(t).box : lookOf(t).corner, !filled && !floats, floats ? t.popover : t.background), FILLED, t.foreground, 1).on_click(() => this.input.focus()).on_size_change((_size, cx) => this.grew?.(cx))
       .child(v_flex().flex_1().min_w(0)
         // A text box keeps this much at its right for the caret, so without it the words would wrap sooner here than once saved.
         .child(div().mr(stacked ? -INPUT_END : 0).child(Textarea.new(this.input).w_full().text_size(WORDS).text_color(t.foreground)))
-        .when(changed && !was, (e) => e.child(this.was(t, box)))
-        .when(stacked, (e) => e.child(h_flex().pt(6).mr(TUCK - SIDE).mb(TUCK - PAD).gap(FOOT_GAP).items_center().child(h_flex().flex_1().min_w(0).children(was ? [was] : [])).child(buttons))))
-      .when(!stacked, (e) => e.child(div().flex_none().self_end().my(TUCK - PAD).mr(TUCK - SIDE).child(buttons)));
+        .when(changed, (e) => e.child(this.was(t, box)))
+        .when(stacked, (e) => e.child(h_flex().pt(8).ml(TUCK - WORDS_AT).mr(TUCK - SIDE).mb(TUCK - PAD).gap(TUCK).children(buttons))))
+      .when(!stacked, (e) => e.child(h_flex().flex_none().gap(2).self_end().my(TUCK - PAD).mr(TUCK - SIDE).children(buttons)));
   }
 }
 

@@ -453,10 +453,10 @@ test("in a narrow pane how a comment stands goes under its words, and so do the 
 test("one short line shares its line with the buttons, and any more has the full width with them under it", async () => {
   const page = await open(), LONG = "A comment that goes on for longer than the room there is beside the two buttons.";
   // What's on the words' own line, and what's on the one under them.
-  const under = (el, id) => findAll(el, (n) => find(n, id) && (style(n, "pt") === 6 || (style(n, "justify_end") && /^Not sent yet/.test(text(n))))).length > 0;
+  const under = (el, id) => findAll(el, (n) => find(n, id) && (style(n, "pt") === 8 || (style(n, "justify_end") && /^Not sent yet/.test(text(n))))).length > 0;
   page.hover(page.part("First")); await page.click(`comment-${page.part("First")}`);
   const box = () => under(page.at("comment-box"), "comment-cancel");
-  for (const [words, down] of [["", false], ["Why?", false], ["Why?\n", true], [LONG, true], ["Why?", false]]) { page.type(words); assert.equal(box(), down, JSON.stringify(words)); }
+  for (const [words, down] of [["", false], ["Why?", false], ["Why?\n", true], [LONG, true], ["Why?", false]]) { page.type(words); assert.equal(box(), down, JSON.stringify(words)); for (const id of ["comment-cancel", "comment-add"]) assert.equal(Boolean(style(page.at(id), "flex_1")), down, `${id} shares the whole width only on its own line`); }
   page.type(LONG); await page.click("comment-add");
   const [id] = ids(), card = () => page.at(`comment-card-${id}`);
   assert.equal(under(card(), `edit-${id}`), true, "and so does the comment it becomes");
@@ -472,7 +472,7 @@ test("typing draws the doc again only as the buttons move or there's something t
   assert.deepEqual(["W", "Wh", "Wh\n", "Wh\ny", "Wh"].map(drawn), [1, 0, 1, 0, 1]);
 });
 
-test("what a changed part said shares the buttons' line, cut to fit, and has its own where too little of it would", async () => {
+test("what a changed part said shares the line of a comment's buttons, cut to fit, and has its own in the box", async () => {
   const LONG = "The second part, which said a good deal more than there is any room for on one line beside two buttons.", page = await open({ body: PLAN.replace("Second part.", LONG) });
   await page.write("The second", "Why?"); await page.save(PLAN.replace("Second part.", "Something else now."));
   const [id] = ids(), doc = page.docs.doc(), was = () => find(page.draw(), `was-${id}`);
@@ -480,9 +480,7 @@ test("what a changed part said shares the buttons' line, cut to fit, and has its
   assert.match(whole, /^On text that changed\. It said “The second part, .+…”$/);
   assert.equal(findAll(page.at(`comment-card-${id}`), (n) => style(n, "justify_between") && find(n, `was-${id}`) && find(n, `edit-${id}`)).length, 1);
   page.docs.comments.edit(doc, id);
-  assert.ok(find(page.at("comment-box"), `was-${id}`)); assert.ok(text(was()).length < 70);
-  page.docs.width = 380;
-  assert.ok(text(was()).length > 70, "on its own line it shows more");
+  assert.ok(find(page.at("comment-box"), `was-${id}`)); assert.ok(text(was()).length >= whole.length, "with the line to itself it shows no less");
 });
 
 test("the button in the margin stays clear of the pane's edge, even where the margin is short", async () => {

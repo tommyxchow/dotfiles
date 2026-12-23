@@ -351,20 +351,19 @@ const codeCap = (size) => Math.round(116 * charWidth(size));
 // scrolls. Its height is measured once drawn; BOX_HEIGHT is the empty box's, for the frame before that: a line, and a
 // row of buttons 6px under it, or two of them (see boxNarrow).
 const CARD_LINES = 12, INLINE_GAP = 10, INLINE_TOP = INLINE_GAP / 2, BOX_HEIGHT = PAD + LINE + 6 + ROW + TUCK, BOX_ROWS = 10, INLINE_MAX = 720;
-// The least width that fits the box's lines label beside Copy lines, and Cancel and Add comment.
+// The least width that fits the box's lines label beside Copy lines.
 const BOX_MIN_WIDTH = 300;
 // A card's two buttons, side by side at the end of its line, the last one this far from its edge, as on a doc.
 const CARD_BUTTON = 24, CARD_END = SIDE - 6;
 // How wide a card's words can be, `width` being its own: beside its lines and buttons, and with those on a line under them. They
-// go there once they'd leave the words less than half of it, or the words are more than one line, since a column beside
-// those would be empty but for its first line.
+// go there once the words are more than one line, since a column beside those would be empty but for its first line.
 const cardRoom = (label, width) => {
-  const whole = width - WORDS_AT - SIDE, beside = whole - 16 - Math.ceil(textPx(label, TEXT)) - 8 - 2 * CARD_BUTTON - CARD_END + SIDE;
-  return { whole, beside: beside < width / 2 ? 0 : beside };
+  const whole = width - WORDS_AT - SIDE;
+  return { whole, beside: whole - 16 - Math.ceil(textPx(label, TEXT)) - 8 - 2 * CARD_BUTTON - CARD_END + SIDE };
 };
 // What the box's first line of buttons takes, a quiet button being 10px wider than its words on each side.
 const COPY = "Copy lines", KEPT = "Your new comment is kept", px = (words) => Math.ceil(textPx(words, TEXT)), copiedWords = (n) => `Copied ${count(n, "line", "lines")}`;
-const BOX_BUTTONS = px("Cancel") + 20 + 2 + px("Add comment") + 26;
+const BOX_BUTTONS = px("Cancel") + 20 + 2 + 72;
 // A removed comment's strip: which one it was, then a 24px Undo button 8px after it.
 const REMOVED_HEIGHT = 2 * PAD + LINE, UNDO_GAP = 8, UNDO_PX = Math.ceil(textPx("Undo", TEXT)) + 20;
 // How wide those words draw in a place `width` wide, cut to leave Undo its room and keep it left of
@@ -2511,7 +2510,7 @@ export default class Changes extends View {
     return { left: room - 6 - width, width };
   }
 
-  // Whether Cancel and Add comment go under what the box is on, for want of room beside it. `edited` is the comment it edits.
+  // Whether Cancel and Add go under what the box is on, for want of room beside it. `edited` is the comment it edits.
   boxNarrow(width, selRows, edited) {
     const left = edited ? px(linesText(edited.lines)) + (this.stash?.draft?.trim() ? 8 + px(KEPT) : 0)
       : Math.max(px(linesText(lineLabel(selRows, sideOf(this.sel)))), px(copiedWords(selRows.length))) + 4 + px(COPY) + 20;
@@ -2625,7 +2624,7 @@ export default class Changes extends View {
     const entries = this.inline.cards.get(this.inline.box) ?? [], at = entries.findIndex(entry => entry.box);
     const above = entries.slice(0, at).reduce((sum, entry) => sum + this.entryHeight(entry), 0);
     const top = this.inline.spans.top(this.inline.box) + this.inline.spans.line(this.inline.box) + above + INLINE_TOP - offset;
-    const edited = this.editing ? this.pending().find(c => c.id === this.editing) : null;
+    const edited = this.editing ? this.pending().find(c => c.id === this.editing) : null, narrow = this.boxNarrow(width, selRows, edited), half = (el) => (narrow ? el.flex_1().px(0).justify_center() : el);
     const label = edited ? linesText(edited.lines) : this.copied ?? linesText(lineLabel(selRows, sideOf(this.sel)));
     return commentRow(commentBox(h_flex().id("comment-box").absolute().top(top).left(left).w(width).cursor_text(), t, this.commenting, true, lookOf(t).corner), FILLED, t.foreground, 1)
       .on_click(() => this.comment.focus())
@@ -2641,19 +2640,19 @@ export default class Changes extends View {
         cx.notify();
       })
       // Laid out as a card is, so its words stay where they are as it turns into the box. What it's on and its buttons are
-      // under them, in two parts, one under the other where it's narrow.
+      // under them, in two parts. Where it's narrow the buttons have a line of their own, and share all of it.
       .child(v_flex().flex_1().min_w(0)
         .child(div().id("comment-text").flex_none().child(Textarea.new(this.comment).w_full().text_size(WORDS).text_color(t.foreground)))
-        .child((this.boxNarrow(width, selRows, edited) ? v_flex() : h_flex().gap(12).justify_between().items_center()).mt(6).mb(TUCK - PAD).mr(TUCK - SIDE)
-          .child(h_flex().h(ROW).min_w(0).gap(4).items_center()
+        .child((narrow ? v_flex().ml(TUCK - WORDS_AT) : h_flex().gap(12).justify_between().items_center()).mt(6).mb(TUCK - PAD).mr(TUCK - SIDE)
+          .child(h_flex().h(ROW).min_w(0).when(narrow, (e) => e.pl(WORDS_AT - TUCK)).gap(4).items_center()
             .child(div().min_w(0).truncate().text_size(TEXT).text_color(!edited && this.copied ? t.finished_words : t.muted).child(label))
             .when(!edited, (e) => e.child(textButton("selection-copy", COPY, t, (cx) => this.copySelection(cx), null, true).h(24)))
             // A new comment set aside for this edit comes back when it ends; say so, or it reads as lost.
             .when(Boolean(edited && this.stash?.draft?.trim()), (e) => e.child(div().id("draft-kept").flex_none().pl(4).text_size(TEXT).text_color(t.dim)
               .map(tipOn(t, "draft-kept", "The comment you were writing comes back when you save or cancel this edit")).child(KEPT))))
-          .child(h_flex().h(ROW).flex_none().gap(2).items_center().justify_end()
-            .child(textButton("comment-cancel", "Cancel", t, (cx) => this.cancelBox(cx), null, true))
-            .child(solidButton("comment-add", edited ? "Save" : "Add comment", t, (cx) => this.submitBox(cx), !canAdd)))));
+          .child(h_flex().h(ROW).flex_none().gap(narrow ? TUCK : 2).items_center()
+            .child(half(textButton("comment-cancel", "Cancel", t, (cx) => this.cancelBox(cx), null, !narrow)))
+            .child(half(solidButton("comment-add", edited ? "Save" : "Add", t, (cx) => this.submitBox(cx), !canAdd))))));
   }
 
   diffRow(row, index, t, size, marked) {
