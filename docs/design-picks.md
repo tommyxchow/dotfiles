@@ -217,7 +217,18 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Lost:** b, search as a field on its own row, like Attio and Vercel: 38 pixels less for the lists, for what a shortcut opens. c, the pages as a list, like Linear, ChatGPT, Cursor and Devin: 122 pixels less. d, the bold one, where the lists' own headings open the pages: they move as the lists grow.
 - **Why:** a gap inside a filled button reads as its padding, and the same gap between bare icons reads as a hole.
 - **Later that day:** the padding is what's equal, not the widths. "Activity has two little horizontal padding, docs, the number to the right of it, has too much padding" was the answer to equal widths with room kept for two digits. The eye measures from the edge to the word, so a short name in a box as wide as a long one's looks loose.
-- **Source:** 12/22, `top-row` and `top-row-pad`.
+- **Source:** 12/22, `top-row` and `top-row-pad`. The fills went later that day, below.
+
+### Only the page you're on is filled
+
+![Six looks for the top row, with the one that won marked as the pick](design-picks/top-row-looks.webp)
+
+> Is just four pill buttons the best ways to style this maybe?
+
+- **Won:** C. One fill, on the page you're on, and plain icons and names for the rest. Notion, Linear, Vercel, Cursor, Discord and Claude mark theirs this way.
+- **Lost:** A, four filled buttons. B, one track with a lit segment: a box in a box. D, an underline: it competes with the Inbox's own edge 8 pixels under it. E, icons over small names. F, the bold one, a glow from the window's top edge like the Inbox's: the brightest thing up there.
+- **Why:** a fill says "you're here" only while nothing else has one, and the calmer the row, the louder the red Inbox under it.
+- **Source:** 12/22, `top-row-pad`.
 
 ### A doc's questions are under its tab
 

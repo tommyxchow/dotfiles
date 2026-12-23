@@ -992,6 +992,22 @@ test("folded, the sidebar has a button for each page in a column, and Docs a dot
   assert.deepEqual([unreadIn(only), button(only.draw(), "docs").tip, find(only.draw(), "page-docs-dot")], [0, "Docs", null], "one that needs you is the Inbox's to count");
 });
 
+test("the line and the column fill only the page you're on, and Tab stops at each of the four", async () => {
+  const { draw } = await open(DOCS, { props: ROW, width: 220 }), pages = ["home", "agents", "docs", "activity"];
+  host.state.window = { platform: "macos", titlebar: "none", fullscreen: false, visible: true }; host.state.layout = { ...sidebarAt(220, 40), traffic_lights: [15, 20.5] };
+  const on = (page) => { host.state.panes = page ? [{ pane: "p2", mod: "tc-docs", tab: "tab1" }] : []; host.state.focused = { tab: "tab1", pane: "p2" }; host.state.shared["tc.docs.shows"] = { tab1: page }; return draw(); };
+  const at = (el) => [style(el, "left"), style(el, "w")], slides = (el) => el.calls.find(([name, [side] = []]) => name === "transition" && side === "left")[1][1].duration;
+  const stops = (tree) => pages.map((page) => style(find(tree, `page-${page}-stop`), "tab_index"));
+  const home = on("home"), docs = on("docs");
+  assert.deepEqual([at(find(home, "page-here")), slides(find(home, "page-here"))], [at(button(home, "home")), 1]);
+  assert.deepEqual([at(find(docs, "page-here")), slides(find(docs, "page-here"))], [at(button(docs, "docs")), 200]);
+  assert.deepEqual([stops(docs), style(find(on(null), "page-here"), "opacity")], [[0, 0, 0, 0], 0]);
+  host.state.layout = sidebarAt(48);
+  const column = on("docs");
+  assert.deepEqual(pages.map((page) => style(button(column, page), "bg") !== undefined), [false, false, true, false]);
+  assert.deepEqual([stops(column), find(column, "page-here")], [[0, 0, 0, 0], null]);
+});
+
 test("the sidebar's line goes without an error", async () => {
   const { docs, cx } = await open(DOCS, { props: ROW });
   docs.close(cx);

@@ -507,9 +507,9 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   230, do the four get a line of their own.
 
 - **The four fill the row (2026-12-22, my words: "use fat buttons or
-  something. Fill the space").** Each is a filled button, 32 tall, and
-  together they take all the room up to search, so the row is one bar at every
-  width. Before, the free room sat between them and search, and where the names
+  something. Fill the space").** Each is a button 32 tall, and
+  together they take all the room up to search at every
+  width. They were each filled until later that day (next entry). Before, the free room sat between them and search, and where the names
   didn't fit it sat between bare icons. With names, what's left is shared as the
   same padding left and right in all four, 8 to 9 pixels at my width with one
   digit on Docs, measured from what's drawn. Equal widths came first that day,
@@ -519,6 +519,15 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   takes 38 pixels off the lists, and the pages as a list (Linear, ChatGPT,
   Cursor, Devin) 122. The window is moved by the strip over the buttons and
   the room kept beside the tabs.
+
+- **Only the page you're on is filled (2026-12-22, my pick C: "I think C is
+  the way to go").** Four fills made four boxes with the open one a shade off
+  the rest. Now a fill means "you're here", and it slides to the next page.
+  With no page open, like on an agent's tab, none is filled, since the row of
+  tabs says where you are. The other three light up under the pointer and when
+  pressed, and Tab stops at each with a blue ring. It won over one track with a
+  lit segment (Claude's switch), an underline (Slack), icons over small names
+  (Slack, Figma, Airbnb), and a glow from the window's top edge like the Inbox's.
 
 - **A doc that asks doesn't open a tab of its own (2026-12-21, part of 1a).**
   Each one used to (12a), named after the doc, and with several asking at once

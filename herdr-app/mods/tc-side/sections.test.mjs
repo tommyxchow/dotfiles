@@ -1478,8 +1478,7 @@ test("with no room for their names the four pages are icons, with their names in
   const shown = { panes: [{ pane: "p2", mod: "tc-docs", tab: "t2" }], focused: { tab: "t2", pane: "p2" } }, at = (unread) => partAt("top", 380, WINDOWS, 1, { ...shown, shared: { "tc.docs.shows": { t2: "home" }, "tc.docs.unread": unread } });
   const top = await at(3), cx = { stop_propagation() {}, notify() {} };
   assert.deepEqual(PAGE_BUTTONS.map((id) => find(top, id).tip ?? find(top, id).accessibilityLabel), ["Home", "Agents", "Docs, 3 unread docs", "Activity"]);
-  const fills = PAGE_BUTTONS.map((id) => style(find(top, id), "bg"));
-  assert.ok(fills.every(Boolean) && fills[0] !== fills[1] && new Set(fills.slice(1)).size === 1, `each is filled, and the one you're on in its own: ${fills}`);
+  assert.deepEqual([...PAGE_BUTTONS, "page-here"].map((id) => style(find(top, id), "bg") !== undefined), [false, false, false, false, true], "only the page you're on is filled");
   assert.deepEqual([style(find(top, "page-docs-dot"), "opacity"), find(await at(0), "page-docs-dot")], [1, null]);
   host.ran = []; click(find(top, "page-agents"), cx);
   assert.equal(host.state.shared["tc.docs.open"].page, "agents");
@@ -1569,6 +1568,39 @@ test("where the names come or go the icons slide, everywhere else they follow th
   } finally { setStill(false); }
 });
 
+test("the fill is the size of the page you're on, slides to the next one, fades out with no page open, and with less motion is just there", async () => {
+  const { setStill } = await import("../../shared/motion.js"), on = (page) => ({ panes: page ? [{ pane: "p2", mod: "tc-docs", tab: "t2" }] : [], focused: { tab: "t2", pane: "p2" }, shared: { "tc.docs.shows": { t2: page } } });
+  host.reset({ ...on("home"), props: { part: "top" }, window: WINDOWS, settings: { font_size: 14, zoom: 1 }, layout: { id: "root", children: [{ id: "sidebar", size: { px: 392 } }] } });
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), cx = { new: (View, props) => nested(View, props, cx), focus_handle, timer: { every() {}, after() {} }, notify() {}, spawn() {} };
+  side.init(null, cx);
+  // Where the fill is, if it's on the page named, how long it takes to get there, and how much of it shows.
+  const fill = (page, named = page) => {
+    Object.assign(host.state, on(page));
+    const drawn = side.render(cx), el = find(drawn, "page-here"), at = find(drawn, `page-${named}`);
+    return el && [style(el, "left") === style(at, "left") && style(el, "w") === style(at, "w"), el.calls.find(([name, [side] = []]) => name === "transition" && side === "left")?.[1][1].duration ?? null, style(el, "opacity") ?? 1];
+  };
+  const rests = () => { side.motion.asides.get("page-here").since = 0; };
+  assert.deepEqual([fill("home"), fill("docs"), fill("activity")], [[true, 1, 1], [true, 200, 1], [true, 200, 1]]);
+  rests(); assert.deepEqual(fill("activity"), [true, 1, 1]);
+  assert.equal(fill(null, "activity")[2], 0, "on its way out, where it was");
+  assert.equal(fill(null, "activity")[0], true);
+  side.motion.asides.get("page-here").until = 0;
+  assert.equal(fill(null, "activity"), null);
+  setStill(true);
+  try { assert.deepEqual([fill("home"), fill("docs"), fill(null, "docs")], [[true, null, 1], [true, null, 1], null]); } finally { setStill(false); }
+});
+
+test("Tab stops at each of the four pages, where its button is, and Enter or Space opens it", async () => {
+  const top = await partAt("top", 392, WINDOWS), cx = { stop_propagation() {}, notify() {} }, stops = PAGE_BUTTONS.map((id) => find(top, `${id}-stop`));
+  assert.deepEqual(stops.map((el) => [style(el, "tab_index"), style(el, "left"), style(el, "w")]), PAGE_BUTTONS.map((id) => [0, style(find(top, id), "left"), style(find(top, id), "w")]));
+  const pressed = (key, more = {}) => { host.state.shared["tc.docs.open"] = null; stops[1].handlers.on_key_down({ key, ...more }, cx); return host.state.shared["tc.docs.open"]?.page ?? null; };
+  // No press of the mouse on a button gets to the stop under it, which would take the keyboard from a terminal.
+  for (const button of ["left", "right", "middle"]) { let held = 0; find(top, "page-docs").handlers.on_mouse_down(button, { stop_propagation() { held++; } }); assert.equal(held, 1, button); }
+  const docs = find(await partAt("top", 392, WINDOWS, 1, { shared: { "tc.docs.unread": 3 } }), "page-docs-stop");
+  assert.equal(style(docs, "accessibility_label"), "Docs, 3 unread docs");
+  assert.deepEqual([pressed("enter"), pressed("space"), pressed("a"), pressed("enter", { is_held: true })], ["agents", "agents", null, null]);
+});
+
 test("the number of unread docs fades in where it's new, and is there at once in a sidebar that opens", async () => {
   const at = (px) => ({ id: "root", children: [{ id: "sidebar", size: { px } }] }), timers = [];
   host.reset({ props: { part: "top" }, window: WINDOWS, settings: { font_size: 14, zoom: 1 }, layout: at(392), shared: { "tc.docs.unread": 3 } });
@@ -1577,6 +1609,9 @@ test("the number of unread docs fades in where it's new, and is there at once in
   const shows = (px, unread) => { host.state.layout = at(px); host.state.shared["tc.docs.unread"] = unread; const el = find(side.render(cx), "page-docs-count"); for (const run of timers.splice(0)) run(cx); return el && style(el, "opacity"); };
   assert.equal(shows(392, 3), 1);
   assert.deepEqual([shows(48, 3), shows(392, 3)], [null, 1], "folded and open again");
+  const on = (page) => Object.assign(host.state, { panes: [{ pane: "p2", mod: "tc-docs", tab: "t2" }], focused: { tab: "t2", pane: "p2" } }).shared["tc.docs.shows"] = { t2: page };
+  on("home"); shows(392, 3); shows(48, 3); on("docs");
+  assert.equal(shows(392, 3), 1, "on another page too");
   assert.deepEqual([shows(392, 0), shows(392, 2), shows(392, 2)], [null, 0, 1], "one that's new");
 });
 

@@ -1,7 +1,7 @@
 // The four buttons that open Home, Agents, Docs and Activity, and where in the sidebar they stand. This is the only place
 // they are: the row over a page says which one it is, and has no way to the others. Open, the sidebar has them at the start
-// of its top row (tc-side/top.js). There they share all the room up to search, each filled, so the row is one full bar at
-// every width: with their names where all four fit, and as wide icon buttons where they don't.
+// of its top row (tc-side/top.js). There they share all the room up to search, with their names where all four fit, and as
+// wide icon buttons where they don't. Only the page you're on is filled, and with none open, like on an agent's tab, none is.
 // Folded they're a column under it, and beside macOS's own buttons in a very narrow sidebar a line under it
 // (tc-docs/pages-row.js). Docs says how many are unread, by a dot on its icon and by the number after its name. The ones
 // that need you have the Inbox.
@@ -12,15 +12,15 @@ import { layout, setShared, shared } from "herdr";
 import { pressPage } from "./docs-open.js";
 import { figures } from "./figures.js";
 import { count } from "./format.js";
-import { ICON, RAIL_W, ROW, TEXT } from "./look.js";
-import { LIT, isStill, lit, more } from "./motion.js";
+import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./look.js";
+import { LIT, NO_FILL, isStill, lit, more } from "./motion.js";
 import { PAGES, shownPage } from "./pages.js";
 import { DEFAULT_SIDEBAR_WIDTH, SIDEBAR, expanded, findNode, lightsRoom } from "./sidebar.js";
 import { tipOn } from "./tip.js";
 
 export const EDGE = 8;
 // Search and the fold button, right beside each other after the four, and what's between them and the last page. The four are
-// closer than that, so they read as one bar with two tools after it.
+// closer than that, so they read as one set with two tools after it.
 export const ENDS = 2, BREAK = 4;
 const GAP = 2;
 // How tall a button in a row is, search and the fold button too: a step over every other one, since these are pressed all
@@ -30,7 +30,7 @@ export const TALL = 32;
 // four never leave the row.
 const LEAST_BUTTON = 22;
 const needs = (button) => (PAGES.length + ENDS) * button + (PAGES.length - 1) * GAP + BREAK;
-// Where the row starts, so that Home's fill is on the line the rows' under it start at, or after macOS's own buttons.
+// Where the row starts, so that Home's button is on the line the rows' under it start at, or after macOS's own buttons.
 export const rowStart = () => lightsRoom() || EDGE + 1;
 // How wide search and the fold button are: the most that leaves each page as much. Even, or its icon would be half a pixel off.
 export function buttonPx(width) {
@@ -85,14 +85,24 @@ function spots(room, mayName = true) {
   return { named, all: shares(held, free).map((width, i) => ({ width, icon: named ? Math.round((width - held[i]) / 2 - blankPx(PAGES[i])) : Math.floor((width - ICON) / 2) })) };
 }
 
+// What a page's button is called, with how many are unread for Docs.
+const unreadOn = (page) => (page.id === "docs" ? unreadNow() : 0), unreadSays = (unread) => count(unread, "unread doc");
+const wholeName = (page) => (unreadOn(page) ? `${page.name}, ${unreadSays(unreadOn(page))}` : page.name);
+
+// Where Tab stops for one page, `el` in its button's place and size: a ring while it has the keyboard, and Enter or Space
+// opens the page. It's drawn before the button, so a press gets to the button first and leaves the keyboard where it was.
+const pageStop = (t, page, el) => el.id(`page-${page.id}-stop`).rounded(lookOf(t).corner).border(2).border_color(NO_FILL).role("button").accessibility_label(wholeName(page)).tab_index(0).focus((s) => s.border_color(t.focus))
+  .on_key_down((e, cx) => { if (e.is_held || (e.key !== "enter" && e.key !== "space")) return; cx.stop_propagation(); pressPage(page.id); cx.notify(); });
+
 // One page's button. `width` is how wide it is, `icon` where its icon starts, and `fades` what its name is drawn with while it
-// shows or is on its way out. `filled` is for one in a row, `makesRoom` says the row is sharing out its room again, and `moves` is how it gets from one width to the next.
-function pageButton(t, page, { width = ROW, icon = (width - ICON) / 2, named = false, fades = null, filled = false, makesRoom = false, moves = (el) => el } = {}) {
-  const tall = filled ? TALL : ROW, id = `page-${page.id}`, here = page.id === shownPage(), unread = page.id === "docs" ? unreadNow() : 0, says = count(unread, "unread doc"), whole = unread ? `${page.name}, ${says}` : page.name;
-  return lit(t, id, h_flex(), here || filled ? more(t) : {}).relative().h(tall).w(width).flex_none().items_center().cursor_pointer().map((el) => moves(el, "width"))
-    .text_size(TEXT).font_medium().text_color(here ? t.foreground : t.muted).hover((s) => s.text_color(t.foreground)).when(here || filled, (e) => e.bg(here ? t.selected : t.hover))
-    // A press on one isn't the start of a drag of the window.
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { pressPage(page.id); cx.notify(); })
+// shows or is on its way out. `inRow` is for one in a row, whose fill is the row's own, `makesRoom` says the row is sharing
+// out its room again, and `moves` is how it gets from one width to the next.
+function pageButton(t, page, { width = ROW, icon = (width - ICON) / 2, named = false, fades = null, inRow = false, makesRoom = false, moves = (el) => el } = {}) {
+  const tall = inRow ? TALL : ROW, id = `page-${page.id}`, here = page.id === shownPage(), unread = unreadOn(page), says = unreadSays(unread), whole = wholeName(page);
+  return lit(t, id, h_flex(), here ? more(t) : {}).relative().h(tall).w(width).flex_none().items_center().cursor_pointer().map((el) => moves(el, "width"))
+    .text_size(TEXT).font_medium().text_color(here ? t.foreground : t.muted).hover((s) => s.text_color(t.foreground)).when(here && !inRow, (e) => e.bg(lookOf(t).page))
+    // A press on one isn't the start of a drag of the window, and none gets to the stop under it, which would take the keyboard.
+    .map((el) => ["left", "right", "middle"].reduce((el, button) => el.on_mouse_down(button, (_e, cx) => cx.stop_propagation()), el)).on_click((_e, cx) => { pressPage(page.id); cx.notify(); })
     .map(tipOn(t, id, !named ? whole : unread ? says : null)).accessibility_label(whole)
     .child(moves(div().id(`${id}-face`).absolute().top(0).left(icon).h(tall), "left").flex().items_center().child(svg(page.icon).size(ICON).flex_none())
       .when(Boolean(fades), (e) => e.child(fades(h_flex().id(`${id}-name`)).absolute().top(0).bottom(0).left(ICON + BESIDE).gap(BESIDE).items_center().whitespace_nowrap()
@@ -106,21 +116,31 @@ const NAME_OUT = { duration: 80, easing: "ease-out" }, NAME_IN = { duration: 100
 const comes = (t, el, room) => { const here = t.motion?.here?.("page-count") ?? true; return el.opacity(here || !room ? 1 : 0).transition("opacity", NAME_IN); };
 
 // The column under the folded top row, and the line under a very narrow one.
-export const pageColumn = (t) => PAGES.map((page) => pageButton(t, page, { width: RAIL_W }));
-export const pageLine = (t, width = sidebarWidth()) => h_flex().gap(GAP).children(spots(width - 2 * EDGE - 1, false).all.map((spot, i) => pageButton(t, PAGES[i], { ...spot, filled: true })));
+export const pageColumn = (t) => PAGES.map((page) => div().relative().flex_none().child(pageStop(t, page, div().absolute().inset_0())).child(pageButton(t, page, { width: RAIL_W })));
+export const pageLine = (t, width = sidebarWidth()) => pagesAt(t, spots(width - 2 * EDGE - 1, false).all);
+
+// Which page was filled last, for each view, so its fill fades out where it was once no page is open.
+const filled = new WeakMap();
+// The four in a row, each at its own place, over the one fill, which moves to the page you're on.
+function pagesAt(t, all, { slides, named = false, fades } = {}) {
+  const moves = isStill() ? undefined : (el, side) => el.transition(side, slides ?? { duration: 1 });
+  const page = PAGES.findIndex(({ id }) => id === shownPage()), open = page >= 0;
+  if (open && t.motion) filled.set(t.motion, page);
+  const at = open ? page : filled.get(t.motion) ?? 0, shows = (!isStill() && t.motion?.aside?.("page-here", open, "top")) || (open ? (el) => el : null);
+  const turns = t.motion?.asideMoves?.("page-here", shownPage()), steps = slides ?? turns, fill = (el, side) => (isStill() ? el : el.transition(side, steps ?? { duration: 1 }));
+  const lefts = all.map((_, i) => all.slice(0, i).reduce((sum, { width }) => sum + width + GAP, 0)), moved = (el, ...sides) => (moves ? sides.reduce(moves, el) : el);
+  return div().relative().flex_1().min_w(0).h(TALL)
+    .when(Boolean(shows), (e) => e.child(["left", "width"].reduce(fill, shows(div().id("page-here")).absolute().top(0).left(lefts[at]).w(all[at].width).h(TALL).rounded(lookOf(t).corner).bg(lookOf(t).page))))
+    .children(all.map((spot, i) => moved(pageStop(t, PAGES[i], div().absolute().top(0).left(lefts[i]).w(spot.width).h(TALL)), "left", "width")))
+    .children(all.map((spot, i) => moved(pageButton(t, PAGES[i], { ...spot, named, fades, inRow: true, makesRoom: Boolean(slides), moves }).absolute().top(0).left(lefts[i]), "left")));
+}
 // The top row's, each at its own place. They follow a drag of the sidebar at once. They slide where the names come or
 // go, since each icon goes to or from the middle of its button, and where the number of unread docs comes, goes or gets a
-// digit, since what it takes is shared among all four.
+// digit, since what it takes is shared among all four. The fill slides where you go to another page.
 export function pageRow(t, width) {
   const { named, all } = spots(width - rowStart() - EDGE - ENDS * buttonPx(width) - BREAK);
   const put = t.motion?.aside?.("page-names", named, "top", (el, up) => el.opacity(up ? 1 : 0).transition("opacity", named ? NAME_IN : NAME_OUT)) ?? (named ? (el) => el : null), slides = t.motion?.asideMoves?.("page-names", digits(unreadNow()));
   // With less motion the icons are in the middle at once, so a name on its way out would lie over the next button.
   const fades = isStill() && !named ? null : put;
-  const moves = isStill() ? undefined : (el, side) => el.transition(side, slides ?? { duration: 1 });
-  let left = 0;
-  return div().relative().flex_1().min_w(0).h(TALL).children(all.map((spot, i) => {
-    const at = left; left += spot.width + GAP;
-    const el = pageButton(t, PAGES[i], { ...spot, named, fades, filled: true, makesRoom: Boolean(slides), moves }).absolute().top(0).left(at);
-    return moves ? moves(el, "left") : el;
-  }));
+  return pagesAt(t, all, { slides, named, fades });
 }

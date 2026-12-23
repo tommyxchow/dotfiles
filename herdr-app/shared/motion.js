@@ -230,10 +230,10 @@ export class Motion {
   }
 
   // How what makes room for it moves, while one of those comes or goes, and null once it's still. Herdr moves only what had
-  // a policy before, so give it one of 1ms the rest of the time. It moves so too when `size`, what one of them takes, changes.
-  asideMoves(id, size) {
+  // a policy before, so give it one of 1ms the rest of the time. It moves so too when `now`, whatever else moves with them, changes.
+  asideMoves(id, now) {
     const was = this.asides.get(id);
-    if (was && was.size !== size) { if (was.size !== undefined) was.since = Date.now(); was.size = size; }
+    if (was && was.now !== now) { if (was.now !== undefined) was.since = Date.now(); was.now = now; }
     return was?.since !== undefined && Date.now() - was.since < ASIDE.duration ? ASIDE : null;
   }
 

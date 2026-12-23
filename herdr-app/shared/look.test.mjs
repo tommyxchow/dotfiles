@@ -32,8 +32,8 @@ test("in either theme an open row stands well apart from one under the pointer, 
 test("words stay readable on everything the look fills, a small gray detail included", () => {
   for (const [name, theme] of themes) for (const [look, make] of Object.entries(LOOKS)) {
     if (look === "today") continue; // Its gray on a filled row is what the sheet set out to fix.
-    const t = dress(theme, make(theme)), { over, on: open, card, key, field } = t.look;
-    for (const fill of [over, open, card, key, field, t.popover]) for (const word of ["foreground", "muted"]) {
+    const t = dress(theme, make(theme)), { over, on: open, page, card, key, field } = t.look;
+    for (const fill of [over, open, page, card, key, field, t.popover]) for (const word of ["foreground", "muted"]) {
       assert.ok(contrast(t[word], on(t.background, fill)) >= 4.5, `${name} ${look}: ${word} on ${fill}`);
     }
     // A button under the pointer and pressed, on the page and on a card.

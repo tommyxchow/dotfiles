@@ -83,6 +83,8 @@ const approved = (t) => {
   return {
     // Under the pointer, then selected or open: far enough apart to tell at a glance. `picked` is a switch's chosen side.
     over: `${tint}10`, on, picked: on,
+    // The page you're on, at the sidebar's top: a step over what's open in a list, since it's the only fill in its row.
+    page: `${tint}${dark ? "26" : "2a"}`,
     // A gray detail on any of these, where the theme's dim is too faint to read.
     faint: mix(t.dim, t.muted, 0.5),
     // The edge of what floats, and a fine line on the page, which is also a step still ahead.
@@ -119,7 +121,7 @@ const approved = (t) => {
 const NONE = "#00000000";
 const today = (t) => ({
   get fresh() { return freshOf(t); }, // Only when asked for.
-  over: t.hover, on: t.selected, picked: t.raised, faint: t.dim, line: t.border, rule: t.border, thread: `${t.dim}80`, card: t.hover, cardOver: t.selected, cardPress: t.selected,
+  over: t.hover, on: t.selected, picked: t.raised, page: t.selected, faint: t.dim, line: t.border, rule: t.border, thread: `${t.dim}80`, card: t.hover, cardOver: t.selected, cardPress: t.selected,
   key: NONE, keyOver: t.hover, keyPress: t.selected, solidOver: `${t.background}24`, solidPress: `${t.background}42`, field: NONE, fieldOver: NONE, fieldLine: edge(t), fieldLineOver: edge(t),
   corner: RADIUS, box: CARD_RADIUS, apart: 0, drop: 8, steps: { done: t.dim, plain: t.dim, ahead: `${t.dim}59`, next: `${t.dim}a6`, skipped: `${t.dim}66` },
   dot: 8, tab: { tall: 35, icon: 0.6 }, clear: { icon: "mods/tc-docs/check.svg", of: 2 / 3 },
@@ -128,7 +130,7 @@ const today = (t) => ({
 // The style sheet as it was before 185a, kept so it can come back: plain grays, and buttons and boxes that are flat fills.
 const original = (t) => {
   const over = `${t.foreground}0f`, on = `${t.foreground}1c`;
-  return { ...today(t), over, on, faint: mix(t.dim, t.muted, 0.5), rule: on, card: mix(t.background, t.foreground, 0.05), cardOver: mix(t.background, t.foreground, 0.08), cardPress: mix(t.background, t.foreground, 0.11), key: over, keyOver: over, keyPress: on, field: over, fieldOver: on, fieldLine: t.border, fieldLineOver: t.border, tab: { tall: ROW, icon: 1 } };
+  return { ...today(t), over, on, page: on, faint: mix(t.dim, t.muted, 0.5), rule: on, card: mix(t.background, t.foreground, 0.05), cardOver: mix(t.background, t.foreground, 0.08), cardPress: mix(t.background, t.foreground, 0.11), key: over, keyOver: over, keyPress: on, field: over, fieldOver: on, fieldLine: t.border, fieldLineOver: t.border, tab: { tall: ROW, icon: 1 } };
 };
 
 // The one word to change to go back: `original`, or `today`.
