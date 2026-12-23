@@ -8,7 +8,7 @@ import { tempFolder } from "../../test/temp-folder.mjs";
 // What is drawn, with the space that keeps a name and its words apart as a plain one.
 const text = (el) => drawn(el).replaceAll("\u00a0", " "), seen = (el) => visible(el).replaceAll("\u00a0", " ");
 
-const { textPx } = await loadMod("../shared/lines.js"), { TEXT } = await loadMod("../shared/look.js"), { SEARCH } = await loadMod("../shared/search.js");
+const { NEXT } = await loadMod("../shared/motion.js"), { textPx } = await loadMod("../shared/lines.js"), { TEXT } = await loadMod("../shared/look.js"), { SEARCH } = await loadMod("../shared/search.js");
 const HOME = "/fake/home", BOARD = `${HOME}/.local/state/hq/board.md`, PICKS = `${HOME}/.claude/plans/picks.md`;
 const claude = { name: "Claude Code", key: "claude", agent: true };
 const hq = { address: "t1", state: "live", program: claude, labels: { "tc.agent": "hq" } };
@@ -31,11 +31,12 @@ const went = (id) => { const { inbox, group, ask, answer } = asked(id) ?? {}; re
 const reopen = (id, cx) => { const { inbox, group, ask, answer } = asked(id); find(inbox.question(theme(), group, ask, 308, answer), `question-row-${id}`).handlers.on_click({}, cx); };
 async function open({ files = { [BOARD]: board, [PICKS]: "# Picks" }, ...state } = {}) {
   for (const one of Object.values(globalThis[Symbol.for("tc.typing")] ?? {})) one.box = one.left = null; // What the test before was typing.
+  globalThis[Symbol.for("tc.side.pressed")]?.splice(0); // And what it had just picked.
   host.reset({
     terminals: [hq], agents: [{ address: "t1", pane: "p1" }], shared: { "tc.docs.needs": needs },
     readTextFile: async (path) => files[path] ?? null, ...state,
   });
-  const ticks = [], cx = { new: (View, props) => nested(View, props, cx), focus_handle, redraws: 0, after: [], timer: { every: (_ms, fn) => ticks.push(fn), after: (_ms, fn) => cx.after.push(fn) }, notify(row) { if (!row) cx.redraws++; }, stop_propagation() {}, sleep: (ms) => (ms > 100 ? new Promise(() => {}) : new Promise((done) => setImmediate(done))), spawn: (fn) => fn(cx) };
+  const ticks = [], cx = { new: (View, props) => nested(View, props, cx), focus_handle, redraws: 0, after: [], timer: { every: (_ms, fn) => ticks.push(fn), after: (ms, fn) => cx.after.push(Object.assign((...of) => fn(...of), { ms })) }, frames() { for (const fn of cx.after.filter(({ ms }) => ms === NEXT)) { cx.after.splice(cx.after.indexOf(fn), 1); fn(cx); } }, notify(row) { if (!row) cx.redraws++; }, stop_propagation() {}, sleep: (ms) => (ms > 100 ? new Promise(() => {}) : new Promise((done) => setImmediate(done))), spawn: (fn) => fn(cx) };
   const sections = latest = await panel(cx, true);
   await sections.load(cx);
   const rows = () => sections.rows(theme(), 362);
@@ -52,7 +53,8 @@ async function panel(cx, persist) {
 }
 // Inbox's line and heading, which are there with nothing under them too.
 const EMPTY = ["rule-answer", "section-answer"];
-const click = (el, cx) => el.handlers.on_click({}, cx);
+// A click, and the two frames after which what it picked is kept or its Send goes. `tap` is the click alone.
+const tap = (el, cx) => el.handlers.on_click({}, cx), click = (el, cx) => { tap(el, cx); cx?.frames?.(); };
 
 test("Inbox lists HQ's questions with who asked and the pick, then the docs no question names, and counts both", async () => {
   const { ids, row } = await open();
@@ -256,9 +258,66 @@ function type(words, cx, inbox = latest.inbox) {
   const box = ownBox(inbox);
   box.listeners.focus({}, cx); box.set_value(words); box.set_selected_range({ start: words.length, end: words.length }); box.listeners.change({}, cx);
 }
-function enter(cx, { shift = false, inbox = latest.inbox } = {}) { inbox.rows(theme(), 362); type(`${ownBox(inbox).value()}\n`, cx, inbox); ownBox(inbox).listeners.submit({ shift }, cx); }
+function enter(cx, { shift = false, inbox = latest.inbox } = {}) { inbox.rows(theme(), 362); type(`${ownBox(inbox).value()}\n`, cx, inbox); ownBox(inbox).listeners.submit({ shift }, cx); cx.frames?.(); }
 const unfold = (row, id, cx, inbox = latest.inbox) => { click(row(`question-row-${id}`), cx); inbox.write(cx); };
 const boardSaid = () => Object.values(host.state.shared["tc.side.answers"]?.said ?? {}).map(({ pick, note, sent }) => [pick, note, Boolean(sent)]);
+
+// ---- the press, and what it does two frames later
+
+test("a press shows at once, and is kept and sent two frames later, with nothing said to have gone before it has", async () => {
+  let ends; const { row, cx, sent } = await answerHQ({ hc: (args) => { sent.push(args); return new Promise((resolve) => { ends = resolve; }); } }), kept = () => JSON.stringify(host.state.shared["tc.side.answers"]);
+  click(row("question-row-10"), cx); row("question-10"); const before = kept();
+  tap(row("choice-10-b"), cx);
+  assert.deepEqual([style(row("choice-10-b-picked"), "opacity"), text(row("send-10")), kept()], [1, "Send", before], "keeping it draws every mod, so that waits");
+  cx.frames(); assert.deepEqual(boardSaid().map(([pick]) => pick), ["b"]);
+
+  const picked = kept(); tap(row("send-10"), cx);
+  assert.deepEqual([style(row("send-10"), "opacity"), kept(), sent.length], [0.6, picked, 0]);
+  tap(row("send-10"), cx); assert.equal(row("choice-10-a").handlers.on_click, undefined, "too late to change, and it goes once");
+  cx.frames(); assert.deepEqual([sent.length, style(row("send-10"), "opacity")], [1, 0.6]);
+  assert.doesNotMatch(text(row("question-10")), /Sent/, "it's only on its way");
+  ends({ code: 0, stdout: "", stderr: "" }); await settle(); await settle();
+  assert.match(went("10"), /Sent 10B/);
+});
+
+test("a pick and its Send both pressed within two frames go as that pick", async () => {
+  const { row, cx, sent } = await answerHQ(); click(row("question-row-10"), cx); row("question-10");
+  tap(row("choice-10-b"), cx); tap(row("send-10"), cx); cx.frames(); await settle();
+  assert.match(sent[0][2], /^10b\n/);
+});
+
+test("a Send that can't go any more once its press has shown says so, and so does one that fails", async () => {
+  const other = board.replace("three sections / b: one list", "tabs / b: one list"), cases = [
+    [(page) => { page.files[BOARD] = other; return page.sections.load(page.cx); }, /didn't go to HQ: the question changed or went away while it waited/],
+    [(page) => { page.files[BOARD] = "## Needs you\n"; return page.sections.load(page.cx); }, /didn't go to HQ: it wasn't there when this one's turn came|didn't go to HQ: the question changed or went away/],
+    [() => { host.state.terminals = [{ ...hq, address: "t9" }]; }, /Couldn't send to HQ: it started again while this one waited/],
+    [() => {}, /Couldn't send to HQ: down/],
+  ];
+  for (const [i, [change, why]] of cases.entries()) {
+    const files = { [BOARD]: board, [PICKS]: "# Picks" }, page = await open({ files, hc: async (args) => { sent.push(args); return { code: 1, stdout: "", stderr: "down" }; } }), sent = []; page.files = files;
+    const { row, rows, cx } = page; unfold(row, "10", cx); click(row("choice-10-b"), cx); tap(row("send-10"), cx);
+    await change(page); const drawn = cx.redraws; cx.frames(); await settle(); await settle();
+    assert.ok(cx.redraws > drawn, "drawn again, or it would stay dim and say nothing");
+    assert.equal(sent.length, i === 3 ? 1 : 0); assert.match(text({ children: rows() }), why); assert.doesNotMatch(text({ children: rows() }), /Sent/);
+  }
+});
+
+test("a reload between a press and what it does loses neither the pick nor the words, and sends nothing by itself", async () => {
+  const page = await answerHQ(), { row, cx, sent } = page; unfold(row, "10", cx); type("but keep the count", cx); row("question-10");
+  tap(row("choice-10-b"), cx);
+  const first = new (await startedOver("picked"))(cx, true); await first.load(cx); page.cx.after.splice(0); // The old one's timers stop.
+  assert.deepEqual(boardSaid(), [["b", "but keep the count", false]]);
+
+  const bare = await answerHQ(); click(bare.row("question-row-10"), bare.cx); bare.row("question-10"); tap(bare.row("choice-10-b"), bare.cx); // With no words, no box hands it on.
+  // All of a new copy's code is loaded again, so only what outlives that has it.
+  const { Answering } = await loadMod("tc-side/answering.js?bare"); new Answering().catchUp();
+  assert.deepEqual(boardSaid().map(([pick, , sent]) => [pick, sent]), [["b", false]]);
+
+  const again = await answerHQ(); unfold(again.row, "10", again.cx); click(again.row("choice-10-b"), again.cx); type("and the names", again.cx); again.row("question-10");
+  tap(again.row("send-10"), again.cx);
+  const second = new (await startedOver("sending"))(again.cx, true); await second.load(again.cx);
+  assert.deepEqual([boardSaid(), sent.length + again.sent.length], [[["b", "and the names", false]], 0]);
+});
 
 // ---- the box for your own words
 
@@ -294,7 +353,7 @@ test("words typed on a pick go with it as a note, from the pick's Send, and Ente
 test("Enter over selected words sends them, not what's left without them", async () => {
   const { row, cx, sent } = await answerHQ(), box = () => ownBox();
   unfold(row, "10", cx); type("Two lists", cx); row("send-10");
-  box().set_value("\n"); box().set_selected_range({ start: 1, end: 1 }); box().listeners.change({}, cx); box().listeners.submit({}, cx);
+  box().set_value("\n"); box().set_selected_range({ start: 1, end: 1 }); box().listeners.change({}, cx); box().listeners.submit({}, cx); cx.frames();
   await settle();
   assert.match(sent[0][2], /^10: Two lists\n/);
 });
@@ -567,11 +626,12 @@ test("words you wrote are never lost, sent twice or called unsent, whatever happ
       const was = own.input.value();
       if (next() < 0.8) { const word = `w${++words}z`; wrote.add(word); type(was ? `${was} ${word}` : word, cx); } else { for (const word of [...wrote].filter((one) => was.includes(one))) wrote.delete(word); type("", cx); }
     };
+    const soon = () => { if (next() < 0.6) cx.frames(); }; // Else whatever comes next is between the press and what it does.
     const steps = {
       open10: () => open("10"), open9: () => open("9"), write, more: write, rest: () => own.typed && own.keep(), 
       // A pick on words that went sends both, as the answer it is now.
-      pick: () => { const one = asks().find(({ ask }) => ask.id === "10"); if (!one) return; for (const word of wrote) if (answering.answer(one.ask).note?.includes(word)) again.add(word); answering.pick(one.group, one.ask, "b"); },
-      send: async () => { if (own.at) { inbox.send(own.at.id, cx); await settle(); } }, sendAll: async () => { inbox.send(null, cx); await settle(); }, went: () => over(0), failed: () => over(1),
+      pick: () => { const one = asks().find(({ ask }) => ask.id === "10"); if (!one) return; for (const word of wrote) if (answering.answer(one.ask).note?.includes(word)) again.add(word); answering.press([{ group: one.group, ask: one.ask, letter: "b" }], cx); soon(); },
+      send: async () => { if (own.at) { inbox.send(own.at.id, cx); soon(); await settle(); } }, sendAll: async () => { inbox.send(null, cx); soon(); await settle(); }, frames: () => cx.frames(), went: () => over(0), failed: () => over(1),
       line: () => { ten = any([null, "a", ...Object.keys(LINES)]); return board(); }, again: () => { ten = any([null, "a"]); return board(); }, nine: () => { nine = !nine; return board(); }, path: () => { inDoc = !inDoc; return board(); },
       hq: () => { host.state.terminals = host.state.terminals[0].address === hq.address ? [{ address: "t9", state: "live", name: "other", program: claude }] : [hq]; },
       doc: () => { const now = any([null, ...Object.keys(IN_DOC)]); host.state.shared["tc.docs.questions"] = now ? docWith([{ key: `k-${now}`, id: "10", title: now === "other" ? "Which font?" : "Menu look", options: IN_DOC[now].map((label, i) => ({ letter: "abc"[i], label, why: "", recommended: !i })) }]) : []; },
@@ -675,7 +735,7 @@ async function afterReload(words, name) {
 test("a second Enter before the sidebar draws again doesn't send a note that only just turned up", async () => {
   const { row, cx, sent, sections: { inbox } } = await answerHQ(), doc = asking({ questions: [{ ...asking().questions[0], id: "10" }] });
   const draw = () => { inbox.part(theme(), false, 480, cx); for (const fn of cx.after.splice(0)) fn(cx); inbox.part(theme(), false, 480, cx); };
-  const enter = async () => { const { input } = inbox.own; input.set_value(`${input.value()}\n`); input.set_selected_range({ start: input.value().length, end: input.value().length }); input.listeners.change({}, cx); input.listeners.submit({}, cx); await settle(); };
+  const enter = async () => { const { input } = inbox.own; input.set_value(`${input.value()}\n`); input.set_selected_range({ start: input.value().length, end: input.value().length }); input.listeners.change({}, cx); input.listeners.submit({}, cx); cx.frames(); await settle(); };
   unfold(row, "10", cx); draw();
   Object.assign(host.state.shared, { "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: { k1: { pick: null, note: "from the doc" } } } } });
   await enter(); await enter();
@@ -827,6 +887,7 @@ test("a new pick for an answer that went before its doc was read is told to Docs
 async function overRow(more) {
   const page = await answerHQ(more), { cx, row, sections } = page, waits = []; let now = 0;
   cx.timer.after = (ms, fn) => waits.push({ at: now + ms, fn });
+  cx.frames = () => pass(NEXT);
   const pass = (ms) => { const until = now + ms; for (;;) { const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; waits.splice(waits.indexOf(due), 1); now = due.at; due.fn(cx); } now = until; };
   const card = (id) => { sections.inbox.part(theme(), false, 362, cx); return row(`question-${id}-inside`); }, on = (id) => (over) => row(id).handlers.on_hover(over, cx);
   const inPart = (id) => find(sections.inbox.part(theme(), false, 362, cx), id);
@@ -1667,7 +1728,7 @@ const THREE = "## Needs you\n- 8. hq: rename it (pick a: yes).\n- 9. hq: save th
 // The Inbox with sends that wait for `lands(code)`, the oldest first, and `board` to change what HQ's board says.
 async function slowly(words = THREE, questions = null) {
   const waits = [], went = [], files = { [BOARD]: words, [PICKS]: "# Picks" }, page = await open({ files, ...(questions && { shared: { "tc.docs.needs": [], "tc.docs.questions": questions } }), hc: (args) => { went.push(args[2].split("\n")[0]); return new Promise((resolve) => waits.push((code) => resolve({ code, stdout: "", stderr: "down" }))); } });
-  return { ...page, went, press: (...ids) => ids.forEach((id) => page.row(id)?.handlers.on_click?.({}, page.cx)), lands: async (code = 0) => { waits.shift()(code); await settle(); await settle(); }, board: async (words) => { files[BOARD] = words; await page.sections.load(page.cx); }, failed: () => ["8", "9", "10"].filter((id) => page.row(`send-failed-${id}`)), why: (id) => text(page.row(`send-failed-${id}`)) };
+  return { ...page, went, press: (...ids) => ids.forEach((id) => { const el = page.row(id); if (el?.handlers.on_click) click(el, page.cx); }), lands: async (code = 0) => { waits.shift()(code); await settle(); await settle(); }, board: async (words) => { files[BOARD] = words; await page.sections.load(page.cx); }, failed: () => ["8", "9", "10"].filter((id) => page.row(`send-failed-${id}`)), why: (id) => text(page.row(`send-failed-${id}`)) };
 }
 // The sidebar as it comes back from a reload while 10a was on its way and 9a waited, with `screen` what the session's terminal shows.
 async function reloaded(quiet) {

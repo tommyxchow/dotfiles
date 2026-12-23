@@ -135,7 +135,7 @@ export class Inbox {
     this.moving = 0; // When it last moved there.
     this.cardAt = 0; // When it came onto that card.
     this.answering = new Answering(() => this.answers().groups);
-    this.own = new OwnWords(this.answering, { groups: () => this.answers().groups, send: (id, cx) => cx.spawn((cx) => this.send(id, cx)), where: () => ({ card: this.card.open }), left: () => { if (this.card.open) this.card.handle.focus(); } });
+    this.own = new OwnWords(this.answering, { groups: () => this.answers().groups, send: (id, cx) => this.send(id, cx), where: () => ({ card: this.card.open }), left: () => { if (this.card.open) this.card.handle.focus(); } });
     this.saysIt = new Map(); // What each Send was drawn for (`saysOf`), by its question, or null for the one that sends all.
     this.asking = null; // The card over a row you're answering in, once you've pressed something in it: { name, from }, `from` being where you were.
     this.cards.keeps = () => this.keepsCard();
@@ -687,7 +687,7 @@ export class Inbox {
     const picks = asks.map((ask) => `${ask.id ?? ""}${shownLetter(ask.options.find((o) => o.recommended).letter)}`).join(" ");
     return h_flex().id("recommend-all").h(ROW - 4).px(6).mx(-6).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().font_normal().text_color(t.muted)
       .map(lights(t, "recommend-all", { color: t.selected })).hover((s) => s.text_color(t.foreground)).map(tipOn(t, "recommend-all", `Pick ${picks}. Nothing goes out until you press Send.`))
-      .on_click((e, cx) => { cx.stop_propagation(); if (isTwice(e)) return; for (const [group, some] of left) this.answering.recommend(group, some); cx.notify(); }).child(label);
+      .on_click((e, cx) => { cx.stop_propagation(); if (!isTwice(e)) this.answering.recommend(left, cx); }).child(label);
   }
 
   // Opens in place to its choices, one question at a time. One whose choices can't be read opens
@@ -840,7 +840,7 @@ export class Inbox {
   words(t, group, ask, name, answer, gone) {
     const { own, answering } = this, id = idOf(group, ask), { corner, faint, field, fieldLine, fieldLineOver } = lookOf(t), sending = answering.holds(group, ask);
     // It's a box only where what's typed goes to this question. On its way out or until then it's its words, in the same place.
-    const live = own.at?.id === id && answering.opened === id && !own.behind && !gone && !sending, on = live && own.focused;
+    const live = own.at?.id === id && answering.opened === id && !own.behind && !gone && !answering.goes(group, ask), on = live && own.focused;
     const words = live ? own.input.value() : answer.note ?? "", hint = answer.pick ? NOTE : ask.options.length ? OWN : ANSWER;
     if (live) this.saysIt.set(id, this.saysOf([[group, [ask]]])); // Enter sends it, where no Send is drawn too.
     return h_flex().id(`own-${name}`).mt(2).px(BOX_X).py(BOX_Y).gap(GAP).items_start().rounded(corner).border_1().border_color(on ? t.focus : fieldLine).bg(field)
@@ -885,7 +885,7 @@ export class Inbox {
       .when(!locked, (el) => el.map(lights(t, id, { radius: corner - 1, color: picked ? NO_FILL : t.hover })))
       .relative().child(div().id(`${id}-picked`).absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(corner).border_1().border_color(`${t.foreground}90`).bg(t.selected).opacity(picked ? 1 : 0).transition("opacity", PICK))
       .when(Boolean(option.more), (el) => el.map(tipOn(t, `${id}-picked`, option.more)))
-      .when(!locked, (el) => el.cursor_pointer().on_click((_e, cx) => { if (inCard) this.answersIn(its, inCard.name, cx); this.answering.pick(group, ask, option.letter); cx.notify(); }))
+      .when(!locked, (el) => el.cursor_pointer().on_click((_e, cx) => { if (inCard) this.answersIn(its, inCard.name, cx); this.answering.press([{ group, ask, letter: option.letter }], cx); }))
       // A pixel past its column on both sides, so the words still start where a row's do, or its card's title does.
       .child(letterAt(LINE_PX, letterBox(t, id, option.letter, picked, SMALL_LETTER)).map((el) => (inCard ? el.w(inCard.column - GAP) : el.mx((LETTER_PX - SMALL_LETTER.box) / 2))))
       .child(choiceWords(t, option, { on: picked, picked, sent, note: inCard ? answer.note : "", room, high: LINE_PX,
@@ -901,18 +901,25 @@ export class Inbox {
   // That in words, with those of each pick, since a doc can put others by a letter. The words in the box are on screen as they
   // are, so they don't count.
   saysOf(parts) {
-    const { answering, own } = this, typed = (id) => own.at?.id === id && answering.opened === id;
+    const { answering } = this, typed = this.typedIn();
     return JSON.stringify(parts.map(([group, asks]) => [group.to.address, ...asks.flatMap((ask) => { const id = idOf(group, ask); return [id, answering.meant(ask, typed(id))]; })]));
   }
+  typedIn() { const { own, answering } = this; return (id) => own.at?.id === id && answering.opened === id; }
   // Only what's on screen goes. Anything that changed since the last draw, like an answer picked in another window, is shown
   // first, and the next press sends it. `card` is the question's card it was pressed in.
-  async send(of, cx, card = null) {
+  send(of, cx, card = null) {
     const { own, answering } = this, { groups } = this.answers();
     own.renew(groups);
     const parts = this.takes(of);
     if (!parts.length || own.behind || this.saysOf(parts) !== this.saysIt.get(of)) { this.saysIt.delete(of); own.follow(groups); cx.notify(); return; }
     if (card) this.answersIn(of, card, cx);
-    const going = Promise.all(parts.map(([group, asks]) => answering.send(group, cx, asks.map((ask) => idOf(group, ask)))));
+    // Dimmed first, since all that a send keeps draws every mod in the window again.
+    const held = answering.hold(parts, this.typedIn());
+    cx.notify();
+    cx.timer.after(NEXT, (cx) => cx.spawn((cx) => this.release(held, cx)));
+  }
+  async release(held, cx) {
+    const { own, answering } = this, going = answering.release(held, cx);
     if (own.at && answering.holds(own.at.group, own.at.ask)) own.leave();
     await going;
   }
@@ -923,7 +930,7 @@ export class Inbox {
     if (parts.length) this.saysIt.set(of, this.saysOf(parts));
     return h_flex().id(id).h(SEND_PX).my((LINE_PX - SEND_PX) / 2).px(SEND_X).flex_none().items_center().line_height(`${LINE_PX}px`).rounded(radius).font_medium().bg(t.solid).text_color(t.solid_foreground)
       .when(sending, (el) => el.opacity(0.6).on_click((_e, cx) => cx.stop_propagation()))
-      .when(!sending, (el) => el.cursor_pointer().map(tipOn(t, id, tip ?? (parts.length ? `To ${called(parts[0][0].to.name, parts[0][0].to.address)}` : null), tipNaming(t, (tip ? parts : parts.slice(0, 1)).map(([{ to }]) => ({ name: called(to.name, to.address), app: programAt(to.address) }))))).map(lights(t, id, { radius, color: solidOver, press: solidPress })).on_click((e, cx) => { cx.stop_propagation(); if (!isTwice(e)) cx.spawn((cx) => this.send(of, cx, card)); }))
+      .when(!sending, (el) => el.cursor_pointer().map(tipOn(t, id, tip ?? (parts.length ? `To ${called(parts[0][0].to.name, parts[0][0].to.address)}` : null), tipNaming(t, (tip ? parts : parts.slice(0, 1)).map(([{ to }]) => ({ name: called(to.name, to.address), app: programAt(to.address) }))))).map(lights(t, id, { radius, color: solidOver, press: solidPress })).on_click((e, cx) => { cx.stop_propagation(); if (!isTwice(e)) this.send(of, cx, card); }))
       .child(label);
   }
   // Why one didn't go, under the question it was for.
