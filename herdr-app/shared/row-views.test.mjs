@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, kids, nested, text } from "../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, nested, screen, text } from "../test/fake-host.mjs";
 
 const { RowViews, onView } = await loadMod("../shared/row-views.js"), { HoverCards } = await loadMod("../shared/hover-card.js"), { tipOn } = await loadMod("../shared/tip.js");
 const { Motion } = await import("./motion.js"), { theme } = await import("herdr"), { div } = await import("gpui-kit");
@@ -12,7 +12,7 @@ function list(ids, inList = []) {
   const cx = { new: (View, props) => nested(View, props, cx), notify: (one) => told.push(one ? [...views.views].find(([, own]) => own.entity === one)?.[0] ?? "gone" : "here"), spawn() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } };
   cards.redraw = () => told.push("list");
   const row = (t, id) => { drew.push(id); return cards.card(id, t, div().id(`the-${id}`).child(id).map(tipOn(t, `icon-${id}`, "Pin")), () => `about ${id}`, { beside: true }); };
-  const it = { ids, inList, cards, views, told, drew,
+  const it = { cx, ids, inList, cards, views, told, drew,
     draw: () => views.drawing(cx, () => { const t = Object.assign(Object.create(theme()), motion.on(theme(), cx)); return div().children(it.ids.map((id) => (it.inList.includes(id) ? row(t, id) : views.row(t, id, (t) => row(t, id))))); }),
     pass: (ms) => { const until = now + ms; for (;;) { const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; waits.splice(waits.indexOf(due), 1); now = due.at; due.fn(cx); } now = until; },
     over: (id, on = true) => find(it.draw(), `row-${id}`).handlers.on_hover(on, cx),
@@ -37,7 +37,65 @@ test("going from one row to the next draws those two, and not the list", () => {
   assert.equal(it.up(), "a");
   it.told.length = 0; it.over("b");
   assert.deepEqual([...new Set(it.told)], ["a", "b"]);
-  assert.equal(it.up(), "b");
+  it.told.length = 0; it.pass(120); // The first one's card stays until the next one's is there.
+  assert.ok(it.told.includes("a") && it.told.includes("b") && !it.told.includes("list"), `${it.told}`); assert.equal(it.up(), "b");
+});
+
+test("a row that goes just as the pointer comes onto it leaves no other row's card or tooltip behind", () => {
+  const it = list(["a", "b"]);
+  it.over("a"); it.pass(700); it.over("b"); assert.equal(it.up(), "a,b");
+  it.ids = ["a"]; it.draw(); it.told.length = 0; it.pass(0);
+  assert.ok(it.told.includes("a"), "told to draw itself without it"); assert.equal(it.up(), "");
+  const at = (y) => ({ position: { x: 5, y: y + 5 }, bounds: { x: 0, y, width: 20, height: 20 } }), icon = (id) => find(it.draw(), `the-${id}`).tipLayer, tips = () => findAll(icon("a"), (n) => n.kind === "popup").length;
+  it.ids = ["a", "b"]; it.draw(); it.pass(0); it.over("a", false);
+  icon("a").handlers.on_mouse_move(at(0), it.cx); it.pass(700); assert.equal(tips(), 1);
+  icon("a").handlers.on_hover(false, it.cx); icon("b").handlers.on_mouse_move(at(50), it.cx); icon("b").handlers["on_mouse_down left"]({}, it.cx);
+  assert.equal(tips(), 1); it.pass(400); assert.equal(tips(), 0, "it goes by itself");
+});
+
+// Which tooltips show in each of the next draws, 16ms apart, as the pointer goes over `x-` and `y-` in rows of their own.
+function tips(ids) {
+  const it = list(ids), waited = [], motion = new Motion(), views = new RowViews(); let now = 0;
+  const cx = { ...it.cx, new: (View, props) => nested(View, props, cx), notify() {}, timer: { after: (ms, fn) => waited.push({ at: now + ms, fn }) } };
+  const draw = () => views.drawing(cx, () => div().children(ids.map((id) => views.row(Object.assign(Object.create(theme()), motion.on(theme(), cx)), id, (t) => div().children(["x", "y"].map((c) => div().id(`${c}-${id}`).map(tipOn(t, `${c}-${id}`, `${c}${id}`))))))));
+  const frame = screen(draw, cx), layer = (id) => find(draw(), id).tipLayer, box = (id) => ({ x: id[0] === "x" ? 0 : 24, y: 30 * ids.indexOf(id.slice(2)), width: 20, height: 20 });
+  const pass = (ms) => { const until = now + ms; for (;;) { const due = waited.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; waited.splice(waited.indexOf(due), 1); now = due.at; due.fn(cx); } now = until; };
+  let on = null;
+  const to = (id) => { const b = box(id), was = on; on = id; if (was) layer(was).handlers.on_hover(false, cx); layer(id).handlers.on_mouse_move({ position: { x: b.x + 5, y: b.y + 5 }, bounds: b }, cx); };
+  const shows = (n) => Array.from({ length: n }, () => { pass(16); return frame().join("+"); });
+  draw(); pass(0); to(`x-${ids.at(-1)}`); pass(700); shows(3);
+  return { to, shows };
+}
+
+test("a tooltip the pointer comes back to before the next row's was there stays", () => {
+  const { to, shows } = tips(["b", "a"]);
+  to("x-b"); shows(1); to("x-a");
+  assert.deepEqual([...new Set(shows(40))], ["xa"]);
+});
+
+test("a third control before the second one's tooltip was there leaves only its own", () => {
+  const same = tips(["b", "a"]);
+  same.to("x-b"); same.shows(1); same.to("y-b"); const one = same.shows(20);
+  const rows = tips(["c", "b", "a"]);
+  rows.to("x-b"); rows.to("x-c"); const three = rows.shows(20);
+  for (const [draws, end] of [[one, "yb"], [three, "xc"]]) { const at = draws.indexOf(end); assert.ok(at > 0 && at < 5, `${draws}`); assert.deepEqual(draws, draws.map((_shows, i) => (i < at ? "xa" : end))); }
+});
+
+test("a row that goes as the pointer comes onto it takes down the card of a row the list draws itself", () => {
+  const it = list(["a", "b"], ["a"]);
+  it.over("a"); it.pass(700); it.over("b"); it.ids = ["a"]; it.draw(); it.told.length = 0; it.pass(0);
+  assert.ok(it.told.includes("here"), `${it.told}`); assert.equal(it.up(), "");
+});
+
+test("a tooltip goes straight from one row to the next, though each row has its own", () => {
+  const it = list(["a", "b"]), box = (id) => ({ x: 0, y: id === "a" ? 0 : 50, width: 20, height: 20 });
+  const icon = (id) => find(it.draw(), `the-${id}`).tipLayer, says = () => ["a", "b"].filter((id) => findAll(icon(id), (n) => n.kind === "popup").length).join();
+  const onto = (id) => { const { x, y } = box(id); icon(id).handlers.on_mouse_move({ position: { x: x + 5, y: y + 5 }, bounds: box(id) }, it.cx); }, off = (id) => icon(id).handlers.on_hover(false, it.cx);
+  onto("a"); it.pass(700); assert.equal(says(), "a");
+  off("a"); it.pass(100); onto("b"); assert.equal(says(), "a,b", "the first stays until the next is laid out");
+  it.told.length = 0; it.pass(120); assert.equal(says(), "b"); assert.ok(it.told.includes("a"), "and its row is drawn without it");
+  it.pass(1000); assert.equal(says(), "b");
+  off("b"); it.pass(160); assert.equal(says(), ""); onto("a"); it.pass(599); assert.equal(says(), "", "and once it has gone the next one waits again");
 });
 
 test("a card that goes from a row in the list to one of its own, or back, leaves none behind", () => {

@@ -14,9 +14,9 @@ class Row extends View {
   render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
   draw(cx) {
     const { draw, list } = this.own, { motion } = this;
-    // Its tooltips are its own, but the cards that give way to them and the boxes around the row are the list's.
-    const { cards, rooms } = list.motion.tips ??= new Tips();
-    motion.tips ??= Object.assign(new Tips(), { cards, rooms });
+    // Its tooltips are its own, but the cards that give way to them, the boxes around the row and which row shows one are the list's.
+    const { cards, rooms, group } = list.motion.tips ??= new Tips();
+    motion.tips ??= Object.assign(new Tips(), { cards, rooms, group, own: this.own });
     motion.tipsWithin = list.motion.tipsWithin; motion.scrolling = list.motion.scrolling;
     return draw(dress(motion.on(theme(), cx)));
   }
@@ -89,7 +89,8 @@ export class RowViews {
     for (const [id, own] of this.views) {
       if (this.draws.has(id)) continue;
       // Herdr never says the pointer left a row that went.
-      for (const cards of own.list.motion.tips?.cards ?? []) cards.dropped(own);
+      own.gone = true;
+      for (const cards of own.list.motion.tips?.cards ?? []) { const left = cards.dropped(own); if (left === null) made = true; else if (left && !left.gone) cx.notify(left.entity); }
       own.entity.release(); this.views.delete(id);
     }
     if (made) cx.notify();

@@ -537,3 +537,13 @@ test("work whose session has no name yet says whose else it is, or nothing", asy
   const { byline } = await loadMod("../shared/work-rows.js");
   assert.deepEqual([byline([null]), byline([null, "nav"]), byline(["nav", "hq"])], [null, "by nav", "shared by nav and HQ"]);
 });
+
+test("two cards drawn at once, as one takes the other's place, read each session only once", async () => {
+  const { side } = await sidebar({}), { work } = side.sections, read = [], cx = { spawn: (task) => task() };
+  work.read = (address) => read.push(address);
+  const up = { address: "t1", status: "working" }, next = { address: "t2", status: "working" };
+  work.said(up, cx, 1);
+  for (let i = 0; i < 3; i++) { work.said(next, cx, 2); work.said(up, cx, 1); }
+  assert.deepEqual(read, ["t1", "t2"]);
+  work.said(up, cx, 3); assert.deepEqual(read, ["t1", "t2", "t1"], "and again the next time it opens");
+});

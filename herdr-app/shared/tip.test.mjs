@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { find, findAll, host, kids, loadMod, style, text } from "../test/fake-host.mjs";
+import { find, findAll, host, kids, loadMod, screen, style, text } from "../test/fake-host.mjs";
 
 const { tipOn, tipRoom } = await loadMod("../shared/tip.js");
 const { Motion } = await import("./motion.js");
@@ -39,7 +39,9 @@ function view({ boxes = BOX, ...more } = {}) {
   r.press = (id) => hears(id, "on_mouse_down left", {});
   r.pass = (ms) => { const until = now + ms; for (;;) { const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; waits.splice(waits.indexOf(due), 1); now = due.at; due.fn(cx); } now = until; };
   r.popup = () => popups(draw())[0];
-  r.says = () => { const root = draw(), up = popups(root); assert.ok(up.length < 2, "one at a time"); return up.length ? text(up[0]) : ""; };
+  r.frame = screen(draw, cx);
+  // Once the next one has taken the last one's place.
+  r.says = () => { if (motion.tips?.hand.last) { r.frame(); r.frame(); } const root = draw(), up = popups(root); assert.ok(up.length < 2, "one at a time"); return up.length ? text(up[0]) : ""; };
   r.anchor = () => r.popup().calls.find(([call]) => call === "anchor")[1][0];
   return r;
 }
@@ -51,6 +53,17 @@ test("the first one waits for the pointer to rest, and the next along a row is t
   r.at(250, 410); assert.equal(r.says(), "copy words");
   r.at(0, 0); r.pass(1000); assert.equal(r.says(), "");
   r.at(210, 410); assert.equal(r.says(), "", "and the wait is back once it has gone");
+});
+
+test("along a row of buttons there's a tooltip in every draw, and only ever one", () => {
+  const r = view({ boxes: { pin: BOX.pin, copy: BOX.copy } });
+  r.at(210, 410); r.pass(1000); r.frame(); assert.deepEqual(r.frame(), ["pin words"]);
+  for (const [x, was, now] of [[250, "pin", "copy"], [210, "copy", "pin"]]) {
+    r.at(x, 410);
+    const draws = [r.frame(), r.frame(), r.frame(), r.frame()], at = draws.findIndex(([shows]) => shows === `${now} words`);
+    assert.ok(at > 0 && at < 3, `the next one is there within three draws: ${draws}`);
+    assert.deepEqual(draws, draws.map((_shows, i) => [`${i < at ? was : now} words`]), "and until then the last one");
+  }
 });
 
 test("words that are drawn in the control open only where they're cut", () => {

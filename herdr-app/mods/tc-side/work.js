@@ -47,7 +47,7 @@ function toDo(row) {
 
 export class Work {
   constructor(pipeline, log, persist) {
-    this.pipeline = pipeline; this.log = log; this.persist = persist; this.words = new Map(); this.due = new Set(); this.live = new Map(); this.loose = [];
+    this.pipeline = pipeline; this.log = log; this.persist = persist; this.words = new Map(); this.opened = new Map(); this.due = new Set(); this.live = new Map(); this.loose = [];
     try { this.labels = new Map(JSON.parse(localStorage.getItem(LABELS)) ?? []); } catch { this.labels = new Map(); }
   }
 
@@ -138,9 +138,9 @@ export class Work {
     this.words.set(at, { turn, words: (r?.code === 0 && lastWords(r.stdout)) || (this.words.get(at)?.words ?? "") });
   }
   // Its last words as far as they're known. One at work says more as it goes, so it's read again when its card is about to
-  // open, which `opened` counts (null until then). Nothing is redrawn for that: the card draws as it comes up.
+  // open, which `opened` counts (null until then), for each on its own, since two are drawn as one card takes another's place. Nothing is redrawn for that: the card draws as it comes up.
   said(k, cx, opened) {
-    if (opened != null && opened !== this.opened && (LIVE.has(k.status) || !this.words.has(k.address))) { this.opened = opened; cx.spawn(() => this.read(k.address)); }
+    if (opened != null && opened !== this.opened.get(k.address) && (LIVE.has(k.status) || !this.words.has(k.address))) { this.opened.set(k.address, opened); cx.spawn(() => this.read(k.address)); }
     return this.words.get(k.address)?.words ?? "";
   }
 

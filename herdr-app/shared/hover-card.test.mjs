@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { loadMod, findAll, kids, style, text } from "../test/fake-host.mjs";
+import { loadMod, findAll, kids, screen, style, text } from "../test/fake-host.mjs";
 
 const { HoverCards } = await loadMod("../shared/hover-card.js"), { tipOn } = await loadMod("../shared/tip.js");
 const { Motion } = await import("./motion.js"), { div } = await import("gpui-kit");
@@ -13,8 +13,11 @@ function rows() {
   let now = 0;
   const cx = { notify() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } };
   const draw = (id) => cards.card(id, t, "row", () => `about ${id}`), inside = (id) => findAll(draw(id), (n) => n.elementId === `${id}-inside`)[0];
+  const frame = screen(() => div().children(["a", "b", "c"].map(draw)), cx);
   return {
-    cards, later: (ms, fn) => waits.push({ at: now + ms, fn }), up: () => ["a", "b", "c"].filter(inside).map((id) => text(inside(id))).join(),
+    cards, frame, later: (ms, fn) => waits.push({ at: now + ms, fn }),
+    // Once the draws this asks for are through. A card that isn't up yet, or not any more, is there and not seen.
+    up: () => { let shows = []; for (let i = 0; i < 4; i++) shows = frame(); return cards.warm && !shows.length ? text(inside(cards.on)) : shows.join(); },
     to: (id, from = null) => { draw(id).handlers.on_hover(true, cx); if (from) draw(from).handlers.on_hover(false, cx); }, off: (id) => draw(id).handlers.on_hover(false, cx),
     onto: (id) => inside(id).handlers.on_hover(true, cx),
     pass: (ms) => { const until = now + ms; for (;;) { const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; waits.splice(waits.indexOf(due), 1); now = due.at; due.fn(cx); } now = until; },
@@ -29,6 +32,40 @@ test("only the first card waits, and the next ones are up at once, one at a time
   r.pass(1000); assert.equal(r.up(), "about b");
   r.off("b"); r.pass(299); assert.equal(r.up(), "about b"); r.pass(1); assert.equal(r.up(), "");
   r.to("c"); r.pass(599); assert.equal(r.up(), "");
+});
+
+test("from one row to the next there's a card in every draw, and only ever one", () => {
+  const r = rows();
+  r.to("a"); r.pass(1000); assert.equal(r.up(), "about a");
+  const went = (id, from) => { r.to(id, from); return [r.frame(), r.frame(), r.frame(), r.frame()].map((shows) => shows.join(" and ")); };
+  for (const [id, from] of [["b", "a"], ["c", "b"], ["b", "c"], ["a", "b"]]) {
+    const draws = went(id, from), at = draws.indexOf(`about ${id}`);
+    assert.ok(at > 0 && at < 3, `the next one is there within three draws: ${draws}`);
+    assert.deepEqual(draws, draws.map((_shows, i) => `about ${i < at ? from : id}`), "and until then the last one");
+  }
+});
+
+test("a pointer that runs down the list keeps the card it left until it has one to give for it", () => {
+  const r = rows();
+  r.to("a"); r.pass(1000); r.up();
+  r.to("b", "a"); assert.deepEqual(r.frame(), ["about a"]); r.to("c", "b"); assert.deepEqual([r.frame(), r.frame()], [["about a"], ["about a"]]);
+  assert.equal(r.up(), "about c");
+  r.to("b", "c"); r.frame(); r.to("c", "b"); assert.deepEqual([r.frame(), r.frame(), r.frame()], [["about c"], ["about c"], ["about c"]], "back on it before it had gone");
+});
+
+test("a next card that never says how tall it is comes anyway", () => {
+  const r = rows();
+  r.to("a"); r.pass(1000); r.up(); r.to("b", "a"); r.pass(119); assert.deepEqual([r.cards.hand.last?.id, r.cards.on], ["a", "b"]);
+  r.pass(1); assert.equal(r.cards.hand.last, null); assert.equal(r.up(), "about b");
+});
+
+test("the first card near the window's bottom waits for its own height before it comes, and so starts level with its row", (tt) => {
+  const was = globalThis.window; globalThis.window = { mouse_position: () => ({ x: 5, y: 505 }), viewport_size: () => ({ width: 1000, height: 800 }) }; tt.after(() => { globalThis.window = was; });
+  const r = rows(), cx = { notify() {}, timer: { after: (ms, fn) => r.later(ms, fn) } }, draw = () => r.cards.card("d", t, "row", () => "about d", { beside: true }), frame = screen(draw, cx);
+  const row = draw(); row.handlers.on_mouse_move({ position: { x: 5, y: 505 }, bounds: { x: 0, y: 500, width: 200, height: 28 } }, cx); row.handlers.on_hover(true, cx);
+  r.pass(600); frame(); r.pass(40); assert.equal(r.cards.up, false, "it can't tell yet, and a guess would put it too high");
+  frame(); frame(); r.pass(40); assert.equal(r.cards.up, true); assert.deepEqual(frame(), ["about d"]);
+  assert.equal(style(findAll(draw(), (n) => n.kind === "popup")[0], "anchor"), "top_left");
 });
 
 test("passing over rows without resting on one opens nothing", () => {
@@ -112,7 +149,7 @@ test("a card beside its row starts level with it, and is up from the pointer's r
   pass(1); assert.equal(says("a"), "about a");
   assert.deepEqual([set("anchor"), set("top"), set("right")], ["top_left", 0, 0]);
   draw("b").handlers.on_hover(true, cx); draw("a").handlers.on_hover(false, cx);
-  assert.deepEqual([says("a"), says("b")], [null, "about b"], "the next row's at once, and never two");
+  cards.hand.now(cx); assert.deepEqual([says("a"), says("b")], [null, "about b"], "the next row's as soon as it's laid out, and never two");
   const inside = findAll(draw("b"), (n) => n.elementId === "b-inside")[0];
   draw("b").handlers.on_hover(false, cx); pass(200); inside.handlers.on_hover(true, cx); pass(1000);
   assert.equal(says("b"), "about b", "on the card");

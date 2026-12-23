@@ -4,6 +4,7 @@
 
 import { div } from "gpui-kit";
 import { Popup, h_flex } from "gpui-base";
+import { HandOver } from "./hand-over.js";
 import { textEm, textPx, wordLines } from "./lines.js";
 import { TEXT, ROW, UI_FONT, lookOf, raised } from "./look.js";
 import { GONE_MS, Motion, NEXT, pop } from "./motion.js";
@@ -33,13 +34,16 @@ const DRAWN = 0.93;
 const WORDS = 200;
 
 // The tooltips of one view, kept on its Motion. The first waits for the pointer to rest and fades in; along a row of
-// buttons the next ones are simply there. A press or a scroll takes it away until the pointer has left and come back,
+// buttons the next ones are simply there, each in the draw that takes the last one away (hand-over.js). A press or a scroll
+// takes it away until the pointer has left and come back,
 // since what it names has just been used.
 export class Tips {
   // `over` has the box of each control under the pointer, in window px, `want` the one it's resting on, and `on` the one that shows.
   // `cards` are the view's hover cards (hover-card.js), which give way to the words of a control in their row.
   // `rooms` are the boxes that hold controls (`tipRoom`), as the pointer last went over each, at `at`, and `spot` the ones around the one that shows.
-  constructor() { this.cards = new Set(); this.rooms = new Map(); this.at = this.spot = null; this.told = false; this.over = new Map(); this.quiet = new Set(); this.drawn = new Set(); this.needs = new Map(); this.want = null; this.on = null; this.warm = false; this.up = false; this.turn = 0; }
+  // `group` is shared by the rows of one list, each of which has tooltips of its own (row-views.js): the last of them to show one, in
+  // `group.shows`. `own` is the row's view, and `stays` whether this one was about to go when another row's asked it to wait.
+  constructor() { this.group = { shows: null }; this.own = null; this.stays = false; this.hand = new HandOver(); this.cards = new Set(); this.rooms = new Map(); this.at = this.spot = null; this.told = false; this.over = new Map(); this.quiet = new Set(); this.drawn = new Set(); this.needs = new Map(); this.want = null; this.on = null; this.warm = false; this.up = false; this.turn = 0; }
 
   // Before each draw. Herdr never says the pointer left something that went away under it, so what the last draw left out goes,
   // and with the pointer on anything, what this one leaves out goes right after it, since there may be no other. A draw that was
@@ -55,7 +59,7 @@ export class Tips {
   }
   // Whether a hover card is up whose row has the highlight with this name.
   shows(id) { return [...this.cards].some((cards) => cards.up && cards.rows.get(cards.on)?.lights === id); }
-  reset() { this.want = this.on = this.spot = null; this.warm = this.up = false; this.turn++; }
+  reset() { this.want = this.on = this.spot = null; this.warm = this.up = this.stays = false; this.hand.clear(); this.turn++; }
 
   // For controls that moved under the pointer and are still drawn, named by how their ids start.
   forget(start) {
@@ -98,23 +102,47 @@ export class Tips {
     if (next === this.want) return;
     this.want = next;
     const turn = ++this.turn, later = (ms, then) => cx.timer.after(ms, (cx) => { if (turn === this.turn) { then(cx); cx.notify(); } });
-    if (next !== null && this.warm) { this.on = next; this.up = true; cx.notify(); }
+    const other = next !== null && !this.warm ? this.beside() : null, { shows } = this.group;
+    // The pointer is back before another row's took over from this one's, so that one doesn't.
+    if (next !== null && shows !== this && shows?.hand.last?.by === this) { shows.reset(); this.group.shows = this; this.stays = false; if (!shows.own.gone) cx.notify(shows.own.entity); }
+    if (other) {
+      other.stays = true;
+      this.hand.begin({ id: null, by: other }, cx, (_last, cx) => { other.hand.now(cx); other.reset(); if (!other.own.gone) cx.notify(other.own.entity); cx.notify(); });
+      this.group.shows = this; this.on = next; this.warm = this.up = true; cx.notify();
+    }
+    else if (next !== null && this.warm) {
+      const { last } = this.hand;
+      if (last?.id === next) { this.hand.clear(); this.spot = last.spot; }
+      else if (this.on !== null && this.on !== next && this.spot?.id === this.on) this.hand.begin({ id: this.on, spot: this.spot, up: this.up }, cx, (_last, cx) => cx.notify());
+      this.on = next; this.up = true; cx.notify();
+    }
     else if (next !== null) {
       const show = (cx) => {
         if ([...this.cards].some((cards) => cards.going())) { later(CLOSE, show); return; } // The pointer only crosses it, on its way to a card.
-        this.on = next; this.warm = true;
+        this.on = next; this.warm = true; this.group.shows = this;
         cx.timer.after(NEXT, (cx) => { if (this.on !== null && this.want !== null) { this.up = true; cx.notify(); } });
       };
       later([...this.cards].map((cards) => cards.clears()).find((ms) => ms !== null) ?? OPEN, show);
     }
-    else if (this.warm) { later(CLOSE - GONE_MS, () => { this.up = false; }); later(CLOSE, () => { this.warm = false; this.on = null; }); }
+    else if (this.warm) this.ends(later);
+  }
+
+  // It fades once the pointer has been off it for a moment, and once more as long where the next row's isn't there yet. It ends by
+  // itself all the same, since that row can go before it gets to say so.
+  ends(later) {
+    later(CLOSE - GONE_MS, () => { if (this.stays) { this.stays = false; this.ends(later); return; } this.up = false; later(GONE_MS, () => { this.warm = false; this.on = null; }); });
+  }
+  // The tooltips of another row of this list, while one of them shows and no card is in the way of this row's.
+  beside() {
+    const { shows } = this.group;
+    return shows && shows !== this && shows.own && !shows.own.gone && this.own && shows.warm && ![...this.cards].some((cards) => cards.warm) ? shows : null;
   }
 
   // The part that follows the pointer, laid over what the control draws, taking no room and none of its clicks.
   layer(t, id, words, side) {
     this.drawn.add(id);
     if (side.cut) this.needs.set(id, textEm(words) * side.cut * DRAWN); else this.needs.delete(id);
-    const on = this.on === id, hide = (_e, cx) => this.hide(cx);
+    const on = this.on === id || this.hand.last?.id === id, hide = (_e, cx) => this.hide(cx);
     // A page left by a key and come back to says nothing of a pointer that left it meanwhile, nor does a row that moved away.
     const follows = ({ position }, cx) => { const box = this.over.get(id); if (box && !holds(box, position)) this.leave(id, cx); };
     return div().id(`${id}-tip`).absolute().inset_0().role("tooltip").when(!side.cut, (el) => el.accessibility_label(words))
@@ -125,6 +153,8 @@ export class Tips {
   // The boxes around a control, smallest first. They're read once for each time it shows, while the pointer is on it: a box
   // that didn't hear of the pointer's last move has gone or moved away since.
   around(id, box) {
+    const { last } = this.hand;
+    if (last?.id === id && this.on !== id) return last.spot.rooms;
     if (this.spot?.id === id && this.spot.box === box) return this.spot.rooms;
     const { at } = this, rooms = [...this.rooms.values()].filter((room) => at && room.at?.x === at.x && room.at?.y === at.y).map(({ box, pad, end }) => ({ ...unzoomed(box), pad, end }));
     this.spot = { id, box, rooms: rooms.sort((a, b) => a.width - b.width).map(({ x, width, pad, end }) => ({ left: x + pad, right: x + width - end })) };
@@ -136,7 +166,7 @@ export class Tips {
   // `motion.tipsWithin`, which keeps its tooltips inside. One narrower than an open sidebar has them beside it, since its buttons
   // stand one under another and one over a button would cover the next. A card it opens over the page isn't in that strip.
   shown(t, id, lines, { below = false, cut = null, draws = null, adds = 0 }) {
-    const { corner, line } = lookOf(t), box = this.over.get(id) ?? (this.spot?.id === id ? this.spot.box : undefined), rooms = box && this.around(id, box), within = t.motion.tipsWithin, its = box && unzoomed(box), beside = within < OPENS_AT && !(its && its.x + its.width > within), view = windowRoom();
+    const { corner, line } = lookOf(t), last = this.on !== id ? this.hand.last : null, spot = last?.spot ?? this.spot, box = last ? spot.box : this.over.get(id) ?? (spot?.id === id ? spot.box : undefined), rooms = box && this.around(id, box), within = t.motion.tipsWithin, its = box && unzoomed(box), beside = within < OPENS_AT && !(its && its.x + its.width > within), view = windowRoom();
     const wide = Math.min(WIDTH, Math.max(0, ...lines.map((line) => textPx(line, TEXT))) + adds + 2 * PAD + 2), tall = Math.max(ROW, lines.length * LINE_TALL + 10);
     const want = beside ? "right" : below ? "below" : "above";
     // Beside one it's level with its middle, since both are about a row tall.
@@ -146,8 +176,8 @@ export class Tips {
     const held = Popup.new(`${id}-tip-at`, div().size_full()).absolute(), at = hold === "center" ? held.inset_0() : held.top(0).bottom(0).left(Math.round(x - its.x)).w(0);
     return at.anchor(beside ? (side === "right" ? "left_center" : "right_center") : `${side === "above" ? "bottom" : "top"}_${hold}`)
       // It takes the clicks of what it covers, so it goes as soon as the pointer leaves for it.
-      .content(div().id(`${id}-tip-over`).on_mouse_move(({ position }, cx) => { if (!box || !position || !holds(box, position)) this.hide(cx); }).map(gapTo(side, GAP))
-        .child(pop(div(), this.up, slideFrom(side, SLIDE)).id(`${id}-tip-words`).min_h(ROW).max_w(WIDTH).px(PAD).py(4).rounded(corner).border_1().border_color(line).bg(t.popover).map(raised.tip)
+      .content(div().id(`${id}-tip-over`).on_mouse_move(({ position }, cx) => { if (this.on === id && (!box || !position || !holds(box, position))) this.hide(cx); }).map(gapTo(side, GAP)).when(!last, this.hand.laid(id))
+        .child(pop(div(), last ? last.up : this.up, slideFrom(side, SLIDE)).id(`${id}-tip-words`).min_h(ROW).max_w(WIDTH).px(PAD).py(4).rounded(corner).border_1().border_color(line).bg(t.popover).map(raised.tip)
           .font_family(UI_FONT).text_size(TEXT).line_height(`${LINE_TALL}px`).text_color(t.foreground).font_normal().whitespace_normal().text_decoration_0().children(lines.map((line) => (draws ? h_flex().children(draws(line)) : div().child(line))))));
   }
 }

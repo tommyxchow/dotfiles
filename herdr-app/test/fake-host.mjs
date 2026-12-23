@@ -83,6 +83,23 @@ export function restOn(cards, id, draw, cx) {
   return find(draw(), `${id}-inside`);
 }
 
+// What's to be seen of a view's popups, one draw after another. Herdr draws nothing of a popup in the draw that brings it, since
+// it measures what the popup hangs on first, and tells what's in it its size only once it's there. Each call is one draw of
+// `draw()`, and says the words of every popup that shows.
+export function screen(draw, cx) {
+  let had = new Set();
+  const told = new Set(), inside = (node) => [...(raw(node).children ?? []), ...(node.tipLayer ? [node.tipLayer] : [])];
+  const every = (node, accept, out = []) => { if (!node || typeof node !== "object") return out; if (accept(node)) out.push(node); for (const child of inside(node)) every(child, accept, out); return out; };
+  const seen = (node) => (node && typeof node === "object" ? (style(node, "opacity") === 0 ? "" : (raw(node).children ?? []).map(seen).join("") ) : text(node));
+  return () => {
+    const up = every(draw(), (n) => n.kind === "popup"), there = up.filter((n) => had.has(n.elementId)), shows = there.map(seen).filter(Boolean);
+    had = new Set(up.map((n) => n.elementId));
+    for (const id of told) if (![...there].some((n) => every(n, (e) => e.elementId === id).length)) told.delete(id);
+    for (const one of there.flatMap((n) => every(n, (e) => Boolean(e.handlers?.on_size_change)))) if (!told.has(one.elementId)) { told.add(one.elementId); one.handlers.on_size_change({ width: 300, height: 200 }, cx); }
+    return shows;
+  };
+}
+
 // All the text an element draws, its children's included, in order.
 export function text(node) {
   if (node == null || node === false) return "";
