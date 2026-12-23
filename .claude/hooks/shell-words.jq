@@ -30,13 +30,13 @@ def last_command_word:
 # A heredoc body is data unless a shell reads it. The body a shell reads comes
 # back as one word, __HD__ and the body in base64, which that shell then runs.
 def strip_heredocs:
-  (first(match("(?<!<)<<-?[ \t]*(?<q>['\"]?)(?<tag>[A-Za-z_][A-Za-z0-9_]*)\\k<q>(?<rest>[^\n]*)\n(?<body>([^\n]*\n)*?)[ \t]*\\k<tag>(?=[\\s);&|]|$)")) // null) as $m
+  (first(match("(?<!<)<<-?[ \t]*\\\\?(?<q>['\"]?)(?<tag>[A-Za-z_][A-Za-z0-9_]*)\\k<q>(?<rest>[^\n]*)\n(?<body>([^\n]*\n)*?)[ \t]*\\k<tag>(?=[\\s);&|]|$)")) // null) as $m
   | if $m == null then .
     else .[0:$m.offset] as $before
       | ($m.captures | map(select(.name != null) | {key: .name, value: .string}) | from_entries) as $c
       | $before
         + (if ($before | last_command_word | shell_name) then " __HD__" + ($c.body | @base64) + " " else " " end)
-        + $c.rest + "\n" + (.[$m.offset + $m.length:] | strip_heredocs)
+        + $c.rest + (if $c.rest | test("\\|\\s*(\\S*/)?(ba|z|da)?sh(\\s+-\\S+)*\\s*$") then " __HD__" + ($c.body | @base64) else "" end) + "\n" + (.[$m.offset + $m.length:] | strip_heredocs)
     end;
 
 def tokens:

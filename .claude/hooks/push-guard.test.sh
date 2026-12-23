@@ -165,6 +165,10 @@ expect_pass 'git commit -m "then git push origin main"'      "a commit message t
 expect_pass 'echo "run git push origin main when done"'      "an echo that mentions a push"
 expect_pass "hc run --bg --name x -- claude 'push it with git push origin main'" "a quoted brief that mentions a push"
 expect_pass $'cat >brief.md <<\'EOF\'\nWhen done, git push origin main.\nEOF' "a heredoc body that quotes a push"
+expect_pass $'cat >brief.md <<\\EOF\nWhen done, git push origin main.\nEOF' "a heredoc body whose tag is quoted with a backslash"
+for tag in '\EOF' "'EOF'" EOF; do
+  expect_block "cat <<$tag | bash"$'\ngit push origin main\nEOF' "a heredoc of $tag piped into a shell"
+done
 expect_pass $'git commit -q -F - <<\'EOF\'\nfix: stop git push origin main\nEOF\ngit push origin 1a2b3c4:main' "a heredoc commit message then a push by sha"
 expect_pass 'git log --oneline origin/main..HEAD'            "a git command that isn't a push"
 expect_pass 'grep -n "git push" README.md'                   "a search for the words"
