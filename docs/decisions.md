@@ -29,6 +29,14 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   I can hand a file over. They're a guardrail, not a wall: a script, or a path
   held in a shell variable, still gets through.
 
+- **The `GIT_CONFIG_*` lines in the settings `env` block keep git's manual out
+  of my browser (2026-12-22, my pick).** On Windows `git <command> --help`
+  opens a page in Chrome even with its output thrown away. These set
+  `help.format` to `man` for Claude Code sessions only, so git prints an error
+  there and my own `git help` still opens the page. On macOS `man` is already
+  the default. A script that sets its own `GIT_CONFIG_COUNT` replaces them.
+  OpenCode has no setting for this, only a plugin hook.
+
 - **`claudeMdExcludes` in `.claude/settings.json` stops the global file
   loading twice.** A session started outside this checkout already has the
   global file through the home link, and the first file it reads in here

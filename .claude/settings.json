@@ -5,7 +5,10 @@
   "syncClaudeAiPlugins": false,
   "env": {
     "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet",
-    "CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS": "60000"
+    "CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS": "60000",
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "help.format",
+    "GIT_CONFIG_VALUE_0": "man"
   },
   "permissions": {
     "deny": [
