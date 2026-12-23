@@ -248,6 +248,52 @@ test("a question opens in place to its choices, one question at a time, and its 
 const answerHQ = (more = {}) => { const sent = []; return open({ hc: async (args) => { sent.push(args); return { code: 0, stdout: "", stderr: "" }; }, ...more }).then((page) => ({ ...page, sent })); };
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
+// HQ can give a question's number to another one while the doc still asks the first, and an answer to that has to stay there.
+const MENU = "- 10. nav-menu: menu look (a, pick: three sections / b: one list). In ~/.claude/plans/picks.md.", FONT = "- 10. nav-menu: which font? (a, pick: Inter / b: Geist). In ~/.claude/plans/picks.md.";
+const menuIn = (title = "Menu look") => { host.state.shared["tc.docs.questions"] = [asking({ questions: [{ key: "k10", id: "10", title, options: [{ letter: "a", label: "Three sections", why: "", recommended: true }, { letter: "b", label: "One list", why: "", recommended: false }] }] })]; };
+const inDocs = async (pick) => { const { say } = await import("../../shared/doc-answers.js"), [doc] = host.state.shared["tc.docs.questions"]; say(doc, doc.questions[0], { pick, note: "", sent: null, asked: { id: "10" } }); };
+async function renumbered(title) {
+  const files = { [BOARD]: `## Needs you\n${MENU}\n`, [PICKS]: "# Picks" }, page = await answerHQ({ files }), { row, cx, sections } = page; menuIn(title); await sections.load(cx);
+  return { ...page, open: () => { click(row("question-row-10"), cx); row("question-10"); }, says: async (...lines) => { for (const said of lines) { files[BOARD] = `## Needs you\n${said}\n`; await sections.load(cx); sections.inbox.part(theme(), false, 480, cx); } } };
+}
+const PICKED = [["picked", ({ open, row, cx }) => { open(); click(row("choice-10-b"), cx); }], ["picked with Use recommended", ({ row, cx }) => { row("question-10"); click(row("recommend-all"), cx); }], ["picked in Docs", () => inDocs("b")]];
+for (const [how, pick] of PICKED) for (const [when, wait] of [["at once", () => {}], ["after the Inbox's next check", ({ tick }) => tick()]]) test(`an answer ${how} never goes to the question that took its number, ${when}`, async () => {
+  const page = await renumbered(), { row, cx, sent } = page;
+  if (how === "picked in Docs") page.tick(); // The Inbox has seen the two as one question, as it has five seconds after both are there.
+  await pick(page); wait(page); await page.says(FONT);
+  const said = text(row("question-10"));
+  assert.match(said, /Which font/); assert.doesNotMatch(said, /Your pick|One list|Three sections/);
+  const button = row("send-hq"); if (button?.handlers.on_click) { click(button, cx); await settle(); }
+  assert.deepEqual(sent, []);
+});
+const STAYS = [["gets another choice", [MENU.replace("one list", "one list / c: neither")]], ["has a choice written another way", [MENU.replace("three sections", "3 sections")]], ["gives way to another and comes back", [FONT, MENU]], ["comes back in its doc's words", [FONT, MENU.replace("menu look", "how should the nav menu look?")], "How should the nav menu look?"]];
+for (const [what, lines, only] of STAYS) for (const title of only ? [only] : ["Menu look", "How should the nav menu look?"]) test(`a pick not sent yet stays in the Inbox when its question ${what}, asked in its doc as ${title}`, async () => {
+  const page = await renumbered(title), { row, cx, sent } = page;
+  page.open(); click(row("choice-10-b"), cx); click(row("question-row-10"), cx); await page.says(...lines);
+  assert.match(text(row("question-10")), /Your pick 10b: One list/i);
+  click(row("send-hq"), cx); await settle();
+  assert.match(sent[0][2], /^10b/);
+});
+test("a doc whose question lost its number to another has its own row, with or without a pick for it that isn't sent", async () => {
+  const page = await renumbered(), { row, cx, sections: { inbox } } = page, docs = () => inbox.rows(theme(), 480).map((one) => text(one)).filter((one) => /Pick a look/.test(one)).length;
+  page.open(); click(row("choice-10-b"), cx);
+  assert.equal(docs(), 0);
+  await page.says(FONT);
+  assert.equal(docs(), 1);
+  await inDocs(null);
+  assert.equal(docs(), 1);
+  await page.says(MENU);
+  assert.equal(docs(), 0);
+});
+test("a new pick for an answer that went before its doc was read is told to Docs once", async () => {
+  const page = await answerHQ({ files: { [BOARD]: `## Needs you\n${MENU}\n`, [PICKS]: "# Picks" } }), { row, cx } = page;
+  click(row("question-row-10"), cx); row("question-10"); click(row("choice-10-b"), cx); click(row("send-hq"), cx); await settle();
+  menuIn(); host.ran.length = 0;
+  const { answering, inbox } = page.sections, [group] = inbox.answers().groups;
+  answering.pick(group, group.asks.find((ask) => ask.id === "10"), "a"); page.tick(); await settle();
+  assert.equal(host.ran.filter((one) => /changed=/.test(JSON.stringify(one))).length, 1);
+});
+
 test("picks go to HQ as one message, then the questions leave the list and stop counting", async () => {
   const { row, cx, sent } = await answerHQ();
   assert.equal(row("send-bar-hq"), null, "nothing is picked beforehand");
