@@ -52,8 +52,8 @@ function line(t, row, columns, table, room, clicks) {
 }
 
 // Agents, by their steps: every one, a session that only sits there too, or the page would seem to have lost it.
-export function steps(t, { work, at, clicks }) {
-  const rows = work.agents.map((agent) => ({ ...agent, id: agent.address })), table = at.main >= TABLE_AT, columns = table ? columnsOf(at.main) : { who: 0 };
+export function steps(t, { crew, at, clicks }) {
+  const rows = crew.all.map((agent) => ({ ...agent, id: agent.address })), table = at.main >= TABLE_AT, columns = table ? columnsOf(at.main) : { who: 0 };
   return section("steps", v_flex().when(table, (el) => el.child(h_flex().h(20).text_size(SMALL).text_color(t.dim).child(div().w(columns.name).flex_none())
     .child(columnNames(STEPS, columns.step))
     .when(columns.who > 0, (e) => e.child(div().ml(AFTER_STEPS).child("Now"))))).children(rows.map((row) => line(t, row, columns, table, at.main, clicks))));
@@ -61,8 +61,8 @@ export function steps(t, { work, at, clicks }) {
 
 // The work no agent here has, as the sidebar has it: "Retry failed uploads  #37 in review", and which sessions it could be
 // from. The only row has its heading beside it on a page with one column, so Home's Today stays in sight under it.
-export function loose(t, { work, at, clicks }) {
-  const groups = grouped(work?.loose ?? []);
+export function loose(t, { loose: all, at, clicks }) {
+  const groups = grouped(all);
   if (!groups.length) return null;
   const line = (row) => {
     const [who, color] = nowOf(t, row), hue = color === t.muted ? t.dim : color, clicked = clicks.says(row.id), counts = !clicked && row.counts, stands = clicked ?? [who, byline(row.by)].filter(Boolean).join(", ");
@@ -74,6 +74,6 @@ export function loose(t, { work, at, clicks }) {
       .when(Boolean(counts), (e) => e.child(lineCounts(t, counts, TEXT).mr(-3))) // As far from its words as from each other.
       .child((row.by?.length && !clicked ? h_flex() : div()).id(`loose-stands-${row.id}`).map((e) => (row.url && !row.by?.length ? e.flex_none() : e.min_w(0).truncate())).map(tipOn(t, `loose-stands-${row.id}`, stands, { cut: TEXT })).text_color(hue).map((e) => (row.by?.length && !clicked ? e.children(naming(t, stands, whoAre(row.by))) : e.child(stands))))).child(row.url ? leaves(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12));
   };
-  if (work.loose.length === 1 && at.abreast) return section("loose", h_flex().gap(20).items_center().child(heading(t, groups[0].id, groups[0].name)).child(line(work.loose[0]).flex_1().min_w(0)));
+  if (all.length === 1 && at.abreast) return section("loose", h_flex().gap(20).items_center().child(heading(t, groups[0].id, groups[0].name)).child(line(all[0]).flex_1().min_w(0)));
   return v_flex().id("section-loose").w_full().flex_none().gap(at.short ? SECTION_SHORT : SECTION).children(groups.map((group) => section(group.id, heading(t, group.id, group.name, group.rows.length), rows((ROW - 20) / 2, ...group.rows.map(line)))));
 }

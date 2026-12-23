@@ -185,7 +185,15 @@ function card(t, agent, view, width, { over, inFolder, title, picture, room, wor
     .child(view.cards.card(own, t, face, more, { below: true, width: openWide, head, lights: id })), go);
 }
 // Those with something under way: a session that only sits there has a card on the Agents page.
-const busy = (agent) => agent.state !== "idle" || agent.steps;
+export const busy = (agent) => agent.state !== "idle" || agent.steps;
+// Every agent in its place, and which have a card on Home. `kept` is how they were when the pointer came onto the page: each keeps its
+// place and says how it is now, one that has closed stays as it was, and a new one waits.
+export function crewOf(work, kept = null) {
+  const live = work?.agents ?? [];
+  if (!kept) return { all: live, busy: live.filter(busy) };
+  const now = new Map(live.map((agent) => [agent.address, agent])), place = (agent) => now.get(agent.address) ?? agent;
+  return { all: kept.map(place), busy: kept.filter(busy).map(place) };
+}
 
 const acrossOf = ({ main }) => { const fit = (least) => Math.floor((main + AGENT_GAP) / (least + AGENT_GAP)); return Math.max(1, fit(AGENT_LEAST), Math.min(2, fit(AGENT_LEAST_TWO))); };
 function grid(t, view, shown) {
@@ -198,9 +206,9 @@ function grid(t, view, shown) {
 
 // Home's: a few of them, and the way to the page with every one and its steps.
 export function agents(t, view) {
-  const all = view.work?.agents ?? [], across = acrossOf(view.at), shown = all.filter(busy).slice(0, across * rowsOn(view.at, across));
+  const { all, busy } = view.crew, across = acrossOf(view.at), shown = busy.slice(0, across * rowsOn(view.at, across));
   if (!shown.length) return null;
   return section("agents", heading(t, "agents", "Agents", all.length, { says: "See all", go: (cx) => view.show("agents", cx) }), grid(t, view, shown));
 }
 // The Agents page's, every one.
-export const cards = (t, view) => grid(t, view, view.work.agents);
+export const cards = (t, view) => grid(t, view, view.crew.all);

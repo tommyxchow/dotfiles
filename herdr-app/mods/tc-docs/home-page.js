@@ -10,7 +10,7 @@ import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { shared, window } from "herdr";
 import { LastLook, asked } from "./home-asked.js";
 import { HeldList, Resting } from "./shared/held-list.js";
-import { cards, agents } from "./home-cards.js";
+import { agents, busy, cards, crewOf } from "./home-cards.js";
 import { decided, shipped, wrong } from "./home-day.js";
 import { docs } from "./home-docs.js";
 import { HomeData } from "./home-facts.js";
@@ -89,7 +89,7 @@ export class HomePage {
   // `log` is the activity log, which the Activity page reads too.
   constructor(log) {
     this.log = log; this.data = new HomeData(); this.looks = new Looks(); this.pictures = new Pictures(); this.cards = new HoverCards(); this.views = new RowViews([...OWN.keys()].map((part) => part.name).concat([HOME, AGENTS].map((id) => `bar-${id}`))); this.parts = new Map(); this.clicks = new Clicks();
-    this.looked = new LastLook(); this.held = new HeldList(); this.heldReviews = new HeldList(); this.rest = new Resting(); this.rest.cards.add(this.cards); this.asks = { were: new Map() }; this.allNeeds = this.allAsked = false; this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
+    this.looked = new LastLook(); this.held = new HeldList(); this.heldRows = new HeldList(); this.rest = new Resting(); this.rest.cards.add(this.cards); this.asks = { were: new Map() }; this.allNeeds = this.allAsked = false; this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
     this.awake = this.ticked = Date.now();
   }
 
@@ -97,35 +97,36 @@ export class HomePage {
   tick(cx, id) {
     this.look();
     if (id === HOME) this.looked.tick();
-    if ([this.held, this.heldReviews].filter((list) => list.tick()).length) cx.notify();
+    if ([this.held, this.heldRows].filter((list) => list.tick()).length) cx.notify();
     this.data.tick(cx);
     this.looks.tick(cx); this.pictures.tick(cx);
     // Times to go and the day's strip move on by the minute.
     const minute = Math.floor(Date.now() / 60_000);
     if (minute !== this.minute || this.isStale() !== this.staleDrawn) { this.minute = minute; cx.notify(); }
   }
-  leave() { this.views.putOut(); this.held.drop(); this.heldReviews.drop(); this.rest.here.clear(); this.cards.reset(); }
-  // A new review moves every row under it, so while the pointer moves over Home the list stays as it was. Never from old or
-  // missing facts, which would then stay up.
-  holdReviews(cx, now = Date.now()) {
-    const work = this.fresh(WORK, now), held = this.heldReviews;
+  leave() { this.views.putOut(); this.held.drop(); this.heldRows.drop(); this.rest.here.clear(); this.cards.reset(); }
+  // A new review moves every row under it, and an agent that starts, closes or changes state every card after it, so while the pointer
+  // moves over the page they stay as they were, as the sidebar's agents do. Never from old or missing facts, which would then stay up.
+  holdRows(cx, now = Date.now()) {
+    const work = this.fresh(WORK, now), held = this.heldRows;
     if (!work || work.stale || now - this.awake < AWAKE_MS) return;
-    if (!held.asks) { this.holdFrom = now; held.hold(work.reviews ?? [], now); }
+    if (!held.asks) { this.holdFrom = now; held.hold({ reviews: work.reviews ?? [], agents: work.agents, loose: work.loose }, now); }
     else if (now - this.holdFrom < HOLD_MOST) held.hold(held.asks, now);
-    else this.freeReviews(cx);
+    else this.freeRows(cx);
   }
-  freeReviews(cx) {
-    const held = this.heldReviews.asks;
+  freeRows(cx) {
+    const held = this.heldRows.asks;
     if (!held) return;
-    this.heldReviews.drop();
+    this.heldRows.drop();
     // Drawn again only for what changed meanwhile, since the pointer goes on and off the page all through a drag of its edge.
-    if (JSON.stringify(held) !== JSON.stringify(this.fresh(WORK)?.reviews ?? [])) cx.notify();
+    const work = this.fresh(WORK), places = (agents = []) => agents.map((agent) => [agent.address, busy(agent)]);
+    if (JSON.stringify([held.reviews, places(held.agents), held.loose]) !== JSON.stringify([work?.reviews ?? [], places(work?.agents), work?.loose])) cx.notify();
   }
   pick(id) { localStorage.setItem(VIEW, id); this.cards.reset(); this.scrolls.get(AGENTS).scroll_to_item(0); }
 
   // Notes that the page is on screen, and since when: nothing asks for it while it isn't, and it can be drawn meanwhile.
   look(now = Date.now()) {
-    if (now - this.ticked > AWAKE_MS) { this.awake = now; this.held.drop(); this.heldReviews.drop(); this.cards.reset(); } // The pointer left while it was away.
+    if (now - this.ticked > AWAKE_MS) { this.awake = now; this.held.drop(); this.heldRows.drop(); this.cards.reset(); } // The pointer left while it was away.
     this.ticked = now;
   }
   // What the sidebar shared, or { stale } when it plainly stopped. Just back on screen, the last of it stays up until the
@@ -169,9 +170,9 @@ export class HomePage {
   // Every agent, one way or the other, under how they stand. The switch isn't there with nothing to switch, and until the
   // sidebar has shared there's nothing said at all, since that would read as an answer.
   agents(t, view, cx) {
-    const { at, work } = view, room = at.two ? at.main + at.gap + at.side : at.main, shown = viewOf(localStorage.getItem(VIEW)), any = Boolean(work?.agents.length), under = { ...view, at: { ...at, main: room } };
+    const { at, work, crew } = view, room = at.two ? at.main + at.gap + at.side : at.main, shown = viewOf(localStorage.getItem(VIEW)), any = crew.all.length > 0, under = { ...view, at: { ...at, main: room } };
     const stands = !work ? "" : work.stale ? HIDDEN : agentsLine(work, true) || "No agents are running. Each one you start shows here.";
-    const beside = textPx("Agents", at.headline) + 18 + textPx(stands, LEAD) + 24 + switchPx(VIEWS.map((one) => one.label)) <= room, line = stands && div().id("agents-stand").min_w(0).text_size(LEAD).text_color(t.muted).child(stands);
+    const fits = textPx("Agents", at.headline) + 18 + textPx(stands, LEAD) + 24 + switchPx(VIEWS.map((one) => one.label)) <= room, beside = this.rest.keep("agents-beside", fits, room), line = stands && div().id("agents-stand").min_w(0).when(beside, (e) => e.truncate()).text_size(LEAD).text_color(t.muted).child(stands);
     return v_flex().w(room).gap(at.short ? 12 : 20)
       .child(h_flex().gap(24).items_center().justify_between()
         .child((beside ? h_flex().items_baseline().gap(18) : v_flex().gap(4)).min_w(0).child(div().flex_none().text_size(at.headline).line_height(1.2).font_semibold().text_color(t.foreground).child("Agents")).when(Boolean(line), (e) => e.child(line)))
@@ -189,8 +190,8 @@ export class HomePage {
     const at = layoutOf(width, height), now = Date.now(), { data } = this, scroll = this.scrolls.get(id);
     motion.back = Math.max(motion.back, this.awake); // A step that changed while the page was away isn't walked to.
     this.looks.want([]); this.looks.cx = cx; this.pictures.want([]); // For this draw only.
-    const work = this.fresh(WORK, now), reviews = work && !work.stale ? this.heldReviews.asks ?? work.reviews ?? [] : [];
-    const view = { at, motion, looks: this.looks, pictures: this.pictures, needs: this.fresh(NEEDS, now), work, reviews, log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: () => this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, cheer, looked: this.looked, held: this.held, rest: this.rest, asks: this.asks, allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
+    const work = this.fresh(WORK, now), kept = work && !work.stale ? this.heldRows.asks : null, reviews = kept?.reviews ?? work?.reviews ?? [];
+    const view = { at, motion, looks: this.looks, pictures: this.pictures, needs: this.fresh(NEEDS, now), work, reviews, crew: crewOf(work, kept?.agents), loose: kept?.loose ?? work?.loose ?? [], log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: () => this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, cheer, looked: this.looked, held: this.held, rest: this.rest, asks: this.asks, allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
     const said = headlineOf(view.needs), tinted = id === HOME && said.clear;
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) motion.forget(LEAVING);
@@ -198,7 +199,7 @@ export class HomePage {
       .child(div().relative().w_full().flex_none()
         .child(wash(t.finished, WASH).id("tint-green").opacity(tinted ? 1 : 0).transition("opacity", DRIFT))
         .child(div().id("page-rows").pl(at.left).pt(top).pb(64)
-          .when(id === HOME, (e) => e.on_mouse_move((_e, cx) => this.holdReviews(cx)).on_hover((over, cx) => (over ? this.holdReviews(cx) : this.freeReviews(cx))))
+          .on_mouse_move((_e, cx) => this.holdRows(cx)).on_hover((over, cx) => (over ? this.holdRows(cx) : this.freeRows(cx)))
           .child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx)))))
       .child(this.views.part(t, `bar-${id}`, (t) => div().size_full().children(scrollBar(t, `page-${id}`, scroll)), div().absolute().inset_0()));
   }

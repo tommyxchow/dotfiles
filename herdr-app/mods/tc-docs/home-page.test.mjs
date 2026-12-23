@@ -589,6 +589,29 @@ test("the reviews stay as they were while the pointer moves over Home, but never
   }
 });
 
+test("under a moving pointer no agent's card or row moves on either page when one closes, starts or goes idle, and each still says how it is now", async () => {
+  for (const [page, view, row] of [["home", "cards", /^agent-(\w+)-card$/], ["agents", "cards", /^agent-(\w+)-card$/], ["agents", "steps", /^work-(\w+)$/]]) {
+    const share = (agents) => { host.state.shared["tc.home.work"] = { at: Date.now(), ...work(agents) }; }, first = [agent("a", "working"), agent("b", "working"), agent("c", "working", { says: "Reading" })];
+    const it = await mod({ page, ...shared(CLEAR, work(first)) }); localStorage.setItem("agents.view", view);
+    const listed = () => [...new Set(findAll(it.draw(), (n) => row.test(n.elementId ?? "")).map((n) => n.elementId.match(row)[1]))].join("");
+    assert.equal(listed(), "abc", `${page} ${view}`); it.it.awake = 0;
+    it.at("page-rows").handlers.on_mouse_move({}, it.cx);
+    share([agent("d", "blocked"), agent("b", "idle", { steps: null }), agent("c", "working", { says: "Writing it up" })]);
+    assert.equal(listed(), "abc", `${page} ${view} under the pointer`);
+    assert.match(text(it.at("page-rows")), /Writing it up/);
+    const drew = it.drew(); it.at("page-rows").handlers.on_hover(false, it.cx);
+    assert.ok(it.drew() > drew); assert.equal(listed(), page === "home" ? "dc" : "dbc", `${page} ${view} once it has gone`);
+  }
+});
+
+test("a pull request no agent has keeps its place under a moving pointer once it's merged", async () => {
+  const pr = (n) => ({ ...PR, id: `pr${n}`, name: `Part ${n}`, number: n }), page = await mod(shared(CLEAR, work([], [pr(1), pr(2)])));
+  const listed = () => new Set(findAll(page.draw(), (el) => /^loose-pr\d$/.test(el.elementId ?? "")).map((el) => el.elementId)).size;
+  assert.equal(listed(), 2); page.it.awake = 0; page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  host.state.shared[WORK] = { at: Date.now(), ...work([], [pr(2)]) }; assert.equal(listed(), 2);
+  page.at("page-rows").handlers.on_hover(false, page.cx); assert.equal(listed(), 1);
+});
+
 test("one row of other work has its heading beside it, and more or a narrow page put the heading over them", async () => {
   const heads = async (rows, width) => { const page = await mod({ page: "home", width, ...shared(CLEAR, work([agent("nav", "working")], rows)) }); return kids(page.at("section-prs") ?? page.at("section-loose")).length; };
   assert.equal(await heads([PR], 740), 1);
