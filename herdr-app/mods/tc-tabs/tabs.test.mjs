@@ -460,9 +460,82 @@ test("a card goes when the row moves, on a middle press, and with the agent it w
   r = await setup(); host.state.panes[1].program = { name: "pwsh", shell: true, icon: "shell.svg" }; gone(r);
 });
 
+test("a tab that takes another name keeps its width while the pointer is on the row, and has its own once it's gone", async () => {
+  const r = await open(), wide = (id) => style(r.tab(id), "w"), name = (now) => { host.state.spaces[0].tabs[1].name = now; };
+  r.draw().handlers.on_hover(true, r.cx); r.draw();
+  name("a much longer name than it had");
+  assert.equal(text(r.tab("two")), "a much longer name than it had", "it says so at once");
+  assert.deepEqual(NAMES.map(wide), [96, 96, 96]);
+  r.size(); // Nor is that width taken for the one its new name wants.
+  assert.equal(r.row.wants.get("a much longer name than it had|false|14"), undefined);
+  r.draw().handlers.on_hover(false, r.cx);
+  assert.deepEqual(NAMES.map(wide), [undefined, undefined, undefined]);
+  r.draw().handlers.on_hover(true, r.cx); r.draw(); host.state.spaces[0].tabs.pop();
+  assert.equal(wide("one"), 96, "one that closes leaves the others as wide");
+});
+
+test("a pointer that stays still, as one that left the window over the row does, lets the tabs go until it moves there again", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
+  const r = await open(), kept = () => style(r.tab("one"), "w") !== undefined;
+  r.draw().handlers.on_hover(true, r.cx); r.draw(); assert.equal(kept(), true);
+  t.mock.timers.tick(6000); r.move(120); t.mock.timers.tick(6000); r.settle(); assert.equal(kept(), true, "it moved meanwhile");
+  t.mock.timers.tick(6000); r.settle(); assert.equal(kept(), false);
+  r.move(130); assert.equal(kept(), true);
+  r.draw().handlers.on_hover(false, r.cx); r.move(600); assert.equal(kept(), false, "and off the row it keeps nothing");
+});
+
+test("tabs not measured yet, as after a reload, aren't kept at any width", async () => {
+  const r = await open(); r.row.widths.clear(); r.row.rowWidth = undefined;
+  r.draw().handlers.on_hover(true, r.cx); r.draw();
+  assert.equal(style(r.tab("one"), "w"), undefined);
+});
+
+test("tabs that go sideways still do with the pointer on the row", async () => {
+  const r = await open({ names: MANY }), wide = r.narrow(), laid = () => [r.row.strip.whole, r.row.strip.pitch];
+  const before = laid(); r.draw().handlers.on_hover(true, r.cx); r.draw();
+  assert.deepEqual(laid(), before); assert.equal(style(r.tab("one"), "w"), wide - 4);
+});
+
 test("a tab's mark that grows is measured again, so the row has room for it", async () => {
   const r = await open(), docs = (...paths) => { host.state.shared["tc.docs.needs"] = paths.map((path) => ({ path, title: path, at: Date.now() })); };
   host.state.panes[1] = { tab: "two", mod: "tc-docs", name: "Docs" }; host.state.shared["tc.docs.shows"] = { two: "docs" }; docs("a"); r.size();
   const had = r.row.wants.size; docs("a", "b"); r.size();
   assert.equal(r.row.wants.size, had + 1, "one with a count isn't as wide as one with a dot");
+});
+
+// A row of vim tabs, which have no card, each laid out as wide as `wide` or as it's drawn. `total` is what they take in all.
+async function crowded(names, rowWidth, wide = null) {
+  const r = await open({ names, active: names[0] }), ids = () => host.state.spaces[0].tabs.map((tab) => tab.id), of = (id) => style(r.tab(id), "w") ?? style(r.tab(id), "max_w");
+  for (const pane of host.state.panes) pane.program = { name: "vim", icon: "vim.svg" };
+  r.row.wants.clear(); r.row.rowWidth = rowWidth; r.draw();
+  const lay = () => { for (const el of findAll(r.draw(), (n) => /^tab-slot-/.test(n.elementId ?? ""))) el.handlers.on_size_change({ width: (wide ?? of(el.elementId.split("-").at(-1)) + 4) + 14 }, r.cx); };
+  lay();
+  return { ...r, of, lay, total: () => ids().reduce((sum, id) => sum + of(id) + 4, 0), over: (on) => { r.draw().handlers.on_hover(on, r.cx); r.draw(); }, resize: (width) => r.draw().handlers.on_size_change({ width }, r.cx) };
+}
+const LONG = ["one", "two", "three", "four"].map((n) => `a rather long tab name ${n}`);
+
+test("a window made narrower with the pointer on the row takes its tabs in with it", async () => {
+  const r = await crowded(LONG, 1900, 235); r.over(true); r.resize(1080);
+  const on = r.total(); r.over(false);
+  assert.equal(on, r.total());
+});
+
+test("closing one of a row that went sideways leaves no tab out of reach", async () => {
+  const names = Array.from({ length: 10 }, (_, i) => `t${i}`), r = await crowded(names, 1400);
+  for (let width = 1400; !r.row.strip.pitch; width -= 10) { r.row.rowWidth = width; r.draw(); }
+  r.lay(); r.over(true);
+  host.state.spaces[0].tabs.pop(); r.draw();
+  assert.equal(style(r.tab("t1"), "w"), undefined, "kept at that one width, the last would be past the end");
+});
+
+test("a cut name has its tooltip with the pointer on the row, and a whole one has none", async () => {
+  const names = ["one", "two", "six", "ten"].map((n) => `settings page ${n}`), r = await crowded(names, 960), tip = () => Boolean(r.tab(names[1]).tip);
+  assert.ok(!r.row.strip.pitch && r.of(names[1]) < 160, "cut by the room, not by the most a name takes"); assert.equal(tip(), true); r.over(true); assert.equal(tip(), true);
+  const whole = await open(); for (const pane of host.state.panes) pane.program = { name: "vim", icon: "vim.svg" };
+  whole.draw().handlers.on_hover(true, whole.cx); whole.draw(); assert.ok(!whole.tab("two").tip);
+});
+
+test("a tab too narrow for its usual insides doesn't get them under the pointer", async () => {
+  const r = await crowded(["settings page"], 180), inset = () => style(r.tab("settings page"), "pl");
+  const had = inset(); assert.equal(had, 4); r.over(true); assert.equal(inset(), had);
 });

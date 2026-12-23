@@ -526,4 +526,6 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   A name given by hand stays, with the mark. Two others were drawn: the question
   on a second line, too cramped in a row this low, and a tab split between what
   you were reading and what asks, 140 pixels wider, which pushes every tab after
-  it.
+  it. While the pointer is on the row every tab keeps its width, so a new name
+  never moves one from under a press. That ends once it's been still for eight
+  seconds, since Herdr doesn't say when a pointer leaves the window.

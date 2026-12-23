@@ -17,6 +17,7 @@
 // - Resting on an agent's tab opens the card its row in the sidebar has. The Docs tab goes by the doc in it, or by one that
 //   began to ask while it was behind another, with the dot and the tint an agent's has, or how many ask (shared/doc-tab.js). Every tooltip is ours (shared/tip.js), and any other tab's says its full name where that's cut
 //   (Herdr's is the open tab's name).
+// - A tab that takes another name keeps its width while the pointer is on the row, so nothing moves from under a press.
 // - With less room every tab gets narrower, and then the row goes sideways and rests on whole tabs (shared/tab-strip.js): a
 //   thumb wheel, a swipe or Shift with the wheel moves it, and a plain wheel still goes from tab to tab. Herdr's row fades the
 //   tab it cuts at each end, and has a count of the hidden ones there.
@@ -60,6 +61,8 @@ const isCut = ({ name }, room) => textPx(name, TEXT) > Math.min(NAME_MOST, room)
 // How far a press moves before it's a drag, so a click with a shaky hand still opens the tab, and how far under the
 // row the pointer has to be to call one off.
 const DRAG_FROM = 4, CALL_OFF = 60;
+// How long a pointer that doesn't move on the row still keeps the tabs as wide as they are.
+const STILL = 8000;
 // How long it's held at an end between one hidden tab and the next, so each can be seen as it comes.
 const PULL_MS = 260;
 // How long a drop is shown before Herdr has it, and then taken back.
@@ -123,6 +126,10 @@ export default class Tabs extends View {
     // The tabs' ids as last drawn, where each one was, and how far each still has to come to its new place.
     this.order = ""; this.drawnAt = new Map(); this.slides = null; this.turn = 0;
     this.sent = null; // The order a drop asked for, until Herdr has it.
+    this.squeezed = false; // Whether tabs are too narrow for their usual insides.
+    // Whether the pointer is on the row and about to press, and how wide each tab was as it got there. `inside` is only whether
+    // it's there, which it stays for Herdr once it leaves the window over the row.
+    this.over = false; this.held = null; this.inside = false; this.movedAt = 0; this.still = null;
     // The keys that close or rename something, which ask as the × and a second press do.
     if (!checking()) cx.spawn(async (cx) => {
       for (;;) {
@@ -142,6 +149,8 @@ export default class Tabs extends View {
 
   // Every move in the window, since a drag goes on past the row's edge.
   moved(e, cx) {
+    this.movedAt = Date.now();
+    if (this.inside && !this.over) this.hovered(true, cx);
     const press = this.press;
     if (!press) return;
     if (e.pressed_button !== "left") { this.press = null; cx.notify(); return; } // Let go where nothing said so.
@@ -236,6 +245,32 @@ export default class Tabs extends View {
     const at = starts(ids, this.widths), by = new Map(ids.map(id => [id, (this.drawnAt.get(id) ?? at.get(id)) - at.get(id)]).filter(([, px]) => Math.abs(px) > 1));
     const slides = this.slides = by.size && !isStill() ? { by, home: false } : null;
     if (slides) cx.timer.after(NEXT, cx => { slides.home = true; cx.notify(); });
+  }
+
+  // A tab's name changes by itself, like the Docs tab's when a doc begins to ask. With the pointer on the row every tab keeps the
+  // width it had, so none moves from under a press, and they take their new ones once it's gone. A tab that comes or goes moves
+  // them anyway, and so does a row they'd run past the end of. In one that goes sideways they're one width, whatever they say.
+  keptWidths(tabs, rowWidth, most, fits) {
+    const of = `${tabs.map((tab) => tab.id).sort().join("|")}|${rowWidth}`;
+    if (!this.over || this.held?.of !== of) {
+      const widths = new Map(tabs.map((tab) => [tab.id, this.widths.get(tab.id)])), measured = tabs.every((tab) => this.widths.has(tab.id));
+      this.held = this.over && fits && measured && [...widths.values()].reduce((sum, wide) => sum + wide, 0) <= most + 1 ? { of, widths } : null;
+    }
+    return this.held?.widths ?? null;
+  }
+
+  hovered(inside, cx) {
+    this.inside = inside; this.movedAt = Date.now();
+    if (inside !== this.over) { this.over = inside; cx.notify(); }
+    if (inside) this.waitStill(cx, STILL);
+  }
+  waitStill(cx, ms) {
+    this.still?.cancel();
+    this.still = cx.timer.after(ms, (cx) => {
+      const left = this.movedAt + STILL - Date.now(); this.still = null;
+      if (!this.over) return;
+      if (left > 0) this.waitStill(cx, left); else { this.over = false; cx.notify(); }
+    });
   }
 
   // ---- What Herdr's own row does
@@ -452,10 +487,13 @@ export default class Tabs extends View {
     // Every tab as wide as it wants while they fit, then the widest ones less, and then all of them one width, going sideways.
     const wantOf = tab => `${faces.get(tab.id).name}|${Boolean(tab.zoomed)}|${markPx(faces.get(tab.id))}`, guess = tab => Math.min(NAME_MOST, textPx(faces.get(tab.id).name, TEXT)) + around(faces.get(tab.id)) + 2 * SIDE;
     const cap = shown.length ? widest(shown.map(tab => this.wants.get(wantOf(tab)) ?? guess(tab)), tabWidth - this.lap, { least: NARROW }) : Infinity;
-    const fits = cap !== null, listed = !fits && tabWidth - button >= least;
+    const held = this.keptWidths(shown, rowWidth, tabWidth - this.lap, cap !== null), fits = held !== null || cap !== null, listed = !fits && tabWidth - button >= least;
     const { whole, each } = fits ? { whole: shown.length, each: 0 } : evenly(tabWidth - this.lap - (listed ? button : 0), { least: NARROW });
-    const room = fits ? cap : each, narrowTab = room < NARROW - 10, most = Math.max(0, room - 2 * SIDE);
-    const lookFor = ({ active: open }) => ({ open, sheet: open && sheet, squeeze: narrowTab, compact, most, wide: fits ? null : most });
+    const room = fits ? cap ?? Infinity : each, most = Math.max(0, room - 2 * SIDE);
+    if (!held) this.squeezed = room < NARROW - 10;
+    const lookFor = ({ id, active: open }) => { const kept = held && held.get(id) - 2 * SIDE; return { open, sheet: open && sheet, squeeze: this.squeezed, compact, most: kept ?? most, wide: kept ?? (fits ? null : most) }; };
+    // A kept width is a whole name's or a cut one's, so it's by what the tab wants.
+    const cut = (tab, face, look) => (held && (this.wants.get(wantOf(tab)) ?? guess(tab) + 8) > held.get(tab.id) + 1) || isCut(face, held ? Infinity : look.most - around(face));
     this.strip.lay(fits ? { all: shown.length } : { all: shown.length, whole, pitch: each });
     if (!this.dragging() && !this.rest) this.strip.keep(selected, active, cx);
     // A card goes when the row starts to move, and when its tab goes or has no more to say, like an agent's that ended.
@@ -475,7 +513,7 @@ export default class Tabs extends View {
     const item = (tab, i) => {
       const look = lookFor(tab), face = faces.get(tab.id), id = tab.id, coming = this.slides && !this.slides.home;
       // A name that fits and has nothing to add needs no tooltip, and one with a card has that.
-      const onClose = this.motion.has(`close-${id}`), says = drag ? null : onClose ? "Close tab" : face.about ? null : look.squeeze || isCut(face, look.most - around(face)) || face.state || face.asks || face.others.length ? face.says : null;
+      const onClose = this.motion.has(`close-${id}`), says = drag ? null : onClose ? "Close tab" : face.about ? null : look.squeeze || cut(tab, face, look) || face.state || face.asks || face.others.length ? face.says : null;
       const el = this.tab(t, tab, face, look)
         .on_mouse_down("left", (e, cx) => {
           // Both on this one, not the first on the × of one that has closed.
@@ -495,7 +533,7 @@ export default class Tabs extends View {
           const wide = size.width / zoom - this.lap, want = wantOf(tab);
           if (this.widths.get(id) !== wide) this.widths.set(id, wide); // The same one is only drawn under a new name (settle).
           // Under what it could have been, it's as wide as it wants.
-          if (fits && wide < room - 1 && this.wants.get(want) !== wide) { this.wants.set(want, wide); cx.notify(); }
+          if (fits && !held && wide < room - 1 && this.wants.get(want) !== wide) { this.wants.set(want, wide); cx.notify(); }
         })
         // The dragged one leaves its room behind, which is the gap it would fill, with a soft slot to say so.
         .child(up?.id === id ? div().relative().child(inside.opacity(0)).child(div().absolute().top((TAB_HEIGHT - ROW) / 2).left(compact ? SIDE : FOOT).right(compact ? SIDE : FOOT).h(ROW).rounded(lookOf(t).corner).bg(t.selected)) : inside);
@@ -532,6 +570,7 @@ export default class Tabs extends View {
         this.rowWidth = width;
         cx.notify();
       })
+      .on_hover((inside, cx) => this.hovered(inside, cx))
       .on_window_mouse_move((e, cx) => this.moved(e, cx))
       .on_window_mouse_up("left", (_e, cx) => this.dropped(cx))
       // Let go somewhere else. A tab under the pointer is told after this.
