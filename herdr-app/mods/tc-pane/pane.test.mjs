@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, style, text } from "../../test/fake-host.mjs";
+import { FONT, host, loadMod, find, findAll, style, text } from "../../test/fake-host.mjs";
 
 const cx = () => ({ focus_handle: () => ({ focus() {}, is_focused: () => false }), timer: { every() {}, after() {} }, notify() {}, spawn() {} });
 
@@ -40,7 +40,7 @@ test("over a page it's the page's own row, and a press gives the page the keyboa
 
 test("the arrow beside Aa lists every reading font, each in its own, and stays open as one after another is pressed", async () => {
   const doc = { key: "~/docs/plan.md", title: "The plan", name: "The plan", on: true, asks: false }, bar = { page: "docs", back: true, forward: false, docs: [doc], tools: { changes: null, find: false, contents: null, beside: false, wide: null, serif: true, font: "Literata" }, next: null, waits: 0, split: "beside" };
-  host.reset({ props: { pane: "p" }, panes: [{ pane: "p", tab: "t", mod: "tc-docs", name: "Docs" }], focused: { tab: "t", pane: "p" }, spaces: [{ id: "s", tabs: [{ id: "t" }] }], shared: { "tc.docs.bar": { t: bar } }, layoutOptions: { docs_font: "libron" } });
+  host.reset({ props: { pane: "p" }, panes: [{ pane: "p", tab: "t", mod: "tc-docs", name: "Docs" }], focused: { tab: "t", pane: "p" }, spaces: [{ id: "s", tabs: [{ id: "t" }] }], shared: { "tc.docs.bar": { t: bar }, [FONT]: { font: "libron" } } });
   const { SERIFS } = await loadMod("../shared/serifs.js"), { default: Pane } = await loadMod("tc-pane/main.js"), pane = new Pane(), at = cx(), ticks = [];
   at.timer.every = (_ms, fn) => ticks.push(fn);
   pane.init(null, at); pane.bar.width = 1200;

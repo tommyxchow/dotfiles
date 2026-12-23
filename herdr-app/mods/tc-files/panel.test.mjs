@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { host, loadMod, style, kids, find, findAll, fontOf, icons, text, theme } from "../../test/fake-host.mjs";
+import { FONT, host, loadMod, style, kids, find, findAll, fontOf, icons, text, theme } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { InputState } from "../../test/fake-modules/gpui-base.mjs";
 import { ROW, BAR, BESIDE_AT, dress, mix } from "../../shared/look.js";
@@ -1352,11 +1352,11 @@ test("a Markdown page is set in the font picked for docs", async () => {
   const { panel, run, draw } = await docPanel({ "C:/plans/p.md": "# Plan\n\nOne." });
   await run((cx) => panel.show({ abs: "C:/plans/p.md", path: "p.md" }, cx));
   const font = () => fontOf(draw(), "One.");
-  assert.equal(font(), "Allo TT", "a layout without the setting");
-  host.state.layoutOptions = { docs_font: "libron" };
+  assert.equal(font(), "Allo TT", "nothing picked");
+  host.state.shared[FONT] = { font: "libron" };
   assert.equal(font(), "Literata");
   assert.equal(fontOf(draw(), "Plan"), "Literata");
-  host.state.layoutOptions = {};
+  delete host.state.shared[FONT];
 });
 
 test("a page is read again on each refresh, though its folder's watch saw nothing", async () => {

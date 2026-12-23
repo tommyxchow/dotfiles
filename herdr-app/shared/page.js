@@ -4,11 +4,12 @@
 
 import { div, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, TextView, Scrollbar } from "gpui-base";
-import { checking, layoutOptions, settings, theme } from "herdr";
+import { checking, settings, theme } from "herdr";
 import { listOf, columnsOf, headless, literal, cells, codeOf, plain, wordsOf, FILLER } from "./markdown.js";
 import { textButton, toggleButton } from "./buttons.js";
 import { codeFont } from "./code-font.js";
 import { folderIn, overflows, textPx } from "./lines.js";
+import { readingFont } from "./reading-font.js";
 import { SERIFS } from "./serifs.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
 import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, UI_FONT, lookOf } from "./look.js";
@@ -22,11 +23,10 @@ export const TEXT_WIDTH = 640;
 export const titleSize = (width) => (width < 560 ? 24 : 30);
 
 // The font a page's running text is set in: its title, headings, paragraphs and lists. The rest of it, like tables,
-// captions and buttons, is in UI_FONT, which reads better small. Settings > Look offers two (make-layout.mjs): Serif,
-// saved as "libron", the first one there was, whichever serif it means now, and Sans, which is also what a layout without the
-// setting gets, and "figtree", a third choice until December 2026. The setting under it says which serif.
-export const serif = () => layoutOptions().docs_font === "libron";
-const serifFont = () => (SERIFS.find((s) => s.value === layoutOptions().docs_serif) ?? SERIFS[0]).family;
+// captions and buttons, is in UI_FONT, which reads better small. Aa on the page picks it (reading-font.js). Sans is also what
+// nothing picked gets, and "figtree", a third choice until December 2026.
+export const serif = () => readingFont().font === "libron";
+const serifFont = () => (SERIFS.find((s) => s.value === readingFont().serif) ?? SERIFS[0]).family;
 export const pageFont = () => (serif() ? serifFont() : UI_FONT);
 export const reading = (el) => el.font_family(pageFont());
 // A table column on average narrower than LEAST breaks ten-letter words, so the table takes FAIR

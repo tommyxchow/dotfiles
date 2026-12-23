@@ -5,7 +5,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, unlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, fontOf, kids, style, text, theme } from "../../test/fake-host.mjs";
+import { FONT, host, loadMod, find, findAll, fontOf, kids, style, text, theme } from "../../test/fake-host.mjs";
 const { textPx } = await loadMod("../shared/lines.js");
 
 let root, home;
@@ -212,7 +212,7 @@ test("a narrow bar drops its counts before they'd cut the file's name, however l
 });
 
 test("in Serif the page's running text is set in it, and its file rows and captions aren't", async () => {
-  const { panel, draw } = await open({ layoutOptions: { docs_font: "libron" } }), page = draw();
+  const { panel, draw } = await open({ shared: { [FONT]: { font: "libron" } } }), page = draw();
 
   assert.equal(fontOf(page, panel.reader.page.summary.title), "Literata");
   assert.equal(fontOf(page, "save.js"), "Allo TT");
@@ -633,12 +633,12 @@ test("folded taken-out text is taken for the one row it shows, so a fast scroll 
   assert.ok(gone({ count: 2, text: "Two lines." }) < 48, "a line or two shows as it is");
 });
 
-test("another serif picked in Settings measures the whole page again", async (ctx) => {
+test("another serif picked on a doc measures the whole page again", async (ctx) => {
   ctx.mock.method(performance, "now", () => 0); // A busy PC runs out the time for one draw, which then leaves pieces out.
-  const { panel, draw, measure } = await open({ layoutOptions: { docs_font: "libron" } });
+  const { panel, draw, measure } = await open({ shared: { [FONT]: { font: "libron" } } });
   measure(); panel.reader.height = 100; panel.reader.page.heights.forEach((_h, key, map) => map.set(key, 1000));
   const drawn = () => findAll(draw(), (n) => String(n.elementId ?? "").startsWith("item-")).length, near = drawn();
-  host.state.layoutOptions = { docs_font: "libron", docs_serif: "plex" };
+  host.state.shared[FONT] = { font: "libron", serif: "plex" };
 
   assert.ok(near < panel.reader.page.items.length);
   assert.equal(drawn(), panel.reader.page.items.length);

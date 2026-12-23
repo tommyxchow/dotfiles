@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { writeFileSync, existsSync, rmSync, mkdirSync, realpathSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
-import { restOn, host, loadMod, nested, find, findAll, fontOf, text, style, storage, theme, kids } from "../../test/fake-host.mjs";
+import { FONT, restOn, host, loadMod, nested, find, findAll, fontOf, text, style, storage, theme, kids } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { InputState } from "../../test/fake-modules/gpui-base.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -1622,46 +1622,46 @@ test("the page stays put until a doc whose answers just went is marked done", as
   docs.move("tab"); assert.equal(host.ran.length, 2);
 });
 
-test("a font that can't be saved says so and writes nothing", async () => {
-  const said = [], wrote = [], { docs, draw, cx } = await open(DOCS, { ...here, shared: { layout: "tc" }, layoutOptions: { docs_font: "allo" }, notify: (note) => said.push(note.title), writeTextFile: async (...args) => { wrote.push(args); throw new Error("changed meanwhile"); } });
-  docs.show(key("asks.md"), cx);
-  host.state.readTextFile = async () => "{ not json";
-  click(find(draw(), "font"), cx); await settle();
-  assert.deepEqual([said, wrote.length], [["Couldn't change the reading font"], 0]);
-  host.state.readTextFile = async () => "{}";
-  click(find(draw(), "font"), cx); await settle(); await settle();
-  assert.equal(said.length, 2, "and one that fails to save");
-});
-
-test("the page's font button saves the same choice Settings > Look does, and leaves every other one alone", async (t) => {
+test("Aa on the page sets the font docs are read in, and it's kept with everything else that is", async () => {
   const { docs, draw, cx } = await open(DOCS, { ...here, shared: { layout: "tc" } });
   docs.show(key("asks.md"), cx);
-  assert.equal(find(draw(), "font"), null, "a layout without the choice has no button");
-  host.state.layoutOptions = { docs_font: "allo" };
   const button = () => { const el = find(draw(), "font"); return [el.tip, style(findAll(el, (n) => text(n) === "Aa").at(-1), "font_family"), style(el, "bg") !== undefined]; };
   assert.deepEqual(button(), ["Switch to serif", "Allo TT", false]);
 
-  let saved = null;
-  const was = JSON.stringify({ theme: "x", layouts: { tc: { docs_open: "tab" }, other: { docs_font: "allo" } } });
-  host.state.readTextFile = async () => was;
-  host.state.writeTextFile = async (path, body, expected) => { saved = { path, body: JSON.parse(body), expected }; };
-  click(find(draw(), "font"), cx); await settle();
-  assert.ok(saved.path.endsWith("/settings.json"));
-  assert.equal(saved.expected, was, "a change made meanwhile isn't overwritten");
-  assert.deepEqual(saved.body, { theme: "x", layouts: { tc: { docs_open: "tab", docs_font: "libron" }, other: { docs_font: "allo" } } });
-  host.state.layoutOptions = { docs_font: "libron" };
+  click(find(draw(), "font"), cx);
+  assert.deepEqual(host.state.shared[FONT], { font: "libron" });
   assert.deepEqual(button(), ["Switch to sans", "Literata", true], "lit while the page is in serif");
-  host.state.layoutOptions = { docs_font: "libron", docs_serif: "plex" };
+  host.state.shared[FONT] = { font: "libron", serif: "plex" };
   assert.deepEqual(button(), ["Switch to sans", "IBM Plex Serif", true]);
-  click(find(draw(), "font"), cx); await settle();
-  assert.equal(saved.body.layouts.tc.docs_font, "allo");
-  host.state.layoutOptions = { docs_font: "figtree" };
+  click(find(draw(), "font"), cx);
+  assert.deepEqual(host.state.shared[FONT], { font: "allo", serif: "plex" }, "Sans keeps which serif was picked");
+  host.state.shared[FONT] = { font: "figtree" };
   assert.deepEqual(button(), ["Switch to serif", "Allo TT", false], "a choice saved before there were two");
 });
 
+test("what was picked in Settings, when it had the reading font, is taken over once and then left alone", async () => {
+  const saved = (tc) => JSON.stringify({ theme: "x", layouts: { tc, other: { docs_font: "allo", docs_serif: "source" } } });
+  let settings = saved({ docs_open: "tab", docs_font: "libron", docs_serif: "plex" });
+  const started = async (font) => {
+    const { docs } = await open(DOCS, { ...here, shared: { layout: "tc", ...(font && { [FONT]: font }) }, readTextFile: async (path) => (path.endsWith("/settings.json") ? settings : DOCS[path.slice(PLANS.length + 1)] ?? null), writeTextFile: async () => assert.fail("Settings' own file is only read") });
+    await settle();
+    return [host.state.shared[FONT], docs];
+  };
+  assert.deepEqual((await started())[0], { font: "libron", serif: "plex" });
+  assert.deepEqual((await started({ font: "allo", serif: "plex" }))[0], { font: "allo", serif: "plex" }, "one picked on the page since stands");
+  settings = saved({ docs_serif: "source" });
+  assert.deepEqual((await started())[0], { serif: "source" }, "Sans, and which serif Serif would be");
+  settings = saved({ docs_open: "tab" });
+  assert.deepEqual((await started())[0], {}, "nothing picked, which isn't looked for again");
+  settings = "{ not json";
+  assert.equal((await started())[0], undefined, "a file it can't read is tried again next time");
+  settings = null;
+  assert.deepEqual((await started())[0], {}, "a new home has no settings");
+});
+
 test("the list of fonts marks the one the doc is in, whatever was saved", async () => {
-  for (const [saved, wanted] of [[{ docs_font: "allo", docs_serif: "plex" }, "allo"], [{ docs_font: "libron", docs_serif: "plex" }, "plex"], [{ docs_font: "libron", docs_serif: "source" }, "source"], [{ docs_font: "figtree" }, "allo"], ...["libron", "platypi"].map((gone) => [{ docs_font: "libron", docs_serif: gone }, "literata"])]) {
-    const { docs, row, draw, cx } = await open(DOCS, { ...here, layoutOptions: saved });
+  for (const [saved, wanted] of [[{ font: "allo", serif: "plex" }, "allo"], [{ font: "libron", serif: "plex" }, "plex"], [{ font: "libron", serif: "source" }, "source"], [{ font: "figtree" }, "allo"], ...["libron", "platypi"].map((gone) => [{ font: "libron", serif: gone }, "literata"])]) {
+    const { docs, row, draw, cx } = await open(DOCS, { ...here, shared: { [FONT]: saved } });
     docs.show(key("asks.md"), cx); draw(); row.fonts.setOpen(true, cx);
     const tree = draw(), marked = ["allo", "libron", "literata", "plex", "platypi", "source"].filter((value) => find(tree, `font-${value}`)).filter((value) => findAll(find(tree, `font-${value}`), (el) => /check\.svg/.test(String(el[RAW]?.arg))).length > 0);
     assert.deepEqual(marked, [wanted], JSON.stringify(saved));
@@ -1670,7 +1670,7 @@ test("the list of fonts marks the one the doc is in, whatever was saved", async 
 
 test("the row counts every tool it draws, the arrow of fonts too, so the sections open under their button and no tab moves", async () => {
   const sections = "\n\n## B\n\nb\n\n## C\n\nc\n\n## D\n\nd\n";
-  const { docs, draw, cx } = await open({ "a.md": `# A\n\nText.${sections}`, "b.md": `# B\n\nText.${sections}` }, { ...here, ...SESSION, layoutOptions: { docs_font: "allo" } });
+  const { docs, draw, cx } = await open({ "a.md": `# A\n\nText.${sections}`, "b.md": `# B\n\nText.${sections}` }, { ...here, ...SESSION, shared: { [FONT]: { font: "allo" } } });
   docs.show(key("a.md"), cx); docs.show(key("b.md"), cx);
   // Beside a terminal its own × takes 43 more, after a line that's no tool.
   for (const [width, fonts, half] of [[559, 0], [560, 1], [1000, 1], [602, 0, true], [603, 1, true]]) {
@@ -1684,18 +1684,16 @@ test("the row counts every tool it draws, the arrow of fonts too, so the section
   }
 });
 
-test("a font from the list is one save, and leaves the keyboard with the list", async () => {
-  const { docs, cx } = await open(DOCS, { ...here, shared: { layout: "tc" }, layoutOptions: { docs_font: "allo", docs_serif: "literata" } });
+test("a font from the list is picked at once, and leaves the keyboard with the list", async () => {
+  const { docs, cx } = await open(DOCS, { ...here, shared: { layout: "tc", [FONT]: { font: "allo", serif: "literata" } } });
   docs.show(key("asks.md"), cx);
-  let saves = [], focused = 0;
-  host.state.readTextFile = async () => JSON.stringify({ layouts: { tc: { docs_open: "tab" } } });
-  host.state.writeTextFile = async (_path, body) => { saves.push(JSON.parse(body).layouts.tc); };
+  let focused = 0;
   docs.handle.focus = () => { focused++; };
-  const press = async (command) => { saves = []; focused = 0; docs.runCommand(`press=${command}`, cx); await settle(); return [saves, focused]; };
-  assert.deepEqual(await press("font=source"), [[{ docs_open: "tab", docs_font: "libron", docs_serif: "source" }], 0]);
-  assert.deepEqual(await press("font=allo"), [[{ docs_open: "tab", docs_font: "allo" }], 0], "Sans keeps which serif was picked");
-  for (const gone of ["comic", "libron", "platypi"]) assert.deepEqual(await press(`font=${gone}`), [[], 0], "one that isn't listed");
-  assert.deepEqual(await press("font"), [[{ docs_open: "tab", docs_font: "libron" }], 1], "Aa itself still swaps in one press");
+  const press = (command) => { focused = 0; docs.runCommand(`press=${command}`, cx); return [host.state.shared[FONT], focused]; };
+  assert.deepEqual(press("font=source"), [{ font: "libron", serif: "source" }, 0]);
+  assert.deepEqual(press("font=allo"), [{ font: "allo", serif: "source" }, 0], "Sans keeps which serif was picked");
+  for (const gone of ["comic", "libron", "platypi"]) assert.deepEqual(press(`font=${gone}`), [{ font: "allo", serif: "source" }, 0], "one that isn't listed");
+  assert.deepEqual(press("font"), [{ font: "libron", serif: "source" }, 1], "Aa itself still swaps in one press");
 });
 
 test("in a tab of its own a press on Docs goes back to the list", async () => {
@@ -1974,33 +1972,33 @@ test("the font picked for docs sets its running text, and what's small or presse
   docs.show(key("a.md"), cx); docs.images.set(`${key("a.md")}|x.png`, { path: "x.png", size: { width: 900, height: 400 } });
   const fonts = () => { const page = draw(); return words.map((said) => fontOf(page, said)); };
   const ui = "Allo TT", split = (serif) => [serif, ui, serif, serif, serif, serif, ui, ui, serif, ui];
-  assert.deepEqual(fonts(), split("Allo TT"), "a layout without the setting");
-  host.state.layoutOptions = { docs_font: "figtree" };
+  assert.deepEqual(fonts(), split("Allo TT"), "nothing picked");
+  host.state.shared[FONT] = { font: "figtree" };
   assert.deepEqual(fonts(), split("Allo TT"), "a choice saved before there were two");
-  host.state.layoutOptions = { docs_font: "libron" };
-  assert.deepEqual(fonts(), split("Literata"), "a layout without a choice of serif");
+  host.state.shared[FONT] = { font: "libron" };
+  assert.deepEqual(fonts(), split("Literata"), "no serif picked");
   const laid = docs.lies(docs.doc());
-  host.state.layoutOptions = { docs_font: "libron", docs_serif: "plex" };
+  host.state.shared[FONT] = { font: "libron", serif: "plex" };
   assert.deepEqual(fonts(), split("IBM Plex Serif"));
   assert.notEqual(docs.lies(docs.doc()), laid, "its pieces are measured again");
   for (const gone of ["libron", "platypi"]) {
-    host.state.layoutOptions = { docs_font: "libron", docs_serif: gone };
+    host.state.shared[FONT] = { font: "libron", serif: gone };
     assert.deepEqual(fonts(), split("Literata"), `${gone}, which was taken out and can still be saved`);
   }
-  host.state.layoutOptions = { docs_font: "allo", docs_serif: "literata" };
+  host.state.shared[FONT] = { font: "allo", serif: "literata" };
   assert.deepEqual(fonts(), split("Allo TT"), "Sans, whatever Serif means");
-  host.state.layoutOptions = {};
+  delete host.state.shared[FONT];
 });
 
-test("a font changed in Settings keeps what's being read in place, as the Aa button does", async () => {
-  const { docs, draw, cx } = await open({ "a.md": `# Long\n\n${Array.from({ length: 8 }, (_, i) => `Part ${i}.`).join("\n\n")}\n` }, { ...here, layoutOptions: { docs_font: "libron" } }), id = key("a.md");
+test("a font changed in another pane keeps what's being read in place, as the Aa button does", async () => {
+  const { docs, draw, cx } = await open({ "a.md": `# Long\n\n${Array.from({ length: 8 }, (_, i) => `Part ${i}.`).join("\n\n")}\n` }, { ...here, shared: { [FONT]: { font: "libron" } } }), id = key("a.md");
   docs.show(id, cx); draw();
   for (let i = 0; i <= 8; i++) docs.heights.set(`${id}|${i}`, 300);
   Object.assign(docs.scrolls.get(id), { viewport: 400, content: 2700, y: 1067 }); docs.held = null; draw();
   assert.equal(docs.held, null);
-  host.state.layoutOptions = { docs_font: "libron", docs_serif: "plex" }; draw();
+  host.state.shared[FONT] = { font: "libron", serif: "plex" }; draw();
   assert.equal(docs.held?.piece, 4);
-  host.state.layoutOptions = {};
+  delete host.state.shared[FONT];
 });
 
 test("a doc starts where the list does beside its outline, and sits in the middle without one", async () => {
@@ -2221,7 +2219,7 @@ test("the search box sits beside the list's title, and under it once that leaves
 });
 
 test("a narrow pane's tab bar drops what leaves no room for the open doc's name, and keeps every tool", async () => {
-  const { docs, draw, cx } = await open(DOCS, { ...here, ...SESSION, panes: [{ pane: "p1", tab: "tab1", terminal: "t1" }, { pane: "p2", tab: "tab1", mod: "tc-docs" }], layoutOptions: { docs_font: "figtree" } });
+  const { docs, draw, cx } = await open(DOCS, { ...here, ...SESSION, panes: [{ pane: "p1", tab: "tab1", terminal: "t1" }, { pane: "p2", tab: "tab1", mod: "tc-docs" }], shared: { [FONT]: { font: "figtree" } } });
   docs.show(key("asks.md"), cx); docs.at = "tab1";
   const bar = (width) => { docs.width = width; const page = draw(); return { list: find(page, "to-docs"), forward: Boolean(find(page, "forward")), tab: Boolean(find(page, `tab-${key("asks.md")}`)), tools: ["back", "read-mark", "find-open", "font", "place-button"].every((id) => find(page, id)) }; };
   assert.deepEqual([1400, 609, 463, 462, 402].map(bar).map(({ forward, tab }) => [forward, tab]),

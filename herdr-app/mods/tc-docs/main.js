@@ -49,7 +49,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState } from "gpui-base";
-import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, layoutOptions, notify, focused, home, window } from "herdr";
+import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, notify, focused, home, window } from "herdr";
 import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, whenIn, inFull, docLink, findIn, readyToFind, readMore, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport, verdictIn } from "./docs.js";
 import { readAt } from "./store.js";
 import { aboutOf, KINDS } from "./about.js";
@@ -60,7 +60,7 @@ import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { SendBar, typeInto } from "./typing.js";
 import { asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
-import { choose, chooseAll } from "./setting.js";
+import { choose } from "./setting.js";
 import { SERIFS } from "./shared/serifs.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { AGENTS, HOME, HomePage } from "./home-page.js";
@@ -88,6 +88,7 @@ import { scaledTo } from "./zoom.js";
 import { HERE, folders, slash, shownDocs, cameFrom, dropHandles, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, onHalf, tidyTwins } from "./shared/docs-open.js";
 import { HANDOFF, PAGES, keptPage, madeFor, sayPage } from "./shared/pages.js";
 import { listOf, codeOf, literal, plain, resolvePath, sectionAt, slugsOf, inShort, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
+import { setReadingFont, takeOverFont } from "./shared/reading-font.js";
 import { TEXT_WIDTH, pageFont, reading, serif, titleSize, imageBox, blockBox, freshFill, HANG, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, pieceAt, blankHeadPx, Counted, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { endButton, iconButton, solidButton, textButton, toggleButton, switcher } from "./shared/buttons.js";
@@ -219,6 +220,7 @@ const CLAIMED = "tc.docs.claimed"; // When the last request that a page took as 
 export default class Docs extends View {
   init(_props, cx) {
     this.row = props()?.part === "row";
+    if (!checking()) takeOverFont();
     this.motion = new Motion();
     this.pieces = new Pieces(); this.pieces.strayed = () => { if (this.glide.goal === null) this.letGo(); }; this.sizes = new Map(); this.sized = { pieces: new Set(), drawn: [] }; // Which pieces are measured, for each doc as it lay last, and for the one up.
     this.motion.scrolling = () => (this.here() === ACTIVITY ? this.activity.pieces : this.pieces).moving();
@@ -448,8 +450,8 @@ export default class Docs extends View {
     else if (command === "done" && this.doc()) setDone(this.doc(), needsYou(this.doc(), state()));
     else if (command === "unread" && this.doc()) this.toggleRead(this.doc());
     else if (command === "highlights" && this.doc()) this.setHighlighted(this.doc(), !this.highlighted(this.doc()));
-    else if (command === "font" && layoutOptions().docs_font) this.switchFont();
-    else if (command.startsWith("font=") && layoutOptions().docs_font) this.pickFont(command.slice(5));
+    else if (command === "font") this.switchFont();
+    else if (command.startsWith("font=")) this.pickFont(command.slice(5));
     else if (/^move=(below|beside|tab)$/.test(command)) { if (clicked) this.moveTo(command.slice(5), cx); else this.move(command.slice(5)); }
     else if (command === "wide" && this.doc()) this.setWide(this.doc(), !this.isWide(this.doc()));
     // For looking at a state with no pointer, as in a test window.
@@ -1023,11 +1025,11 @@ export default class Docs extends View {
   }
   // From the menu, which also makes it where a page opens from then on. Saved first, since moving ends this script.
   moveTo(place, cx) { cx.spawn(async () => { if (!this.answers.busy) await choose("docs_open", place, "place pages open"); this.move(place); }); }
-  switchFont() { choose("docs_font", serif() ? "allo" : "libron", "reading font"); }
+  switchFont() { setReadingFont({ font: serif() ? "allo" : "libron" }); }
   // Sans, or one of the serifs, which is also what Serif means from then on.
   pickFont(value) {
-    if (value === "allo") choose("docs_font", "allo", "reading font");
-    else if (SERIFS.some((one) => one.value === value)) chooseAll({ docs_font: "libron", docs_serif: value }, "reading font");
+    if (value === "allo") setReadingFont({ font: "allo" });
+    else if (SERIFS.some((one) => one.value === value)) setReadingFont({ font: "libron", serif: value });
   }
 
   // A saved doc may have other pieces, so the place is for one version of it.
@@ -1869,7 +1871,7 @@ export default class Docs extends View {
       tools: !doc ? null : {
         changes: this.changesIn(doc) > 0 ? this.highlighted(doc) : null, find: this.search.open,
         contents: sections ? this.contents && !this.outlineShows(doc) : null, beside: sections && this.outlineShows(doc),
-        wide: widens ? this.isWide(doc) : null, serif: layoutOptions().docs_font ? serif() : null, font: pageFont(),
+        wide: widens ? this.isWide(doc) : null, serif: serif(), font: pageFont(),
       },
       pile: !pile.length ? null : {
         rows: pile.map((one) => ({ key: one.doc.key, title: one.doc.title, name: one.name, why: whyOf(one), stopped: one.is === "stopped", on: one.doc === doc })),
@@ -2284,7 +2286,7 @@ export default class Docs extends View {
     return [...rows.map(({ el, from, to }) => el ?? div().id(`gap-${id(from)}`).w_full().flex_none().h(tops[to] - tops[from])), ...(unseen.length ? [div().id("unseen").absolute().top(0).left(0).w_full().h(0).overflow_hidden().child(v_flex().absolute().top(0).left(0).w_full().children(unseen))] : [])];
   }
   page(t, doc, cx) {
-    // The Aa button and Settings > Look both change it, and the text above would push what's being read away.
+    // Aa here or on another page changes it, and the text above would push what's being read away.
     if (this.font && this.font !== pageFont()) this.holdPlace();
     this.font = pageFont();
     const across = this.across(doc), { left, column, outlined } = across, zoom = settings().zoom ?? 1;

@@ -92,6 +92,9 @@ export function text(node) {
   return (raw(node).children ?? []).map(text).join("");
 }
 
+// Where the font docs are read in is kept, as { font, serif } (reading-font.js).
+export const FONT = "tc.docs.font";
+
 // The font these words come out in, set on the element that draws them or on one around it. Null when nothing draws them.
 export function fontOf(node, words, font) {
   if (node == null || typeof node === "string" || typeof node === "number" || raw(node).kind === "text_view") return (words instanceof RegExp ? words.test(text(node)) : text(node).includes(words)) ? font : null;

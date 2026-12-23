@@ -64,24 +64,6 @@ const DOCS_OPEN = {
   choices: [{ value: "tab", label: "Own tab" }, { value: "below", label: "Below" }, { value: "beside", label: "Beside" }],
 };
 
-// What a doc is set in, in the same place. The values keep the fonts' names, which people have saved.
-const DOCS_FONT = {
-  kind: "choice",
-  label: "Docs reading font",
-  description: "The font for reading a doc. Sans is the one the rest of Herdr uses.",
-  default: "allo",
-  choices: [{ value: "allo", label: "Sans" }, { value: "libron", label: "Serif" }],
-};
-
-// Which font Serif means, right under it. shared/serifs.js lists them.
-const DOCS_SERIF = {
-  kind: "choice",
-  label: "Docs serif",
-  description: "The font Serif uses, here and on a doc's Aa button.",
-  default: SERIFS[0].value,
-  choices: SERIFS.map(({ value, label }) => ({ value, label })),
-};
-
 export function tcLayout(main, version) {
   const swap = (node) => {
     const ours = (content) => (content && OURS[content.mod] ? { ...content, mod: OURS[content.mod](content.props) } : content);
@@ -94,7 +76,7 @@ export function tcLayout(main, version) {
       ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), PAGES] : child.id === LISTS ? [lists(child)] : [swap(child)])) } : {}),
     };
   };
-  const tc = { ...swap(main), ...(main.traffic_lights ? { traffic_lights: LIGHTS } : {}), ui_font: UI_FONT, theme: THEME, terminal_menu: "tc-menu", toast: "tc-notice", tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT, docs_serif: DOCS_SERIF }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
+  const tc = { ...swap(main), ...(main.traffic_lights ? { traffic_lights: LIGHTS } : {}), ui_font: UI_FONT, theme: THEME, terminal_menu: "tc-menu", toast: "tc-notice", tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
   const missing = missingFrom(tc);
   if (missing.length) throw new Error(`Herdr ${version} has moved or renamed what these replace: ${missing.join(", ")}. The layout from before stays until make-layout.mjs knows the new names.`);
   return tc;

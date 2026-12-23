@@ -4,7 +4,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { layoutOptions, run, setShared, settings, shared, spaces } from "herdr";
+import { run, setShared, settings, shared, spaces } from "herdr";
 import { endButton, iconButton, textButton, toggleButton } from "./buttons.js";
 import { PLACES, canOpen, closeHalf, onHalf, shownPlace } from "./docs-open.js";
 import { figures, figuresPx } from "./figures.js";
@@ -80,7 +80,7 @@ export class PageBar {
     const tool = (id, icon, tip, command, { on = false, off = false } = {}) => (on ? toggleButton(id, icon, on, tip, t, () => this.press(command)) : iconButton(id, icon, !off, t, () => this.press(command), tip));
     const glyph = (name) => `${OWN}/${name}.svg`, aa = () => div().text_size(14).line_height(1).font_family(doc.font).child("Aa");
     // The least room the tools take is that of every one some doc has, so going from one open doc to another moves no tab.
-    const least = tight || open.length < 2 ? 0 : LINE + TOOL * (3 + [bar.widens, layoutOptions().docs_font, moves].filter(Boolean).length) + (layoutOptions().docs_font ? ARROW : 0) + (pile && width >= ROOMY ? pilePx(pile.rows.length, true, width, half) : 0);
+    const least = tight || open.length < 2 ? 0 : LINE + TOOL * (3 + [bar.widens, moves].filter(Boolean).length + 1) + ARROW + (pile && width >= ROOMY ? pilePx(pile.rows.length, true, width, half) : 0);
     const row = h_flex().flex_1().min_w(0).overflow_hidden().gap(2).items_center()
       .child(tool("back", glyph("arrow-left"), "Back", "back", { off: !back }))
       .when(width >= SLIM, (e) => e.child(tool("forward", glyph("arrow-right"), "Forward", "forward", { off: !forward })))

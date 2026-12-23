@@ -46,23 +46,11 @@ test("where the pages open is a choice in Settings > Look, a tab of its own at f
   assert.deepEqual(open.choices.map((c) => c.value), ["tab", "below", "beside"]);
 });
 
-test("what a doc is set in is Sans or Serif in Settings > Look, Sans at first, with the files and licences there", () => {
-  const { docs_font: font } = tcLayout(main(), "0.1.20").options;
-
-  assert.equal(font.default, "allo");
-  assert.deepEqual(font.choices, [{ value: "allo", label: "Sans" }, { value: "libron", label: "Serif" }], "the values are the ones people have saved");
+test("the fonts a doc can be read in ship in every style with their license, and Settings has no say in which", () => {
+  assert.deepEqual(Object.keys(tcLayout(main(), "0.1.20").options).filter((name) => /^docs_/.test(name)), ["docs_open"]);
   const allo = readdirSync(new URL("../fonts/allo-tt/", import.meta.url));
   for (const name of ["Regular", "Medium", "SemiBold", "Bold", "Italic", "BoldItalic"]) assert.ok(allo.includes(`AlloTT-${name}.ttf`), name);
   assert.ok(allo.includes("OFL.txt"));
-});
-
-test("which serif Serif means is a second choice under it, Literata at first, and each one ships in four styles with its license", () => {
-  const { options } = tcLayout(main(), "0.1.20"), { docs_serif: serif } = options, names = Object.keys(options);
-
-  assert.equal(names.indexOf("docs_serif"), names.indexOf("docs_font") + 1);
-  assert.equal(serif.default, "literata", "which is also what a saved one that was taken out reads as");
-  assert.deepEqual(serif.choices, SERIFS.map(({ value, label }) => ({ value, label })));
-  assert.ok(serif.choices.length >= 2 && serif.choices.length <= 6, "as many as Herdr's Settings takes");
   for (const { family, folder } of SERIFS) {
     const dir = new URL(`../fonts/${folder}/`, import.meta.url), files = readdirSync(dir);
     for (const style of ["Regular", "Bold", "Italic", "BoldItalic"]) {
