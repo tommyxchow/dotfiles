@@ -433,7 +433,7 @@ async function compareBase(git, compare, head, memo) {
 const COMPARE_LABELS = { branch: "Branch", uncommitted: "Uncommitted", last: "Last commit" };
 // The two ways to see a change: to read what it is, or go through its lines. A session keeps the one
 // last used for it, in Herdr's shared state. Only List is stored, since Reader is what Changes opens in.
-const VIEWS = [{ id: "reader", label: "Reader", tip: "The changes as a page to read", icon: "mods/tc-changes/book-open.svg" }, { id: "list", label: "List", tip: "Every file and line, with comments", icon: "mods/tc-changes/list.svg" }];
+const VIEWS = [{ id: "reader", label: "Reader", icon: "mods/tc-changes/book-open.svg" }, { id: "list", label: "List", icon: "mods/tc-changes/list.svg" }];
 const VIEW_KEY = "tc-changes.lists";
 // The gap between the header's parts.
 const HEADER_GAP = 8;
@@ -2771,7 +2771,7 @@ export default class Changes extends View {
     const o = this.options;
     const flip = (id, label, on, action) => ({ id, label, on, action }), list = this.view() === "list";
     return [
-      ...(shown.view ? [] : VIEWS.map(({ id, label, tip }, i) => ({ id: `view-${id}`, label, tip, checked: this.view() === id, title: i ? undefined : "Show as", line: i === VIEWS.length - 1, action: (cx) => this.showView(id, cx) }))),
+      ...(shown.view ? [] : VIEWS.map(({ id, label }, i) => ({ id: `view-${id}`, label, checked: this.view() === id, title: i ? undefined : "Show as", line: i === VIEWS.length - 1, action: (cx) => this.showView(id, cx) }))),
       ...(canCompare && !shown.compare ? COMPARE.map((value, i) => ({
         id: `compare-${value}`, label: COMPARE_LABELS[value], checked: o.compare === value, ...(value === "branch" && baseLabel ? { note: baseLabel.slice(3), tip: sinceTip(baseLabel) } : {}), title: i ? undefined : "Compare", line: i === COMPARE.length - 1,
         action: (cx) => this.setOption("compare", value, cx),
@@ -3025,7 +3025,7 @@ export default class Changes extends View {
             .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(comments.length ? count(comments.length, "comment", "comments") : "No comments"))
             .child(solidButton("comments-send", sending ? "Sending…" : target && !columned ? `Send to ${target.label}` : "Send", t, (cx) => this.send(cx), !canSend).max_w(200)
               // The button cuts a long session name, and leaves it out in the narrow column; the tooltip has all of it.
-              .map(tipOn(t, "comments-send", target && `Send to ${target.label}`)))))
+              .map(tipOn(t, "comments-send", target && (columned || textPx(`Send to ${target.label}`, TEXT) > 200 - 2 * 13) && `Send to ${target.label}`)))))
         // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
         // Folded, the 6px under the row stays, so it grows from there.
         .when(listing && !drawer, (e) => e.child(div().h(6)))
