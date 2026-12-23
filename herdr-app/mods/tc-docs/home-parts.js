@@ -4,7 +4,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { figures } from "./shared/figures.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
-import { lights, lit } from "./shared/motion.js";
+import { lights, lit, shy } from "./shared/motion.js";
 import { LEAD, REACH } from "./home-style.js";
 
 // What the page says in place of the sidebar's facts, once those are known to be old.
@@ -19,14 +19,16 @@ export const leaves = (t) => icon("mods/tc-docs/arrow-up-right.svg", t.dim, 12);
 
 export { goToSession as goTo } from "./shared/doc-session.js";
 
-// A section's name, how many it has, and a way to all of them at the end.
+// A section's name, how many it has, and a way to all of them at the end, there while the pointer is on the heading.
 export function heading(t, id, name, many = null, more = null) {
   const words = [div().flex_none().font_semibold().text_color(t.foreground).child(name), many !== null && div().flex_none().text_color(t.dim).child(typeof many === "number" ? figures(many, LEAD) : many)].filter(Boolean);
   // The name goes where "See all" does, since a page's own name is what's reached for first.
   const lead = more ? lit(t, `${id}-name`, h_flex(), {}).h(ROW).px(REACH).ml(-REACH).cursor_pointer().on_click((_e, cx) => { more.go(cx); cx.notify(); }) : h_flex();
-  return h_flex().h(ROW).flex_none().items_center().text_size(LEAD).child(lead.gap(8).flex_none().items_center().children(words))
-    .when(Boolean(more), (e) => e.child(div().flex_1()).child(lit(t, `${id}-more`, h_flex(), {}).h(ROW).px(8).mr(-8).flex_none().items_center().cursor_pointer().text_size(TEXT).text_color(t.muted)
-      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { more.go(cx); cx.notify(); }).child(more.says)));
+  // As wide as the highlights of its name and its link, which reach past the words, or the link would go under the pointer.
+  const by = `${id}-heading`;
+  return h_flex().id(by).h(ROW).flex_none().items_center().text_size(LEAD).when(Boolean(more), (e) => e.mx(-REACH).px(REACH).on_hover(t.motion.hovering(by))).child(lead.gap(8).flex_none().items_center().children(words))
+    .when(Boolean(more), (e) => e.child(div().flex_1()).child(shy(t, by, lit(t, `${id}-more`, h_flex(), {}).h(ROW).px(REACH).mr(-REACH).flex_none().items_center().cursor_pointer().text_size(TEXT).text_color(t.muted)
+      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { more.go(cx); cx.notify(); }).child(more.says))));
 }
 export const section = (id, ...children) => v_flex().id(`section-${id}`).w_full().flex_none().gap(8).children(children);
 

@@ -222,6 +222,17 @@ test("an area keeps the capitals of its name", async () => {
   assert.match(text(page.at("section-shipped")), /See allUIName the check.*OpenCodeRecord a turn/);
 });
 
+test("a heading's See all shows only while the pointer is on that heading", async () => {
+  const page = await mod({ ...shared(CLEAR, work([agent("nav", "working")])), entries: [ship("a", at(0, 0), "fix: one")] }), shown = () => ["agents", "today", "shipped"].filter((id) => style(page.at(`${id}-more`), "opacity") === 1);
+  assert.deepEqual(shown(), []);
+  const reach = (id, side) => style(page.at(id), side), wide = [reach("today-heading", "mx"), -reach("today-heading", "px")];
+  assert.deepEqual(wide, [reach("today-more", "mr"), reach("today-name", "ml")], "it's pointed at wherever its name or its link is");
+  page.at("today-heading").handlers.on_hover(true, page.cx);
+  assert.deepEqual(shown(), ["today"]);
+  page.at("today-heading").handlers.on_hover(false, page.cx);
+  assert.deepEqual(shown(), []);
+});
+
 test("what shipped reads as the change and not as its CI run, once each, and opens in Activity", async () => {
   const noon = at(0, 0), page = await mod({ ...shared(CLEAR, work()), entries: [ship("a", noon + 3, "feat(nav): add a menu"), ship("b", noon + 2, "feat(nav): add a menu"), ship("c", noon + 1, null, { title: "The banner is live" })] });
   assert.match(text(page.at("section-shipped")), /^Shipped todaySee allNavAdd a menu\d+:\d\d[ap]mSiteThe banner is live\d+:\d\d[ap]m$/);

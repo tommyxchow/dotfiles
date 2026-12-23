@@ -16,13 +16,15 @@ import { decodePng } from "../settle.mjs";
 // What a real pointer or press would do there: [id, its handler, the event]. A held card is named by the row under it.
 const over = (id) => ({ act: [[`row-${id}`, "on_hover", true]], rest: [[`row-${id}`, "on_hover", false]] });
 const opened = (id) => ({ act: [[id, "on_open_change", true]], rest: [[id, "on_open_change", false]] });
+// Headings whose "See all" shows only under the pointer.
+const headings = (...ids) => ({ act: ids.map((id) => [id, "on_hover", true]), rest: ids.map((id) => [id, "on_hover", false]) });
 const asked = (id) => ({ act: [[id, "on_right", { button: "right", position: { x: 200, y: 200 }, bounds: { x: 100, y: 180, width: 200, height: 28 } }]] });
 const PLAN = "{docs}/nav-flicker/plan.md", KEY = "~/docs/nav-flicker/plan.md", LONG_DOC = "~/docs/checkout/plan-one-page-checkout-with-saved-cards-and-a-guest-path.md";
 
 // Each scene: how photos.sh arranges it, a command to give then, and what to press.
 export const SCENES = {
   controls: ["parts", "tc-parts.page=controls"], rows: ["parts", "tc-parts.page=rows"], boxes: ["parts", "tc-parts.page=boxes", { ...over("hovered") }], reading: ["parts", "tc-parts.page=reading"],
-  home: ["open-home"], rail: ["rail-home"],
+  home: ["open-home", "", headings("section-activity-lit", "agents-heading", "today-heading")], rail: ["rail-home"],
   "card-agent": ["open", "", over("agent-{nav-flicker}")], "card-stopped": ["open", "", over("stopped-{nav-flicker}")], "card-question": ["open", "", over("question-41")], "card-doc": ["open", "", over(`needs-${PLAN}`)],
   "card-activity": ["open", "", over("activity-p2")], "card-shipped": ["open", "", over("activity-p1")], "card-group": ["open", "", over("agent-section-status-idle")], "card-home": ["open-home", "", over("home-{nav-flicker}")],
   "menu-sort": ["open", "", opened("sheet-agent-sort-menu")],
