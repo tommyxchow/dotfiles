@@ -21,7 +21,7 @@ import { askedAgain, cameBack, hasBegun, hasStopped, isOnIt, isOut, isReworded, 
 import { sendFailure } from "./shared/send.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { FLOAT_WORDS } from "./shared/float-bar.js";
+import { FLOAT_GAP, FLOAT_WORDS, floatRow } from "./shared/float-bar.js";
 import { slash } from "./shared/docs-open.js";
 import { GOES_MS, NEXT, NO_FILL, PICK, Motion, checkOver, lit } from "./shared/motion.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
@@ -681,12 +681,12 @@ export class Answers {
   bar(t, doc, { room, short, next = () => ({}) }, button) {
     if (!this.shows(doc)) return null;
     const told = this.told?.key === doc.key ? this.told.text : null, questions = questionsIn(doc), asks = questions.length > 0 && needsYou(doc, state()), comments = this.comments.waiting(doc).length;
-    const row = () => h_flex().flex_none().gap(8).items_center(), words = (el) => el.px(FLOAT_WORDS).flex_none().whitespace_nowrap().font_medium().text_color(t.foreground);
+    const words = (el) => el.px(FLOAT_WORDS).flex_none().whitespace_nowrap().font_medium().text_color(t.foreground);
     // Once the answers have all gone, the way on to the next doc that needs you, or that there's none.
     if (!asks && !comments) {
-      const px = (words) => textPx(words, TEXT) + ICON + 6 + 2 * FLOAT_WORDS, way = this.told.went ? next(Math.max(room - px(told) - 8, NEXT_LEAST)) : {}, on = way.el ? way : null;
-      const says = way.last ? `${told}. No other doc needs you.` : told, most = room - (on ? on.wide + 8 : 0), full = px(says), wide = Math.min(full, most);
-      return { wide: wide + (on ? on.wide + 8 : 0), rows: [row().id("answer-bar").child(words(h_flex()).id("answer-told").max_w(most).gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(div().min_w(0).truncate().child(says)).when(full > most, (e) => e.map(tipOn(t, "answer-told", says)))).children(on ? [on.el] : [])] };
+      const px = (words) => textPx(words, TEXT) + ICON + 6 + 2 * FLOAT_WORDS, way = this.told.went ? next(Math.max(room - px(told) - FLOAT_GAP, NEXT_LEAST)) : {}, on = way.el ? way : null;
+      const says = way.last ? `${told}. No other doc needs you.` : told, most = room - (on ? on.wide + FLOAT_GAP : 0), full = px(says), wide = Math.min(full, most);
+      return { wide: wide + (on ? on.wide + FLOAT_GAP : 0), rows: [floatRow().id("answer-bar").child(words(h_flex()).id("answer-told").max_w(most).gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(div().min_w(0).truncate().child(says)).when(full > most, (e) => e.map(tipOn(t, "answer-told", says)))).children(on ? [on.el] : [])] };
     }
     const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), picked = asks && this.waiting(doc).length > 0, ready = !sending && (picked || comments > 0);
     const to = asker(doc), failed = this.failed?.key === doc.key ? this.failed.text : null;
@@ -698,16 +698,16 @@ export class Answers {
     const counted = (does) => [asks && `${answered} of ${questions.length} ${does}`, comments && `${comments} unsent comment${comments === 1 ? "" : "s"}`].filter(Boolean).join(", "), counts = counted(sent && sent === answered ? "sent" : "answered");
     const named = to.address && `Send to ${to.name}`, long = named && textPx(named, TEXT) > SEND_MOST - 26, name = long ? "Send" : named || (!comments ? "Copy answers" : picked ? "Copy both" : "Copy comments");
     const recommends = asks && !sending && this.leftToRecommend(doc).length > 0 && (questions.length === 1 ? "Use recommended" : "Use all recommended");
-    const sendPx = (label) => Math.max(72, Math.ceil(textPx(label, TEXT) * BOLDER) + 26), sayPx = figuresPx(counted("answered"), TEXT) + 2 * FLOAT_WORDS, px = (label) => sendPx(label) + (recommends ? textPx(recommends, TEXT) + 22 + 8 : 0);
-    const fits = (label) => sayPx + 8 + px(label) <= room, whole = fits(name), cuts = !whole && ((short && fits("Send")) || px(name) > room), label = cuts && named ? "Send" : name, one = whole || (short && fits(label));
+    const sendPx = (label) => Math.max(72, Math.ceil(textPx(label, TEXT) * BOLDER) + 26), sayPx = figuresPx(counted("answered"), TEXT) + 2 * FLOAT_WORDS, px = (label) => sendPx(label) + (recommends ? textPx(recommends, TEXT) + 22 + FLOAT_GAP : 0);
+    const fits = (label) => sayPx + FLOAT_GAP + px(label) <= room, whole = fits(name), cuts = !whole && ((short && fits("Send")) || px(name) > room), label = cuts && named ? "Send" : name, one = whole || (short && fits(label));
     // Each as wide as it was before the send, so nothing beside it moves.
     const says = words(div()).id("answer-counts").min_w(sayPx).child(figures(counts, TEXT));
     const go = solidButton("answers-send", sending ? "Sending…" : told && !ready && named ? "Sent" : label, t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready).min_w(sendPx(label)).map(tipOn(t, "answers-send", [label === "Send" && named, hint].filter(Boolean).join(". ") || null));
-    const buttons = () => row().when(!one, (e) => e.w_full().justify_end()).when(Boolean(recommends), (e) => e.child(button("recommend", recommends, () => this.recommend(doc)).map(tipOn(t, "recommend", "Nothing goes out until you press Send")))).child(go);
-    const wide = one ? sayPx + 8 + px(label) : Math.max(sayPx, px(label));
+    const buttons = () => floatRow().when(!one, (e) => e.w_full().justify_end()).when(Boolean(recommends), (e) => e.child(button("recommend", recommends, () => this.recommend(doc)).map(tipOn(t, "recommend", "Nothing goes out until you press Send")))).child(go);
+    const wide = one ? sayPx + FLOAT_GAP + px(label) : Math.max(sayPx, px(label));
     return { wide, rows: [
       ...(aside && !hint ? [div().id("answer-aside").max_w(Math.min(room, Math.max(wide, ASIDE))).px(FLOAT_WORDS).pt(4).pb(6).font_medium().line_height(20 / 13).text_color(failed ? t.error_words : t.muted).child(aside)] : []),
-      ...(one ? [row().id("answer-bar").child(says).child(buttons())] : [h_flex().id("answer-says").h(ROW).items_center().child(says), buttons().id("answer-bar")]),
+      ...(one ? [floatRow().id("answer-bar").child(says).child(buttons())] : [h_flex().id("answer-says").h(ROW).items_center().child(says), buttons().id("answer-bar")]),
     ] };
   }
 }

@@ -12,6 +12,10 @@ import { FLOAT_PAD, ROW, TEXT, lookOf, raised } from "./look.js";
 export const FLOAT_UP = 14, FLOAT_TALL = ROW + 2 * FLOAT_PAD + 2;
 // Around words in it, so they start at one line in every row.
 export const FLOAT_WORDS = 8;
+// What sits side by side in it. Two filled buttons are as far apart as they are from the bar's own edge, so the space around
+// each is even. Bare icons have no fill to keep apart, and sit 2 apart (floatSteps). FLOAT_GAP is for adding up a width.
+export const FLOAT_GAP = FLOAT_PAD;
+export const floatRow = () => h_flex().flex_none().gap(FLOAT_GAP).items_center();
 // The corner of a button in it, whose curve runs level with the bar's own: its padding and its line in from the edge.
 export const floatCorner = (t) => lookOf(t).box - FLOAT_PAD - 1;
 // The line between two things in one row, or between two rows.
