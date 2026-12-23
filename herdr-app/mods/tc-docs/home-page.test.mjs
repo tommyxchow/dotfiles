@@ -124,12 +124,12 @@ const asking = (n, count, title = `Doc ${n}`) => written(n, `# ${title}\n\nVerdi
 test("a doc that needs you lists what it asks and what it recommends, and each goes to its question", async () => {
   const page = await mod(shared(asks([doc(1)]), work())), one = asking(1, 3);
   page.docs.docs = [one];
-  assert.equal(text(page.at("needs-doc 1-asks")), "Recommended1Which one is 1.1?b: Drop 12Which one is 1.2?b: Drop 23Which one is 1.3?b: Drop 3");
+  assert.equal(text(page.at("needs-doc 1-asks")), "Recommended1Which one is 1.1?B: Drop 12Which one is 1.2?B: Drop 23Which one is 1.3?B: Drop 3");
   host.ran = []; page.click("needs-doc 1-ask-2");
   assert.deepEqual(said(), [["tc-docs.read=/docs/1.md#2"]]);
   const { say } = await loadMod("../shared/doc-answers.js"), { questionsIn } = await loadMod("tc-docs/questions.js");
   say(one, questionsIn(one)[0], { pick: "a", sent: Date.now() }); say(one, questionsIn(one)[1], { pick: "a" });
-  assert.equal(text(page.at("needs-doc 1-asks")), "Recommended2Which one is 1.2?b: Drop 23Which one is 1.3?b: Drop 3", "one that was sent is done with, and one only picked isn't");
+  assert.equal(text(page.at("needs-doc 1-asks")), "Recommended2Which one is 1.2?B: Drop 23Which one is 1.3?B: Drop 3", "one that was sent is done with, and one only picked isn't");
   page.docs.height = 500;
   assert.equal(page.at("needs-doc 1-asks"), null, "a short page has only the cards");
 });
@@ -139,7 +139,7 @@ test("the docs that need you share the room for their questions, and say how man
   assert.deepEqual([shareOf([14, 5, 1], 10), shareOf([2, 9], 5), shareOf([0, 0], 5), shareOf([6], 5), shareOf([3], 0)], [[5, 5, 1], [2, 3], [0, 0], [6], [0]]);
   const page = await mod(shared(asks([doc(1), doc(2)]), work()));
   page.docs.docs = [asking(1, 7), asking(2, 2)];
-  assert.match(text(page.at("needs-doc 1-asks")), /Which one is 1\.3\?b: Drop 34 more in the doc$/);
+  assert.match(text(page.at("needs-doc 1-asks")), /Which one is 1\.3\?B: Drop 34 more in the doc$/);
   assert.equal(findAll(page.at("needs-doc 2-asks"), (n) => /^needs-doc 2-ask-\d$/.test(n.elementId ?? "")).length, 2);
 });
 
@@ -147,7 +147,7 @@ test("a doc's only question isn't said twice, and neither are several its verdic
   const page = await mod(shared(asks([{ ...doc(1), title: "1. Which one is 1.1?" }, { ...doc(2), title: "1. Which one is 2.1? 2. Which one is 2.2?" }]), work()));
   page.docs.docs = [asking(1, 1), asking(2, 2)];
   assert.equal(page.at("needs-doc 1-asks"), null);
-  assert.match(text(page.at("needs-doc 1-card")), /^1\. Which one is 1\.1\?Recommended 1b: Drop 1\. It goes\.Doc 1/);
+  assert.match(text(page.at("needs-doc 1-card")), /^1\. Which one is 1\.1\?Recommended 1B: Drop 1\. It goes\.Doc 1/);
   assert.match(text(page.at("needs-doc 2-card")), /^Doc 2\d+:\d\d[ap]mRecommended1Which one is 2\.1/);
 });
 
@@ -155,13 +155,13 @@ test("a pick that is only a sentence is said once", async () => {
   const page = await mod(shared(asks([{ ...doc(1), title: "1. Which font?" }]), work()));
   page.docs.docs = [written(1, "# Doc 1\n\nVerdict: needs you: 1 choice\n\n## 1. Which font?\n\n- **a.** Keep the serif.\n- **b.** Recommended: use the sans. It matches the app.\n")];
   assert.equal(text(page.at("needs-doc 1-card")).split("It matches the app").length, 2);
-  assert.match(text(page.at("needs-doc 1-card")), /Recommended 1b: Use the sans/);
+  assert.match(text(page.at("needs-doc 1-card")), /Recommended 1B: Use the sans/);
 });
 
 test("one question left is still named where the card's own words don't say it", async () => {
   const page = await mod(shared(asks([{ ...doc(1), title: "3 choices" }]), work()));
   page.docs.docs = [asking(1, 1)];
-  assert.match(text(page.at("needs-doc 1-asks")), /Which one is 1\.1\?b: Drop 1$/);
+  assert.match(text(page.at("needs-doc 1-asks")), /Which one is 1\.1\?B: Drop 1$/);
 });
 
 test("what a card is from ends its line, and gives way to Mark done under the pointer", async () => {
@@ -179,7 +179,7 @@ test("a question with a card of its own isn't listed in its doc's too", async ()
   const own = { id: "question 1", kind: "question", number: "1", title: "Which one is 1.1?", from: null, doc: "Doc 1", path: doc(1).path, question: "1", letter: "b", pick: "Drop 1", why: "It goes.", address: null };
   const page = await mod(shared(asks([own, { ...doc(1), title: "3 choices" }]), work()));
   page.docs.docs = [asking(1, 3)];
-  assert.match(text(page.at("needs-question 1-card")), /Recommended 1b: Drop 1\. It goes\./, "with the reason after the pick");
+  assert.match(text(page.at("needs-question 1-card")), /Recommended 1B: Drop 1\. It goes\./, "with the reason after the pick");
   assert.doesNotMatch(text(page.at("needs-doc 1-asks")), /1\.1/);
   assert.match(text(page.at("needs-doc 1-asks")), /1\.2\?.*1\.3\?/);
 });
@@ -243,7 +243,7 @@ test("a quiet day goes on into the ones before it, under their names", async () 
 test("what you decided leads with the pick, and a note alone stands for one", async () => {
   const answers = [{ id: "4", key: "k4", title: "Which font?", pick: "a", says: "keep the serif", doc: "~/docs/f.md" }, { id: "5", key: "k5", title: "Which color?", pick: "", note: "something\nwarmer", doc: "~/docs/f.md" }];
   const page = await mod({ ...shared(CLEAR, work()), entries: [{ id: "d", at: Date.now(), kind: "decided", title: "4a and 5", more: "", by: "hq", repo: "", links: [], answers }] });
-  assert.equal(text(page.at("section-decided")), "You decidedSee all4aKeep the serifWhich font?5Something warmerWhich color?");
+  assert.equal(text(page.at("section-decided")), "You decidedSee all4AKeep the serifWhich font?5Something warmerWhich color?");
   page.click("decided-~/docs/f.md#4");
   assert.equal(host.state.shared["tc.docs.open"].activity.id, "d");
 });
@@ -254,16 +254,16 @@ test("a plain yes isn't among what you decided, and older choices take its place
   const push = [["a", "Push it"], ["b", "Hold it"]], entries = [say(1, "a", push), say(2, "a", [["a", "Yes, build it"], ["b", "No, keep today's card"]]), say(3, "b", push), say(4, "a", push, "ty"),
     say(5, "a", [["a", "Add it"], ["b", "Only half"], ["c", "Skip it"]]), say(6, "a", [["a", "Build it as drawn"], ["b", "Build it, but calmer"]])];
   const page = await mod({ ...shared(CLEAR, work()), entries });
-  assert.equal(text(page.at("section-decided")), "You decidedSee all3bHold itDo 3?5aAdd itDo 5?6aBuild it as drawnDo 6?");
+  assert.equal(text(page.at("section-decided")), "You decidedSee all3BHold itDo 3?5AAdd itDo 5?6ABuild it as drawnDo 6?");
   // A no that was the first choice is one worth seeing.
   const nos = await mod({ ...shared(CLEAR, work()), entries: [say(7, "a", [["a", "Keep them"], ["b", "Delete them"]]), say(8, "a", [["a", "Hold it"], ["b", "Push it"]])] });
-  assert.equal(text(nos.at("section-decided")), "You decidedSee all7aKeep themDo 7?8aHold itDo 8?");
+  assert.equal(text(nos.at("section-decided")), "You decidedSee all7AKeep themDo 7?8AHold itDo 8?");
 });
 
 test("a question answered twice shows the last answer, and one sent back since isn't decided", async () => {
   const day = (id, ago, one) => ({ id, at: Date.now() - ago, kind: "decided", title: "4", more: "", by: "hq", repo: "", links: [], answers: [{ id: "4", key: "k4", title: "Which font?", doc: "~/docs/f.md", ...one }] });
   const first = day("d1", 9000, { pick: "a", says: "keep the serif" }), later = async (one) => mod({ ...shared(CLEAR, work()), entries: [day("d2", 1000, one), first] });
-  assert.match(text((await later({ pick: "b", says: "use the sans" })).at("section-decided")), /4bUse the sansWhich font\?$/);
+  assert.match(text((await later({ pick: "b", says: "use the sans" })).at("section-decided")), /4BUse the sansWhich font\?$/);
   assert.equal((await later({ pick: "", note: "show me more", back: true })).at("section-decided"), null);
 });
 

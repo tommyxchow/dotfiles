@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { answersIn, entriesOf, linesIn } from "./activity.js";
-import { answered, decision, recorded, toldIn } from "./decision.js";
+import { answered, decision, recorded, shownTitle, toldIn } from "./decision.js";
 import { findAll, host, loadMod, style, text, theme } from "../test/fake-host.mjs";
 
 const { logDecision } = await loadMod("../shared/decided.js");
 const { div } = await import("../test/fake-modules/gpui-kit.mjs");
-const { answersStory, checkMark, choiceRow, choiceRows, choicesOf, idBesideIcons, idPx } = await loadMod("../shared/decided-view.js");
+const { answersStory, checkMark, choiceRows, choicesOf, idBesideIcons, idPx } = await loadMod("../shared/decided-view.js");
 const menu = { id: 41, key: "m", title: "Should the menu stay open after a pick?", options: [{ letter: "a", label: "stay open", why: "Less clicking." }, { letter: "b", label: "close at once" }] };
 // As Docs reads one from a doc, its words with Markdown in them.
 const tax = { id: "42", key: "t", title: "Which tax line goes **first**", options: [{ letter: "a", label: { text: "" }, body: { text: "The state's, as `now`." } }, { letter: "b", label: { text: "The county's." }, body: { text: "It changes more often." } }] };
@@ -121,26 +121,35 @@ test("a question's number stays on one line at a page's bigger size", () => {
 
 test("a choice whose words the log never got is never a letter alone: it says it was picked, and what lost with it goes on one line", () => {
   const bare = { ...menu, options: ["a", "b", "c"].map((letter) => ({ letter, label: "" })) }, entry = (pick, note) => ({ ...decision([bare], { m: { pick, note } }), answers: recorded([bare], { m: { pick, note } }, {}) });
-  assert.match(text(answersStory(theme(), entry("b", "for now"))), /Picked bYour note: for nowOver a and c$/);
-  assert.deepEqual(choicesOf({ pick: "b", says: "two", over: [{ letter: "a", says: "" }, { letter: "c", says: "three" }] }).map((one) => [one.letter, one.words]), [["b", "Two"], ["c", "Three"], ["", "Over a"]]);
+  assert.match(text(answersStory(theme(), entry("b", "for now"))), /Picked BYour note: for nowOver A and C$/);
+  assert.deepEqual(choicesOf({ pick: "b", says: "two", over: [{ letter: "a", says: "" }, { letter: "c", says: "three" }] }).map((one) => [one.letter, one.words]), [["b", "Two"], ["c", "Three"], ["", "Over A"]]);
 });
 
 test("one answer's question isn't said again under a title that has it, and is where the title was cut or has several", () => {
   const long = { ...menu, title: `Should the menu stay open ${"for a while ".repeat(12)}after a pick?` }, drawn = (asks) => { const said = Object.fromEntries(asks.map((ask) => [ask.key, { pick: "a" }])); return text(answersStory(theme(), { ...decision(asks, said), answers: recorded(asks, said, {}) })); };
-  assert.equal(drawn([menu]), "aStay openbClose at once");
+  assert.equal(drawn([menu]), "AStay openBClose at once");
   assert.match(drawn([long]), /^41Should the menu stay open/);
   assert.match(drawn([menu, tax]), /^41Should the menu.*42Which tax line/);
 });
 
-test("the check is beside its letter and level with it, whatever room the number has", () => {
-  const check = (choice) => findAll(choiceRow(theme(), choice, { wide: 26, high: 20, gap: 6 }, (words) => div().child(words)), (el) => el.kind === "svg")[0], marks = findAll(checkMark(theme(), true, 26, 20, "a"), (el) => style(el, "w") === 26);
-  assert.notEqual(style(marks[0], "justify_end"), undefined);
-  assert.ok(style(check({ letter: "a", words: "Yes", won: true }), "top") > style(check({ letter: "", words: "Picked a", won: true }), "top"), "a small letter sits lower than a capital");
+test("the check is at the end of the number's column, right beside the letter", () => {
+  const [mark] = findAll(checkMark(theme(), true, 26, 20), (el) => style(el, "w") === 26);
+  assert.notEqual(style(mark, "justify_end"), undefined);
+});
+
+test("the letters of what was decided show as capitals, and nothing else in its title changes", () => {
+  const shows = (title, kind = "decided") => shownTitle({ kind, title });
+  assert.equal(shows("41a and 42b: Stay open; plan b"), "41A and 42B: Stay open; plan b");
+  assert.equal(shows("1a, R2b and 3: Yes"), "1A, R2B and 3: Yes");
+  assert.equal(shows("20a, sent back 42"), "20A, sent back 42");
+  assert.equal(shows("41 and 42b: In words; plan b"), "41 and 42B: In words; plan b", "the first answered in words");
+  for (const title of ["Sent back 42: use 4a", "a: Keep it", "2x zoom. How far?", "5s. How long: 3a?"]) assert.equal(shows(title), title);
+  assert.equal(shows("3d view of the nav", "shipped"), "3d view of the nav");
 });
 
 test("every choice has a line of its own, in the order asked, with the note under the one it came with", () => {
   const one = { pick: "b", says: "two", over: ["e", "a", "d", "c"].map((letter) => ({ letter, says: letter })), note: "for now" };
   const rows = choiceRows(theme(), one, { wide: 16, high: 18, gap: 6 }, (words) => div().truncate().child(words));
-  assert.deepEqual(rows.map(text), ["aA", "bTwo", "Your note: for now", "cC", "dD", "eE"]);
+  assert.deepEqual(rows.map(text), ["AA", "BTwo", "Your note: for now", "CC", "DD", "EE"]);
   assert.ok(rows.every((row) => findAll(row, (el) => style(el, "truncate") !== undefined).length === 1), "each as the list draws its words");
 });

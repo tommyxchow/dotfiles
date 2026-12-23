@@ -11,6 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { shownLetter } from "../herdr-app/shared/decision.js";
 import { codeOf, headless, imagesIn, pageOf, resolvePath } from "../herdr-app/shared/markdown.js";
 import { questionsIn } from "../herdr-app/shared/questions.js";
 import { fontCss } from "../plugins/tc/skills/uat/picture.mjs";
@@ -109,7 +110,7 @@ export function prose(text) {
 
 // One choice of a question, as shared/questions.js read it, with the number and letter to type back.
 const choice = ({ id, letter, recommended, label, body, shows = "" }) =>
-  `<div class="choice${recommended ? " pick" : ""}"><div class="top"><span class="id">${id ?? ""}${letter}</span><b>${inline(label.text || shows)}</b>${recommended ? '<span class="rec">Recommended</span>' : ""}</div>${prose(level(body.text, 2))}</div>`;
+  `<div class="choice${recommended ? " pick" : ""}"><div class="top"><span class="id">${id ?? ""}${shownLetter(letter)}</span><b>${inline(label.text || shows)}</b>${recommended ? '<span class="rec">Recommended</span>' : ""}</div>${prose(level(body.text, 2))}</div>`;
 
 const cellsOf = (line) => line.trim().replace(/^\||(?<!\\)\|$/g, "").split(/(?<!\\)\|/).map((cell) => cell.replace(/\\\|/g, "|").trim());
 // Every cell carries its column's name, hidden until the table turns into stacked rows. The first row is hidden then,

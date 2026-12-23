@@ -30,7 +30,7 @@ test("a command is copied", () => {
 });
 
 test("one question sends its recommended answer, several fill theirs in, and a step comes before both", () => {
-  assert.deepEqual([next(ONE).kind, next(ONE).does], ["send", "Sends nav “a. The list”"]);
+  assert.deepEqual([next(ONE).kind, next(ONE).does], ["send", "Sends nav “A. The list”"]);
   assert.deepEqual([next(ONE + TWO).kind, next(ONE + TWO).does], ["fill", "Picks both recommended answers, unsent"]);
   assert.equal(next(`Type \`20a\` in the \`nav\` session.\n\n${ONE}`).kind, "type");
 });

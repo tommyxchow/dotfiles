@@ -4786,7 +4786,7 @@ test("a doc's card on Home has the button it has in Docs, and one question on HQ
   const label = (id) => text(find(draw(), `needs-${id}-go`));
   assert.deepEqual(items.map(({ id }) => label(id)), ["Go to session", "Open", "Send answer", "Answer", "Go to session"]);
   assert.match(text(find(draw(), "needs-a-card")), /Types “yes” in nav, unsent/);
-  assert.match(text(find(draw(), "needs-c-card")), /Sends nav “a\. The list”/);
+  assert.match(text(find(draw(), "needs-c-card")), /Sends nav “A\. The list”/);
   assert.equal(find(draw(), "needs-d-go").tip.length, 301, "a long prompt's tooltip ends");
   click(find(draw(), "needs-b-go"), cx);
   assert.equal(docs.active, key("b.md"));
@@ -4819,7 +4819,7 @@ test("a card on Home that recommends one answer never sends another its doc reco
   assert.equal(label(), "Send answer");
   // Where a short, narrow pane leaves the recommendation out, the button's own words say what goes.
   Object.assign(docs, { width: 500, height: 500 });
-  assert.match(text(find(draw(), "needs-q-card")), /Sends nav “a\. The list”/);
+  assert.match(text(find(draw(), "needs-q-card")), /Sends nav “A\. The list”/);
   files["a.md"] = body("", "Recommended: "); await docs.load(cx);
   assert.equal(label(), "Answer");
 });

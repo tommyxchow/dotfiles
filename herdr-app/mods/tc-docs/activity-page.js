@@ -23,6 +23,7 @@ import { dayWords, has, searchWords } from "./docs.js";
 import { clock, daysAgo, longDay, moment } from "./shared/format.js";
 import { field } from "./shared/field.js";
 import { RowViews, onView } from "./shared/row-views.js";
+import { shownTitle } from "./shared/decision.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { keeps } from "./keeps.js";
 
@@ -281,7 +282,7 @@ export class ActivityPage {
     // bold, so its lines break at the same words as it opens.
     const titlePx = column - text - (tight ? 0 : TIME + GAP + (name ? ICON + NAME_GAP + this.namesPx + GAP : 0));
     // Herdr lays out every box of every row on each frame, so a row has no box that only holds another.
-    const title = () => div().text_size(ROW_TEXT).line_height(`${LINE}px`).text_color(t.foreground).when(!open, (el) => el.pr(BESIDE_WORDS)).child(open ? this.copy.titled(t, `${id}-copy`, entry, entry.title, { width: titlePx, size: ROW_TEXT }) : entry.title);
+    const title = () => div().text_size(ROW_TEXT).line_height(`${LINE}px`).text_color(t.foreground).when(!open, (el) => el.pr(BESIDE_WORDS)).child(open ? this.copy.titled(t, `${id}-copy`, entry, shownTitle(entry), { width: titlePx, size: ROW_TEXT }) : shownTitle(entry));
     const row = lit(t, id, h_flex(), { color: open ? NO_FILL : t.hover, press: t.selected }).w(column + 2 * PAD).px(PAD).py(ROW_PAD).gap(GAP).items_start().cursor_pointer()
       .on_click(() => this.onPage(() => this.open(open ? null : entry.id)))
       .child(h_flex().id(`${id}-kind`).h(LINE).flex_none().items_center().map(tipOn(t, `${id}-kind`, kindOf(entry.kind).says, { within: id })).child(kindIcon(t, entry.kind)))

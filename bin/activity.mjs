@@ -468,8 +468,8 @@ function mayMeanAnother(before, ask, me, now) {
 // The open questions a decision's title says it answers, as decision.js writes one: "20c, 21a and 22: The list". So
 // a session that logs what was decided in chat needn't mark them as well. A title is a weak word for an answer, so it
 // has to give the choice in the choice's own words, and never replaces an answer, or a pick or a note still to send. One with no
-// letter was answered in words, so that takes `activity answer`.
-const TAG = "[A-Z]{0,2}\\d{1,4}[a-z]?", TAGGED = new RegExp(`^(${TAG}(?:(?:, | and |, and )${TAG})*): (.+)$`);
+// letter was answered in words, so that takes `activity answer`. A letter counts as a capital too, which is how it shows in the app.
+const TAG = "[A-Z]{0,2}\\d{1,4}[a-zA-Z]?", TAGGED = new RegExp(`^(${TAG}(?:(?:, | and |, and )${TAG})*): (.+)$`);
 // Each choice's words start the title or follow a ";", and end there, so "No" isn't in "Nothing moves".
 const says = (words, choice) => Boolean(choice) && words.toLowerCase().split("; ").some((_, i, parts) => {
   const from = parts.slice(i).join("; ");
@@ -480,7 +480,7 @@ function answersNamed(title, now = Date.now()) {
   if (!me) return null;
   let open;
   try { open = questionsNow(); } catch { return null; } // The decision is still logged, and its question stays asked.
-  const before = lately(), named = [...tags.matchAll(/([A-Z]{0,2}\d{1,4})([a-z])?/g)];
+  const before = lately(), named = [...tags.matchAll(/([A-Z]{0,2}\d{1,4})([a-z])?/gi)].map(([tag, id, pick]) => [tag, id, pick?.toLowerCase()]);
   const answered = (ask) => ask.kept?.sent || ask.kept?.was || ask.kept?.corrects || ask.kept?.pick || (!ask.kept?.returned && (ask.kept?.note?.trim() || before.some((one) => one.key === ask.key && one.doc === (ask.path ?? "") && now - one.at < TAKEN_MS && isTo(one, ask))));
   const found = named.flatMap(([, id, pick]) => {
     const asks = numbered(open, id, me), [ask] = asks, option = ask?.options.find((one) => one.letter === pick);

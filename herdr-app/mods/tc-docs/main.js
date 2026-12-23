@@ -72,7 +72,7 @@ import { BACK, GROW, ImageView } from "./image-view.js";
 import { Said } from "./said.js";
 import { pictureKind } from "./shared/doc-images.js";
 import { Answers, choiceAt, choicesOf, askNow, holdsWords, askedBy, asker, follow, publishPlans, publishQuestions, playing, settle, settleNamed } from "./answers.js";
-import { capital, named } from "./shared/decision.js";
+import { capital, named, shownLetter } from "./shared/decision.js";
 import { answersTo, askedAt, isChanged } from "./shared/doc-answers.js";
 import { oneRead } from "./shared/one-read.js";
 import { askIn, besideAsk, cardsIn, tipFor } from "./shared/red-card.js";
@@ -473,7 +473,7 @@ export default class Docs extends View {
     else if (command.startsWith("find=") && this.doc()) { this.openFind(); this.search.input.set_value(command.slice(5)); this.look(command.slice(5), cx); }
     else if (command === "find-next" || command === "find-prev") this.step(command === "find-next" ? 1 : -1, cx);
     else if (command.startsWith("answer=") && this.doc()) {
-      const [, id, letter] = /^answer=(.*?)([a-z])$/.exec(command) ?? [], q = questionsIn(this.doc()).find((q) => q.id === id && q.options.some((o) => o.letter === letter));
+      const [, id, letter] = /^answer=(.*?)([a-z])$/i.exec(command)?.map((part) => part.toLowerCase()) ?? [], q = questionsIn(this.doc()).find((q) => q.id?.toLowerCase() === id && q.options.some((o) => o.letter === letter));
       if (q) this.answers.pick(this.doc(), q, letter);
     } else if (command === "recommended" && this.doc()) this.answers.recommend(this.doc());
     else if (command === "step" && this.doc()) { this.sessions = sessionFinder(); const next = this.nextOf(this.doc()); if (next?.words) this.doNext(this.doc(), next, cx); }
@@ -1446,7 +1446,7 @@ export default class Docs extends View {
       const went = same && await this.answers.send(now, cx, { only: true });
       // Its card has gone from the list, so a note says where the answer went. The doc's own bar says what went wrong.
       if (!went) this.show(doc.key, cx);
-      else if (this.active !== doc.key) notify({ title: `Sent to ${went.to.name}`, body: `${went.said.map(({ letter, words }) => [letter, words].filter(Boolean).join(": ")).join(", ")}, on “${doc.title}”`, level: "success" });
+      else if (this.active !== doc.key) notify({ title: `Sent to ${went.to.name}`, body: `${went.said.map(({ letter, words }) => [shownLetter(letter), words].filter(Boolean).join(": ")).join(", ")}, on “${doc.title}”`, level: "success" });
       cx.notify();
     });
   }

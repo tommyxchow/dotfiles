@@ -24,6 +24,8 @@ import { textPx } from "./shared/lines.js";
 import { FLOAT_GAP, FLOAT_WORDS, STEPS_ROOM, floatRow, floatSteps } from "./shared/float-bar.js";
 import { slash } from "./shared/docs-open.js";
 import { GOES_MS, NEXT, NO_FILL, PICK, Motion, checkOver, lit } from "./shared/motion.js";
+import { LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
+import { shownLetter } from "./shared/decision.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { solidButton, textButton } from "./shared/buttons.js";
 import { tipOn } from "./shared/tip.js";
@@ -32,6 +34,7 @@ import { keeps } from "./keeps.js";
 // A picked choice's fill, then a stronger one once it's sent: it's the answer now, so it reads from across the desk.
 const pickedFill = (t, sent) => (sent ? lookOf(t).on : lookOf(t).over);
 const CHECK = "mods/tc-docs/check.svg";
+const LETTER_GAP = 10; // Between a choice's letter and its words.
 // In the bar: what's beside its words, the most "Send to" and a name take, how much wider that is in its weight, and how
 // wide a line over the buttons can be when they are narrower. NEXT_LEAST is what Next keeps beside a long name.
 const SEND_MOST = 220, BOLDER = 1.04, ASIDE = 360, NEXT_LEAST = 110;
@@ -263,7 +266,7 @@ function leftFor(doc, q, of = answersTo(doc).said) {
   return Object.entries(of).filter(([key, answer]) => !here.has(key) && isUnsent(answer) && answer.asked?.title).map(([key, answer]) => {
     const { id, title, of: choices } = answer.asked, own = (one) => (id ? one.id === id : !one.id && sameQuestion(title, plain(one.title))), words = answer.pick && choices?.split("|").find((part) => part.startsWith(`${answer.pick} `))?.slice(2);
     const from = !own(q) ? `from ${id ? `question ${id}, ` : ""}“${title}”` : sameQuestion(title, plain(q.title)) ? "from before its choices changed" : `from when it asked “${title}”`;
-    return { key, answer, own: own(q), shown: questions.some(own) ? own(q) : q === last, from, pick: answer.pick && [answer.pick, words && words[0].toUpperCase() + words.slice(1)].filter(Boolean).join(": ") };
+    return { key, answer, own: own(q), shown: questions.some(own) ? own(q) : q === last, from, pick: answer.pick && [shownLetter(answer.pick), words && words[0].toUpperCase() + words.slice(1)].filter(Boolean).join(": ") };
   }).filter((one) => one.shown);
 }
 // What you picked or wrote and haven't sent goes along with its question. A pick stays behind where a choice says
@@ -566,13 +569,13 @@ export class Answers {
     return (below && bar ? bar.box : (el) => el)(lit(t, `answered-${q.key}`, h_flex(), { radius: lookOf(t).box }).w_full().items_start().line_height(1.5).rounded(lookOf(t).box).child(edge(lookOf(t).box, below ? t.border : `${t.foreground}90`)).when(!below, (e) => e.bg(pickedFill(t, true))).cursor_pointer().when(!below, (e) => e.map(tipOn(t, `answered-${q.key}`, open ? "Hide the choices" : "Show the choices")))
       .on_click((_e, cx) => { if (open) this.unfolded.delete(key); else this.unfolded.add(key); cx.notify(); })
       // Their own words show whole, under the pick they came with.
-      .child(inside(h_flex()).flex_1().min_w(0).px(14).py(below ? 11 : 12).gap(12).items_start()
+      .child(inside(h_flex()).flex_1().min_w(0).px(14).py(below ? 11 : 12).gap(LETTER_GAP).items_start()
         .when(below, (e) => e.child(div().flex_1().min_w(0).text_size(13).font_medium().text_color(t.muted).child("Hide the other choices")).children(this.changes(t, doc, q)))
-        .when(!below, (e) => e.child(this.letter(t, q, option, true, true)).child(v_flex().flex_1().min_w(0).gap(2).child(div().text_color(t.foreground).when(named, (e) => e.font_semibold()).child(says)).child(this.foot(t, doc, q, option, answer))))));
+        .when(!below, (e) => e.children(option ? [this.letter(t, q, option, true)] : []).child(v_flex().flex_1().min_w(0).gap(2).child(div().text_color(t.foreground).when(named, (e) => e.font_semibold()).child(says)).child(this.foot(t, doc, q, option, answer))))));
   }
   // What's under the name of what was picked: when it went, the way to change it, and your own words with it.
   foot(t, doc, q, option, answer) {
-    return v_flex().gap(2).child(h_flex().gap(12).items_center().child(div().flex_1().min_w(0).child(this.went(t, { ...answer, sent: answer.sent ?? Date.now() }, option ? `Picked ${option.letter}` : "Answered"))).children(answer.sent ? this.changes(t, doc, q) : []))
+    return v_flex().gap(2).child(h_flex().gap(12).items_center().child(div().flex_1().min_w(0).child(this.went(t, { ...answer, sent: answer.sent ?? Date.now() }, this.check(t, q)))).children(answer.sent ? this.changes(t, doc, q) : []))
       .children(saysOf(option, answer).slice(1).map((words) => div().text_color(t.foreground).child(words)));
   }
   changes(t, doc, q) {
@@ -581,21 +584,19 @@ export class Answers {
   }
   // How tall that line is, for the picked choice to end at. One not drawn yet is counted from its words.
   lineTall(t, doc, q, width) {
-    const answer = answersTo(doc).said[q.key] ?? {}, option = q.options.find((o) => o.letter === answer.pick), room = width - 28 - 26;
+    const answer = answersTo(doc).said[q.key] ?? {}, option = q.options.find((o) => o.letter === answer.pick), room = width - 28 - (option ? LETTER.box + LETTER_GAP : 0);
     return t.motion?.sizes.get(lineId(q, option, answer, width)) ?? saysOf(option, answer).reduce((sum, words) => sum + 2 + 24 * words.split("\n").reduce((lines, line) => lines + Math.max(1, Math.ceil(textPx(line, 16) / room)), 0), 43.5);
   }
-  went(t, answer, says) {
-    return h_flex().gap(6).items_center().text_size(13).font_medium().text_color(t.foreground).child(says)
+  // Green, as a sent answer is in the Inbox. With the letter and the words over it, it says what was picked and that it went.
+  check(t, q) { return checkOver(t, `check-${q.key}`, null, true, CHECK); }
+  // `lead` is what stands before when it went.
+  went(t, answer, lead) {
+    return h_flex().gap(6).items_center().text_size(13).font_medium().text_color(t.foreground).child(lead)
       .child(div().text_color(t.muted).child(`${answer.copied ? "Copied" : "Sent"} ${whenIn(answer.sent)}`));
   }
 
-  // On the same line as the choice's words, at their size, so the two share a baseline. A ring
-  // around it drew soft. Picking it only brightens it, since a change of weight nudges the letter.
-  // Once it's sent a check draws over it, green as a sent answer is in the Inbox: it's done, which a pick still to send isn't.
-  letter(t, q, option, on, sent = false, fresh = false) {
-    const letter = option ? div().w(ICON).line_height(1.5).font_medium().text_color(on ? t.foreground : fresh ? t.muted : t.dim).child(option.letter) : null;
-    return on ? h_flex().h(24).flex_none().items_center().child(checkOver(t, `check-${q.key}`, letter, sent, CHECK)) : letter.flex_none();
-  }
+  // In front of the choice's words, level with their first line. It stays once it's sent, since what you picked is still "B".
+  letter(t, q, option, on) { return letterAt(24, letterBox(t, `letter-${q.key}-${option.letter}`, option.letter, on)); }
 
   // Its choices fold away as it's sent, and open and close with a click on its line. `near(i)` says whether a block is
   // near the view: a question that isn't only changes, since nobody would see it move.
@@ -629,7 +630,7 @@ export class Answers {
     const tag = () => div().flex_none().mt(2).rounded(3).when(Boolean(hit), (e) => e.bg(hit[2])).text_size(13).font_medium().text_color(t.muted).child("Recommended");
     // It ends the choice's first line, its name or else its only text, and goes over one that wouldn't fit beside it.
     const tagged = option.recommended && (!(on && answer.sent) || leaves || Boolean(hit)), tags = [isNew && (!answer.sent || leaves) && "New", tagged && "Recommended"].filter(Boolean);
-    const over = tags.length > 0 && textPx(plain((named ? name : option.body).text), 16) > width - 2 * 14 - 14 - 12 - tags.reduce((sum, words) => sum + 10 + textPx(words, 13), 0);
+    const over = tags.length > 0 && textPx(plain((named ? name : option.body).text), 16) > width - 2 * 14 - LETTER.box - LETTER_GAP - tags.reduce((sum, words) => sum + 10 + textPx(words, 13), 0);
     // A blue card alone among gray ones could pass for the picked one, so it says what the blue means.
     const withTags = (el) => el.when(tags[0] === "New", (e) => e.child(div().flex_none().mt(2).text_size(13).font_medium().text_color(t.unread_words).child("New"))).when(tagged, (e) => e.child(tag()));
     const tagRow = () => withTags(h_flex().flex_none().gap(10));
@@ -640,14 +641,14 @@ export class Answers {
       .child(div().id(`${spot}-picked`).absolute().inset_0().rounded(box).border_1().border_color(`${t.foreground}90`).bg(fill).opacity(on ? 1 : 0).transition("opacity", PICK))
       .when(Boolean(answer.sent) && !on && !leaves, (e) => e.opacity(0.6))
       .when(open, (e) => e.cursor_pointer().on_click((_e, cx) => { this.pick(doc, q, option.letter); this.took?.(option.at, cx); cx.notify(); }))
-      .child(part.inside(h_flex()).flex_1().min_w(0).px(14).py(12).gap(12).items_start().child(this.letter(t, q, option, on, Boolean(answer.sent), fresh))
+      .child(part.inside(h_flex()).flex_1().min_w(0).px(14).py(12).gap(LETTER_GAP).items_start().child(this.letter(t, q, option, on))
       .child(v_flex().flex_1().min_w(0).gap(2).line_height(1.5)
         .child(v_flex().when(over, (e) => e.child((on ? part.fades(part.gap(21.5, "tag")) : div().h(21.5)).overflow_hidden().child(tagRow()))).child(h_flex().gap(10).items_start()
           .child(div().flex_1().min_w(0).text_color(t.foreground).when(named, (e) => e.font_semibold()).child(named ? words(name, "label") : words(option.body, "body")))
           .when(tags.length > 0 && !over, (line) => line.child((on ? part.fades(tagRow()) : tagRow()).id(`${spot}-tag`)))))
         .child(div().relative().when(named && Boolean(option.body.text), (e) => e.child((on ? part.fades(div()) : div()).id(`${spot}-more`).child(words(option.body, "body").text_color(t.muted))))
           .when(on && leaves, (e) => e.child(part.comes(div()).id(`${spot}-went`).absolute().top(0).left(0).right(0).child(this.foot(t, doc, q, option, answer)))))
-        .when(on && Boolean(answer.sent) && !leaves, (e) => e.child(this.went(t, answer, "Picked")))
+        .when(on && Boolean(answer.sent) && !leaves, (e) => e.child(this.went(t, answer, this.check(t, q))))
         .when(on && Boolean(answer.sent) && !leaves && Boolean(answer.note?.trim()), (e) => e.child(div().mt(6).text_color(t.foreground).child(`Your note: ${answer.note.trim()}`)))));
     // The picked one stays, all but what's under its name, since it's the line they fold to.
     return (on ? div() : part.fades(div())).id(`${spot}-comes`).w_full().child(card);

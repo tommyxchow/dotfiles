@@ -1024,6 +1024,14 @@ test("a line on HQ's board with only letters is answered in its doc's words when
   assert.deepEqual(typed("question 20 (a / b / c, pick c)", "20c").map(([, pick]) => pick), ["c"]);
 });
 
+test("a decision logged with the capital the app shows answers its question as the small letter does", () => {
+  for (const tag of ["20b", "20B"]) {
+    const where = asked([questionAt("/d/a.md", "20")]);
+    cli(["add", "decided", `${tag}: Two`], where);
+    assert.deepEqual(answersOf(where).map((one) => one.pick), ["b"], tag);
+  }
+});
+
 test("HQ's line that asks something else than its doc is answered as the line, and a line given to another worker again", () => {
   const board = (who, title) => `## Needs you\n\n- 20. ${who}: ${title} (a, pick: One / b: Two). In ~/docs/a.md\n`, where = asked([], { board: board("one", "enable sharing"), me: { address: "t4", labels: { "tc.agent": "hq" } } });
   const doc = `${where.home.replaceAll("\\", "/")}/docs/a.md`, open = { "tc.docs.questions": [{ ...questionAt(doc, "20"), questions: [{ ...questionAt(doc, "20").questions[0], title: "Disable sharing?" }] }] }, file = join(where.home, ".config/herdr-app/shared.json");

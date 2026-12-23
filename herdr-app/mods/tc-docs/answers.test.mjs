@@ -115,13 +115,13 @@ test("nothing is sent before Send, and then every answer goes as one message and
   assert.deepEqual(page.sent, []);
   await page.click("answers-send");
   assert.deepEqual(page.sent, [["send", "t14", "20b\n21: both, for now\n\nAnswered in Docs, on \"Picks\"."]]);
-  assert.match(text(page.draw()), /Done.*The readerPicked bSent \S+.*both, for nowAnsweredSent \S+/s);
+  assert.match(text(page.draw()), /Done.*BThe readerSent \S+.*both, for nowSent \S+/s);
   assert.match(bar(page), /^All sent to hq. No other doc needs you.$/);
 });
 
 test("an answered question folds with the code and words that go with its choices", async () => {
   const page = await open({ body: PICKS.replace("quicker.\n", "quicker.\n\n    ```sh\n    pnpm dev\n    ```\n\n    Then look.\n") });
-  assert.match(text(page.draw()), /Recommended.*sh.*pnpm dev.*b/s);
+  assert.match(text(page.draw()), /Recommended.*sh.*pnpm dev.*B/s);
   await page.click(page.choice(0, "b")); await page.click("answers-send");
   assert.doesNotMatch(text(page.draw()), /pnpm dev/);
 });
@@ -140,9 +140,17 @@ test("an answered question opens to show its choices again, which no longer take
   await page.click(page.choice(0, "b")); await page.click("answers-send");
   await page.click(`answered-${page.q[0]}`);
   assert.ok(page.at(page.choice(0, "a")));
-  assert.match(text(page.at(page.choice(0, "b"))), /PickedSent \d/, "the one that was picked says so, with when it went");
-  assert.doesNotMatch(text(page.at(page.choice(0, "a"))), /Picked/);
+  assert.match(text(page.at(page.choice(0, "b"))), /Sent \d/, "the one that was picked says so, with when it went");
+  assert.doesNotMatch(text(page.at(page.choice(0, "a"))), /Sent/);
   assert.equal(page.at(page.choice(0, "a")).handlers.on_click, undefined);
+});
+
+test("a choice shows a capital and is picked by either, and goes as the small letter a doc has", async () => {
+  const page = await open();
+  assert.match(text(page.at(page.choice(0, "b"))), /^BThe reader/);
+  page.docs.runCommand("answer=20B", page.cx); page.docs.runCommand("answer=21a", page.cx);
+  await page.click("answers-send");
+  assert.equal(page.sent[0][2].split("\n")[0], "20b 21a");
 });
 
 test("Use all recommended fills only what was left alone", async () => {
@@ -488,7 +496,7 @@ test("a sent answer closes up around what was picked, and nothing reads or write
   for (const nap of naps.splice(0)) nap(); for (const then of over.splice(0)) then(cx); await settle(); await settle();
   assert.equal(page.at(other), null);
   assert.ok(reads > was);
-  assert.match(seen(page.at(`answered-${page.q[0]}`)), /The reader.*Picked b/);
+  assert.match(seen(page.at(`answered-${page.q[0]}`)), /BThe reader.*Sent/);
 });
 
 test("once an answer has gone the next question comes into view, unless they went on with something", async () => {
@@ -988,10 +996,10 @@ test("what you wrote stays with the words it was for when its question asks for 
     assert.match(bar(page), /^0 of 2 answered/);
     await page.click("answers-send");
     assert.deepEqual(page.sent, []);
-    assert.equal(text(page.at(`left-${first}`)), `Not sent, from when it asked “Deploy to staging?”${typing ? "" : "a: Today"}Approved for tonightUse the note hereDismiss`);
+    assert.equal(text(page.at(`left-${first}`)), `Not sent, from when it asked “Deploy to staging?”${typing ? "" : "A: Today"}Approved for tonightUse the note hereDismiss`);
     await page.click(`use-${page.q[0]}`);
     assert.equal(page.docs.answers.notes.get(`${KEY}|${first}`).input.value(), "Approved for tonight");
-    assert.equal(page.at(`left-${first}`) && text(page.at(`left-${first}`)), typing ? null : "Not sent, from when it asked “Deploy to staging?”a: TodayDismiss", "only the note moves");
+    assert.equal(page.at(`left-${first}`) && text(page.at(`left-${first}`)), typing ? null : "Not sent, from when it asked “Deploy to staging?”A: TodayDismiss", "only the note moves");
     await page.click("answers-send");
     assert.deepEqual(page.sent.map(([, , words]) => words.split("\n")[0]), ["20: Approved for tonight"]);
   }
@@ -1003,7 +1011,7 @@ test("what you wrote for a question that's gone shows under the last one, and wh
   await page.click(page.choice(1, "b"));
   await saved(page, /## 20[\s\S]*?(?=## 21)/, ""); await saved(page, "**b. No.**", "**b. Later.**");
   const [last] = await keysNow(page);
-  assert.equal(text(page.at(`left-${last}`)), "Not sent, from question 20, “Which direction?”Neither.DismissNot sent, from before its choices changedb: NoDismiss");
+  assert.equal(text(page.at(`left-${last}`)), "Not sent, from question 20, “Which direction?”Neither.DismissNot sent, from before its choices changedB: NoDismiss");
   assert.equal(page.at(`use-${page.q[0]}`), null, "it was for another question");
   await page.click(`choice-${last}-a`); await page.click("answers-send");
   assert.equal(page.sent[0][2].split("\n")[0], "21a");

@@ -7,6 +7,7 @@ import { clock, daysAgo, longDay, thousands } from "./shared/format.js";
 import { kindColor, kindIcon } from "./shared/activity-view.js";
 import { openActivity } from "./shared/docs-open.js";
 import { figures } from "./shared/figures.js";
+import { shownTitle } from "./shared/decision.js";
 import { TEXT, lookOf } from "./shared/look.js";
 import { DRIFT, NO_FILL, isStill } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
@@ -48,7 +49,7 @@ export function today(t, view) {
     h_flex().mt(3).mb(6).flex_wrap().gap(4).children(counts.map(({ id, n, says }) => h_flex().w(Math.floor((room - 4) / 2)).flex_none().h(22).gap(8).items_center().child(kindIcon(t, id)).child(h_flex().gap(4).child(div().font_semibold().text_color(t.foreground).child(figures(n, TEXT))).child(div().text_color(t.muted).child(says))))),
     div().relative().h(tall + 24).w(room)
       .children(dots.map(({ entry, left, up }) => div().id(`dot-${entry.id}`).absolute().left(left).top(tall - DOT - 1 - up * step).size(DOT).rounded_full().bg(kindColor(t, entry.kind)).cursor_pointer()
-        .map(tipOn(t, `dot-${entry.id}`, `${clock(entry.at)} ${entry.title}`)).on_click((_e, cx) => { openActivity(entry.id); cx.notify(); })))
+        .map(tipOn(t, `dot-${entry.id}`, `${clock(entry.at)} ${shownTitle(entry)}`)).on_click((_e, cx) => { openActivity(entry.id); cx.notify(); })))
       .child(div().absolute().left(0).right(0).top(tall).h(1).bg(lookOf(t).rule))
       .children(marks.map((h) => div().absolute().left(Math.round(h * (room / span))).top(tall + 4).text_size(SMALL).text_color(t.dim).whitespace_nowrap().child(hourOf(hours.from + h * HOUR)))));
 }

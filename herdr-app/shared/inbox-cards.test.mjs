@@ -18,7 +18,7 @@ test("what a choice gives up is split from its reason, and a reason that says no
 
 test("the one filled choice is the recommended one until you pick, then yours, with a check once it's sent", () => {
   assert.deepEqual(filled(draw({})), ["a"]);
-  assert.match(text(draw({})), /aOne listRecommendedIt's quick\.Drops the previewbTwo listsMore room\.$/);
+  assert.match(text(draw({})), /AOne listRecommendedIt's quick\.Drops the previewBTwo listsMore room\.$/);
   const picked = draw({ pick: "b" });
   assert.deepEqual(filled(picked), ["b"]);
   assert.match(text(picked), /One listRecommended.*Two listsYour pick/);
@@ -46,11 +46,11 @@ test("a question sent back has no choice filled or checked, and an answer kept o
 test("an answered card whose choice has no words says which was picked, its note and what it beat", () => {
   const card = answeredCard(t, { id: "7", title: "Which one?", pick: "b", says: "", over: [{ letter: "a", says: "" }, { letter: "c", says: "" }], note: "for now" });
   assert.equal(checks(card), 1);
-  assert.match(text(card), /Which one\?Picked bYour note: for nowOver a and c$/);
+  assert.match(text(card), /Which one\?Picked BYour note: for nowOver A and C$/);
 });
 
 test("a choice with only a reason is named by all of it", () => {
-  assert.match(text(questionCard(t, { ask: { id: "7", title: "Which?", options: [{ letter: "a", label: "", why: "Drops the old one." }] } })), /aDrops the old one\.$/);
+  assert.match(text(questionCard(t, { ask: { id: "7", title: "Which?", options: [{ letter: "a", label: "", why: "Drops the old one." }] } })), /ADrops the old one\.$/);
 });
 
 test("a doc's name goes beside whose it is when both fit, and on a line of its own when they don't", () => {
@@ -66,7 +66,7 @@ test("a doc's card has its questions, or its first points when it has none", () 
   assert.match(card({ why: "You asked which exports fail." }), /Why you have thisYou asked which exports fail\.Needs youRead it\./);
   assert.doesNotMatch(card({ why: "" }), /Why you/);
   const asked = { questions: [{ id: "7", title: "Which one?", options }] };
-  assert.match(card(asked), /Needs youRead it\..*7Which one\?Recommended a: One list$/);
+  assert.match(card(asked), /Needs youRead it\..*7Which one\?Recommended A: One list$/);
   assert.doesNotMatch(card({ ...asked, ask: "7. Which one?" }), /Needs you/, "said once, with what it recommends");
   assert.match(card({ ...asked, ask: "7. Which one? It blocks the 3pm release." }), /Needs you7\. Which one\? It blocks the 3pm release\./, "all of it when there's more to it");
 });

@@ -12,7 +12,7 @@ import { Pipeline, countsOf, spelled, stateOf, stepsFor, wordsOf } from "./pipel
 import { Reviews } from "./reviews.js";
 import { Work, hueName, hueOf, linesOf } from "./work.js";
 import { dayOf } from "./shared/activity.js";
-import { toldIn } from "./shared/decision.js";
+import { shownTitle, toldIn } from "./shared/decision.js";
 import { day } from "./shared/format.js";
 import { ActivityLog, ChatCopy, appOf, credit, joint, kindIcon, linkRow, linkTo, linksOf, running, story, tookLine } from "./shared/activity-view.js";
 import { CARD_SIDE, HoverCards } from "./shared/hover-card.js";
@@ -283,7 +283,7 @@ export class Sections {
       .child(h_flex().relative().h_full().w(ICON).flex_none().items_center().children(joint(t, { last, top: (ROW - ICON) / 2 })).child(kindIcon(t, entry.kind)))
       // The count goes with the title, whose it is, and stands off from the time: a title that's cut fills its place, so only
       // the two gaps say which of them it belongs to.
-      .child(h_flex().flex_1().min_w(0).gap(COUNT_GAP).items_center().child(line(entry.title).min_w(0)).when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(`+${more.length}`, TEXT)))))
+      .child(h_flex().flex_1().min_w(0).gap(COUNT_GAP).items_center().child(line(shownTitle(entry)).min_w(0)).when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(`+${more.length}`, TEXT)))))
       .when(times > 0, (el) => el.child(line(day(entry.at, { now })).w(times).ml(GAP).flex_none().text_right().text_color(lookOf(t).faint)));
     return div().id(`activity-row-${entry.id}`).flex_none().child(this.cards.card(id, t, row, () => this.entryCard(t, entry, more, now, address, app), { beside: true, width: CARD }));
   }
@@ -296,11 +296,11 @@ export class Sections {
     const [one, another] = toldIn(entry) ?? [], alone = one && !another && !one.back, by = div().id(`${id}-by`).text_color(t.dim).when(Boolean(address), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(leave(() => goTo(address)))).child(credit(t, entry, now, app, Boolean(address)));
     // Its words and links start where its title does.
     const column = alone ? columnOf(one.id) : COLUMN, inset = (el) => el.pl(column), titled = (words) => this.copy.titled(t, `${id}-copy`, entry, words, { width: CARD - 2 * CARD_SIDE - column, size: TEXT });
-    return v_flex().gap(8).child(alone ? answeredCard(t, one, { under: by, titled }) : cardTop(t, cardIcon(kindIcon(t, entry.kind)), titled(entry.title), by))
+    return v_flex().gap(8).child(alone ? answeredCard(t, one, { under: by, titled }) : cardTop(t, cardIcon(kindIcon(t, entry.kind)), titled(shownTitle(entry)), by))
       .children(alone ? [] : [...story(t, entry), ...tookLine(t, id, entry)].map(inset))
       .children(linkRow([report, ...linksOf(t, id, entry)].filter(Boolean)).map(inset))
       .when(more.length > 0, (el) => el.child(v_flex().mt(4).pt(8).border_t(1).border_color(t.border).child(div().text_color(t.dim).child("Earlier today")).children(more.slice(0, EARLIER).map((one) => h_flex().id(`${id}-${one.id}`).gap(GAP).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
-        .on_click(leave(() => run(`tc-docs.activity=${one.id}`))).child(kindIcon(t, one.kind)).child(line(one.title).flex_1().min_w(0)).child(line(day(one.at, { now })).flex_none().text_color(t.dim))))
+        .on_click(leave(() => run(`tc-docs.activity=${one.id}`))).child(kindIcon(t, one.kind)).child(line(shownTitle(one)).flex_1().min_w(0)).child(line(day(one.at, { now })).flex_none().text_color(t.dim))))
         .when(more.length > EARLIER, (list) => list.child(div().pl(INDENT_PX).text_color(t.dim).child(`and ${more.length - EARLIER} more in Activity`)))));
   }
 }

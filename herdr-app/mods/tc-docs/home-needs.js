@@ -21,7 +21,7 @@ import { CHECK, HIDDEN, goTo } from "./home-parts.js";
 import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, SMALL } from "./home-style.js";
 import { questionsIn } from "./questions.js";
 import { DOC_LIST, NEEDS_DOCS, isDealtWith } from "./shared/docs-page.js";
-import { flat, named } from "./shared/decision.js";
+import { flat, named, shownLetter } from "./shared/decision.js";
 import { answersTo } from "./shared/doc-answers.js";
 
 // The list of cards that fold away, by a name of its own, since the Docs list has one too.
@@ -81,10 +81,10 @@ export function shareOf(counts, most) {
   // A line that says there's one more takes the room of the one.
   return shares.map((n, i) => (n && counts[i] === n + 1 ? n + 1 : n));
 }
-// A choice as the Inbox names it, "20a", so it can be said back as it's read. A question with no number of its own has only the letter.
-const tagOf = ({ number, letter }) => (letter ? `${/^\d/.test(number ?? "") ? number : ""}${letter}` : "");
+// A choice as the Inbox names it, "20A", so it can be said back as it's read. A question with no number of its own has only the letter.
+const tagOf = ({ number, letter }) => (letter ? `${/^\d/.test(number ?? "") ? number : ""}${shownLetter(letter)}` : "");
 const advised = (q) => ["Recommended", tagOf(q)].filter(Boolean).join(" ");
-const pickOf = ({ letter, pick }) => (letter && pick ? `${letter}: ${pick}` : pick);
+const pickOf = ({ letter, pick }) => (letter && pick ? `${shownLetter(letter)}: ${pick}` : pick);
 // Those questions as a small table, each with what's recommended level with the others', so both read straight down.
 const ASK_ROW = 26, ASK_GAP = 16;
 function asksTable(t, name, item, { list, most }, room, done) {

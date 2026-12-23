@@ -10,6 +10,13 @@ export const flat = (text) => plain(text ?? "").replace(/\s+/g, " ").trim();
 const ended = (text) => (/[.!?…]$/.test(text) ? text : `${text}.`);
 const cut = (text, most) => (text.length > most ? `${text.slice(0, most - 1).replace(/\s+\S*$/, "")}…` : text);
 export const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+// How a choice's letter shows: a capital, "20A" or "A: One list". That's only for the eye. It's kept, sent and matched as a
+// small one, "20a", which is how docs, the board and this log have it.
+export const shownLetter = (letter) => (letter ?? "").toUpperCase();
+// The title of what was decided starts with what was picked, "41a and 42b: ...", in small letters.
+// They end there, so words that start with a number, like "2x zoom", aren't them.
+const TAGS = /^[A-Z]{0,2}\d+[a-z]?(?:(?:, | and )[A-Z]{0,2}\d+[a-z]?)*(?=: |, sent back|$)/i;
+export const shownTitle = ({ kind, title }) => (kind === "decided" ? title.replace(TAGS, (tags) => tags.replace(/\d[a-z]\b/g, shownLetter)) : title);
 // A doc's choice has its words as { text } and a sidebar's as a string. One that is only a picture has what the picture shows.
 export const named = (option) => (flat(option?.label?.text ?? option?.label) || flat(option?.body?.text ?? option?.why) || flat(option?.shows)).replace(/\.$/, "");
 

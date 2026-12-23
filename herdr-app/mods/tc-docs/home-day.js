@@ -6,7 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { dayOf } from "./shared/activity.js";
 import { kindIcon } from "./shared/activity-view.js";
 import { idPx } from "./shared/decided-view.js";
-import { answered, capital, flat } from "./shared/decision.js";
+import { answered, capital, flat, shownLetter } from "./shared/decision.js";
 import { openActivity } from "./shared/docs-open.js";
 import { clock, day, daysAgo, longDay } from "./shared/format.js";
 import { textPx, wide } from "./shared/lines.js";
@@ -63,7 +63,7 @@ const known = new WeakMap();
 // choice, like "Keep them" over "Delete them", and so is a yes with more to it.
 const YES = /^(?:yes\b[,:]? ?)?(?:\S+ (?:it|them|this|that))?$/i, NO = /^(?:no|not|don['’]t|hold|keep|leave|skip|wait)\b/i;
 const isApproval = ({ pick, says, over }) => pick === "a" && over.length === 1 && Boolean(says) && YES.test(flat(says)) && NO.test(flat(over[0].says));
-const tagOf = ({ id, pick }) => (id ? `${id}${pick ?? ""}` : "");
+const tagOf = ({ id, pick }) => (id ? `${id}${shownLetter(pick)}` : "");
 function answersIn(entries) {
   if (!known.has(entries)) known.set(entries, answered(entries.filter((entry) => entry.kind === "decided").reverse()).filter((one) => !isApproval(one)));
   return known.get(entries);

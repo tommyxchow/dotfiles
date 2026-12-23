@@ -57,23 +57,23 @@ test("what only looks like a mark stays as written, and a link to a file is its 
 test("a question's options carry its number, and only the pick is marked", () => {
   const { html } = body("## 38. Which font?\n\n- **a. Allo.** Recommended: it's yours.\n- **b. Figtree.** Recommended, if it rains: no.\n\n**Q7. Which size?**\n\n- **Q7a (recommended): 17.** Reads well.\n- **Q7b: 15.** Smaller.");
   const options = [...html.matchAll(/<div class="choice( pick)?">.*?<span class="id">(\w+)<\/span><b>(.*?)<\/b>/g)].map(([, pick, id, name]) => `${id} ${name}${pick ? " *" : ""}`);
-  assert.deepEqual(options, ["38a Allo. *", "38b Figtree.", "Q7a 17. *", "Q7b 15."]);
+  assert.deepEqual(options, ["38A Allo. *", "38B Figtree.", "Q7A 17. *", "Q7B 15."]);
   assert.ok(html.includes("<p>It's yours.</p>"));
 });
 
 test("a question named by a letter or by nothing still draws its choices", () => {
   const { html } = body("### aw. What does it do?\n\n- **a. Keep it.** Recommended: yes.\n- **b. Not.** No.");
-  assert.deepEqual([...html.matchAll(/class="id">(\w+)/g)].map((m) => m[1]), ["a", "b"]);
+  assert.deepEqual([...html.matchAll(/class="id">(\w+)/g)].map((m) => m[1]), ["A", "B"]);
 });
 
 // What counts as a question is Docs' own reader, so these are only that its answers reach the page.
 test("a lettered list that isn't the question's own never takes its number", () => {
   const ids = (text) => [...body(text).html.matchAll(/class="id">(\w+)/g)].map((m) => m[1]);
   const two = "- **a. X.** Y.\n- **b. Z.** W.";
-  assert.deepEqual(ids(`## 38. Which font?\n\n${two}\n\n### Built this way\n\n${two}\n\n## 39. Size?\n\n${two}`), ["38a", "38b", "39a", "39b"]);
-  assert.deepEqual(ids(`## 38. Which font?\n\n1. **Speed.** Both load fast.\n2. **Price.** Both are free.\n\n${two}`), ["38a", "38b"]);
+  assert.deepEqual(ids(`## 38. Which font?\n\n${two}\n\n### Built this way\n\n${two}\n\n## 39. Size?\n\n${two}`), ["38A", "38B", "39A", "39B"]);
+  assert.deepEqual(ids(`## 38. Which font?\n\n1. **Speed.** Both load fast.\n2. **Price.** Both are free.\n\n${two}`), ["38A", "38B"]);
   assert.deepEqual(ids("**TL;DR**\n\n- **40a.** Darker.\n- **41a.** Smaller."), []);
-  assert.deepEqual(ids("## 4. Push?\n\nAlready built, so this is only whether it goes out.\n\n- **a. Push.** Recommended: it's green.\n- **b. Wait.** It stays local. Instead you'd try it first."), ["4a", "4b"]);
+  assert.deepEqual(ids("## 4. Push?\n\nAlready built, so this is only whether it goes out.\n\n- **a. Push.** Recommended: it's green.\n- **b. Wait.** It stays local. Instead you'd try it first."), ["4A", "4B"]);
 });
 
 test("text under an item is told from code by how far its own words are set in", () => {

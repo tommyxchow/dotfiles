@@ -9,6 +9,7 @@
 
 import { needsYou } from "./docs.js";
 import { questionsIn, missedSome } from "./questions.js";
+import { shownLetter } from "./shared/decision.js";
 import { plain } from "./shared/markdown.js";
 
 // A doc that says anywhere that something in it is for good, in the ways a writer puts it. One caught by
@@ -46,5 +47,5 @@ export function nextOf(doc, state, { sessions, own, to, left }) {
   const option = questions[0].options.find((o) => o.recommended), words = plain(option.label.text).replace(/\.$/, "");
   // One found only by its name might be another session, so it's sent from the doc, where the bar says who gets it.
   if (forGood(doc, questions[0]) || to.guessed) return null;
-  return { kind: "send", to, does: `Sends ${to.name} ${said(`${option.letter}${words ? `. ${words}` : ""}`)}` };
+  return { kind: "send", to, does: `Sends ${to.name} ${said(`${shownLetter(option.letter)}${words ? `. ${words}` : ""}`)}` };
 }

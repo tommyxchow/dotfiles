@@ -25,5 +25,5 @@ test("the button over the last thing an agent said copies all of it, and shows a
 test("on a question's card each choice's name, reason and cost can be selected, and on a doc's the questions it asks", async () => {
   const { docCard, questionCard } = await loadMod("../shared/inbox-cards.js"), t = dress(theme()), options = [{ letter: "a", label: "Wait", why: "It's safe; drops the preview.", recommended: true }];
   assert.deepEqual(words(questionCard(t, { ask: { id: "7", title: "When?", options } })), ["When?", "Wait", "It's safe.", "Drops the preview"].map(literal));
-  assert.deepEqual(words(docCard(t, { title: "Plan", ask: "", questions: [{ id: "7", title: "When?", options }] })), ["Plan", "When?", "Recommended a: Wait"].map(literal));
+  assert.deepEqual(words(docCard(t, { title: "Plan", ask: "", questions: [{ id: "7", title: "When?", options }] })), ["Plan", "When?", "Recommended A: Wait"].map(literal));
 });

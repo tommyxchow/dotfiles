@@ -8,7 +8,8 @@ import { h_flex, v_flex } from "gpui-base";
 import { cardWords } from "./agent-card.js";
 import { harnessIcon } from "./app-icon.js";
 import { choiceRows, idBesideIcons } from "./decided-view.js";
-import { capital } from "./decision.js";
+import { capital, shownLetter } from "./decision.js";
+import { SMALL_LETTER, letterAt, letterBox } from "./choice-letter.js";
 import { textPx, twoLines } from "./lines.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { selectable } from "./select.js";
@@ -83,7 +84,7 @@ export function questionCard(t, { ask, answer = {}, owner = {}, doc = "", when =
   const row = (option) => {
     const { letter } = option, on = letter === counts;
     return surface(h_flex(), on).id(`card-choice-${letter}`).items_start()
-      .child(div().w(column).flex_none().text_color(on ? t.foreground : faint).when(on, (el) => el.font_medium()).child(letter))
+      .child(letterAt(LINE, letterBox(t, `card-choice-${letter}`, letter, answer.pick === letter, SMALL_LETTER)).w(column))
       .child(choiceWords(t, { ...option, why: option.more ?? option.why }, { on, picked: answer.pick === letter, sent, note, room: ROOM - column, id: `card-choice-${letter}` }));
   };
   return v_flex().gap(8).child(cardTop(t, div().whitespace_nowrap().font_semibold().text_color(sent ? faint : t.foreground).child(ask.id ? String(ask.id) : "?"), ask.title, under ?? forWhat(t, task, from(t, owner, { doc, when }, ROOM - column)), column))
@@ -116,7 +117,7 @@ export function docCard(t, { title, owner = {}, task = "", when, why, ask, quest
     .when(saysMore(ask, questions), (el) => el.child(inset(cardWords(t, "card-ask", "Needs you", ask))))
     .when(questions.length > 0, (el) => el.child(v_flex().gap(6).children(shown.map(({ id, title: words, options }, i) => {
       const pick = options.find((option) => option.recommended), number = id && div().whitespace_nowrap().font_semibold().text_color(t.foreground).child(String(id));
-      return line(number || dot(), column, [selectable(`card-question-${i}`, words), pick?.label && selectable(`card-pick-${i}`, `Recommended ${pick.letter}: ${pick.label}`, t.muted)].filter(Boolean));
+      return line(number || dot(), column, [selectable(`card-question-${i}`, words), pick?.label && selectable(`card-pick-${i}`, `Recommended ${shownLetter(pick.letter)}: ${pick.label}`, t.muted)].filter(Boolean));
     })).when(more > 0, (list) => list.child(inset(div().text_color(faint).child(`and ${more} more`))))))
     .when(!questions.length && points.length > 0, (el) => el.child(v_flex().gap(5).child(inset(div().text_color(t.dim).child("In short"))).children(points.map((point) => line(dot(), COLUMN, [selectable(`card-point-${points.indexOf(point)}`, point)])))));
 }

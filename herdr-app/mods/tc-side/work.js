@@ -12,6 +12,7 @@ import { bare } from "./shared/titles.js";
 import { lastWords } from "./shared/last-words.js";
 import { STEP_LABEL, labelled } from "./shared/steps.js";
 import { waitingOn } from "./shared/waiting.js";
+import { shownTitle } from "./shared/decision.js";
 import { isShipped } from "./shared/steps-view.js";
 import { stateSaid, stepState } from "./shared/work-states.js";
 
@@ -150,7 +151,7 @@ export class Work {
     const last = this.ended.get(nameOf(k))?.find((entry) => entry.at >= (k.created_ms ?? 0)); // A session of the same name before it can have finished others.
     return {
       finished: last ? { title: last.title, at: last.at, kind: last.kind } : null, work: row ? plainLines(row) : [], context: percent ? { percent: Number(percent), high, says: `Context ${percent}% full` } : null,
-      did: did.slice(0, LATELY).map((entry) => ({ id: entry.id, kind: entry.kind, title: entry.title, at: day(entry.at, { now }) })),
+      did: did.slice(0, LATELY).map((entry) => ({ id: entry.id, kind: entry.kind, title: shownTitle(entry), at: day(entry.at, { now }) })),
     };
   }
 
