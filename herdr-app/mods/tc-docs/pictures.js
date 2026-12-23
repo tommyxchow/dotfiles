@@ -6,7 +6,7 @@ import { appHome, exec, notify, window } from "herdr";
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
-import { dress, lookOf } from "./shared/look.js";
+import { dress, lookOf, raised } from "./shared/look.js";
 import { RightMenu } from "./right-menu.js";
 import { Motion, checkOver } from "./shared/motion.js";
 
@@ -89,7 +89,7 @@ export class Pictures {
     const shows = [this.over, this.busy, this.next?.id, this.done].includes(id);
     return el.relative().on_hover((over, cx) => { if (over) this.over = id; else if (this.over === id) this.over = null; if (t.motion instanceof Motion) t.motion.lights(cx); else cx.notify(); })
       .on_mouse_down("right", (e, cx) => this.ask(picture, e, cx))
-      .when(big && Boolean(button || opens), (e) => e.child(h_flex().id(`copy-at-${id}`).absolute().top(INSET).right(INSET).rounded(corner).border_1().border_color(line).bg(t.popover).shadow_md().opacity(shows ? 1 : 0).transition("opacity", 120)
+      .when(big && Boolean(button || opens), (e) => e.child(h_flex().id(`copy-at-${id}`).absolute().top(INSET).right(INSET).rounded(corner).border_1().border_color(line).bg(t.popover).map(raised.tip).opacity(shows ? 1 : 0).transition("opacity", 120)
         .when(opens, (e) => e.child(iconButton(`enlarge-${id}`, "mods/tc-docs/maximize-2.svg", true, t, () => {}, "Enlarge", corner - 1)))
         // A press on this one isn't one on the picture.
         .when(Boolean(button), (e) => e.child(div().id(`copy-in-${id}`).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation()).child(button)))));

@@ -17,7 +17,7 @@ import { endButton, iconButton } from "./shared/buttons.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { floatRule } from "./shared/float-bar.js";
-import { FLOAT_PAD, ROW, TEXT, lookOf } from "./shared/look.js";
+import { FLOAT_PAD, ROW, TEXT, lookOf, raised } from "./shared/look.js";
 import { lit, pop } from "./shared/motion.js";
 import { plain } from "./shared/markdown.js";
 import { noPicture } from "./shared/page.js";
@@ -188,7 +188,7 @@ export class ImageView {
       .child(quiet(shade(div().id("zoomed-close")).absolute().top(12).right(12).rounded(corner + 2).border_1().border_color(line).bg(t.popover).p(1)).child(button("zoomed-x", "x", "Close", close, true, endButton)))
       // The zoom stays there, dimmed, for a picture that can't be shown, so the arrows hold still.
       .when(Boolean(size || among), (e) => e.child(shade(div().id("zoomed-tools")).absolute().bottom(EDGE).left(0).right(0).flex().justify_center()
-        .child(quiet(h_flex().id("zoomed-bar").items_center().gap(2).p(FLOAT_PAD).rounded(box).border_1().border_color(line).bg(t.popover).shadow_lg())
+        .child(quiet(h_flex().id("zoomed-bar").items_center().gap(2).p(FLOAT_PAD).rounded(box).border_1().border_color(line).bg(t.popover).map(raised.menu))
           .when(Boolean(among), (e) => e.child(button("zoomed-prev", "arrow-left", "Previous image (Left)", (cx) => among.step(-1, cx), among.at > 1))
             .child(div().id("zoomed-at").w(figuresPx(`${among.of} of ${among.of}`, TEXT)).flex_none().flex().justify_center().text_size(TEXT).font_medium().text_color(t.foreground).child(figures(`${among.at} of ${among.of}`, TEXT)))
             .child(button("zoomed-next", "arrow-right", "Next image (Right)", (cx) => among.step(1, cx), among.at < among.of))
@@ -201,6 +201,6 @@ export class ImageView {
       // A turn of the wheel or a right click on it isn't one on the picture.
       .when(Boolean(written), (e) => e.child(div().absolute().bottom(EDGE + BAR + GAP).left(0).right(0).flex().justify_center()
         .child(quiet(pop(v_flex().id(written.id), t.motion?.here(written.id) ?? true)).on_mouse_down("right", (_e, cx) => cx.stop_propagation()).on_scroll_wheel((_e, cx) => cx.stop_propagation())
-          .w(Math.min(written.wide, room.width - 2 * EDGE)).child(written.draw(Math.min(written.wide, room.width - 2 * EDGE)).shadow_lg()))));
+          .w(Math.min(written.wide, room.width - 2 * EDGE)).child(written.draw(Math.min(written.wide, room.width - 2 * EDGE)).map(raised.menu)))));
   }
 }

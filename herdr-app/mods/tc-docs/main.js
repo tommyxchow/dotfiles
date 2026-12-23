@@ -108,7 +108,7 @@ import { headingOver, sectionsLeft, ChangesBar, counted, landing } from "./chang
 import { keeps } from "./keeps.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
 import { FLOAT_TALL, FLOAT_UP, findSteps, floatBar, floatRule } from "./shared/float-bar.js";
-import { TEXT as TEXT_PX, ROW, FLOAT_PAD, ICON as ICON_PX, UI_FONT, dress, lookOf } from "./shared/look.js";
+import { TEXT as TEXT_PX, ROW, FLOAT_PAD, ICON as ICON_PX, UI_FONT, dress, lookOf, raised } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
@@ -1214,7 +1214,7 @@ export default class Docs extends View {
     const { input, focused, words, at } = this.search, hits = this.hits(doc), some = hits.length > 0;
     const button = (id, glyph, on, onClick, tip, make = iconButton) => make(id, `${ICON}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
     return h_flex().id("find-bar").absolute().top(8).right(8).w(Math.min(380, this.width - 16)).h(36).px(3).gap(4).items_center()
-      .rounded(lookOf(t).corner + 4).border_1().border_color(t.border).bg(t.popover).shadow_lg().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
+      .rounded(lookOf(t).corner + 4).border_1().border_color(t.border).bg(t.popover).map(raised.menu).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
       .child(div().flex_1().min_w(0).child(field(t, "find-text", input, focused)))
       .child(findSteps(t, { typed: Boolean(words.trim()), ready: !doc || readyToFind(doc), at, count: hits.length },
         button("find-prev", "chevron-up", some, (cx) => this.step(-1, cx), "Previous match (Shift+Enter)"),
@@ -2127,7 +2127,7 @@ export default class Docs extends View {
     if (top < 0 || top > this.height - ROW) { picked.over = false; return []; }
     return [div().id("quote").absolute().top(top).left(Math.max(8, Math.min(left, this.width - wide - 8)))
       .on_hover((over, cx) => { picked.over = over; cx.notify(); }).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .child(pop(div(), this.motion.here("quote"), { top: 4 }).id("quote-in").rounded(lookOf(t).corner + 1).border_1().border_color(t.border).bg(t.popover).shadow_lg()
+      .child(pop(div(), this.motion.here("quote"), { top: 4 }).id("quote-in").rounded(lookOf(t).corner + 1).border_1().border_color(t.border).bg(t.popover).map(raised.menu)
         .child(textButton("copy-quote", done ? "Copied" : "Copy with path", t, (cx) => { picked.copied = true; copy.click(cx); }, checkOver(t, "copy-quote", `${ICON}/copy.svg`, done), true)))];
   }
   // The heading a block is under, or nothing above the first.
@@ -2186,7 +2186,7 @@ export default class Docs extends View {
     // On its way out it holds nothing up.
     return [(open ? this.layer("contents-back", () => { this.contents = false; }) : div().id("contents-back").absolute().top(0).left(0).size_full())
       .child(div().id("contents-at").absolute().top(4).right(Math.max(12, Math.min(after, this.width - 292))).w(Math.min(280, this.width - 24)).child(put(v_flex()).id("contents-menu").w_full().max_h(Math.max(60, this.height - 72)).p(FLOAT_PAD).gap(2).overflow_y_scroll()
-        .rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).shadow_lg()
+        .rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).map(raised.menu)
         .children(this.sectionLinks(t, doc, open ? (i, cx) => { this.contents = false; this.jump(doc, i, cx); } : null))))];
   }
 
