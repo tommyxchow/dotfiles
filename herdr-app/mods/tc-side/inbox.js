@@ -131,6 +131,7 @@ export class Inbox {
     this.card = { open: false, up: true, handle: cx.focus_handle(), rows: new CardRows(), heights: new Map() };
     if (!persist) return;
     cx.timer.every(TICK_MS, () => { this.answering.renew(); if (hqTerminal() && this.answering.waitsToHear()) this.hear(); const { groups, waiting } = this.answers(); this.answering.link(groups); this.answering.follow(groups); this.holds(waiting); });
+    cx.timer.every(TICK_MS, (cx) => this.answering.resume(cx));
     cx.spawn((cx) => this.watch(cx));
     // Today's answers and, after midnight, yesterday's last ones.
     this.typed = new LogReader(1);

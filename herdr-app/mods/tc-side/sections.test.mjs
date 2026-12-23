@@ -1146,6 +1146,41 @@ async function slowly(words = THREE, questions = null) {
   const waits = [], went = [], files = { [BOARD]: words, [PICKS]: "# Picks" }, page = await open({ files, ...(questions && { shared: { "tc.docs.needs": [], "tc.docs.questions": questions } }), hc: (args) => { went.push(args[2].split("\n")[0]); return new Promise((resolve) => waits.push((code) => resolve({ code, stdout: "", stderr: "down" }))); } });
   return { ...page, went, press: (...ids) => ids.forEach((id) => page.row(id)?.handlers.on_click?.({}, page.cx)), lands: async (code = 0) => { waits.shift()(code); await settle(); await settle(); }, board: async (words) => { files[BOARD] = words; await page.sections.load(page.cx); }, failed: () => ["8", "9", "10"].filter((id) => page.row(`send-failed-${id}`)), why: (id) => text(page.row(`send-failed-${id}`)) };
 }
+// The sidebar as it comes back from a reload while 10a was on its way and 9a waited, with `screen` what the session's terminal shows.
+async function reloaded(quiet) {
+  const page = await slowly(); page.press("recommend-all", "send-10", "send-9");
+  const { BOARD_ANSWERS } = await import("../../shared/doc-answers.js"), kept = structuredClone(host.state.shared[BOARD_ANSWERS]), ran = [];
+  kept.sending = Object.fromEntries(Object.keys(kept.sending).map((id) => [id, Date.now() - quiet]));
+  const again = async () => {
+    const next = await open({ files: { [BOARD]: THREE, [PICKS]: "# Picks" }, shared: { ...host.state.shared, [BOARD_ANSWERS]: shared() }, hc: async (args) => { ran.push(args[2]); return { code: 0, stdout: "", stderr: "" }; } });
+    next.row("send-10");
+    return { ...next, looks: () => next.sections.answering.resume(next.cx), failed: (id) => { const el = next.row(`send-failed-${id}`); return el && text(el); } };
+  }, shared = () => structuredClone(host.state.shared[BOARD_ANSWERS]);
+  host.state.shared[BOARD_ANSWERS] = kept;
+  return { ...await again(), ran, again, shared, keep: (change) => { host.state.shared[BOARD_ANSWERS] = { ...shared(), ...change }; } };
+}
+test("an answer on its way when the sidebar reloads says it may have gone, in every window and after another reload, until it's sent again", async () => {
+  const page = await reloaded(61_000);
+  assert.equal(style(page.row("send-10"), "opacity"), 0.6, "on its way until something is known, however long that takes");
+  page.looks(); assert.equal(page.failed("10"), null, "a window that just woke gets a moment to say it's still sending");
+  page.looks();
+  const says = /HQ may have this already: the sidebar reloaded while it was sending\. Look there before you send again\./;
+  assert.match(page.failed("10"), says);
+  assert.match(page.failed("9"), /the sidebar reloaded before its turn came\. Your answer is still here/, "one behind it never left");
+  assert.equal(went("10"), "", "never marked as sent"); assert.deepEqual(page.ran, [], "and never sent by itself");
+  const next = await page.again(); assert.match(next.failed("10"), says);
+  click(next.row("send-10"), next.cx); await settle();
+  assert.deepEqual([next.failed("10"), page.ran.length, page.shared().lost.length], [null, 1, 1]); assert.match(went("10"), /Sent 10A/);
+  click(next.row("choice-9-a") ?? next.row("question-row-9"), next.cx); click(next.row("choice-9-a"), next.cx);
+  assert.deepEqual([next.failed("9"), page.shared().lost], [null, []], "one you change is yours again");
+});
+test("a send another window is still at is left to it", async () => {
+  const page = await reloaded(1000); page.looks(); page.looks(); assert.equal(page.failed("10"), null);
+  const woke = await reloaded(61_000); woke.looks();
+  woke.keep({ sending: { hq: Date.now() } }); woke.looks();
+  woke.keep({ sending: { hq: Date.now() - 61_000 } }); woke.looks(); assert.equal(woke.failed("10"), null, "it was heard of in between");
+});
+
 test("a question HQ words another way while its answer is on the way isn't sent twice, and counts as sent", async () => {
   const { press, went: sent, lands, board, row } = await slowly();
   press("recommend-all", "send-10"); await board(THREE.replace("menu look (", "the menu look ("));
