@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod, find, kids, style, text } from "../test/fake-host.mjs";
 import { div } from "../test/fake-modules/gpui-kit.mjs";
 
-const { Motion, NO_FILL, SEEN, TURN, foldArrow, lit, setStill, swap } = await loadMod("../shared/motion.js");
+const { Motion, NO_FILL, SEEN, TURN, foldArrow, lit, setStill, shy, swap } = await loadMod("../shared/motion.js");
 const theme = { hover: "#111", selected: "#222" };
 
 const pressed = (node) => { let bg; for (const [name, args] of node.calls) if (name === "active") args[0]({ bg: (color) => { bg = color; } }); return bg; };
@@ -21,6 +21,15 @@ test("a row lights up under the pointer, and one that went away there comes back
   assert.equal(draw(), 1);
   m.on(); m.on(); // A page without it.
   assert.equal(draw(), 0);
+});
+
+test("a quiet link comes in with its heading's highlight, and at once with reduced motion", () => {
+  const m = moving(), draw = () => { const t = m.on(), row = lit(t, "a", div()); return { row, link: shy(t, "a", div().id("link")) }; }, fades = (el) => el.calls.some(([name]) => name === "transition");
+  assert.deepEqual([style(draw().link, "opacity"), fades(draw().link)], [0, true]);
+  find(draw().row, "a-lit").handlers.on_hover(true, m.cx);
+  assert.equal(style(draw().link, "opacity"), 1);
+  setStill(true);
+  try { assert.deepEqual([style(draw().link, "opacity"), fades(draw().link)], [1, false]); } finally { setStill(false); }
 });
 
 test("a picked row, which has its own fill, stays as it is under the pointer and pressed", () => {

@@ -412,6 +412,11 @@ export const lit = (t, id, el, { radius = lookOf(t).corner, layer = id, ...rest 
 // Every view makes a Motion; only a test's bare theme has none.
 export const lights = (t, id, { radius = lookOf(t).corner, color = t.hover, press = color === NO_FILL ? NO_FILL : t.selected } = {}) => (el) => (t.motion instanceof Motion ? el.relative().child(t.motion.layer(id, { radius, color, press })) : el);
 
+// A quiet link that only goes to a page, unseen until the pointer is on `by`, the name of the highlight or the part around it
+// (`hovering`). It keeps its room, so nothing moves as it comes. One that does something stays in sight instead.
+// With `gives`, what goes as the link comes, where the two have only one spot.
+export const shy = (t, by, el, { gives = false } = {}) => { if (!(t.motion instanceof Motion)) return el; const over = t.motion.has(by); return el.opacity(over !== gives ? 1 : 0).when(!still, (e) => e.transition("opacity", over ? LIT : UNLIT)); };
+
 // A card that rises a little toward the pointer. The part that follows the pointer stays put, or the
 // card would leave a pointer at its bottom edge and shake there. Its shadow fades in as it rises, so it reads as nearer. The strip the card rises off takes the
 // card's click too, and its highlight stays lit there when `lit` drew it under the same name.
