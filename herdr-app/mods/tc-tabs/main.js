@@ -4,7 +4,7 @@
 //   (Herdr shows nothing until the drop, which takes the place of the tab under it). Let go well below the row and
 //   nothing moves. Tabs slide to a new place, after a drop or when one closes (Herdr's jump).
 // - The middle button closes a tab, in the row and in the list of all of them (hidden.js).
-// - Closing a tab asks first while an agent in it is working (shared/close-tab.js). The keys that close a tab or a pane
+// - Closing a tab asks first while an agent in it is working or waits on you (shared/close-tab.js). The keys that close a tab or a pane
 //   come here too (set-keys.mjs), so they ask as well.
 // - A tab's name, picture and mark come from shared/tab.js: an agent is called and marked as its row in the sidebar is, a shell
 //   by its folder, and Home and Docs have their icons. Every icon keeps its color (Herdr fades those of closed tabs).

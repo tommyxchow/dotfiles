@@ -1,5 +1,5 @@
-// Closes a tab, a pane or a space. One with an agent still working asks first, since closing ends its session for good, and
-// so does one that takes its space along. The shortcuts come here too, through tc-tabs (own-keys.js). A command from a shell
+// Closes a tab, a pane or a space. One with an agent still working or waiting on your answer asks first, since closing ends its
+// session for good and its question with it, and so does one that takes its space along. The shortcuts come here too, through tc-tabs (own-keys.js). A command from a shell
 // or an agent never asks. The question is ours (tc-ask), and stays true while it's open, so it's worked out here on each draw.
 
 import { notify, openOverlay, panes, run, spaces } from "herdr";
@@ -18,7 +18,7 @@ const STATE = { working: "working", blocked: "blocked", error: "blocked" };
 const agentIn = (pane, k, state) => { const says = k?.report?.msg ?? k?.report; return { pane: pane.pane, name: paneName(pane, k), app: pane.program, state, says: typeof says === "string" && says ? says : null }; };
 
 // What closing it would come to, as { title, says, name, action, asks, panes, agents, command }, or null once it's gone. `agents` is
-// each one it would end in the middle of something, at work or waiting on you. Only one at work makes a tab or a pane ask.
+// each one it would end in the middle of something, at work or waiting on you, and any of those makes it ask.
 export function closing(what, id) {
   if (what === "worktree") { const it = closing("space", id); return it && { ...it, title: `Remove worktree “${short(it.name)}”?`, action: "Remove worktree…", asks: it.agents.length > 0, command: { overlay: removal(id) } }; }
   const all = panes(), live = liveTerminals(), pane = what === "pane" ? all.find((one) => one.pane === id) : null;
@@ -34,7 +34,7 @@ export function closing(what, id) {
   const loses = ends < 2 ? (n || waits ? `Its agent ${n ? "is still working" : "needs you"}, and this ends it.` : ends ? "This ends its one terminal." : "Nothing is running in it.")
     : `This ends ${count(ends, "terminal")}${work && need ? `. ${work[0].toUpperCase()}${work.slice(1)}, and ${need}` : work || need ? `, and ${work || need}` : ""}.`;
   return {
-    title: what === "space" ? `Close ${short(name)}?` : `Close ${what} “${short(name)}”?`, name, says: last ? `${loses} It's the last tab in ${short(space.name)}, so the space closes too.` : loses, action: last ? `Close ${what} and space` : `Close ${what}`, asks: n > 0 || last || what === "space",
+    title: what === "space" ? `Close ${short(name)}?` : `Close ${what} “${short(name)}”?`, name, says: last ? `${loses} It's the last tab in ${short(space.name)}, so the space closes too.` : loses, action: last ? `Close ${what} and space` : `Close ${what}`, asks: agents.length > 0 || last || what === "space",
     panes: own.map((one) => one.pane), agents,
     command: pane && !last ? { name: "pane.close", args: { pane: id } } : { name: what === "space" ? "space.close" : "tab.close", args: { id: what === "pane" ? pane.tab : id, confirmed: true } },
   };

@@ -26,6 +26,17 @@ test("a tab or a pane with an agent at work asks first, and any other closes at 
   assert.deepEqual(did(() => closePane("p-k0")), [["pane.close", { pane: "p-k0" }]]);
 });
 
+test("one whose agent waits on your answer asks too, however it's closed", () => {
+  const waits = (address) => { setUp(two); for (const k of host.state.terminals) if (k.address === address) Object.assign(k, { status: "blocked", report: { msg: "Push it to main?" } }); };
+  waits("k0");
+  for (const close of [() => closeTab("t1"), () => closePane("p-k0"), () => closeHere("tab.close"), () => closeHere("pane.close")]) assert.deepEqual(did(close), [{ close: "tab", id: "t1" }]);
+  const { says, action, agents } = closing("tab", "t1");
+  assert.deepEqual([says, action, agents.map((one) => one.says)], ["Its agent needs you, and this ends it.", "Close tab", ["Push it to main?"]]);
+  waits("k1");
+  assert.deepEqual(did(() => closePane("p-k1")), [{ close: "pane", id: "p-k1" }]);
+  assert.deepEqual(did(() => closePane("p-k2")), [["pane.close", { pane: "p-k2" }]], "the one beside it has nothing to lose");
+});
+
 test("whatever closes a whole space asks in our own box, or Herdr would in its own", () => {
   setUp({ shop: { t1: "k0" }, solo: { t2: "k1 k2" } });
   assert.deepEqual(did(() => closeSpace("shop")), [{ close: "space", id: "shop" }]);

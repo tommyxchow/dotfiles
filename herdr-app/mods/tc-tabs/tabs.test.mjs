@@ -259,14 +259,15 @@ test("two quick presses on a mark open its tab and don't close it, even when the
     host.state.panes[1].status = after ?? "done";
     r.press("two", 150); host.state.spaces = spacesOf(NAMES, "two"); host.state.panes[1].status = after;
     shut("two", 2); shut("two", 3);
-    assert.deepEqual(r.ran("tab.close"), [], String(after));
-    shut("two", 1); assert.deepEqual(r.ran("tab.close"), [{ id: "two" }], "and a press of its own does");
+    const asked = () => r.ran("openOverlay").map((spec) => spec.props);
+    assert.deepEqual([r.ran("tab.close"), asked()], [[], []], String(after));
+    shut("two", 1); assert.deepEqual([r.ran("tab.close"), asked()], after ? [[], [{ close: "tab", id: "two" }]] : [[{ id: "two" }], []], "and a press of its own does, or asks where an agent waits on you");
   }
 });
 
 test("quick presses on the × close one tab after another, one with a mark too", async () => {
   const r = await open();
-  for (const pane of host.state.panes) pane.status = "blocked";
+  for (const pane of host.state.panes) pane.status = "done";
   NAMES.forEach((id, i) => { host.state.spaces = spacesOf(NAMES, id); const el = find(r.tab(id), `close-${id}`).handlers; el["on_mouse_down left"](r.at(150, 28, { click_count: i + 1 }), r.cx); el.on_click({}, r.cx); });
   assert.deepEqual(r.ran("tab.close"), NAMES.map((id) => ({ id })));
 });

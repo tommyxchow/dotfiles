@@ -1,7 +1,7 @@
 // Modified by tc from Herdr's sheet-pane (version in mod.json), under the Apache License 2.0 (herdr-app/LICENSE in the
 // dotfiles repo). The strip over each terminal in the `tc` layout. Changes here:
 // - Over Home, Agents, Docs and Activity it's the page's own row (shared/page-bar.js), so a page has one and not two.
-// - Its × asks first when the session in it is still working (shared/close-tab.js). Herdr's ends it at once.
+// - Its × asks first when the session in it is still working or waits on you (shared/close-tab.js). Herdr's ends it at once.
 // - Its colors are asked for by what they're for (ROLES in shared/look.js), like the rest of our mods.
 // - How its session is doing has the mark it has everywhere else (shared/work-states.js), a check once it finished and a
 //   red dot while it needs you, with the words in the strip's own color and size. Herdr's are a blue dot and a red chip.
