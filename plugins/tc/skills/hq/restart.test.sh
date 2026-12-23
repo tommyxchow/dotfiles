@@ -133,6 +133,7 @@ fresh; echo 20 >"$tmp/shell"; : >"$tmp/nosend"; now claude "claude --name hq /hq
 [ "$code" = 1 ] && [ "$(cat "$tmp/name")" = hq ] && grep -q '^label t1 tc.agent=hq herdr.pinned=1' "$tmp/log" && grep -qx 'rm t2' "$tmp/log" && grep -q '^send t1 restart.sh stopped' "$tmp/log" || fail "a new HQ that can't start leaves the old one as it was, and it hears why: $code $(cat "$tmp/log")"
 
 # --unlist, on a home where process 60 is connected to the list.
+mkdir -p "$HOME/.claude/projects/app"; echo '{"type":"agent-name","agentName":"nav-links","sessionId":"abc-2"}' >"$HOME/.claude/projects/app/abc-2.jsonl"
 mkdir -p "$HOME/.claude/sessions"; echo '{"bridgeSessionId": "session_1"}' >"$HOME/.claude/sessions/60.json"
 unlist() { said=$(bash "$tmp/hq/quit.sh" --unlist "$1"); code=$?; }
 fresh; echo 60 >"$tmp/new"; unlist abc-1
@@ -140,7 +141,7 @@ fresh; echo 60 >"$tmp/new"; unlist abc-1
 fresh; echo 60 >"$tmp/new"; mv "$tmp/bin/claude" "$tmp/claude.off"; printf '#!/bin/bash\nexit 1\n' | fake "$tmp/bin/claude"; unlist abc-2; mv "$tmp/claude.off" "$tmp/bin/claude"
 [ "$code" = 1 ] && ! grep -q '^run' "$tmp/log" || fail "nor is any while Claude Code doesn't say which run: $said"
 fresh; echo 60 >"$tmp/new"; unlist abc-2
-[ "$code $said" = "0 unlisted" ] && grep -q '^run .*claude --resume abc-2 --name unlist-abc ' "$tmp/log" && grep -q '^keys t2 / e x i t' "$tmp/log" && grep -qx 'rm t2' "$tmp/log" && [ "$(grep -c '^run' "$tmp/log")" = 1 ] ||
+[ "$code $said" = "0 unlisted" ] && grep -q '^run .*claude --resume abc-2 --name ended-nav-links --tools  --strict-mcp-config --no-chrome ' "$tmp/log" && grep -q '^keys t2 / e x i t' "$tmp/log" && grep -qx 'rm t2' "$tmp/log" && [ "$(grep -c '^run' "$tmp/log")" = 1 ] ||
   fail "a killed one is resumed under a name nobody writes to, and quits: $code $said $(cat "$tmp/log")"
 grep -q 'abc-2 unlisted$' "$state/unlist.log" || fail "and the log says so"
 fresh; echo 60 >"$tmp/new"; echo "half a thought" >"$tmp/typed"; unlist abc-2

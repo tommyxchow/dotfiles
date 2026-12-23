@@ -34,8 +34,9 @@
 #
 # --unlist takes a session that was killed or crashed off the claude.ai list: it
 # resumes it, which connects it to the same entry there, and quits it on /exit.
-# No turn runs, so it costs no tokens. It goes by unlist-<id> meanwhile, so no
-# message meant for its old name reaches it. It prints "unlisted", or why not with
+# It goes by ended-<its name> from then on, so no message meant for its old name
+# reaches it and /resume still finds it. A job that died with it can start a turn as
+# it opens, so it has no tools to act with. It prints "unlisted", or why not with
 # exit 1, and notes that in ~/.local/state/hq/unlist.log, since the helper has no reader.
 #
 # finished-workers.sh passes --unless-moved, since it ends workers without
@@ -77,7 +78,9 @@ if [ "$1" = --unlist ]; then
   [ "$live" = false ] || end "not unlisted: it still runs, or Claude Code didn't say"
   # From this repo, whose folder is trusted; the session's own may be gone.
   folder="$(cd "$here/../../../.." && { pwd -W 2>/dev/null || pwd; })"
-  address=$(hc run --bg --json --no-parent --no-notify --cwd "$folder" claude --resume "$id" --name "unlist-${id%%-*}" --settings '{"autoContinueAtUsageLimit":false}' 2>/dev/null </dev/null | jq -r '.address // empty' 2>/dev/null | tr -d '\r')
+  name=$(cat "$HOME"/.claude/projects/*/"$id".jsonl 2>/dev/null | grep '^{"type":"agent-name"' | tail -1 | jq -r '.agentName // empty' 2>/dev/null | tr -d '\r')
+  name=${name#ended-}
+  address=$(hc run --bg --json --no-parent --no-notify --cwd "$folder" claude --resume "$id" --name "ended-${name:-${id%%-*}}" --tools "" --strict-mcp-config --no-chrome --settings '{"autoContinueAtUsageLimit":false}' 2>/dev/null </dev/null | jq -r '.address // empty' 2>/dev/null | tr -d '\r')
   [ -n "$address" ] || end "not unlisted: hc didn't start it"
   # Quitting before it has connected would leave the entry.
   tries=60 how=""
