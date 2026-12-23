@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { div } from "../../test/fake-modules/gpui-kit.mjs";
-import { host, loadMod, find, text, theme, style } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, text, theme, style } from "../../test/fake-host.mjs";
 
 const { Pictures, copyPicture } = await loadMod("tc-docs/pictures.js");
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -93,6 +93,9 @@ test("the menu opens at the pointer, and the other way by the page's right and b
   assert.deepEqual(at(400, 300), [300, 250]);
   const [left, top] = at(1090, 845);
   assert.ok(left < 990 && left + 150 <= 992 && top < 795 && top + 70 <= 800);
+
+  const slides = (y) => { at(400, y); made.pictures.menu.up = false; return style(findAll(made.menu(), (n) => /-list$/.test(n.elementId ?? ""))[0], "top"); };
+  assert.deepEqual([slides(300), slides(845)], [-4, 4], "and it comes out of the pointer on either side");
 });
 
 test("a badge has no button, and still has the menu", () => {
