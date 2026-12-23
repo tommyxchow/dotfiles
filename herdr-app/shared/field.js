@@ -3,7 +3,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, Input } from "gpui-base";
-import { TEXT, ROW, ICON, lookOf, nested } from "./look.js";
+import { TEXT, ROW, ICON, WORDS_TALL, lookOf, nested } from "./look.js";
 import { figures } from "./figures.js";
 import { lit } from "./motion.js";
 import { tipOn } from "./tip.js";
@@ -12,7 +12,7 @@ import { tipOn } from "./tip.js";
 const RING = 3;
 
 // Its shape: the icon starts 8px in with the box's line, and what ends it stops 8px in, which is where a row's do.
-const box = (t, id) => h_flex().id(id).h(ROW).pl(7).pr(7).gap(7).items_center().rounded(lookOf(t).corner).border_1().bg(lookOf(t).field);
+const box = (t, id) => h_flex().id(id).h(ROW).pl(7).pr(7).gap(7).items_center().line_height(WORDS_TALL).rounded(lookOf(t).corner).border_1().bg(lookOf(t).field);
 const glass = (color) => svg("mods/tc-docs/search.svg").size(ICON).flex_none().text_color(color);
 
 // `input` is its InputState and `focused` whether it has the keyboard. `note` is a word on what was found,

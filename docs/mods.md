@@ -92,6 +92,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **A thing inside a rounded box is as far from its top and bottom as from its end, and takes its corner from
   `nested(outer, gap)` in `look.js`**: the box's corner less that gap, the box's line counted. One further
   in than the box's own corner keeps its own, and a button that's in several places looks the same in all of them.
+  Then look at it at real size. A bar with buttons beside words sets `WORDS_TALL` from `look.js` as its line height, or the words sit a pixel high.
 - **A shadow says how high something floats, and there are three, `raised` in `look.js`**: `card` for one that lifts under the pointer, `tip` for a tooltip or
   what's being dragged, `menu` for a menu, a hover card or a dialog. Put it on with `.map(raised.menu)`. What lies flat on the page has none, and a test
   fails on a shadow drawn by its size.

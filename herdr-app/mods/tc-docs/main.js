@@ -115,7 +115,7 @@ import { headingOver, sectionsLeft, ChangesBar, Stepper, counted, landing, place
 import { keeps } from "./keeps.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
 import { FLOAT_TALL, FLOAT_UP, findSteps, floatBar, floatRow, floatRule } from "./shared/float-bar.js";
-import { TEXT as TEXT_PX, ROW, FLOAT_PAD, ICON as ICON_PX, UI_FONT, dress, lookOf, raised } from "./shared/look.js";
+import { TEXT as TEXT_PX, ROW, FLOAT_PAD, ICON as ICON_PX, UI_FONT, WORDS_TALL, dress, lookOf, raised } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
@@ -1276,7 +1276,7 @@ export default class Docs extends View {
   findBar(t, doc) {
     const { input, focused, words, at } = this.search, hits = this.hits(doc), some = hits.length > 0;
     const button = (id, glyph, on, onClick, tip) => iconButton(id, `${ICON}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
-    return h_flex().id("find-bar").map(tipRoom(t, "find-bar", 3)).absolute().top(8).right(8).w(Math.min(380, this.width - 16)).h(36).px(3).gap(4).items_center()
+    return h_flex().id("find-bar").map(tipRoom(t, "find-bar", 3)).absolute().top(8).right(8).w(Math.min(380, this.width - 16)).h(36).px(3).gap(4).items_center().line_height(WORDS_TALL)
       .rounded(lookOf(t).corner + 4).border_1().border_color(t.border).bg(t.popover).map(raised.menu).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
       .child(div().flex_1().min_w(0).child(field(t, "find-text", input, focused)))
       .child(findSteps(t, { typed: Boolean(words.trim()), ready: !doc || readyToFind(doc), at, count: hits.length },

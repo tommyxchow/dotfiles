@@ -99,7 +99,7 @@ import { TEXT_WIDTH, pageFont, reading, titleSize, drawPiece, markedWords, topsO
 import { codeFont } from "./shared/code-font.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { floatBar } from "./shared/float-bar.js";
-import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, UI_FONT, dress, lookOf, mix } from "./shared/look.js";
+import { WORDS_TALL, TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, UI_FONT, dress, lookOf, mix } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { KeepTyping } from "./shared/keep-typing.js";
@@ -1226,7 +1226,7 @@ export default class Files extends View {
     const folder = !this.width || room - textPx(name, TEXT) - textPx(line, TEXT) - FOLDER_GAP >= Math.min(FOLDER_MIN, textPx(path, TEXT)) ? path.replace(/\/$/, "") : "";
     // Over the whole path a tooltip would only repeat it.
     const whole = !this.width || textPx(name, TEXT) + textPx(line, TEXT) + (path ? FOLDER_GAP + textPx(path.replace(/\/$/, ""), TEXT) : 0) <= room;
-    return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border).text_size(TEXT)
+    return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border).text_size(TEXT).line_height(WORDS_TALL)
       .when(goesBack, (e) => e.child(iconButton("file-back", "mods/workspace-chrome/chevron-left.svg", true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.prev ? `Back to ${basename(file.prev.path)}` : file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files")))
       // The folder gives way first; then, at the panel's narrowest, the name cuts rather than
       // drawing over the VS Code button.
@@ -1321,7 +1321,7 @@ export default class Files extends View {
     // whose button names the picked one, as Changes' compare choices do.
     const merged = this.width > 0 && room < Math.min(pickerPx, PICKER_FLOOR);
     const choose = (view, cx) => { this.setView(view, cx); if (view === "search") this.searchInput.focus(); cx.notify(); };
-    return h_flex().id("files-header").h(BAR).flex_none().px(6).gap(HEADER_GAP).items_center().border_b(1).border_color(t.border).text_size(TEXT)
+    return h_flex().id("files-header").h(BAR).flex_none().px(6).gap(HEADER_GAP).items_center().border_b(1).border_color(t.border).text_size(TEXT).line_height(WORDS_TALL)
       .child(h_flex().flex_1().min_w(0).overflow_hidden().gap(HEADER_GAP)
         .child(this.picker.render(t, sessions, this.pinned, here, {
           room: !this.width ? undefined : merged ? this.width - 12 - menuPx(VIEWS[this.view]) - HEADER_GAP : room, width: this.width,

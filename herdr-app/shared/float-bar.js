@@ -6,7 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { figures, figuresPx } from "./figures.js";
 import { thousands } from "./format.js";
 import { textPx } from "./lines.js";
-import { FLOAT_PAD, ROW, TEXT, lookOf, nested, raised } from "./look.js";
+import { WORDS_TALL, FLOAT_PAD, ROW, TEXT, lookOf, nested, raised } from "./look.js";
 import { tipRoom } from "./tip.js";
 
 // How far it is over the page's end, and how tall it is with one row in it.
@@ -49,7 +49,7 @@ export function findSteps(t, { typed, ready = true, at, count, more = "" }, back
 export function floatBar(t, id, rows, { left = 0, width = null, put = (el) => el, through = false, onSize = null } = {}) {
   const { box, line } = lookOf(t), at = h_flex().id(id).absolute().bottom(FLOAT_UP).left(left).justify_center();
   return (width === null ? at.w_full() : at.w(width))
-    .child(put(v_flex()).id(`${id}-in`).map(tipRoom(t, id, FLOAT_PAD)).max_w_full().p(FLOAT_PAD).rounded(box).border_1().border_color(line).bg(t.popover).map(raised.menu).text_size(TEXT)
+    .child(put(v_flex()).id(`${id}-in`).map(tipRoom(t, id, FLOAT_PAD)).max_w_full().p(FLOAT_PAD).rounded(box).border_1().border_color(line).bg(t.popover).map(raised.menu).text_size(TEXT).line_height(WORDS_TALL)
       .when(Boolean(onSize), (e) => e.on_size_change(onSize))
       .when(!through, (e) => e.on_mouse_down("left", (_e, cx) => cx.stop_propagation()))
       .children(rows));

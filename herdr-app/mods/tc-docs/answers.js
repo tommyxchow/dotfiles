@@ -29,7 +29,7 @@ import { slash } from "./shared/docs-open.js";
 import { GOES_MS, NEXT, NO_FILL, PICK, Motion, checkOver, lit } from "./shared/motion.js";
 import { LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { shownLetter } from "./shared/decision.js";
-import { ICON, ROW, TEXT, lookOf, nested } from "./shared/look.js";
+import { ICON, ROW, TEXT, WORDS_TALL, lookOf, nested } from "./shared/look.js";
 import { iconButton, sendWords, solidButton, textButton } from "./shared/buttons.js";
 import { iconPx, named as naming, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
 import { tipOn } from "./shared/tip.js";
@@ -686,7 +686,7 @@ export class Answers {
         .children([one.pick, one.answer.note?.trim()].filter(Boolean).map((words) => div().text_color(t.foreground).child(words)))
         .child(h_flex().pt(4).gap(8).when(one.own && Boolean(one.answer.note?.trim()), (e) => e.child(textButton(`use-${one.key}`, "Use the note here", t, () => this.use(doc, q, one))))
           .child(textButton(`drop-${one.key}`, "Dismiss", t, () => this.drop(doc, one))))))))
-      .children(leftFor(doc, q, Object.fromEntries(this.dropped.map((one) => [one.key, one.answer]))).map((one) => h_flex().id(`dropped-${one.key}`).px(13).pt(4).gap(6).items_center().text_size(13).font_medium().text_color(t.muted)
+      .children(leftFor(doc, q, Object.fromEntries(this.dropped.map((one) => [one.key, one.answer]))).map((one) => h_flex().id(`dropped-${one.key}`).px(13).pt(4).gap(6).items_center().line_height(WORDS_TALL).text_size(13).font_medium().text_color(t.muted)
         .child("Answer dismissed").child(textButton(`restore-${one.key}`, "Undo", t, () => this.restore(doc, one)))))
       .child(note ? box.on_click((_e, _cx) => note.input.focus()).child(Textarea.new(note.input).w_full().text_size(14).text_color(t.foreground)) : box);
   }
@@ -711,7 +711,7 @@ export class Answers {
       const most = room - (on ? on.wide + FLOAT_GAP : 0), ends = [begun(told) && `${called(told.to.name, told.to.address)} is on it.`, way.last && "No other doc needs you."].filter(Boolean);
       while (ends.length > 1 && px(told.text + when + `. ${ends.join(" ")}`) + twice > most) ends.shift();
       const after = when + (ends.length ? `. ${ends.join(" ")}` : ""), says = told.text + after, full = px(says) + (ends.length > 1 || begun(told) ? twice : 0), wide = Math.min(full, most);
-      return { wide: wide + (on ? on.wide + FLOAT_GAP : 0), rows: [floatRow().id("answer-bar").child(words(h_flex()).id("answer-told").max_w(most).gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(full > most ? h_flex().min_w(0).children(naming(t, says, its)) : h_flex().children(naming(t, told.text, its)).child(h_flex().whitespace_nowrap().font_normal().text_color(t.muted).children(naming(t, after, its)))).when(full > most, (e) => e.map(tipOn(t, "answer-told", says)))).children(on ? [on.el] : [])] };
+      return { wide: wide + (on ? on.wide + FLOAT_GAP : 0), rows: [floatRow().id("answer-bar").child(words(h_flex()).id("answer-told").h(ROW).max_w(most).gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(full > most ? h_flex().min_w(0).children(naming(t, says, its)) : h_flex().children(naming(t, told.text, its)).child(h_flex().whitespace_nowrap().font_normal().text_color(t.muted).children(naming(t, after, its)))).when(full > most, (e) => e.map(tipOn(t, "answer-told", says)))).children(on ? [on.el] : [])] };
     }
     const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), picked = asks && this.waiting(doc).length > 0, ready = !sending && (picked || comments > 0);
     const asked = asker(doc), to = sendsTo(doc), who = called(to.name, to.address), app = programAt(to.address), failed = this.failed?.key === doc.key ? this.failed.text : null;

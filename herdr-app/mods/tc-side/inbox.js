@@ -918,7 +918,7 @@ export class Inbox {
   sendButton(t, id, of, { label = SEND, sending = false, card = null, tip = null } = {}) {
     const { corner, solidOver, solidPress } = lookOf(t), radius = nested(corner, SEND_GAP), parts = this.takes(of);
     if (parts.length) this.saysIt.set(of, this.saysOf(parts));
-    return h_flex().id(id).h(SEND_PX).my((LINE_PX - SEND_PX) / 2).px(SEND_X).flex_none().items_center().rounded(radius).font_medium().bg(t.solid).text_color(t.solid_foreground)
+    return h_flex().id(id).h(SEND_PX).my((LINE_PX - SEND_PX) / 2).px(SEND_X).flex_none().items_center().line_height(`${LINE_PX}px`).rounded(radius).font_medium().bg(t.solid).text_color(t.solid_foreground)
       .when(sending, (el) => el.opacity(0.6).on_click((_e, cx) => cx.stop_propagation()))
       .when(!sending, (el) => el.cursor_pointer().map(tipOn(t, id, tip ?? (parts.length ? `To ${called(parts[0][0].to.name, parts[0][0].to.address)}` : null), tipNaming(t, (tip ? parts : parts.slice(0, 1)).map(([{ to }]) => ({ name: called(to.name, to.address), app: programAt(to.address) }))))).map(lights(t, id, { radius, color: solidOver, press: solidPress })).on_click((e, cx) => { cx.stop_propagation(); if (!isTwice(e)) cx.spawn((cx) => this.send(of, cx, card)); }))
       .child(label);

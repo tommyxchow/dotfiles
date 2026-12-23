@@ -5,6 +5,9 @@
 // Names, labels, buttons, counts and details. They differ by color and weight, never by size:
 // the panels used to mix 10.5, 11, 12, 12.5 and 13, which read as noise rather than as order.
 export const TEXT = 13;
+// How tall the words are in a button, and in a bar that has buttons beside words, so all of them share one line. Left out, the height ends
+// in part of a pixel, and the words sit a pixel high.
+export const WORDS_TALL = "18px";
 // Herdr's own font (make-layout.mjs), named where a control sits in text that has another, like a page or code.
 export const UI_FONT = "Allo TT";
 // A list row, a button, a chip and a text box, so they line up wherever they share a line.

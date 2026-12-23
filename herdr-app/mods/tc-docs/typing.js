@@ -12,7 +12,7 @@ import { tipRoom } from "./shared/tip.js";
 import { textPx } from "./shared/lines.js";
 import { iconPx, named, programAt } from "./shared/session-line.js";
 import { called } from "./shared/hq.js";
-import { FLOAT_PAD, TEXT, lookOf } from "./shared/look.js";
+import { FLOAT_PAD, TEXT, WORDS_TALL, lookOf } from "./shared/look.js";
 
 // A session in another tab or space is on screen within a few frames; past two seconds it isn't coming.
 const LOOK_MS = 50, SHOWN_MS = 2000;
@@ -99,7 +99,7 @@ export class SendBar {
 
   render(t) {
     const { box, line } = lookOf(t), hold = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
-    return h_flex().id("send-bar").map(tipRoom(t, "send-bar", FLOAT_PAD)).py(FLOAT_PAD).pl(14).pr(FLOAT_PAD).gap(12).items_center().rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT).font_medium().text_color(t.muted)
+    return h_flex().id("send-bar").map(tipRoom(t, "send-bar", FLOAT_PAD)).py(FLOAT_PAD).pl(14).pr(FLOAT_PAD).gap(12).items_center().rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT).line_height(WORDS_TALL).font_medium().text_color(t.muted)
       .child(h_flex().gap(4).child(this.failed ? "Couldn't press Enter in" : typed(this.said)).child(h_flex().max_w(NAME_MAX).text_color(t.foreground).children(named(t, called(this.to.name, this.to.address), [{ name: called(this.to.name, this.to.address), app: programAt(this.to.address) }]))).when(Boolean(this.copied), (e) => e.child(COPIED)))
       .child(h_flex().gap(8).items_center()
         .child(hold(solidButton("send-now", this.sending ? "Sending…" : "Send", t, (cx) => cx.spawn((cx) => this.send(cx)))))

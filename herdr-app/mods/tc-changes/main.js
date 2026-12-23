@@ -218,7 +218,7 @@ import { iconPx, namedLines, programAt, tipNaming } from "./shared/session-line.
 import { iconButton, sendWords, textButton, solidButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
-import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, dress, lookOf, nested } from "./shared/look.js";
+import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, WORDS_TALL, dress, lookOf, nested } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { findSteps } from "./shared/float-bar.js";
@@ -2614,7 +2614,7 @@ export default class Changes extends View {
     return v_flex().id(`removed-${c.id}`).h(2 * ROW - 8).flex_none().px(8).pt(4).text_size(TEXT).text_color(t.muted)
       .child(div().flex_none().truncate().text_ellipsis_middle().child(commentPlace(c)))
       // 2px up, so its words sit where the comment's were.
-      .child(h_flex().h(24).mt(-2).flex_none().gap(UNDO_GAP).items_center().child(div().min_w(0).truncate().child(removedWords(c.text)))
+      .child(h_flex().h(24).mt(-2).flex_none().gap(UNDO_GAP).items_center().line_height(WORDS_TALL).child(div().min_w(0).truncate().child(removedWords(c.text)))
         .child(textButton(`comment-undo-${c.id}`, "Undo", t, (cx) => this.undoRemove(c.id, cx)).h(24)));
   }
 
@@ -2825,7 +2825,7 @@ export default class Changes extends View {
     // Over the whole path a tooltip would only repeat it. Of a moved file it shows where that was, and not where it is.
     const whole = !this.width || textPx(basename(file.path), TEXT) + (file.path.includes("/") ? FOLDER_GAP + textPx(dirname(file.path), TEXT) : 0) <= room();
     const openTip = gone ? "This file was deleted" : "Open in Files";
-    return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border).text_size(TEXT)
+    return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border).text_size(TEXT).line_height(WORDS_TALL)
       .when(parts.steps, (e) => e.child(h_flex().id("file-steps").flex_none().gap(2).items_center()
         .child(iconButton("file-prev", "mods/workspace-chrome/chevron-left.svg", at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
         .when(counted, (e) => e.child(h_flex().flex_none().min_w(figuresPx(counter, TEXT)).justify_center().text_color(t.dim).child(figures(`${thousands(at + 1)} of ${thousands(shown.length)}`, TEXT))))
@@ -2847,7 +2847,7 @@ export default class Changes extends View {
   findBar(t) {
     const count = this.matches.length, limited = count >= 10000;
     // A press beside the box, like on the count, leaves the keyboard in it.
-    return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().line_height(WORDS_TALL).border_b(1).border_color(t.border).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(field(t, "find-text", this.findInput, this.finding).flex_1().min_w(0))
       .child(findSteps(t, { typed: Boolean(this.query), at: this.findAt, count, more: limited ? "+" : "" },
         iconButton("find-prev", "mods/tc-changes/chevron-up.svg", count > 0, t, (cx) => { this.stepFind(-1); cx.notify(); }, "Previous match (Shift+Enter)"),
@@ -2988,7 +2988,7 @@ export default class Changes extends View {
         else if (this.filtering) { this.clearFilter(cx); this.filterInput.blur(); this.handle.focus(); cx.stop_propagation(); }
       })
       // The one row over the change, padded 6px like the rows under it so its buttons line up with theirs.
-      .child(h_flex().id("changes-header").h(BAR).flex_none().px(6).gap(HEADER_GAP).items_center().border_b(1).border_color(t.border).text_size(TEXT)
+      .child(h_flex().id("changes-header").h(BAR).flex_none().px(6).gap(HEADER_GAP).items_center().border_b(1).border_color(t.border).text_size(TEXT).line_height(WORDS_TALL)
         // Should a guess at text widths run short, this half clips; the buttons after it never do.
         .child(h_flex().flex_1().min_w(0).overflow_hidden().gap(HEADER_GAP).items_center()
           .child(this.picker.render(t, sessions, this.pinned, following, {
@@ -3029,7 +3029,7 @@ export default class Changes extends View {
           // Send is as far from the row's end as from its top, so it sits evenly in the fill under the pointer.
           // pl(5): the chevron's glyph sits 3px inside its box, so its ink starts 14px in, on
           // the file letters' column.
-          .child(h_flex().id("comments-toggle").h(BAR - 1).pl(5).pr(BAR_IN).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, "comments-toggle"))
+          .child(h_flex().id("comments-toggle").h(BAR - 1).pl(5).pr(BAR_IN).gap(8).items_center().line_height(WORDS_TALL).rounded(lookOf(t).corner).cursor_pointer().map(lights(t, "comments-toggle"))
             .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; this.motion.fold("comments", this.commentsOpen, cx); cx.notify(); })
             .child(div().flex_none().text_color(t.dim).child(foldArrow(t, "comments-arrow", this.commentsOpen)))
             .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(comments.length ? count(comments.length, "comment", "comments") : "No comments"))
