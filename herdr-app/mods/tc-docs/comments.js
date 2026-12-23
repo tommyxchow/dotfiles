@@ -186,21 +186,23 @@ export class Comments {
     const { list, drafts } = commentsOn(doc), box = this.box?.key === doc.key ? this.box : null;
     return [...without(drafts, box?.id), ...(box && !isUntouched(box) ? [box] : [])].reduce(into, list);
   }
+  // The same as they show: one on its way looks sent from the press (answers.js gives `since`).
+  asShown(doc) { return this.all(doc).map((c) => { const at = !c.sent && this.since?.(doc, c); return at ? { ...c, sent: at } : c; }); }
   // The last one on a picture, or undefined. One whose own picture was taken out is shown under a part near it, and isn't
   // on that. One with a new caption is still the same file.
   lastOn(doc, index) {
     const { src } = doc.blocks[index], has = ({ kind, text }) => kind === "image" && text.includes(`(${src}`);
-    return this.all(doc).findLast(({ on }) => { const at = placeOf(doc, on); return !on.spot && at.index === index && (!at.changed || has(on)); });
+    return this.asShown(doc).findLast(({ on }) => { const at = placeOf(doc, on); return !on.spot && at.index === index && (!at.changed || has(on)); });
   }
   // The pins on a picture (pins.js), an empty one that was just put there too.
   pinsOn(doc, index) {
-    const { src } = doc.blocks[index], { box } = this, all = this.all(doc), open = box?.key === doc.key && box.on.spot && !all.some((c) => c.id === box.id) ? [box] : [];
+    const { src } = doc.blocks[index], { box } = this, all = this.asShown(doc), open = box?.key === doc.key && box.on.spot && !all.some((c) => c.id === box.id) ? [box] : [];
     return [...all, ...open].filter(({ on }) => { const at = placeOf(doc, on); return on.spot && at.index === index && (!at.changed || on.spot.src === src); });
   }
   // A new comment on one spot of the picture at `index`. What's in the open box is kept, and an empty one just goes.
   pin(doc, index, spot) { this.start(doc, { id: commentId(), on: { ...anchorOf(doc, index), spot }, text: "" }); }
   // The ones that haven't gone. Send takes the one being written too.
-  waiting(doc) { return this.all(doc).filter((c) => !c.sent); }
+  waiting(doc) { return this.asShown(doc).filter((c) => !c.sent); }
   take(doc) {
     this.settle(doc);
     const { list, drafts } = commentsOn(doc);
@@ -221,7 +223,7 @@ export class Comments {
   look(doc, thin = false) {
     this.thin = thin; this.pointed = this.scrolling() ? null : this.over;
     const now = new Map(), put = (on, entry) => { const { index, changed } = placeOf(doc, on); now.set(index, [...(now.get(index) ?? []), { ...entry, changed }]); };
-    const list = this.all(doc), box = this.box?.key === doc.key ? this.box : null, gone = new Set(this.removed.map((r) => r.comment.id));
+    const list = this.asShown(doc), box = this.box?.key === doc.key ? this.box : null, gone = new Set(this.removed.map((r) => r.comment.id));
     const all = this.removed.filter((r) => !list.some((c) => c.id === r.comment.id)).reduce((some, r) => putBack(some, r.comment, r.before), list);
     for (const c of all) put(c.on, c.id === box?.id ? { box: true } : { c, removed: gone.has(c.id) && !list.includes(c) });
     if (box && !all.some((c) => c.id === box.id)) put(box.on, { box: true });
@@ -230,7 +232,7 @@ export class Comments {
   // Changes whenever a card or the box comes, goes or changes height, and not as someone types.
   shape(doc) {
     const { list, drafts } = commentsOn(doc);
-    return list.length || drafts.length || this.box || this.removed.length ? [...list, ...without(drafts, this.box?.id)].map((c) => c.id + c.text.length + Boolean(c.sent)).concat(this.box?.id, this.removed.map((r) => r.comment.id), ...this.whole).join() : "";
+    return list.length || drafts.length || this.box || this.removed.length ? [...list, ...without(drafts, this.box?.id)].map((c) => c.id + c.text.length + Boolean(c.sent || this.since?.(doc, c))).concat(this.box?.id, this.removed.map((r) => r.comment.id), ...this.whole).join() : "";
   }
   // The part with the box in it while it has the keyboard, which has to stay drawn. Null without one.
   typingAt(doc) { return this.focused && this.box?.key === doc.key ? placeOf(doc, this.box.on).index : null; }

@@ -8,6 +8,7 @@ import { sameQuestion } from "./shared/answer-text.js";
 import { plain } from "./shared/markdown.js";
 import { brief, readingDoc, parseListing, lineKeys, changedLines, changedPieces, needsYou, isReport, findRepeats, lastAsked } from "./docs.js";
 import { askOf, questionsIn } from "./questions.js";
+import { isAllOnWay } from "./answers.js";
 import { ANSWERS, answersTo, askedAt, keepAnswers } from "./shared/doc-answers.js";
 import { COMMENTS } from "./comment-store.js";
 import { DOC_LIST, NEEDS_DOCS, taskOf } from "./shared/docs-page.js";
@@ -219,12 +220,19 @@ function noteAsks(docs) {
 
 // The sidebar lists the docs that need you, so a load or a doc marked done tells it. `why` is why they have it, or "",
 // and `points` are the first of its summary, both for the card on its row.
+// One whose every answer is on its way is left out from the press, and is back in if they don't arrive.
 const POINTS = 3;
+let leftOut = false;
 function publishNeeds() {
-  const s = state(), needs = oneRead(() => lastAsked((latest ?? []).filter((d) => needsYou(d, s)))
+  const s = state(), asking = (latest ?? []).filter((d) => needsYou(d, s)), left = oneRead(() => asking.filter((doc) => !isAllOnWay(doc)));
+  leftOut = left.length < asking.length;
+  const needs = oneRead(() => lastAsked(left)
     .map((doc) => ({ path: doc.path, title: doc.title, ask: askOf(doc), why: capital(brief(plain(doc.why))), at: doc.at, asked: askedAt(doc), points: aboutOf(doc).points.slice(0, POINTS).map((point) => brief(point)) })));
   if (JSON.stringify(needs) !== JSON.stringify(shared(NEEDS_DOCS) ?? [])) setShared(NEEDS_DOCS, needs);
 }
+
+// As answers set off or come back, `now`, and while any are under way, since the page that sent them can be gone.
+export function followSends(now = false) { if (now || leftOut) publishNeeds(); }
 
 // The search over the whole window finds docs by name without reading them all again.
 function publishList() {

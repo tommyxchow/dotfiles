@@ -154,7 +154,7 @@ const boardSaid = () => Object.values(host.state.shared["tc.side.answers"]?.said
 
 // ---- the press, and what it does two frames later
 
-test("a press shows at once, and is kept and sent two frames later, with nothing said to have gone before it has", async () => {
+test("a pick shows at once, and a Send looks sent at once, though it's kept and sent two frames later and isn't kept as gone until it has", async () => {
   let ends; const { row, cx, sent } = await answerHQ({ hc: (args) => { sent.push(args); return new Promise((resolve) => { ends = resolve; }); } }), kept = () => JSON.stringify(host.state.shared["tc.side.answers"]);
   click(row("question-row-10"), cx); row("question-10"); const before = kept();
   tap(row("choice-10-b"), cx);
@@ -162,10 +162,11 @@ test("a press shows at once, and is kept and sent two frames later, with nothing
   cx.frames(); assert.deepEqual(boardSaid().map(([pick]) => pick), ["b"]);
 
   const picked = kept(); tap(row("send-10"), cx);
-  assert.deepEqual([style(row("send-10"), "opacity"), kept(), sent.length], [0.6, picked, 0]);
-  tap(row("send-10"), cx); assert.equal(row("choice-10-a").handlers.on_click, undefined, "too late to change, and it goes once");
-  cx.frames(); assert.deepEqual([sent.length, style(row("send-10"), "opacity")], [1, 0.6]);
-  assert.doesNotMatch(text(row("question-10")), /Sent/, "it's only on its way");
+  assert.deepEqual([text(row("section-answer")), kept(), sent.length], ["Inbox2Use recommended", picked, 0], "off the count from the press");
+  assert.match(text(row("question-10")), /Sent 10B: one list/);
+  assert.equal(row("choice-10-a").handlers.on_click, undefined, "too late to change");
+  tap(row("send-10"), { stop_propagation() {} }); cx.frames(); assert.deepEqual([sent.length, row("question-10")], [1, null], "it goes once, and its row with it");
+  assert.deepEqual(boardSaid().map(([pick, , sent]) => [pick, sent]), [["b", false]], "kept as one still to send, for a reload");
   ends({ code: 0, stdout: "", stderr: "" }); await settle(); await settle();
   assert.match(went("10"), /Sent 10B/);
 });
@@ -749,11 +750,11 @@ test("the card stays with a pick to send until a press elsewhere, which keeps it
   assert.match(text(row("says-10")), /Your pick 10B: one listSend$/);
 });
 
-test("an answer from the card that didn't go keeps it up, with why", async () => {
+test("an answer from the card that didn't go is back on its row, with why", async () => {
   const { row, cx, card, to, onto, press, pass, leave } = await overRow({ hc: async () => ({ code: 1, stdout: "", stderr: "gone" }) });
   to("10"); onto("10"); press("choice-10-a"); leave("10");
   click(row("send-10-card"), cx); await settle(); pass(1000);
-  assert.match(text(card("10")), /Couldn't send to HQ/);
+  assert.match(text(row("question-10")), /Your pick 10A.*Couldn't send to HQ/); assert.equal(card("10"), null);
 });
 
 test("Send waits for one more press when what it would send isn't what it says", async () => {
@@ -840,6 +841,31 @@ async function moving(t, more = {}, width = 362) {
   return { ...page, row, later, says, checked, press: (...ids) => ids.forEach((id) => click(row(id), cx)) };
 }
 
+test("what a doc's page sent and hasn't arrived is in the Inbox too, to who it's for, so leaving the page doesn't hide it", async (t) => {
+  const { side: { inbox: { answering } } } = await moving(t), doc = docWith([LOOK])[0], now = Date.now();
+  host.state.shared["tc.docs.questions"] = [doc];
+  host.state.shared["tc.docs.answers"] = { [doc.key]: { from: null, said: { [LOOK.key]: { pick: "b" } }, sending: now, sendId: "page-1", goes: { [LOOK.key]: now }, goesTo: { address: "t7", name: "nav" } } };
+  const late = (asked = []) => answering.late([], new Set(asked)).map(({ group, asks }) => [group.to.name, answering.tagsOf(asks)]);
+  assert.deepEqual(late(), []); t.mock.timers.tick(4000);
+  assert.deepEqual(late(), [["nav", "10B"]]); assert.deepEqual(late([doc.path]), [], "once, where a question here is that doc's");
+});
+
+test("what Docs was sending when it closed says so under its question here, until it goes", async () => {
+  const doc = asking(), says = "HQ may have this already: Docs closed while it was sending. Look there before you send again.", { sections } = await answerHQ({ terminals: [], files: {}, shared: { "tc.docs.needs": [], "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: { k1: { pick: "b" } }, lost: { k1: { to: "HQ", maybe: true } } } } } });
+  const { answering } = sections, group = sections.inbox.answers().groups.find((one) => one.asks.some((ask) => ask.key === "k1")), ask = group.asks.find((one) => one.key === "k1");
+  assert.equal(answering.failure(group, ask), says);
+  host.state.shared["tc.docs.answers"][doc.key].said.k1.sent = Date.now();
+  assert.equal(answering.failure(group, ask), null);
+});
+
+test("the choices stay in the draw of the press on their Send, so there's something to close from", async (t) => {
+  const { row, press, cx, side: { inbox: { answering } } } = await moving(t);
+  press("question-row-10", "choice-10-b"); row("inbox-list"); const open = answering.opened; assert.ok(open);
+  tap(row("send-10"), cx); row("inbox-list");
+  assert.match(text(row("question-10")), /Sent 10B/); assert.equal(answering.opened, open); assert.ok(row("choice-10-a"));
+  cx.frames(); assert.equal(answering.opened, null);
+});
+
 test("a press on an answered question before it has gone opens it again, to change what was sent", async (t) => {
   const { row, later, press } = await moving(t);
   press("question-row-10", "choice-10-b", "send-10"); await settle();
@@ -847,6 +873,30 @@ test("a press on an answered question before it has gone opens it again, to chan
   assert.ok(row("choice-10-a"), "it stays while it's open");
   press("choice-10-a");
   assert.equal(text(find(row("choice-10-a"), "send-10")), "Send");
+});
+
+test("an answer that hasn't arrived after four seconds says so in one quiet line, until it does", async (t) => {
+  const waits = [], { row, later, says, press } = await moving(t, { hc: () => new Promise((resolve) => waits.push(resolve)) }), line = () => { const el = row("late-hq"); return el && seen(el); };
+  press("question-row-10", "choice-10-b", "send-10"); assert.ok(says().some((words) => /Sent 10B/.test(words)));
+  later(3900); assert.equal(line(), null);
+  later(200); later(800);
+  assert.deepEqual([line(), row("question-10")], ["10B waits for your draft in HQ", null]);
+  assert.match(text(row("section-answer")), /^Inbox2/, "it asks nothing of you");
+  press("question-row-9", "choice-9-a", "send-9"); later(2000); later(800); assert.match(line(), /^10B waits/, "the next one has its own four seconds");
+  later(3000); row("inbox-list"); later(1000); assert.match(line(), /^9A and 10B wait for your draft in HQ$/);
+  waits.shift()({ code: 0, stdout: "", stderr: "" }); await settle(); await settle(); assert.match(line(), /^9A waits/);
+  waits.shift()({ code: 1, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }); await settle(); await settle();
+  assert.deepEqual([line(), /waiting on a prompt/.test(text(row("question-9"))), /^Inbox2/.test(text(row("section-answer")))], [null, true, true], "back, with why");
+});
+
+test("an answered question opened again while its answer is on its way can't be changed yet, and stays open as it arrives", async () => {
+  let ends; const { row, cx, sections, sent } = await answerHQ({ hc: (args) => { sent.push(args); return new Promise((resolve) => { ends = resolve; }); } });
+  for (const id of ["question-row-10", "choice-10-b", "send-10"]) click(row(id), cx);
+  const { group, ask } = sections.inbox.answers().groups.flatMap((group) => group.asks.map((ask) => ({ group, ask }))).find(({ ask }) => ask.id === "10");
+  sections.answering.opened = `${group.id}|${ask.boardKey}`; sections.answering.settle(sections.inbox.answers().groups);
+  assert.deepEqual([row("choice-10-a").handlers.on_click, row("send-10")], [undefined, null]);
+  ends({ code: 0, stdout: "", stderr: "" }); await settle(); await settle(); sections.answering.settle(sections.inbox.answers().groups);
+  assert.ok(row("choice-10-a").handlers.on_click);
 });
 
 test("a question that's taken back, or a send that fails, never shows a check", async (t) => {
@@ -994,6 +1044,17 @@ test("a question HQ took back under the pointer keeps its place and can't be ans
   assert.deepEqual([text(row("says-9")), row("choice-9-a")], ["HQ · No longer asked", null]);
 });
 
+test("an answer that doesn't go takes its row back at once with the pointer still on it, in its own place", async (t) => {
+  let fails; const page = await pointed(t, 362, { hc: () => new Promise((done) => { fails = () => done({ code: 1, stdout: "", stderr: "down" }); }) }), { row, press, later, cx } = page;
+  const order = () => { const all = text(row("inbox-list")); return [/One list or three|HQ/, /nav-menu/].map((one) => all.search(one)); };
+  press("question-row-9", "choice-9-a", "send-9"); cx.frames?.(); later(100); row("inbox-list"); await settle();
+  assert.match(text(row("says-9")), /Sent 9A/);
+  fails(); for (let i = 0; i < 6; i++) await settle();
+  assert.match(text(row("says-9")), /Your pick 9A/); assert.ok(row("send-9"), "and it can be sent again");
+  const [nine, ten] = order(); assert.ok(nine >= 0 && nine < ten, "over the one under it, as before");
+  assert.match(text(row("inbox-list")), /Couldn't send to HQ: down/);
+});
+
 test("Use all recommended leaves out a question that waits out of sight", async (t) => {
   const { row, press, write, over, later } = await pointed(t);
   await write(NINE, TEN, "- 12. hq: delete the old copies? (a, pick: yes / b: no)");
@@ -1077,14 +1138,13 @@ test("a send that fails says why and keeps the picks, and one under way can't be
   let finish;
   const { row, cx } = await open({ hc: () => new Promise((resolve) => { finish = resolve; }) });
   for (const id of ["question-row-10", "choice-10-a", "send-10"]) click(row(id), cx);
-  assert.deepEqual([style(row("send-10"), "opacity"), row("send-10").tip], [0.6, undefined], "dim, and as wide");
-  assert.equal(row("choice-10-b").handlers.on_click, undefined);
+  assert.deepEqual([row("question-10"), text(row("section-answer"))], [null, "Inbox2Use recommended"]);
 
   finish({ code: 1, stdout: "", stderr: '{"error":{"kind":"blocked"}}' });
   await settle();
   assert.match(text(row("send-failed-10")), /^Couldn't send to HQ: it's waiting on a prompt/);
-  assert.equal(row("send-10").tip, "To HQ");
-  click(row("choice-10-b"), cx);
+  assert.deepEqual([row("send-10").tip, text(row("section-answer"))], ["To HQ", "Inbox3Use recommended"]);
+  click(row("question-row-10"), cx); click(row("choice-10-b"), cx);
   assert.equal(row("send-failed-10"), null);
 });
 
@@ -1248,7 +1308,7 @@ test("a second answer sent while the first is on its way goes right after it, on
   for (const code of [0, 1]) {
     const went = [], waits = [], { row, cx } = await open({ hc: (args) => { went.push(args[2]); return new Promise((resolve) => waits.push(() => resolve({ code, stdout: "", stderr: "" }))); } });
     for (const id of ["question-row-10", "choice-10-b", "send-10", "question-row-9", "choice-9-a", "send-9"]) click(row(id), cx);
-    assert.deepEqual([went.length, style(row("send-9"), "opacity"), row("choice-9-a").handlers.on_click], [1, 0.6, undefined], "its turn hasn't come, and it can't be changed or sent twice");
+    assert.deepEqual([went.length, row("question-9"), row("question-10")], [1, null, null], "both look sent, though the second one's turn hasn't come");
     waits.shift()(); await settle(); row("question-9");
     assert.equal(went.length, code ? 1 : 2);
     if (code) { assert.ok(row("send-9").handlers.on_click); assert.ok(row("send-failed-10")); continue; }
@@ -1290,7 +1350,7 @@ async function reloaded(quiet) {
 }
 test("an answer on its way when the sidebar reloads says it may have gone, in every window and after another reload, until it's sent again", async () => {
   const page = await reloaded(61_000);
-  assert.equal(style(page.row("send-10"), "opacity"), 0.6, "on its way until something is known, however long that takes");
+  assert.deepEqual([page.row("question-10"), page.failed("10")], [null, null], "on its way until something is known, however long that takes");
   page.looks(); assert.equal(page.failed("10"), null, "a window that just woke gets a moment to say it's still sending");
   page.looks();
   const says = /HQ may have this already: the sidebar reloaded while it was sending\. Look there before you send again\./;
@@ -1313,7 +1373,7 @@ test("a send another window is still at is left to it", async () => {
 test("a question HQ words another way while its answer is on the way isn't sent twice, and counts as sent", async () => {
   const { press, went: sent, lands, board, row } = await slowly();
   press("recommend-all", "send-10"); await board(THREE.replace("menu look (", "the menu look ("));
-  assert.equal(style(row("send-10"), "opacity"), 0.6); press("send-10");
+  assert.equal(row("question-10"), null);
   await lands(); assert.deepEqual(sent, ["10a"]); assert.match(went("10"), /Sent 10A/);
 });
 
@@ -1355,7 +1415,11 @@ test("one that waits its turn and can't go says why", async () => {
   const busy = await slowly(); busy.press("recommend-all", "send-9", "send-10");
   host.state.shared["tc.docs.answers"] = { "~/.claude/plans/picks.md": { said: {}, sending: Date.now(), sendId: "page-1" } };
   await busy.board(`${THREE}- 11. x: which font? (a, pick: Inter / b: Geist). In ~/.claude/plans/picks.md.\n`); await busy.lands();
-  assert.deepEqual([busy.went, busy.why("10")], [["9a"], "Couldn't send to HQ: another answer was on its way. Your answer is still here."]);
+  assert.deepEqual([busy.went, busy.why("10")], [["9a", "10a"], ""], "a doc's own send holds only what that doc asks");
+  const same = await slowly(); same.press("recommend-all", "send-9", "send-10");
+  host.state.shared["tc.docs.answers"] = { "~/.claude/plans/picks.md": { said: {}, sending: Date.now(), sendId: "page-1" } };
+  await same.board(THREE.replace("one list).", "one list). In ~/.claude/plans/picks.md.")); await same.lands();
+  assert.deepEqual([same.went, same.why("10")], [["9a"], "Couldn't send to HQ: another answer was on its way. Your answer is still here."]);
 
   const other = await slowly(); other.press("recommend-all", "send-9", "send-10");
   const { inbox } = latest, ask = () => inbox.answers().groups[0].asks[2];
@@ -2043,8 +2107,8 @@ test("one answer sent to HQ is never left for another doc's question, though bot
   await settle();
   const kept = host.state.shared["tc.docs.answers"];
   assert.deepEqual(Object.keys(kept[asking().key].early), ["20"]);
-  assert.equal(kept["~/.claude/plans/other.md"].early, undefined);
-  assert.equal(kept["~/.claude/plans/other.md"].sending, null, "and it's free again too");
+  assert.equal(kept["~/.claude/plans/other.md"]?.early, undefined);
+  assert.equal(kept["~/.claude/plans/other.md"]?.sending ?? null, null, "and it's free again too");
 });
 
 test("a line HQ hands to another worker, or to another doc, is asked again, word for word the same or not", async () => {

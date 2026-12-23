@@ -32,6 +32,7 @@ import { harnessIcon } from "./shared/app-icon.js";
 import { answered, capital, named, shownLetter } from "./shared/decision.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { choiceRows, idBesideIcons, letterPx } from "./shared/decided-view.js";
+import { LATE_MS, heldTip, isLate, waitsIn } from "./shared/deliver.js";
 import { answersTo, stillAsked } from "./shared/doc-answers.js";
 import { figures } from "./shared/figures.js";
 import { bigPicture, cardClosed, giveKeys, goesOnAs, hasUnsent, showPicture, shutPicture } from "./shared/ask-picture.js";
@@ -72,7 +73,7 @@ const LAMP_X = 40, LAMP_WIDE = 210, LAMP_LOW = 100;
 // what waits ends right on it.
 const PAST_PX = HEAD_PX + END_PX - 2;
 // Bolder than the icons around it, since it's the one that says you're done.
-const CHECK = "mods/tc-side/check-bold.svg", PENCIL = "mods/tc-side/pencil.svg";
+const CHECK = "mods/tc-side/check-bold.svg", PENCIL = "mods/tc-side/pencil.svg", CLOCK = "mods/tc-side/clock.svg";
 // A choice's letter, in a column as wide as an icon so its words start where a row's would, and
 // "Recommended" at the end of one, with a gap. Where the choice's name would wrap beside the tag,
 // the tag leads its reason instead, so it never takes a line of its own.
@@ -250,7 +251,8 @@ export class Inbox {
   // What waits on the person: the agents stopped on a prompt, the questions, in groups that each go to
   // one session, and the docs that ask something no question here does. `open` is how many of them
   // still wait, and `older` how many more docs do that asked before yesterday. `only` is the
-  // one agent when nothing else is open, which the heading has room for. `shown` are the groups with what the list has of each.
+  // one agent when nothing else is open, which the heading has room for. `shown` are the groups with what the list has of each, and
+  // `late` the answers that should have arrived by now.
   answers() {
     // Herdr cuts a draw off at about 50ms, before its `finally`, and a click after it has to get what's so now.
     if (this.asOf && Date.now() - this.asOf.at < DRAW_MS) return this.asOf.answers;
@@ -259,14 +261,14 @@ export class Inbox {
     const asked = new Set(groups.flatMap((group) => group.asks.map((ask) => ask.path)));
     const needs = shared(NEEDS_DOCS) ?? [], docs = needs.filter((doc) => asksStill(doc) && (!asked.has(doc.path) || this.answering.asksMore(doc.path, groups)));
     const older = needs.filter((doc) => !asksStill(doc) && (!asked.has(doc.path) || this.answering.asksMore(doc.path, groups))).length;
-    const waiting = groups.flatMap((group) => group.asks).filter((ask) => !this.answering.answer(ask).sent);
+    const waiting = groups.flatMap((group) => group.asks.filter((ask) => !this.answering.shown(group, ask).sent));
     const all = loading() ? [] : terminals(), needing = new Set(needingYou(listedAgents(all), all));
     const stopped = all.filter((k) => needing.has(k.address)).map((k) => ({ address: k.address, app: k.program, name: called(nameOf(k), k.address) || "An agent", says: sayOf(k)?.replace(/\s+/g, " ") }));
     const left = loading() ? [] : this.answering.left(groups, { hq: Boolean(hq), board: this.board !== undefined, docs: shared(DOC_QUESTIONS) !== undefined });
     const open = stopped.length + waiting.length + docs.length, missed = [...this.answering.missed(groups).map(({ says }) => says), ...left.map(leftOver)], only = open === 1 && !missed.length ? stopped[0] : undefined;
     // One that's answered has left the list, unless it's opened again to change what was sent.
-    const shown = groups.map((group) => ({ ...group, whole: group, asks: group.asks.filter((ask) => !this.answering.answer(ask).sent || this.answering.opened === idOf(group, ask)) })).filter((group) => group.asks.length);
-    return { stopped: only ? [] : stopped, only, groups, shown, docs, older, waiting, open, missed, left };
+    const shown = groups.map((group) => ({ ...group, whole: group, asks: group.asks.filter((ask) => !this.answering.shown(group, ask).sent || this.answering.opened === idOf(group, ask)) })).filter((group) => group.asks.length);
+    return { stopped: only ? [] : stopped, only, groups, shown, docs, older, waiting, open, missed, left, late: this.answering.late(groups, asked) };
   }
 
   // Its doc can have gone since the log was read. One asked in no doc that's still asked opens in the list again, where what
@@ -290,11 +292,11 @@ export class Inbox {
   //   agent     one agent stopped on a prompt, with what it asks, and nothing else open
   //   clear     nothing is asked of you anywhere, not even by an older doc
   //   unknown   a board this sidebar can't read may be asking, so it isn't called clear
-  // Null while Herdr starts, and with older docs, which have a line of their own. A machine that's
+  // Null while Herdr starts, and with older docs or an answer that's late, which have a line of their own. A machine that's
   // offline doesn't count, or one that stays off would hide the answer for good.
-  quiet({ open, older, only, missed = [] }) {
+  quiet({ open, older, only, missed = [], late = [] }) {
     if (only) return { kind: "agent", app: only.app, says: only.says ? `${only.name}: ${only.says}` : `${only.name} needs you`, or: [`${only.name} needs you`, "1 needs you"], go: only.address };
-    if (open > 0 || missed.length || loading()) return null;
+    if (open > 0 || missed.length || late.length || loading()) return null;
     const all = terminals();
     if (older > 0 || this.board === undefined || machines().some((m) => m.layout === "loading")) return null;
     const hq = hqTerminal(), asked = this.questions.length;
@@ -308,7 +310,7 @@ export class Inbox {
     if (loading() || this.board === undefined) return null;
     this.sessions = this.agents(); // Home can ask before this has drawn.
     const answers = this.answers(), { stopped, only, waiting, docs, open, older } = answers, titles = new Map([...(shared(DOC_QUESTIONS) ?? []), ...(shared(NEEDS_DOCS) ?? [])].map((doc) => [doc.path, doc.title]));
-    const quiet = this.quiet({ ...answers, missed: [] }); // Home has no line for those.
+    const quiet = this.quiet({ ...answers, missed: [], late: [] }); // Home has no line for those.
     // What was dealt with, so Home can tell one of those from one that was taken back.
     const { groups } = answers, needing = new Set([only, ...stopped].filter(Boolean).map(({ address }) => address)), went = [...this.sessions.filter(({ address }) => !needing.has(address)).map(({ address }) => `agent ${address}`), ...groups.flatMap((group) => group.asks).filter((ask) => !waiting.includes(ask)).map(homeId)];
     return {
@@ -501,6 +503,7 @@ export class Inbox {
     if (card.open && !names.length && !(card.look && lately) && !this.leaves.length && !this.split.still.of("inbox")?.length) this.shut();
     if (!card.open) { this.reveal = rows = null; this.leaves = []; motionOf(t)?.forget(CARD_LIST); this.split.still.drew("inbox", null); }
     const cell = names.length ? railCell(t, "answer-count", card.open ? "" : `${TITLE}: ${firstFew(names)}`, count, card.open && grown(t)).when(!card.open, (el) => el.bg(`${needsHue(t, true)}2e`))
+      : answers.late.length && !card.open ? railCell(t, "answer-late", answers.late.map(({ group, asks }) => this.lateSays(called(group.to.name, group.to.address), asks)).join(" "), svg(CLOCK).size(GLYPH).text_color(t.muted)).when(!lately, (el) => el.on_click(() => goTo(answers.late[0].group.to.address)))
       : clear || card.open ? railCell(t, "answer-clear", card.open ? "" : "Inbox: nothing needs you", svg(CHECK).size(GLYPH).text_color(clear ? t.finished : t.muted), card.open && grown(t)).when(!card.open && !lately, (el) => el.on_click(() => unfold())) : null;
     // Null with nothing to say, like while it's all still being read, and then its group isn't there.
     return cell && (names.length || lately || card.open)
@@ -517,7 +520,7 @@ export class Inbox {
       Object.assign(card, { open, up: false, held: false, without: 0, look: !now.open });
       cx.timer.after(NEXT, (cx) => { card.up = true; cx.notify(); });
       // The first question left is open from the start, since answering it is what the card is for.
-      const { groups } = this.answers(), left = new Map(groups.flatMap((group) => group.asks.filter((ask) => opens(ask) && !answering.answer(ask).sent).map((ask) => [idOf(group, ask), rowOf(group, ask)])));
+      const { groups } = this.answers(), left = new Map(groups.flatMap((group) => group.asks.filter((ask) => opens(ask) && !answering.shown(group, ask).sent).map((ask) => [idOf(group, ask), rowOf(group, ask)])));
       if (left.size && !left.has(answering.opened)) card.first = answering.opened = [...left.keys()][0];
       this.reveal = left.get(answering.opened) ?? null; // The list is where it was scrolled to last time.
     }
@@ -570,17 +573,20 @@ export class Inbox {
     if (!all && this.folded() && !motion?.folds.has(ALL)) { this.leaves = []; motion?.forget(list); this.lead = ICON + 2; this.keepPast(answers, this.looking()); this.split.still.drew("inbox", null); this.inSight = new Set(); return []; }
     const { stopped: many, only, shown, docs, older } = answers, stopped = all && only ? [only] : many; // The card's heading has no words of its own to press.
     const items = this.asHeld([...stopped.map((agent) => ({ key: `stopped ${agent.address}`, agent })), ...shown.flatMap((group) => group.asks.map((ask) => ({ key: rowOf(group, ask), group, ask }))), ...docs.map((doc) => ({ key: `doc ${doc.path}`, doc }))]);
-    this.split.still.drew("inbox", items);
     this.inSight = new Set(items.map(({ key }) => key));
     // What you answered shows its check until the pointer is off the sidebar's lists and their cards, however long it rests. Leaving moves
     // everything under it, and a click on the next one's A landed on its B. Anything else that was dealt with waits until the list lets go.
     const { still } = this.split, held = ({ ask }) => { const rests = ask && still.resting; if (rests) still.waits = true; return rests || still.of("inbox") ? Infinity : 0; }, drawn = motion ? motion.leaving(list, items, cx, { done: (item) => this.isSettled(item), held, seen: SEEN_IN_A_ROW }) : items.map((item) => ({ item, open: true, done: false }));
+    // With what still shows its check, so one that didn't go takes its own row back while the list holds still.
+    still.drew("inbox", drawn.filter(({ open }) => open).map(({ item }) => item));
     const before = new Set(this.leaves.map(({ key }) => key));
     this.leaves = drawn.filter(({ going }) => going).map(({ item }) => item);
     for (const item of this.leaves) if (!before.has(item.key)) this.left(item, motion, cx);
     // The widest number sets where every row's words start.
     this.lead = Math.max(ICON + 2, ...drawn.map(({ item }) => idBesideIcons(item.ask?.id ?? (item.doc && idsOf(item.doc)[0]))));
     this.keepPast(answers, all ? this.card.look : this.looking());
+    // One whose row is still here says it there.
+    const inRows = new Set(drawn.map(({ item }) => item.key)), late = answers.late.map(({ group, asks }) => ({ group, asks: asks.filter((ask) => !inRows.has(rowOf(group, ask))) })).filter(({ asks }) => asks.length);
     const { lately, open: looks } = this.past;
     const now = Date.now(), room = width - SIDES_PX - INDENT_PX, firstDoc = drawn.findIndex(({ item }) => item.doc);
     const row = (id, el, more) => el && this.lay(id, el, more);
@@ -592,6 +598,7 @@ export class Inbox {
         const { agent, group, ask, doc } = item, apart = i === firstDoc && i > 0;
         return folds(item.key, open, () => (agent ? this.stoppedRow(t, agent, done) : ask ? this.question(t, group, ask, room, done && item.answer, item.gone) : this.doc(t, doc, now, apart, room - this.lead + ICON + 2, done)), { margin: apart ? APART : 0 });
       }),
+      ...late.map(({ group, asks }) => row(`late-${group.id}`, this.lateRow(t, group, asks))),
       ...(older ? [row("older", this.older(t, older))] : []),
       // In the card it goes on under what waits, in one list.
       ...(all && lately.length ? [this.lay("decided-heading", this.pastHeading(t, width, true).mt(HEADING_TOP).mb(HEADING_BOTTOM), { margin: HEADING_TOP + HEADING_BOTTOM, past: true })] : []),
@@ -610,9 +617,9 @@ export class Inbox {
     return rows;
   }
   // Whether something that left the list was dealt with, rather than taken back or put elsewhere in it.
-  isSettled({ agent, ask, doc }) {
+  isSettled({ agent, group, ask, doc }) {
     if (agent) return this.sessions.some(({ address }) => address === agent.address) && !needingYou(listedAgents(terminals()), terminals()).includes(agent.address);
-    return ask ? Boolean(this.answering.answer(ask).sent) : isDealtWith(doc.path, shared(NEEDS_DOCS), shared(DOC_LIST));
+    return ask ? Boolean(this.answering.shown(group, ask).sent) : isDealtWith(doc.path, shared(NEEDS_DOCS), shared(DOC_LIST));
   }
   // As a row starts to leave: what was sent is kept with it, since the board can drop the question while it's still in sight,
   // and its choices close with it.
@@ -620,7 +627,7 @@ export class Inbox {
     const { group, ask } = item, name = item.agent ? `stopped-${item.agent.address}` : ask ? `question-${nameOfAsk(group, ask)}` : `needs-${item.doc.path}`;
     if (this.cards.on === name && !this.cards.ending) this.cards.reset(); // Its card would say it still waits. One you answered in fades.
     if (!ask) return;
-    item.answer = { ...this.answering.answer(ask) };
+    item.answer = { ...this.answering.shown(group, ask) };
     if (this.drawnOpen === idOf(group, ask)) motion.fold(`choices-${name}`, false, cx);
   }
   looking() { return this.look !== null; }
@@ -655,7 +662,7 @@ export class Inbox {
   celebrate(cx) {
     if (!this.persist) return;
     const answers = this.answers(), needs = answers.open > 0 || answers.missed.length > 0;
-    const items = [...[answers.only, ...answers.stopped].filter(Boolean).map((agent) => ({ key: `stopped ${agent.address}`, agent })), ...answers.groups.flatMap((group) => group.asks.filter((ask) => answers.waiting.includes(ask)).map((ask) => ({ key: rowOf(group, ask), path: ask.path, ask }))), ...answers.docs.map((doc) => ({ key: `doc ${doc.path}`, path: doc.path, doc }))];
+    const items = [...[answers.only, ...answers.stopped].filter(Boolean).map((agent) => ({ key: `stopped ${agent.address}`, agent })), ...answers.groups.flatMap((group) => group.asks.filter((ask) => answers.waiting.includes(ask)).map((ask) => ({ key: rowOf(group, ask), path: ask.path, group, ask }))), ...answers.docs.map((doc) => ({ key: `doc ${doc.path}`, path: doc.path, doc }))];
     if (this.narrow) this.sessions = this.agents(); // Folded, the list that keeps them isn't drawn, and nor is what's in it.
     this.confetti.look({ items, isDealtWith: (item) => this.isSettled(item), isSame: ({ ask }, one) => Boolean(ask && one.ask) && isAskedOn(ask, one.ask), going: this.answering.onWay(), needs, clear: this.allGone(answers), shows: !this.narrow }, cx);
   }
@@ -780,13 +787,15 @@ export class Inbox {
   // `went` is the answer of one on its way out. One that's `gone` was taken back and only keeps its place, so nothing in it answers.
   question(t, group, ask, wide, went = null, gone = false) {
     const room = wide - (this.lead - ICON - 2); // What a third digit leaves its words.
-    const { answering } = this, id = idOf(group, ask), name = nameOfAsk(group, ask), answer = went || answering.answer(ask), can = this.own.opens(id, ask), open = can && answering.opened === id;
+    const { answering } = this, id = idOf(group, ask), name = nameOfAsk(group, ask), answer = went || answering.shown(group, ask), can = this.own.opens(id, ask), open = can && answering.opened === id;
     if (open) this.drawnOpen = id; else if (this.drawnOpen === id) this.drawnOpen = null;
     const { first, rest, cut } = titleLines(ask.title, room, (can ? ICON + GAP : 0) + (ask.path ? ICON + GAP : 0)), chosen = answer.pick ?? ask.options.find((o) => o.recommended)?.letter, option = ask.options.find((o) => o.letter === chosen);
     // Its choices as they go with a send: they fade, then close up under it, as a doc's do, while the check draws over its number.
     const folds = `choices-question-${name}`, moves = motionOf(t);
-    const waits = !went && !gone && answering.waiting(group).includes(ask), sending = waits && answering.holds(group, ask);
-    if (open && sending) moves?.ready(folds);
+    const waits = !went && !gone && answering.waiting(group).includes(ask), sending = waits && answering.holds(group, ask), pressed = !went && answering.pressing.has(id);
+    // Looked at again where it's on its way out, since it may have arrived meanwhile.
+    const late = Boolean(answer.going) && isLate(answering.shown(group, ask).going && answer.sent);
+    if (open && sending && (pressed || !answer.going)) moves?.ready(folds);
     else if (open) moves?.folds.delete(folds); // Opened again on its way, or it didn't go.
     else moves?.stays(folds); // Closed before it went.
     const owner = this.owner(ask.path, ask.who, ask.boardKey ? null : group.to.address);
@@ -800,7 +809,7 @@ export class Inbox {
     const [picked, advised] = twoLines(`Recommended ${tag}: abcdef`, TEXT, room).rest ? ["Pick", "Rec"] : ["Your pick", "Recommended"];
     // One line, always as tall: what you said or what became of it, else what the task is for, and what's recommended only
     // where nothing says that. Its choices and its card have the reasons.
-    const state = answer.sent ? (open ? `Sent ${day(answer.sent, { within: true })}${!answer.pick && answer.words ? `: ${answer.words}` : ""}` : `Sent ${answer.pick || answer.words ? `${words}${note ? `. ${note}` : ""}` : `your ${wrote}: ${note}`}`) : open ? "" : answer.returned ? "Stopped with the same choices" : again ? `Asked again after you picked ${again.id}${shownLetter(again.pick)}${again.says ? `: ${again.says}` : ""}` : answer.pick ? `${picked} ${named}${note ? `. ${note}` : ""}` : note ? `Your ${wrote}: ${note}` : "";
+    const state = late ? waitsIn(called(group.to.name, group.to.address)) : answer.sent ? (open && !pressed ? `Sent ${day(answer.sent, { within: true })}${!answer.pick && answer.words ? `: ${answer.words}` : ""}` : `Sent ${answer.pick || answer.words ? `${words}${note ? `. ${note}` : ""}` : `your ${wrote}: ${note}`}`) : open ? "" : answer.returned ? "Stopped with the same choices" : again ? `Asked again after you picked ${again.id}${shownLetter(again.pick)}${again.says ? `: ${again.says}` : ""}` : answer.pick ? `${picked} ${named}${note ? `. ${note}` : ""}` : note ? `Your ${wrote}: ${note}` : "";
     const says = gone ? "No longer asked" : state || task || (open || !chosen ? "" : `${advised} ${named}`);
     const click = (cx) => {
       if (gone && can && !open) return;
@@ -810,14 +819,14 @@ export class Inbox {
     const row = h_flex().id(`question-row-${name}`).px(8).pt(6).pb(open ? 4 : SEND_UNDER).gap(6).items_start().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `question-row-${name}`))
         .when(cut && !open && this.card.open, (el) => el.map(tipOn(t, `question-row-${name}`, ask.title)))
         .on_click((_e, cx) => click(cx))
-        .child(this.start(t, name, number(t, ask.id ?? "?", done || gone ? lookOf(t).faint : t.muted), Boolean(answer.sent)))
+        .child(this.start(t, name, number(t, ask.id ?? "?", done || gone ? lookOf(t).faint : t.muted), Boolean(answer.sent) && !late))
         // Once answered its question is quiet, so what's left to answer stands out.
         .child(v_flex().flex_1().min_w(0).when(Boolean(answer.sent) || (done && !open) || gone, (el) => el.text_color(t.muted))
           .child(h_flex().items_start().gap(GAP).child(line(first).flex_1().min_w(0))
             // What every row has is at the edge, and what only some have goes before it, so none leaves a blank.
             .when(Boolean(ask.path), (el) => el.child(this.docButton(t, `question-open-${name}`, "Open its doc at this question", () => openDoc(ask.path, ask))))
             .when(can, (el) => el.child(h_flex().h(LINE_PX).flex_none().items_center().opacity(gone && !open ? 0 : 1).text_color(lookOf(t).faint).child(foldArrow(t, `question-arrow-${name}`, open))))).when(Boolean(rest), (el) => el.child(open ? div().line_height(`${LINE_PX}px`).child(rest) : line(rest))) // All of it on the one you're answering.
-          .child(this.says(t, name, owner, says, room, { color: state && !gone && (done || answer.sent) ? t.foreground : t.muted,
+          .child(this.says(t, name, owner, says, room, { color: state && !gone && !late && (done || answer.sent) ? t.foreground : t.muted,
             // Not while its card has it, on the one you picked, or there'd be two of them side by side.
             end: waits && !open && !(answering.carded === id && answer.pick) ? this.sendButton(t, `send-${name}`, id, { sending }).mr(SEND_OUT) : null })));
     const body = () => [this.choices(t, group, ask, name, answer, room, gone)];
@@ -920,6 +929,7 @@ export class Inbox {
     // It's a box only where what's typed goes to this question. On its way out or until then it's its words, in the same place.
     const live = own.at?.id === id && answering.opened === id && !own.behind && !gone && !answering.goes(group, ask), on = live && own.focused;
     const words = live ? own.input.value() : answer.note ?? "", hint = answer.pick ? NOTE : ask.options.length ? OWN : ANSWER;
+    const closing = Boolean(answer.sent) && (answering.opened !== id || answering.pressing.has(id)); // Its Send stays, dimmed, until all of it has closed.
     if (live) this.saysIt.set(id, this.saysOf([[group, [ask]]])); // Enter sends it, where no Send is drawn too.
     return h_flex().id(`own-${name}`).mt(2).px(BOX_X).py(BOX_Y).gap(GAP).items_start().rounded(corner).border_1().border_color(on ? t.focus : fieldLine).bg(field)
       .when(live, (el) => el.cursor_text().when(!on, (el) => el.hover((s) => s.border_color(fieldLineOver))).on_click(() => own.input.focus())
@@ -929,7 +939,7 @@ export class Inbox {
         .when(!words, (el) => el.child(line(hint).id(`own-hint-${name}`).absolute().top(0).left(0).right(0).text_color(faint)))
         .child(live ? Textarea.new(own.input).w_full().text_size(TEXT).line_height(`${LINE_PX}px`).text_color(t.foreground) : div().id(`own-says-${name}`).pr(WRAP_PX).child(words)))
       // Its room is there from the start, so Send moves no words as it comes.
-      .when(!answer.pick, (el) => el.child(h_flex().w(SEND_ROOM - GAP).mr(SEND_OUT).flex_none().self_end().justify_end().when(!gone && answering.waiting(group).includes(ask), (end) => end.child(this.sendButton(t, `send-${name}`, id, { sending })))));
+      .when(!answer.pick, (el) => el.child(h_flex().w(SEND_ROOM - GAP).mr(SEND_OUT).flex_none().self_end().justify_end().when(!gone && (answer.sent ? closing : answering.waiting(group).includes(ask)), (end) => end.child(this.sendButton(t, `send-${name}`, id, { sending: sending || closing })))));
   }
 
   // The way to its doc, on every row that has one, whatever a click on the row itself does.
@@ -958,7 +968,7 @@ export class Inbox {
   // `inCard` is for one in the card over its row, { column, name }, whose words start `column` in.
   choice(t, group, ask, option, name, picked, room, answer, gone, inCard = null) {
     // As it was sent while it closes, since the check is on the question's number by then.
-    const { corner } = lookOf(t), sent = Boolean(answer.sent) && this.answering.opened === idOf(group, ask), its = idOf(group, ask), sending = this.answering.holds(group, ask), locked = gone || sending, id = `choice-${name}-${option.letter}`;
+    const { corner } = lookOf(t), its = idOf(group, ask), sent = Boolean(answer.sent) && this.answering.opened === its && !this.answering.pressing.has(its), sending = this.answering.holds(group, ask), locked = gone || sending, id = `choice-${name}-${option.letter}`;
     return h_flex().id(id).px(BOX_X).py(BOX_Y).gap(GAP).items_start().rounded(corner).border_1().border_color(`${t.foreground}00`)
       .when(!locked, (el) => el.map(lights(t, id, { radius: corner - 1, color: picked ? NO_FILL : t.hover })))
       .relative().child(div().id(`${id}-picked`).absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(corner).border_1().border_color(`${t.foreground}90`).bg(t.selected).opacity(picked ? 1 : 0).transition("opacity", PICK))
@@ -971,10 +981,10 @@ export class Inbox {
         ends: SEND_ROOM, end: picked && !sent && !gone ? this.sendButton(t, `send-${name}${inCard ? "-card" : ""}`, its, { sending: sending || Boolean(answer.sent), card: inCard?.name }).mr(SEND_OUT) : null }).id(`${id}-words`).line_height(`${LINE_PX}px`));
   }
 
-  // What a Send sends, as [group, its questions]: the one it's on, or with none all of them in sight. `held` counts those on
-  // their way too.
+  // What a Send sends, as [group, its questions]: the one it's on, or with none all of them in sight. `held` counts those that
+  // can't go now too, like while Docs sends for the same session.
   takes(of = null, held = false) {
-    return this.answers().groups.map((group) => [group, this.answering.waiting(group).filter((ask) => (held || !this.answering.holds(group, ask)) && (of ? idOf(group, ask) === of : this.inSight.has(rowOf(group, ask))))]).filter(([, asks]) => asks.length);
+    return this.answers().groups.map((group) => [group, this.answering.waiting(group).filter((ask) => (held ? !this.answering.shown(group, ask).sent : !this.answering.holds(group, ask)) && (of ? idOf(group, ask) === of : this.inSight.has(rowOf(group, ask))))]).filter(([, asks]) => asks.length);
   }
   // That in words, with those of each pick, since a doc can put others by a letter. The words in the box are on screen as they
   // are, so they don't count.
@@ -991,25 +1001,28 @@ export class Inbox {
     const parts = this.takes(of);
     if (!parts.length || own.behind || this.saysOf(parts) !== this.saysIt.get(of)) { this.saysIt.delete(of); own.follow(groups); cx.notify(); return; }
     if (card) this.answersIn(of, card, cx);
-    // Dimmed first, since all that a send keeps draws every mod in the window again.
+    // It looks sent first, since all that a send keeps draws every mod in the window again.
     const held = answering.hold(parts, this.typedIn());
     cx.notify();
     cx.timer.after(NEXT, (cx) => cx.spawn((cx) => this.release(held, cx)));
+    cx.timer.after(LATE_MS + NEXT, (cx) => cx.notify());
   }
   async release(held, cx) {
     const { own, answering } = this, going = answering.release(held, cx);
     if (own.at && answering.holds(own.at.group, own.at.ask)) own.leave();
     await going;
   }
-  // Send, right beside what it sends: the question `of`, or all of them. It's dim while that's on its way, and as wide, so
-  // nothing moves. A board's question goes to HQ whoever asked it, which its tooltip says. A row's is flat while two or
-  // more wait or are on their way, since the heading's sends them all, and it stays flat under the pointer as the others go.
+  // Whether two or more wait to be sent, with one that was only just sent, so nothing changes under the pointer as that goes.
+  isOneOfMany() { return this.answers().groups.reduce((sum, group) => sum + this.answering.waiting(group).filter((ask) => { const since = this.answering.since(group, ask); return since ? !isLate(since) : this.inSight.has(rowOf(group, ask)); }).length, 0) > 1; }
+  // Send, right beside what it sends: the question `of`, or all of them. It's dim while that can't go, and as it closes with
+  // what went, and as wide, so nothing moves. A board's question goes to HQ whoever asked it, which its tooltip says. A row's is
+  // flat while two or more wait, since the heading's sends them all.
   sendButton(t, id, of, { label = SEND, sending = false, card = null, tip = null } = {}) {
     const radius = nested(lookOf(t).corner, SEND_GAP), parts = this.takes(of);
     if (parts.length) this.saysIt.set(of, this.saysOf(parts));
     const el = h_flex().id(id).h(SEND_PX).my((LINE_PX - SEND_PX) / 2).px(SEND_X).flex_none().items_center().line_height(`${LINE_PX}px`).font_medium();
-    // Down for as long as it's on its way.
-    return (of && !card && manyOf(this.takes(null, true)) > 1 ? faced(t, id, el, { face: lookOf(t).key, over: lookOf(t).keyOver, press: lookOf(t).keyPress }, radius).text_color(t.foreground).child(label)
+    // Down until it closes with what went.
+    return (of && !card && this.isOneOfMany() ? faced(t, id, el, { face: lookOf(t).key, over: lookOf(t).keyOver, press: lookOf(t).keyPress }, radius).text_color(t.foreground).child(label)
       : metal(t, id, el, label, { color: t.solid, words: t.solid_foreground, tall: SEND_PX, radius, held: sending }))
       .when(sending, (el) => el.opacity(0.6).on_click((_e, cx) => cx.stop_propagation()))
       .when(!sending, (el) => el.map(tipOn(t, id, tip ?? (parts.length ? `To ${called(parts[0][0].to.name, parts[0][0].to.address)}` : null), tipNaming(t, (tip ? parts : parts.slice(0, 1)).map(([{ to }]) => ({ name: called(to.name, to.address), app: programAt(to.address) }))))).on_click((e, cx) => { cx.stop_propagation(); if (!isTwice(e)) this.send(of, cx, card); }));
@@ -1051,6 +1064,19 @@ export class Inbox {
         .child(this.says(t, doc.path, owner, words, room)));
     const el = this.card.open ? row : this.cards.card(`needs-${doc.path}`, t, row, () => docCard(t, { title: doc.title, owner, task: owner.goal, when: `Updated ${day(doc.at, { now, within: true, time: true })}`, why: doc.why, ask, questions: stillAsked(asked), points: doc.points }), { beside: true });
     return el.when(apart, (el) => el.mt(APART));
+  }
+
+  // Answers that look sent and haven't arrived, in one quiet line for each session, which a click goes to. Nothing is wrong yet
+  // and there's nothing you have to do, so it isn't red and the count leaves it out.
+  lateRow(t, group, asks) {
+    const { to } = group, name = called(to.name, to.address), id = `late-${group.id}`, it = asks.length === 1;
+    return h_flex().id(id).px(8).py(6).gap(6).flex_none().items_start().rounded(lookOf(t).corner).cursor_pointer().text_color(t.muted)
+      .map(lights(t, id)).map(tipOn(t, id, heldTip(it))).on_click((_e, cx) => this.leave(cx, () => goTo(to.address)))
+      .child(h_flex().w(this.lead).h(LINE_PX).flex_none().items_center().child(svg(CLOCK).size(ICON).text_color(lookOf(t).faint)))
+      .child(div().flex_1().min_w(0).line_height(`${LINE_PX}px`).child(namedLines(t, this.lateSays(name, asks), [{ name, app: programAt(to.address) }])));
+  }
+  lateSays(name, asks) {
+    return waitsIn(name, this.answering.tagsOf(asks) ?? (asks.length > 1 ? `${asks.length} answers` : `Your answer${asks[0].id ? ` to ${asks[0].id}` : ""}`), asks.length === 1);
   }
 
   // Docs that asked before yesterday, in one quiet line the red count leaves out: a reminder, and

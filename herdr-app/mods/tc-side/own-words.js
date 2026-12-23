@@ -80,7 +80,7 @@ export class OwnWords {
   draft(id) { return this.typed && this.at?.id === id ? this.input.value() : null; }
   // Not while its question's answer is on its way from somewhere else, since they're about what's asked after that.
   keep(always = true) {
-    if (!this.typed || (!always && this.answering.sending(this.at.group))) return;
+    if (!this.typed || (!always && this.answering.sending(this.at.group, [this.at.ask]))) return;
     this.renew(this.groups());
     const words = this.input.value();
     this.typed = 0;

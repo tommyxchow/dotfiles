@@ -875,7 +875,7 @@ test("a card's Undo goes away with another file, and every Undo with another ses
     sends.removed.push({ ...sends.removed[0], key: "elsewhere" });
     sends.target = () => ({ address: "t1", label: "api" });
     sends.context = { key: sends.key() };
-    sends.send({ ...cx, spawn: (run) => { sent = run(cx); } });
+    sends.send({ ...cx, spawn: (run) => { sent = run({ ...cx, sleep: async () => {} }); } });
     await sent;
     assert.equal(sends.removed.filter(r => r.key === "elsewhere").length, 1, "another folder's Undo is left alone");
     assert.equal(sends.removed.length - 1, left, code ? "a send that failed keeps it" : "one that went out clears it");
@@ -1458,7 +1458,7 @@ test("a panel closed while its comments go out doesn't let the next one send the
 
   const { panel: next, live: own } = await reopened(panel); next.target = to;
   host.state.hc = async (args) => { sent.push(args[2]); return { code: 0, stdout: "", stderr: "" }; };
-  assert.equal(text(find(next.render(cx), "comments-send")), "Sending…");
+  assert.equal(find(next.render(cx), "comments-send"), null, "it looks sent here too");
   next.loading = false; next.send(own);
   assert.equal(sent.length, 1);
 
@@ -1471,6 +1471,52 @@ test("a panel closed while its comments go out doesn't let the next one send the
   t.mock.timers.reset();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(next.sending, false, "and this one is over");
+});
+
+test("comments look sent at once, the next ones go right behind them, and ones that don't arrive are back with why", async (t) => {
+  const { panel, live, settle } = await followingPanel(), sent = [], answers = [], foot = (id) => find(panel.render(cx), id);
+  const write = (words) => { panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft(words); panel.addComment(cx); }, shows = () => panel.shownComments().map((c) => c.text);
+  host.state.hc = (args) => { sent.push(args[2]); return new Promise((resolve) => answers.push(resolve)); }; panel.target = () => ({ address: "api", label: "api" });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+
+  write("one"); panel.send(live); await settle();
+  assert.deepEqual([shows(), texts(panel), panel.sent, foot("comments-send")], [[], ["one"], "Sent 1 comment to api", null], "it's kept until it has arrived");
+  t.mock.timers.tick(3900); assert.equal(foot("comments-late"), null);
+  t.mock.timers.tick(100); assert.equal(text(foot("comments-late")), "1 comment waits for your draft in api");
+
+  write("two"); assert.equal(foot("comments-send").handlers.on_click !== undefined, true);
+  panel.send(live); await settle();
+  assert.deepEqual([shows(), sent.length, panel.sent], [[], 1, "Sent 1 comment to api"], "without the one already on its way");
+  answers[0]({ code: 0, stdout: "", stderr: "" }); await settle();
+  assert.deepEqual([sent.length, texts(panel), shows(), foot("comments-late")], [2, ["two"], [], null]);
+  answers[1]({ code: 9, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }); await settle();
+  assert.deepEqual([shows(), panel.sent], [["two"], null]);
+  assert.match(panel.sendError, /^Couldn't send to api: it's waiting on a prompt.*Your comments are still here\.$/);
+});
+
+test("comments whose sender closed mid-send come back saying they may have arrived", async (t) => {
+  const { panel } = await followingPanel();
+  panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft("one"); panel.addComment(cx);
+  panel.setPending(panel.pending().map((c) => ({ ...c, goes: { text: c.text, at: Date.now(), to: { label: "api", address: "api" } } }))); panel.noteSend(panel.commentsKey(), Date.now());
+  assert.deepEqual([panel.bringBack(), panel.bringBack(), panel.shownComments()], [false, false, []], "not while it's still going");
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 61_000 });
+  assert.deepEqual([panel.bringBack(), panel.bringBack()], [false, true], "and it has to be quiet twice");
+  assert.equal(panel.sendError, "api may have this already: Changes closed while it was sending. Look there before you send again.");
+  assert.equal(panel.pending()[0].goes, undefined);
+});
+
+test("comments that don't arrive notify when the copy that sent them is behind another tab", async () => {
+  const { panel } = await followingPanel(), said = [], waits = []; host.state.notify = (note) => said.push(note.title);
+  const live = { ...cx, sleep: () => new Promise((resolve) => waits.push(resolve)), spawn: (task) => { task(live); } }, turn = () => new Promise((resolve) => setImmediate(resolve));
+  host.state.hc = async () => ({ code: 1, stdout: "", stderr: "down" }); panel.target = () => ({ address: "api", label: "api" });
+  for (const seen of [true, false]) {
+    panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft(`seen ${seen}`); panel.addComment(cx);
+    panel.send(live); await turn(); await turn();
+    if (seen) panel.render(cx);
+    for (const wake of waits.splice(0)) wake();
+    await turn();
+    assert.deepEqual(said, seen ? [] : ["Couldn't send to api"]);
+  }
 });
 
 test("the Changes tab says it's still sending rather than close over it", async () => {

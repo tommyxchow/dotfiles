@@ -54,7 +54,7 @@ import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, n
 import { readAt } from "./store.js";
 import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
-import { loadDocs, lastDocs, state, firstRun, setDone, setAllDone, askAgain, markRead, markUnread, markSent, markOpened, forgetMarks, marks, lastRead, copyImage, folderThere, isMissing, openDocs, staleDocs, lookedAt, saveNext } from "./store.js";
+import { loadDocs, lastDocs, state, firstRun, setDone, setAllDone, followSends, askAgain, markRead, markUnread, markSent, markOpened, forgetMarks, marks, lastRead, copyImage, folderThere, isMissing, openDocs, staleDocs, lookedAt, saveNext } from "./store.js";
 import { nextOf } from "./next.js";
 import { named as naming, programAt } from "./shared/session-line.js";
 import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
@@ -74,7 +74,7 @@ import { fitPages, pagesRow } from "./pages-row.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
 import { Said } from "./said.js";
 import { pictureKind } from "./shared/doc-images.js";
-import { Answers, COPY_OVER, SEND_OVER, choiceAt, choicesOf, askNow, holdsWords, askedBy, asker, follow, sendsTo, publishPlans, publishQuestions, playing, settle, settleNamed } from "./answers.js";
+import { Answers, bringBack, COPY_OVER, SEND_OVER, choiceAt, choicesOf, askNow, holdsWords, askedBy, asker, follow, sendsTo, publishPlans, publishQuestions, playing, settle, settleNamed } from "./answers.js";
 import { capital, named, shownLetter } from "./shared/decision.js";
 import { answersTo, askedAt, isChanged } from "./shared/doc-answers.js";
 import { Widths } from "./shared/widths.js";
@@ -259,6 +259,8 @@ export default class Docs extends View {
       this.comments = new Comments(() => this.pieces.moving()); this.comments.grew = (cx) => this.keepClear(cx, (doc) => this.comments.opensAt(doc)); this.comments.done = () => { if (!this.zoomed) return; const { writes } = this.zoomed; if (this.comments.removed.some((r) => r.comment.id === writes)) this.zoomed.undoes = writes; this.handle.focus(); }; // Or Escape and the arrows would reach nothing.
       this.answers = new Answers(async (key, cx) => { const doc = (await this.load(cx)) && this.docs.find((d) => d.key === key); return doc && !doc.stale ? doc : null; }, this.comments);
       this.answers.wentBy = (doc, list, cx) => { if (!this.onlyPicture) this.toNext(doc, list.at(-1), cx); }; // A picture on its own has no page to move.
+      // The bar says why too, once the doc is open.
+      this.answers.cameBack = (doc, { to, why }) => { if (!this.onScreen() || this.active !== doc.key) notify({ title: `Couldn't send to ${to}`, body: `${why}. What you sent is back on “${doc.title}”.`, level: "error" }); };
       this.answers.grew = (cx) => this.keepClear(cx, (doc) => this.answers.typingAt(doc)); this.answers.took = (at, cx) => this.keepClear(cx, () => at, true);
       this.answers.stands = this.comments.stands = () => this.stands();
       this.find = InputState.new({ placeholder: "Search docs" });
@@ -310,9 +312,11 @@ export default class Docs extends View {
     });
   }
 
+  // A page that has the doc up says it itself.
+  bringBack() { for (const { doc, says } of bringBack(this.docs)) if (docShown(focused()?.tab)?.path !== doc.path) notify({ title: "Docs closed while it was sending", body: `${says} It's on “${doc.title}”.`, level: "error" }); }
   // The row is always on screen, so it does what no page may be there for.
   keepUp(cx) {
-    cx.timer.every(1000, () => { if (playing()) return; saveNext(); retireHome(); tidyTwins(); if (this.width) fitPages(); if (this.docs) oneRead(() => { follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); });
+    cx.timer.every(1000, () => { if (playing()) return; saveNext(); retireHome(); tidyTwins(); if (this.width) fitPages(); if (this.docs) oneRead(() => { follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); followSends(); this.bringBack(); }); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -740,8 +744,10 @@ export default class Docs extends View {
     if (this.laidOut === key) this.laidOut = null; // Opened again, it's laid out from nothing.
   }
 
+  // What's kept of the docs, as it shows: one whose last answers are on their way asks for nothing any more.
+  kept() { return this.answers.stateOf(this.docs ?? []); }
   // The docs that need you, in the order Next goes through them (pile.js), and where it goes from this one.
-  pile() { return this.docs ? oneRead(() => pileOf(this.docs, this.sessions)) : []; }
+  pile() { return this.docs ? oneRead(() => pileOf(this.docs, this.sessions, this.kept())) : []; }
   nextUp(doc, pile = this.pile()) { return nextIn(pile, doc.key, this.passed, this.open); }
   // The doc's tab goes on to the next one, so going through ten of them leaves one tab. Back returns to it. One with
   // words in it that haven't gone keeps its tab, and so does one that wasn't in the pile when you opened it.
@@ -749,14 +755,14 @@ export default class Docs extends View {
     const at = this.open.indexOf(doc.key), known = this.open.includes(to.key), going = this.cameIn || inPile(doc);
     if (needsYou(doc, state())) this.passed.set(doc.key, askedAt(doc));
     if (clicked) this.turn(1, to.key, cx); else this.show(to.key, cx);
-    if (!going || holdsWords(doc)) return;
+    if (!going || holdsWords(doc, (key) => this.answers.since(doc, key))) return;
     this.close(doc.key, cx);
     if (!known && at >= 0) { this.open.splice(this.open.indexOf(to.key), 1); this.open.splice(at, 0, to.key); this.save(); }
   }
   // Beside what was just sent, where your hand is by then: the way on, saying where it goes in the room there is. Null with
   // nowhere to go, and `last` once no doc at all is left that needs you.
   wayOn(t, doc, room) {
-    const to = this.nextUp(doc)?.doc, kept = state();
+    const to = this.nextUp(doc)?.doc, kept = this.kept();
     if (!to) return { last: !this.docs.some((d) => d.key !== doc.key && needsYou(d, kept)) };
     const px = (words) => Math.ceil(textPx(words, TEXT_PX) * 1.04) + 26 + 6 + ICON_PX, whole = `Next: ${to.title}`, most = Math.min(room, NEXT_MOST), label = most < 140 ? "Next" : whole, wide = Math.min(px(label), Math.max(most, px("Next")));
     const el = solidButton("next-after", h_flex().min_w(0).gap(6).items_center().child(div().min_w(0).truncate().child(label)).child(svg("mods/tc-docs/arrow-right.svg").size(ICON_PX).flex_none()), t, (cx) => this.goNext(doc, to, cx, true)).max_w(wide).when(wide < px(whole), (e) => e.map(tipOn(t, "next-after", whole)));
@@ -802,7 +808,7 @@ export default class Docs extends View {
   // The questions to step through while the doc asks them, answered ones too, so a pick can be looked at again before it goes.
   asksAt(doc) {
     const questions = questionsIn(doc);
-    if (!questions.length || !needsYou(doc, state())) return null;
+    if (!questions.length || !this.answers.asking(doc)) return null;
     const view = this.viewOf(doc), starts = startsIn(doc), stops = questions.map((q, i) => ({ at: starts[i], lead: starts[i], end: q.options.at(-1).at, head: q.at }));
     return this.askSteps.among(questions, view ? placed(stops, view.tops, view.card) : stops, view, this.going(doc));
   }
@@ -1432,13 +1438,13 @@ export default class Docs extends View {
   // ---- the list
 
   // `asks` is for a row under Still waiting, whose dot turns into a check once it's marked done there.
-  mark(t, doc, status, id = doc.key, asks = needsYou(doc, state())) {
+  mark(t, doc, status, id = doc.key, asks = this.answers.asking(doc)) {
     // The colors mean the same down the list: red needs you, blue is unread, gray is read.
     const dot = (color) => div().size(8).rounded(4).flex_none().bg(color);
     // Larger than the dot, so it's easy to hit, without moving the row.
     const spot = (asks ? div().id(`mark-${id}`) : lit(t, `mark-${id}`, div(), { radius: 7, color: t.selected, press: t.selected })).size(24).m(-8).flex_none().flex().items_center().justify_center();
     // One that needs you stays red until then, so its mark isn't a button, and a click on it opens the doc.
-    if (asks) return spot.child(checkOver(t, `mark-${id}`, dot(t.needs), !needsYou(doc, state()), `${ICON}/check.svg`));
+    if (asks) return spot.child(checkOver(t, `mark-${id}`, dot(t.needs), !this.answers.asking(doc), `${ICON}/check.svg`));
     const read = status === "read";
     return spot.cursor_pointer()
       .map(tipOn(t, `mark-${id}`, markTip(status)))
@@ -1491,7 +1497,7 @@ export default class Docs extends View {
   actionOf(doc) {
     const next = this.nextOf(doc), of = { ask: askOf(doc).replaceAll("`", ""), asks: questionsIn(doc)[0]?.key, pick: named(questionsIn(doc)[0]?.options.find((option) => option.recommended)) };
     // First, since the answer is picked as it goes out, and then there's no next step.
-    if (this.answers.sending(doc)) return { ...of, kind: "send", now: "Sending…", press: () => {} };
+    if (this.answers.pressing.has(doc.key) || this.answers.allGone(doc)) return { ...of, kind: "send", now: "Sent", press: () => {} };
     if (!next) return { ...of, kind: questionsIn(doc).length ? "answer" : "open", press: (cx) => this.turn(1, doc.key, cx) };
     const copied = next.kind === "copy" && this.copies.at(`next-${doc.key}`, next.words).done;
     return { ...of, kind: next.kind, does: tipFor(next.does), who: next.to ? [{ name: called(next.to.name, next.to.address), app: programAt(next.to.address) }] : [], now: copied ? "Copied" : null, press: (cx) => this.doNext(doc, next, cx) };
@@ -1509,10 +1515,10 @@ export default class Docs extends View {
       if (now) follow([now]); // A note can still be under the doc's older words.
       const still = now && this.nextOf(now), same = still?.kind === "send" && still.does === next.does && still.to.address === next.to.address && questionsIn(now)[0].key === questionsIn(doc)[0].key;
       if (same) this.answers.recommend(now);
-      const went = same && await this.answers.send(now, cx, { only: true });
-      // Its card has gone from the list, so a note says where the answer went. The doc's own bar says what went wrong.
-      if (!went) this.show(doc.key, cx);
-      else if (this.active !== doc.key) notify({ title: `Sent to ${called(went.to.name, went.to.address)}`, body: `${went.said.map(({ letter, words }) => [shownLetter(letter), words].filter(Boolean).join(": ")).join(", ")}, on “${doc.title}”`, level: "success" });
+      if (!same) { this.show(doc.key, cx); cx.notify(); return; }
+      const went = await this.answers.send(now, cx, { only: true });
+      // Its card has gone from the list, so a note says where the answer went. One that didn't go is back in it (`cameBack`).
+      if (went && this.active !== doc.key) notify({ title: `Sent to ${called(went.to.name, went.to.address)}`, body: `${went.said.map(({ letter, words }) => [shownLetter(letter), words].filter(Boolean).join(": ")).join(", ")}, on “${doc.title}”`, level: "success" });
       cx.notify();
     });
   }
@@ -1799,7 +1805,7 @@ export default class Docs extends View {
   // A doc's row. `inside` is for one under its own folder, which is indented, and `day` is the heading
   // it's under.
   line(t, doc, { asks = false, hit = null, inside = false, day = null, chip = true } = {}) {
-    const kept = state(), asking = needsYou(doc, kept), done = asks && !asking, status = statusOf(doc, kept), id = doc.key, quiet = done || (status === "read" && !asks), { pad, gap, text } = this.rowEdge();
+    const kept = this.kept(), asking = needsYou(doc, kept), done = asks && !asking, status = statusOf(doc, kept), id = doc.key, quiet = done || (status === "read" && !asks), { pad, gap, text } = this.rowEdge();
     const carded = !hit && !asks, who = inside ? {} : this.whose(doc), says = hit?.place || (asking || asks ? gist(doc) : aboutOf(doc).line), less = inside ? text - pad : 0, sign = says && says === aboutOf(doc).line ? aboutOf(doc).sign : null;
     const facts = this.dated(doc.at, day);
     const row = lit(t, `doc-${id}`, h_flex()).on_hover(this.hovering(`doc-${id}`)).py(7).gap(gap).px(pad).items_start().cursor_pointer()
@@ -1839,11 +1845,11 @@ export default class Docs extends View {
   }
 
   list(t, cx) {
-    const now = groupDocs(this.docs ?? [], state()), searching = Boolean(this.query.trim());
+    const kept = this.kept(), now = groupDocs(this.docs ?? [], kept), searching = Boolean(this.query.trim());
     const { needs, updated } = searching ? { needs: [], updated: [] } : now, listed = searching ? [] : this.docs ?? [];
     // One dealt with shows its check, then folds away once the pointer is off the list, or a click on a row under it could open the next one.
     // One that only moved on, like an ask that grew old or gave its place to a new one, goes at once.
-    const settled = { done: (doc) => listed.some((d) => d.key === doc.key && !needsYou(d, state())), held: (doc) => (now.needs.some((d) => d.key === doc.key) ? 0 : this.resting.held()), all: true };
+    const settled = { done: (doc) => listed.some((d) => d.key === doc.key && !needsYou(d, kept)), held: (doc) => (now.needs.some((d) => d.key === doc.key) ? 0 : this.resting.held()), all: true };
     // What was asked today or yesterday is large; older asks take a line each, so today's work stays
     // in view, and the title counts them only when nothing newer asks, as Home does. Until the last card has folded away the page still counts it, so the all clear comes after it, but not
     // for as long as the pointer keeps that card there.
@@ -1890,7 +1896,7 @@ export default class Docs extends View {
       .when(sections.length > 2, (e) => e.child(this.chips(t, "to", sections.map(({ key, name, many, kind }) => ({ id: key, label: name, many, kind })), (key, cx) => this.goTo(key, cx))))) },
       ...sections.map(({ key, body }, i) => ({ key, body: v_flex().pt(i ? 20 : 8).children(body) }))] : [];
     const results = matched.length ? [{ key: "found", body: v_flex().pt(space).child(under(v_flex().pb(14).child(kinds.length > 1 ? this.chips(t, "only", [{ id: "", label: "All", many: matched.length }, ...kinds.map(({ kind, many }) => ({ id: kind.id, label: kind.many, many, kind }))], (id) => { this.only = only === id ? null : id || null; this.allFound = false; }, only ?? "") : titled(["Found", matched.length]))))
-      .child(v_flex().gap(2).children((this.allFound ? found : best).map((hit) => this.line(t, hit.doc, { asks: needsYou(hit.doc, state()) || this.marked.has(hit.doc.key), hit, chip: !only }))))
+      .child(v_flex().gap(2).children((this.allFound ? found : best).map((hit) => this.line(t, hit.doc, { asks: needsYou(hit.doc, kept) || this.marked.has(hit.doc.key), hit, chip: !only }))))
       .when(!this.allFound && others.length > 0, (e) => e.child(h_flex().pl(edge).pt(10).child(this.button(t, "all-found", `Show ${others.length} more`, () => { this.allFound = true; })))) }] : [];
     const parts = [...(emptied && !searching ? gone() : section ? [{ key: "waiting", body: v_flex().children(this.motion.folded("section-waiting", section.open, () => [above("waiting", "Still waiting", waiting, leaves, t.foreground, older.length, clearAll, true)])) }] : []),
       ...(reading.length ? [{ key: "reading", body: above("reading", "Worth reading", reading, (docs) => lines(docs, false), t.unread) }] : []), ...everything, ...results];
@@ -1931,7 +1937,7 @@ export default class Docs extends View {
 
   // What the row over the page holds, which the pane's header draws (shared/page-bar.js).
   bar() {
-    const doc = this.doc(), open = this.tabbed(), s = state(), pile = doc ? this.pile() : [], next = pile.length ? this.nextUp(doc, pile) : null, { sections, widens } = this.across(doc);
+    const doc = this.doc(), open = this.tabbed(), s = this.kept(), pile = doc ? this.pile() : [], next = pile.length ? this.nextUp(doc, pile) : null, { sections, widens } = this.across(doc);
     if (pile.some((one) => one.doc === doc)) this.cameIn = true; // It can ask while it's open, and a reload opens it with no `show`.
     // A report's tab leaves out the word its title starts with, which would be all a short tab shows. Not when another has that name.
     const short = ({ title }) => title.replace(/^report:\s*(?=\S)/i, ""), nameOf = (doc) => (open.some((other) => other !== doc && short(other) === short(doc)) ? doc.title : short(doc));
@@ -1954,7 +1960,7 @@ export default class Docs extends View {
   }
   // What's left to answer in a doc that needs you, for the list under its tab: its questions with no answer picked yet, or its own words where it has none.
   toAnswer(doc) {
-    const all = questionsIn(doc), { said } = answersTo(doc), left = all.filter((q) => said[q.key]?.returned || !(said[q.key]?.sent || isAnswered(said[q.key]))), line = (words) => { const letters = [...plain(words)]; return letters.length > ASK_MOST ? `${letters.slice(0, ASK_MOST).join("").trimEnd()}…` : letters.join(""); };
+    const all = questionsIn(doc), said = this.answers.seen(doc), left = all.filter((q) => said[q.key]?.returned || !(said[q.key]?.sent || isAnswered(said[q.key]))), line = (words) => { const letters = [...plain(words)]; return letters.length > ASK_MOST ? `${letters.slice(0, ASK_MOST).join("").trimEnd()}…` : letters.join(""); };
     if (!left.length) return { questions: [], ask: this.answers.waiting(doc).length ? "Your answers haven't been sent yet" : line(doc.verdict ? askOf(doc) : doc.title) };
     return { questions: left.map(({ key, id, title, options }) => { const pick = options.find((o) => o.recommended); return { key, id, title: line(title), pick: pick && { letter: pick.letter, label: line(pick.label.text || pick.body.text).replace(/\.$/, ""), recommended: true } }; }) };
   }
@@ -1963,7 +1969,7 @@ export default class Docs extends View {
   sayBar() { if (this.at && this.width > 0) oneRead(() => sayBar(this.at, this.bar())); }
 
   header(t, doc, width) {
-    const narrow = width < 560, short = this.short(), v = doc.verdict, asks = needsYou(doc, state()), done = v?.kind === "needs" && !asks, color = done ? t.muted : tone(t, v?.kind);
+    const narrow = width < 560, short = this.short(), v = doc.verdict, asks = this.answers.asking(doc), done = v?.kind === "needs" && !asks, color = done ? t.muted : tone(t, v?.kind);
     const { parts } = marks(doc), stops = this.changesIn(doc), line = this.saysOf(doc), size = short ? 24 : titleSize(width);
     const read = v && verdictIn(v);
     // The theme's stronger green, since the plain one is hard to read on its own tint.
@@ -2160,9 +2166,9 @@ export default class Docs extends View {
 
   // Once some answers went, brings the next question still open into view, unless it's there already or they're off somewhere.
   toNext(doc, sent, cx) {
-    const now = this.doc(), scroll = this.scrolls.get(doc.key), { said } = answersTo(doc);
+    const now = this.doc(), scroll = this.scrolls.get(doc.key), said = this.answers.seen(doc);
     // Or once they changed what they just sent, or write something.
-    if (now?.key !== doc.key || !needsYou(now, state()) || !said[sent.key]?.sent || this.comments.typingAt(now) !== null || this.search.open || this.glide.moving(scroll) || Date.now() - this.pieces.movedAt < 2 * GOES_MS || this.answers.typingAt(now) >= 0 || !this.measured(now)) return;
+    if (now?.key !== doc.key || !this.answers.asking(now) || !said[sent.key]?.sent || this.comments.typingAt(now) !== null || this.search.open || this.glide.moving(scroll) || Date.now() - this.pieces.movedAt < 2 * GOES_MS || this.answers.typingAt(now) >= 0 || !this.measured(now)) return;
     const open = questionsIn(now).filter((q) => !said[q.key]?.sent), next = open.find((q) => q.at > sent.at) ?? open[0], tops = this.tops(now), y = scroll.offset().y;
     if (!next || (tops[next.at + 1] >= y && tops[next.options.at(-1).at + 2] <= y + this.overBar(now))) return;
     this.jump(now, next.at, cx, startsIn(now)[questionsIn(now).indexOf(next)]);
@@ -2182,7 +2188,7 @@ export default class Docs extends View {
   // in place of them once they have shut. While they shut for the first time the blue closes up with them.
   lineBetween(doc, index) {
     const q = this.asks.find(({ options }) => index >= options[0].at && index <= options.at(-1).at + 1);
-    if (!q || !this.answers.said(doc)[q.key]?.sent) return false;
+    if (!q || !this.answers.asDrawn(doc)[q.key]?.sent) return false;
     const moving = this.motion.folds.has(choicesOf(doc, q));
     return (index === q.options[0].at && !(moving && this.answers.justSent.has(q.key))) || (!moving && !this.search.open && this.answers.folded(doc, q));
   }
@@ -2206,7 +2212,7 @@ export default class Docs extends View {
 
   // A choice of a question, the first with the line over it once it's answered. All of them move as one.
   choice(t, doc, { question: q, nth }, { id, index, open, width, fresh, marks, onLink }) {
-    const { motion, answers } = this, all = choicesOf(doc, q), answer = answers.said(doc)[q.key] ?? {}, last = nth === q.options.length - 1, moving = motion.folds.has(all), just = answers.justSent.has(q.key);
+    const { motion, answers } = this, all = choicesOf(doc, q), answer = answers.asDrawn(doc)[q.key] ?? {}, last = nth === q.options.length - 1, moving = motion.folds.has(all), just = answers.justSent.has(q.key);
     const picked = answer.pick === q.options[nth].letter, part = motion.part(all, choiceAt(doc, index), open, picked ? answers.lineTall(t, doc, q, width) : 0);
     const bar = moving && Boolean(answer.pick) ? motion.part(all, `bar-${all}`, open) : null, line = !nth && Boolean(answer.sent) && !(bar && just);
     // An answer in your own words picked nothing that could close up to the line, so the line opens as the choices close.
@@ -2390,7 +2396,7 @@ export default class Docs extends View {
     if (!put) this.unrolled = null; // Back, it's as it should be from the start.
     this.tinted = this.tintedIn(doc); this.asks = this.answers.shown(doc); this.foldAnswers(doc, cx); this.comments.look(doc, this.tight()); // Asked once a draw, not for every piece.
     // An ask marked done has nothing left to say, so its color goes, slowly: both are there, and one fades as the other comes.
-    const needs = needsYou(doc, state()), hue = !doc.verdict ? null : needs ? "needs" : doc.verdict.kind === "good" ? "clear" : null;
+    const needs = this.answers.asking(doc), hue = !doc.verdict ? null : needs ? "needs" : doc.verdict.kind === "good" ? "clear" : null;
     const child = (i, el, behind = []) => slid(div().id(`piece-${doc.key}|${i}`), !this.entering, this.entering?.way).pl(left).w_full().flex_none()
       .on_size_change((size, cx) => {
         this.heights.set(`${doc.key}|${i}`, size.height / zoom);
@@ -2443,7 +2449,7 @@ export default class Docs extends View {
 
   aloneTick(cx) {
     if (!isUp(props()?.overlay)) { closeOverlay(props()?.overlay); return; } // This mod was started over with it up.
-    this.loadAgain(cx);
+    this.loadAgain(cx); this.answers?.renew();
     if (strayed()) { if (this.writesOn(this.zoomed)) this.comments.shut(); shutPicture(); return; }
     const doc = this.doc(), menu = this.menus().find((one) => one.open);
     menu?.closeIfLeft(cx);
@@ -2455,7 +2461,8 @@ export default class Docs extends View {
     }
     if (this.comments.tick(doc)) cx.notify();
     const pictures = this.zoomed.set ? this.among(this.zoomed.set).all : [];
-    sayUnsent(pictures.some(({ index }) => [this.comments.lastOn(doc, index), ...this.comments.pinsOn(doc, index)].some((one) => one?.text.trim() && !one.sent)) || (this.writesOn(this.zoomed) && this.comments.input.value().trim() !== ""));
+    sayUnsent(pictures.some(({ index }) => [this.comments.lastOn(doc, index), ...this.comments.pinsOn(doc, index)].some((one) => one?.text.trim() && !one.sent)) || (this.writesOn(this.zoomed) && this.comments.input.value().trim() !== "") || Boolean(this.answers.busy)); // Closing it would end a send that's still out.
+    if (this.closes && !this.answers.busy) { this.closes = false; if (!this.answers.failedOn(doc)) { shutPicture(); return; } }
     if (takesKeys()) { if (this.writesOn(this.zoomed)) this.comments.input.focus(); else this.handle.focus(); }
     this.freeKeys();
   }
@@ -2637,7 +2644,8 @@ export default class Docs extends View {
     this.leaving = null;
     if (!view) return;
     if (this.writesOn(view)) this.shutBox();
-    if (this.onlyPicture && cx) { shutPicture(); return; }
+    // What was just sent goes first, since closing ends that too. A second press doesn't wait.
+    if (this.onlyPicture && cx) { if (this.answers.busy && !this.closes) this.closes = true; else shutPicture(); return; }
     view.closed = true; this.zoomed = null;
     view.writes = null; // On its way back it shows no box, since the page can have it again.
     if (this.held?.until === Infinity) this.held.until = Date.now() + HOLD;

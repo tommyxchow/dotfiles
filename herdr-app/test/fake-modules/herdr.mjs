@@ -94,7 +94,8 @@ export const updates = () => ({ app: {} });
 export const checking = () => Boolean(host.state.checking);
 export const appHome = () => host.state.appHome ?? "/fake/herdr-app";
 export const home = () => host.state.home ?? "/fake/home";
-export const exec = (...args) => host.state.exec(...args);
+// `hc` run that way is the same `hc`.
+export const exec = (command, args, ...more) => (command === "hc" ? host.state.hc(args, ...more) : host.state.exec(command, args, ...more));
 export const hc = (...args) => host.state.hc(...args);
 export const readTextFile = (...args) => host.state.readTextFile(...args);
 export const writeTextFile = async (...args) => host.state.writeTextFile?.(...args);

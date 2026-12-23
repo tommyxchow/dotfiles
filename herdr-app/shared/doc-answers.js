@@ -6,7 +6,9 @@ import { read, write } from "./one-read.js";
 // By doc, and the session that asked, if it said:
 // { [doc's key]: { from: { address, name }, said: { [question's key]: { pick, note, sent, copied } } } }.
 // `sent` is when it went, `was` is the answer that went before one changed since, `corrects` is { sent, note, copied } of one opened again in Docs, and `sending` beside `from` is when a send still under way began,
-// with `sendId` naming it, "page-..." for one from the Docs page and "side-..." with the doc's key for one from the sidebar, which can be for several docs.
+// with `sendId` naming it, "page-..." for one from the Docs page and "side-..." with the doc's key for one from the sidebar, which can be for several docs,
+// `goes` which questions' answers are in it, by when their Send was pressed, and `next`, { at, goes }, the same for those behind it. `goesTo` is who the Docs page is sending to, and `lost`,
+// { [answer or comment]: { to, maybe } }, what it was sending when it closed (`lostSays` in deliver.js).
 // An answer that went also has `back`, for a question sent back, and `asked` (sent-back.js). `returned` marks
 // one whose session stopped with the same choices, and `told` is the note its last round was sent back with. `held` is a verdict that waits for the doc's session to
 // stop before it asks, `ready` one that session said is ready now, and `settled` what the doc asked when its
@@ -21,7 +23,12 @@ export const answersTo = (doc) => ({ from: null, said: {}, ...read(ANSWERS)?.[do
 export const askedAt = (doc) => answersTo(doc).asks?.at ?? doc.at;
 // The ones of a doc's questions still open, from what DOC_QUESTIONS has of it: not answered yet, or sent back.
 export const stillAsked = (asked) => { const said = asked ? answersTo(asked).said : {}; return (asked?.questions ?? []).filter(({ key }) => !said[key]?.sent || said[key].returned); };
-export function keepAnswers(doc, change) { write(ANSWERS, { ...read(ANSWERS), [doc.key]: { ...answersTo(doc), ...change } }); }
+export function keepAnswers(doc, change) {
+  const now = { ...answersTo(doc), ...change };
+  // One that has gone since, from wherever, has nothing left to say of a send that was cut short.
+  if (now.lost && Object.keys(now.lost).some((key) => now.said[key]?.sent)) now.lost = Object.fromEntries(Object.entries(now.lost).filter(([key]) => !now.said[key]?.sent));
+  write(ANSWERS, { ...read(ANSWERS), [doc.key]: now });
+}
 export function say(doc, question, change) {
   const { said } = answersTo(doc);
   keepAnswers(doc, { said: { ...said, [question.key]: { ...said[question.key], ...change } } });
@@ -82,8 +89,13 @@ export const correctsAt = (answer) => (!answer || answer.sent ? 0 : answer.was?.
 // not renewed for this long belongs to a page that closed during it.
 export const SEND_LIMIT = 60000;
 export const sendUnderWay = (doc) => Date.now() - (answersTo(doc).sending ?? 0) < SEND_LIMIT;
-// Whether the Docs page is sending anything now, which closing the page would cut short.
-export const pageSending = () => Object.values(read(ANSWERS) ?? {}).some((kept) => kept.sendId?.startsWith("page-") && Date.now() - (kept.sending ?? 0) < SEND_LIMIT);
+// An answer looks sent from the press, while what's kept says so only once it has arrived. So each place that shows one asks
+// `goingSince` too, which is when its Send was pressed, or 0.
+export const goingSince = (doc, key) => { const { sending, goes, next } = answersTo(doc), isFresh = (at) => Date.now() - (at ?? 0) < SEND_LIMIT; return (isFresh(sending) && goes?.[key]) || (isFresh(next?.at) && next.goes[key]) || 0; };
+// Whether the Docs page is sending anything now, or has more waiting its turn, which closing the page would cut short.
+export const pageSending = () => Object.values(read(ANSWERS) ?? {}).some((kept) => [kept.sendId?.startsWith("page-") && kept.sending, kept.next?.at].some((at) => Date.now() - (at || 0) < SEND_LIMIT));
+// Whether the send a doc is held by is another than `id`. That one's mark is its own, so nobody else writes over it or ends it.
+export const isAnothers = (doc, id) => sendUnderWay(doc) && answersTo(doc).sendId !== id;
 // Every place a doc's send is kept: its own, and where it was moved during the send, since the
 // answers and the send still under way go with it.
 export const sentAs = (doc, id) => [...new Set([doc.key, ...Object.entries(read(ANSWERS) ?? {}).filter(([, kept]) => kept.sendId === id).map(([key]) => key)])].map((key) => ({ key }));

@@ -2145,6 +2145,23 @@ test("a doc that begins to ask while Docs is behind another tab is the one you l
   go(0); turn(); assert.equal(page.active, key("notes.md"));
 });
 
+test("a question's picture stays up for a comment that's still going, and Escape closes it once that has gone, or at a second press", async () => {
+  const body = "# Looks\n\nVerdict: needs you: one.\n\n## 7. Which look?\n\n![Two looks](two.png)\n\n- **a. A drop.** Recommended: exact.\n- **b. A dot.**\n", key = "~/.claude/plans/looks.md", { showPicture, bigPicture, hasUnsent } = await loadMod("../shared/ask-picture.js");
+  for (const presses of [1, 2]) {
+    const { docs, cx } = await open({ "looks.md": body }, { props: { part: "picture", doc: { key }, index: 1 }, focused: { tab: "t1", pane: "p1" } });
+    showPicture("hq 7", { left: 392 }, { doc: { key }, index: 1 });
+    const [, spec] = host.ran.findLast(([name]) => name === "openOverlay");
+    host.state.props = { ...spec.props, overlay: `overlay-${host.ran.findLastIndex(([name]) => name === "openOverlay") + 1}` };
+    docs.height = 900; docs.imageOf = () => ({ path: "docs-images/two.png", size: { width: 2000, height: 1000 } });
+    docs.aloneTick(cx); docs.render(cx);
+    docs.answers.busy = 1; docs.aloneTick(cx); assert.equal(hasUnsent(), true);
+    for (let i = 0; i < presses; i++) docs.key({ key: "escape", keystroke: "escape" }, cx);
+    docs.aloneTick(cx); assert.equal(bigPicture(), presses === 1 ? "hq 7" : null);
+    if (presses > 1) continue;
+    docs.answers.busy = 0; docs.aloneTick(cx); assert.equal(bigPicture(), null);
+  }
+});
+
 test("a question's picture, opened from the Inbox, is the picture view alone, and closing it leaves the docs that were open as they were", async () => {
   const body = "# Looks\n\nVerdict: needs you: one.\n\n## 7. Which look?\n\n![Two looks](two.png)\n\n- **a. A drop.** Recommended: exact.\n- **b. A dot.**\n", key = "~/.claude/plans/looks.md", { showPicture, bigPicture, strayed } = await loadMod("../shared/ask-picture.js");
   const { docs, cx } = await open({ "looks.md": body }, { props: { part: "picture", doc: { key }, index: 1 }, localStorage: { open: '["other"]', active: "other" }, focused: { tab: "t1", pane: "p1" } });

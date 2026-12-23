@@ -30,8 +30,8 @@ export function agentOf(doc, sessions, all = terminals(), starting = isStarting(
 export const inPile = (doc, kept = state()) => needsYou(doc, kept) && asksNow(askedAt(doc));
 
 // Each is { doc, name, is, asked }. Herdr copies its lists each time they're asked for, so all the docs share one.
-export function pileOf(docs, sessions) {
-  const kept = state(), all = terminals(), starting = isStarting(), found = sessions ?? sessionFinder();
+export function pileOf(docs, sessions, kept = state()) {
+  const all = terminals(), starting = isStarting(), found = sessions ?? sessionFinder();
   return docs.filter((doc) => inPile(doc, kept)).map((doc) => ({ doc, asked: askedAt(doc), ...agentOf(doc, found, all, starting) })).sort((a, b) => (RANK[a.is] ?? 2) - (RANK[b.is] ?? 2) || a.asked - b.asked || (a.doc.key < b.doc.key ? -1 : 1));
 }
 

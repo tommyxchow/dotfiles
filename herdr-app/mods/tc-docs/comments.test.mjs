@@ -256,8 +256,11 @@ test("a comment changed while it's on its way still has to go", async () => {
   const page = await open({ hc: () => new Promise((resolve) => { done = () => resolve({ code: 0, stdout: "", stderr: "" }); }) });
   await page.write("First", "Old."); await page.write("Second", "Same.");
   await page.click("answers-send");
-  assert.match(text(page.at("answer-bar")), /Sending/);
+  assert.match(text(page.at("answer-bar")), /^Sent to HQ/, "it looks sent at once");
+  assert.match(under(page, page.part("Second")), /Same\.Sent/);
+  assert.deepEqual(kept().list.map((c) => Boolean(c.sent)), [false, false], "and is kept as sent once it has arrived");
   await page.click(`edit-${ids()[0]}`); page.type("New."); await page.click("comment-add");
+  assert.match(under(page, page.part("First")), /New\.Not sent yet/);
   done(); await settle(); await settle();
   assert.deepEqual(kept().list.map((c) => [c.text, Boolean(c.sent)]), [["New.", false], ["Same.", true]]);
   assert.match(under(page, page.part("First")), /New\.Edited, not sent again/, "the session has the first words");

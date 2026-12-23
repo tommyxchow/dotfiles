@@ -70,7 +70,8 @@
 //   when clicked, follow their lines when the agent edits around them (the bar shows only
 //   where a line still reads as quoted), and go as one `hc send` message to the shown session's agent
 //   (the pinned one, or the focused pane's agent when following focus). A send under way is noted there as well
-//   (tc.changes.sending), so no copy sends the same ones again. In the shown
+//   (tc.changes.sending), so no copy sends the same ones again. What's sent leaves the list at once, and is back with the
+//   reason if it doesn't arrive. In the shown
 //   folder only that session's row in the picker carries the count; Send's tooltip has its full
 //   name, and each comment's remove button is a 28px target. The list starts folded to its
 //   header row ("3 comments", Send) and opens on a click, so it doesn't take the diff's height;
@@ -201,7 +202,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, TextareaState, Textarea, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout, notify, checking } from "herdr";
+import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout, notify, checking } from "herdr";
 import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, readWrap, WRAP_KEY, wrapText, cutLines, lineLabel, quoteRows, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, lineView, followMarks, readsAs } from "./diff.js";
 import { Reader } from "./reader-view.js";
 import { DIFF_FORMAT, isLink, shortNames, splitDiff } from "./reader.js";
@@ -228,7 +229,7 @@ import { Motion, PICK, foldArrow, gapArrow, lights, swap } from "./shared/motion
 import { offersCopy } from "./shared/open-menu.js";
 import { reviewMessage } from "./review-message.js";
 import { BUBBLE, CLOSE, FILLED, LINE, MARK_IN, PAD, PENCIL, SIDE, TUCK, WORDS, WORDS_AT, commentBox, commentId, commentRow, markCorner, removedWords, tuckCorner } from "./shared/comments.js";
-import { sendFailure } from "./shared/send.js";
+import { deliver, heldTip, isLate, waitsIn } from "./shared/deliver.js";
 import { SEND_LIMIT } from "./shared/doc-answers.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { inDocs, openDoc, slash } from "./shared/docs-open.js";
@@ -521,6 +522,8 @@ export default class Changes extends View {
     // since it was kept, the lines it's on, and whether it still has to be put back on them.
     this.typedId = null; this.typedAt = 0; this.wordsOn = null; this.comesBack = false; this.kept = null; this.mine = false; this.restored = false;
     this.outgoing = new Set(); // The sends this copy waits on, by their comments' key.
+    this.drawn = 0; this.quiet = false;
+    this.behind = new Map(); // What the next one from the same place goes right behind.
     this.filter = ""; this.revealed = new Set(); this.whole = new Set(); this.commentLines = new Map(); this.gaps = closedGaps(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.options = readOptions(localStorage.getItem("options"));
     this.plan = null; this.reader = new Reader(this); this.wantLine = null;
@@ -583,7 +586,7 @@ export default class Changes extends View {
     // herdr-app check tears the view down after its first render and reports a timer or
     // command loop still waiting as stranded, so a check renders the first load only.
     if (checking()) return;
-    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); this.nameTabPane(); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); this.fileMenu.closeIfLeft(cx); if (this.followDraft()) cx.notify(); this.renewSends(); if (this.boxMoved() || this.sending !== this.drawnSending || (this.view() === "reader" && this.reader.moved())) cx.notify(); });
+    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); this.nameTabPane(); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); this.fileMenu.closeIfLeft(cx); if (this.followDraft()) cx.notify(); this.renewSends(); if (this.bringBack()) cx.notify(); if (this.boxMoved() || this.sending !== this.drawnSending || this.lateComments().length !== this.drawnLate || (this.view() === "reader" && this.reader.moved())) cx.notify(); });
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-changes\./, "");
@@ -766,6 +769,13 @@ export default class Changes extends View {
     if (merged.length) setShared(key, merged);
     return merged;
   }
+
+  // The ones to show. One you sent looks gone from the press, and it's kept, with `goes` saying what went and when, until it has
+  // arrived. A copy that opens meanwhile goes by that too, and shows it again once nobody waits on that send any more.
+  shownComments(root = this.root, on = this.on) { return this.pending(root, on).filter((c) => c.id === this.editing || !this.onWay(c, root, on)); }
+  onWay(c, root = this.root, on = this.on) { return c.goes?.text === c.text && this.isSending(this.commentsKey(root, on)); }
+  // Those that should have arrived by now.
+  lateComments() { return this.pending().filter((c) => this.onWay(c) && isLate(c.goes.at)); }
 
   setPending(list, root = this.root, on = this.on) {
     setShared(this.commentsKey(root, on), list.length ? list : null);
@@ -1353,35 +1363,61 @@ export default class Changes extends View {
     // An open edit goes out as typed, so it's saved first; an emptied one holds the send back.
     if (this.editing) { if (!this.keepEdit()) return; this.settleDraft(); }
     const target = this.target(), root = this.root, on = this.on;
-    if (!target || this.sending) return;
+    if (!target) return;
     // One whose words went while it was being edited, and that says them again, has nothing left to send.
-    const all = this.pending(), list = all.filter(c => c.went !== c.text);
-    if (list.length < all.length) { this.setPending(list); cx.notify(); }
+    const due = this.pending().filter(c => !this.onWay(c)), key = this.commentsKey(), at = Date.now();
+    let list = due.filter(c => c.went !== c.text);
+    if (list.length < due.length) { this.setPending(this.pending().filter(c => c.went !== c.text)); cx.notify(); }
     if (!list.length) return;
-    const key = this.commentsKey(); this.outgoing.add(key); this.noteSend(key, Date.now()); this.sent = null; this.sendError = null;
+    // It looks sent from here on, and only comes back if it doesn't arrive.
+    const ids = new Set(list.map(c => c.id)), waits = this.sending, before = this.behind.get(key), turned = Promise.withResolvers(), gone = this.removed.filter(r => r.key === key);
+    this.setPending(this.pending().map(c => ids.has(c.id) ? { ...c, goes: { text: c.text, at, to: { label: target.label, address: target.address } } } : c));
+    if (!waits) this.noteSend(key, at);
+    this.behind.set(key, turned.promise); this.removed = this.removed.filter(r => r.key !== key);
+    this.sentTo = target; this.sent = `Sent ${count(list.length, "comment", "comments")} to ${called(target.label, target.address)}`; this.sendError = null;
     const here = () => this.root === root && this.on === on; // What came of it is said only where it was sent from.
     cx.spawn(async cx => {
+      if (waits) {
+        await before;
+        while (this.isSending(key)) await cx.sleep(100); // Another copy's.
+        const now = new Map(this.pending(root, on).map(c => [c.id, c.text]));
+        list = list.filter(c => now.get(c.id) === c.text);
+      }
+      this.outgoing.add(key); this.noteSend(key, Date.now());
       try {
-        const r = await hc(["send", target.address, reviewMessage(list, root)]);
-        if (r.code !== 0) throw new Error(sendFailure(r));
+        if (list.length) await deliver(target.address, reviewMessage(list, root));
         // Comments added, removed or reworded while the send was out are left as they are. One being reworded now has gone too, unless it says something else once that edit ends.
         const sent = new Map(list.map(c => [c.id, c.text]));
         this.setPending(this.pending(root, on).flatMap(c => sent.get(c.id) !== c.text ? [c] : c.id === this.editing && this.draft.trim() !== c.text ? [{ ...c, went: c.text }] : []), root, on);
-        this.removed = this.removed.filter(r => r.key !== this.commentsKey(root, on));
-        if (here()) this.sentTo = target; if (here()) this.sent = `Sent ${count(list.length, "comment", "comments")} to ${called(target.label, target.address)}`;
       } catch (e) {
         const failed = `Couldn't send to ${called(target.label, target.address)}`;
-        if (here()) this.sentTo = target; if (here()) this.sendError = `${failed}: ${e?.message ?? e}. Your comments are still here.`;
-        else notify({ title: failed, body: `${e?.message ?? e}. Your comments are still in Changes.`, level: "error" });
+        this.setPending(this.pending(root, on).map(({ goes, ...c }) => goes && goes.at !== at ? { ...c, goes } : c), root, on);
+        if (here()) { this.removed.push(...gone); this.sentTo = target; this.sent = null; this.sendError = `${failed}: ${e?.message ?? e}. Your comments are still here.`; }
+        const drawn = this.drawn, tell = () => notify({ title: failed, body: `${e?.message ?? e}. Your comments are still in Changes.`, level: "error" });
+        if (!here()) tell();
+        else cx.spawn(async (cx) => { await cx.sleep(400); if (this.drawn === drawn) tell(); }); // One behind another tab isn't drawn, so its own words would go unseen.
       } finally {
         this.outgoing.delete(key); this.noteSend(key, null);
+        if (this.behind.get(key) === turned.promise) this.behind.delete(key);
+        turned.resolve();
         cx.notify();
       }
     });
     cx.notify();
   }
 
-  get sending() { return Date.now() - (shared(SENDING)?.[this.commentsKey()] ?? 0) < SEND_LIMIT; }
+  // Comments on their way when the copy that sent them closed or reloaded. Nothing can tell whether they arrived, so they come back
+  // and say so. It has to be quiet twice, since a computer that wakes can run this before the copy that's still sending says so.
+  bringBack() {
+    const key = this.commentsKey(), lost = this.outgoing.has(key) || this.behind.has(key) || this.isSending(key) ? [] : this.pending().filter((c) => c.goes?.to && c.goes.text === c.text);
+    if (!lost.length || !this.quiet) { this.quiet = lost.length > 0; return false; }
+    const { to } = lost[0].goes, it = lost.length === 1;
+    this.quiet = false; this.setPending(this.pending().map(({ goes, ...c }) => c));
+    this.sentTo = to; this.sent = null; this.sendError = `${called(to.label, to.address)} may have ${it ? "this" : "these"} already: Changes closed while ${it ? "it was" : "they were"} sending. Look there before you send again.`;
+    return true;
+  }
+  get sending() { return this.isSending(this.commentsKey()); }
+  isSending(key) { return Date.now() - (shared(SENDING)?.[key] ?? 0) < SEND_LIMIT; }
   // A send can wait minutes for a session's box to be free, so the copy it's in says again now and then that it's still out.
   noteSend(key, at) {
     const { [key]: _was, ...others } = shared(SENDING) ?? {}, now = Object.fromEntries(Object.entries({ ...others, ...(at && { [key]: at }) }).filter(([, at]) => Date.now() - at < SEND_LIMIT));
@@ -2407,7 +2443,7 @@ export default class Changes extends View {
   // the order they were added, and the comment box under the selection's last row, after them,
   // or in place of the card it edits. Side by side, each goes under its own side's half. Also
   // places the rows around them. The box is a { box: true } entry among its row's cards.
-  layoutInline(comments = this.pending(), selRows = this.selectedRows()) {
+  layoutInline(comments = this.shownComments(), selRows = this.selectedRows()) {
     const size = settings().font_size, cards = new Map(), extras = new Map();
     const add = (index, height) => extras.set(index, (extras.get(index) ?? 0) + height);
     let box = null, boxSide = null;
@@ -2752,7 +2788,7 @@ export default class Changes extends View {
   // the receiver.
   chipCount(s, comments, target) {
     if (target && s.root === this.root && s.on === this.on) return target?.address === s.address ? comments.length : 0;
-    return this.pending(s.root, s.on).length;
+    return this.shownComments(s.root, s.on).length;
   }
 
   // Which of the header's parts fit at this width, given how wide each draws, and the room left for
@@ -2895,6 +2931,7 @@ export default class Changes extends View {
 
   render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
   draw(cx) {
+    this.drawn++;
     this.widening.now();
     if (shared(BACK_HANDOFF)) this.takeBack(cx);
     if (this.wasTyping) cx.timer.after(0, (cx) => this.typeOn(cx));
@@ -2913,7 +2950,7 @@ export default class Changes extends View {
     this.loadPlan(cx);
     const reviewTab = this.reviewTab();
     const reading = this.view() === "reader", t = dress(this.motion.on(theme(), cx)), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
-    const sessions = this.sessions(), comments = this.pending(), target = this.target(), who = target && called(target.label, target.address), sendsTo = target && `Send to ${who}`, shown = this.shownFiles();
+    const sessions = this.sessions(), comments = this.shownComments(), target = this.target(), who = target && called(target.label, target.address), sendsTo = target && `Send to ${who}`, shown = this.shownFiles();
     const marked = this.commentedMarks(comments);
     this.followEdit();
     const selRows = this.selectedRows(), viewedCount = this.files.filter(f => f.viewed).length;
@@ -2928,8 +2965,9 @@ export default class Changes extends View {
     }
     this.layoutInline(comments, selRows);
     const canAdd = Boolean((this.editing || selRows.length) && this.draft.trim());
-    const sending = this.drawnSending = this.sending;
-    const canSend = Boolean(comments.length && target && !sending && !(this.editing && !this.draft.trim()));
+    this.drawnSending = this.sending;
+    const late = this.lateComments(); this.drawnLate = late.length;
+    const canSend = Boolean(comments.length && target && !(this.editing && !this.draft.trim()));
     const branchDiff = this.options.compare === "branch" && this.base?.ahead > 0;
     // While a newly picked session loads, the sections keep the last one's sizes, so the
     // panel changes once when the files arrive instead of collapsing and springing back.
@@ -3031,10 +3069,10 @@ export default class Changes extends View {
     // full height; in a narrower panel they stack above it and the list shrinks while a file is open.
     const columned = this.columned() && !reading, names = target && !columned && textPx(sendsTo, TEXT) + iconPx(programAt(target.address)) <= SEND_MOST, slots = this.countSlots(shown);
     // Removing the last comment keeps the header row while it can be undone, folded or not, so Undo stays where it was.
-    const got = this.sentTo, whoGot = got ? [{ name: called(got.label, got.address), app: programAt(got.address) }] : [];
+    const got = this.sentTo, whoGot = got ? [{ name: called(got.label, got.address), app: programAt(got.address) }] : [], lateTo = whoGot[0] ?? (target ? { name: who, app: programAt(target.address) } : { name: "the session", app: null });
     const kept = this.withRemoved(comments, "list"), drawer = this.motion.part("comments", "comments-drawer", this.commentsOpen, 6), listed = drawer ? kept : [], listing = kept.length > 0;
     const sendBar = [
-      (listing || Boolean(this.sent || this.sendError)) && v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)
+      (listing || Boolean(late.length || this.sent || this.sendError)) && v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)
         .when(listing, (e) => e
           // Send is as far from the row's end as from its top, so it sits evenly in the fill under the pointer.
           // pl(5): the chevron's glyph sits 3px inside its box, so its ink starts 14px in, on
@@ -3043,7 +3081,7 @@ export default class Changes extends View {
             .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; this.motion.fold("comments", this.commentsOpen, cx); cx.notify(); })
             .child(div().flex_none().text_color(t.dim).child(foldArrow(t, "comments-arrow", this.commentsOpen)))
             .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(comments.length ? count(comments.length, "comment", "comments") : "No comments"))
-            .child(solidButton("comments-send", sending ? "Sending…" : names ? sendWords(t, who, canSend, programAt(target.address)) : "Send", t, (cx) => this.send(cx), !canSend, false, nested(lookOf(t).corner, BAR_IN))
+            .child(solidButton("comments-send", names ? sendWords(t, who, canSend, programAt(target.address)) : "Send", t, (cx) => this.send(cx), !canSend, false, nested(lookOf(t).corner, BAR_IN))
               // A long session name, and any in the narrow column, is left to the tooltip.
               .map(tipOn(t, "comments-send", target && !names && sendsTo, tipNaming(t, target ? [{ name: who, app: programAt(target.address) }] : []))))))
         // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
@@ -3057,7 +3095,9 @@ export default class Changes extends View {
               .child(div().truncate().child(c.text.replace(/\s*\n\s*/g, " "))))
             .child(div().id(`comment-remove-${c.id}`).size(ROW).flex_none().flex().items_center().justify_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.dim).map(tipOn(t, `comment-remove-${c.id}`, "Remove this comment")).map(lights(t, `comment-remove-${c.id}`, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, "list", cx); }).child(svg("mods/workspace-chrome/x.svg").size(ICON)))))))))
         .when(listing && !target, (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.dim).child(`${sessions.some((s) => s.root === this.root && s.on === this.on) ? "" : "No agent runs in this folder. "}Pick a session above to send comments to.`)))
-        .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.finished_words).child(namedLines(t, this.sent, whoGot))))
+        .when(late.length > 0, (e) => e.child(h_flex().id("comments-late").px(8).pb(6).gap(6).items_start().text_size(TEXT).text_color(t.muted).map(tipOn(t, "comments-late", heldTip(late.length === 1)))
+          .child(h_flex().h(WORDS_TALL).flex_none().items_center().child(svg("mods/tc-side/clock.svg").size(ICON))).child(div().flex_1().min_w(0).child(namedLines(t, waitsIn(lateTo.name, count(late.length, "comment", "comments"), late.length === 1), [lateTo])))))
+        .when(Boolean(this.sent) && !late.length, (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.finished_words).child(namedLines(t, this.sent, whoGot))))
         .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.error).child(namedLines(t, this.sendError, whoGot)))),
     ].filter(Boolean);
     if (reading) return panel.children([this.reader.page?.items.length && this.files.length ? this.reader.render(t, cx) : div().flex_1().min_h(0).child(stateLine || (this.error ? this.stateLine(t) : notice("Loading changes…", t.dim))), ...sendBar]);

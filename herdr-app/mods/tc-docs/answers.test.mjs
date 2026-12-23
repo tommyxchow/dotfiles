@@ -260,7 +260,10 @@ test("a second page can't change or send what's already on its way", async () =>
   await page.click(page.choice(0, "b")); await page.click("answers-send");
   const { default: Docs } = await loadMod("tc-docs/main.js"), other = new Docs();
   other.init(null, page.cx); await settle(); other.width = 1400; other.show(KEY, page.cx);
-  assert.equal(find(other.render(page.cx), page.choice(0, "a")).handlers.on_click, undefined);
+  assert.ok(find(other.render(page.cx), `answered-${page.q[0]}`), "it shows there as sent");
+  assert.equal(find(other.render(page.cx), `change-${page.q[0]}`), null);
+  other.answers.pick(other.doc(), other.answers.shown(other.doc())[0], "a");
+  assert.equal(host.state.shared["tc.docs.answers"][KEY].said[page.q[0]].pick, "b");
   find(other.render(page.cx), "answers-send").handlers.on_click({}, page.cx); await settle();
   other.answers.send(other.doc(), page.cx); await settle(); // As the send command does.
   assert.deepEqual(send.sent, ["20b"]);
@@ -304,8 +307,57 @@ test("a send that takes minutes stays locked, here and on a second page", async 
   assert.ok(Date.now() - host.state.shared["tc.docs.answers"][KEY].sending < 60000, "a second page still sees it");
   t.mock.timers.tick(90000); // Even with the renewing held up.
   await page.click("answers-send");
-  assert.equal(page.at(page.choice(0, "a")).handlers.on_click, undefined);
+  assert.deepEqual([page.at(page.choice(0, "a")), page.at(`change-${page.q[0]}`)], [null, null]);
   assert.deepEqual(send.sent, ["20b"]);
+});
+
+const needing = () => (host.state.shared["tc.docs.needs"] ?? []).map(({ title }) => title); // What the sidebar and the tabs have as asking.
+test("a Send looks sent at once, and the next question can be answered and sent behind it", async () => {
+  const send = slow(), page = await open({ hc: send.hc }), kept = () => page.q.map((key) => Boolean(host.state.shared["tc.docs.answers"][KEY].said[key]?.sent));
+  await page.click(page.choice(0, "b")); await page.click("answers-send");
+  assert.match(bar(page), /^1 of 2 sent.*Sent$/);
+  assert.ok(page.at(`answered-${page.q[0]}`));
+  assert.deepEqual(kept(), [false, false], "it's kept as sent only once it has arrived");
+  await page.click(page.choice(1, "a")); await page.click("answers-send");
+  assert.match(bar(page), /^All sent to HQ/);
+  assert.deepEqual(send.sent, ["20b"], "one at a time, in order");
+  assert.equal(page.docs.answers.asking(page.docs.doc()), false, "and nothing in Docs says it still asks");
+  assert.deepEqual(needing(), [], "nor does the sidebar, or the doc's tab");
+  await send.arrive();
+  assert.deepEqual([send.sent, kept()], [["20b", "21a"], [true, false]]);
+  await send.arrive();
+  assert.deepEqual([send.sent, kept()], [["20b", "21a"], [true, true]]);
+  assert.match(bar(page), /^All sent to HQ/);
+  assert.ok(host.state.shared["tc.docs"].done[KEY]);
+});
+
+test("a send that comes back once you're on another doc says so, and its doc asks again", async () => {
+  let fail;
+  const page = await open({ hc: () => new Promise((resolve) => { fail = () => resolve({ code: 9, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }); }) }), said = [];
+  host.state.notify = (note) => said.push([note.title, note.body]);
+  assert.deepEqual(needing(), ["Picks"]);
+  await page.click("recommend"); await page.click("answers-send");
+  assert.equal(page.docs.answers.asking(page.docs.doc()), false); assert.deepEqual(needing(), []);
+  page.docs.show(null, page.cx); fail(); await settle();
+  assert.deepEqual(needing(), ["Picks"], "and the sidebar has it back");
+  assert.deepEqual(said, [["Couldn't send to HQ", "it's waiting on a prompt. Answer it there, then send again. What you sent is back on “Picks”."]]);
+  page.docs.show(KEY, page.cx);
+  assert.equal(page.docs.answers.asking(page.docs.doc()), true);
+  assert.match(bar(page), /Couldn't send to HQ: it's waiting on a prompt.*2 of 2 answered/);
+});
+
+test("what hasn't arrived after four seconds says so in place of sent, until it does", async (t) => {
+  const send = slow(), page = await open({ hc: send.hc });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  await page.click(page.choice(0, "b")); await page.click("answers-send");
+  t.mock.timers.tick(3900); assert.doesNotMatch(bar(page), /draft/);
+  t.mock.timers.tick(100); assert.match(bar(page), /^Waiting for your draft in HQ1 of 2 sent/);
+  assert.match(text(page.at(`answered-${page.q[0]}`)), /On its way$/, "nor does the answer itself say it went");
+  await page.click(page.choice(1, "a")); await page.click("answers-send");
+  assert.match(bar(page), /^All sent to HQ/);
+  t.mock.timers.tick(4000); assert.equal(bar(page), "Waiting for your draft in HQ");
+  await send.arrive(); await send.arrive();
+  assert.match(bar(page), /^All sent to HQ at/);
 });
 
 test("sending from a second doc keeps the first one's send locked", async (t) => {
@@ -1186,4 +1238,129 @@ test("the Inbox gets the picture right above a question's choices, else the firs
   const board = ["20", "21", "22", "23", "24", "25"].map((number) => ({ number, who: "picks", text: `Which ${number}`, pick: `${number}a`, options: [], doc: doc.path }));
   const pictures = new Answering().groups(board, { address: "t14", name: "hq" })[0].asks.map(({ picture }) => picture && [picture.file.split("/").at(-1), doc.blocks[picture.index].alt, picture.at === doc.at]);
   assert.deepEqual(pictures, [["over.png", "Over", true], ["among.png", "Among", true], undefined, ["looks.png", "Looks", true], ["shared.png", "Shared", true], ["own.png", "Own", true]]);
+});
+
+// ---- Docs and the sidebar sending from one doc
+
+async function together(opened = {}) {
+  const sent = [], ends = [], page = await open({ hc: (args) => { sent.push(args[2].split("\n")[0]); return new Promise((done) => ends.push(() => done({ code: 0, stdout: "", stderr: "" }))); }, ...opened });
+  const { publishQuestions } = await loadMod("tc-docs/answers.js"), { Answering } = await loadMod("tc-side/answering.js"), side = new Answering(() => side.groups([], null));
+  publishQuestions(page.docs.docs); page.cx.sleep = settle; // One that waits for the other looks again and again.
+  const lands = async (nth) => { ends[nth]?.(); for (let i = 0; i < 6; i++) await settle(); }, kept = () => host.state.shared["tc.docs.answers"];
+  return { ...page, asks: (await loadMod("tc-docs/questions.js")).questionsIn(page.docs.doc()), sent, side, lands, kept, group: () => side.groups([], null)[0] };
+}
+
+test("a Send in Docs behind the sidebar's goes once, and the sidebar knows it's on its way", async () => {
+  const { docs, cx, side, group, sent, lands, asks } = await together(), { answers } = docs;
+  side.pick(group(), group().asks[0], "b"); side.send(group(), cx); await settle();
+  answers.pick(docs.doc(), asks[1], "a"); answers.send(docs.doc(), cx); await settle();
+  assert.deepEqual([sent, side.holds(group(), group().asks[1]), Boolean(side.shown(group(), group().asks[1]).going)], [["20b"], true, true]);
+  side.send(group(), cx); await settle();
+  await lands(0); await lands(1); await lands(2);
+  assert.deepEqual(sent, ["20b", "21a"]);
+});
+
+test("between one Docs send and the next, the next one still counts as on its way", async () => {
+  const { docs, cx, side, sent, lands, asks } = await together(), { answers } = docs, { latest } = answers;
+  let read; answers.latest = async (...args) => { await new Promise((done) => { read = done; }); return latest(...args); };
+  answers.pick(docs.doc(), asks[0], "b"); answers.send(docs.doc(), cx); await settle();
+  answers.pick(docs.doc(), asks[1], "a"); answers.send(docs.doc(), cx); await settle();
+  await lands(0);
+  assert.deepEqual([sent, side.onWay()], [["20b"], true]);
+  read(); await settle();
+});
+
+test("one that waits its turn is kept as sent where its doc was moved to meanwhile", async () => {
+  const { docs, cx, files, sent, lands, kept, q, asks } = await together(), { answers } = docs;
+  answers.pick(docs.doc(), asks[0], "b"); answers.send(docs.doc(), cx); await settle();
+  answers.pick(docs.doc(), asks[1], "a"); answers.send(docs.doc(), cx); await settle();
+  files["moved.md"] = files["picks.md"]; delete files["picks.md"]; await docs.load(cx); await settle();
+  await lands(0); await lands(1);
+  const moved = Object.entries(kept()).find(([key]) => key.endsWith("moved.md"))[1];
+  assert.deepEqual([sent, q.slice(0, 2).map((key) => Boolean(moved.said[key].sent)), moved.next], [["20b", "21a"], [true, true], null]);
+});
+
+test("a doc the sidebar sends from by its path alone can't be answered in Docs meanwhile", async () => {
+  const { docs, cx, side, sent, lands, asks } = await together(), { answers } = docs;
+  host.state.shared["tc.docs.questions"] = [];
+  const board = [{ number: "20", who: "api", text: "Which direction?", doc: `${PLANS}/picks.md`, options: [{ letter: "a", label: "The list" }, { letter: "b", label: "The reader" }] }];
+  side.now = () => side.groups(board, { address: "t14", name: "hq" });
+  const [group] = side.now(); side.pick(group, group.asks[0], "b"); side.send(group, cx); await settle();
+  assert.equal(answers.blocked(docs.doc()), true);
+  answers.pick(docs.doc(), asks[0], "a"); answers.send(docs.doc(), cx); await settle(); await lands(0); await lands(1);
+  assert.deepEqual(sent, ["20b"]);
+});
+
+test("what was on its way when Docs closed comes back saying it may have arrived, once it's surely over", async (t) => {
+  const { docs, cx, q, kept, asks } = await together(), { answers } = docs, [key] = Object.keys(kept()), at = Date.now(), said = []; host.state.notify = (note) => said.push(note.title);
+  const gone = (change) => { host.state.shared["tc.docs.answers"] = { [key]: { ...kept()[key], said: { [q[0]]: { pick: "b" } }, lost: null, ...change } }; };
+  gone({ sending: at, sendId: "page-old", goes: { [q[0]]: at }, goesTo: { address: "t14", name: "hq" } });
+  host.state.props = { part: "row" };
+  const { default: Docs } = await loadMod("tc-docs/main.js"), row = new Docs(), ticks = [], live = { ...cx, timer: { every: (ms, fn) => ms === 1000 && ticks.push(fn), after() {} } };
+  live.spawn = (fn) => { fn(live); }; row.init(null, live); await settle(); await settle(); host.state.props = null;
+  const second = () => { for (const fn of ticks) fn(live); }, says = "HQ may have this already: Docs closed while it was sending. Look there before you send again.";
+  second(); second(); assert.equal(answers.failedOn(docs.doc()), null);
+  t.mock.timers.enable({ apis: ["Date"], now: at + 61_000 });
+  second(); assert.equal(answers.failedOn(docs.doc()), null, "it has to be quiet twice");
+  second(); assert.deepEqual([answers.failedOn(docs.doc()), kept()[key].sending, said], [says, null, ["Docs closed while it was sending"]]);
+  answers.pick(docs.doc(), asks[0], "b"); assert.equal(answers.failedOn(docs.doc()), null, "nothing is left to send again");
+  gone({ next: { at, goes: { [q[0]]: at } }, sending: null });
+  second(); second();
+  assert.equal(answers.failedOn(docs.doc()), "Couldn't send to HQ: Docs closed before its turn came. What you sent is still here.");
+});
+
+test("another Send right after such a reload waits it out, and the one before it still says it may have arrived", async (t) => {
+  const { docs, cx, q, kept, asks, sent } = await together(), { answers } = docs, [key] = Object.keys(kept()), at = Date.now();
+  host.state.shared["tc.docs.answers"] = { [key]: { ...kept()[key], said: { [q[0]]: { pick: "b" } }, sending: at, sendId: "page-old", goes: { [q[0]]: at }, goesTo: { address: "t14", name: "hq" } } };
+  t.mock.timers.enable({ apis: ["Date"], now: at + 5000 });
+  answers.pick(docs.doc(), asks[1], "a"); answers.send(docs.doc(), cx); await settle();
+  assert.deepEqual(sent, []);
+  for (let i = 0; i < 60; i++) { t.mock.timers.tick(1000); answers.renew(); await settle(); }
+  await settle();
+  assert.deepEqual([sent, answers.failedOn(docs.doc())], [["21a"], "HQ may have this already: Docs closed while it was sending. Look there before you send again."]);
+});
+
+test("the sidebar never takes over a doc Docs is sending from, though it has another answer out", async () => {
+  const { docs, cx, side, sent, lands, asks } = await together(), { answers } = docs, picks = `${PLANS}/picks.md`;
+  const board = [{ number: "9", who: "x", text: "Which font?", options: [{ letter: "a", label: "Inter" }] }, { number: "20", who: "api", text: "Which direction?", doc: picks, options: [{ letter: "a", label: "The list" }, { letter: "b", label: "The reader" }] }, { number: "21", who: "api", text: "Answer here?", doc: picks, options: [{ letter: "a", label: "Yes" }, { letter: "b", label: "No" }] }];
+  side.now = () => side.groups(board, { address: "t14", name: "hq" });
+  const group = () => side.now()[0], ask = (id) => group().asks.find((one) => one.id === id), press = async (id, letter) => { side.pick(group(), ask(id), letter); side.send(group(), cx, [`hq|${ask(id).boardKey}`]); await settle(); };
+  await press("9", "a"); answers.pick(docs.doc(), asks[0], "b"); answers.send(docs.doc(), cx); await settle();
+  await press("21", "a");
+  assert.deepEqual([sent, Boolean(side.shown(group(), ask("20")).going), side.holds(group(), ask("21"))], [["9a", "20b"], true, true]);
+  await lands(0); assert.equal(side.holds(group(), ask("20")), true, "nor lets it go when its own lands");
+  await press("20", "b"); await lands(1);
+  assert.deepEqual(sent, ["9a", "20b"]);
+});
+
+test("a doc that also asks for a number on HQ's board stays in the sidebar while its own answers go", async () => {
+  const { docs, q, kept } = await together({ body: PICKS.replace(/^Verdict: .*$/m, "Verdict: needs you: answer questions 20, 21 and 30.") }), { isAllOnWay } = await loadMod("tc-docs/answers.js"), [key] = Object.keys(kept()), at = Date.now();
+  host.state.shared["tc.docs.answers"] = { [key]: { ...kept()[key], said: {}, sending: at, sendId: "page-1", goes: Object.fromEntries(q.map((one) => [one, at])) } };
+  host.state.shared["tc.side.answers"] = { said: {}, open: ["30"] };
+  assert.equal(isAllOnWay(docs.doc()), false);
+  host.state.shared["tc.side.answers"] = { said: { x: { pick: "a", sent: at + 1e6, asked: { id: "30" } } }, open: [] };
+  assert.equal(isAllOnWay(docs.doc()), true);
+});
+
+test("a doc's answer that waited behind another when the sidebar reloaded is free again with its reason", async (t) => {
+  const { side, cx } = await together(), board = [{ number: "9", who: "x", text: "Which font?", options: [{ letter: "a", label: "Inter" }] }, { number: "20", who: "api", text: "Which direction?", doc: `${PLANS}/picks.md`, options: [{ letter: "a", label: "The list" }, { letter: "b", label: "The reader" }] }];
+  side.now = () => side.groups(board, { address: "t14", name: "hq" });
+  const now = () => side.now()[0], ask = (id) => now().asks.find((one) => one.id === id);
+  for (const [id, letter] of [["9", "a"], ["20", "b"]]) { side.pick(now(), ask(id), letter); side.send(now(), cx, [`hq|${ask(id).boardKey}`]); await settle(); }
+  const { Answering } = await loadMod("tc-side/answering.js"), again = new Answering(side.now);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 13_000 }); again.resume(cx); again.resume(cx);
+  assert.deepEqual([again.holds(now(), ask("20")), Boolean(again.shown(now(), ask("20")).going)], [false, false]);
+  assert.match(again.failure(now(), ask("20")), /before its turn came/);
+});
+
+test("each answer cut short keeps its own reason, whichever comes later, until it has gone from anywhere", async (t) => {
+  const { docs, q, kept, asks } = await together(), { answers } = docs, [key] = Object.keys(kept()), at = Date.now(), { bringBack } = await loadMod("tc-docs/answers.js"), { say } = await loadMod("../shared/doc-answers.js");
+  host.state.shared["tc.docs.answers"] = { [key]: { ...kept()[key], said: { [q[0]]: { pick: "b" }, [q[1]]: { pick: "a" } }, sending: at, sendId: "page-old", goes: { [q[0]]: at }, goesTo: { address: "t14", name: "hq" }, next: { at: at + 30_000, goes: { [q[1]]: at } } } };
+  const maybe = "HQ may have this already: Docs closed while it was sending. Look there before you send again.";
+  t.mock.timers.enable({ apis: ["Date"], now: at + 61_000 });
+  for (const wait of [0, 60_000]) { t.mock.timers.tick(wait); bringBack(docs.docs); bringBack(docs.docs); assert.equal(answers.failedOn(docs.doc()), maybe); }
+  say(docs.doc(), asks[0], { sent: Date.now() });
+  assert.equal(answers.failedOn(docs.doc()), "Couldn't send to HQ: Docs closed before its turn came. What you sent is still here.");
+  say(docs.doc(), asks[0], { sent: null }); say(docs.doc(), asks[1], { sent: Date.now() });
+  assert.equal(answers.failedOn(docs.doc()), null, "nor once one that went is changed");
 });
