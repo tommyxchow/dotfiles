@@ -116,8 +116,8 @@ const CSS = `
 *{box-sizing:border-box;margin:0}
 body{background:#100f0f;color:#e6e4d9;font:400 16px/1.5 Allo,system-ui,"Segoe UI",sans-serif}
 #page{padding:40px}
-h1{font-size:30px;font-weight:600;line-height:1.2;letter-spacing:-.01em;text-wrap:balance}
-h2{font-size:24px;font-weight:600;line-height:1.3;margin-top:64px;text-wrap:balance}
+h1{font-size:30px;font-weight:600;line-height:1.2;letter-spacing:-.01em;text-wrap:pretty}
+h2{font-size:24px;font-weight:600;line-height:1.3;margin-top:64px;text-wrap:pretty}
 h2+.row{margin-top:20px}
 .note{color:#a3a199;margin-top:6px;max-width:760px;text-wrap:pretty}
 #page>.row{display:grid;gap:0 ${FIT.gap}px;justify-content:start;margin-top:32px}
@@ -125,7 +125,7 @@ h2+.row{margin-top:20px}
 #page>.row>.panel{display:grid;grid-template-rows:subgrid;grid-row:span 3;min-width:0}
 #page>.row>.next{margin-top:32px}
 .panel>.cap{margin-bottom:10px}
-.panel>.cap b{display:block;font-weight:600;font-size:20px;line-height:1.3;text-wrap:balance}
+.panel>.cap b{display:block;font-weight:600;font-size:20px;line-height:1.3;text-wrap:pretty}
 .panel>.cap .before{color:#a3a199}
 .panel>.cap span{display:block;color:#a3a199;text-wrap:pretty}
 .panel>.cap .pick{display:inline-block;margin-left:10px;padding:0 8px;border-radius:6px;background:#e6e4d9;color:#100f0f;font-size:14px;line-height:22px;vertical-align:1px}

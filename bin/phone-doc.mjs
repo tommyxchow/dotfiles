@@ -149,9 +149,9 @@ export function picture(src, doc, docs) {
 const CSS = `
 *{box-sizing:border-box}
 html{background:#100f0f;-webkit-print-color-adjust:exact}
-body{margin:0;width:${WIDTH}px;color:#e6e4d9;font:400 17px/1.5 Allo,system-ui,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+body{margin:0;width:${WIDTH}px;color:#e6e4d9;font:400 17px/1.5 Allo,system-ui,"Segoe UI",sans-serif;overflow-wrap:anywhere;text-wrap:pretty}
 section{padding:28px ${EDGE}px 36px;overflow:hidden}
-h1,h2,h3,h4{font-weight:600;line-height:1.25;text-wrap:balance}
+h1,h2,h3,h4{font-weight:600;line-height:1.25}
 h1{font-size:28px;margin:0 0 14px}section>:first-child{margin-top:0}h2{font-size:22px;margin:38px 0 10px}h3{font-size:18px;margin:28px 0 6px}
 p{margin:0 0 13px}ul,ol{margin:0 0 14px;padding-left:22px}li{margin:0 0 8px}li>ul,li>ol{margin:8px 0 0}li>p{margin:8px 0 0}
 ol{padding-left:28px}li.check{list-style:none;position:relative}.box{color:#a3a199;position:absolute;left:-22px}
@@ -160,7 +160,7 @@ b{font-weight:600}a{color:#66a0c8}hr{border:0;border-top:1px solid #343331;margi
 blockquote{margin:0 0 14px;padding:12px 14px;background:#1c1b1a;border-radius:12px}blockquote>:last-child,.choice>:last-child{margin-bottom:0}
 code,pre{font-family:"Nordwand Mono","JetBrains Mono",Menlo,Consolas,monospace;font-variant-ligatures:none}
 code{font-size:.86em;background:#282726;border-radius:4px;padding:1px 4px}
-pre{background:#1c1b1a;border-radius:12px;padding:12px 14px;margin:0 0 16px;line-height:1.5;white-space:pre-wrap}pre.whole{white-space:pre;line-height:1.3}
+pre{background:#1c1b1a;border-radius:12px;padding:12px 14px;margin:0 0 16px;line-height:1.5;white-space:pre-wrap;text-wrap-style:auto}pre.whole{white-space:pre;line-height:1.3}
 figure{margin:14px -10px 20px}img{display:block;max-width:100%;margin:0 auto;border-radius:8px}figcaption{color:#a3a199;font-size:14px;line-height:1.4;margin:6px 10px 0}
 .gone{color:#a3a199;background:#1c1b1a;border-radius:12px;padding:12px 14px}
 .choice{background:#1c1b1a;border-radius:12px;padding:12px 14px;margin:0 0 8px}.choice.pick{background:#282726}.pick code{background:#343331}

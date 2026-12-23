@@ -25,7 +25,7 @@ html,body{height:100%;overscroll-behavior:none}
 html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;font-size:17px}
 /* On an iPhone the text follows the size set in its Settings, which is 17px unless changed. */
 @supports(font:-apple-system-body){@media(pointer:coarse){html{font:-apple-system-body}}}
-body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.45 Allo,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:clip;overflow-wrap:anywhere}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.45 Allo,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:clip;overflow-wrap:anywhere;text-wrap:pretty}
 button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 svg{display:block;flex:none;width:1.2em;height:1.2em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -47,7 +47,7 @@ header{padding:2px 16px 6px}
 main{overflow:hidden auto;overflow-anchor:none;overscroll-behavior:contain;padding:10px 16px 20px;scroll-padding:20px 0}
 /* Room to bring the note to the top while the keyboard covers the bottom half. */
 .typing main{padding-bottom:60vh}
-h1{font-size:1.6rem;line-height:1.2;letter-spacing:-.01em;margin:0 0 10px;text-wrap:balance}
+h1{font-size:1.6rem;line-height:1.2;letter-spacing:-.01em;margin:0 0 10px}
 h1 .n{color:var(--dim);font-weight:400;margin-right:.3em}
 p{margin:0 0 12px}ul,ol{margin:0 0 12px;padding-left:22px}a{color:var(--blue)}
 .why{color:var(--dim);margin-bottom:18px}.why>:last-child{margin-bottom:0}
@@ -69,8 +69,8 @@ pre{overflow-x:auto;background:var(--card);border-radius:12px;padding:12px 14px;
 h1+.opt{margin-top:18px}main>.pic{margin-bottom:18px}
 .opt .pic{padding:0 8px 8px}.more-of{padding:0 16px 14px 14px;color:var(--dim);font-size:.94rem}.more-of>:last-child{margin-bottom:0}.more-of pre{background:var(--bg);color:var(--ink)}.after{color:var(--dim);margin:18px 0 0}.row p{margin:0}
 .note{padding:0 8px 8px}
-/* 16px or more, or an iPhone zooms the page in when you tap it. */
-textarea{display:block;width:100%;font:inherit;font-size:max(16px,1rem);color:inherit;background:var(--bg);border:0;border-radius:8px;padding:11px 12px;min-height:47px;resize:none;overflow:hidden}
+/* 16px or more, or an iPhone zooms the page in when you tap it. Plain wrapping, so words already typed stay on their line. */
+textarea{display:block;width:100%;font:inherit;font-size:max(16px,1rem);color:inherit;background:var(--bg);border:0;border-radius:8px;padding:11px 12px;min-height:47px;resize:none;overflow:hidden;text-wrap-style:auto}
 textarea::placeholder{color:var(--dim);opacity:1}
 .pic{position:relative;display:block;width:100%;margin:0 0 12px}.opt .pic{margin:0}
 .pic img{display:block;width:100%;height:auto;max-height:46vh;object-fit:cover;object-position:top;border-radius:12px}.opt .pic img{border-radius:8px}
@@ -88,7 +88,7 @@ textarea::placeholder{color:var(--dim);opacity:1}
 .fill{display:block;width:100%;min-height:48px;padding:10px 16px;margin:0 0 12px;color:var(--ink);font-weight:600;background:var(--card);border-radius:12px;transition:transform .12s var(--out)}
 details{color:var(--dim);margin-top:8px}summary{cursor:pointer;min-height:44px;padding:11px 0}details li{margin-bottom:6px}
 /* What the button copies, always on screen right above it. */
-#text{margin:10px 16px 0;border:solid var(--card);border-width:11px 14px;background:var(--card);border-radius:14px;font-size:.94rem;font-feature-settings:"tnum";overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;user-select:all;-webkit-user-select:all}
+#text{margin:10px 16px 0;border:solid var(--card);border-width:11px 14px;background:var(--card);border-radius:14px;font-size:.94rem;font-feature-settings:"tnum";overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;user-select:all;-webkit-user-select:all;text-wrap-style:auto}
 #text.whole{display:block;max-height:34vh;overflow-y:auto;overscroll-behavior:contain}
 #said{margin:0;padding:0 16px;font-size:.94rem}#said:not(:empty){padding-top:10px}
 #end{position:relative}footer{display:flex;gap:10px;padding:10px 16px var(--room)}
