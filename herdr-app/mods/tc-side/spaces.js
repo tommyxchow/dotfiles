@@ -612,7 +612,7 @@ export class SpaceList {
       const guidance = !collapsed && login ? [v_flex().px(8).pb(6).gap(3).flex_none()
         .child(div().text_color(t.needs_words).child("needs a login: run"))
         .child(h_flex().gap(5).items_center()
-          .child(div().flex_1().min_w(0).truncate().map(tipOn(t, `machine-login-${m}`, login)).text_color(t.muted).child(login))
+          .child(div().flex_1().min_w(0).truncate().id(`machine-login-${m}`).map(tipOn(t, `machine-login-${m}`, login, { cut: TEXT })).text_color(t.muted).child(login))
           .child(div().id(`machine-login-copy-${m}`).flex_none().px(5).py(2).rounded(4)
             .text_color(t.foreground).bg(t.raised).cursor_pointer().map(lights(t, `machine-login-copy-${m}`, { radius: 4 }))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
