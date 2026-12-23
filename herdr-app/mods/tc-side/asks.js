@@ -101,8 +101,29 @@ export function heldOn(board) {
   }).filter((one) => one?.[1]));
 }
 
-// Whether a numbered line there isn't in a shape it knows, so a question may be missing from the list.
-export const unreadable = (board) => needsYou(board).some((line) => /^\s*[-*] \**\d+\**[.)]/.test(line) && !QUESTION.test(line) && !looseOne(line));
+// Whether a numbered line there isn't in a shape it knows, so a question may be missing from the list. So is one written
+// anywhere else on the board but Parked, which holds what waits on purpose, or with a word before its number, like
+// "- OPEN **138** hq (12/22): which line? a (pick): dry / b: none".
+const MARKED = /^\s*[-*] (?:OPEN \**|\*\*)(\d+)\b.*(?:\(pick\)|, pick\b)/;
+const known = (line) => QUESTION.test(line) || Boolean(looseOne(line));
+export const unreadable = (board) => {
+  const listed = needsYou(board), shown = new Set(questionsOn(board, "").map((ask) => ask.number));
+  return listed.some((line) => (/^\s*[-*] \**\d+\**[.)]/.test(line) || MARKED.test(line)) && !known(line)) ||
+    (board ?? "").replace(/\r/g, "").replace(/^## Parked\s*$[\s\S]*?(?=^## |(?![\s\S]))/m, "").split("\n")
+      .some((line) => MARKED.test(line) && !listed.includes(line) && !shown.has(MARKED.exec(line)[1]));
+};
+
+// For HQ's wait-guard.sh: which numbers in a message's Next block the Inbox doesn't show, and which it shows with no reason
+// under the recommended choice, or with none of the choices its line marks.
+export function notShown(message, board) {
+  const block = (message ?? "").replace(/\r/g, "").split(/^[#*\s]*Next\b/m).slice(1).join(""), asks = needsYou(board).flatMap((line) => questionsOn(`## Needs you\n${line}\n`, "").map((ask) => ({ ...ask, line })));
+  const numbers = [...new Set([...block.matchAll(/^\s*[-*] \*\*(\d+)\.?\*\*/gm)].map(([, number]) => number))];
+  return {
+    missing: numbers.filter((number) => !asks.some((ask) => ask.number === number)),
+    bare: numbers.filter((number) => asks.some((ask) => ask.number === number && (ask.options.some((one) => one.recommended && !one.why) ||
+      (!ask.options.some((one) => one.recommended) && /\(pick\)|, pick\b|\bpick [a-z]\b/.test(ask.line))))),
+  };
+}
 
 // In the board's own order, since HQ keeps the most urgent first. Answers find theirs by number.
 export function questionsOn(board, home) {

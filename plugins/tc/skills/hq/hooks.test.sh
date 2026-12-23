@@ -113,6 +113,22 @@ guard false "a restart on its way asks for no wait" quiet
 touch -t 202601010000 "$HOME/.local/state/hq/restarting"
 guard false "one that was cut off long ago doesn't count" 'No background hc wait'
 rm -f "$HOME/.local/state/hq/restarting"
+# A question in HQ's Next block that the Inbox can't show. The real script runs
+# here, since it reads the Inbox's own reader beside it.
+asked() {
+  local out
+  printf '## Needs you\n%s\n' "$1" >"$board"
+  out=$(jq -n --arg m "$2" '{stop_hook_active: false, last_assistant_message: $m}' | bash "$here/wait-guard.sh" 2>&1 | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null)
+  if [ "$3" = quiet ]; then printf '%s' "$out" | grep -q Inbox && { echo "FAIL  wait guard, $4: said $out"; failed=1; }
+  elif ! printf '%s' "$out" | grep -qE "$3"; then echo "FAIL  wait guard, $4: wanted /$3/, got: ${out:-nothing}"; failed=1; fi
+}
+next=$(printf 'Live now.\n\nNext (reply 138a)\n- **138.** hq: which line?')
+asked '- OPEN **138** hq (12/22): which line: a (pick): dry / b: none' "$next" 'does not show 138 from your Next block.*`- \*\*7\.\*\* name: words\? a \(pick\) choice, why' "a question in a shape the Inbox can't read is said"
+asked '- 138. hq: which line? (a, pick: dry / b: none)' "$next" 'shows 138 with no reason' "and so is a pick with no reason"
+asked '- **138.** hq: which line? a (pick) dry, since it lasts / b none' "$next" quiet "one it shows with its reason is fine"
+asked '' 'Next I will wait. Nothing needs you.' quiet "a message with no question says nothing"
+: >"$board"
+
 printf '%s' '{"stop_hook_active": fal' | bash "$hq/wait-guard.sh" 2>/dev/null | grep -q 'No background hc wait' ||
   { echo "FAIL  wait guard, HQ still hears of a missing wait when what Claude Code sent can't be read"; failed=1; }
 procs "$claude_exe" "$wrapper" "$inner"

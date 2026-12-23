@@ -53,13 +53,14 @@ jobs:
           # These four take about 12 of Windows's 25 minutes, so there they run
           # only when a push changes what they read: the hq folder, or the
           # sidebar's finish.mjs, which quit.sh reads an input with, and the two
-          # files it loads. Or this file, which could break them, or
+          # files it loads. Or its asks.js, which wait-guard.sh reads the
+          # board with. Or this file, which could break them, or
           # shell-words.jq, the parser the guard hooks share, as a precaution.
           # Any error in the diff, like a BEFORE that a force push dropped, runs
           # them too.
           skip=""
           if [ "$RUNNER_OS" = Windows ] && [ -n "$BEFORE" ] &&
-            git diff --quiet "$BEFORE" HEAD -- plugins/tc/skills/hq herdr-app/mods/tc-side/{finish,joined,let-finish}.mjs .github/workflows/check.yml .claude/hooks/shell-words.jq; then
+            git diff --quiet "$BEFORE" HEAD -- plugins/tc/skills/hq herdr-app/mods/tc-side/{finish,joined,let-finish}.mjs herdr-app/mods/tc-side/asks.js .github/workflows/check.yml .claude/hooks/shell-words.jq; then
             hq=plugins/tc/skills/hq
             skip=" $hq/finished-workers.test.sh $hq/hooks.test.sh $hq/hq-wait.test.sh $hq/save-close.test.sh "
             echo "::notice::Skipped on Windows, since this push doesn't change what they read or this workflow:$skip"

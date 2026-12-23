@@ -5,7 +5,9 @@
 # close file left unread by a worker no longer working, which is how a worker
 # that finished with no wait running still reaches HQ. It also names a worker
 # whose close was read but whose session still sits open, with why
-# finished-workers.sh --apply kept it. With every worker idle and none of
+# finished-workers.sh --apply kept it. And it names each question in HQ's Next
+# block that the sidebar's Inbox can't show, or shows with no reason under the
+# pick, since four sat elsewhere on the board unseen (2026-12-22). With every worker idle and none of
 # those, it says nothing, since HQ then runs no wait and its row in Herdr goes
 # quiet. Quiet in every other session. It adds at most one continuation a
 # turn, since it stays quiet when stop_hook_active is set, and it always exits
@@ -19,7 +21,8 @@ case "${HC_SESSION:-}" in try-*) exit 0 ;; esac
 # terminal alone when that can't be read.
 who='"\(.[0].labels["tc.agent"] == "hq") \(.[1].stop_hook_active // false) \(.[0].foreground.pid // "")"'
 terminal() { hc get "$HC_TERMINAL_ID" --json 2>/dev/null || echo null; }
-read -r is_hq active root <<<"$({ terminal; cat; } | jq -rs "$who" 2>/dev/null || terminal | jq -rs "$who" 2>/dev/null)"
+input=$(cat)
+read -r is_hq active root <<<"$({ terminal; printf '%s' "$input"; } | jq -rs "$who" 2>/dev/null || terminal | jq -rs "$who" 2>/dev/null)"
 [ "$is_hq" = true ] && [ "${active%$'\r'}" != true ] || exit 0
 root=${root%$'\r'}
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -72,7 +75,25 @@ left_open() {
   awk -F'\t' -v now="$now" 'now - $1 < 7200' "$state/kept-told" >"$state/kept-told.$$" &&
     mv -f "$state/kept-told.$$" "$state/kept-told"
 }
-message=$({ bash "$here/reminders.sh" "$root"; left_open; } | awk 'NR > 1 { printf " " } { printf "%s", $0 }')
+
+# The Inbox's own reader decides, so the two can't disagree.
+not_in_inbox() {
+  local said reader
+  said=$(printf '%s' "$input" | jq -r '.last_assistant_message // empty' 2>/dev/null | tr -d '\r')
+  case "$said" in *Next*) ;; *) return ;; esac
+  reader="$(cd "$here" && pwd -P)/../../../../herdr-app/mods/tc-side/asks.js"
+  ! command -v cygpath >/dev/null 2>&1 || reader=$(cygpath -m "$reader")
+  printf '%s' "$said" | BOARD="$HOME/.local/state/hq/board.md" READER="$reader" node --input-type=module -e '
+    import { existsSync, readFileSync } from "node:fs";
+    import { pathToFileURL } from "node:url";
+    const { notShown } = await import(pathToFileURL(process.env.READER));
+    const { missing, bare } = notShown(readFileSync(0, "utf8"), existsSync(process.env.BOARD) ? readFileSync(process.env.BOARD, "utf8") : "");
+    const shape = "`- **7.** name: words? a (pick) choice, why; drops what / b choice, why`";
+    if (missing.length) console.log(`The Inbox does not show ${missing.join(", ")} from your Next block, so Tommy can miss it there. Write each on the board under \`## Needs you\` as ${shape}. Do not send the message again.`);
+    if (bare.length) console.log(`The Inbox shows ${bare.join(", ")} with no reason under the recommended choice. Put the reason after a comma, as in ${shape}. Do not send the message again.`);
+  ' 2>/dev/null | tr -d '\r'
+}
+message=$({ bash "$here/reminders.sh" "$root"; left_open; not_in_inbox; } | awk 'NR > 1 { printf " " } { printf "%s", $0 }')
 [ -n "$message" ] || exit 0
 jq -n --arg m "$message" '{systemMessage: $m, hookSpecificOutput: {hookEventName: "Stop", additionalContext: $m}}' 2>/dev/null
 exit 0

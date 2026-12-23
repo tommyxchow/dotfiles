@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { heldOn, questionsOn, unreadable } from "./asks.js";
+import { notShown, heldOn, questionsOn, unreadable } from "./asks.js";
 
 const HOME = "C:/Users/someone";
 
@@ -89,4 +89,27 @@ test("a question HQ writes as it says it in chat is read too, and a line that on
   assert.deepEqual(read("7. nav: which menu? a (pick) one list / b two."), ["7", "nav", "Which menu?", "a* one list", "b two"]);
   for (const line of ["3 pull requests wait for a review", "25a DONE 5:30pm: 23,704 folders deleted", "His to do: type /steward once", "12 nav: a yes / b no", "12 nav: a yes (pick) / c no", "12 or 13 ways a (pick) could go"]) assert.equal(read(line), null, line);
   assert.equal(unreadable("## Needs you\n- 7. approve the plan? a (pick) yes / b no.\n"), false);
+});
+
+// How HQ wrote 135 to 138 on 2026-12-22, above Needs you, so the Inbox showed none of them and nothing said so.
+const OPEN = "- OPEN **138** hq (12/22): the line under Nothing needs you: a (pick): dry lines from your day / b: none";
+test("a question written where the Inbox can't read it is noticed, on the board and from HQ's message", () => {
+  const good = "- **138.** hq: which line there? a (pick) dry lines, since they come from your day; drops the jokes / b none.";
+  const board = (line, before = "") => `# HQ board\n${before}\n## Needs you\n${line}\n\n## Workers\n- 11. nobody: not a question (pick a: no)\n`;
+  const says = "It's live.\n\nNext (reply `138a`)\n- **138.** hq: which line there?\n  - **a.** Dry lines.\n";
+  assert.equal(unreadable(board(good)), false);
+  assert.equal(unreadable(board(OPEN)), true);
+  assert.equal(unreadable(board("", OPEN)), true);
+  assert.equal(unreadable(board("", good)), true);
+  assert.deepEqual(notShown(says, board(good)), { missing: [], bare: [] });
+  for (const wrong of [board(OPEN), board("", OPEN), board("", good), "", null]) assert.deepEqual(notShown(says, wrong), { missing: ["138"], bare: [] });
+  assert.deepEqual(notShown(says, board("- 138. hq: which line there? (a, pick: dry lines / b: none)")), { missing: [], bare: ["138"] });
+  // Read, but with none of its choices: the line above moved down and given its dot.
+  for (const half of ["which line: a (pick): dry lines / b: none", "which line: a, pick: dry / b: none"]) assert.deepEqual(notShown(says, board(`- **138.** hq: ${half}`)), { missing: [], bare: ["138"] }, half);
+  // What waits on purpose, or only names a number, leaves the board readable.
+  for (const other of ["## Parked\n- **6.** fonts: which? a (pick) Inter, since it reads best / b Geist.", "- **138.** is open, and a (pick) is mine", "- **135.** answered a, the pick; build it", "- PR 45 is up: he has to pick a reviewer"]) assert.equal(unreadable(board(good, other)), false, other);
+  // One that takes something away has no pick, so it has no reason to miss.
+  assert.deepEqual(notShown(says, board("- **138.** hq: remove the two fonts")), { missing: [], bare: [] });
+  // Only the Next block asks. A number before it, or a letter to veto, doesn't.
+  assert.deepEqual(notShown("- **7.** done\n- **a.** built\n\nNothing needs you.", null), { missing: [], bare: [] });
 });

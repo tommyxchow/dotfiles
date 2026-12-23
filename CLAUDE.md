@@ -24,7 +24,7 @@ above still gates a change. A push here is watched like any other, as the
 global push rule says. A job takes about eight minutes on
 macOS and 13 on Windows (measured 2026-12-21). Windows takes about 25
 when the push changes `plugins/tc/skills/hq/`, the sidebar's `finish.mjs`,
-`joined.mjs` or `let-finish.mjs`, `check.yml`, or `shell-words.jq`, since only
+`joined.mjs`, `let-finish.mjs` or `asks.js`, `check.yml`, or `shell-words.jq`, since only
 then do four slow `hq` suites, `finished-workers`, `hq-wait`, `save-close`, and
 `hooks`, run there. `push-watch main` pushes and watches in one go. Its default
 25-minute deadline is too short for those pushes, so give them
