@@ -220,7 +220,7 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
 - **Two lines in `.claude/CLAUDE.md` look like duplicates and are not.**
   The Communication hatch ("Break any of these rules...") is not a copy of
   the preamble: the preamble asks for a why, and for a wording deviation that
-  why is the meta commentary the start-with-the-substance line bans.
+  why is the meta commentary the line on caveats and mentions of these rules bans.
   And the subagents line stays even though Claude Code's Agent tool says not
   to spawn unless asked; that note is about cost on the plan, and the file
   overrides harness defaults.
