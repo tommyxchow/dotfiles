@@ -872,6 +872,12 @@ test("the lamp's red goes on the press and is back if the answer didn't go, and 
   assert.equal(lit(), "needs", "HQ dropped the question, and what you said never got there");
 });
 
+test("a page sending one answer of a group leaves the light on for the rest of it", async (t) => {
+  const { side, row } = await moving(t, { files: { [BOARD]: board, [PICKS]: "# Picks" }, shared: { "tc.docs.needs": [] } }), { inbox } = side; row("inbox-list");
+  const all = inbox.light(inbox.answers()), { answering } = inbox; assert.equal(all.hue, "needs"); assert.ok(all.waiting > 1);
+  answering.holds = () => true; assert.deepEqual(inbox.light(inbox.answers()), all, "it doesn't say which it took, and none of these has an answer");
+});
+
 test("one Send stands out: a row's own is flat beside the heading's, which sends them all", async (t) => {
   const { row, press } = await moving(t, { files: { [BOARD]: board, [PICKS]: "# Picks" }, shared: { "tc.docs.needs": [] } }), steel = (id) => Boolean(find(row("inbox-list"), `${id}-key`) ?? find(row(id), `${id}-key`));
   press("question-row-10", "choice-10-b"); assert.deepEqual([steel("send-10"), row("send-all")], [true, null]);

@@ -759,7 +759,7 @@ export default class Docs extends View {
     const to = this.nextUp(doc)?.doc, kept = state();
     if (!to) return { last: !this.docs.some((d) => d.key !== doc.key && needsYou(d, kept)) };
     const px = (words) => Math.ceil(textPx(words, TEXT_PX) * 1.04) + 26 + 6 + ICON_PX, whole = `Next: ${to.title}`, most = Math.min(room, NEXT_MOST), label = most < 140 ? "Next" : whole, wide = Math.min(px(label), Math.max(most, px("Next")));
-    const el = solidButton("next-after", label, t, (cx) => this.goNext(doc, to, cx, true)).max_w(wide).gap(6).child(svg("mods/tc-docs/arrow-right.svg").size(ICON_PX).flex_none()).when(wide < px(whole), (e) => e.map(tipOn(t, "next-after", whole)));
+    const el = solidButton("next-after", h_flex().min_w(0).gap(6).items_center().child(div().min_w(0).truncate().child(label)).child(svg("mods/tc-docs/arrow-right.svg").size(ICON_PX).flex_none()), t, (cx) => this.goNext(doc, to, cx, true)).max_w(wide).when(wide < px(whole), (e) => e.map(tipOn(t, "next-after", whole)));
     return { el, wide };
   }
 

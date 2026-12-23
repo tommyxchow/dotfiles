@@ -27,7 +27,7 @@ const DRAW = { duration: 260, easing: "ease-out" };
 const LET_GO = { duration: 140, easing: "ease-out" }, COME = { duration: 160, delay: 100, easing: "ease-out" }, CLOSE_UP = { duration: 260, delay: 80, easing: "ease-in-out" };
 // How long that is, with room for a draw that comes late.
 export const GOES_MS = CLOSE_UP.delay + CLOSE_UP.duration + 220;
-// What only follows along behind something else, like the page's tint and the bar of today's docs.
+// What only follows along behind something else, like the bar of today's docs.
 export const DRIFT = { duration: 400, easing: "ease-out" };
 // How long something finished shows its check before it folds away: long enough to read what was sent.
 export const SEEN = 1500;
@@ -145,11 +145,14 @@ export const folderIcon = (t, id, open, { size = ICON, place = null } = {}) => t
 // Any other icon that a press changes, fading into the one it becomes over the same time. Each is a path, or anything else to draw.
 export const swap = (t, id, on, first, second, size = ICON) => turning(t, id, Boolean(on), [first, second], size, null);
 
+// A main button that went can still hear the pointer once more, so it's told.
+const letGo = (key) => { key.gone = true; key.view?.release(); key.view = null; };
+
 // What one view has moving: what the pointer is on, what is folding, what just arrived. A view makes
 // one in init() and draws with `const t = this.motion.on(theme(), cx)`, which carries it to every
 // shared piece, so a button needs no state of its own.
 export class Motion {
-  constructor() { this.over = new Set(); this.drawn = new Set(); this.folds = new Map(); this.sizes = new Map(); this.coming = new Set(); this.shown = new Set(); this.settled = new Set(); this.cx = null; this.lists = new Map(); this.asides = new Map(); this.icons = new Map(); this.iconsDrawn = new Set(); this.draws = 0; this.redraws = 0; this.turns = false; this.turn = 0; this.began = 0; this.whole = true; this.finished = true; this.looking = false; this.missed = 0; this.places = new Map(); this.placed = new Set(); this.back = this.seenAt = Date.now(); }
+  constructor() { this.over = new Set(); this.drawn = new Set(); this.folds = new Map(); this.sizes = new Map(); this.coming = new Set(); this.shown = new Set(); this.settled = new Set(); this.cx = null; this.lists = new Map(); this.asides = new Map(); this.icons = new Map(); this.iconsDrawn = new Set(); this.draws = 0; this.redraws = 0; this.turns = false; this.turn = 0; this.began = 0; this.whole = true; this.finished = true; this.looking = false; this.missed = 0; this.places = new Map(); this.placed = new Set(); this.back = this.seenAt = Date.now(); this.keys = new Map(); this.keysDrawn = new Set(); }
 
   // Every view draws inside this. Herdr stops a draw at about 50ms and shows "This view could not be
   // re-rendered" until one makes it, and a busy computer can do that to any of them. Nothing in the draw
@@ -183,11 +186,13 @@ export class Motion {
       for (const id of this.settled) if (!this.shown.has(id)) this.settled.delete(id);
       for (const id of this.icons.keys()) if (!this.iconsDrawn.has(id)) this.icons.delete(id);
       for (const id of this.places.keys()) if (!this.placed.has(id)) this.places.delete(id);
+      for (const [id, key] of this.keys) if (!this.keysDrawn.has(id)) { this.keys.delete(id); if (cx) cx.timer.after(0, () => letGo(key)); }
       this.draws++;
     }
     this.drawn.clear();
     this.iconsDrawn.clear();
     this.placed.clear();
+    this.keysDrawn.clear();
     this.shown.clear();
     this.tips?.next(cx, this); // Made by the first tooltip (tip.js).
     this.cx = cx; // For this draw only.
@@ -205,6 +210,11 @@ export class Motion {
     if (was?.place !== place) this.places.set(id, { place, since: was && now - this.back >= CATCH_UP_MS ? now : 0 });
     return now - this.places.get(id).since < policy.duration + LATE_MS ? policy : HELD;
   }
+
+  // What a main button keeps between draws (metal.js): where the pointer is on it, whether it's down, and its view. An id is
+  // one button's in its view: Herdr refuses a draw that has one view in two places.
+  key(id) { this.keysDrawn.add(id); if (!this.keys.has(id)) this.keys.set(id, { x: 0, w: 0, lit: false, down: false, view: null }); return this.keys.get(id); }
+  letGo() { for (const key of this.keys.values()) letGo(key); this.keys.clear(); }
 
   has(id) { return this.over.has(id); }
   // For a click that opens a menu, which takes the pointer without Herdr saying it left what's under it.

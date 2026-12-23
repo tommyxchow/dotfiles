@@ -100,8 +100,6 @@ const approved = (t) => {
     fresh: freshOf(t),
     // The second button at rest, and what the pointer and a press lay over it. See-through, so it's as clear on a card as on the page.
     key: `${tint}${dark ? "20" : "1f"}`, keyOver: `${tint}12`, keyPress: `${tint}1c`,
-    // The same two for the solid one.
-    solidOver: `${t.background}24`, solidPress: `${t.background}42`,
     // A text box, resting and pointed at. In light it's a step past the card, or only its edge would tell the two apart.
     field, fieldOver: field, fieldLine: `${tint}${dark ? "2e" : "5c"}`, fieldLineOver: edge(t),
     // Corners: a control or a row, then what holds them. One set inside another is that much less, so the two curves run level.
@@ -127,7 +125,7 @@ const NONE = "#00000000";
 const today = (t) => ({
   get fresh() { return freshOf(t); }, // Only when asked for.
   over: t.hover, on: t.selected, picked: t.raised, page: t.selected, faint: t.dim, line: t.border, rule: t.border, thread: `${t.dim}80`, card: t.hover, cardOver: t.selected, cardPress: t.selected,
-  key: NONE, keyOver: t.hover, keyPress: t.selected, solidOver: `${t.background}24`, solidPress: `${t.background}42`, field: NONE, fieldOver: NONE, fieldLine: edge(t), fieldLineOver: edge(t),
+  key: NONE, keyOver: t.hover, keyPress: t.selected, field: NONE, fieldOver: NONE, fieldLine: edge(t), fieldLineOver: edge(t),
   corner: RADIUS, box: CARD_RADIUS, apart: 0, drop: 8, steps: { done: t.dim, plain: t.dim, ahead: `${t.dim}59`, next: `${t.dim}a6`, skipped: `${t.dim}66` },
   dot: 8, tab: { tall: 35, icon: 0.6 }, clear: { icon: "mods/tc-docs/check.svg", of: 2 / 3 },
 });

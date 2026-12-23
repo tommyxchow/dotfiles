@@ -24,7 +24,7 @@ import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { LogReader } from "./shared/activity-view.js";
 import { NAME_GAP, namedLines, programAt, tipNaming } from "./shared/session-line.js";
 import { answersOf, dayOf } from "./shared/activity.js";
-import { sameQuestion } from "./shared/answer-text.js";
+import { isAnswered, sameQuestion } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
 import { count, day, moment } from "./shared/format.js";
 import { STOPPED } from "./shared/home-data.js";
@@ -35,7 +35,7 @@ import { choiceRows, idBesideIcons, letterPx } from "./shared/decided-view.js";
 import { answersTo, stillAsked } from "./shared/doc-answers.js";
 import { figures } from "./shared/figures.js";
 import { bigPicture, cardClosed, giveKeys, goesOnAs, hasUnsent, showPicture, shutPicture } from "./shared/ask-picture.js";
-import { iconButton } from "./shared/buttons.js";
+import { faced, iconButton } from "./shared/buttons.js";
 import { sidebarWidth } from "./shared/page-buttons.js";
 import { appsIn } from "./shared/harness.js";
 import { called } from "./shared/hq.js";
@@ -46,6 +46,7 @@ import { TEXT, ROW, ICON, lookOf, nested } from "./shared/look.js";
 import { Motion, NEXT, NO_FILL, PICK, SEEN_IN_A_ROW, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { lamp, needsHue } from "./shared/lamp.js";
+import { metal } from "./shared/metal.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
 const TITLE = "Inbox", FOLDED = "answer.folded";
@@ -102,6 +103,8 @@ const ALL = "answer", PAST = "decided";
 // Less than Herdr lets a draw go on.
 const DRAW_MS = 40;
 
+// How many answers there are in what `takes` gives.
+const manyOf = (parts) => parts.reduce((sum, [, asks]) => sum + asks.length, 0);
 const isRemote = (k) => k.address.includes("/");
 const hqTerminal = () => terminals().find((k) => isHq(k) && !isRemote(k));
 
@@ -640,9 +643,10 @@ export class Inbox {
   }
 
   // What the lamp says, Home's too: `hue` as lamp.js takes it, and how many wait on you. One you've sent no longer does, and does again
-  // if it didn't go. There's no light while the last of them are only on their way or still in the list.
+  // if it didn't go. A page that's sending holds its whole group, so only what has an answer counts as sent. There's no light while the
+  // last of them are only on their way or still in the list.
   light(answers) {
-    const { groups, waiting, open, missed } = answers, sent = groups.flatMap((group) => group.asks.filter((ask) => waiting.includes(ask) && this.answering.holds(group, ask))), left = open - sent.length + missed.length;
+    const { groups, waiting, open, missed } = answers, sent = groups.flatMap((group) => group.asks.filter((ask) => waiting.includes(ask) && isAnswered(this.answering.answer(ask)) && this.answering.holds(group, ask))), left = open - sent.length + missed.length;
     return { hue: left > 0 ? "needs" : this.allGone(answers) && !this.answering.onWay() ? "clear" : null, waiting: left };
   }
   // Nothing asks for you, and the last that did has left the list.
@@ -708,7 +712,7 @@ export class Inbox {
   }
   // Once two or more wait to go, one press sends them all, each session its own. Dimmed while they're on their way.
   sendAll(t) {
-    const waits = this.takes(null, true), ready = this.takes(null), many = (parts) => parts.reduce((sum, [, asks]) => sum + asks.length, 0), n = many(ready) || many(waits);
+    const waits = this.takes(null, true), ready = this.takes(null), n = manyOf(ready) || manyOf(waits);
     if (n < 2) return null;
     const label = `${SEND} ${n}`, says = (ready.length ? ready : waits).map(([group, asks]) => `${asks.map((ask) => `${ask.id ?? ""}${shownLetter(this.answering.answer(ask).pick)}`).join(" ")} to ${called(group.to.name, group.to.address)}`).join(", ");
     return { px: textPx(label, TEXT) + 2 * SEND_X, el: this.sendButton(t, "send-all", null, { label, sending: !ready.length, tip: `Sends ${says}` }) };
@@ -998,14 +1002,17 @@ export class Inbox {
     await going;
   }
   // Send, right beside what it sends: the question `of`, or all of them. It's dim while that's on its way, and as wide, so
-  // nothing moves. A board's question goes to HQ whoever asked it, which its tooltip says.
+  // nothing moves. A board's question goes to HQ whoever asked it, which its tooltip says. A row's is flat while two or
+  // more wait or are on their way, since the heading's sends them all, and it stays flat under the pointer as the others go.
   sendButton(t, id, of, { label = SEND, sending = false, card = null, tip = null } = {}) {
-    const { corner, solidOver, solidPress } = lookOf(t), radius = nested(corner, SEND_GAP), parts = this.takes(of);
+    const radius = nested(lookOf(t).corner, SEND_GAP), parts = this.takes(of);
     if (parts.length) this.saysIt.set(of, this.saysOf(parts));
-    return h_flex().id(id).h(SEND_PX).my((LINE_PX - SEND_PX) / 2).px(SEND_X).flex_none().items_center().line_height(`${LINE_PX}px`).rounded(radius).font_medium().bg(t.solid).text_color(t.solid_foreground)
+    const el = h_flex().id(id).h(SEND_PX).my((LINE_PX - SEND_PX) / 2).px(SEND_X).flex_none().items_center().line_height(`${LINE_PX}px`).font_medium();
+    // Down for as long as it's on its way.
+    return (of && !card && manyOf(this.takes(null, true)) > 1 ? faced(t, id, el, { face: lookOf(t).key, over: lookOf(t).keyOver, press: lookOf(t).keyPress }, radius).text_color(t.foreground).child(label)
+      : metal(t, id, el, label, { color: t.solid, words: t.solid_foreground, tall: SEND_PX, radius, held: sending }))
       .when(sending, (el) => el.opacity(0.6).on_click((_e, cx) => cx.stop_propagation()))
-      .when(!sending, (el) => el.cursor_pointer().map(tipOn(t, id, tip ?? (parts.length ? `To ${called(parts[0][0].to.name, parts[0][0].to.address)}` : null), tipNaming(t, (tip ? parts : parts.slice(0, 1)).map(([{ to }]) => ({ name: called(to.name, to.address), app: programAt(to.address) }))))).map(lights(t, id, { radius, color: solidOver, press: solidPress })).on_click((e, cx) => { cx.stop_propagation(); if (!isTwice(e)) this.send(of, cx, card); }))
-      .child(label);
+      .when(!sending, (el) => el.map(tipOn(t, id, tip ?? (parts.length ? `To ${called(parts[0][0].to.name, parts[0][0].to.address)}` : null), tipNaming(t, (tip ? parts : parts.slice(0, 1)).map(([{ to }]) => ({ name: called(to.name, to.address), app: programAt(to.address) }))))).on_click((e, cx) => { cx.stop_propagation(); if (!isTwice(e)) this.send(of, cx, card); }));
   }
   // Why one didn't go, under the question it was for.
   failure(t, group, ask, name) {

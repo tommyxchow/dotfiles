@@ -8,10 +8,11 @@ import { textPx } from "./lines.js";
 import { NO_FILL, lights, lit, more } from "./motion.js";
 import { NAME_GAP } from "./session-line.js";
 import { appIcon } from "./app-icon.js";
+import { metal } from "./metal.js";
 import { tipOn } from "./tip.js";
 
-// Every button is flat: one fill at rest, a step more under the pointer and another while it's pressed. Nothing
-// stands up from the page or moves, so its words stay where they are.
+// Every button is flat but one: a fill at rest, a step more under the pointer and another while it's pressed, and its words stay
+// where they are. The solid one is a key in a steel rim (metal.js), so depth says which one to press.
 
 // Its words are in its tooltip, so they're also what it's called.
 const square = (t, id, tip, base) => base.size(ROW).flex_none().flex().items_center().justify_center().text_size(TEXT).map(tipOn(t, id, tip)).when(Boolean(tip), (e) => e.accessibility_label(tip));
@@ -34,16 +35,16 @@ export function toggleButton(id, icon, on, tip, t, onClick, faded = false, radiu
 }
 
 // Gives `el`, a button with its id, its three fills. The last two are laid over the first. Call it before the words.
-const faced = (t, id, el, { face, over, press }, radius = lookOf(t).corner) => el.rounded(radius).bg(face).cursor_pointer().map(lights(t, id, { radius, color: over, press }));
+export const faced = (t, id, el, { face, over, press }, radius = lookOf(t).corner) => el.rounded(radius).bg(face).cursor_pointer().map(lights(t, id, { radius, color: over, press }));
 
 // The filled button, for the one thing a group is there to do. Off, it's dim, in a fill laid over what it's on,
 // so it's still a button inside a text box, which is a card's color in light. `ends` is for one that ends work for good, and is red.
 // `radius` is as for iconButton.
 export function solidButton(id, label, t, onClick, off = false, ends = false, radius = lookOf(t).corner) {
-  const { over, solidOver, solidPress } = lookOf(t), el = h_flex().id(id).h(ROW).px(13).min_w(72).flex_none().items_center().justify_center().text_size(TEXT).line_height(WORDS_TALL).font_semibold();
-  return (off ? el.rounded(radius).bg(over).text_color(t.dim) : faced(t, id, el, { face: ends ? t.ends : t.solid, over: solidOver, press: solidPress }, radius).text_color(ends ? t.background : t.solid_foreground))
-    .on_click((_e, cx) => { cx.stop_propagation(); if (!off) onClick(cx); })
-    .child(div().min_w(0).truncate().child(label));
+  const el = h_flex().id(id).h(ROW).px(13).min_w(72).flex_none().items_center().justify_center().text_size(TEXT).line_height(WORDS_TALL).font_semibold();
+  return (off ? el.rounded(radius).bg(lookOf(t).over).text_color(t.dim).child(div().min_w(0).truncate().child(label))
+    : metal(t, id, el, label, { color: ends ? t.ends : t.solid, words: ends ? t.background : t.solid_foreground, tall: ROW, radius, lift: ends ? 0.2 : undefined, tint: ends ? 0.45 : 0 }))
+    .on_click((_e, cx) => { cx.stop_propagation(); if (!off) onClick(cx); });
 }
 
 // What the solid one says when it sends: who it goes to is the quieter half, since what a press does is Send.

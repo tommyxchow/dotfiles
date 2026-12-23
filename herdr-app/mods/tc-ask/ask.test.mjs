@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { InputState } from "../../test/fake-modules/gpui-base.mjs";
-import { find, findAll, host, loadMod, style, text } from "../../test/fake-host.mjs";
+import { find, host, loadMod, style, text } from "../../test/fake-host.mjs";
 
 const claude = { name: "Claude Code", icon: "claude.svg", agent: true };
 const NAMES = ["hq", "nav", "export"];
@@ -20,7 +20,7 @@ async function open(props, at = []) {
     hold: (key) => find(draw(), "dialog-box").handlers.on_key_down({ key, is_held: true }, cx), press: () => find(draw(), "dialog-box").handlers.on_mouse_up({}, cx), focus: () => InputState.focused = null,
     keys: (...keys) => { for (const key of keys) { const shift = key.startsWith("shift-"); find(draw(), "dialog-box").handlers.on_key_down({ key: shift ? key.slice(6) : key, modifiers: { shift } }, cx); } return ask.on; },
     click: (id) => find(draw(), id).handlers.on_click({}, cx),
-    red: () => findAll(draw(), (n) => style(n, "bg") === "#ends").length > 0,
+    red: () => style(find(draw(), "ask-close"), "text_color") === "#background", // Words on red are the page's color (buttons.js).
   };
 }
 const SPACE = { close: "space", id: "s1" }, CLOSE = ["space.close", { id: "s1", confirmed: true }];

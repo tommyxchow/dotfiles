@@ -8,7 +8,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Textarea, TextareaState } from "gpui-base";
 import { nextCommand, theme } from "herdr";
-import { actionButton } from "./shared/actions.js";
+import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { answersStory, choiceRow } from "./shared/decided-view.js";
 import { agentCard } from "./shared/agent-card.js";
 import { reviewCard } from "./shared/review-card.js";
@@ -143,6 +143,8 @@ export default class Parts extends View {
   held(draw, says = ["Resting", "Pointed at", "Pressed"]) { return HOLD.map((end, i) => [says[i], draw(end)]); }
 
   controls(t) {
+    // A main button is told where the pointer is on it by the pointer itself (metal.js), so these are given it.
+    for (const [id, w] of [["solid", 72], ["ends", 72], ["act", ACTION_WIDTH]]) for (const end of ["@over", "@down"]) Object.assign(this.motion.key(`${id}${end}`), { x: 20, w, lit: true, down: end === "@down" });
     const icon = (name) => `mods/tc-docs/${name}.svg`, wide = (el) => div().w(230).child(el);
     const rows = [{ id: "m1", label: "Open in a tab", lead: svg(FILE).size(ICON), action: none, title: "Where pages open" }, { id: "m2", label: LONG, note: "from a session far away", checked: true, lead: svg(FILE).size(ICON), action: none },
       { id: "m3", label: "Mark all read", count: "12", action: none, line: true }, { id: "m4", label: "Only says something" }, { id: "m5", label: "Full width", on: true, action: none }, { id: "m6", label: "Wrap lines", on: false, action: none }];
@@ -154,6 +156,7 @@ export default class Parts extends View {
       this.part(t, "Quiet one", this.held((end) => textButton(`quiet${end}`, "Mark as done", t, none, null, true))),
       this.part(t, "Filled one", this.held((end) => textButton(`filled${end}`, "Open", t, none, null, false, true))),
       this.part(t, "Solid button", [...this.held((end) => solidButton(`solid${end}`, "Answer", t, none)), ["Off", solidButton("solid-off", "Send", t, none, true)], ["Long", solidButton("solid-long", "Send to nav-flicker", t, none)]]),
+      this.part(t, "Solid button that ends work", [...this.held((end) => solidButton(`ends${end}`, "Close", t, none, false, true)), ["Off", solidButton("ends-off", "Closing…", t, none, true)]]),
       this.part(t, "Main button of a card", [...this.held((end) => actionButton(t, `act${end}`, "answer", none)), ["Under another", actionButton(t, "act-quiet", "session", none, { quiet: true })], ["Just pressed", actionButton(t, "act-now", "copy", none, { now: "Copied" })]]),
       this.part(t, "Switch of a few", [["Two", switcher("two", [{ id: "a", label: "By day" }, { id: "b", label: "By kind" }], "a", t, none)], ["Three", switcher("three", [{ id: "a", label: "Branch" }, { id: "b@over", label: "Uncommitted" }, { id: "c", label: "Last commit" }], "c", t, none)], ["Icons", switcher("icons", [{ id: "a", label: "", icon: icon("list") }, { id: "b", label: "", icon: FILE }], "b", t, none)]]),
       this.part(t, "Text box", [["Empty", wide(field(t, "f1", this.empty, false))], ["Pointed at", wide(field(t, "f2@over", this.empty, false))], ["Has the keyboard", wide(field(t, "f3", this.empty, true))], ["Typed, one found", wide(field(t, "f4", this.typed, true, { note: "1 of 12", clear: none }))], ["Nothing found", wide(field(t, "f5", this.typed, false, { note: "None", tone: t.error_words, clear: none }))], ["Long", wide(field(t, "f6", this.long, false, { clear: none }))]]),

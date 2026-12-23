@@ -96,7 +96,7 @@ export class RowViews {
       // Herdr never says the pointer left a row that went.
       own.gone = true;
       for (const cards of own.list.motion.tips?.cards ?? []) { const left = cards.dropped(own); if (left === null) made = true; else if (left && !left.gone) cx.notify(left.entity); }
-      own.entity.release(); this.views.delete(id);
+      own.motion?.letGo(); own.entity.release(); this.views.delete(id);
     }
     if (made) cx.notify();
   }

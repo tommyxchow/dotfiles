@@ -34,6 +34,16 @@ export const at = (color, part) => `${color.slice(0, 7)}${Math.round(Math.max(0,
 // `edge` leaves only that much of it, all the way around.
 export const solid = (it, fill, edge = 0) => paint(kept(JSON.stringify([it, edge]), () => { const path = boxed(PathBuilder.fill(), it); return (edge ? boxed(path, inner(it, edge)) : path).build(); }), fill);
 
+// A box as wide as what it's in and `tall`, for one whose width only Herdr knows. A place in a path is px or a share, never both, so its
+// right end is a piece of its own, a px over the rest, where two of one color leave no seam. So only for a color that isn't see-through.
+export function stretched(tall, round, fill) {
+  const r = Math.min(round, tall / 2), k = r * (1 - ROUND), b = tall;
+  const rest = kept(`rest ${tall} ${r}`, () => PathBuilder.fill().move_to("100%", 0).line_to("100%", b).line_to(r, b).cubic_bezier_to(0, b - r, k, b, 0, b - k).line_to(0, r).cubic_bezier_to(r, 0, 0, k, k, 0).close().build());
+  if (!r) return [globalThis.window.paint_path(rest, fill).absolute().inset_0()];
+  const end = kept(`end ${tall} ${r}`, () => PathBuilder.fill().move_to(0, 0).line_to(1, 0).cubic_bezier_to(r + 1, r, r + 1 - k, 0, r + 1, k).line_to(r + 1, b - r).cubic_bezier_to(1, b, r + 1, b - k, r + 1 - k, b).line_to(0, b).close().build());
+  return [globalThis.window.paint_path(rest, fill).absolute().top(0).left(0).right(r).h(tall), globalThis.window.paint_path(end, fill).absolute().top(0).right(0).w(r + 1).h(tall)];
+}
+
 // Light that stands at `x` on the box and is gone `reach` px to each side, as two halves, since a gradient has two colors.
 export function lit(it, x, reach, color, peak, edge = 0) {
   const c = Math.max(it.x + it.r + 1, Math.min(it.x + it.w - it.r - 1, x)), end = it.x + it.w;
