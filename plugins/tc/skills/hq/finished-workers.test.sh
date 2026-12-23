@@ -733,6 +733,9 @@ cat >"$state/board.md" <<'EOF'
 - hand-me (t74): app, export fix. Plan approval · me
 EOF
 
+# Looking alone ends nothing. A few workers show that, since listing them all takes minutes on Windows.
+cp "$stub/ls.json" "$stub/ls.all"
+jq '.terminals |= map(select(.address | IN("t10", "t30", "t24", "t41", "t83", "t62")))' "$stub/ls.all" >"$stub/ls.json"
 # The first look at what runs fails, which must not pass for nothing running.
 touch "$stub/table-fails"
 out=$(bash "$script")
@@ -745,6 +748,58 @@ expect() {
     failed=1
   fi
 }
+
+expect end   clean      "a worker that can end is listed so"
+expect keep  outside    "and one that stays, with no first look at what runs"
+expect pause paused     "and one that can pause"
+
+if printf '%s\n' "$out" | grep -q '^      ended'; then
+  echo "FAIL  without --apply nothing is ended"
+  failed=1
+fi
+[ -s "$stub/log" ] && { echo "FAIL  without --apply hc kill or rm ran"; failed=1; }
+[ -s "$stub/killed" ] && { echo "FAIL  without --apply no process is stopped"; failed=1; }
+[ "$(wc -l <"$state/kept" | tr -d ' ')" = 2 ] || { echo "FAIL  without --apply the kept file isn't rewritten"; failed=1; }
+printf '%s\n' "$out" | grep -q "(t83)" && { echo "FAIL  a session hq picked up isn't listed"; failed=1; }
+printf '%s\n' "$out" | grep -q '^orphan ' && { echo "FAIL  a process whose worktree has a live terminal isn't listed as an orphan"; failed=1; }
+
+# A board with no Needs you section settles nothing.
+mv "$state/board.md" "$state/board.away"
+jq '.terminals |= map(select(.name == "answered"))' "$stub/ls.all" >"$stub/ls.json"
+bash "$script" | grep -qE "^keep +answered \(" || { echo "FAIL  with no board, a question Needs you once named stays open"; failed=1; }
+mv "$state/board.away" "$state/board.md"
+mv "$stub/ls.all" "$stub/ls.json"
+
+# The clean, oc-done, turn-ok and paused workers' plans sit in tickets' folders, one with
+# another worker's report in it and one with a file in its place. The reporter
+# worker's label writes the home folder as ~, and its ticket has a doc. The moot
+# worker's leaves ~/docs, and its branch is no ticket.
+jq --arg plan "$tmp/home/docs/ABC-9/plan.md" '(.terminals[] | select(.address == "t12")).labels = {"tc.plan": $plan}
+  | (.terminals[] | select(.address == "t18")).labels = {"tc.plan": "~/docs/ABC-10/plan.md"}
+  | (.terminals[] | select(.address == "t10")).labels = {"tc.plan": "~/docs/ABC-8/plan.md"}
+  | (.terminals[] | select(.address == "t91")).labels = {"tc.plan": "~/docs/ABC-7/plan.md"}
+  | (.terminals[] | select(.address == "t41")).labels = {"tc.plan": "~/docs/ABC-41/plan.md"}
+  | (.terminals[] | select(.address == "t77")).labels = {"tc.plan": "~/docs/../other/plan.md"}' "$stub/ls.json" >"$stub/ls.new" &&
+  mv "$stub/ls.new" "$stub/ls.json"
+mkdir -p "$HOME/docs/ABC-9" "$HOME/docs/ABC-10" && echo "in the way" >"$HOME/docs/ABC-7"
+echo "# Report: other" >"$HOME/docs/ABC-9/report-other.md"
+echo "# The plan" >"$HOME/docs/ABC-10/plan.md"
+echo "mine" >"$HOME/report-moot.md"
+
+# The clean worker's last message is a note after its full close, and the
+# oc-done worker's is a full close itself.
+mkdir -p "$state/closes/reports"
+printf 'The page loads.\n\nChecks: all ran.\n' >"$state/closes/reports/clean-t10.md"
+printf 'An old one.\n\nChecks: none.\n' >"$state/closes/reports/clean-t9.md"
+
+# --apply, with the junk worker given new work between the listing and its end,
+# and the turn-ok worker never quitting on /exit.
+echo t20 >"$stub/moved"
+echo t91 >"$stub/stuck"
+mkdir -p "$HOME/.claude/sessions" && echo '{"bridgeSessionId": "session_1"}' | tee "$HOME/.claude/sessions/1010.json" >"$HOME/.claude/sessions/1091.json"
+rm -f "$stub/ls-calls"
+out=$(bash "$script" --apply)
+log=$(cat "$stub/log")
 
 expect end   clean      "a pushed worker whose PR merged can end"
 expect keep  ghe        "an open PR on a GitHub Enterprise host keeps it"
@@ -839,55 +894,6 @@ expect keep  pause-dirty  "uncommitted work in its worktree keeps it"
 expect keep  pause-local  "an unpushed commit keeps it"
 expect keep  pause-shared "uncommitted work in a shared checkout keeps it"
 
-if printf '%s\n' "$out" | grep -q '^      ended'; then
-  echo "FAIL  without --apply nothing is ended"
-  failed=1
-fi
-[ -s "$stub/log" ] && { echo "FAIL  without --apply hc kill or rm ran"; failed=1; }
-[ -s "$stub/killed" ] && { echo "FAIL  without --apply no process is stopped"; failed=1; }
-[ "$(wc -l <"$state/kept" | tr -d ' ')" = 2 ] || { echo "FAIL  without --apply the kept file isn't rewritten"; failed=1; }
-printf '%s\n' "$out" | grep -q "(t83)" && { echo "FAIL  a session hq picked up isn't listed"; failed=1; }
-printf '%s\n' "$out" | grep -q '^orphan ' && { echo "FAIL  a process whose worktree has a live terminal isn't listed as an orphan"; failed=1; }
-
-# A board with no Needs you section settles nothing. Only that worker is listed,
-# since a listing of them all takes minutes on Windows.
-mv "$state/board.md" "$state/board.away"
-cp "$stub/ls.json" "$stub/ls.all"
-jq '.terminals |= map(select(.name == "answered"))' "$stub/ls.all" >"$stub/ls.json"
-bash "$script" | grep -qE "^keep +answered \(" || { echo "FAIL  with no board, a question Needs you once named stays open"; failed=1; }
-mv "$state/board.away" "$state/board.md"
-mv "$stub/ls.all" "$stub/ls.json"
-
-# The clean, oc-done, turn-ok and paused workers' plans sit in tickets' folders, one with
-# another worker's report in it and one with a file in its place. The reporter
-# worker's label writes the home folder as ~, and its ticket has a doc. The moot
-# worker's leaves ~/docs, and its branch is no ticket.
-jq --arg plan "$tmp/home/docs/ABC-9/plan.md" '(.terminals[] | select(.address == "t12")).labels = {"tc.plan": $plan}
-  | (.terminals[] | select(.address == "t18")).labels = {"tc.plan": "~/docs/ABC-10/plan.md"}
-  | (.terminals[] | select(.address == "t10")).labels = {"tc.plan": "~/docs/ABC-8/plan.md"}
-  | (.terminals[] | select(.address == "t91")).labels = {"tc.plan": "~/docs/ABC-7/plan.md"}
-  | (.terminals[] | select(.address == "t41")).labels = {"tc.plan": "~/docs/ABC-41/plan.md"}
-  | (.terminals[] | select(.address == "t77")).labels = {"tc.plan": "~/docs/../other/plan.md"}' "$stub/ls.json" >"$stub/ls.new" &&
-  mv "$stub/ls.new" "$stub/ls.json"
-mkdir -p "$HOME/docs/ABC-9" "$HOME/docs/ABC-10" && echo "in the way" >"$HOME/docs/ABC-7"
-echo "# Report: other" >"$HOME/docs/ABC-9/report-other.md"
-echo "# The plan" >"$HOME/docs/ABC-10/plan.md"
-echo "mine" >"$HOME/report-moot.md"
-
-# The clean worker's last message is a note after its full close, and the
-# oc-done worker's is a full close itself.
-mkdir -p "$state/closes/reports"
-printf 'The page loads.\n\nChecks: all ran.\n' >"$state/closes/reports/clean-t10.md"
-printf 'An old one.\n\nChecks: none.\n' >"$state/closes/reports/clean-t9.md"
-
-# --apply, with the junk worker given new work between the listing and its end,
-# and the turn-ok worker never quitting on /exit.
-echo t20 >"$stub/moved"
-echo t91 >"$stub/stuck"
-mkdir -p "$HOME/.claude/sessions" && echo '{"bridgeSessionId": "session_1"}' | tee "$HOME/.claude/sessions/1010.json" >"$HOME/.claude/sessions/1091.json"
-rm -f "$stub/ls-calls"
-out=$(bash "$script" --apply)
-log=$(cat "$stub/log")
 
 killed=$(sort -n "$stub/killed" 2>/dev/null | tr '\n' ' ')
 [ "$killed" = "2001 2020 2027 " ] ||
@@ -983,155 +989,18 @@ printf '%s\n' "$out" | grep -A4 '^      ended turn-ok (t91)' | grep -q "report c
   { echo "FAIL  --apply keeps the close and says so when the report can't be filed"; failed=1; }
 [ -f "$state/closes/seen/junk.md" ] || { echo "FAIL  a skipped worker keeps its close"; failed=1; }
 
-# The words that say something still runs, on the function alone, since each
-# would take a worker of its own above.
+# Whether a close says something still runs, on the function alone, since each would take a worker of its own
+# above. still-running.test.mjs has the many ways to say it.
 eval "$(sed -n '/^close_leaves_running() {/,/^}/p' "$script")"
 here=$(dirname "$script")
 says_running() {
   printf '%s\n' "$1" >"$tmp/said.md"
   (closes="$tmp/none" name=x address=t0 server_list=""; close_leaves_running "$tmp/said.md")
 }
-while IFS= read -r said; do
+for said in "The upload is still running." "Try it at http://myhost:5173 first." "It serves on ports 3000 and 3001."; do
   says_running "$said" || { echo "FAIL  this says something still runs: $said"; failed=1; }
-done <<'EOF'
-I left the dev server running so you can try it.
-The dev server is now running in its own terminal.
-Leaving the upload running overnight.
-The upload keeps going in the background.
-The tests pass and the dev server is still running.
-CI is green, and the preview is still up.
-The server is still running, so there is no need to start it.
-The upload is still running and shouldn't be stopped.
-Try it at http://myhost:5173 first.
-It serves on ports 3000 and 3001.
-No need to restart it: the dev server is still running.
-The upload isn't done yet: it is still running in the background.
-I didn't stop the dev server because it is still running for you.
-Nothing to do on your side - the upload is still running.
-Not finished (the upload is still running).
-The server I started for the tests is still running.
-The test server is still running.
-The dev server still runs in its own terminal.
-The export is still uploading.
-The upload continues in the background.
-The preview server stays open so you can try it.
-The recording is still in progress.
-I left the dev server up so you can try it.
-I kept the preview server up.
-I left the preview open in its own terminal.
-It's running in its own terminal so you can try it.
-The dev server’s running in its own terminal.
-They're running in their own terminals.
-The dev server runs in its own terminal.
-The server remains running.
-The background job is still uploading the backup, about an hour left.
-A background task is still running the dev server for you.
-The background job is still running, uploading the backup.
-A background task is still running: the dev server for you.
-A review is still running with the dev server I left up for it.
-The code review is running on the preview server I kept up.
-The tests are still running against the dev server I left up.
-The preview server and a second review are still running.
-The upload and the review are still running.
-The upload and the tests are still running.
-The upload, the review and the tests are still running.
-The upload, the review, and the tests are still running.
-The seed script and the review are still running.
-The database seed and the tests are still running.
-The shared upload and the review are still running.
-The server I started and the tests are still running.
-The dev server keeps running--try it.
-The review `app` is still running.
-- **The upload** and the review are still running.
-Two uploads and the review are still running.
-CI and the tests are still running, and the upload and the review are still running.
-The upload of the edited photos and the review are still running.
-The upload that I pushed and the tests are still running.
-My newly shared upload and the review are still running.
-The review is still running and so is the upload.
-The review is still running. So is the upload.
-The review is still running, and the upload is too.
-CI is still running, as well as the upload.
-The review, along with the upload, is still running.
-The review is running and the upload has an hour left.
-The upload isn't finished and the review is still running.
-I started an upload and the review is still running.
-The backup is uploading and CI is still running.
-The PR preview is still open.
-The PR is open for review with the emulator still open.
-The PR is open and the preview server is running.
-The review is still running, and the upload will finish overnight.
-The review is still running, and I'm uploading the video.
-The review is still running, and I kept the dev server for you.
-The review is still running, and you can try it on the dev server.
-The review is still running, and the server was restarted.
-The review is still running, and the dev server works on your phone.
-The review is still running while the upload waits its turn.
-I left the dev server and the tunnel running.
-Nothing is running except the dev server.
-Nothing else is running, just the upload.
-I left the server on.
-I have a dev server running for you.
-Dev server: running.
-The upload is at 40%.
-The upload isn't done yet.
-The encode runs overnight.
-| Dev server | up |
-Nothing else is running, and the upload goes on overnight.
-The upload that isn't done is still running.
-EOF
-while IFS= read -r said; do
-  says_running "$said" && { echo "FAIL  this says nothing of mine runs: $said"; failed=1; }
-done <<'EOF'
-CI is still running on main.
-The Windows tests are still running.
-CI run 123 on main is still running.
-CI still runs on the last push.
-The tests are still running in CI.
-CI is still running on the PR.
-CI is still running on GitHub.
-The final review is still running in the background.
-A fresh review of the diff still runs.
-The review of `main` is still running.
-The final review and the tests are still running.
-CI and a second review are still running.
-The fix is pushed and the tests are still running.
-The fix is pushed, and the review and the tests are still running.
-The plan and the docs are updated.
-The PR title and body are updated.
-The screenshots and the video are uploaded.
-The branch and the PR are up to date.
-The PR and its ticket are open.
-Everything works and the tests are still running.
-Tests pass and the review and CI are still running.
-Pushed, and no server is left running.
-Nothing is running now.
-The server isn't running any more.
-The dev server is no longer running.
-The docs are up to date.
-The draft PR is open.
-PR 41 is still open on GitHub.
-Picks a to c are open to a veto.
-Question 7 is still open.
-It is live at https://example.com/demo.
-Both commits landed, and CI is still running.
-Live on main, and the Windows tests are still running.
-The review is still running, so I'll wait for it.
-CI is still running and takes about eight minutes.
-CI is still running on it, and I'll fix or revert it if it turns red.
-Picks a to c are still open to Tommy's veto tonight.
-I have nothing left running.
-The full test run is going again on that commit, and the push waits on it.
-The balanced bars are live on both, with nothing left running.
-EOF
-# A line that goes on from the one above.
-says_running "The upload
-and the review are still running." || { echo "FAIL  a sentence over two lines is read whole"; failed=1; }
-# A heading or a label above one isn't.
-for said in "Verdict: good, nothing for you" "## Nothing left" "**No blockers**" "**Draft PR #12**" "Checks: local check ran, uat skipped because no screen"; do
-  says_running "$said
-The server is still up." || { echo "FAIL  this takes in the line under it: $said"; failed=1; }
 done
+says_running "CI is still running on main." && { echo "FAIL  CI alone counts as something of mine"; failed=1; }
 (here="$tmp/none"; says_running "All done.") || { echo "FAIL  a reader that can't run counts as something running"; failed=1; }
 
 if [ "$failed" = 0 ]; then

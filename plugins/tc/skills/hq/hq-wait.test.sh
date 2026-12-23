@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for hq-wait.sh. Run: bash plugins/tc/skills/hq/hq-wait.test.sh
-# With `answers`, `away` or `rest` it runs only that part, so they can run at once.
+# It runs its four parts at once, each in a folder of its own, since nearly all
+# of it is waiting. With a part's name, like `answers`, it runs only that one.
 # The wrapper runs beside a fake hc that waits for $STUB/news to appear,
 # prints it, and exits with $STUB/code. Every wait for
 # something to happen has a deadline of its own, well past what an idle
@@ -10,6 +11,17 @@ here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
+parts="answers away one-run between"
+if [ $# = 0 ]; then
+  for part in $parts; do
+    bash "$0" "$part" >"$tmp/$part" 2>&1 || echo "$part" >>"$tmp/failed" &
+  done
+  wait
+  for part in $parts; do cat "$tmp/$part"; done
+  [ ! -e "$tmp/failed" ]
+  exit
+fi
+case " $parts " in *" $1 "*) ;; *) echo "hq-wait.test.sh: no part named $1, only $parts" >&2; exit 64 ;; esac
 
 hq="$tmp/hq"
 stub="$tmp/stub"
@@ -87,6 +99,9 @@ within() {
     sleep 0.1
   done
 }
+# end_on_purpose <address> [<seconds ago>]: what finished-workers.sh, or HQ
+# by hand, writes just before it ends a terminal.
+end_on_purpose() { printf '%s %s\n' "$1" "$(($(date +%s) - ${2:-0}))" >>"$HOME/.local/state/hq/ended"; }
 alive() { kill -0 "$1" 2>/dev/null; }
 gone() { ! kill -0 "$1" 2>/dev/null; }
 started() { [ -f "$stub/hc.pid" ]; }
@@ -109,6 +124,7 @@ children() {
   echo ']}'
 }
 
+# quiet_for <seconds> <what the case shows>: the wrapper is still waiting.
 quiet_for() {
   bash "$hq/hq-wait.sh" >"$stub/quiet.out" &
   wrapper=$!
@@ -119,7 +135,7 @@ quiet_for() {
   wait "$wrapper" 2>/dev/null
 }
 
-if [ "${1:-answers}" = answers ]; then
+if [ "$1" = answers ]; then
 # answer <to> <answer's other fields as JSON> [typed]: a line as activity.mjs
 # writes it, given now.
 answer() {
@@ -214,7 +230,7 @@ out=$(HQ_WATCH_EVERY=60 bash "$hq/hq-wait.sh"); code=$?
 check "and one that lands as a worker's news ends the wait" 0 "^reason: answered$" "$code" "$out"
 check "beside that news" 0 '"terminal":"t7g"' "$code" "$out"
 fi
-if [ "${1:-away}" = away ]; then
+if [ "$1" = away ]; then
 # typed <seconds ago>: HQ's transcript, with something I typed to it then and a
 # worker's message and a tool's output since.
 typed() {
@@ -274,10 +290,7 @@ case "$(uname -s)" in
     case "$real" in "" | *[!0-9]*) echo "FAIL  this computer should say how long it has gone untouched, said: $real"; failed=1 ;; esac ;;
 esac
 fi
-if [ "${1:-rest}" != rest ]; then
-  [ "$failed" = 0 ] && echo "hq-wait.sh $1: all passed"
-  exit "$failed"
-fi
+if [ "$1" = one-run ]; then
 
 reset
 (sleep 1; printf 'reason: done\nt3 nav-flicker\n' >"$stub/news") &
@@ -311,10 +324,6 @@ children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
 (within 30 started; children t7g stuck-watch 1 working >"$stub/ls") &
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a child that exits ends it" 0 "^t7n dotfiles-edits: exited$" "$code" "$out"
-
-# end_on_purpose <address> [<seconds ago>]: what finished-workers.sh, or HQ
-# by hand, writes just before it ends a terminal.
-end_on_purpose() { printf '%s %s\n' "$1" "$(($(date +%s) - ${2:-0}))" >>"$HOME/.local/state/hq/ended"; }
 
 reset
 children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
@@ -505,9 +514,10 @@ sleep 0.5
 kill "$wrapper"
 within 30 gone "$wrapper" || { echo "FAIL  stopping the wrapper in a quiet spell didn't end it"; failed=1; }
 
+fi
+if [ "$1" = between ]; then
 # Each run hands its list of children to the next, so a child that moves
 # while no wait runs, or while a ghost takes its news, is still reported.
-# quiet_for <seconds> <what the case shows>: the wrapper is still waiting.
 
 reset
 children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
@@ -668,6 +678,7 @@ children t7g stuck-watch 1 working >"$stub/ls"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "hc's empty return with nothing working ends it" 0 "^reason: idle$" "$code" "$out"
 printf '%s\n' "$out" | grep -q '"reason"' && { echo "FAIL  the empty return was printed with the idle reason: $out"; failed=1; }
+fi
 
-[ "$failed" = 0 ] && echo "hq-wait.sh: all passed"
+[ "$failed" = 0 ] && echo "hq-wait.sh $1: all passed"
 exit "$failed"
