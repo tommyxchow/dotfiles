@@ -10,7 +10,7 @@ failed=0
 
 # Every tool on the list except ffmpeg (optional) and jq (needed).
 mkdir -p "$tmp/bin"
-for tool in node gh pnpm curl typescript-language-server zsh; do
+for tool in node gh pnpm curl typescript-language-server uv zsh; do
   printf '#!/bin/sh\n' > "$tmp/bin/$tool"
   chmod +x "$tmp/bin/$tool"
 done
@@ -45,9 +45,9 @@ expect macos "  NOTE  ffmpeg is missing (optional): uat walkthrough videos come 
 expect other "  NOTE  ffmpeg is missing (optional): uat walkthrough videos come out bigger and skip the black and frozen frame checks; run install ffmpeg" \
   "another platform gets a plain install line"
 
-expect windows "  OK    node, gh, pnpm, curl, typescript-language-server on PATH" \
+expect windows "  OK    node, gh, pnpm, curl, typescript-language-server, uv on PATH" \
   "present tools share one OK line on Windows, without zsh, which Windows doesn't check"
-expect macos "  OK    node, gh, pnpm, curl, typescript-language-server, zsh on PATH" \
+expect macos "  OK    node, gh, pnpm, curl, typescript-language-server, uv, zsh on PATH" \
   "present tools share one OK line on macOS"
 refute windows "node is missing" "a present tool prints no WARN on Windows"
 refute macos "node is missing" "a present tool prints no WARN on macOS"

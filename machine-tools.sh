@@ -16,6 +16,7 @@ pnpm|needed|winget install --id pnpm.pnpm -e|brew install pnpm|JS installs canno
 curl|needed|winget install --id cURL.cURL -e|brew install curl|wait-for cannot tell when a server is up
 typescript-language-server|needed|pnpm add -g typescript-language-server typescript|pnpm add -g typescript-language-server typescript|the typescript-lsp plugin fails without a message
 ffmpeg|optional|winget install --id Gyan.FFmpeg -e|brew install ffmpeg|uat walkthrough videos come out bigger and skip the black and frozen frame checks
+uv|optional|winget install --id astral-sh.uv -e|brew install uv|resync cannot scan updates to outside skills
 zsh|optional||brew install zsh|shell-parse-guard cannot check a command before it runs
 '
 

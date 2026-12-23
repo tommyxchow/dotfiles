@@ -46,6 +46,8 @@ export const PUBLIC_HOSTS = [
   "creativecommons.org", "doi.org", "fightforthehuman.com",
   // The licence link in the fonts' OFL.txt files, and Allo's author and Source Serif's in their copyright lines.
   "scripts.sil.org", "joshpuckett.me", "www.adobe.com",
+  // Python's public package index and its file host, in scan-skill.py.lock.
+  "pypi.org", "files.pythonhosted.org",
   // RFC 2606 names reserved for examples.
   "example.com", "example.org", "example.net", "example", "test", "invalid", "localhost",
 ];
