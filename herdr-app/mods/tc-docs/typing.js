@@ -12,7 +12,7 @@ import { tipRoom } from "./shared/tip.js";
 import { textPx } from "./shared/lines.js";
 import { iconPx, named, programAt } from "./shared/session-line.js";
 import { called } from "./shared/hq.js";
-import { ROW, TEXT, lookOf } from "./shared/look.js";
+import { FLOAT_PAD, TEXT, lookOf } from "./shared/look.js";
 
 // A session in another tab or space is on screen within a few frames; past two seconds it isn't coming.
 const LOOK_MS = 50, SHOWN_MS = 2000;
@@ -59,13 +59,13 @@ async function type(to, words, doc, cx, press) {
 const typed = (said) => `Typed ${said ? `${said} ` : ""}into`, COPIED = "and still copied", NAME_MAX = 240;
 // Just under the press that asked for it, with Send a step to its left: Herdr's own "pointer" is gone by
 // now. Herdr keeps a window in at the bottom but not at the right, so it ends by the page's right edge.
-const BUTTONS = 194; // All of the bar but its words.
+const BUTTONS = 190; // All of the bar but its words.
 function under(press, { to, said, copied }) {
   const width = textPx(typed(said), TEXT) + Math.min(NAME_MAX, textPx(called(to.name, to.address), TEXT)) + iconPx(programAt(to.address)) + (copied ? textPx(COPIED, TEXT) : 0) + BUTTONS;
   return { x: Math.max(8, Math.min(press.x - 260, press.right - 8 - width)), y: press.y + 12 };
 }
 
-// The bar. It goes once the words are sent or the session is left. Only its own Send marks the doc done:
+// The bar, with the room around its buttons that every bar that floats has. It goes once the words are sent or the session is left. Only its own Send marks the doc done:
 // a session can start working for many reasons, so after Enter there its next verdict says so.
 export class SendBar {
   constructor(cx) {
@@ -99,7 +99,7 @@ export class SendBar {
 
   render(t) {
     const { box, line } = lookOf(t), hold = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
-    return h_flex().id("send-bar").map(tipRoom(t, "send-bar", 8)).h(ROW + 16).pl(14).pr(8).gap(12).items_center().rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT).font_medium().text_color(t.muted)
+    return h_flex().id("send-bar").map(tipRoom(t, "send-bar", FLOAT_PAD)).py(FLOAT_PAD).pl(14).pr(FLOAT_PAD).gap(12).items_center().rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT).font_medium().text_color(t.muted)
       .child(h_flex().gap(4).child(this.failed ? "Couldn't press Enter in" : typed(this.said)).child(h_flex().max_w(NAME_MAX).text_color(t.foreground).children(named(t, called(this.to.name, this.to.address), [{ name: called(this.to.name, this.to.address), app: programAt(this.to.address) }]))).when(Boolean(this.copied), (e) => e.child(COPIED)))
       .child(h_flex().gap(8).items_center()
         .child(hold(solidButton("send-now", this.sending ? "Sending…" : "Send", t, (cx) => cx.spawn((cx) => this.send(cx)))))
