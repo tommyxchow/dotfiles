@@ -133,7 +133,7 @@ with `hc label`: `model`, the live model's name, so it follows `/model`;
 `effort`; and the context as `30% 120K/400K`, the same text as the statusline,
 under `ctx` or `ctxhigh`, clearing the one that doesn't apply. The fourth,
 `usage`, carries the rate-limit segment without its colors, like
-`5h 82% 1h 48m · 7d 40%`, so hq can ask before starting a worker on a nearly
+`5h 82% 1h 48m · 7d 40%`, so hq can hold new work back on a nearly
 spent window. The sidebar doesn't show it. It is empty on API pricing, which
 sends no rate limits, and hq skips the check then. The fifth, `limits`, has the
 same windows for the Home page's usage chart, as `5h:82:1766273400 7d:40:1766613600`:
