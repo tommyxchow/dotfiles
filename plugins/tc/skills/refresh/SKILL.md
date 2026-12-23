@@ -14,7 +14,7 @@ Honor the `AGENTS.md` holds, the versions the repo deliberately keeps back. `aud
 
 ## Collision: machine vs repo
 
-If this workspace **is the dotfiles/chow config repo**, which you can tell by an `install.sh` at the root plus `docs/resync.md`, **stop**. There, `audit` / `plan` is the setup audit: follow `docs/audit.md` and change nothing. Any other mode, including a bare `/refresh`, follows `docs/resync.md`, which covers the pull, the installer, plugins, and the leftover sweep rather than packages. Elsewhere, "resync" or "sync" means pull the latest changes, not this skill.
+If this workspace **is the dotfiles/chow config repo**, which you can tell by an `install.sh` at the root plus `docs/resync.md`, **stop**. There, `audit` / `plan` is the setup audit: follow `docs/audit.md` and change nothing, or say so and stop where that file is missing. Any other mode, including a bare `/refresh`, follows `docs/resync.md`, which covers the pull, the installer, plugins, and the leftover sweep rather than packages. Elsewhere, "resync" or "sync" means pull the latest changes, not this skill.
 
 ## Modes
 

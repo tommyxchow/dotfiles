@@ -48,7 +48,7 @@ Build the pool, the set of files this run covers, by following [references/scope
 - A small pool (≈2-5 files) gets one combined inline review covering all four checklist sections, because one read can hold the pool and four subagents would be wasted on it.
 - A large pool gets the four lenses. Shard a lens across dirs only when its prompt would be huge, which is a soft judgment call. Shards are parallel copies of the same four lenses, not new lens types.
 
-Size from the pool file set, not `git diff` (see the post-commit case in `references/scope.md`). The lens `~8` is a **report cap**, not a read cap: keep reviewing the whole pool even with 8 rows, and don't manufacture findings to fill 8.
+Size from the pool file set, not `git diff` (see the post-commit case in `references/scope.md`). Each lens reviews the whole pool.
 
 ## Phase 0.5 — Prettier + ESLint prep
 

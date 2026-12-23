@@ -14,7 +14,7 @@ One section per review lens, plus the shared **Finding format** and **Restraint*
 
 ## Finding format
 
-Return findings only, with no fixes and no prose narration. Report at most ~8, highest-value first. That is a report cap, not a read cap, so still review the whole pool. Write one row per finding:
+Return findings only, with no fixes and no prose narration. Report every one worth fixing, highest-value first, from the whole pool. Write one row per finding:
 
 ```
 severity | confidence | file:line | finding | cost | proposed fix

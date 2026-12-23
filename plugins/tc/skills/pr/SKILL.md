@@ -155,10 +155,10 @@ Include numbers whenever they are cheap to get and change how the reader reads t
 
 ## Report
 
-Follow the global Communication and Session flow rules. Open with the PR's state and URL. When a check is red or still pending, put the checks tab link, `<pr url>/checks`, next to its name so the user lands on the failing job in one click. A green run needs no link. Summarize meaningful fixes and verification evidence, then anything unverified or needing the user's decision. End with the open taste calls in pass's "Your call" shape, after anything needing the user's decision. Say how many checklist items are proven when that helps explain a substantial checklist, and leave out routine narration of each step.
+Follow the global Communication and Session flow rules. Open with the PR's state, linked on its name. When a check is red or still pending, put the checks tab link, `<pr url>/checks`, next to its name so the user lands on the failing job in one click. A green run needs no link. Summarize meaningful fixes and verification evidence, then anything unverified or needing the user's decision. End with the open taste calls in pass's "Your call" shape, after anything needing the user's decision. Say how many checklist items are proven when that helps explain a substantial checklist, and leave out routine narration of each step.
 
 ```
-Draft PR opened: https://github.com/org/app/pull/412. Viewers can no longer edit invoices, at the button and at the server.
+The draft is up as [#412](https://github.com/org/app/pull/412). Viewers can no longer edit invoices, at the button and at the server.
 
 All six checklist items are proven by tests. `uat` checked the two visual ones in a headless browser. Review in a fresh subagent found a missing ownership check on the duplicate route, fixed with a test for that ownership check. The final diff is reviewed, the local check passes, and CI is green.
 
