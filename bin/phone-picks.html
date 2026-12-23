@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>__TITLE__</title>
+<meta name="claude:search" content="A short set of choices to answer one at a time on a phone. Tap an option, add a note under it if needed, then check every answer in one list and copy them. Quiet and card based, like a one-question survey or a decision checklist.">
+<!-- No viewport-fit=cover: the Claude iPhone app would then draw the page under its own top bar. -->
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<style>
+__FONTS__
+/* The colors of Herdr's Tidy theme, light then dark. */
+:root{color-scheme:light dark;
+--bg:light-dark(#faf9f7,#100f0f);--card:light-dark(#efede7,#1c1b1a);--press:light-dark(#e6e4dc,#282726);--on:light-dark(#d9e5ef,#182c3e);
+--ink:light-dark(#1c1b1a,#e6e4d9);--dim:light-dark(#605e58,#a8a69d);--on-dim:light-dark(#46566a,#a3b6c6);--line:light-dark(#dad8ce,#343331);
+--blue:light-dark(#205ea6,#66a0c8);--on-blue:light-dark(#faf9f7,#100f0f);--green:light-dark(#536907,#a0af54);--red:light-dark(#af3029,#e07a70);
+--out:cubic-bezier(.23,1,.32,1);
+/* What the buttons keep clear at the bottom, and everything at the sides. */
+--room:16px;--side:0px}
+/* An iPhone's home bar takes 34px, or 21px sideways, and its corners curve in beside it. Sideways the top cutout takes up to
+   62px at one end. These hold even where a phone says it needs none, which is what a page inside an app can be told. */
+@media(pointer:coarse){:root{--room:max(38px,env(safe-area-inset-bottom,0px) + 4px);--side:max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}}
+@media(pointer:coarse) and (max-height:430px){:root{--room:max(26px,env(safe-area-inset-bottom,0px) + 4px);--side:max(62px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;overscroll-behavior:none}
+html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;font-size:17px}
+/* On an iPhone the text follows the size set in its Settings, which is 17px unless changed. */
+@supports(font:-apple-system-body){@media(pointer:coarse){html{font:-apple-system-body}}}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.45 Allo,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:clip;overflow-wrap:anywhere}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+svg{display:block;flex:none;width:1.2em;height:1.2em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+b,h1{font-weight:600}
+#app{height:100%;max-width:min(640px,100vw - 2*var(--side));margin:0 auto;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+
+header{padding:2px 16px 6px}
+.top{display:flex;justify-content:space-between;align-items:center;min-height:44px;color:var(--dim);font-size:.94rem}
+#list{flex:none;white-space:nowrap;min-height:44px;padding:0 12px;margin-right:-12px;color:var(--ink);font-weight:600;display:flex;gap:7px;align-items:center;border-radius:12px}
+/* The step bar is the answers too: a step holds its question's number, then the letter you picked. */
+#strip{display:grid;gap:0 5px;grid-template-columns:repeat(var(--tall),minmax(0,1fr))}
+#strip button{height:40px;display:grid;align-content:center;gap:4px}
+#strip i{display:grid;place-items:center;height:24px;border-radius:7px;background:var(--line);color:var(--dim);font:400 12px/1 Allo,system-ui,sans-serif;transition:background-color .16s}
+#strip .done i{background:var(--blue);color:var(--on-blue);font-weight:600;font-size:14px}
+#strip svg{width:13px;height:13px;stroke-width:2.5}
+#strip button::after{content:"";height:3px;border-radius:2px;background:var(--ink);opacity:0;transform:scaleX(.4);transition:opacity .16s,transform .2s var(--out)}
+#strip .here::after{opacity:1;transform:none}
+
+main{overflow:hidden auto;overflow-anchor:none;overscroll-behavior:contain;padding:10px 16px 20px;scroll-padding:20px 0}
+/* Room to bring the note to the top while the keyboard covers the bottom half. */
+.typing main{padding-bottom:60vh}
+h1{font-size:1.6rem;line-height:1.2;letter-spacing:-.01em;margin:0 0 10px;text-wrap:balance}
+h1 .n{color:var(--dim);font-weight:400;margin-right:.3em}
+p{margin:0 0 12px}ul,ol{margin:0 0 12px;padding-left:22px}a{color:var(--blue)}
+.why{color:var(--dim);margin-bottom:18px}.why>:last-child{margin-bottom:0}
+.why b{color:var(--ink)}.why .take{color:var(--ink)}.cost{color:var(--red)}
+code{font:.88em ui-monospace,Menlo,Consolas,monospace;background:var(--card);border-radius:4px;padding:1px 4px}
+pre{overflow-x:auto;background:var(--card);border-radius:12px;padding:12px 14px;margin:0 0 12px;font:.82rem/1.5 ui-monospace,Menlo,Consolas,monospace}
+.wide{overflow-x:auto;margin-bottom:12px}table{border-collapse:collapse;font-size:.88rem}th,td{text-align:left;vertical-align:top;padding:8px 14px 8px 0;border-bottom:1px solid var(--line);min-width:90px;overflow-wrap:normal}.col{display:none}
+
+.opt{background:var(--card);border-radius:16px;margin:0 0 10px;transition:background-color .16s}
+.head{display:grid;align-content:center;grid-template-columns:1.65rem minmax(0,1fr);gap:0 12px;width:100%;min-height:56px;padding:14px 16px 14px 14px;text-align:left;border-radius:16px;transition:transform .12s var(--out)}
+.head:active{transform:scale(.985)}
+/* The same mark as a step's, so a pick looks the same in both places. */
+.mark{display:grid;place-items:center;width:1.65rem;height:1.42rem;border-radius:7px;font-weight:600;color:var(--blue);transition:background-color .16s,color .16s}
+.mark svg{width:1rem;height:1rem}
+.said,.said p{color:var(--dim);font-size:.94rem}.said{margin-top:3px;transition:color .16s}.said :last-child{margin-bottom:0}
+.head b{margin-right:4px}.rec{color:var(--green);font-size:.88rem;white-space:nowrap}
+.own b{font-weight:400}
+.picked{background:var(--on)}.picked .mark{background:var(--blue);color:var(--on-blue)}.picked .said,.picked .said p{color:var(--on-dim)}
+h1+.opt{margin-top:18px}main>.pic{margin-bottom:18px}
+.opt .pic{padding:0 8px 8px}.more-of{padding:0 16px 14px 14px;color:var(--dim);font-size:.94rem}.more-of>:last-child{margin-bottom:0}.more-of pre{background:var(--bg);color:var(--ink)}.after{color:var(--dim);margin:18px 0 0}.row p{margin:0}
+.note{padding:0 8px 8px}
+/* 16px or more, or an iPhone zooms the page in when you tap it. */
+textarea{display:block;width:100%;font:inherit;font-size:max(16px,1rem);color:inherit;background:var(--bg);border:0;border-radius:8px;padding:11px 12px;min-height:47px;resize:none;overflow:hidden}
+textarea::placeholder{color:var(--dim);opacity:1}
+.pic{position:relative;display:block;width:100%;margin:0 0 12px}.opt .pic{margin:0}
+.pic img{display:block;width:100%;height:auto;max-height:46vh;object-fit:cover;object-position:top;border-radius:12px}.opt .pic img{border-radius:8px}
+.pic::after{content:"";position:absolute;inset:0 0 0;border-radius:12px;box-shadow:inset 0 0 0 1px light-dark(#0000001a,#ffffff1a);pointer-events:none}.opt .pic::after{inset:0 8px 8px;border-radius:8px}
+.pic span{position:absolute;right:8px;bottom:8px;display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--bg);color:var(--ink)}.opt .pic span{right:14px;bottom:14px}
+
+.rows{background:var(--card);border-radius:16px;overflow:clip;margin:16px 0}
+.row{display:grid;grid-template-columns:1.65rem minmax(0,1fr) auto;gap:0 12px;align-items:start;width:100%;text-align:left;padding:13px 14px;transition:background-color .12s}
+.row+.row{border-top:1px solid var(--line)}
+.row:active{background:var(--press)}.row:focus-visible{outline-offset:-2px;border-radius:16px}
+.row .mark{background:var(--blue);color:var(--on-blue)}.row .mark:empty{background:var(--line)}
+.row small{display:block;font-size:.88rem;color:var(--dim);line-height:1.35;margin-bottom:2px}
+.row .no{color:var(--dim)}.row .w{display:block;margin-top:3px;white-space:pre-wrap}
+.row>svg{color:var(--dim);align-self:center;width:18px;height:18px}
+.fill{display:block;width:100%;min-height:48px;padding:10px 16px;margin:0 0 12px;color:var(--ink);font-weight:600;background:var(--card);border-radius:12px;transition:transform .12s var(--out)}
+details{color:var(--dim);margin-top:8px}summary{cursor:pointer;min-height:44px;padding:11px 0}details li{margin-bottom:6px}
+/* What the button copies, always on screen right above it. */
+#text{margin:10px 16px 0;border:solid var(--card);border-width:11px 14px;background:var(--card);border-radius:14px;font-size:.94rem;font-feature-settings:"tnum";overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;user-select:all;-webkit-user-select:all}
+#text.whole{display:block;max-height:34vh;overflow-y:auto;overscroll-behavior:contain}
+#said{margin:0;padding:0 16px;font-size:.94rem}#said:not(:empty){padding-top:10px}
+#end{position:relative}footer{display:flex;gap:10px;padding:10px 16px var(--room)}
+/* Says there's more below, only while there is. */
+#end::before{content:"";position:absolute;inset:-28px 0 auto;height:28px;background:linear-gradient(#0000,var(--bg));opacity:0;pointer-events:none;transition:opacity .16s}
+header{position:relative;z-index:1}header::after{content:"";position:absolute;inset:auto 0 -20px;height:20px;background:linear-gradient(var(--bg),#0000);opacity:0;pointer-events:none;transition:opacity .16s}.under header::after,.more #end::before{opacity:1}
+.keys footer{padding-bottom:10px}
+footer button{min-height:52px;padding:0 20px;font-weight:600;border-radius:16px;background:var(--card);display:flex;align-items:center;justify-content:center;gap:6px;transition:transform .12s var(--out),background-color .16s,color .16s,opacity .16s}
+#next{flex:1}#next.go{background:var(--ink);color:var(--bg)}
+footer button:active:not(:disabled),.fill:active{transform:scale(.97)}
+button:disabled{opacity:.45;cursor:default}
+@media(hover:hover) and (pointer:fine){.opt:not(.picked):hover,.row:hover,#list:hover,.fill:hover,footer button:not(.go):not(:disabled):hover{background:var(--press)}}
+
+/* A phone on its side: the steps share a line with the rest, and typing gets the whole height, since the keyboard leaves little. */
+@media(max-height:430px){
+#app{max-width:min(760px,100vw - 2*var(--side))}
+header{display:flex;align-items:center;gap:4px 14px;padding-bottom:2px}.top{display:contents}#list{margin:0 -8px 7px auto;padding:0 8px;order:3}#where{margin-bottom:7px;color:var(--dim);font-size:.94rem}#strip{flex:1;grid-template-columns:repeat(var(--wide),minmax(0,1fr))}
+main{padding-top:6px;scroll-padding-top:8px}h1{font-size:1.3rem;margin-bottom:6px}.why{margin-bottom:12px}
+footer{padding-top:6px}footer button{min-height:44px}#text{margin-top:6px;border-block-width:7px;-webkit-line-clamp:1}
+.typing header,.typing #end{display:none}
+}
+
+dialog{border:0;padding:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;background:var(--bg);color:inherit}
+dialog[open]{animation:in .2s var(--out)}@keyframes in{from{opacity:0;transform:scale(.97)}}
+#pan{height:100%;overflow:auto;overscroll-behavior:contain;display:grid;padding:60px 0 var(--room)}
+#pan img{width:100%;height:auto;margin:auto;cursor:zoom-in}#pan.near img{width:auto;max-width:none;cursor:zoom-out}
+#shut{position:absolute;top:8px;right:calc(12px + var(--side));z-index:1;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--card)}
+@media(prefers-reduced-motion:reduce){*,::before,::after{transition-property:opacity,color,background-color!important}button:active{transform:none!important}@keyframes in{from{opacity:0}}}
+</style></head><body>
+<div id="app">
+<header><div class="top"><span id="where" role="status"></span><button id="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Your answers</button></div><nav id="strip" aria-label="Questions"></nav></header>
+<main id="main"></main>
+<div id="end"><div id="text" hidden></div><p id="said" role="status"></p><footer><button id="back"></button><button id="next"></button></footer></div>
+</div>
+<dialog id="big" aria-label="Picture"><button id="shut" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div id="pan"><img alt=""></div></dialog>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+{
+// Every string in here that holds HTML was made by phone-picks.mjs from the doc. What's typed on the page only goes in as text.
+const { questions: Q, settled } = JSON.parse(document.getElementById("data").textContent);
+const $ = (id) => document.getElementById(id), root = document.documentElement, main = $("main"), N = Q.length;
+const still = matchMedia("(prefers-reduced-motion:reduce)"), OUT = "cubic-bezier(.23,1,.32,1)";
+const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const PEN = icon("M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"), ON = icon("M9 6l6 6-6 6"), BACK = icon("M15 6l-6 6 6 6"), CHECK = icon("M5 13l4.5 4.5L19 7"), LARGER = icon("M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7");
+const LIST = $("list").innerHTML;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+// `p` is the letter picked for each question, "own" for one in your own words and "" for one taken back, and `w` is what
+// was typed. Both go by the question's own words, so an answer outlives a page made again with other questions beside it.
+let S = { i: 0, p: {}, w: {} }, record = null, fromList = false, copied = false, refused = false, moved = false, came = -1;
+const note = (q) => (S.w[q.key] ?? "").replace(/\s+/g, " ").trim();
+const has = (q) => Boolean(S.p[q.key]) && (S.p[q.key] !== "own" || note(q) !== "");
+const left = () => Q.filter((q) => !has(q));
+const letter = (q) => (S.p[q.key] === "own" ? "" : S.p[q.key].toUpperCase());
+// A number alone means the first option in a chat, so an answer in your own words says that it is one.
+const reply = () => Q.filter(has).map((q) => `${q.id}${letter(q) || " something else"}${note(q) ? ` (${note(q)})` : ""}`).join(" ");
+
+// ---- remembering, so opening the page again loses nothing. It never says so when it can't, and nothing waits for it. ----
+let queue = Promise.resolve(), timer = 0;
+// Only this page's questions, so what an earlier round kept goes. One write at a time, or an older one could land last.
+const save = () => { const mine = (kept) => Object.fromEntries(Q.filter((q) => q.key in kept).map((q) => [q.key, kept[q.key]])); if (record) queue = queue.then(() => record.set({ p: mine(S.p), w: mine(S.w) })).catch(() => {}); };
+function changed() { moved = true; copied = refused = false; say(""); clearTimeout(timer); timer = setTimeout(save, 500); }
+// The half second may never come once the page is put away.
+document.addEventListener("visibilitychange", () => { if (document.hidden && timer) { clearTimeout(timer); timer = 0; save(); } });
+// What was kept before fills in only what this page has no word on.
+const take = (d) => { S.p = { ...d?.p, ...S.p }; S.w = { ...d?.w, ...S.w }; };
+const resume = () => { const at = Q.findIndex((q) => !has(q)); return at < 0 ? N : at; };
+
+// ---- copying ----
+const within = (ms, promise) => Promise.race([promise, new Promise((done) => setTimeout(done, ms))]);
+// The older way selects the words on screen, so when it fails too they're ready for a finger.
+function older(text) {
+  let got = false, ok = false;
+  const put = (e) => { e.clipboardData.setData("text/plain", text); e.preventDefault(); got = true; };
+  getSelection().selectAllChildren($("text"));
+  document.addEventListener("copy", put);
+  try { ok = document.execCommand("copy"); } catch {}
+  document.removeEventListener("copy", put);
+  return ok && got;
+}
+// Asked for in the press itself, since a phone refuses it a moment later. A page inside an app can be refused either way.
+async function copy() {
+  const text = reply();
+  say("");
+  let ok = false;
+  try { ok = await within(800, navigator.clipboard.writeText(text).then(() => true)); } catch {}
+  ok ||= older(text);
+  if (text !== reply()) return;
+  copied = Boolean(ok);
+  if (ok) getSelection().removeAllRanges(); else say("Couldn't copy. Press and hold the text above, then choose Copy in the menu.");
+  refused = !ok; foot();
+}
+function say(words) { $("said").textContent = words; }
+
+// ---- drawing ----
+function top() {
+  $("where").textContent = S.i < N && N > 1 ? `${S.i + 1} of ${N}` : N > 1 ? `${N - left().length} of ${N} answered` : "";
+  const last = S.i === N;
+  $("list").innerHTML = last ? `${BACK}Back to ${Q[came]?.id}` : LIST; $("list").hidden = N === 1 || (last && came < 0);
+  $("strip").hidden = N === 1 || last;
+  document.querySelector(".top").hidden = N === 1;
+  [...$("strip").children].forEach((b, i) => {
+    const q = Q[i], done = has(q), mark = done ? letter(q) || PEN : q.id;
+    b.className = `${done ? "done" : ""} ${i === S.i ? "here" : ""}`;
+    if (b.dataset.mark !== mark) { b.dataset.mark = mark; b.firstChild.innerHTML = mark; }
+    b.setAttribute("aria-label", `Question ${i + 1}, ${done ? `answered ${letter(q) || "in your own words"}` : "not answered"}`);
+    if (i === S.i) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+  });
+}
+// Where Next goes: on to the next one, or from the list back to it, by way of the others left when this one was.
+function ahead() { const next = fromList === "left" ? Q.findIndex((q, i) => i > S.i && !has(q)) : -1; return !fromList ? S.i + 1 : next < 0 ? N : next; }
+function foot() {
+  const back = $("back"), next = $("next"), q = Q[S.i], n = N - left().length;
+  const out = (!q || N === 1) && n > 0;
+  // Written only when it changed, since writing it again would drop what's selected.
+  $("text").className = refused ? "whole" : ""; $("text").hidden = !out; if (out && $("text").textContent !== reply()) $("text").textContent = reply();
+  let go, off = false;
+  if (q && N > 1) {
+    back.hidden = Boolean(fromList); back.innerHTML = `${BACK}Back`; back.disabled = S.i === 0;
+    const home = fromList && ahead() === N;
+    go = has(q) || home;
+    next.textContent = home ? "Back to your answers" : !fromList && S.i === N - 1 ? "See your answers" : go ? "Next" : "Skip";
+  } else {
+    back.hidden = true; go = !refused; off = !n;
+    next.innerHTML = copied ? `${CHECK}Copied. Paste it in the chat.` : refused ? "Try again" : N > 1 ? "Copy my answers" : "Copy my answer";
+  }
+  next.className = go ? "go" : ""; next.disabled = off;
+}
+const pics = (list = []) => list.map((p) => `<button class="pic" aria-label="Open the picture larger${p.alt ? `: ${esc(p.alt)}` : ""}"><img src="${p.src}" alt="${esc(p.alt)}"><span>${LARGER}</span></button>`).join("");
+function question(q) {
+  const options = q.options.map((o) => `<div class="opt" data-l="${o.letter}"><button class="head"><span class="mark">${o.letter.toUpperCase()}</span><span><b>${o.name}</b>${o.recommended ? ' <span class="rec">Recommended</span>' : ""}${o.said ? `<div class="said">${o.said}</div>` : ""}</span></button>${o.more ? `<div class="more-of">${o.more}</div>` : ""}${pics(o.pictures)}</div>`).join("");
+  return `<h1><span class="n">${q.id}</span>${q.title}</h1>${q.why ? `<div class="why">${q.why}</div>` : ""}${pics(q.pictures)}${options}<div class="opt own" data-l="own"><button class="head"><span class="mark">${PEN}</span><span><b>Something else</b></span></button></div>${q.after ? `<div class="after">${q.after}</div>` : ""}${pics(q.afterPictures)}`;
+}
+function list() {
+  const open = left(), easy = open.filter((q) => q.options.some((o) => o.recommended));
+  const rows = Q.map((q, i) => {
+    const mine = has(q), own = S.p[q.key] === "own", o = q.options.find((x) => x.letter === S.p[q.key]);
+    return `<button class="row" data-i="${i}"><span class="mark">${mine ? letter(q) || PEN : ""}</span><span><small>${q.id} ${q.title}</small>${mine ? `<b>${own ? esc(note(q)) : o.name || o.said}</b>` : '<b class="no">Not answered</b>'}${mine && !own && note(q) ? `<span class="w">${esc(note(q))}</span>` : ""}</span>${ON}</button>`;
+  }).join("");
+  const ids = easy.map((q) => q.id), one = easy[0]?.options.find((o) => o.recommended);
+  const take = ids.length === 1 ? `Take ${ids[0]}${one.letter.toUpperCase()}${one.name ? `, ${one.name}` : ""}` : ids.length < 4 ? `Take the recommended picks for ${ids.slice(0, -1).join(", ")} and ${ids.at(-1)}` : ids.length === open.length ? `Take the recommended picks for all ${ids.length} left` : `Take the recommended picks for ${ids.length} of the ${open.length} left`;
+  const fill = ids.length ? `<button class="fill">${take}</button>` : "";
+  return `<h1>Your answers</h1><div class="rows">${rows}</div>${fill}${settled.length ? `<details><summary>Already settled</summary><ul>${settled.map((s) => `<li>${s}</li>`).join("")}</ul></details>` : ""}`;
+}
+// What's typed for the question on screen: one field that moves under whichever option is picked.
+const field = Object.assign(document.createElement("div"), { className: "note" });
+field.innerHTML = '<textarea id="note" rows="1" enterkeyhint="done"></textarea>';
+const area = field.firstChild;
+const grow = () => { area.style.height = "auto"; area.style.height = `${area.scrollHeight}px`; };
+function mark() {
+  const q = Q[S.i], l = S.p[q.key];
+  for (const o of main.querySelectorAll(".opt")) { const on = o.dataset.l === l; o.classList.toggle("picked", on); o.firstChild.setAttribute("aria-pressed", on); if (on) o.append(field); }
+  if (!l) field.remove();
+  area.placeholder = l === "own" ? "Your answer" : "Add a note";
+  area.setAttribute("aria-label", l === "own" ? "Your answer" : `A note on ${q.id}${(l ?? "").toUpperCase()}`);
+  area.value = S.w[q.key] ?? "";
+  if (l) grow();
+}
+const more = () => { root.classList.toggle("more", main.scrollHeight - main.scrollTop - main.clientHeight > 32); root.classList.toggle("under", main.scrollTop > 4); };
+function draw() { typed(false); field.remove(); main.innerHTML = Q[S.i] ? question(Q[S.i]) : list(); if (Q[S.i]) mark(); top(); foot(); more(); }
+// Forward comes in from the right and back from the left, so the way it moves says which way you went.
+function show(i, way = Math.sign(i - S.i)) {
+  if (i === N && Q[S.i]) came = S.i;
+  S.i = Math.max(0, Math.min(N, i)); moved = true; copied = refused = false; say(""); draw(); main.scrollTop = 0; more();
+  const from = still.matches ? { opacity: 0 } : { opacity: 0, transform: `translateX(${way * 24}px)` };
+  main.animate([from, { opacity: 1, transform: "none" }], { duration: 220, easing: OUT });
+}
+// The options under the note slide to their new place instead of jumping there.
+function slide(change) {
+  const all = [...main.children], was = all.map((el) => el.getBoundingClientRect().top);
+  change();
+  if (still.matches) return;
+  all.forEach((el, n) => { const by = was[n] - el.getBoundingClientRect().top; if (by) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 200, easing: OUT }); });
+  if (field.isConnected) field.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: OUT });
+}
+
+// ---- pressing ----
+$("strip").innerHTML = Q.map(() => "<button><i></i></button>").join("");
+// Up to 10 steps fit a phone's width with room to hit each and read its number, so more than that take a second row.
+for (const [name, most] of [["--tall", 10], ["--wide", 16]]) $("strip").style.setProperty(name, Math.ceil(N / Math.ceil(N / most)));
+$("strip").onclick = (e) => { const b = e.target.closest("button"); if (b) { fromList = false; show([...$("strip").children].indexOf(b)); } };
+$("list").onclick = () => { fromList = false; show(Q[S.i] ? N : came); };
+$("back").onclick = () => show(S.i - 1);
+$("next").onclick = () => {
+  if (!Q[S.i] || N === 1) return copy();
+  const to = ahead(), way = fromList && to === N ? -1 : 1;
+  if (to === N) fromList = false;
+  show(to, way);
+};
+main.onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!b || e.target.closest("a")) return;
+  if (b.className === "pic") return larger(b.querySelector("img"));
+  if (b.className === "row") { fromList = N > 1 && (has(Q[+b.dataset.i]) ? "one" : "left"); return show(+b.dataset.i, -1); }
+  if (b.className === "fill") { for (const q of left()) { const o = q.options.find((x) => x.recommended); if (o) S.p[q.key] = o.letter; } changed(); return draw(); }
+  if (b.className !== "head") return;
+  const q = Q[S.i], l = b.parentNode.dataset.l;
+  S.p[q.key] = S.p[q.key] === l ? "" : l;
+  changed(); foot(); slide(() => { mark(); if (S.p[q.key]) field.scrollIntoView({ block: "nearest" }); }); top(); more();
+  if (S.p[q.key] === "own") area.focus({ preventScroll: true });
+};
+main.addEventListener("scroll", () => { moved ||= main.scrollTop > 0; more(); }, { passive: true });
+new ResizeObserver(more).observe(main);
+main.addEventListener("load", more, true);
+area.oninput = () => {
+  S.w[Q[S.i].key] = area.value; changed(); grow(); top(); foot();
+  const under = area.getBoundingClientRect().bottom - above();
+  if (root.classList.contains("typing") && under > 0) main.scrollBy(0, under);
+};
+area.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); area.blur(); } };
+// The keyboard covers the bottom half of a phone, or more of one on its side, and a page inside an app isn't told. So the
+// option goes to the top, or only its note when both don't fit above the keyboard.
+const coarse = matchMedia("(pointer:coarse)");
+const above = () => innerHeight * (innerHeight > 430 ? .5 : .32);
+let typing = 0;
+function typed(on) { clearTimeout(typing); root.classList.toggle("typing", on); more(); }
+area.onfocus = () => {
+  if (!coarse.matches) return;
+  typed(true);
+  const opt = field.parentNode, tall = main.getBoundingClientRect().top + parseFloat(getComputedStyle(main).scrollPaddingTop) + area.getBoundingClientRect().bottom - opt.getBoundingClientRect().top;
+  (tall > above() ? field : opt).scrollIntoView({ block: "start", behavior: still.matches ? "auto" : "smooth" });
+};
+// A moment later, so what you tap next doesn't move from under your finger.
+area.onblur = () => { typing = setTimeout(typed, 200, false); };
+// Where the page is told, the buttons stay above the keyboard too.
+const seen = window.visualViewport;
+seen?.addEventListener("resize", () => { const keys = seen.scale === 1 && innerHeight - seen.height > 120; root.classList.toggle("keys", keys); $("app").style.height = keys ? `${seen.height}px` : ""; });
+
+// Filling the width is hardly larger for a wide picture, so one opens near already, from its left. A tap goes between the two.
+function larger(img) {
+  const to = $("pan").firstChild; to.src = img.src; to.alt = img.alt;
+  $("pan").className = ""; to.style.width = ""; $("big").showModal();
+  if (to.offsetHeight < innerHeight * .4) near(to);
+  $("pan").scrollTo(0, $("pan").scrollTop);
+}
+// At least twice as big, and up to every pixel it has, with the spot you tapped kept in the middle.
+function near(img, x = 0, y = .5) {
+  const wide = img.offsetWidth;
+  $("pan").classList.add("near"); img.style.width = `${Math.max(wide * 2, Math.min(img.naturalWidth, wide * 4))}px`;
+  $("pan").scrollTo(x * img.offsetWidth - innerWidth / 2, y * img.offsetHeight - innerHeight / 2);
+}
+$("shut").onclick = () => $("big").close();
+$("pan").onclick = (e) => {
+  const img = $("pan").firstChild;
+  if (e.target !== img) return $("big").close();
+  if ($("pan").classList.contains("near")) { $("pan").className = ""; img.style.width = ""; return; }
+  const box = img.getBoundingClientRect();
+  near(img, (e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
+};
+
+// ---- starting ----
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => S);
+// An open page that's updated starts over with what was on it.
+function start(kept) { take(kept); if (kept?.p) { S.i = Math.min(resume(), kept.i ?? 0); moved = true; } draw(); }
+if (hot?.ready) hot.ready(start); else start(hot?.data);
+(async () => {
+  const db = await window.claude?.use?.("db");
+  if (!db) return;
+  const doc = db.doc("picks/now"), kept = await doc.get();
+  // Nothing in a saved copy doesn't mean nothing is kept, so it isn't written over.
+  if (!kept.exists && kept.metadata?.fromCache) return;
+  record = doc;
+  const touched = moved, before = reply();
+  take(kept.exists ? kept.data() : null);
+  if (reply() !== before) { copied = refused = false; say(""); }
+  if (touched) save(); else S.i = resume();
+  if (document.activeElement !== area) { draw(); if (!touched) main.scrollTop = 0; return; }
+  // Someone is typing: the field stays where it is, and shows what was kept for it only when it's empty.
+  if (!area.value) { area.value = S.w[Q[S.i].key] ?? ""; grow(); }
+  top(); foot();
+})().catch(() => {});
+}
+</script></body></html>

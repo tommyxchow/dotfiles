@@ -115,7 +115,7 @@ const choice = ({ id, letter, recommended, label, body, shows = "" }) =>
 const cellsOf = (line) => line.trim().replace(/^\||(?<!\\)\|$/g, "").split(/(?<!\\)\|/).map((cell) => cell.replace(/\\\|/g, "|").trim());
 // Every cell carries its column's name, hidden until the table turns into stacked rows. The first row is hidden then,
 // unless it holds a picture or is all there is.
-function table(block, shot) {
+export function table(block, shot) {
   const [head, , ...rows] = block.text.split("\n").map(cellsOf), named = !headless(block);
   const drawn = (words, draw = shot) => { let html = "", at = 0; for (const m of imagesIn(words)) { html += inline(words.slice(at, m.index)) + draw((m[2] ?? m[3]).trim(), m[1]); at = m.index + m[0].length; } return html + inline(words.slice(at)); };
   const cell = (words, i) => `<td>${named && head[i] && words ? `<span class="col">${drawn(head[i], (_src, alt) => inline(alt))}</span>` : ""}${drawn(words)}</td>`;
