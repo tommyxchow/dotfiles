@@ -83,12 +83,23 @@ export function dayHeading(t, id, title, { today, width, closed, onClick, copy =
     extra: shares ? shy(t, by, div().id(`${id}-today`).flex_none().child(figures(today, TEXT)), { gives: true }) : whole && today > 0 && div().id(`${id}-today`).font_normal().child(says),
     end: closed ? [] : [seeAll()] });
 }
-// One thing on the folded sidebar.
-export const railCell = (t, id, tip, child) => h_flex().id(id).relative().w(RAIL_W).h(CELL).flex_none().items_center().justify_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).map(tipOn(t, id, tip)).child(child);
+// One thing on the folded sidebar, over what's `under` it.
+export const railCell = (t, id, tip, child, under = null) => h_flex().id(id).relative().w(RAIL_W).h(CELL).flex_none().items_center().justify_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).map(tipOn(t, id, tip)).children(under ? [under, child] : [child]);
 // What opens beside the folded sidebar, a gap past its edge: how wide it is, and its padding. It hangs
 // under what opened it, `high` px tall, and moves back up by that, so its top holds still as what's in it comes and goes. The kit leaves 4px of the gap itself.
 export const CARD_W = 372, CARD_PAD = 4;
-export const besideCard = (t, el, high) => el.w(CARD_W).mt(-high).ml((railWidth() + RAIL_W + GAP) / 2).px(CARD_PAD).pt(CARD_PAD).pb(FLOAT_CLEAR).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).map(raised.menu).map(tipRoom(t, "beside-card", CARD_PAD)).text_size(TEXT).text_color(t.foreground).on_scroll_wheel((_e, cx) => cx.stop_propagation());
+export const besideCard = (t, el, high) => floats(t, el.mt(-high).ml((railWidth() + RAIL_W + GAP) / 2).border_1().rounded(lookOf(t).box));
+// The one a press opens grows out of its cell: the two are one surface with one line around both, so it's plain what it belongs
+// to. `grown` is the cell's half of it, drawn under what's in the cell. The card's line is two pieces, one beside the cell, which
+// is open at that end, and one from there down.
+export const grown = (t) => div().absolute().inset_0().bg(t.popover).border_t(1).border_l(1).border_b(1).border_color(lookOf(t).line).rounded_tl(lookOf(t).corner).rounded_bl(lookOf(t).corner);
+export function grownCard(t, el) {
+  const { box, line } = lookOf(t), edge = () => div().absolute().left(0).right(0).border_r(1).border_color(line);
+  return floats(t, el.mt(-CELL).ml(RAIL_W - KIT_GAP).rounded(box).rounded_tl(0), 1)
+    .child(edge().top(0).h(CELL - 1).border_t(1).rounded_tr(box)).child(edge().top(CELL - 1).bottom(0).border_l(1).border_b(1).rounded_bl(box).rounded_br(box));
+}
+const KIT_GAP = 4;
+const floats = (t, el, line = 0) => el.w(CARD_W).px(CARD_PAD + line).pt(CARD_PAD + line).pb(FLOAT_CLEAR + line).border_color(lookOf(t).line).bg(t.popover).map(raised.menu).map(tipRoom(t, "beside-card", CARD_PAD)).text_size(TEXT).text_color(t.foreground).on_scroll_wheel((_e, cx) => cx.stop_propagation());
 // Its rows, which scroll past `room`, like the sidebar's own. They run on to the card's end, with the last of its padding under them.
 export class CardRows {
   constructor() { this.scroll = ScrollHandle.new(); }

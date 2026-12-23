@@ -11,7 +11,7 @@ import { heldOn, questionsOn, unreadable } from "./asks.js";
 import { Answering, idOf } from "./answering.js";
 import { listedAgents, needingYou } from "./agents.js";
 import { OwnWords, keeps, opens } from "./own-words.js";
-import { ARROW_PX, CARD_AS, CARD_PAD, DOT_PX, GAP, HEADING_BOTTOM, HEADING_TOP, HELD, HOLDING, INDENT_PX, LINE_PX, RETRY_MS, SIDES_PX, TICK_MS, YOU, besideCard, CardRows, dayHeading, firstFew, goTo, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
+import { ARROW_PX, CARD_AS, CARD_PAD, DOT_PX, GAP, HEADING_BOTTOM, HEADING_TOP, HELD, HOLDING, INDENT_PX, LINE_PX, RETRY_MS, SIDES_PX, TICK_MS, YOU, CardRows, dayHeading, firstFew, goTo, grown, grownCard, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
 import { answeredCard, choiceWords, columnOf, docCard, questionCard } from "./shared/inbox-cards.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
 import { CELL, GLYPH, GROUP } from "./shared/folded.js";
@@ -481,8 +481,8 @@ export class Inbox {
     let rows = card.open ? this.rows(t, CARD_AS, true, cx) : null;
     if (card.open && !names.length && !(card.look && lately) && !this.leaves.length && !this.split.still.of("inbox")?.length) this.shut();
     if (!card.open) { this.reveal = rows = null; this.leaves = []; motionOf(t)?.forget(CARD_LIST); this.split.still.drew("inbox", null); }
-    const cell = names.length ? railCell(t, "answer-count", card.open ? "" : `${TITLE}: ${firstFew(names)}`, big(names.length)).map((el) => el.bg(`${needsHue(t, true)}${card.open ? "33" : "2e"}`))
-      : clear || card.open ? railCell(t, "answer-clear", card.open ? "" : "Inbox: nothing needs you", svg(CHECK).size(GLYPH).text_color(clear ? t.finished : t.muted)).when(!card.open && !lately, (el) => el.on_click(() => unfold())) : null;
+    const cell = names.length ? railCell(t, "answer-count", card.open ? "" : `${TITLE}: ${firstFew(names)}`, big(names.length), card.open && grown(t)).when(!card.open, (el) => el.bg(`${needsHue(t, true)}2e`))
+      : clear || card.open ? railCell(t, "answer-clear", card.open ? "" : "Inbox: nothing needs you", svg(CHECK).size(GLYPH).text_color(clear ? t.finished : t.muted), card.open && grown(t)).when(!card.open && !lately, (el) => el.on_click(() => unfold())) : null;
     // Null with nothing to say, like while it's all still being read, and then its group isn't there.
     return cell && (names.length || lately || card.open)
       ? Popover.new("answer-card").anchor("top_left").open(card.open).track_focus(card.handle).on_open_change((open, cx) => this.showCard(open, cx)).trigger(cell).when(card.open, (el) => el.content(this.answerCard(t, rows, cx)))
@@ -532,7 +532,7 @@ export class Inbox {
   answerCard(t, rows, cx) {
     const { card } = this, most = grownRoom() - ROW - 2 * CARD_PAD;
     if (this.reveal) this.scrollTo(cx, card.rows.scroll);
-    return besideCard(t, pop(v_flex(), card.up, { left: -6 }).id("answer-card-inside").track_focus(card.handle).on_hover((over, cx) => this.pointed(over, cx)).on_mouse_move(() => { this.moving = Date.now(); this.split.still.moves("inbox"); }), CELL)
+    return grownCard(t, pop(v_flex(), card.up, { left: -6 }).id("answer-card-inside").track_focus(card.handle).on_hover((over, cx) => this.pointed(over, cx)).on_mouse_move(() => { this.moving = Date.now(); this.split.still.moves("inbox"); }))
       .child(this.heading(t, CARD_AS, true)).child(card.rows.draw(t, "answer-card-list", most, rows));
   }
 
