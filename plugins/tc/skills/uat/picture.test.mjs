@@ -8,7 +8,7 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { decodePng } from '../../../../herdr-app/settle.mjs';
-import { TWO_SCREENS, aroundOf, cardSays, drawPicture, fitted, fontCss, pageHtml, spotOf } from './picture.mjs';
+import { PAGE, TWO_SCREENS, aroundOf, cardSays, drawPicture, fitRow, fitted, fontCss, pageHtml, spotOf } from './picture.mjs';
 
 // These open a real headless Chrome, which both CI runners have.
 let dir;
@@ -43,9 +43,9 @@ test('a photo without a crop goes in whole, found from the spec’s folder', asy
     await spec('whole', { rows: [[{ img: 'photo.png', zoom: 0.5, cap: 'Contact sheet' }]] }),
     path.join(dir, 'whole.png'),
   );
-  // photo.png is twice photo.width, so half of it is photo.width, plus the page's padding.
-  assert.equal(width, photo.width + 80);
-  assert.ok(height > photo.height);
+  // photo.png is twice photo.width, so half of it is photo.width, drawn as wide as the page less its padding.
+  assert.equal(width, PAGE);
+  assert.ok(height > photo.height * (PAGE - 80) / photo.width);
   await rm(photo.check);
   await rm(check);
 });
@@ -222,14 +222,70 @@ test('no Chrome is one plain line, not a stack', async () => {
   assert.match(run.stderr, /^picture\.mjs: couldn't start .*no-chrome[^\n]*\n$/);
 });
 
-test('marks sit on the photo’s own pixels at any crop and zoom, and text is escaped', () => {
-  const html = pageHtml({
-    title: 'a < b',
-    rows: ['250. Which one?', [{ img: 'p.png', crop: [100, 50, 80, 40], zoom: 4, cap: '4x', marks: [[1, 110, 60]] }]],
-    legend: ['One'],
-  });
+test('text is escaped, and a cap leads with its one word', () => {
+  const html = pageHtml({ title: 'a < b', rows: ['250. Which one?', [box({ cap: 'Before, at 9:20pm: seven rows' }), box({ cap: 'After a send < fails' }), box({ cap: '250a. Quiet', pick: true })]] });
   assert.match(html, /<h1>a &lt; b<\/h1>/);
   assert.match(html, /<h2>250\. Which one\?<\/h2>/);
-  assert.match(html, /width:320px;height:160px/);
-  assert.match(html, /class="n pin" style="left:40px;top:40px">1</);
+  assert.match(html, /<b class="before">Before<\/b><span>At 9:20pm: seven rows<\/span>/);
+  assert.match(html, /<b>After a send &lt; fails<\/b><\/div>/);
+  assert.match(html, /<b>250a\. Quiet<span class="pick">My pick<\/span><\/b>/);
+});
+
+test('a note goes under the one panel with its mark, under the row when two have it, and last when none does', () => {
+  const at = [0, 0, 9, 9];
+  const html = pageHtml({ title: 'Notes', rows: [[box({ marks: [[1, ...at]] }), box({ marks: [[2, ...at], [1, ...at]] })]], legend: ['Both', 'Second', 'Nobody'] });
+  const [second, both, nobody] = ['Second', 'Both', 'Nobody'].map((words) => html.indexOf(words)), panel = html.lastIndexOf('class="panel"');
+  assert.ok(panel < second && second < both && both < nobody);
+  for (const words of ['Both', 'Second', 'Nobody']) assert.equal(html.split(words).length, 2, `${words} is said once`);
+});
+
+test('a row takes as few lines as can be read, evenly filled, and keeps Before beside its After', () => {
+  const row = (n, width, pairs) => fitRow(Array(n).fill(width), 1040, pairs).across;
+  assert.deepEqual([row(3, 392), row(5, 440), row(10, 90)], [3, 3, 5]);
+  assert.deepEqual([row(4, 392), row(6, 330), row(6, 330, true)], [2, 3, 2]);
+  assert.deepEqual([row(2, 1920), row(3, 1920), row(2, 800)], [2, 3, 1], 'whole screens are side by side, a wide strip is over the next');
+  assert.equal(fitRow([392], 1040).scale, 1.5, 'a photo is never blown up past where it goes soft');
+});
+
+test('columns of mixed widths fit the page, and each keeps room for its label', () => {
+  for (const room of [1040, 480]) for (const widths of [[400, 900, 900, 400], [300, 800, 800], [30, 800], [30, 30, 900, 30], Array(10).fill(44)]) {
+    const { across, scale } = fitRow(widths, room);
+    const columns = Array.from({ length: across }, (_, c) => Math.max(140, ...widths.filter((_, i) => i % across === c).map((w) => w * scale)));
+    assert.ok(scale > 0 && columns.reduce((a, b) => a + b, 24 * (across - 1)) <= room + 0.01, `${widths} in ${room}`);
+  }
+});
+
+test('a drawing can use the page’s own class names, and a mark can go around something big', async () => {
+  const html = '<div class="row panel"><div class="box ring">One</div><div class="legend cap">Two</div></div>';
+  const { check, warnings } = await drawPicture(await spec('classes', { rows: [[box({ html, w: 1000, h: 500, marks: [[1, 0, 0, 900, 450]] })]], css: '.row{display:flex}.box{padding:9px}' }), path.join(dir, 'classes.png'));
+  assert.deepEqual(warnings, []);
+  await rm(check);
+});
+
+test('a number keeps off the words, in the margin of a light panel too', async () => {
+  // Words on every line but the marked one's right end, so the only blank spot is off the panel's edge.
+  const html = `<div style="background:#fffcf0;color:#100f0f;height:100%;font:16px/20px monospace;overflow:hidden;white-space:pre">${'MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM\n'.repeat(8)}</div>`;
+  const { check } = await drawPicture(await spec('light', { rows: [[box({ html, w: 300, h: 160, marks: [[1, 240, 60, 58, 20]] })]] }), path.join(dir, 'light.png'));
+  const { width, height, data } = decodePng(await readFile(check)), step = data.length / (width * height);
+  let violet = 0;
+  // Past the panel's right edge, which is 40px in and drawn at one and a half.
+  for (let y = 0; y < height; y++) for (let x = 40 + 450 + 4; x < width; x++) { const i = (y * width + x) * step; if (data[i] === 0xa2 && data[i + 1] === 0x59 && data[i + 2] === 0xff) violet++; }
+  assert.ok(violet > 150, `${violet} violet pixels off the panel`);
+  await rm(check);
+});
+
+test('it says when a mark has nothing in it or no box, and when a photo is too small to read with no close-up', async () => {
+  const words = '<p style="position:absolute;left:20px;top:20px">Send</p>';
+  const photo = await drawPicture(await spec('far', { rows: [[box({ html: words, w: 700, h: 300 })]] }), path.join(dir, 'far.png'));
+  const say = async (name, value) => { const { check, warnings } = await drawPicture(await spec(name, value), path.join(dir, `${name}.png`)); await rm(check); return warnings; };
+  const drawing = (marks) => ({ rows: [[box({ html: words, marks })]] });
+  assert.deepEqual(await say('on', drawing([[1, 20, 20, 40, 24]])), []);
+  assert.match((await say('blank', drawing([[1, 20, 20, 40, 24], [2, 200, 60, 40, 24]]))).join(), /^Mark 2 is around blank space/);
+  assert.match((await say('point', drawing([[1, 40, 30]]))).join(), /^Mark 1 has no box/);
+  assert.match((await say('off', drawing([[1, 20, 20, 40, 24], [2, 900, 20, 40, 24]]))).join(), /^Mark 2 is outside the crop/);
+  assert.deepEqual(await say('swatch', { rows: [[box({ html: '<div style="position:absolute;left:20px;top:20px;width:60px;height:40px;background:#d0a215"></div>', marks: [[1, 20, 20, 60, 40]] })]] }), []);
+  const pair = [{ img: 'far.png', cap: 'Before' }, { img: 'far.png', cap: 'After: whole' }];
+  assert.match((await say('small', { rows: [pair] })).join(), /^"Before", "After Whole" are drawn at 23% of real size/);
+  assert.deepEqual(await say('close', { rows: [pair, [{ img: 'far.png', crop: [80, 200, 400, 100] }]] }), []);
+  await rm(photo.check);
 });
