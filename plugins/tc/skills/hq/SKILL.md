@@ -37,7 +37,7 @@ Answer a question I ask you yourself, with a `vet quick` or a background lookup 
 
 ## Wait on signals
 
-Run one background wait for all your children while any is working, blocked mid-turn, starting, or asking in Docs, and none otherwise: `bash <this skill's folder>/hq-wait.sh`, with the Bash tool's background flag, never a bare `&`. Start it in the same turn you start or message a worker, unless one already runs. It returns when a child has news, with `reason: moved` for news the wait itself missed, `reason: answered` when I answer a child, `reason: away` when I've left, `reason: idle` once none is left to hear, and after two hours. After any but `idle`, start the next one.
+Run one background wait for all your children while any is working, blocked mid-turn, starting, or asking in Docs, and none otherwise: `bash <this skill's folder>/hq-wait.sh`, with the Bash tool's background flag, never a bare `&`. Start it in the same turn you start or message a worker, unless one already runs. It returns when a child has news, with a `reason:` that `waits.md` explains, and after two hours. After any but `idle`, start the next one. A slow step anyone notes, there or in a close, becomes work that day, never a follow-up.
 
 Don't stop a wait without need, since a stopped one takes the next worker's news for up to five minutes, and don't poll with `hc read`.
 

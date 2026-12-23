@@ -489,4 +489,6 @@ done <<<"$others"
 note passed
 after=
 [ -z "$has_ci" ] || after=$(exec 2>/dev/null; list_after)  # exec for the same reason as in `note`
+# A line when this repo's CI got slower than usual, which it says only with no HQ running to hear it.
+! command -v slow-steps >/dev/null || limited "$told" slow-steps ci "$repo" 2>/dev/null
 finish 0 "GREEN: $ci${good:+, and ${good#, } passed}$(aside)$urls${after:+ - not waited for: $after}"

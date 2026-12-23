@@ -69,6 +69,10 @@ else
   echo "no activity log on this machine"
 fi
 
+echo "== Slower than usual today"
+slower=$(slow-steps look all 2>/dev/null)
+echo "${slower:-none}"
+
 echo "== Close files"
 # The names of the live sessions: an hc name, or for one an earlier HQ picked up,
 # its label. A close of theirs is worth reading with no board line. A child of

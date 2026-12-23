@@ -7,6 +7,7 @@ failed=0
 fail() { echo "FAIL  $1"; sed 's/^/        /' <<<"$out"; failed=1; }
 export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 unset BEFORE CI
+mkdir "$tmp/bin"; printf '#!/bin/bash\necho "$*" >>"%s/noted"\n' "$tmp" >"$tmp/bin/slow-steps"; chmod +x "$tmp/bin/slow-steps"; export PATH="$tmp/bin:$PATH"
 git config --global core.autocrlf input
 mkdir -p "$tmp/repo/a" "$tmp/repo/.b" && cd "$tmp/repo" && git init -q || exit 1
 for each in a/one a/one-more a/two .b/three .b/four five six; do echo 'echo fine' >"$each.test.sh"; done
@@ -34,6 +35,7 @@ out=$(bash "$run" changed)
 [ "$(ran | sort | tr '\n' ' ')" = ".b/four.test.sh a/one-more.test.sh a/one.test.sh new.test.sh " ] ||
   fail "changed runs the suites named for a script, naming it, or new, and no other"
 grep -qx '4 shell suites and 0 Node test files cover what changed, and all passed.' <<<"$out" || fail "and says so"
+grep -qE '^note tests [0-9]+$' "$tmp/noted" || fail "and how long it took is noted"
 rm new.test.sh; git commit -qam change
 BEFORE=$base; export BEFORE
 split "after a push"
@@ -56,7 +58,9 @@ printf 'import test from "node:test";\nimport "./more.mjs";\ntest("far", () => {
 echo '// new' >>a/shared/two.mjs
 out=$(bash "$run" changed) && grep -qx '0 shell suites and 1 Node test files cover what changed, and all passed.' <<<"$out" || fail "a Node test covers what it imports, through another file too, and one that doesn't isn't run"
 echo 'throw new Error("broke");' >>a/shared/two.mjs
+rm "$tmp/noted"
 out=$(bash "$run" changed) && fail "a red Node test that covers the change fails it"
+[ ! -e "$tmp/noted" ] || fail "how long a failed run took says nothing of the usual"
 git checkout -q a
 out=$(bash "$run" shell 4/3 2>&1); [ $? = 64 ] || fail "a part past the last is refused"
 

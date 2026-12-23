@@ -108,6 +108,7 @@ if [ -n "$node_run" ]; then
   wait "$node_run" || good=
   [ ! -s "$out/node.log" ] || cat "$out/node.log"
   echo "$all shell suites and $(grep -c . <<<"$tests") Node test files cover what changed, and $([ -n "$good" ] && echo all passed || echo "some failed, see above")."
+  [ -z "$good" ] || [ -n "$CI" ] || ! command -v slow-steps >/dev/null || slow-steps note tests "$SECONDS"
 elif [ "$all" = 0 ]; then
   good=
 fi

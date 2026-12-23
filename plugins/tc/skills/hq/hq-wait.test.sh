@@ -77,7 +77,8 @@ cat >"$stub/bin/ioreg" <<'EOF'
 echo look >>"$STUB/looks"
 [ -f "$STUB/untouched" ] && echo "    | | |   \"HIDIdleTime\" = $(cat "$STUB/untouched")000000000"
 EOF
-chmod +x "$stub/bin/hc" "$stub/bin/powershell.exe" "$stub/bin/ioreg"
+printf '#!/bin/bash\necho look >>"$STUB/slow-looks"\ncat "$STUB/slow" 2>/dev/null\n' >"$stub/bin/slow-steps"
+chmod +x "$stub/bin/slow-steps" "$stub/bin/hc" "$stub/bin/powershell.exe" "$stub/bin/ioreg"
 real_path="$PATH"
 export STUB="$stub" PATH="$stub/bin:$PATH" HQ_WATCH_EVERY=1 HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1 HC_TERMINAL_ID=t4r HOME="$tmp/home"
 [ "$(command -v hc)" = "$stub/bin/hc" ] || { echo "FAIL  the fake hc isn't the one found, so nothing ran" >&2; exit 1; }
@@ -282,6 +283,15 @@ echo 2 >"$stub/untouched"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "it looks again when I could be gone" 0 "^reason: away$" "$code" "$out"
 unset HQ_AWAY_AFTER
+
+reset
+rm -f "$HOME/.local/state/hq/slow-looked" "$stub/slow-looks"
+echo "The installer: 2 min now" >"$stub/slow"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a step that got slower ends the wait" 0 "^The installer: 2 min now$" "$code" "$out"
+grep -qx "reason: slow" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
+quiet_for 4 "a slow step was told twice"
+[ "$(wc -l <"$stub/slow-looks" | tr -d ' ')" = 1 ] || { echo "FAIL  it should look once an hour"; failed=1; }
 
 # The real command, on the machine this runs on.
 sed -n '/^untouched()/,/^}/p' "$here/hq-wait.sh" >"$tmp/untouched.sh"

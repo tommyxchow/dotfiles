@@ -17,6 +17,11 @@ expect 1 'RED: *check failure (test (windows) failure)*runs/1' "a job that faile
 has "check / test (macos): success"; has "gh run view 1 -R github.com/o/r --log-failed"
 noted "pushed failed --branch main --commit $sha --since [0-9]* --link https://github.com/o/r/runs/1"
 
+fresh; echo "Slower than usual: CI" >"$FAKE/slower"
+look 1 "[$passed]"; jobs 1 "$mac"
+expect 0 'GREEN: *' "CI that got slower is told above the verdict"
+has "Slower than usual: CI"; rm "$FAKE/slower"
+
 fresh; echo 1 >"$FAKE/note-exit"
 look 1 "[$passed]"; jobs 1 "$mac"
 expect 0 'GREEN: *' "an activity log that fails changes nothing"

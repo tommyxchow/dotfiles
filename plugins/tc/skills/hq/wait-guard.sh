@@ -17,6 +17,8 @@
 [ -n "$HC_TERMINAL_ID" ] || { cat >/dev/null; exit 0; }
 # One labeled hq in a private test window (herdr-app/try.sh) isn't the real HQ.
 case "${HC_SESSION:-}" in try-*) exit 0 ;; esac
+# Every session in Herdr runs this, so it notes for slow-steps when the end of a turn got slow.
+trap '[ "$SECONDS" -lt 3 ] || [ ! -d "$HOME/.local/state/slow-steps" ] || date "+%s $SECONDS hooks" >>"$HOME/.local/state/slow-steps/$(date +%Y-%m)"' EXIT
 # Every session runs this at each turn's end, so one that isn't HQ is told apart
 # with one jq. It reads the terminal, then what Claude Code sent, or the
 # terminal alone when that can't be read.

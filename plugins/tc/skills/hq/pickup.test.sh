@@ -32,7 +32,8 @@ printf '#!/bin/bash\necho '"'"'[{"pid": 5, "name": "hq", "cwd": "/x/me"}, {"pid"
 # Node on Windows needs a drive path, both for the script and for home.
 native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 printf '#!/bin/bash\nexec node "%s" "$@"\n' "$(native "$here/../../../../bin/activity.mjs")" >"$stub/bin/activity"
-chmod +x "$stub/bin/hc" "$stub/bin/claude" "$stub/bin/gh" "$stub/bin/activity"
+printf '#!/bin/bash\n[ "$*" = "look all" ] && echo "The installer: 2 min now"\n' >"$stub/bin/slow-steps"
+chmod +x "$stub/bin/slow-steps" "$stub/bin/hc" "$stub/bin/claude" "$stub/bin/gh" "$stub/bin/activity"
 [ "$(PATH="$stub/bin:$PATH"; command -v hc)" = "$stub/bin/hc" ] || { echo "FAIL  the fake hc isn't the one found, so nothing ran" >&2; exit 1; }
 echo '{"terminals":[]}' >"$stub/ls.json"
 
@@ -85,6 +86,7 @@ out=$(run)
 closes=$(section "Close files")
 [ "$closes" = "gone (untracked: delete) on-board (tracked) unlisted (live with no board line: read it)
 seen/ holds closes of untracked workers (delete): long-gone" ] || { echo "FAIL  only a gone session's close is to delete, got: $closes"; failed=1; }
+[ "$(section "Slower than usual")" = "The installer: 2 min now" ] || { echo "FAIL  a step that got slower today is listed"; failed=1; }
 section "Inbox against the board" | grep -q "^Question 3 on the board has b as its pick" || { echo "FAIL  what inbox-check.sh finds is printed under its heading"; failed=1; }
 [ "$(section "Pushes to main that CI failed")" = none ] || { echo "FAIL  no failed pushes prints none, got: $(section "Pushes to main that CI failed")"; failed=1; }
 agents=$(section "Live agents" | cut -d' ' -f1 | tr '\n' ' ')

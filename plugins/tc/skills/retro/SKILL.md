@@ -67,7 +67,7 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 
 **Repeated friction** is the same failure in two or more sessions that day, or once that day plus an existing queue line. Leave one-off friction out.
 
-**Spend and effort** says what HQ can act on, not the table again. It opens with the usual time to ship, its spread, the slowest part, and the usual cost of one thing, beside the last days in the trend. When waiting to go live is the slowest part, or a number moved a lot, say what caused it. Look for a session whose model or effort was above what its job needed (a lookup on Fable, a docs edit on the daily driver at high), HQ itself as the day's most expensive session and why (its model, a long context, reading worker screens instead of close files), subagents that cost more than their session, and the cost of each red flag where you can count it.
+**Spend and effort** says what HQ can act on, not the table again. It opens with the usual time to ship, its slowest part and what one thing cost, beside the last days' trend. Then, from `slow-steps week <date>`: what lost the most time, whether it's faster or slower than the week before, and what was done. Look for a session whose model or effort was above what its job needed (a lookup on Fable, a docs edit on the daily driver at high), HQ itself as the day's most expensive session and why (its model, a long context, reading worker screens instead of close files), subagents that cost more than their session, and the cost of each red flag where you can count it.
 
 **A pick** fixes a red flag or a repeat at the strongest level that works: a hook (name its event and matcher), a test, a type, an installer check, or a script, and a written rule last, since a written rule is what was already broken. A miss that already has a written rule gets a check as its pick, never more wording. A check pick names the real instance it must catch, by its `session:line` in the digest, so the worker that builds it runs the check against that case and shows it fails there before it lands. A rule pick names the file and the line it replaces or sits beside. Before proposing, check the day's commits and the queues: a fix that already landed goes under Already handled. A new hook, script, or always-loaded rule lands only when the problem has shown up twice, here or at work; a first occurrence gets a one-line note, and what it costs every session is named beside it. So a red flag seen once, with no earlier line in a past retro doc, stays a row in the Red flags table, which is that note, and is listed, never dispatched as one of those; a pick that adds one names both occurrences and its cost per session.
 
@@ -127,7 +127,7 @@ What `overkill.mjs` printed, then one line each for what no number shows, with t
 
 ### Spend and effort
 
-The usual time to ship and what one thing cost, then a few lines HQ can act on, each with its number.
+The usual time to ship and cost, what lost the most time and what was done, then what HQ can act on, with numbers.
 
 ### Already handled
 

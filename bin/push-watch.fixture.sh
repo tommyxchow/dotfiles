@@ -85,6 +85,8 @@ STUB
 printf '#!/bin/bash\n[ "$1" = 10 ] || PATH=${PATH#*:} exec sleep "$1"\n' >"$tmp/bin/sleep"
 # The activity log, which keeps what it's told.
 printf '#!/bin/bash\necho "$*" >>"$FAKE/noted"\n[ ! -e "$FAKE/note-hang" ] || { echo $$ >>"$FAKE/hung"; exec sleep 300; }\necho noise; echo noise >&2\nexit "$(cat "$FAKE/note-exit" 2>/dev/null || echo 0)"\n' >"$tmp/bin/activity"
+# And slow-steps, which has nothing to say until a case gives it something.
+printf '#!/bin/bash\n[ "$*" != "ci github.com/o/r" ] || cat "$FAKE/slower" 2>/dev/null\n' >"$tmp/bin/slow-steps"
 chmod +x "$tmp/bin/"*
 # Out of the real checkout first, since a case that forgot `fresh` would push it for real.
 cd "$tmp" || exit 1

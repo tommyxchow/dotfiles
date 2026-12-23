@@ -6,7 +6,8 @@
 # changed while the wait stayed silent, which a real wait once did for
 # 52 minutes, "reason: answered" with my words when I answered a child's
 # question in Docs, in the sidebar, or in its own terminal, "reason: away" once
-# I have left the computer for 20 minutes, "reason: idle"
+# I have left the computer for 20 minutes, "reason: slow" with each step of the
+# work that got slower than usual today, looked at once an hour, "reason: idle"
 # when no child is working, blocked, or starting and none has a question open
 # in Docs, or the wait's own `"reason":"timeout"` after two hours. Herdr lists a session
 # that only holds a background shell under Waiting, so a wait held with
@@ -70,6 +71,8 @@ gone=$(mktemp) || no_temp # addresses HQ ended on purpose lately, one a line
 cleanup() { rm -f "$gone" "$answers" "$answers.new" "$answers.to" "$answers.said" "$answers.at" "$looked" "$out" "$out.end" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle" "$empty"; }
 # The children as the last run left them, kept while HQ's state folder exists.
 handoff="$HOME/.local/state/hq/wait-children"
+# What slow-steps found and HQ hasn't heard. It's a file, so one found as a wait ends is told by the next.
+slow="$HOME/.local/state/hq/slow"
 # Terminals HQ or finished-workers.sh ended on purpose, one "<address>
 # <seconds>" each, written just before hc kill. Their exit is no news, so
 # neither a moved line nor a wait entry for one wakes HQ, while a child that
@@ -432,6 +435,15 @@ fi
       end_loop
       exit 0
     fi
+    # It can ask GitHub, so the checks don't wait for it.
+    if [ -d "${slow%/*}" ] && [ -z "$(find "$slow-looked" -mmin -60 2>/dev/null)" ] && command -v slow-steps; then
+      : >"$slow-looked"
+      { slow-steps look >"$slow-new"; [ ! -s "$slow-new" ] || cat "$slow-new" >>"$slow"; rm -f "$slow-new"; } &
+    fi
+    if [ -s "$slow" ]; then
+      end_loop
+      exit 0
+    fi
   done
 ) >/dev/null 2>&1 &
 watch_pid=$!
@@ -530,6 +542,12 @@ fi
 if [ -e "$empty" ]; then
   date +%s >"$autopilot"
   echo "reason: away"
+  code=0
+fi
+if [ -s "$slow" ] && mv "$slow" "$slow-told"; then
+  echo "reason: slow"
+  cat "$slow-told"
+  rm -f "$slow-told"
   code=0
 fi
 if [ -e "$idle" ] && [ -z "$news" ] && [ ! -s "$moved" ] && [ ! -s "$answers" ]; then
