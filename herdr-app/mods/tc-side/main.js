@@ -27,6 +27,7 @@ import { View, div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { checking, layout, openOverlay, props, run, setShared, settings, shared, spaces, terminals, theme, updates, window } from "herdr";
 import { topRow } from "./top.js";
+import { hushed } from "./shared/quiet.js";
 import { AgentList, agentCount, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
 import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare } from "./home.js";
@@ -85,7 +86,7 @@ export default class SheetSide extends View {
     if (this.part === "inbox") {
       this.inbox = new Inbox(cx, persist, this.split, this.told);
       const home = new HomeShare(NEEDS, () => this.inbox.forHome());
-      if (persist) cx.timer.every(250, (cx) => { if (window()?.visible) { this.split.still.tick(cx); this.inbox.tick(cx); this.inbox.closeIfLeft(cx); home.tick(); } else this.inbox.card.without = 0; });
+      if (persist) cx.timer.every(250, (cx) => { if (hushed()) return; if (window()?.visible) { this.split.still.tick(cx); this.inbox.tick(cx); this.inbox.closeIfLeft(cx); home.tick(); } else this.inbox.card.without = 0; });
     }
     if (this.part === "spaces") { this.spaces = new SpaceList(cx, persist); this.rowHeights = new Map(); this.rowKeys = []; }
     else if (this.part === "agents") { this.agents = new AgentList(cx, persist); this.sections = new Sections(cx, persist); this.agents.work = this.sections.work; this.agents.still = this.split.still; this.views = this.agents.views = this.sections.views = new RowViews(); onList = onView(cx); this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = redraw; this.rail = new Rail(this.split); this.sortMenu = new Menu("sheet-agent-sort-menu", cx); }
@@ -97,6 +98,7 @@ export default class SheetSide extends View {
       if (persist) cx.timer.every(250, cx => {
         if (!window()?.visible) return;
         this.motion.seen();
+        if (hushed()) return;
         this.split.still.tick(cx);
         home?.tick();
         for (const one of marks) one.tick();
@@ -361,7 +363,8 @@ export default class SheetSide extends View {
         const list = this.views.drawing(cx, () => (narrow ? this.agentRail(t, cx) : this.agentList(t, width, cx)));
         if (!this.over) return list;
         // Herdr draws only the views it placed when a doc, a session or anything shared changes, so the ones in here are told.
-        if (!checking()) cx.timer.after(0, (cx) => { for (const one of this.over) cx.notify(one); });
+        // Not in the middle of a slide, which another draw of the window would take a frame from.
+        if (!checking()) this.telling ??= cx.timer.after(hushed(), (cx) => { this.telling = null; for (const one of this.over) cx.notify(one); });
         return this.column(list);
       }
       default: return this.spaces ? this.spaceList(t, narrow, width, cx) : div().size_full();

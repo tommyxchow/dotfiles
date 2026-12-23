@@ -291,7 +291,7 @@ export default class Docs extends View {
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
     cx.spawn((cx) => this.activity.gists.watch(cx));
-    cx.timer.every(TICK, (cx) => { if (playing()) return; saveNext(); namePanes(); dropHandles(); this.nameOwnTab(cx); this.activity.find(cx); this.comeBack(); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.wasTyping) this.typeOn(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc) || this.answers.heard(doc)) cx.notify(); } this.freeKeys(); });
+    cx.timer.every(TICK, (cx) => { if (playing()) { if (hushed()) this.takeHandoff(cx); return; } saveNext(); namePanes(); dropHandles(); this.nameOwnTab(cx); this.activity.find(cx); this.comeBack(); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.wasTyping) this.typeOn(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc) || this.answers.heard(doc)) cx.notify(); } this.freeKeys(); });
     cx.timer.every(1000, (cx) => { if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active); });
     cx.timer.every(1000, (cx) => { if (this.cheers && this.looking() && seeing()) cx.notify(); });
     cx.timer.every(1000, (cx) => this.loadAgain(cx));
@@ -528,14 +528,20 @@ export default class Docs extends View {
     const mine = this.isMine(want);
     if (mine === null) return;
     if (!mine) { this.taken = want.at; return; }
-    if (this.claimed !== want.at) { this.claimed = want.at; setShared(CLAIMED, want.at); }
+    if (this.claimed !== want.at) { this.claimed = want.at; if (!want.there) setShared(CLAIMED, want.at); } // One that names a page's own tab is no other's.
+    const turns = want.there && !want.path; // A press on a page's button, which the fill slides for.
+    if (turns) hush(SLIDES);
     if (want.path && !this.docs) return;
     // One saved after this list was read, like a doc the sidebar has just heard of, isn't in it yet, so
     // the list is read again before the doc counts as gone.
     if (want.path && Date.now() - want.at <= HANDOFF_MS && !docLink(want.path, want.path, this.docs.map((d) => d.path)) && !this.readSince(want.at, cx)) return;
     this.taken = want.at;
     if (Date.now() - want.at > HANDOFF_MS) return;
-    this.told = true;
+    this.told = true; this.turning = turns;
+    try { this.takes(want, cx); } finally { this.turning = false; }
+  }
+  // Shows what was asked for.
+  takes(want, cx) {
     if (want.page) { this.showPage(want.page, cx); this.from = want.from ?? null; cx.notify(); return; }
     if (want.activity) {
       this.show(ACTIVITY, cx);
@@ -552,6 +558,14 @@ export default class Docs extends View {
     if (want.question) this.arriving = { question: want.question, until: Date.now() + HANDOFF_MS };
     this.glance = null; // One that couldn't tell its tab took this too, on screen or not.
     cx.notify();
+  }
+
+  // Whether a press on a page's button can be done in the draw it brings, so the window is drawn once for it and not twice.
+  // Only while nothing it does on the way is what no draw may: leaving a doc, Find, a menu or the page you came from writes or
+  // moves the keyboard, a doc opened in another space has no handle for its place yet, and `docs` can turn back to a doc.
+  turnsNow(want) {
+    return Boolean(want.there && this.docs && this.at && this.at === want.tab && !want.path && want.page !== "docs" && !want.activity?.id && !this.doc() && !this.from
+      && !this.zoomed && !this.search.open && !this.rowMenu.open && openDocs().every((key) => this.scrolls.has(key)));
   }
 
   // Whether the list has been read since `at`, starting to if it hasn't.
@@ -618,6 +632,7 @@ export default class Docs extends View {
   // Shows a doc, opening it if it isn't, another page, or the list for null. Opening one fades in. A tab or a
   // key is just there, since going between open docs that way happens too often to animate.
   show(key, cx, moving = false) {
+    if (this.owes && !this.turning) this.comeBack(); // Gone on before the tick was there, so it's about the page still here.
     const doc = this.doc(key), to = doc || isPage(key) ? key : null;
     if (!moving && this.here() !== to) { this.past.push(this.here()); this.future = []; }
     if (this.here() !== to) { this.keptUnread = false; this.entering = null; }
@@ -651,6 +666,8 @@ export default class Docs extends View {
       for (const id of this.images.keys()) if (id.startsWith(`${key}|`)) this.lookAgain(id);
     }
     this.save();
+    // For a press on a page's button the row has it already (`turnBar`), and the rest is the tick's, once the fill has slid over.
+    if (this.turning) { this.owes = true; this.sayBarSoon(cx); return; }
     this.sayBar(); this.comeBack(); // With the press, or the page is drawn twice for it: every mod is, each time shared state changes.
   }
 
@@ -1013,6 +1030,7 @@ export default class Docs extends View {
   // The tab goes by the doc in it, or by one that began to ask while the tab was behind another (doc-tab.js), and then that's
   // what's here once the tab is opened again. What you were reading is a press on Back away.
   comeBack() {
+    this.owes = false;
     if (!this.settled || !this.docs) return;
     // On another page the tab has been opened since, so the doc you go to from there is the one you asked for.
     if (this.pageId() !== "docs") { const said = docShown(this.at); if (said?.away) sayDoc(this.at, { ...said, away: false }); return; }
@@ -2589,7 +2607,7 @@ export default class Docs extends View {
     if (this.sender) return this.sender.render(t);
     if (this.row) return this.sidebarRow(t, cx);
     const want = shared(HANDOFF);
-    if (want?.at > this.taken && (!this.at || this.at === want.tab)) cx.timer.after(0, (cx) => this.takeHandoff(cx)); // At once, and not up to a tick later.
+    if (want?.at > this.taken && (!this.at || this.at === want.tab)) { if (this.turnsNow(want)) this.takeHandoff({ notify() {}, timer: cx.timer, spawn: (task) => cx.spawn(task) }); else cx.timer.after(0, (cx) => this.takeHandoff(cx)); } // At once, and not up to a tick later.
     else if (docShown(this.at)?.away) cx.timer.after(0, (cx) => { this.comeBack(); this.takeHandoff(cx); });
     if (this.wasTyping && !keeps.mine(this.wasTyping)) cx.timer.after(0, (cx) => this.typeOn(cx));
     this.sessions = sessionFinder(); this.harnesses.look();

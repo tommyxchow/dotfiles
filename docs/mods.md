@@ -151,6 +151,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     than half the time of a hover in the sidebar.
   - **`setShared` draws every mod in the window**, so tell the others once something settles, never at each step of it, and only when
     it changed. `cx.notify()` draws one view.
+  - **Herdr draws no mod while an edge is dragged**, only all of them once it's let go. A mod that's drawn at each step asked for it
+    in its own `on_size_change`: ask only when the side that matters changed, since Herdr fits what's drawn to a new width by itself.
+    A page whose draw needs the width takes it through `Widths` (`shared/widths.js`), once the edge holds still.
+  - **What slides starts after the draw its press brings, and other writes wait for it**: `hush(ms)` as it starts and `hushed()` in
+    whatever would write or draw meanwhile (`shared/quiet.js`), or a 200ms slide spends itself in two long frames.
   - **Splitting a long text by a pattern takes about seven times as long** as one `replace` pass and then a split by a plain string.
   - **A window that isn't in front moves things at about 30 frames a second**, a private one included, so judge a motion there by how long a
     frame takes and not by how many there are.

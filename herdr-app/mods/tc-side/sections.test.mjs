@@ -2127,19 +2127,23 @@ test("where the names come or go the icons slide, everywhere else they follow th
 });
 
 test("the fill is the size of the page you're on, slides to the next one, fades out with no page open, and with less motion is just there", async () => {
-  const { setStill } = await import("../../shared/motion.js"), on = (page) => ({ panes: page ? [{ pane: "p2", mod: "tc-docs", tab: "t2" }] : [], focused: { tab: "t2", pane: "p2" }, shared: { "tc.docs.shows": { t2: page } } });
+  const { NEXT, setStill } = await import("../../shared/motion.js"), on = (page) => ({ panes: page ? [{ pane: "p2", mod: "tc-docs", tab: "t2" }] : [], focused: { tab: "t2", pane: "p2" }, shared: { "tc.docs.shows": { t2: page } } });
   host.reset({ ...on("home"), props: { part: "top" }, window: WINDOWS, settings: { font_size: 14, zoom: 1 }, layout: { id: "root", children: [{ id: "sidebar", size: { px: 392 } }] } });
-  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), cx = { new: (View, props) => nested(View, props, cx), focus_handle, timer: { every() {}, after() {} }, notify() {}, spawn() {} };
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), soon = [], cx = { new: (View, props) => nested(View, props, cx), focus_handle, timer: { every() {}, after: (ms, fn) => { if (ms <= NEXT) soon.push(fn); } }, notify() {}, spawn() {} };
   side.init(null, cx);
-  // Where the fill is, if it's on the page named, how long it takes to get there, and how much of it shows.
+  // Where the fill is a moment after the press, if it's on the page named, how long it takes to get there, and how much of it shows.
   const fill = (page, named = page) => {
-    Object.assign(host.state, on(page));
+    Object.assign(host.state, on(page)); side.render(cx); soon.splice(0).forEach((fn) => fn(cx));
     const drawn = side.render(cx), el = find(drawn, "page-here"), at = find(drawn, `page-${named}`);
     return el && [style(el, "left") === style(at, "left") && style(el, "w") === style(at, "w"), el.calls.find(([name, [side] = []]) => name === "transition" && side === "left")?.[1][1].duration ?? null, style(el, "opacity") ?? 1];
   };
   const rests = () => { side.motion.asides.get("page-here").since = 0; };
   assert.deepEqual([fill("home"), fill("docs"), fill("activity")], [[true, 1, 1], [true, 200, 1], [true, 200, 1]]);
   rests(); assert.deepEqual(fill("activity"), [true, 1, 1]);
+  // The draw a press brings is a long one, and the slide would lose its first frames in it.
+  Object.assign(host.state, on("home")); const pressed = side.render(cx);
+  assert.equal(style(find(pressed, "page-here"), "left"), style(find(pressed, "page-activity"), "left"));
+  soon.length = 0; rests(); fill("activity"); rests();
   assert.equal(fill(null, "activity")[2], 0, "on its way out, where it was");
   assert.equal(fill(null, "activity")[0], true);
   side.motion.asides.get("page-here").until = 0;

@@ -5,8 +5,9 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { FONT, restOn, host, loadMod, nested, find, findAll, fontOf, text, style, storage, theme, kids } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
-import { InputState } from "../../test/fake-modules/gpui-base.mjs";
+import { InputState, ScrollHandle } from "../../test/fake-modules/gpui-base.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { hush } from "../../shared/quiet.js";
 
 // Runs what the page starts in the background until it waits on something the test doesn't give.
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -46,6 +47,7 @@ async function open(files = DOCS, { width = 1400, ...state } = {}) {
     ...(state.props === ROW && { layout: sidebarAt(48) }), // Folded, where the part has the page buttons.
     ...state,
   });
+  hush(0); // The last test's page can still be sliding.
   return page(width);
 }
 let docsMod = null; // The module the last page came from, for a second page that shares it.
@@ -993,12 +995,15 @@ test("folded, the sidebar has a button for each page in a column, and Docs a dot
 });
 
 test("the line and the column fill only the page you're on, and Tab stops at each of the four", async () => {
-  const { draw } = await open(DOCS, { props: ROW, width: 220 }), pages = ["home", "agents", "docs", "activity"];
+  const { draw, cx } = await open(DOCS, { props: ROW, width: 220 }), pages = ["home", "agents", "docs", "activity"];
   host.state.window = { platform: "macos", titlebar: "none", fullscreen: false, visible: true }; host.state.layout = { ...sidebarAt(220, 40), traffic_lights: [15, 20.5] };
   const on = (page) => { host.state.panes = page ? [{ pane: "p2", mod: "tc-docs", tab: "tab1" }] : []; host.state.focused = { tab: "tab1", pane: "p2" }; host.state.shared["tc.docs.shows"] = { tab1: page }; return draw(); };
   const at = (el) => [style(el, "left"), style(el, "w")], slides = (el) => el.calls.find(([name, [side] = []]) => name === "transition" && side === "left")[1][1].duration;
   const stops = (tree) => pages.map((page) => style(find(tree, `page-${page}-stop`), "tab_index"));
-  const home = on("home"), docs = on("docs");
+  const later = []; cx.timer.after = (ms, fn) => later.push(fn); // The fill goes once the page has been drawn, which is a frame it would lose.
+  const home = on("home"), pressed = on("docs");
+  assert.deepEqual(at(find(pressed, "page-here")), at(button(home, "home")));
+  later.splice(0).forEach((fn) => fn(cx)); const docs = draw();
   assert.deepEqual([at(find(home, "page-here")), slides(find(home, "page-here"))], [at(button(home, "home")), 1]);
   assert.deepEqual([at(find(docs, "page-here")), slides(find(docs, "page-here"))], [at(button(docs, "docs")), 200]);
   assert.deepEqual([stops(docs), style(find(on(null), "page-here"), "opacity")], [[0, 0, 0, 0], 0]);
@@ -4275,6 +4280,74 @@ async function tabbed(files, tabs) {
     front: (i) => { host.state.focused = { tab: tabs[i].id, pane: `p${i + 1}` }; pages[i].page.asked = true; },
   };
 }
+
+// Herdr takes no shared write, no handle and no request for another draw from inside a draw, which the stand-in for it allows.
+function strict(page) {
+  const render = page.render.bind(page), no = (what) => () => { throw new Error(`${what} in a draw`); };
+  page.render = (cx) => {
+    const { shared } = host.state, { notify } = cx, make = ScrollHandle.new;
+    host.state.shared = new Proxy(shared, { set: (_all, key) => no(`${key} was shared`)() }); cx.notify = no("another draw was asked for"); ScrollHandle.new = no("a handle was made");
+    try { return render(cx); } finally { host.state.shared = shared; cx.notify = notify; ScrollHandle.new = make; }
+  };
+}
+// The old way round: heard in the draw, and done right after it.
+function pressed(page, cx) {
+  const { after } = cx.timer, soon = []; cx.timer.after = (ms, fn) => { if (!ms) soon.push(fn); };
+  try { page.render(cx); soon.splice(0).forEach((fn) => fn(cx)); return page.render(cx); } finally { cx.timer.after = after; }
+}
+
+test("a press on a page's button does nothing in its draw that no draw may, whatever is open, and is never lost", async () => {
+  for (const [why, before] of [
+    ["the page's tab was behind an agent's", ({ page }) => { page.sayDoc(true); }],
+    ["the page before it came from somewhere", ({ page }) => { page.from = { place: "beside", session: "p9" }; }],
+    ["a doc was opened in another space", () => { localStorage.setItem("open", JSON.stringify([key("report.md")])); }],
+    ["Find is open", ({ page }) => { page.search.open = true; }],
+    ["a doc is open", ({ page, cx }) => { page.show(key("asks.md"), cx); }],
+  ]) {
+    const w = await tabbed(DOCS, [{ id: "tab1", name: "Docs", named: true }]), [{ page, cx }] = w.pages, { openPage } = await loadMod("../shared/docs-open.js");
+    w.tick(4); await later(); before({ page, cx }); strict(page);
+    openPage("home");
+    assert.ok(find(pressed(page, cx), "page-home"), why);
+    await later(); openPage("agents");
+    assert.ok(find(pressed(page, cx), "page-agents"), `${why}, and a second press`);
+    await later(); openPage("docs");
+    pressed(page, cx); assert.equal(page.active, null, `${why}, and the list`);
+  }
+});
+
+test("what was lit in the parts of Home that are kept isn't once you've been to another page", async () => {
+  const w = await tabbed(DOCS, [{ id: "tab1", name: "Docs", named: true }]), [{ page, cx }] = w.pages, { openPage } = await loadMod("../shared/docs-open.js");
+  localStorage.setItem("commits", JSON.stringify({ days: { [new Date().toLocaleDateString("en-CA")]: { site: 3 } } }));
+  page.home.data.reload(); w.tick(4); await later(); openPage("home"); pressed(page, cx);
+  const { over } = page.home.views.views.get("commits").motion; over.add("commits-lit");
+  await later(); openPage("activity"); pressed(page, cx);
+  await later(); openPage("home"); pressed(page, cx);
+  assert.equal(over.size, 0);
+});
+
+test("going on from a page in the middle of the slide, the row over it follows at once", async () => {
+  const w = await tabbed(DOCS, [{ id: "tab1", name: "Docs", named: true }]), [{ page, cx }] = w.pages, { openPage } = await loadMod("../shared/docs-open.js");
+  w.tick(4); await later(); openPage("home"); pressed(page, cx);
+  page.go("back", cx);
+  assert.equal(host.state.shared["tc.docs.bar"].tab1.page, "docs");
+});
+
+test("a press on a page's button is one draw: the page is there in it, and the tab's name waits until the fill has slid over", async (t) => {
+  const w = await tabbed(DOCS, [{ id: "tab1", name: "Docs", named: true }]), [{ page, cx }] = w.pages, { openPage } = await loadMod("../shared/docs-open.js"), now = Date.now;
+  w.tick(4); await later();
+  const told = []; cx.notify = () => told.push("draw"); host.ran = [];
+  strict(page);
+  openPage("home");
+  assert.equal(host.state.shared["tc.docs.bar"].tab1.page, "home", "the row over the page says so with the press");
+  assert.ok(find(page.render(cx), "page-home"));
+  for (const tick of cx.ticks) tick(cx);
+  assert.deepEqual([told, host.ran], [[], []], "nothing asks for another draw while it slides");
+  // A second press meanwhile is heard as fast as the first.
+  await later(); openPage("agents");
+  assert.ok(find(page.render(cx), "page-agents"));
+  try { Date.now = () => now() + 1000; for (const tick of cx.ticks) tick(cx); } finally { Date.now = now; }
+  assert.deepEqual(host.ran.filter(([command]) => command === "tab.rename").map(([, { name }]) => name), ["Agents"]);
+});
 
 test("a page on half the window says what its row holds once it knows its tab, though nothing draws it again", async () => {
   const w = await tabbed(DOCS, [{ id: "tab1", name: "1" }]), [{ page, cx }] = w.pages;

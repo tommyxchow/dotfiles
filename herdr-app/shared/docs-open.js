@@ -6,7 +6,7 @@ import { appHome, exec, panes, spaces, machines, focused, run, shared, setShared
 import { DOC_FOLDERS, taskOf } from "./docs-page.js";
 import { pageSending } from "./doc-answers.js";
 import { leftIn, sayDoc, titleAt } from "./doc-tab.js";
-import { HANDOFF, MOD, NAMED, PAGES, askedFor, gave, pageIn, pageOf, sayPage, shownPage, stillOpen } from "./pages.js";
+import { HANDOFF, MOD, NAMED, PAGES, askedFor, gave, pageIn, pageOf, sayPage, shownPage, stillOpen, turnBar } from "./pages.js";
 
 export const slash = (p) => p.replace(/\\/g, "/");
 export const folders = () => DOC_FOLDERS.map((d) => `${slash(home())}/${d}`);
@@ -30,7 +30,7 @@ export const usual = () => layoutOptions().docs_open ?? "tab";
 const pane = () => (usual() === "tab" ? "below" : usual()); // With nowhere to go back to.
 // Asks the page in `tab` to show something, or the one about to be made with none. The tab says so at once, and its
 // button lights with the press. `there` says that tab has a page already, so one made meanwhile leaves it alone.
-const ask = (want, tab = null) => { setShared(HANDOFF, { there: within(tab).some((p) => p.mod === MOD), ...want, tab, at: Math.max(Date.now(), (shared(HANDOFF)?.at ?? 0) + 1) }); if (tab) { sayPage(tab, askedFor(want)); if (askedFor(want) === "docs") sayDoc(tab, { path: want.path, title: want.path && titleAt(want.path), left: leftIn(tab) }); } };
+const ask = (want, tab = null) => { setShared(HANDOFF, { there: within(tab).some((p) => p.mod === MOD), ...want, tab, at: Math.max(Date.now(), (shared(HANDOFF)?.at ?? 0) + 1) }); if (tab) { sayPage(tab, askedFor(want)); if (!want.path) turnBar(tab, askedFor(want)); if (askedFor(want) === "docs") sayDoc(tab, { path: want.path, title: want.path && titleAt(want.path), left: leftIn(tab) }); } };
 const allTabs = () => spaces().flatMap((s) => s.tabs);
 const within = (tab) => panes().filter((p) => p.tab === tab);
 const here = () => new Set((spaces().find((s) => s.active)?.tabs ?? []).map((tab) => tab.id));

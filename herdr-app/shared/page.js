@@ -14,6 +14,7 @@ import { SERIFS } from "./serifs.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
 import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, UI_FONT, lookOf, nested } from "./look.js";
 import { tipOn, tipRoom } from "./tip.js";
+import { hushed } from "./quiet.js";
 
 // Where a full line of docs holds about 81 characters in Allo and 80 in Literata. 45 to 75 is the usual
 // advice for reading at length (Bringhurst), and 80 the most (WCAG 1.4.8), but docs are mostly short
@@ -466,7 +467,7 @@ export class Pieces {
     this.movedAt = Date.now(); this.sent = [];
     this.strayed?.();
   }
-  moving() { const since = Date.now() - this.movedAt; return since >= 0 && since < RESTS; }
+  moving() { const since = Date.now() - this.movedAt; return (since >= 0 && since < RESTS) || hushed() > 0; } // Or while the fill of the page's button slides.
 
   // Another page can come up while it waits, so it asks for the one drawn last.
   look(cx) {

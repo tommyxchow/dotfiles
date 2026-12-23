@@ -50,6 +50,15 @@ export function sayPage(tab, id) {
   setShared(SHOWS, { ...stillOpen(all), [tab]: id });
 }
 
+// A tab's id -> what the row over the page in it holds, as the page's bar() has it (page-bar.js).
+export const BAR = "tc.docs.bar";
+// The page says its own a moment later. Said with the press too, both are one draw of the window and not two.
+export function turnBar(tab, page) {
+  const all = shared(BAR) ?? {}, now = all[tab];
+  if (!now || (now.page === page && !now.docs?.some((doc) => doc.on))) return;
+  setShared(BAR, { ...stillOpen(all), [tab]: { ...now, page, back: true, forward: false, docs: (now.docs ?? []).map((doc) => ({ ...doc, on: false })), tools: null, pile: null } });
+}
+
 // What a tab that has a page showed last, or null for one that never said.
 export const keptPage = (tab) => shared(SHOWS)?.[tab] ?? null;
 export const pageIn = (tab) => (panes().some((p) => p.mod === MOD && p.tab === tab) ? keptPage(tab) ?? unsaid(tab) : null);

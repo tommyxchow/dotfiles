@@ -34,6 +34,7 @@ import { iconButton, sendWords, solidButton, textButton } from "./shared/buttons
 import { iconPx, named as naming, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
 import { tipOn } from "./shared/tip.js";
 import { keeps } from "./keeps.js";
+import { hushed } from "./shared/quiet.js";
 
 // A picked choice's fill, then a stronger one once it's sent: it's the answer now, so it reads from across the desk.
 const pickedFill = (t, sent) => (sent ? lookOf(t).on : lookOf(t).over);
@@ -321,8 +322,8 @@ const choiceAtPart = new WeakMap();
 // How long until answers that just went have closed up. Until then nothing else writes or reads a doc, on the page or on
 // the sidebar's row, since each of those draws the whole page again and takes a frame from the move.
 let goes = 0;
-// A clock set back in the middle doesn't make it longer.
-export const playing = () => { const left = goes - Date.now(); return left > 0 && left <= GOES_MS ? left : 0; };
+// Nor while the sidebar's fill slides to another page. A clock set back in the middle doesn't make it longer.
+export const playing = () => { const left = goes - Date.now(); return Math.max(left > 0 && left <= GOES_MS ? left : 0, hushed()); };
 
 // Each turn a session begins is counted, so one it began since a message went to it is one with that message in it.
 // Only for one that was at rest: the turn after a busy one can be about anything that was waiting.

@@ -8,14 +8,15 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { layout, setShared, shared } from "herdr";
+import { focused, layout, setShared, shared } from "herdr";
 import { pressPage } from "./docs-open.js";
 import { figures } from "./figures.js";
 import { count } from "./format.js";
 import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./look.js";
-import { LIT, NO_FILL, isStill, lit, more } from "./motion.js";
+import { LIT, NEXT, NO_FILL, isStill, lit, more } from "./motion.js";
 import { PAGES, shownPage } from "./pages.js";
 import { DEFAULT_SIDEBAR_WIDTH, SIDEBAR, expanded, findNode, lightsRoom } from "./sidebar.js";
+import { SLIDES, hush } from "./quiet.js";
 import { tipOn } from "./tip.js";
 
 export const EDGE = 8;
@@ -120,14 +121,21 @@ export const pageColumn = (t) => PAGES.map((page) => div().relative().flex_none(
 export const pageLine = (t, width = sidebarWidth()) => pagesAt(t, spots(width - 2 * EDGE - 1, false).all);
 
 // Which page was filled last, for each view, so its fill fades out where it was once no page is open.
-const filled = new WeakMap();
+const filled = new WeakMap(), tabs = new WeakMap(); // And in which tab.
 // The four in a row, each at its own place, over the one fill, which moves to the page you're on.
 function pagesAt(t, all, { slides, named = false, fades } = {}) {
   const moves = isStill() ? undefined : (el, side) => el.transition(side, slides ?? { duration: 1 });
-  const page = PAGES.findIndex(({ id }) => id === shownPage()), open = page >= 0;
-  if (open && t.motion) filled.set(t.motion, page);
-  const at = open ? page : filled.get(t.motion) ?? 0, shows = (!isStill() && t.motion?.aside?.("page-here", open, "top")) || (open ? (el) => el : null);
-  const turns = t.motion?.asideMoves?.("page-here", shownPage()), steps = slides ?? turns, fill = (el, side) => (isStill() ? el : el.transition(side, steps ?? { duration: 1 }));
+  const page = PAGES.findIndex(({ id }) => id === shownPage()), open = page >= 0, was = filled.get(t.motion), { motion } = t;
+  // The press draws the whole window, page and all, and a slide that began in that frame would be half over once it shows. So
+  // the fill goes two frames later, and what can wait does until it's there.
+  const waits = open && was !== undefined && was !== page && Boolean(motion?.cx) && !isStill() && motion.asides.get("page-here")?.on;
+  // Going to another tab isn't only the fill's: the lists under it say which one you're on, and can't wait.
+  const here = focused()?.tab, stays = tabs.get(motion) === here;
+  if (motion) tabs.set(motion, here);
+  if (waits) { if (stays) hush(SLIDES); motion.cx.timer.after(NEXT, (cx) => { if (PAGES[page].id !== shownPage()) return; filled.set(motion, page); cx.notify(); }); }
+  else if (open && motion) filled.set(motion, page);
+  const at = open && !waits ? page : was ?? 0, shows = (!isStill() && t.motion?.aside?.("page-here", open, "top")) || (open ? (el) => el : null);
+  const turns = t.motion?.asideMoves?.("page-here", at), steps = slides ?? turns, fill = (el, side) => (isStill() ? el : el.transition(side, steps ?? { duration: 1 }));
   const lefts = all.map((_, i) => all.slice(0, i).reduce((sum, { width }) => sum + width + GAP, 0)), moved = (el, ...sides) => (moves ? sides.reduce(moves, el) : el);
   return div().relative().flex_1().min_w(0).h(TALL)
     .when(Boolean(shows), (e) => e.child(["left", "width"].reduce(fill, shows(div().id("page-here")).absolute().top(0).left(lefts[at]).w(all[at].width).h(TALL).rounded(lookOf(t).corner).bg(lookOf(t).page))))

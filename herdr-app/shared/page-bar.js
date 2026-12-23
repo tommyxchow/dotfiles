@@ -13,7 +13,7 @@ import { textPx } from "./lines.js";
 import { ICON, ROW, TEXT, UI_FONT, lookOf, nested } from "./look.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, lit } from "./motion.js";
-import { pageIn, pageOf, stillOpen } from "./pages.js";
+import { BAR, pageIn, pageOf, stillOpen } from "./pages.js";
 import { SERIFS } from "./serifs.js";
 import { findKey } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
@@ -21,8 +21,7 @@ import { TabStrip, evenly, widest } from "./tab-strip.js";
 import { tipOn, tipRoom } from "./tip.js";
 import { rowMark } from "./work-states.js";
 
-// A tab's id -> what the row over the page in it holds, as the page's bar() has it.
-const BAR = "tc.docs.bar", OWN = "mods/tc-docs";
+const OWN = "mods/tc-docs";
 export function sayBar(tab, bar) {
   const all = shared(BAR) ?? {};
   if (JSON.stringify(all[tab]) !== JSON.stringify(bar)) setShared(BAR, { ...stillOpen(all), [tab]: bar });
