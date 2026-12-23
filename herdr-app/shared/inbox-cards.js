@@ -93,7 +93,7 @@ export function questionCard(t, { ask, answer = {}, owner = {}, doc = "", when =
   return v_flex().gap(8).child(cardTop(t, div().whitespace_nowrap().font_semibold().text_color(sent ? faint : t.foreground).child(ask.id ? String(ask.id) : "?"), ask.title, under ?? forWhat(t, task, from(t, owner, { doc, when }, ROOM - column)), column))
     .children(choices ?? ask.options.map(row))
     .when(Boolean(own), (el) => el.child(surface(h_flex(), true).id("card-own").items_start().child(div().w(column).flex_none()).child(h_flex().flex_1().min_w(0).gap(GAP).items_start().children(sent ? checked(t, div().font_medium().child(own)) : [div().flex_1().min_w(0).font_medium().child(own)]))))
-    .when(Boolean(note) && !answer.own && !answer.pick, (el) => el.child(div().pl(column).text_color(t.muted).child(`Your note: ${note}`)))
+    .when(Boolean(note) && !answer.own && !answer.pick, (el) => el.child(div().pl(column).text_color(t.muted).child(`Your ${ask.options.length ? "note" : "answer"}: ${note}`)))
     .when(Boolean(last), (el) => el.child(div().pl(column).text_color(t.muted).child(last)));
 }
 

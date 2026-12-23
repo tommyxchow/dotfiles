@@ -30,6 +30,7 @@ function asked(id) {
 const went = (id) => { const { inbox, group, ask, answer } = asked(id) ?? {}; return answer?.sent ? seen(inbox.question(theme(), group, ask, 308, answer)) : ""; };
 const reopen = (id, cx) => { const { inbox, group, ask, answer } = asked(id); find(inbox.question(theme(), group, ask, 308, answer), `question-row-${id}`).handlers.on_click({}, cx); };
 async function open({ files = { [BOARD]: board, [PICKS]: "# Picks" }, ...state } = {}) {
+  for (const one of Object.values(globalThis[Symbol.for("tc.typing")] ?? {})) one.box = one.left = null; // What the test before was typing.
   host.reset({
     terminals: [hq], agents: [{ address: "t1", pane: "p1" }], shared: { "tc.docs.needs": needs },
     readTextFile: async (path) => files[path] ?? null, ...state,
@@ -61,13 +62,13 @@ test("Inbox lists HQ's questions with who asked and the pick, then the docs no q
   assert.equal(text(row("question-10")), "10Menu looknav-menu · Picks");
 });
 
-test("a question with no choices to read opens its doc, or goes to HQ when it names none the Docs page has", async () => {
-  const held = "## Needs you\n- 10. fonts: the serif font, on hold. In ~/.claude/plans/picks.md.\n", opens = [`tc-docs.read=${PICKS}#10`, undefined], goes = ["pane.focus", { pane: "p1" }];
+test("a question with no choices to read opens its doc, or when it names none the Docs page has, a box to answer it in", async () => {
+  const held = "## Needs you\n- 10. fonts: the serif font, on hold. In ~/.claude/plans/picks.md.\n", opens = [[`tc-docs.read=${PICKS}#10`, undefined]];
   const outside = held.replace("~/.claude/plans/picks.md", "~/notes/picks.md");
-  for (const [files, ran] of [[{ [BOARD]: held, [PICKS]: "# Picks" }, opens], [{ [BOARD]: held }, goes], [{ [BOARD]: outside, [`${HOME}/notes/picks.md`]: "# Picks" }, goes]]) {
+  for (const [files, ran] of [[{ [BOARD]: held, [PICKS]: "# Picks" }, opens], [{ [BOARD]: held }, []], [{ [BOARD]: outside, [`${HOME}/notes/picks.md`]: "# Picks" }, []]]) {
     const { row, cx } = await open({ files });
     click(row("question-row-10"), cx);
-    assert.deepEqual(host.ran, [ran]);
+    assert.deepEqual([host.ran, Boolean(row("own-10"))], [ran, !ran.length]);
   }
   const { row, cx } = await open();
   click(row(`needs-${needs[1].path}`), cx);
@@ -78,7 +79,7 @@ test("a question on a doc in its task's folder opens that doc", async () => {
   const nested = `${HOME}/docs/nav-menu/picks.md`;
   const { row, cx } = await open({ files: { [BOARD]: board.replace("~/.claude/plans/picks.md", "~/docs/nav-menu/picks.md"), [nested]: "# Picks" } });
   click(row("question-row-10"), cx);
-  click(row("question-doc-10"), cx);
+  click(row("question-open-10"), cx);
   assert.deepEqual(host.ran[0], [`tc-docs.read=${nested}#10`, undefined]);
 });
 
@@ -236,18 +237,525 @@ test("a question opens in place to its choices, one question at a time, and its 
   click(row("question-row-10"), cx);
   assert.equal(text(row("choice-10-a")), "AThree sectionsRecommended");
   assert.equal(text(row("choice-10-b")), "BOne list");
-  click(row("question-doc-10"), cx);
+  click(row("question-open-10"), cx);
   assert.deepEqual(host.ran, [[`tc-docs.read=${PICKS}#10`, undefined]]);
 
   click(row("question-row-9"), cx);
   assert.equal(row("choice-10-a"), null);
-  assert.equal(row("question-doc-9"), null, "it names no doc");
+  assert.equal(row("question-open-9"), null, "it names no doc");
   click(row("question-row-9"), cx);
   assert.equal(row("choice-9-a"), null);
 });
 
 const answerHQ = (more = {}) => { const sent = []; return open({ hc: async (args) => { sent.push(args); return { code: 0, stdout: "", stderr: "" }; }, ...more }).then((page) => ({ ...page, sent })); };
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+// The box for your own words, and typing in it as Herdr has it: the words change, then the mod hears of it. Enter puts its
+// line in before it says so.
+const ownBox = (inbox = latest.inbox) => inbox.own.input;
+function type(words, cx, inbox = latest.inbox) {
+  const box = ownBox(inbox);
+  box.listeners.focus({}, cx); box.set_value(words); box.set_selected_range({ start: words.length, end: words.length }); box.listeners.change({}, cx);
+}
+function enter(cx, { shift = false, inbox = latest.inbox } = {}) { inbox.rows(theme(), 362); type(`${ownBox(inbox).value()}\n`, cx, inbox); ownBox(inbox).listeners.submit({ shift }, cx); }
+const unfold = (row, id, cx, inbox = latest.inbox) => { click(row(`question-row-${id}`), cx); inbox.write(cx); };
+const boardSaid = () => Object.values(host.state.shared["tc.side.answers"]?.said ?? {}).map(({ pick, note, sent }) => [pick, note, Boolean(sent)]);
+
+// ---- the box for your own words
+
+test("an answer typed under a question goes on Enter, with every word on screen and to that question alone", async () => {
+  const { row, cx, sent } = await answerHQ();
+  click(row("question-row-9"), cx); click(row("choice-9-a"), cx);
+  unfold(row, "10", cx);
+  assert.deepEqual([text(row("own-hint-10")), row("send-10")], ["Write your own answer", null]);
+  type("Two lists,", cx);
+  assert.deepEqual([row("own-hint-10"), text(find(row("own-10"), "send-10"))], [null, "Send"], "from the first letter");
+  enter(cx, { shift: true });
+  assert.deepEqual([sent.length, ownBox().value()], [0, "Two lists,\n"], "Shift and Enter is a new line");
+  type("Two lists,\nside by side", cx); enter(cx); await settle();
+  assert.equal(sent.length, 1);
+  assert.match(sent[0][2], /^10: Two lists,\n +side by side\n/, "sent before it had been kept");
+  assert.doesNotMatch(sent[0][2], /9a/, "that one waits for its own Send");
+  assert.match(went("10"), /Sent your note: Two lists, side by side$/);
+});
+
+test("words typed on a pick go with it as a note, from the pick's Send, and Enter with nothing to send does nothing", async () => {
+  const { row, cx, sent } = await answerHQ();
+  unfold(row, "10", cx);
+  enter(cx); await settle();
+  assert.deepEqual([sent.length, ownBox().value()], [0, ""]);
+  click(row("choice-10-b"), cx);
+  assert.equal(text(row("own-hint-10")), "Add a note");
+  type("for now", cx);
+  assert.equal(find(row("own-10"), "send-10"), null, "one Send, on the pick");
+  click(find(row("choice-10-b"), "send-10"), cx); await settle();
+  assert.match(sent[0][2], /^10b\n10: for now\n/);
+});
+
+test("Enter over selected words sends them, not what's left without them", async () => {
+  const { row, cx, sent } = await answerHQ(), box = () => ownBox();
+  unfold(row, "10", cx); type("Two lists", cx); row("send-10");
+  box().set_value("\n"); box().set_selected_range({ start: 1, end: 1 }); box().listeners.change({}, cx); box().listeners.submit({}, cx);
+  await settle();
+  assert.match(sent[0][2], /^10: Two lists\n/);
+});
+
+test("what's typed is still there after a pick, a redraw and a fold, and each question keeps its own", async () => {
+  const { row, cx, sections } = await answerHQ();
+  unfold(row, "10", cx); type("Two lists", cx);
+  click(row("choice-10-a"), cx); row("question-10"); latest.inbox.write(cx);
+  assert.deepEqual([ownBox().value(), boardSaid()], ["Two lists", [["a", "Two lists", false]]]);
+  type("Two lists, please", cx);
+  click(row("question-row-9"), cx);
+  assert.equal(findAll(row("own-9"), (n) => n.kind === "textarea").length, 0, "drawn before the box has followed");
+  assert.equal(text(row("own-9")), "Write your own answer");
+  latest.inbox.write(cx);
+  assert.equal(ownBox().value(), "", "none of the other question's words");
+  type("Not yet", cx);
+  unfold(row, "10", cx);
+  assert.deepEqual([ownBox().value(), ownBox().selected_range().start], ["Two lists, please", 17], "to go on at its end");
+  click(row("section-answer"), cx); await sections.load(cx); click(row("section-answer"), cx); latest.inbox.write(cx);
+  assert.deepEqual([ownBox().value(), text(row("send-all"))], ["Two lists, please", "Send 2"]);
+});
+
+test("the line you type stays in sight as the box grows past the end of the list", async () => {
+  const { row, cx, sections } = await answerHQ(), to = [], grow = (id, height) => row(`question-${id}`) && find({ children: sections.inbox.rows(theme(), 362) }, `question-${id}`).handlers.on_size_change({ height, width: 340 }, cx);
+  sections.inbox.scroll.scroll_to_item = (at) => to.push(at);
+  unfold(row, "10", cx); type("Two lists", cx);
+  grow("10", 100); grow("9", 40); grow("9", 60);
+  assert.deepEqual(to, [], "only as it grows, and only its own question");
+  grow("10", 119);
+  assert.deepEqual(to, [1]);
+});
+
+test("the box and its doc's have one note: each takes the other's words, and an answer from either is of what it shows", async (t) => {
+  const now = Date.now(); t.mock.timers.enable({ apis: ["Date"], now });
+  const doc = asking(), id = `${PICKS}-k1`, { keepAnswers } = await loadMod("../shared/doc-answers.js"), said = () => host.state.shared["tc.docs.answers"]?.[doc.key]?.said.k1;
+  const { row, cx, sent } = await answerHQ({ terminals: [], files: {}, shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } });
+  unfold(row, id, cx); type("Neither", cx);
+  assert.equal(said()?.note, undefined, "not on every key, since each write draws every panel again");
+  latest.inbox.tick(cx); assert.equal(said()?.note, undefined);
+  t.mock.timers.setTime(now + 600); latest.inbox.tick(cx);
+  assert.equal(said().note, "Neither");
+  row(DOC_ID);
+  keepAnswers({ key: doc.key }, { said: { k1: { ...said(), note: "Neither, ask again" } } });
+  await latest.inbox.send(latest.inbox.own.at.id, cx);
+  assert.deepEqual([sent.length, ownBox().value()], [0, "Neither, ask again"], "shown before it can go");
+  click(row(DOC_ID), cx); await settle();
+  assert.match(sent[0][2], /Neither, ask again/);
+});
+
+test("a question answered elsewhere while you type stays open with your words, still to go", async () => {
+  const doc = asking(), id = `${PICKS}-k1`, { keepAnswers } = await loadMod("../shared/doc-answers.js");
+  const { row, cx, sections } = await answerHQ({ terminals: [], files: {}, shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } }), draw = () => { sections.inbox.part(theme(), false, 362, cx); sections.inbox.write(cx); };
+  unfold(row, id, cx); draw(); type("But keep the count", cx);
+  keepAnswers({ key: doc.key }, { said: { k1: { pick: "a", note: "", sent: Date.now(), asked: { title: doc.questions[0].title } } } });
+  draw();
+  assert.deepEqual([ownBox().value(), Boolean(row(`own-${id}`))], ["But keep the count", true]);
+  assert.equal(sections.answering.answer(sections.inbox.answers().groups.flatMap((g) => g.asks).find((ask) => ask.key === "k1")).sent, null, "your words haven't gone");
+});
+
+test("words typed on an answer that went change it, and taking them out again puts it back", async () => {
+  const { row, cx, sections } = await answerHQ();
+  unfold(row, "10", cx); click(row("choice-10-a"), cx); click(row("send-10"), cx); await settle();
+  reopen("10", cx); sections.inbox.write(cx);
+  assert.equal(row("send-10"), null);
+  type("with counts", cx);
+  assert.ok(row("send-10"));
+  type("", cx);
+  assert.equal(row("send-10"), null, "what went stands");
+  sections.inbox.own.keep();
+  assert.deepEqual(boardSaid(), [["a", undefined, true]]);
+});
+
+// What you wrote and haven't sent is never dropped or out of sight, whatever HQ does with its line.
+const plain = "## Needs you\n- 10. nav-menu: menu look (a, pick: three sections / b: one list).\n";
+for (const typing of [true, false]) for (const [what, line] of [["reworded", "menu look? (a, pick: three sections / b: one list)"], ["given another choice", "menu look (a, pick: three sections / b: one list / c: neither)"]]) test(`an answer you wrote stays with a question that's ${what}, ${typing ? "with its box still open" : "folded"}`, async () => {
+  const files = { [BOARD]: plain }, { row, cx, sections, sent } = await answerHQ({ files });
+  unfold(row, "10", cx); type("Two lists", cx); if (!typing) unfold(row, "10", cx);
+  files[BOARD] = `## Needs you\n- 10. nav-menu: ${line}.\n`; await sections.load(cx); sections.inbox.part(theme(), false, 480, cx); sections.inbox.write(cx);
+  assert.equal(row("left-over-0"), null);
+  if (typing) assert.deepEqual([ownBox().value(), Boolean(row("own-10"))], ["Two lists", true]);
+  else assert.match(text(row("question-10")), /Your note: Two lists/);
+  click(row("send-10"), cx); await settle();
+  assert.match(sent[0][2], /^10: Two lists\n/);
+});
+
+for (const [what, line] of [["its line is gone", "9. hq: save the rule (pick a: yes)"], ["its number went to another question", "10. nav-menu: which font? (a, pick: Inter / b: Geist)"], ["its pick is another choice by now", "10. nav-menu: menu look (a, pick: one list / b: three sections)"]]) for (const typing of [true, false]) test(`an answer you wrote and never sent stays over the list when ${what}, ${typing ? "typed in" : "folded"}`, async () => {
+  const files = { [BOARD]: plain }, { row, cx, sections, sent } = await answerHQ({ files });
+  unfold(row, "10", cx); if (/pick/.test(what)) click(row("choice-10-a"), cx); type("Two lists", cx); if (!typing) unfold(row, "10", cx);
+  files[BOARD] = `## Needs you\n- ${line}.\n`; await sections.load(cx); sections.inbox.part(theme(), false, 480, cx); sections.inbox.write(cx);
+  assert.match(text(row("left-over-0")), /^Menu look\s*No longer asked, never sent\s*Two lists$/);
+  assert.equal(ownBox().value(), "", "never an answer to what's asked now");
+  assert.doesNotMatch(text(row("question-10") ?? row("question-9")), /Two lists/);
+  assert.match(sections.inbox.answers().missed.join(), /Two lists/, "the folded sidebar says it too");
+  files[BOARD] = plain; await sections.load(cx);
+  assert.equal(row("left-over-0"), null, "its line is back, and so is the answer");
+  assert.match(text(row("question-10")), /Two lists/);
+  files[BOARD] = `## Needs you\n- ${line}.\n`; await sections.load(cx);
+  click(row("put-away-0"), cx);
+  assert.deepEqual([row("left-over-0"), sent], [null, []]);
+});
+
+// ---- words that lost their question, wherever its answer is kept
+const GONE = "## Needs you\n- 9. hq: save the rule (pick a: yes).\n";
+const docWith = (questions) => [asking({ questions })], LOOK = { key: "k10", id: "10", title: "Menu look", options: [{ letter: "a", label: "Three sections", why: "", recommended: true }, { letter: "b", label: "One list", why: "", recommended: false }] };
+const redraw = (inbox, cx) => { for (let i = 0; i < 3; i++) { inbox.part(theme(), false, 480, cx); for (const fn of cx.after.splice(0)) fn(cx); } };
+// A send that waits until `ends[i]` is called.
+const held = async (files) => { const ends = [], sent = [], page = await answerHQ({ files, hc: (args) => { sent.push(args[2]); return new Promise((done) => ends.push((code = 0) => done({ code, stdout: "", stderr: code ? "no such terminal" : "" }))); } }); return { ...page, sent, ends }; };
+
+for (const [what, now] of [["is taken off", GONE], ["gets another choice", plain.replace("one list)", "one list / c: neither)")]]) test(`words on their way are never called unsent, or sent again, when their line ${what} meanwhile`, async () => {
+  const files = { [BOARD]: plain }, { row, cx, sections, sent, ends } = await held(files);
+  unfold(row, "10", cx); type("Two lists", cx); enter(cx); await settle();
+  files[BOARD] = now; await sections.load(cx); redraw(sections.inbox, cx);
+  assert.equal(row("left-over-0"), null, "while it's sending");
+  ends[0](); await settle(); await settle(); redraw(sections.inbox, cx);
+  assert.deepEqual([row("left-over-0"), row("send-10"), sent.length], [null, null, 1]);
+  files[BOARD] = plain; await sections.load(cx); redraw(sections.inbox, cx);
+  assert.doesNotMatch(text(row("question-10") ?? row("question-9") ?? { children: [] }), /Two lists/, "nor when it's back");
+});
+
+test("words on a doc's question stay over the list once nothing asks it, with HQ and without, and go back to it", async () => {
+  const doc = asking(), { row, cx, sections } = await answerHQ({ terminals: [], files: {}, shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } }), id = `${PICKS}-k1`;
+  unfold(row, id, cx); type("Neither", cx); sections.inbox.own.keep();
+  host.state.shared["tc.docs.questions"] = []; redraw(sections.inbox, cx);
+  assert.match(text(row("left-over-0")), /^Where does sign-in go\?\s*No longer asked, never sent\s*Neither$/);
+  host.state.shared["tc.docs.questions"] = [doc]; redraw(sections.inbox, cx);
+  assert.equal(row("left-over-0"), null);
+
+  const files = { [BOARD]: board, [PICKS]: "# Picks" }, hqs = await answerHQ({ files, shared: { "tc.docs.needs": [], "tc.docs.questions": docWith([LOOK]) } });
+  unfold(hqs.row, "10", hqs.cx); type("Two lists", hqs.cx); hqs.sections.inbox.own.keep();
+  files[BOARD] = GONE; host.state.shared["tc.docs.questions"] = []; await hqs.sections.load(hqs.cx); redraw(hqs.sections.inbox, hqs.cx);
+  assert.match(text(hqs.row("left-over-0")), /Two lists$/);
+});
+
+test("words that went from their doc's page aren't called unsent", async () => {
+  const doc = asking(), { row, cx, sections } = await answerHQ({ terminals: [], files: {}, shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } });
+  unfold(row, `${PICKS}-k1`, cx); type("Neither", cx); sections.inbox.own.keep();
+  const kept = host.state.shared["tc.docs.answers"][doc.key];
+  Object.assign(host.state.shared, { "tc.docs.questions": [], "tc.docs.answers": { [doc.key]: { ...kept, said: { k1: { ...kept.said.k1, sent: Date.now() } } } } });
+  redraw(sections.inbox, cx);
+  assert.deepEqual([row("left-over-0"), sections.inbox.answers().missed], [null, []]);
+});
+
+test("words kept here and a note its doc turns out to have are both there", async () => {
+  const { row, cx, sections } = await answerHQ();
+  unfold(row, "10", cx); type("my own words", cx); sections.inbox.own.keep(); redraw(sections.inbox, cx);
+  const [doc] = docWith([LOOK]); Object.assign(host.state.shared, { "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: { k10: { pick: null, note: "from the doc" } } } } });
+  redraw(sections.inbox, cx); sections.inbox.answering.link(sections.inbox.answers().groups); redraw(sections.inbox, cx);
+  assert.equal(ownBox().value(), "from the doc\nmy own words");
+});
+
+test("a doc's question reworded while you type keeps its box open, with the newest words", async () => {
+  const doc = asking(), { row, cx, sections } = await answerHQ({ terminals: [], files: {}, shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } });
+  unfold(row, `${PICKS}-k1`, cx); type("Neither", cx); sections.inbox.own.keep(); type("Neither, ask again", cx);
+  const kept = host.state.shared["tc.docs.answers"][doc.key];
+  Object.assign(host.state.shared, { "tc.docs.answers": { [doc.key]: { ...kept, said: { k2: kept.said.k1 } } }, "tc.docs.questions": docWith([{ ...doc.questions[0], key: "k2", title: "Where does the sign-in go?" }]) });
+  redraw(sections.inbox, cx);
+  assert.deepEqual([Boolean(row(`own-${PICKS}-k2`)), ownBox().value()], [true, "Neither, ask again"]);
+  sections.inbox.own.keep();
+  assert.equal(host.state.shared["tc.docs.answers"][doc.key].said.k2.note, "Neither, ask again");
+});
+
+test("the box stays open when HQ gives a question its doc has too another choice", async () => {
+  const files = { [BOARD]: board, [PICKS]: "# Picks" }, { row, cx, sections } = await answerHQ({ files, shared: { "tc.docs.needs": [], "tc.docs.questions": docWith([LOOK]) } });
+  unfold(row, "10", cx); type("Two lists", cx); redraw(sections.inbox, cx);
+  files[BOARD] = board.replace("b: one list)", "b: one list / c: neither)"); await sections.load(cx); redraw(sections.inbox, cx);
+  assert.deepEqual([Boolean(row("own-10")), ownBox().value()], [true, "Two lists"]);
+});
+
+test("words over the list go back to their question when it's asked again in other words, or in a doc", async () => {
+  for (const again of [plain.replace("menu look (", "the menu look? ("), plain.replace("list).", "list). In ~/.claude/plans/picks.md.")]) {
+    const files = { [BOARD]: plain, [PICKS]: "# Picks" }, { row, cx, sections } = await answerHQ({ files });
+    unfold(row, "10", cx); type("Two lists", cx); unfold(row, "10", cx);
+    files[BOARD] = GONE; await sections.load(cx); redraw(sections.inbox, cx);
+    assert.ok(row("left-over-0"));
+    files[BOARD] = again; await sections.load(cx); redraw(sections.inbox, cx);
+    assert.equal(row("left-over-0"), null);
+    assert.match(text(row("question-10")), /Your note: Two lists/);
+  }
+});
+
+test("words wait in sight while HQ is closed, and a letter typed as their line goes is among them", async () => {
+  const files = { [BOARD]: plain }, { row, cx, sections } = await answerHQ({ files });
+  unfold(row, "10", cx); type("Two list", cx); sections.inbox.own.keep(); type("Two lists", cx);
+  host.state.terminals = [{ address: "t9", state: "live", program: claude }]; redraw(sections.inbox, cx);
+  assert.match(text(row("left-over-0")), /Not sent\. It waits for HQ to run again\.\s*Two lists$/);
+  host.state.terminals = [hq]; redraw(sections.inbox, cx);
+  assert.equal(row("left-over-0"), null);
+  assert.deepEqual([Boolean(row("own-10")), ownBox().value()], [true, "Two lists"], "open as it was");
+  type("Two lists.", cx); files[BOARD] = GONE; await sections.load(cx); type("Two lists. Yes", cx); redraw(sections.inbox, cx);
+  assert.match(text(row("left-over-0")), /Two lists\. Yes$/);
+});
+
+test("words that wait cost nothing while nothing changes", async () => {
+  const files = { [BOARD]: plain.replace("- 10.", "- 9. hq: save the rule (pick a: yes).\n- 10.") }, { row, cx, sections } = await answerHQ({ files }), { inbox } = sections;
+  for (const id of ["9", "10"]) { unfold(row, id, cx); type(`On ${id}`, cx); inbox.own.keep(); }
+  const at = () => host.state.shared["tc.side.answers"], step = () => inbox.answering.bringBack(inbox.answers().groups);
+  step(); const before = at(); step(); step();
+  assert.equal(at(), before, "nothing was written, so no mod is drawn again");
+});
+
+test("words go back to their question while another answer is on its way", async () => {
+  const both = `${GONE}${plain.split("\n")[1]}\n`, files = { [BOARD]: both }, { row, cx, sections, ends } = await held(files);
+  unfold(row, "10", cx); type("Two lists", cx);
+  files[BOARD] = GONE; await sections.load(cx); redraw(sections.inbox, cx);
+  assert.ok(row("left-over-0"));
+  unfold(row, "9", cx); click(row("choice-9-a"), cx); click(row("send-9"), cx); await settle();
+  files[BOARD] = both; await sections.load(cx); redraw(sections.inbox, cx);
+  assert.equal(row("left-over-0"), null);
+  assert.match(text(row("question-10")), /Your note: Two lists/);
+  ends[0](); await settle();
+});
+
+test("a question that got another choice stays shut while your words for it are on their way", async () => {
+  const files = { [BOARD]: plain }, { row, cx, sections, ends } = await held(files);
+  unfold(row, "10", cx); type("Two lists", cx); enter(cx); await settle();
+  files[BOARD] = plain.replace("one list)", "one list / c: neither)"); await sections.load(cx); redraw(sections.inbox, cx);
+  const [group] = sections.inbox.answers().groups; sections.inbox.answering.pick(group, group.asks[0], "b");
+  assert.equal(sections.inbox.answering.answer(group.asks[0]).pick ?? null, null);
+  ends[0](); await settle();
+});
+
+test("a note its doc moves is followed there: unsent it stays in sight, and sent it isn't called unsent", async () => {
+  const doc = asking(), saidBy = () => host.state.shared["tc.docs.answers"][doc.key].said, moved = (said) => { host.state.shared["tc.docs.answers"] = { [doc.key]: { ...host.state.shared["tc.docs.answers"][doc.key], said } }; };
+  const start = async () => { const page = await answerHQ({ terminals: [], files: {}, shared: { "tc.docs.needs": [], "tc.docs.questions": [doc], "tc.docs.answers": {} } }); unfold(page.row, `${PICKS}-k1`, page.cx); return page; };
+  const a = await start(); click(a.row(`choice-${PICKS}-k1-b`), a.cx); type("but keep the count", a.cx); a.sections.inbox.own.keep();
+  const was = saidBy().k1; moved({ k1: { ...was, note: "" }, k2: { ...was, pick: null } });
+  host.state.shared["tc.docs.questions"] = [asking({ questions: [{ ...doc.questions[0], key: "k2", options: [...doc.questions[0].options, { letter: "c", label: "Neither", why: "", recommended: false }] }] })];
+  redraw(a.sections.inbox, a.cx); a.sections.inbox.answering.bringBack(a.sections.inbox.answers().groups);
+  host.state.shared["tc.docs.questions"] = []; redraw(a.sections.inbox, a.cx);
+  assert.match(text(a.row("left-over-0")), /but keep the count$/);
+
+  const b = await start(); type("Neither of them", b.cx); b.sections.inbox.own.keep();
+  moved({ k2: { ...saidBy().k1, sent: Date.now() } }); host.state.shared["tc.docs.questions"] = []; redraw(b.sections.inbox, b.cx);
+  assert.equal(b.row("left-over-0"), null);
+});
+
+test("words on their way from their doc's page aren't called unsent", async () => {
+  const doc = asking(), { row, cx, sections } = await answerHQ({ terminals: [], files: {}, shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } });
+  unfold(row, `${PICKS}-k1`, cx); type("Neither", cx); sections.inbox.own.keep();
+  const kept = host.state.shared["tc.docs.answers"][doc.key];
+  Object.assign(host.state.shared, { "tc.docs.questions": [], "tc.docs.answers": { [doc.key]: { ...kept, sending: Date.now(), sendId: "page-1" } } }); redraw(sections.inbox, cx);
+  assert.equal(row("left-over-0"), null);
+});
+
+test("a short answer isn't taken for part of a longer word", async () => {
+  const one = asking().questions[0], { row, cx, sections } = await answerHQ({ terminals: [], files: {}, shared: { "tc.docs.needs": [], "tc.docs.questions": docWith([one, { ...one, key: "k2", id: "2", title: "Keep the count?" }]) } });
+  unfold(row, `${PICKS}-k1`, cx); type("no", cx); unfold(row, `${PICKS}-k2`, cx); type("I don't know, ask me later", cx); sections.inbox.own.keep();
+  host.state.shared["tc.docs.questions"] = docWith([{ ...one, key: "k2", id: "2", title: "Keep the count?" }]); redraw(sections.inbox, cx);
+  assert.match(text(row("left-over-0")), /no$/);
+  const { merged } = await loadMod("../shared/doc-answers.js");
+  assert.equal(merged({ note: "Not before Friday" }, { note: "No" }).note, "Not before Friday\nNo");
+});
+
+// Whatever happens, in any order: words you wrote are on screen or were sent, once, and never called unsent when they went.
+// Each run is a list of steps drawn from its seed, so one that fails fails the same way again.
+const RUNS = 40, STEPS = 30;
+test("words you wrote are never lost, sent twice or called unsent, whatever happens and in whatever order", async () => {
+  const LINES = { a: "menu look (a, pick: three sections / b: one list)", reworded: "the menu look? (a, pick: three sections / b: one list)", more: "menu look (a, pick: three sections / b: one list / c: neither)", other: "which font? (a, pick: Inter / b: Geist)" };
+  const IN_DOC = { a: ["Three sections", "One list"], more: ["Three sections", "One list", "Neither"], other: ["Inter", "Geist"] };
+  for (let run = 1; run <= RUNS; run++) {
+    let seed = run * 7919, ten = "a", nine = true, inDoc = run % 2 > 0, words = 0;
+    const next = () => { seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9) | 0; return ((seed ^ (seed >>> 13)) >>> 0) / 2 ** 32; }, any = (all) => all[Math.floor(next() * all.length)];
+    const onBoard = () => `## Needs you\n${nine ? "- 9. hq: save the rule (pick a: yes).\n" : ""}${ten ? `- 10. nav-menu: ${LINES[ten]}.${inDoc ? " In ~/.claude/plans/picks.md." : ""}\n` : ""}`;
+    const files = { [BOARD]: onBoard(), [PICKS]: "# Picks" }, { row, cx, sections, sent, ends } = await held(files), { inbox } = sections, { own, answering } = inbox, wrote = new Set(), again = new Set(), log = [];
+    const asks = () => inbox.answers().groups.flatMap((group) => group.asks.map((ask) => ({ group, ask, id: `${group.id}|${ask.boardKey ?? ask.key}` }))), board = async () => { files[BOARD] = onBoard(); await sections.load(cx); };
+    const open = (id) => { const one = asks().find(({ ask }) => ask.id === id); if (one) answering.opened = answering.opened === one.id ? null : one.id; };
+    const over = async (code) => { for (const end of ends.splice(0)) end(code); for (let i = 0; i < 3; i++) await settle(); };
+    const write = () => {
+      if (!own.at || own.at.id !== answering.opened || own.behind || answering.holds(own.at.group, own.at.ask) || !row(`own-${own.at.ask.boardKey ? own.at.ask.id : `${own.at.group.id}-${own.at.ask.key}`}`)) return;
+      const was = own.input.value();
+      if (next() < 0.8) { const word = `w${++words}z`; wrote.add(word); type(was ? `${was} ${word}` : word, cx); } else { for (const word of [...wrote].filter((one) => was.includes(one))) wrote.delete(word); type("", cx); }
+    };
+    const steps = {
+      open10: () => open("10"), open9: () => open("9"), write, more: write, rest: () => own.typed && own.keep(), 
+      // A pick on words that went sends both, as the answer it is now.
+      pick: () => { const one = asks().find(({ ask }) => ask.id === "10"); if (!one) return; for (const word of wrote) if (answering.answer(one.ask).note?.includes(word)) again.add(word); answering.pick(one.group, one.ask, "b"); },
+      send: async () => { if (own.at) { inbox.send(own.at.id, cx); await settle(); } }, sendAll: async () => { inbox.send(null, cx); await settle(); }, went: () => over(0), failed: () => over(1),
+      line: () => { ten = any([null, "a", ...Object.keys(LINES)]); return board(); }, again: () => { ten = any([null, "a"]); return board(); }, nine: () => { nine = !nine; return board(); }, path: () => { inDoc = !inDoc; return board(); },
+      hq: () => { host.state.terminals = host.state.terminals[0].address === hq.address ? [{ address: "t9", state: "live", name: "other", program: claude }] : [hq]; },
+      doc: () => { const now = any([null, ...Object.keys(IN_DOC)]); host.state.shared["tc.docs.questions"] = now ? docWith([{ key: `k-${now}`, id: "10", title: now === "other" ? "Which font?" : "Menu look", options: IN_DOC[now].map((label, i) => ({ letter: "abc"[i], label, why: "", recommended: !i })) }]) : []; },
+    };
+    redraw(inbox, cx);
+    for (let i = 0; i < STEPS; i++) {
+      const step = any(Object.keys(steps)); log.push(step); await steps[step](); redraw(inbox, cx); await settle();
+      const { left } = inbox.answers(), seen = [...asks().map(({ ask }) => answering.answer(ask).note), ...left.map(({ note }) => note), ...Object.values(host.state.shared["tc.side.answers"]?.out ?? {}).flatMap(({ asks, next }) => [...asks, ...next]).map(({ note }) => note)].join("\n");
+      const failed = log.includes("failed"), said = `run ${run}: ${log.join(" ")}`;
+      for (const word of wrote) {
+        const times = sent.filter((one) => one.includes(word)).length;
+        assert.ok(times || seen.includes(word), `${word} is lost, ${said}`);
+        assert.ok(times < 2 || failed || again.has(word), `${word} went twice, ${said}`);
+        assert.ok(!times || failed || again.has(word) || !left.some(({ note, why }) => why !== "maybe" && note.includes(word)), `${word} went and is called unsent, ${said}`);
+      }
+    }
+    await over(0);
+  }
+});
+
+test("what's typed goes to the session that asks now, not to the one that asked when it was opened", async () => {
+  const { row, cx, sent } = await answerHQ();
+  unfold(row, "10", cx); type("Two lists", cx); row("send-10");
+  host.state.terminals = [{ ...hq, address: "t9" }];
+  click(row("send-10"), cx); await settle();
+  assert.deepEqual(sent.map(([, to]) => to), ["t9"]);
+});
+
+test("a note its doc turns out to have is shown before it's sent, and never takes the place of what you typed", async () => {
+  const joined = () => { const doc = asking({ questions: [{ ...asking().questions[0], id: "10" }] }); Object.assign(host.state.shared, { "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: { k1: { pick: null, note: "from the doc" } } } } }); };
+  const { row, cx, sent } = await answerHQ();
+  unfold(row, "10", cx); row("question-10"); joined();
+  const box = ownBox(); box.set_value("\n"); box.set_selected_range({ start: 1, end: 1 }); box.listeners.change({}, cx); box.listeners.submit({}, cx); await settle();
+  assert.deepEqual([sent.length, ownBox().value()], [0, "from the doc"]);
+
+  const other = await answerHQ();
+  unfold(other.row, "10", other.cx); joined(); latest.inbox.part(theme(), false, 362, other.cx);
+  type("my own words", other.cx);
+  click(other.row("send-10"), other.cx); await settle();
+  assert.match(other.sent[0][2], /my own words/);
+});
+
+test("while an answer is on its way its words are drawn, not typed in", async () => {
+  let finish; const { row, cx } = await answerHQ({ hc: () => new Promise((resolve) => { finish = resolve; }) });
+  unfold(row, "10", cx); type("Two lists", cx); enter(cx); await settle();
+  assert.equal(findAll(row("own-10"), (n) => n.kind === "textarea").length, 0);
+  assert.equal(text(row("own-says-10")), "Two lists");
+  finish({ code: 1, stdout: "", stderr: "" }); await settle(); latest.inbox.write(cx);
+  assert.equal(findAll(row("own-10"), (n) => n.kind === "textarea").length, 1);
+  assert.deepEqual([ownBox().value(), Boolean(row("send-failed-10"))], ["Two lists", true], "one that didn't go is still there");
+});
+
+// The Inbox of a copy that starts now. What keeps the typing goes by when its copy began, and here every copy shares the
+// one made as this file was loaded, which is long ago on a busy computer.
+async function startedOver(name) {
+  const { Inbox } = await loadMod(`tc-side/inbox.js?${name}`), { keeps } = await import("./own-words.js");
+  keeps.born = Date.now();
+  return Inbox;
+}
+test("words being typed go on after a reload, on the same question, once it's read", async () => {
+  const page = await answerHQ(); unfold(page.row, "10", page.cx); type("Two li", page.cx);
+  const Inbox = await startedOver("again"), { cx } = page, inbox = new Inbox(cx, true);
+  inbox.write(cx);
+  assert.equal(inbox.answering.opened, null, "the board isn't read yet");
+  await inbox.load(cx); inbox.write(cx);
+  assert.equal(inbox.answering.opened, page.sections.inbox.answering.opened);
+  for (let i = 0; i < 3; i++) { inbox.part(theme(), false, 362, cx); for (const fn of page.cx.after.splice(0)) fn(cx); }
+  assert.deepEqual([ownBox(inbox).value(), inbox.wasTyping, boardSaid()], ["Two li", null, [[null, "Two li", false]]]);
+});
+
+test("a question you're writing an answer to keeps its box when its doc turns up", async () => {
+  const files = { [BOARD]: "## Needs you\n- 10. fonts: the serif font, on hold. In ~/.claude/plans/picks.md.\n" }, { row, cx, sections } = await answerHQ({ files });
+  unfold(row, "10", cx);
+  assert.equal(text(row("own-hint-10")), "Write your answer");
+  type("Literata", cx);
+  files[PICKS] = "# Picks"; await sections.load(cx); row("question-10"); sections.inbox.write(cx);
+  assert.equal(ownBox().value(), "Literata");
+  assert.equal(findAll(row("own-10"), (n) => n.kind === "textarea").length, 1);
+});
+
+// HQ's board asks 10 and names a doc Docs hasn't read yet. `joins` is Docs having read it.
+const joins = () => { host.state.shared["tc.docs.questions"] = [asking({ questions: [{ key: "k10", id: "10", title: "Menu look", options: [{ letter: "a", label: "Three sections", why: "", recommended: true }, { letter: "b", label: "One list", why: "", recommended: false }] }] })]; };
+for (const [how, go] of [["Send", (row, cx) => click(row("send-10"), cx)], ["Enter", (_row, cx) => enter(cx)]]) test(`words taken out just after the doc was read don't go with ${how}`, async () => {
+  const { row, cx, sent, sections: { inbox } } = await answerHQ();
+  unfold(row, "10", cx); click(row("choice-10-a"), cx); type("rename it first", cx); inbox.own.keep();
+  joins(); row("send-10"); type("", cx);
+  assert.ok(inbox.answers().groups[0].asks[1].doc, "its doc has it now");
+  go(row, cx); await settle();
+  assert.equal(sent.length, 1); assert.match(sent[0][2], /^10a\n/); assert.doesNotMatch(sent[0][2], /rename/);
+});
+
+// A reload with its box in a question that has no choices, and whose doc turned up since.
+async function afterReload(words, name) {
+  const files = { [BOARD]: "## Needs you\n- 10. fonts: the serif font, on hold. In ~/.claude/plans/picks.md.\n" }, page = await answerHQ({ files }), { row, cx, sections } = page;
+  unfold(row, "10", cx); type("Literata", cx);
+  files[PICKS] = "# Picks"; await sections.load(cx); row("question-10"); type(words, cx);
+  const Inbox = await startedOver(name), inbox = new Inbox(cx, true);
+  return { ...page, inbox, was: sections.inbox.answering.opened, look: () => { inbox.part(theme(), false, 362, cx); for (const fn of cx.after.splice(0)) fn(cx); } };
+}
+
+test("a second Enter before the sidebar draws again doesn't send a note that only just turned up", async () => {
+  const { row, cx, sent, sections: { inbox } } = await answerHQ(), doc = asking({ questions: [{ ...asking().questions[0], id: "10" }] });
+  const draw = () => { inbox.part(theme(), false, 480, cx); for (const fn of cx.after.splice(0)) fn(cx); inbox.part(theme(), false, 480, cx); };
+  const enter = async () => { const { input } = inbox.own; input.set_value(`${input.value()}\n`); input.set_selected_range({ start: input.value().length, end: input.value().length }); input.listeners.change({}, cx); input.listeners.submit({}, cx); await settle(); };
+  unfold(row, "10", cx); draw();
+  Object.assign(host.state.shared, { "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: { k1: { pick: null, note: "from the doc" } } } } });
+  await enter(); await enter();
+  assert.deepEqual(sent, []);
+  draw(); await enter();
+  assert.equal(sent.length, 1, "it goes once it has been on screen");
+});
+
+test("a note that turns up before the box is on its question is shown before a press sends it", async () => {
+  const { row, cx, sent, sections: { inbox } } = await answerHQ(), draw = () => inbox.part(theme(), false, 480, cx), catchUp = () => { for (const fn of cx.after.splice(0)) fn(cx); };
+  joins(); draw(); catchUp(); draw(); unfold(row, "9", cx); click(row("choice-9-a"), cx); catchUp(); draw();
+  click(row("question-row-10"), cx); draw(); // Drawn open, and its box follows after the draw.
+  assert.notEqual(inbox.own.at?.id, inbox.answering.opened, "the box isn't there yet");
+  const [doc] = host.state.shared["tc.docs.questions"];
+  host.state.shared["tc.docs.answers"] = { [doc.key]: { said: { k10: { pick: null, note: "from the doc" } } } };
+  await inbox.send(inbox.answering.opened, cx);
+  assert.deepEqual(sent, []);
+});
+
+test("words taken out, or a pick taken back, just after the doc was read stay out through a rest, a fold and a reload", async () => {
+  const { row, cx, sections: { inbox } } = await answerHQ(), said = () => { const { pick, note } = inbox.answering.answer(inbox.answers().groups[0].asks.find(({ id }) => id === "10")); return [pick, note]; };
+  unfold(row, "10", cx); click(row("choice-10-a"), cx); type("rename it first", cx); inbox.own.keep();
+  joins(); row("send-10"); type("", cx); inbox.own.keep(); inbox.write(cx);
+  assert.deepEqual([ownBox().value(), ...said()], ["", "a", ""]);
+  click(row("choice-10-a"), cx);
+  assert.deepEqual(said(), [null, ""]);
+  click(row("question-row-10"), cx); inbox.write(cx); unfold(row, "10", cx);
+  assert.deepEqual([ownBox().value(), ...said()], ["", null, ""]);
+  const Inbox = await startedOver("after"), again = new Inbox(cx, true);
+  await again.load(cx);
+  const { pick, note } = again.answering.answer(again.answers().groups[0].asks.find(({ id }) => id === "10"));
+  assert.deepEqual([pick, note], [null, ""]);
+});
+
+test("Docs hears that an answer that went is being changed, also when its doc turned up while you typed", async () => {
+  const { row, cx, sections: { inbox } } = await answerHQ(), told = () => host.ran.filter((args) => JSON.stringify(args).includes("changed=")).length;
+  unfold(row, "10", cx); click(row("choice-10-a"), cx); click(row("send-10"), cx); await settle();
+  inbox.answering.opened = inbox.answers().groups[0].asks.filter(({ id }) => id === "10").map((ask) => `hq|${ask.boardKey}`)[0]; inbox.write(cx);
+  type("rename it", cx); inbox.own.keep(); const before = told(); joins();
+  type("rename it first", cx); inbox.own.keep();
+  assert.equal(told(), before + 1);
+});
+
+test("a box that was empty as the sidebar was started over comes back too, for what you type next", async () => {
+  const { cx, inbox, was, look } = await afterReload("", "emptied");
+  await inbox.load(cx); inbox.write(cx); for (let i = 0; i < 3; i++) look();
+  assert.deepEqual([inbox.answering.opened, inbox.own.at?.id, inbox.wasTyping], [was, was, null]);
+  assert.deepEqual(boardSaid(), [[null, "", false]], "and what you took out stays out");
+});
+
+test("a question opened while a reload still waits for the board gives way to the one you were typing in", async () => {
+  const { cx, inbox, was, look } = await afterReload("Litera", "waits");
+  host.state.shared["tc.docs.questions"] = [asking({ path: `${HOME}/docs/x/plan.md`, key: "~/docs/x/plan.md" })];
+  const [group] = inbox.answers().groups; inbox.answering.opened = `${group.id}|${group.asks[0].key}`; inbox.own.follow(inbox.answers().groups);
+  await inbox.load(cx); inbox.write(cx); for (let i = 0; i < 3; i++) look();
+  assert.deepEqual([inbox.answering.opened, ownBox(inbox).value()], [was, "Litera"]);
+});
+
+test("the Inbox works out what's asked between draws only for words that are due to be kept", async (t) => {
+  const now = Date.now(); t.mock.timers.enable({ apis: ["Date"], now });
+  const { row, cx, sections: { inbox } } = await answerHQ(), { answers } = inbox; let asked = 0; inbox.answers = function () { asked++; return answers.call(this); };
+  inbox.tick(cx); assert.equal(asked, 0);
+  unfold(row, "10", cx); type("Two", cx); asked = 0;
+  inbox.tick(cx); assert.equal(asked, 0);
+  t.mock.timers.setTime(now + 600); inbox.tick(cx);
+  assert.deepEqual([asked > 0, boardSaid()], [true, [[null, "Two", false]]]);
+});
+
+test("the folded sidebar's card has the same box, and typing in it keeps the card open", async () => {
+  const { side, cx, tick, draw } = await sidebar(48, {}, "inbox"), up = () => Boolean(find(draw(), "answer-card-inside"));
+  side.inbox.card.handle.is_focused = () => false;
+  find(draw(), "answer-card").handlers.on_open_change(true, cx); side.inbox.write(cx);
+  click(find(draw(), "question-row-10"), cx); side.inbox.write(cx);
+  type("Two lists", cx, side.inbox); tick(); tick();
+  assert.ok(up() && find(draw(), "own-10"));
+  assert.equal(ownBox(side.inbox).value(), "Two lists");
+  ownBox(side.inbox).listeners.blur({}, cx); tick();
+  assert.ok(!up(), "until the keyboard goes elsewhere");
+  assert.deepEqual(boardSaid(), [[null, "Two lists", false]]);
+});
 
 // HQ can give a question's number to another one while the doc still asks the first, and an answer to that has to stay there.
 const MENU = "- 10. nav-menu: menu look (a, pick: three sections / b: one list). In ~/.claude/plans/picks.md.", FONT = "- 10. nav-menu: which font? (a, pick: Inter / b: Geist). In ~/.claude/plans/picks.md.";
@@ -868,14 +1376,6 @@ test("a sent answer can be changed and sent again, and stays sent after a restar
   assert.equal(sent.length, 1);
 });
 
-test("the way to a question's doc is on a line of its own, the same with a pick and without, at any width", async () => {
-  const { sections, row, cx } = await open(), link = (width) => text(find({ children: sections.rows(theme(), width) }, "question-doc-10"));
-  click(row("question-row-10"), cx);
-  for (const pick of [false, true]) { if (pick) click(row("choice-10-a"), cx); for (const width of [220, 320, 480]) assert.equal(link(width), "Open the doc to write your own"); }
-  click(row("question-row-10"), cx);
-  assert.equal(row("question-doc-10"), null, "a closed question shows no link");
-});
-
 test("beside a three-digit question every row's words start on its column, the line for older docs too", async () => {
   const at = async (id) => { const { row } = await open({ files: { [BOARD]: `## Needs you\n- ${id}. hq: save the rule (pick a: yes).\n` }, shared: { "tc.docs.needs": [{ ...needs[0], at: Date.now() - 9 * 86_400_000 }] } }); return [style(kids(row(`question-row-${id}`))[0], "w"), style(kids(row("older-docs"))[0], "w")]; };
   const [two, three] = [await at("27"), await at("270")];
@@ -1023,7 +1523,8 @@ test("a board question its doc also asks has the doc's choices and the note writ
   const { row, cx, sent } = page;
   click(row("question-row-10"), cx);
   assert.equal(text(row("choice-10-b")), "BHomeSend");
-  assert.equal(text(row("note-10")), "Your note: for now");
+  latest.inbox.write(cx);
+  assert.equal(row("own-10") && ownBox().value(), "for now");
   click(row("send-10"), cx);
   await settle();
   assert.deepEqual(sent, [["send", "t1", "10b (Home)\n10: for now\n\nAnswered in the sidebar."]]);
@@ -1033,7 +1534,9 @@ test("a board question its doc also asks has the doc's choices and the note writ
   host.state.shared["tc.docs.questions"] = [];
   assert.ok(row("choice-10-b"), "it stays open as the doc changes");
   assert.match(text(row("question-row-10")), /looknav-menu · Sent \d+:\d\d[ap]m$/, "open, its choices show which");
-  assert.equal(text(row("choice-10-b")), "BHomeYour note: for now");
+  assert.equal(text(row("choice-10-b")), "BHome");
+  latest.inbox.write(cx);
+  assert.equal(ownBox().value(), "for now");
   click(row("question-row-10"), cx);
   assert.match(went("10"), /looknav-menu · Sent 10B: Home. for now$/);
 });
@@ -1442,7 +1945,7 @@ test("two questions under one number each go by their own Send", async () => {
 test("a note with no pick has its Send beside it", async () => {
   const doc = asking(), { row, cx, sent } = await answerHQ({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: { k1: { note: "neither, ask again" } } } } } }), id = `${PICKS}-k1`;
   click(row(`question-row-${id}`), cx);
-  assert.ok(find(row(`note-${id}`), DOC_ID));
+  assert.ok(find(row(`own-${id}`), DOC_ID)); latest.inbox.write(cx);
   click(row(DOC_ID), cx); await settle();
   assert.match(sent[0][2], /neither, ask again/);
 });

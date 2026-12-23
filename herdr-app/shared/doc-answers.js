@@ -42,12 +42,21 @@ export function takeEarly(doc, ids) {
   return recent.filter(([id]) => ids.includes(id));
 }
 
+// Whether a note has these words, as whole lines, since two notes are joined by a line break and a short one, like "no", can
+// stand inside another's word.
+export function hasWords(note, words) {
+  const lines = (text) => `\n${(text ?? "").trim().split("\n").map((line) => line.trim()).join("\n")}\n`;
+  return Boolean(words?.trim()) && lines(note).includes(lines(words));
+}
 // One answer from the two kept for a question that HQ's board and a doc both ask: the doc's, and the
 // sidebar's from before Docs had read the doc. The newest that went is the one that stands, unless it
 // was changed since, and a note written in the doc meanwhile still has to go.
+// Two notes that both still have to go are both kept, the doc's first, unless one is the other with more typed after it.
+export const goesOn = (note, words) => Boolean(words) && note.startsWith(words) && !/[\p{L}\p{N}]/u.test(note[words.length] ?? "");
+const both = (there, early) => (!there?.trim() ? early : !early?.trim() || hasWords(there, early) || goesOn(there, early) ? there : hasWords(early, there) || goesOn(early, there) ? early : `${there}\n${early}`);
 export function merged(there, early) {
   const words = (note) => (note ?? "").trim(), went = (answer) => (answer?.copied || answer?.corrects?.copied ? 0 : answer?.sent || correctsAt(answer));
-  if (!went(there) && !went(early)) return { ...early, ...there, pick: there?.pick ?? early.pick, note: words(there?.note) ? there.note : early.note };
+  if (!went(there) && !went(early)) return { ...early, ...there, pick: there?.pick ?? early.pick, note: both(there?.note, early.note) };
   if (went(early) <= went(there)) return went(early) === went(there) && isChanged(early) && there.sent ? early : there;
   // One it was changed from went with that answer, unless that was only copied.
   if (!words(there?.note) || [early, there.was, there.corrects].some((one) => one && !one.copied && words(there.note) === words(one.note)) || there.sent) return early;
