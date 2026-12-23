@@ -485,7 +485,7 @@ const saysNothing = (phrase) => new RegExp(`(^|[.!?] )nothing (?:${phrase})(?: n
 const TWICE = saysNothing(`needs you|${FOR_YOU}`); // Under "Nothing needs you", either says it again.
 // Words for a row, without the emoji they start with, like a review's ❌: Windows draws one wider than any letter, in colors
 // of its own, and the words after it say the same. The doc itself keeps it. Signs that are text, like ©, stay.
-const LEADS = /^(?:(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|[⚠✔✖ℹ])[\uFE0F\u200D]*(?:[\s:]|[-–—](?=\s))*)+/u;
+const LEADS = /^(?:(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|[⚠✔✖☑ℹ])[\uFE0F\u200D]*(?:[\s:]|[-–—](?=\s))*)+/u;
 // Text that's still Markdown can open with the marks of bold or code. They stay, unless they were around the emoji alone.
 export function withoutLead(text) {
   const marks = /^[*_`]*/.exec(text)[0], rest = text.slice(marks.length), bare = rest.replace(LEADS, "");
@@ -493,6 +493,10 @@ export function withoutLead(text) {
   const alone = marks && bare.startsWith(marks), says = alone ? bare.slice(marks.length).replace(/^[\s:]+/, "") : bare;
   return `${alone ? "" : marks}${says.charAt(0).toUpperCase()}${says.slice(1)}`;
 }
+// What that emoji said, for the ones that say how something came out: "wrong", "careful" or "good", or null. A row draws it as
+// an icon of ours, in the color that has everywhere else.
+const SIGNS = [["wrong", /^[*_`]*(?:❌|✖|⛔|🚫|🔴)/u], ["careful", /^[*_`]*(?:⚠|🟠|🟡)/u], ["good", /^[*_`]*(?:✅|✔|☑|🟢)/u]];
+export const signIn = (text) => SIGNS.find(([, starts]) => starts.test(text))?.[0] ?? null;
 // Kept for each doc, since the list draws often and a doc saved again is a new one.
 const gists = new WeakMap();
 export function gist(doc) {

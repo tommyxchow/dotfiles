@@ -2123,6 +2123,12 @@ const NAV = { "nav/plan.md": "# Nav plan\n\nText.\n", "nav/picks.md": "# Nav pic
 // Nothing is unread, also a doc dated at noon in a test that runs in the morning.
 const readAll = { "tc.docs": { since: NOW + 86400000, seen: {}, done: {} } };
 
+test("a task's row has the icon its main doc's own row has, and one with no outcome has none", async () => {
+  const files = { "nav/plan.md": "# Nav\n\n❌ Two issues.\n", "nav/more.md": "# Nav sizes\n\n❌ Two issues.\n", "font/plan.md": "# Font\n\nText.\n", "font/more.md": "# Font sizes\n\nText.\n" };
+  const { draw } = await open(files, { ...here, shared: readAll }), marks = (name) => findAll(find(draw(), `folder-${PLANS}/${name}`), (n) => /circle-x/.test(String(n.arg))).length;
+  assert.deepEqual([marks("nav"), marks("font")], [1, 0]);
+});
+
 test("a task's folder opens on its docs and stays open after a reload, and what needs you is still on top", async () => {
   const files = { ...NAV, "nav/more.md": "# Nav sizes\n\nText.\n" }, { draw, cx } = await open(files, { ...here, shared: readAll }), list = () => text(find(draw(), "docs-list")), folder = `folder-${PLANS}/nav`;
   assert.ok(list().indexOf("Pick a menu.") < list().indexOf("Everything else"), "the ask leads the page");

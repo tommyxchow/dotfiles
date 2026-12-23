@@ -86,6 +86,16 @@ test("a line about a doc leaves out the emoji it starts with, which would be the
   for (const kept of ["It passed ✅ twice.", "2 issues.", "#42 is fixed.", "© 2026, all of it.", "™ is a sign.", "→ Next.", "“Quoted” first."]) assert.equal(line(`# Review\n\n${kept}\n`), kept);
 });
 
+test("an emoji that says how something came out is still known, by the line it was taken from", () => {
+  const sign = (md) => aboutOf(doc("docs/a/plan.md", md)).sign;
+  assert.equal(sign("# Review\n\n❌ 2 issues, worst first.\n"), "wrong");
+  assert.equal(sign("# Review\n\n⚠️ couldn't run it.\n"), "careful");
+  assert.equal(sign("# Review\n\n**TL;DR**\n\n- ✅ All of it works.\n- ❌ But one.\n"), "good");
+  assert.equal(sign("# Review\n\n**TL;DR**\n\n- All of it works.\n- ❌ But one.\n"), null, "only the line that shows");
+  assert.equal(sign("# Review\n\n☑ Done.\n"), "good"); assert.equal(line("# Review\n\n☑ Done.\n"), "Done.", "and it's said once");
+  assert.equal(sign("# Party\n\n🎉 It's out.\n"), null, "one that says nothing of that");
+});
+
 test("what a doc asks, as the Inbox says it, leaves out a leading emoji too", async () => {
   const { askOf } = await loadMod("tc-docs/questions.js");
   const asks = (words) => askOf(doc("docs/a/plan.md", `# Plan\n\nVerdict: needs you: ${words}\n`));

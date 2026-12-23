@@ -65,6 +65,7 @@ import { SERIFS } from "./shared/serifs.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { AGENTS, HOME, HomePage } from "./home-page.js";
 import { TALL } from "./home-style.js";
+import { signIcon } from "./home-parts.js";
 import { setBudget } from "./home-facts.js";
 import { budgetIn } from "./home-usage.js";
 import { fitPages, pagesRow } from "./pages-row.js";
@@ -206,6 +207,8 @@ const SEARCH = 210; // The search box beside the list's title.
 const CARD = 400, POINTS = 3; // A row's card: wide enough for a point to take two lines or so, and what a glance takes in.
 
 // The buttons by selected words, each its icon and words in a text button.
+// The icon before a line that says how something came out, with its gap.
+const SIGN_PX = ICON_PX + 6;
 const wideAs = (label) => Math.ceil(textPx(label, TEXT_PX)) + ICON_PX + 26, COPY_WIDE = wideAs("Copy with path"), COMMENT_WIDE = wideAs("Comment");
 
 const tone = (t, kind) => (kind === "needs" ? t.needs : kind === "good" ? t.finished : t.muted);
@@ -1521,18 +1524,18 @@ export default class Docs extends View {
   // time above it. A row with a card keeps to one line, since the card has the rest, and the others
   // take two and have the rest on hover. A pane too short for a list of tall rows has none, but for a
   // search's hit, which says why it's there on one.
-  under(t, id, words, color, { less = 0, hit = false, found = false, name = null, app = null, address = null, carded = false, first: lead = [] } = {}) {
+  under(t, id, words, color, { less = 0, hit = false, found = false, name = null, app = null, address = null, carded = false, first: lead = [], sign = null } = {}) {
     if ((!words && !name && !app && !lead.length) || (this.short() && !hit)) return [];
     const tight = this.tight(), width = this.across().column - less, icon = harnessIcon(t, id, app, Boolean(address)), small = (el) => el.flex_none().text_size(13).text_color(t.dim);
     // Its session, as a way to it while it runs, and only its quiet name once it has closed.
     const from = h_flex().id(`from-${id}`).flex_none().gap(6).items_center().children(icon).children(name ? [small(div()).max_w(NAME).truncate().when(Boolean(address), (e) => e.text_color(t.muted)).child(name)] : [])
       .when(Boolean(address), (e) => e.cursor_pointer().hover((s) => s.opacity(0.75)).on_click((_e, cx) => { cx.stop_propagation(); goToSession(address); }));
-    const whose = icon.length || name ? [from] : [], room = tight ? 0 : this.whosePx({ name, app });
-    const { first, rest, cut } = twoLines(words, 14, width, room), one = this.short() || carded, lines = (one ? [words] : [first, rest]).filter((line, i) => line || (!i && room));
+    const whose = icon.length || name ? [from] : [], room = tight ? 0 : this.whosePx({ name, app }), signed = sign ? SIGN_PX : 0;
+    const { first, rest, cut } = twoLines(words, 14, width, room + signed), one = this.short() || carded, lines = (one ? [words] : [first, rest]).filter((line, i) => line || (!i && room));
     // A tight pane gives what kind of doc it is and whose a line of their own, so its words keep theirs.
     const own = tight && (whose.length || lead.length) ? [h_flex().h(22).gap(6).items_center().children(lead).children(whose)] : [];
     return [v_flex().id(`says-${id}`).text_size(14).text_color(color).when(!carded && (this.short() ? Boolean(rest) : cut), (e) => e.map(tipOn(t, `says-${id}`, words))).children(own)
-      .children(lines.map((line, i) => h_flex().h(20).line_height("20px").child(this.lit(t, line, 14, width - (i ? 0 : room), found).flex_1())
+      .children(lines.map((line, i) => h_flex().h(20).line_height("20px").when(!i, (e) => e.children(signIcon(t, sign).map((el) => el.mr(SIGN_PX - ICON_PX)))).child(this.lit(t, line, 14, width - (i ? 0 : room + signed), found).flex_1())
         .when(room > 0 && !i, (e) => e.child(h_flex().flex_none().pl(BETWEEN).items_center().children(whose)))))];
   }
   // What a row's line has for its words, past its session.
@@ -1601,7 +1604,7 @@ export default class Docs extends View {
 
   // A task's docs as one row, named for the doc that says what it's about, with all of them under it once it's open.
   folder(t, { folder, docs, at }, day) {
-    const open = this.unfolded.has(folder), { pad, gap, text } = this.rowEdge(), face = faceOf(docs, state()), says = aboutOf(face).line;
+    const open = this.unfolded.has(folder), { pad, gap, text } = this.rowEdge(), face = faceOf(docs, state()), { line: says, sign } = aboutOf(face);
     const who = this.whose(face), facts = this.dated(at, day), over = `folder-${folder}`;
     const row = lit(t, `folder-${folder}`, h_flex()).on_hover(this.hovering(over)).py(7).gap(gap).px(pad).items_start().cursor_pointer()
       .on_click((_e, cx) => { this.fold(folder, cx); cx.notify(); })
@@ -1611,8 +1614,8 @@ export default class Docs extends View {
           // How many docs, as the headings say it, since the word would repeat down the list.
           many: this.facts(t).id(`many-${folder}`).child(figures(thousands(docs.length), 13)),
           right: [this.dateOrCopy(t, face, over, this.facts(t).child(facts), "Copy a link to its main doc")] }))
-        .children(this.under(t, folder, says, t.dim, { ...who, carded: true, first: this.tight() ? [this.chip(t, face, true)] : [] })));
-    return v_flex().child(open ? row : this.carded(t, `folder-${folder}`, face, row, says, { at, room: this.lineRoom(who), titleRoom: this.titleRoom(face, facts, { many: docs.length }) }))
+        .children(this.under(t, folder, says, t.dim, { ...who, carded: true, sign, first: this.tight() ? [this.chip(t, face, true)] : [] })));
+    return v_flex().child(open ? row : this.carded(t, `folder-${folder}`, face, row, says, { at, room: this.lineRoom(who) - (sign ? SIGN_PX : 0), titleRoom: this.titleRoom(face, facts, { many: docs.length }) }))
       .children(this.motion.folded(folder, open, () => [v_flex().pl(text - pad).pb(10).gap(2).children(docs.map((d) => this.line(t, d, { inside: true, day })))], 2));
   }
 
@@ -1738,7 +1741,7 @@ export default class Docs extends View {
   // it's under.
   line(t, doc, { asks = false, hit = null, inside = false, day = null, chip = true } = {}) {
     const kept = state(), asking = needsYou(doc, kept), done = asks && !asking, status = statusOf(doc, kept), id = doc.key, quiet = done || (status === "read" && !asks), { pad, gap, text } = this.rowEdge();
-    const carded = !hit && !asks, who = inside ? {} : this.whose(doc), says = hit?.place || (asking || asks ? gist(doc) : aboutOf(doc).line), less = inside ? text - pad : 0;
+    const carded = !hit && !asks, who = inside ? {} : this.whose(doc), says = hit?.place || (asking || asks ? gist(doc) : aboutOf(doc).line), less = inside ? text - pad : 0, sign = says && says === aboutOf(doc).line ? aboutOf(doc).sign : null;
     const facts = this.dated(doc.at, day);
     const row = lit(t, `doc-${id}`, h_flex()).on_hover(this.hovering(`doc-${id}`)).py(7).gap(gap).px(pad).items_start().cursor_pointer()
       .on_click((_e, cx) => { if (hit) this.openFound(hit, cx, true); else this.turn(1, doc.key, cx); cx.notify(); }).on_mouse_down("right", (e, cx) => this.askRow(doc, e, cx))
@@ -1746,8 +1749,8 @@ export default class Docs extends View {
       .child(v_flex().flex_1().min_w(0)
         .children(this.headed(t, this.titled(doc, true), { color: quiet ? t.muted : t.foreground, chip: chip ? this.chip(t, doc, quiet) : null, less, found: hit, taken: 66, right: [
           this.dateOrCopy(t, doc, `doc-${id}`, (carded ? this.facts(t) : this.timed(t, this.facts(t), `when-${id}`, doc.at)).min_w(54).flex().justify_end().child(facts), undefined, asks && this.doneButton(t, doc, done))] }))
-        .children(this.under(t, id, says, quiet || hit ? t.dim : t.muted, { less, hit: Boolean(hit?.place), found: hit, ...who, carded, first: chip && this.tight() ? [this.chip(t, doc, quiet)] : [] })));
-    return carded ? this.carded(t, `doc-${id}`, doc, row, says, { room: this.lineRoom(who, less), titleRoom: this.titleRoom(doc, facts, { less, chip }) }) : row;
+        .children(this.under(t, id, says, quiet || hit ? t.dim : t.muted, { less, hit: Boolean(hit?.place), found: hit, ...who, carded, sign, first: chip && this.tight() ? [this.chip(t, doc, quiet)] : [] })));
+    return carded ? this.carded(t, `doc-${id}`, doc, row, says, { room: this.lineRoom(who, less) - (sign ? SIGN_PX : 0), titleRoom: this.titleRoom(doc, facts, { less, chip }) }) : row;
   }
 
   // Where things stand, as one bar the search box's width, in the colors of the rows' dots: what
@@ -2400,7 +2403,7 @@ export default class Docs extends View {
   commentButton(t, view) {
     const at = this.commentedAt(view), last = at && this.comments.lastOn(at.doc, at.index), open = this.writesOn(view);
     if (!at) return null;
-    return toggleButton("zoomed-comment", swap(t, `zoomed-bubble-${at.index}`, last, BUBBLE, svg(FILLED).size(ICON_PX).text_color(last?.sent ? t.muted : t.foreground)), open, open ? "Close the comment" : last ? (last.sent ? "Edit this comment" : "Edit this comment, not sent yet") : "Comment on this", t, (cx) => { cx.stop_propagation(); this.commentOver(); cx.notify(); }, false, 7, true);
+    return toggleButton("zoomed-comment", swap(t, `zoomed-bubble-${at.index}`, last, BUBBLE, svg(FILLED).size(ICON_PX).text_color(last?.sent ? t.muted : t.foreground)), open, open ? "Close the comment" : last ? (last.sent ? "Edit this comment" : "Edit this comment, not sent yet") : "Comment on this", t, (cx) => { cx.stop_propagation(); this.commentOver(); cx.notify(); }, false, 7);
   }
   // Opens the comment on the enlarged picture, or a new one, and closes it when it's open.
   commentOver() {

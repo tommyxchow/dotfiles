@@ -1,7 +1,7 @@
 // What a doc is for and what it's about, read from the doc itself so nobody has to tag one: its
 // kind, one plain line, and the first points of its summary. No host calls, so Node tests it directly.
 
-import { brief, gist, isGuide, isReport, withoutLead } from "./docs.js";
+import { brief, gist, isGuide, isReport, signIn, withoutLead } from "./docs.js";
 import { pointsIn } from "./tldr.js";
 import { plain } from "./shared/markdown.js";
 
@@ -50,7 +50,7 @@ function summary({ blocks, tldr }) {
 
 // The first paragraph that isn't a list, like a report's opening sentence. A TL;DR label with nothing under it isn't one.
 const BARE = /^\W*tl;?dr\W*$/i;
-const opening = ({ blocks, tldr }) => asText(blocks.find((b, i) => b.kind === "text" && !ITEM.test(b.text) && !(tldr && i >= tldr.at && i < tldr.to) && !BARE.test(b.text))?.text ?? "");
+const opener = ({ blocks, tldr }) => blocks.find((b, i) => b.kind === "text" && !ITEM.test(b.text) && !(tldr && i >= tldr.at && i < tldr.to) && !BARE.test(b.text))?.text ?? "", opening = (doc) => asText(opener(doc));
 
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // A verdict of good says where the work stands, which the summary's first point doesn't, so that
@@ -61,14 +61,20 @@ function lineOf(doc, points) {
   return capital(brief(points[0] || (kind === "needs" ? "" : opening(doc)) || (kind === "needs" ? "" : says)));
 }
 
+// How the line says something came out, by the emoji it had before `asText` took that off (`signIn`), or null.
+function signOf(doc, line) {
+  const { said = "", items = [] } = doc.tldr ? pointsIn(doc.blocks, doc.tldr) : {}, from = [doc.verdict?.text ?? "", said, ...items, opener(doc)].map((text) => text.trim()).find((text) => signIn(text) && capital(brief(asText(text))) === line);
+  return from ? signIn(from) : null;
+}
+
 // What it's about in a sentence or two, for a doc with room to say so: the start of its summary, or else
 // its first paragraph. Where it stands is its verdict's to say.
 const summaryOf = (doc, points) => capital(brief(points.join(" ") || opening(doc), 180));
 
-// { kind, line, about, points } for a doc. Reading one takes longer than a draw allows for a whole list, so it's
+// { kind, line, sign, about, points } for a doc. Reading one takes longer than a draw allows for a whole list, so it's
 // kept for each version of a doc, and the page asks for all of them as they load.
 const known = new WeakMap();
 export function aboutOf(doc) {
-  if (!known.has(doc)) { const points = summary(doc); known.set(doc, { kind: KINDS.find(({ id }) => id === sorted(doc)), line: lineOf(doc, points), about: summaryOf(doc, points), points }); }
+  if (!known.has(doc)) { const points = summary(doc), line = lineOf(doc, points); known.set(doc, { kind: KINDS.find(({ id }) => id === sorted(doc)), line, sign: signOf(doc, line), about: summaryOf(doc, points), points }); }
   return known.get(doc);
 }

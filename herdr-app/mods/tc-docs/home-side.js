@@ -46,7 +46,7 @@ export function today(t, view) {
   const hours = hoursOf(entries, now), { dots, tallest } = dotsOf(entries, hours, room), tall = Math.min(STACKS_MOST, Math.max(STACKS, tallest * STACK)), step = tallest > 1 ? Math.min(STACK, (tall - DOT) / (tallest - 1)) : STACK;
   const span = (hours.to - hours.from) / HOUR, every = Math.max(1, Math.ceil(span / Math.floor(room / 76))), marks = Array.from({ length: Math.floor(span / every) + 1 }, (_, i) => i * every).filter((h) => h * (room / span) <= room - 34);
   return section("today", heading(t, "today", "Today", null, { says: "See all", go: () => openActivity() }),
-    h_flex().mt(3).mb(6).flex_wrap().gap(4).children(counts.map(({ id, n, says }) => h_flex().w(Math.floor((room - 4) / 2)).flex_none().h(22).gap(8).items_center().child(kindIcon(t, id)).child(h_flex().gap(4).child(div().font_semibold().text_color(t.foreground).child(figures(n, TEXT))).child(div().text_color(t.muted).child(says))))),
+    h_flex().mt(3).mb(6).flex_wrap().gap(4).children(counts.map(({ id, n, says }) => h_flex().w(Math.floor((room - 4) / 2)).flex_none().h(22).gap(10).items_center().child(kindIcon(t, id)).child(h_flex().gap(4).child(div().font_semibold().text_color(t.foreground).child(figures(n, TEXT))).child(div().text_color(t.muted).child(says))))),
     div().relative().h(tall + 24).w(room)
       .children(dots.map(({ entry, left, up }) => div().id(`dot-${entry.id}`).absolute().left(left).top(tall - DOT - 1 - up * step).size(DOT).rounded_full().bg(kindColor(t, entry.kind)).cursor_pointer()
         .map(tipOn(t, `dot-${entry.id}`, `${clock(entry.at)} ${shownTitle(entry)}`)).on_click((_e, cx) => { openActivity(entry.id); cx.notify(); })))

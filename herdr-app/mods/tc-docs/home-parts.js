@@ -11,6 +11,9 @@ import { LEAD, REACH } from "./home-style.js";
 export const HIDDEN = "The sidebar checks that, and it's hidden. Show it to see.";
 export const CHECK = "mods/tc-docs/check.svg";
 export const icon = (path, color, size = ICON) => svg(path).size(size).flex_none().text_color(color);
+// How a doc's line says something came out (about.js's `sign`), as the icon that has everywhere else, before its words.
+const SIGNS = { wrong: ["mods/tc-side/circle-x.svg", "wrong"], careful: ["mods/tc-docs/triangle-alert.svg", "wrong"], good: [CHECK, "finished"] };
+export const signIcon = (t, sign) => (sign ? [icon(SIGNS[sign][0], t[SIGNS[sign][1]])] : []);
 
 export const leaves = (t) => icon("mods/tc-docs/arrow-up-right.svg", t.dim, 12);
 
