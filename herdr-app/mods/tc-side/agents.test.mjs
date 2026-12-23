@@ -178,6 +178,38 @@ test("pointing at the folded counts opens the whole list, and a click there goes
 // A worker its parent left behind, with no pane of its own.
 const LEFT = { address: "t9", state: "live", parent: "t8", name: "edits", program: claude, cwd: WORKER, status: "done", report: "Pushed the fix", labels: {} };
 
+test("an agent that finishes has its bead on its row in front of you, and a light if Herdr wasn't, one HQ runs with no tab too", async () => {
+  const { AgentList } = await loadMod("tc-side/agents.js"), { Motion } = await import("../../shared/motion.js");
+  for (const [tab, active, lights] of [[true, true, "bead"], [true, false, "left"], [false, true, "bead"], [false, false, "left"]]) {
+    const { cx, over } = context(), motion = new Motion(), at = (status) => reset({
+      agents: [agent("hq", "working"), ...(tab ? [agent("t1", status)] : [])], localStorage: { "idle.open": "true" }, spaces: space(["tab-hq", "tab-t1"]), window: { visible: true, active }, focused: status === "seen" ? { terminal: "t1", agent: null } : null,
+      terminals: [{ address: "hq", state: "live", program: claude, status: "working", labels: { "tc.agent": "hq" } }, { address: "t1", state: "live", program: claude, parent: tab ? null : "hq", status: status === "seen" ? (tab ? "idle" : "done") : status }],
+    });
+    motion.cx = cx; motion.back = 0; at("working");
+    const list = new AgentList(cx, false), has = (id) => Boolean(find({ children: list.rows(Object.create(theme(), { motion: { value: motion } })) }, id));
+    const case_ = JSON.stringify({ tab, active });
+    assert.equal(has(`t1-${lights}`), false, case_); at("done"); assert.equal(has(`t1-${lights}`), true, case_);
+    const says = () => text(find({ children: list.rows(Object.create(theme(), { motion: { value: motion } })) }, "agent-t1"));
+    if (lights === "bead") { over(); assert.equal(has("t1-bead"), true, case_); over(); assert.equal(has("t1-bead"), false, `${case_}: once`); assert.match(says(), /Finished/, "it leaves its check"); at(tab ? "idle" : "seen"); assert.doesNotMatch(says(), /Finished/, "until you've opened it"); continue; }
+    over(); assert.equal(has("t1-left"), true, `${case_}: it waits`);
+    assert.match(says(), /Finished/, "and its check to stand behind");
+    at(tab ? "idle" : "seen"); has("t1-left"); over(); assert.equal(has("t1-left"), false, `${case_}: gone once you've looked`);
+  }
+});
+
+test("one that finished as Herdr came back leaves its light, and one that's no longer listed is forgotten", async () => {
+  const { AgentList } = await loadMod("tc-side/agents.js"), { Motion } = await import("../../shared/motion.js"), { cx } = context(), motion = new Motion();
+  const at = (...agents) => reset({ agents: [agent("hq", "working"), ...agents], localStorage: { "idle.open": "true" }, spaces: space(["tab-hq", "tab-t1"]), window: { visible: true, active: true }, terminals: [{ address: "hq", state: "live", program: claude, status: "working", labels: { "tc.agent": "hq" } }] });
+  motion.cx = cx; at(agent("t1", "working")); const list = new AgentList(cx, false), draw = () => list.rows(Object.create(theme(), { motion: { value: motion } }));
+  draw(); motion.seen(); at(agent("t1", "done")); draw(); assert.equal(list.finishes.at("t1"), "left");
+  at(); draw(); assert.equal(list.finishes.now.size + Number(list.finishes.was.has("t1")), 0);
+});
+
+test("an agent opened with the sidebar folded isn't counted as finished any more", async () => {
+  const page = await agentsPart([agent("t1", "working")], { sidebarWidth: 48 }), { finishes } = page.side.agents; finishes.set("t1", "left");
+  host.state.agents = [agent("t1", "idle")]; page.draw(); assert.equal(finishes.checks("t1"), false);
+});
+
 test("a session whose parent has closed gets a row of its own, says what it did, and opens on a click", async () => {
   reset({ agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live" }, LEFT], spaces: space(["tab-t1"]), localStorage: { "idle.open": "true" } });
   const { AgentList, agentCount, listedAgents } = await loadMod("tc-side/agents.js");

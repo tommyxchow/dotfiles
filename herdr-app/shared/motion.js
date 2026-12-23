@@ -200,6 +200,8 @@ export class Motion {
     return Object.assign(Object.create(t), { motion: this });
   }
 
+  // Back on screen only just now, or not known to be yet: what changed while it was away didn't happen in front of you.
+  catchingUp(now = Date.now()) { return now - this.seenAt > CATCH_UP_MS || now - this.back < CATCH_UP_MS; }
   // Called over and over while the view is on screen, so a gap says it was away.
   seen(now = Date.now()) { if (now - this.seenAt > CATCH_UP_MS) this.back = now; this.seenAt = now; }
   // How something that stands at `place`, like the step work is at, gets there: by `policy` when it was just seen somewhere else, and at

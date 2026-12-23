@@ -316,7 +316,8 @@ export default class SheetSide extends View {
     this.sections.pipeline.due(cx);
     Object.assign(this.agents, { git: this.sections.pipeline.folders, width: CARD_AS });
     this.sections.look = this.top.drawn = null; // Nothing is kept at either end, so nothing there can change.
-    const { agents, sections } = this, at = agents.arrange(cx), counts = agents.counts(at), more = sections.counts();
+    const { agents, sections } = this, at = agents.arrange(cx); agents.folds(at);
+    const counts = agents.counts(at), more = sections.counts();
     for (const state of Object.keys(more)) counts[state] = (counts[state] ?? 0) + more[state];
     if (agents.cards.on) agents.cards.reset(); // Folded with a card open.
     agents.within = sections.within = this.rail.cards;

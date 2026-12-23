@@ -1,7 +1,7 @@
 // Fake "herdr": host functions that read from `host.state`, which a test sets
 // with host.reset({...}). Commands a mod runs land in `host.ran`.
 
-const STILL = { fold() {}, folded: (_id, open, rows) => (open ? rows() : []), spread: (_id, open, rows) => (open ? rows() : []) };
+const STILL = { catchingUp: () => false, fold() {}, folded: (_id, open, rows) => (open ? rows() : []), spread: (_id, open, rows) => (open ? rows() : []) };
 // Two a mod mixes with others, so they need numbers in them, or every mix would come out the same.
 const MIXED = { unread: "#4385be", match: "#d0a215" };
 const THEME = new Proxy({}, {

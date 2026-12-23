@@ -61,6 +61,7 @@ import { ownTitle } from "./shared/titles.js";
 import { codeWords } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
+import { Finishes, bead, leftOn } from "./shared/finish.js";
 import { TEXT, ICON, lookOf } from "./shared/look.js";
 import { NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
@@ -262,6 +263,7 @@ export class AgentList {
     this.cards = new HoverCards();
     this.finished = new Finished();
     this.views = null; // each row's own (shared/row-views.js), set by the view
+    this.finishes = new Finishes(); // which just finished, and which did without you
     this.redraw = cx => cx.notify(); // for what a row changes in the list, set by the view
     this.still = null; // what holds the list still under the pointer (sidebar.js), set by the view
     this.work = null; // whose work is whose (work.js), set by the view before each draw
@@ -352,7 +354,15 @@ export class AgentList {
     return wrong ? "wrong" : ready || ["running", "open", "rereview", "approved"].includes(row?.state) ? "waiting" : status;
   }
   // Its mark: work that's live keeps its check once the session rests.
-  marked(k, status) { const steps = status === "idle" && this.work?.of(k).steps; return steps && isShipped(steps) ? "shipped" : status; }
+  // One that just ended has it too until you've opened it, for the bead to leave and its light to stand behind.
+  marked(k, status) {
+    if (status !== "idle") return status;
+    const steps = this.work?.of(k).steps;
+    return steps && isShipped(steps) ? "shipped" : k && this.finishes.checks(k.address) ? "done" : status;
+  }
+  // How it stands for its finish light. One with no tab, like what HQ runs, is listed as idle once it's done, since Herdr never
+  // hears that you've seen it. So it's done until you open it.
+  ended(a) { return !a.tab && focused()?.terminal !== a.address && a.status === "idle" && shownStatus(this.byAddr.get(a.address)) === "done" ? "done" : a.status; }
 
   // Work it stopped partway through, in words, like "3 commits to push", or null: anything short of live.
   unfinished(k) {
@@ -388,6 +398,12 @@ export class AgentList {
     if (this.marked(this.byAddr.get(a.address), a.status) !== "working") return null;
     const { room, beside } = this.roomIn(a, []), words = !this.isHq(a) && room - beside >= WORDS_FROM_PX;
     return div().absolute().top(ROW_Y + (LINE_PX - RING_PX) / 2).right(ROW_X + (words ? STATUS_PX - MARK_PX : 0) + (MARK_PX - RING_PX) / 2).child(stateMark(t, "working"));
+  }
+  // What stands on the same mark once it finished (finish.js): the light left on goes under it, and the bead over it.
+  finishOver(t, a, words, over) {
+    const phase = this.finishes.at(a.address), left = phase === "left" || phase === "seen";
+    if (!phase || left === over) return [];
+    return [div().absolute().top(ROW_Y + (LINE_PX - MARK_PX) / 2).right(ROW_X + (words ? STATUS_PX - MARK_PX : 0)).size(MARK_PX).child((left ? leftOn : bead)(t, a.address, phase, MARK_PX / 2, MARK_PX / 2))];
   }
   // The room a row's words have, and what its name shares its line with, so the words for its step never leave it no room.
   roomIn(a, members) {
@@ -476,7 +492,7 @@ export class AgentList {
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     const hovered = this.hovered === a.address;
     const status = this.status(t, k, a.status, { room, beside, where, focused: a.focused, end: lead ? this.shippedToday(t, room) : null });
-    const under = lead ? this.holding(t, room) : null;
+    const under = lead ? this.holding(t, room) : null, inWords = !lead && room - beside >= WORDS_FROM_PX;
     const pin = () => div().id(`pin-${a.address}`).p(2).rounded(4).flex_none().text_color(look.faint).cursor_pointer()
       .map(lights(t, `pin-${a.address}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
       .map(tipOn(t, `pin-${a.address}`, a.pinned ? "Unpin" : "Pin to the top"))
@@ -493,7 +509,7 @@ export class AgentList {
         else if (this.hovered === a.address) this.hovered = null;
         cx.notify();
       })
-      .on_click((_e, cx) => this.go(cx, () => open(a)))
+      .on_click((_e, cx) => this.go(cx, () => open(a))).relative().children(this.finishOver(t, a, inWords, false))
       .child(h_flex().h(LINE_PX).gap(GAP).items_center()
         .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
           .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
@@ -514,7 +530,8 @@ export class AgentList {
         // HQ has no steps, so its state is the mark alone and its line has the room.
         .child((lead ? mark(t, this.marked(k, a.status), ring) : this.stands(t, k, a.status, { room, beside, since: this.changed[a.address].at, ring })).id(`mark-${a.address}`)))
       .when(Boolean(status), el => el.child(div().pl(indent).child(status)))
-      .when(Boolean(under), el => el.child(div().pl(indent).child(under)));
+      .when(Boolean(under), el => el.child(div().pl(indent).child(under)))
+      .children(this.finishOver(t, a, inWords, true));
     return this.carded(t, k, row, { name: title, status: a.status, since });
   }
 
@@ -655,9 +672,15 @@ export class AgentList {
     return counts;
   }
 
+  // Folded, no row is drawn to say which of them you've opened.
+  folds({ ordered }) { this.finishes.folds(new Map(ordered.map(({ agent: a }) => [a.address, this.ended(a)]))); }
+
   rows(t, { helpers, listed, now, byPriority, leads, rest, ordered } = this.arrange()) {
     const titles = labelsFor(ordered.map(({ agent }) => agent), a => this.ownName(a));
     const shown = focused()?.agent;
+    this.finishes.keep(new Set(ordered.map(({ agent }) => agent.address)));
+    const missed = window()?.active === false || t.motion.catchingUp();
+    for (const { agent: a } of ordered) this.finishes.see(a.address, this.ended(a), t.motion.cx, missed);
     // HQ and pinned agents lead with no heading over them: their place says it, and so does the pin on hover.
     const choices = helperChoices();
     const foldedOf = a => helpersFolded(a.address, helpers.get(a.address), choices);
