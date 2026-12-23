@@ -32,7 +32,8 @@
 //
 // A mark is [number, x, y, width, height], the box around the thing itself, in the photo's own
 // pixels, or counted from a drawing's corner. It gets a ring with a little air, and its number goes on
-// the right of the panel, level with it. Count from 1 in every picture. For something taken away, mark it in Before.
+// the right of the panel, level with it. A panel's only mark has no number, since its note is right under it, and the
+// numbers that show count from 1 by themselves. For something taken away, mark it in Before.
 // Crop with some room around the thing, so nothing touches the frame.
 //
 // What to give it, by what the picture is about:
@@ -124,6 +125,7 @@ h2+.row{margin-top:20px}
 #page>.row>.panel>.sharp,.sharp>.view{border-radius:0}
 .view>.photo{position:absolute;transform-origin:0 0}
 .n{display:inline-block;width:24px;height:24px;border-radius:50%;background:#a259ff;color:#100f0f;font-weight:700;font-size:14px;line-height:24px;text-align:center;flex:none}
+.key{flex:none;width:8px;height:8px;margin-top:8px;border-radius:50%;background:#a259ff}
 .box>.pin{position:absolute}
 .box>.ring{position:absolute;border:2px solid #a259ff;border-radius:6px}
 .legend{display:grid;gap:8px;align-content:start;margin-top:12px}
@@ -134,7 +136,7 @@ h2+.row{margin-top:20px}
 const escape = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 // Not iPhone, which has its capital already.
 const upper = (text) => /^.\p{Lu}/u.test(text) ? text : text.charAt(0).toUpperCase() + text.slice(1);
-const notes = (list) => list.length ? `<div class="legend">${list.map(([n, text]) => `<div><span class="n">${escape(n)}</span><span>${escape(text)}</span></div>`).join('')}</div>` : '';
+const notes = (list) => list.length ? `<div class="legend">${list.map(([n, text]) => `<div><span class="${n === '' ? 'key' : 'n'}">${escape(n)}</span><span>${escape(text)}</span></div>`).join('')}</div>` : '';
 
 // The word a panel is known by, and what else its cap says.
 function capHtml(cap, pick) {
@@ -142,7 +144,7 @@ function capHtml(cap, pick) {
   return `<div class="cap"><b${/^before$/i.test(word) ? ' class="before"' : ''}>${escape(word)}${pick ? '<span class="pick">My pick</span>' : ''}</b>${more ? `<span>${escape(upper(more))}</span>` : ''}</div>`;
 }
 
-function panel({ img, crop, html, w, h, zoom = 1, cap = '', pick, theme = '', marks = [] }, from, under) {
+function panel({ img, crop, html, w, h, zoom = 1, cap = '', pick, theme = '', marks = [] }, from, under, shown) {
   const [x, y, width, height] = crop ?? [0, 0, w, h];
   // Counted from the panel's own corner, before arrange() sizes it.
   const at = marks.map(([n, a, b, wide, high]) => [n, (a - x) * zoom, (b - y) * zoom, wide * zoom, high * zoom].slice(0, wide && high ? 5 : 3));
@@ -152,25 +154,29 @@ function panel({ img, crop, html, w, h, zoom = 1, cap = '', pick, theme = '', ma
     ? `<img class="photo" src="${pathToFileURL(path.resolve(from, img)).href}" style="left:${-x * zoom}px;top:${-y * zoom}px;transform:scale(${zoom})${zoom >= 2 ? ';image-rendering:pixelated' : ''}">`
     : html;
   return `<div class="panel">${capHtml(cap, pick)}
-<div class="box${zoom >= 2 ? ' sharp' : ''}" data-zoom="${zoom}" data-marks="${escape(JSON.stringify(at)).replace(/"/g, '&quot;')}"><div class="view ${escape(theme)}" ${size}>${inside}</div></div>${notes(under)}</div>`;
+<div class="box${zoom >= 2 ? ' sharp' : ''}" data-zoom="${zoom}" data-marks="${escape(JSON.stringify(at)).replace(/"/g, '&quot;')}" data-shown="${escape(JSON.stringify(marks.map(([n]) => shown(n)))).replace(/"/g, '&quot;')}"><div class="view ${escape(theme)}" ${size}>${inside}</div></div>${notes(under)}</div>`;
 }
 
 export function pageHtml({ title, note, rows, legend = [], foot, css = '' }, { from = '.', fonts = '', page = PAGE } = {}) {
-  const said = new Set();
+  const said = new Set(), panels = rows.flat().filter((p) => p.marks);
+  // A panel's only ring and the note under it need no number to match them. One that's in another panel too does.
+  const alone = new Set(panels.filter((p) => p.marks.length === 1 && p.marks[0].length > 3).map((p) => p.marks[0][0]).filter((n) => panels.filter((p) => p.marks.some(([m]) => m === n)).length === 1));
+  const counted = [...new Set([...panels.flatMap((p) => p.marks.map(([n]) => n)), ...legend.map((_, i) => i + 1)])].filter((n) => !alone.has(n)).sort((a, b) => a - b);
+  const shown = (n) => alone.has(n) ? '' : alone.size ? counted.indexOf(n) + 1 : n;
   const row = (item) => {
     if (typeof item === 'string') return `<h2>${escape(item)}</h2>`;
     // A note goes under the panel with its mark, or under the row when several panels there have it.
     const holders = (n) => item.filter((p) => p.marks?.some(([m]) => m === n)).length;
     const mine = [...new Set(item.flatMap((p) => (p.marks ?? []).map(([n]) => n)))].filter((n) => legend[n - 1] && !said.has(n)).sort((a, b) => a - b);
     for (const n of mine) said.add(n);
-    const say = (keep) => mine.filter(keep).map((n) => [n, legend[n - 1]]);
-    return `<div class="row">${item.map((p) => panel(p, from, say((n) => holders(n) === 1 && p.marks?.some(([m]) => m === n)))).join('\n')}</div>${notes(say((n) => holders(n) > 1))}`;
+    const say = (keep) => mine.filter(keep).map((n) => [shown(n), legend[n - 1]]);
+    return `<div class="row">${item.map((p) => panel(p, from, say((n) => holders(n) === 1 && p.marks?.some(([m]) => m === n)), shown)).join('\n')}</div>${notes(say((n) => holders(n) > 1))}`;
   };
   const drawn = rows.map(row).join('\n');
   return `<!doctype html><meta charset="utf-8"><style>${fonts}${CSS}\n${css}</style><body><div id="page" style="width:${page}px">
 <h1>${escape(title)}</h1>${note ? `<div class="note">${escape(note)}</div>` : ''}
 ${drawn}
-${notes(legend.map((text, i) => [i + 1, text]).filter(([n]) => !said.has(n)))}
+${notes(legend.map((text, i) => [i + 1, text]).filter(([n]) => !said.has(n)).map(([n, text]) => [shown(n), text]))}
 ${foot ? `<div class="note" style="margin-top:32px">${escape(foot)}</div>` : ''}</div>`;
 }
 
@@ -223,7 +229,7 @@ const ARRANGE = `(async () => {
   let fits = fit();
   // When a marked panel ends at the page's margin, everything is drawn a bit smaller, so its number has room beside it.
   const lane = PIN.clear + PIN.size, ends = ({ columns, widths, scale, across }, i) => columns.slice(0, i % across).reduce((a, b) => a + b + FIT.gap, 0) + widths[i] * scale;
-  if (fits.some((f) => f.views.some((v, i) => JSON.parse(v.parentElement.dataset.marks).some((m) => m.length > 3) && ends(f, i) + lane > room))) { room -= lane; fits = fit(); }
+  if (fits.some((f) => f.views.some((v, i) => JSON.parse(v.parentElement.dataset.marks).some((m, k) => m.length > 3 && JSON.parse(v.parentElement.dataset.shown)[k] !== '') && ends(f, i) + lane > room))) { room -= lane; fits = fit(); }
   for (const { row, panels, views, widths, across, scale, columns } of fits) {
     const left = room - columns[0] - FIT.gap - PIN.size;
     // One narrow panel leaves room beside it, so its notes go there, past its numbers.
@@ -260,8 +266,9 @@ const MARK = async (shot, { size: SIZE, clear: CLEAR, margin }) => {
   for (const box of document.querySelectorAll('#page>.row>.panel>.box')) {
     const scale = Number(box.dataset.scale), edge = box.getBoundingClientRect();
     const rings = [];
-    for (const [n, a, b, wide, high] of JSON.parse(box.dataset.marks)) {
-      if (!wide) { points.push(n); pin(box, n, a * scale - SIZE / 2, b * scale - SIZE / 2); continue; }
+    const shown = JSON.parse(box.dataset.shown);
+    for (const [i, [n, a, b, wide, high]] of JSON.parse(box.dataset.marks).entries()) {
+      if (!wide) { points.push(n); pin(box, shown[i], a * scale - SIZE / 2, b * scale - SIZE / 2); continue; }
       const ix = Math.max(0, a * scale), iy = Math.max(0, b * scale), iw = Math.min(edge.width, (a + wide) * scale) - ix, ih = Math.min(edge.height, (b + high) * scale) - iy;
       if (iw < 1 || ih < 1) { outside.push(n); continue; }
       // With a little around it, so a block of one color counts as something.
@@ -283,14 +290,14 @@ const MARK = async (shot, { size: SIZE, clear: CLEAR, margin }) => {
       const ring = Object.assign(document.createElement('div'), { className: 'ring' });
       ring.style.cssText = `left:${x}px;top:${y}px;width:${x2 - x}px;height:${y2 - y}px`;
       box.append(ring);
-      rings.push({ n, x, mid: (y + y2) / 2 });
+      if (shown[i] !== '') rings.push({ n, say: shown[i], x, mid: (y + y2) / 2 });
     }
     // Every number is on the right of its panel, clear of it and level with its ring, so it covers nothing. When one is there
     // already it goes on the left if a panel is before this one, or a little up or down, beside the cap and
     // the blank over it too when the cap is no wider than the panel. With no room left it goes under the panel's end, and that's said. Level ones start
     // from the last, so they read in order.
     const cap = box.previousElementSibling.getBoundingClientRect(), low = Math.max(0, edge.height - SIZE);
-    for (const { n, mid } of rings.sort((a, b) => Math.round(a.mid / 8) - Math.round(b.mid / 8) || b.x - a.x)) {
+    for (const { n, say, mid } of rings.sort((a, b) => Math.round(a.mid / 8) - Math.round(b.mid / 8) || b.x - a.x)) {
       const level = mid - SIZE / 2, right = edge.width + CLEAR, left = -CLEAR - SIZE, high = cap.right <= edge.right + CLEAR ? cap.y - edge.y - 12 : Math.min(0, level);
       const free = (l, t) => taken.every(([tl, tt]) => Math.abs(tl - edge.x - l) >= SIZE + 2 || Math.abs(tt - edge.y - t) >= SIZE + 2);
       const fits = (l, t) => edge.x + l >= margin && (t === level || (t >= high && t <= low)) && free(l, t);
@@ -300,7 +307,7 @@ const MARK = async (shot, { size: SIZE, clear: CLEAR, margin }) => {
       if (!spot) { crowded.push(n); let t = level; while (!free(right, t)) t += 1; spot = [right, t]; }
       const [l, t] = spot;
       taken.push([edge.x + l, edge.y + t]);
-      pin(box, n, l, t);
+      pin(box, say, l, t);
     }
   }
   return { empty, points, outside, crowded };

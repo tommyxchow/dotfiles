@@ -262,6 +262,13 @@ test('a drawing can use the page’s own class names, and a mark can go around s
   await rm(check);
 });
 
+test('a panel’s only mark has no number, unless it’s in another panel too, and the numbers that show start at 1', () => {
+  const at = (...marks) => box({ marks: marks.map((n) => [n, 0, 0, 9, 9]) });
+  const say = (rows) => [...pageHtml({ title: 'T', rows, legend: ['One', 'Two', 'Three'] }).matchAll(/<span class="(?:n|key)">(\d*)<\/span><span>(\w+)/g)].map(([, n, text]) => `${n} ${text}`);
+  assert.deepEqual(say([[at(1), at(2, 3)]]), [' One', '1 Two', '2 Three']);
+  assert.deepEqual(say([[at(1)], [at(1)], [at(2), at(3)]]), ['1 One', ' Two', ' Three']);
+});
+
 test('a number is clear of its panel and of the page’s own margin, at the last panel in a row too', async () => {
   const marks = [[1, 200, 4, 80, 24], [2, 4, 4, 80, 24]];
   const { check } = await drawPicture(await spec('margin', { rows: [[box({ w: 800, marks })], [box({ w: 500, marks }), box({ w: 500, marks })]] }), path.join(dir, 'margin.png'));
