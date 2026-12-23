@@ -35,6 +35,7 @@ export async function homePage({ page = "home", width = 1490, height = 1000, ...
   return {
     docs, it: docs.home, cx, opened, settle, draw, drew: () => counts.drew,
     at: (id) => find(draw(), id), click: (id) => find(draw(), id).handlers.on_click({}, cx), show: (id) => docs.showPage(id, cx),
+    soon: () => every.filter(([ms]) => ms < 1000).forEach(([, fn]) => fn(cx)),
     tick: () => every.filter(([ms]) => ms === 1000).forEach(([, fn]) => fn(cx)),
   };
 }

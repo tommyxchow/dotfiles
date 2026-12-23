@@ -88,7 +88,7 @@ const isPush = ({ id }) => id.startsWith("failed-");
 // One that passed again is over, and Today's count says so, so this is only there when something is left to look at: a push CI
 // failed until one passes, and anything else, which nothing says the end of, for its day.
 export function wrong(t, view) {
-  const now = Date.now(), open = view.log.entries.filter((entry) => entry.kind === "wrong" && !entry.fixed && (isPush(entry) || daysAgo(entry.at, now) <= 0));
+  const now = Date.now(), open = view.rest.keepAll("wrong", view.log.entries.filter((entry) => entry.kind === "wrong" && !entry.fixed && (isPush(entry) || daysAgo(entry.at, now) <= 0)), (entry) => entry.id); // One that's over waits for the pointer to go.
   if (!open.length) return null;
   const shown = open.slice(0, 3), room = view.at.side - 14 - 10;
   return section("wrong", heading(t, "wrong", "Went wrong", open.length, { says: "See all", go: () => openActivity("wrong") }), rows(LINE_PAD, ...shown.map((entry) => { const id = `wrong-${entry.id}`, at = day(entry.at); return line(t, id, () => openActivity(entry.id)).map(tipOn(t, id, wide(entry.title, TEXT) > room - wide(at, TEXT) - 10 ? entry.title : null))

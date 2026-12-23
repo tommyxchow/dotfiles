@@ -3183,6 +3183,97 @@ test("a card marked done shows a check, folds away in its place, and only then j
   assert.ok(!asks().includes("Pick b") && find(draw(), id), "then it's a row below");
 });
 
+// The pointer comes onto the list, or goes.
+const comes = (draw, cx) => { host.state.window = { ...host.state.window, active: true }; find(draw(), "docs-list").handlers.on_mouse_move({}, cx); }, gone = (draw, cx) => find(draw(), "docs-list").handlers.on_hover(false, cx);
+// It has been there for a minute, and whatever would have folded has.
+const rested = (waits, draw, cx) => { draw(); runs(waits, draw, cx); skipped += 60_000; draw(); runs(waits, draw, cx); draw(); };
+
+test("one marked done from its right-click menu stays too, since the pointer is back on the list once the menu closes", async () => {
+  const { docs, draw, cx, row, list } = await waiting(), waits = keeps(cx);
+  comes(draw, cx); row("old.md").handlers["on_mouse_down right"]({ position: { x: 500, y: 300 } }, cx); draw(); docs.pane = { x: 0, y: 0, width: 1400, height: 900 }; docs.height = 900; gone(draw, cx);
+  click(find(draw(), "row-done"), cx); rested(waits, draw, cx);
+  assert.match(list(), /Still waiting1.*Old.*Older/s);
+});
+
+test("under a pointer, a card marked done stays and no other comes in, until the pointer has left the list", async () => {
+  const names = ["a", "b", "c", "d", "e", "f"], { docs, draw, cx } = await open(Object.fromEntries(names.map((name) => [`${name}.md`, `# Doc ${name}\n\nVerdict: needs you: pick ${name}.\n`])), here);
+  docs.docs.forEach((doc) => { doc.at = Date.now() - names.indexOf(doc.key.at(-4)); });
+  const asks = () => findAll(draw(), (n) => /^card-.*-lift$/.test(n.elementId ?? "")).map((n) => n.elementId).join(), first = asks(), waits = keeps(cx);
+  assert.ok(first && first.split(",").length < names.length, "more than it shows");
+  comes(draw, cx); markDone(draw, key("a.md"), cx); rested(waits, draw, cx);
+  assert.equal(asks(), first);
+  gone(draw, cx); draw(); runs(waits, draw, cx); draw();
+  assert.ok(!asks().includes("a.md") && asks().includes(names[first.split(",").length]), "then the next one has its place");
+});
+
+test("under a pointer, the last card says nothing needs you while it stays, and nothing comes in over it", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# Doc a\n\nVerdict: needs you: pick a.\n", "b.md": "# Doc b\n\nText.\n" }, here), waits = keeps(cx);
+  for (const doc of docs.docs) doc.at = Date.now();
+  comes(draw, cx); markDone(draw, key("a.md"), cx); rested(waits, draw, cx);
+  assert.ok(says(draw(), "Nothing needs you") && !says(draw(), "1 doc needs you"));
+  assert.ok(find(draw(), `card-${key("a.md")}-lift`), "its card is still there");
+  gone(draw, cx); draw(); runs(waits, draw, cx);
+  assert.ok(!find(draw(), `card-${key("a.md")}-lift`));
+});
+
+test("a card whose doc was deleted stays under the pointer too, with no check, and a press on it opens nothing", async () => {
+  const files = Object.fromEntries(["a", "b"].map((name) => [`${name}.md`, `# Doc ${name}\n\nVerdict: needs you: pick ${name}.\n`])), { docs, draw, cx } = await open(files, here), id = `doc-${key("a.md")}`;
+  for (const doc of docs.docs) doc.at = Date.now();
+  const waits = keeps(cx); comes(draw, cx); delete files["a.md"]; await docs.load(cx); rested(waits, draw, cx);
+  assert.ok(find(draw(), id));
+  assert.equal(findAll(find(draw(), id), (n) => n.kind === "svg" && /check/.test(n.arg)).length, 0);
+  click(find(draw(), id), cx); draw();
+  assert.ok(!docs.doc());
+});
+
+test("under a pointer, a doc deleted from Worth reading or from the rest keeps its place until the pointer has gone", async () => {
+  const names = ["a", "b", "c", "d"], files = Object.fromEntries(names.map((name) => [`${name}.md`, `# Doc ${name}\n\nText.\n`])), { docs, draw, cx } = await open(files, here);
+  const listed = () => names.filter((name) => find(draw(), `doc-${key(`${name}.md`)}`)).join("");
+  docs.docs.forEach((doc) => { doc.at = Date.now(); });
+  assert.equal(listed(), "abcd"); const waits = keeps(cx); comes(draw, cx);
+  delete files["a.md"]; await docs.load(cx); draw();
+  assert.equal(listed(), "abcd");
+  gone(draw, cx); runs(waits, draw, cx);
+  assert.equal(listed(), "bcd");
+});
+
+test("a search with the pointer on the list shows only what it found, once", async () => {
+  const names = ["a", "b", "c"], { docs, draw, cx } = await open(Object.fromEntries(names.map((name) => [`${name}.md`, `# Doc ${name}\n\nAbout ${name.repeat(6)}.\n`])), here), rows = () => names.map((name) => findAll(draw(), (n) => n.elementId === `doc-${key(`${name}.md`)}`).length).join("");
+  assert.equal(rows(), "111"); comes(draw, cx);
+  docs.query = "aaaaaa"; assert.equal(rows(), "100");
+  docs.query = "zebra"; assert.equal(rows(), "000");
+  docs.query = ""; assert.equal(rows(), "111");
+});
+
+test("under a pointer, the last unread doc takes neither its row nor the bar until the pointer has gone, and a failed read still says why", async () => {
+  const files = { "a.md": "# Doc a\n\nVerdict: needs you: pick a.\n", "b.md": "# Doc b\n\nText.\n" }, { docs, draw, cx } = await open(files, here), bar = () => Boolean(find(draw(), "day"));
+  docs.docs.forEach((doc) => { doc.at = Date.now(); }); askedThen(docs); docs.width = 1400;
+  assert.ok(bar()); const waits = keeps(cx); comes(draw, cx);
+  delete files["b.md"]; await docs.load(cx); draw(); assert.ok(bar() && find(draw(), `doc-${key("b.md")}`));
+  docs.error = "No such folder"; assert.ok(says(draw(), "No such folder")); docs.error = null; draw();
+  gone(draw, cx); runs(waits, draw, cx); assert.ok(!bar());
+});
+
+test("one marked read from its right-click menu keeps its place too", async () => {
+  const names = ["a", "b", "c"], { docs, draw, cx } = await open(Object.fromEntries(names.map((name) => [`${name}.md`, `# Doc ${name}\n\nText.\n`])), here), reading = () => { const at = text(find(draw(), "docs-list")); return at.slice(at.indexOf("Worth reading"), at.includes("Everything else") ? at.indexOf("Everything else") : undefined).match(/Doc [abc]/g).length; };
+  docs.docs.forEach((doc) => { doc.at = Date.now(); }); const first = reading(); assert.equal(first, 3);
+  comes(draw, cx); findAll(find(draw(), `doc-${key("a.md")}`), (n) => n.handlers?.["on_mouse_down right"])[0].handlers["on_mouse_down right"]({ position: { x: 500, y: 300 } }, cx); draw(); docs.pane = { x: 0, y: 0, width: 1400, height: 900 }; docs.height = 900; gone(draw, cx);
+  click(find(draw(), "row-read"), cx); assert.equal(reading(), 3);
+  gone(draw, cx); assert.equal(reading(), 2);
+});
+
+test("under a pointer, a longer title doesn't send the search box under it", async () => {
+  const under = (draw) => findAll(find(draw(), "list-0"), (n) => n.elementId === "find-box").map((n) => style(n, "w") !== undefined).join(); let moved = 0;
+  for (let width = 440; width <= 600; width += 20) {
+    const { docs, draw, cx } = await open({ "a.md": "# Doc a\n\nVerdict: needs you: pick a.\n", "b.md": "# Old b\n\nVerdict: needs you: pick b.\n", "c.md": "# Old c\n\nVerdict: needs you: pick c.\n" }, here);
+    docs.docs.forEach((doc) => { doc.at = Date.now() - (doc.key.endsWith("a.md") ? 0 : 6 * 86_400_000); }); askedThen(docs); docs.width = width;
+    const first = under(draw), waits = keeps(cx); comes(draw, cx); markDone(draw, key("a.md"), cx); rested(waits, draw, cx);
+    assert.ok(says(draw(), "2 older docs are waiting")); assert.equal(under(draw), first, `${width}`);
+    gone(draw, cx); draw(); runs(waits, draw, cx); draw(); if (under(draw) !== first) moved++;
+  }
+  assert.ok(moved > 0, "some width would have moved it");
+});
+
 test("the all clear waits for the last card to go, whose buttons do nothing meanwhile, and no hover card opens until the pointer moves", async () => {
   const name = key("a.md"), { docs, draw, cx } = await open({ "a.md": "# Doc a\n\nVerdict: needs you: pick a.\n", "b.md": "# Doc b\n\nText.\n" }, here);
   for (const doc of docs.docs) doc.at = Date.now();
@@ -3343,7 +3434,7 @@ test("an older ask reads like any other row until the pointer is on it, at every
 
 test("an older ask marked done shows a check with Undo while the pointer is on it, then joins the rest of the list", async () => {
   const { docs, draw, cx, point, leave, button, list } = await waiting(), needs = () => host.state.shared["tc.docs.needs"].map((d) => d.title);
-  point("old.md"); click(button("old.md"), cx);
+  comes(draw, cx); point("old.md"); click(button("old.md"), cx);
   assert.match(list(), /^1 older doc is waiting.*Still waiting1.*Old.*Older/s, "in its place, and no longer counted");
   assert.equal(button("old.md").tip, "Undo");
 
@@ -3357,7 +3448,7 @@ test("an older ask marked done shows a check with Undo while the pointer is on i
   skipped += 2000; click(button("old.md"), cx); draw();
   skipped += 5000; draw();
   assert.match(list(), /Still waiting1.*Old.*Older/s, "still there, with the pointer on its Undo");
-  const waits = keeps(cx); leave("old.md"); draw(); runs(waits, draw, cx);
+  const waits = keeps(cx); leave("old.md"); gone(draw, cx); runs(waits, draw, cx); draw(); runs(waits, draw, cx); // Its hover card goes first.
   assert.match(list(), /Still waiting1Older.*Everything elseBy dayBy kindLast 7 days1/s, "and then it's among the rest");
 });
 
@@ -3375,14 +3466,16 @@ test("a row can still be marked done after a picture was enlarged", async () => 
   assert.equal(button("old.md")?.tip, "Undo");
 });
 
-test("the last one marked done takes Still waiting with it, once a moving pointer rests", async () => {
+test("the last one marked done takes Still waiting with it, once the pointer has left the list", async () => {
   const { draw, cx, point, leave, button, list } = await waiting(), waits = keeps(cx), folding = () => style(find(draw(), "section-waiting-fold"), "h") !== undefined;
-  for (const name of ["old.md", "older.md"]) { point(name); click(button(name), cx); }
+  comes(draw, cx); for (const name of ["old.md", "older.md"]) { point(name); click(button(name), cx); }
   assert.match(list(), /Still waiting(?!\d).*Old.*Older/s, "both there, and neither counted");
   skipped += 2000;
-  find(draw(), "docs-list").handlers.on_mouse_move({}, cx); leave("older.md");
+  draw(); leave("older.md");
   assert.ok(!folding(), "the pointer is on its way somewhere");
-  skipped += 600;
+  skipped += 60_000;
+  assert.ok(!folding(), "it rests on a row under them");
+  gone(draw, cx);
   assert.ok(folding());
   runs(waits, draw, cx);
   assert.ok(!list().includes("Still waiting"));

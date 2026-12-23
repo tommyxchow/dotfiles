@@ -20,7 +20,9 @@ const saysOf = (doc) => aboutOf(doc).line || gist(doc);
 const MARK = 8;
 export function docs(t, view) {
   if (!view.docs) return null;
-  const { updated, rest } = groupDocs(view.docs, state()), shown = [...updated, ...rest.filter((doc) => !["report", "guide"].includes(aboutOf(doc).kind.id))].slice(0, view.at.rows.docs), room = view.at.side, kinds = room >= KIND_AT;
+  const { updated, rest } = groupDocs(view.docs, state()), next = [...updated, ...rest.filter((doc) => !["report", "guide"].includes(aboutOf(doc).kind.id))];
+  // One read or deleted elsewhere keeps its place while the pointer is on the page.
+  const shown = view.rest.keepAll("docs", next, (doc) => doc.key).slice(0, view.at.rows.docs), room = view.at.side, kinds = room >= KIND_AT;
   if (!shown.length) return null;
   const row = (doc) => {
     const id = `read-${doc.key}`, unread = updated.includes(doc), says = saysOf(doc), title = isReport(doc) ? doc.title.slice("Report: ".length) : doc.title, chip = kinds && view.chip(t, doc);

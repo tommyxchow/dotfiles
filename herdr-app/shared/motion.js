@@ -33,8 +33,6 @@ export const DRIFT = { duration: 400, easing: "ease-out" };
 export const SEEN = 1500;
 // The same in the Inbox, where several are answered in a row. It waits for the pointer to be off the list too.
 export const SEEN_IN_A_ROW = 800;
-// How long a pointer has to rest before rows above it close up, or it would press another one than it was going to.
-export const AIMS = 500;
 export const GONE_MS = GONE.duration;
 // A page someone came to by a link, a row or Back, from the side it's on. Drawn once, so what moves is small.
 // It starts part way in: a page that blinks out on every step tires, and one whose next draw is cut off can still be read.
@@ -327,8 +325,9 @@ export class Motion {
   // `forget` where the list isn't drawn, or it would fold what left meanwhile.
   // One that `done` says was dealt with is kept for a moment to show its check. Any other goes at once, so it never looks
   // answered when it wasn't. `held` is how many ms longer nothing may move, like while a pointer is on its way to a row,
-  // or Infinity for until a later draw asks again; it's given the item.
-  leaving(name, items, cx, { done = () => true, held = () => 0, seen = SEEN } = {}) {
+  // or Infinity for until a later draw asks again; it's given the item. `all` holds one that wasn't dealt with too, as it was. One that
+  // has been held past its moment is `waited`.
+  leaving(name, items, cx, { done = () => true, held = () => 0, seen = SEEN, all = false } = {}) {
     const { was, going } = this.lists.get(name) ?? { was: [], going: new Map() }, here = new Set(items.map((item) => item.key)), now = Date.now();
     const look = (one, ms) => { one.until = now + ms; cx?.timer.after(ms, (cx) => cx.notify()); };
     for (const item of was) if (!here.has(item.key) && !going.has(item.key)) {
@@ -340,20 +339,25 @@ export class Motion {
       const id = `${name}-${key}`;
       if (here.has(key)) { if (!one.open) this.fold(id, true, cx); going.delete(key); } // Back before it had gone.
       else if (!one.open) { if (!this.folds.has(id)) going.delete(key); }
-      else if (now >= one.until) { const more = one.done ? held(one.item) : 0; if (more === Infinity) continue; if (more > 0) look(one, more); else { one.open = false; this.fold(id, false, cx); } }
+      else if (now >= one.until) { const more = one.done || all ? held(one.item) : 0; if (more === Infinity) { one.waited = true; continue; } if (more > 0) look(one, more); else { one.open = false; this.fold(id, false, cx); } }
     }
-    // With motion off nothing folds, and nothing would draw again to let it go.
-    for (const [key, one] of going) if (!one.open && !this.folds.has(`${name}-${key}`)) going.delete(key);
+    // With motion off nothing folds, and nothing would draw again to let it go, or to fill its place (`leavers`).
+    for (const [key, one] of going) if (!one.open && !this.folds.has(`${name}-${key}`)) { going.delete(key); cx?.timer.after(0, (cx) => cx.notify()); }
     const drawn = items.map((item) => ({ item, going: false, open: true, done: false }));
     // Each after what was drawn right above it, so one that finishes leaving never moves another that hasn't.
     was.forEach((item, i) => {
       const one = going.get(item.key);
       if (!one) return;
       const above = was.slice(0, i).reverse().map((w) => drawn.findIndex((d) => d.item.key === w.key)).find((at) => at >= 0) ?? -1;
-      drawn.splice(above + 1, 0, { item, going: true, open: one.open, done: one.done });
+      drawn.splice(above + 1, 0, { item, going: true, open: one.open, done: one.done, waited: Boolean(one.waited) });
     });
     this.lists.set(name, { was: drawn.map((d) => d.item), going });
     return drawn;
+  }
+  // How many of what such a list drew last aren't among `items` any more and still have their room, for one that shows only so many.
+  leavers(name, items) {
+    const { was, going } = this.lists.get(name) ?? { was: [], going: new Map() }, here = new Set(items.map((item) => item.key));
+    return was.filter(({ key }) => !here.has(key) && (going.get(key)?.open !== false || this.folds.has(`${name}-${key}`))).length;
   }
   // The room above such a list, which closes as the last of it does.
   room(name, px) {

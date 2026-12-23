@@ -401,15 +401,113 @@ test("a doc's card shows a check once the doc is settled, and none when the doc 
   assert.deepEqual(["a", "b"].map(checked), [true, false]);
 });
 
-test("Home's cards don't close up while the pointer is on its way over them", async () => {
+test("Home's cards don't close up while the pointer is on the page, however long it rests", async () => {
   const ask = (id) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true }), page = await mod(shared(asks([ask("1"), ask("2")]), work()));
   const card = (ms) => later(ms, () => { host.state.shared[NEEDS] = { at: Date.now(), ...asks([ask("2")], { went: ["question 1"] }) }; return page.at("needs-question 1-card"); });
   page.at("section-needs"); card(0);
-  later(1400, () => findAll(page.draw(), (el) => el.elementId === "page-home" && el.handlers.on_mouse_move)[0].handlers.on_mouse_move({}, page.cx));
-  card(1600);
-  assert.equal(page.docs.motion.folds.size, 0, "it has been seen, but the pointer moved just now");
-  card(2200);
-  assert.equal(page.docs.motion.folds.size, 1, "once it rests, it goes");
+  const over = pointer(page); later(1400, () => over(true));
+  for (const ms of [1600, 2200, 60_000]) { card(ms); assert.equal(page.docs.motion.folds.size, 0, `still there after ${ms}`); }
+  over(false); card(60_100);
+  assert.equal(page.docs.motion.folds.size, 1, "once the pointer has gone, it goes");
+});
+
+// The pointer comes onto Home, or goes.
+const pointer = (page) => (on) => { const { handlers } = findAll(page.draw(), (el) => el.elementId === "page-home" && el.handlers.on_mouse_move)[0]; if (on) handlers.on_mouse_move({}, page.cx); else handlers.on_hover(false, page.cx); };
+
+test("under a pointer, nothing on Home moves when a card is dealt with or taken back: no card comes in, none grows, and no line comes over them", async () => {
+  const ask = (id) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true }), six = ["1", "2", "3", "4", "5", "6"].map(ask);
+  const page = await mod(shared(asks(six), work())), over = pointer(page), cards = () => findAll(page.draw(), (el) => /^needs-question \d-card$/.test(el.elementId ?? "")).map((el) => el.elementId.match(/\d/)[0]).join("");
+  const first = cards(), left = (items, more) => { host.state.shared[NEEDS] = { at: Date.now(), ...asks(items, more) }; };
+  assert.ok(first.length < 6, "more than it shows");
+  over(true); left(six.slice(1), { went: ["question 1"] });
+  assert.equal(cards(), first, "dealt with");
+  const taken = () => left(six.slice(2), { went: ["question 1"] });
+  later(9000, () => { taken(); assert.equal(cards(), first, "and one taken back"); });
+  const clear = () => left([], { went: ["question 1"], quiet: { kind: "clear", says: "Nothing needs you" } });
+  later(9000, () => { clear(); assert.equal(cards(), first); assert.equal(page.at("cheer"), null, "the line under an all clear waits for the cards"); });
+});
+
+test("a card on its way out under the pointer keeps the questions it had, and the ones under it keep theirs", async () => {
+  const page = await mod(shared(asks([doc(1), doc(2)]), work()));
+  page.docs.docs = [asking(1, 7), asking(2, 4)];
+  const rows = () => [1, 2].map((n) => findAll(page.draw(), (el) => new RegExp(`^needs-doc ${n}-ask-\\d$`).test(el.elementId ?? "")).length).join();
+  const first = rows();
+  assert.match(first, /^[1-9],[1-9]$/);
+  pointer(page)(true);
+  later(9000, () => {
+    page.docs.docs = [asking(1, 0), page.docs.docs[1]]; host.state.shared[NEEDS].at = Date.now();
+    assert.equal(rows(), first, "the doc is read before what needs you is counted again");
+    host.state.shared[NEEDS] = { at: Date.now(), ...asks([doc(2)]) }; assert.equal(rows(), first);
+  });
+});
+
+const question = (id, more = {}) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true, ...more });
+const cardsOf = (page) => findAll(page.draw(), (el) => /^needs-question \d-card$/.test(el.elementId ?? "")).map((el) => el.elementId.match(/\d/)[0]).join("");
+const need = (items, more) => { host.state.shared[NEEDS] = { at: Date.now(), ...asks(items, more) }; };
+
+test("under a pointer, no card comes out from behind the button and the button stays, whichever are settled", async () => {
+  const six = ["1", "2", "3", "4", "5", "6"].map((id) => question(id)), without = (...ids) => six.filter(({ number }) => !ids.includes(number));
+  for (const [gone, label] of [[["6"], "Show 1 more"], [["1", "5"], "Show 1 more"], [["1", "2", "3", "4", "5", "6"], "Show more"]]) {
+    const page = await mod(shared(asks(six), work())); assert.equal(cardsOf(page), "1234"); pointer(page)(true);
+    need(without(...gone), { went: gone.map((id) => `question ${id}`) });
+    assert.equal(cardsOf(page), "1234", `${gone} settled`); assert.equal(text(page.at("needs-more")), label);
+    pointer(page)(false); if (gone[0] === "6") assert.equal(cardsOf(page), "12345", "and once it has gone the last comes in");
+  }
+});
+
+test("under a pointer, the words over the cards change without the agents' line going under them or away", async () => {
+  // How many lines are over the cards. One beside the headline takes none.
+  const place = (page) => kids(kids(page.at("section-needs"))[0]).length;
+  const working = work([agent("a", "working"), agent("b", "working")]), say = (needs, its) => Object.assign(host.state.shared, { [NEEDS]: { at: Date.now(), ...needs }, [WORK]: { at: Date.now(), ...its } });
+  // A longer headline, and an agents' line that's over: the ones that need you have a card each.
+  for (const [needs, its] of [[asks([], { older: 3, went: ["question 1"] }), working], [asks([question("1")]), work([agent("a", "blocked"), agent("b", "blocked")])]]) {
+    let moved = 0;
+    for (let width = 340; width <= 700; width += 10) {
+      const page = await mod({ width, ...shared(asks([question("1")]), working) }), first = place(page), under = () => kids(kids(page.at("section-needs"))[0]).filter((n) => n.elementId === "older-docs" || find(n, "older-docs")).length;
+      pointer(page)(true); say(needs, its); assert.equal(place(page), first, `${width}`);
+      pointer(page)(false); page.docs.motion.forget("needs"); if (place(page) - under() !== first) moved++;
+    }
+    assert.ok(moved > 0, "some width would have moved it");
+  }
+});
+
+test("a doc's card doesn't take in the question whose own card is on its way out", async () => {
+  const own = question("9", { path: "/docs/1.md", question: 1 }), page = await mod(shared(asks([own, doc(1)]), work())); page.docs.docs = [asking(1, 3)];
+  const rows = () => findAll(page.draw(), (el) => /^needs-doc 1-ask-\d$/.test(el.elementId ?? "")).length, first = rows();
+  assert.equal(first, 2); pointer(page)(true); need([doc(1)], { went: ["question 9"] });
+  assert.equal(rows(), first);
+});
+
+test("under a pointer, Home's own list of docs keeps its rows when one is deleted or read elsewhere", async () => {
+  const note = (n) => written(n, `# Note ${n}\n\nText.\n`, Date.now() - n * 1000), page = await mod(shared(CLEAR, work())), all = Array.from({ length: 9 }, (_, i) => note(i + 1)); page.docs.docs = all;
+  const listed = () => findAll(page.at("section-docs"), (n) => /^read-/.test(n.elementId ?? "")).map((n) => n.elementId).join(), first = listed();
+  pointer(page)(true); page.docs.docs = all.slice(1); assert.equal(listed(), first);
+  page.docs.docs = [all[2], all[1], ...all.slice(3)]; assert.equal(listed(), first, "nor in another order");
+  pointer(page)(false); assert.notEqual(listed(), first);
+});
+
+test("a card asked again from behind the button comes out once the pointer has gone", async () => {
+  const six = ["1", "2", "3", "4", "5", "6"].map((id) => question(id)), page = await mod(shared(asks(six), work())); cardsOf(page); pointer(page)(true);
+  need([six[5], ...six.slice(0, 5)]); assert.equal(cardsOf(page), "1234"); assert.ok(page.it.rest.waits, "and it's drawn again then");
+  pointer(page)(false); assert.equal(cardsOf(page), "6123");
+});
+
+test("under a pointer, a push that failed keeps its place once it's over", async () => {
+  const bad = (n) => ({ id: `failed-${n}`, kind: "wrong", title: `Push ${n} failed`, at: Date.now() - n * 1000, repo: "x" }), entries = [bad(1), bad(2)], page = await mod({ entries, ...shared(CLEAR, work()) });
+  const listed = () => new Set(findAll(page.draw(), (el) => /^wrong-failed-\d$/.test(el.elementId ?? "")).map((el) => el.elementId)).size;
+  assert.equal(listed(), 2); pointer(page)(true); entries.shift(); assert.equal(listed(), 2);
+  pointer(page)(false); assert.equal(listed(), 1);
+});
+
+test("a card waiting under a pointer that went without a word goes at the next look", async () => {
+  const ask = (id) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true }), page = await mod(shared(asks([ask("1"), ask("2")]), work()));
+  page.draw(); pointer(page)(true); host.state.shared[NEEDS] = { at: Date.now(), ...asks([ask("2")], { went: ["question 1"] }) };
+  later(100, () => page.draw());
+  later(2000, () => { page.draw(); assert.equal(page.docs.motion.folds.size, 0); const before = page.drew(); page.soon(); assert.equal(page.drew(), before, "nothing while it's there"); });
+  const was = host.state.window; host.state.window = { ...was, visible: true, active: false };
+  later(2100, () => { const before = page.drew(); page.soon(); assert.ok(page.drew() > before, "another window has it"); page.draw(); });
+  host.state.window = was;
+  assert.equal(page.docs.motion.folds.size, 1);
 });
 
 test("work a helper has, or agents that share a folder, says whose it could be, with what isn't pushed under a heading of its own", async () => {

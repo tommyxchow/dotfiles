@@ -20,7 +20,7 @@ export class HeldList {
 // `cards` its hover cards, which count while one is up, since a card moves with its row. `waits` is whether a row does, noted
 // by the draw that kept it, which starts by clearing it. `told` draws the list again.
 export class Resting {
-  here = new Set(); cards = new Set(); box = null; waits = false; told = (cx) => cx.notify();
+  here = new Set(); cards = new Set(); box = null; waits = false; told = (cx) => cx.notify(); kept = new Map(); behind = null;
   get resting() {
     if (!window()?.active) return false;
     // Herdr doesn't tell the list that the pointer went from it into a card, so where it is says.
@@ -39,6 +39,19 @@ export class Resting {
   on(el, moved = () => {}) { return el.on_hover((over, cx) => this.rests("lists", over, cx)).on_mouse_move(({ bounds }, cx) => { this.rests("lists", true, cx, bounds); moved(cx); }); }
   // How much longer such a row stays, for `leaving` in motion.js.
   held() { const { resting } = this; if (resting) this.waits = true; return resting ? Infinity : 0; }
+  // What else would move the rows, like whether a line is there: as it was last drawn while the pointer is on the list. `by` is what it goes
+  // by apart from that, like the width, and with another it's as it is `now`.
+  keep(name, now, by = null) {
+    const was = this.kept.get(name);
+    if (was && was.by === by && was.now !== now && this.resting) { this.waits = true; return was.now; }
+    this.kept.set(name, { now, by }); return now;
+  }
+  // A list that only lost some, or has them in another order, keeps each where it was, as it is now. With a new one it's the list as it is.
+  keepAll(name, now, id) {
+    const was = this.kept.get(name)?.now, live = new Map(now.map((one) => [id(one), one])), had = new Set(was?.map(id));
+    if (had.size && now.every((one) => had.has(id(one))) && this.resting) { if (was.length !== now.length || was.some((one, i) => id(one) !== id(now[i]))) this.waits = true; return was.map((one) => live.get(id(one)) ?? one); }
+    this.kept.set(name, { now, by: null }); return now;
+  }
   // Over and over while the list is on screen. Past the window's edge Herdr never says the pointer left, so in another window
   // it's on nothing until it moves here again.
   left(cx) {

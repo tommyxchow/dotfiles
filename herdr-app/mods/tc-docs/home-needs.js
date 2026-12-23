@@ -14,7 +14,7 @@ import { harnessIcon } from "./shared/app-icon.js";
 import { ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { DRIFT, PICK, checkOver, lifted, lit } from "./shared/motion.js";
-import { askIn, besideAsk, cardsIn } from "./shared/red-card.js";
+import { askIn, besideAsk, cardsUnder } from "./shared/red-card.js";
 import { tipOn } from "./shared/tip.js";
 import { count, day } from "./shared/format.js";
 import { CHECK, HIDDEN, goTo } from "./home-parts.js";
@@ -150,35 +150,43 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
 }
 
 export function needs(t, view, cx) {
-  const { needs, work, motion, at } = view, { headline, main: room, short } = at, said = headlineOf(needs), stands = needs?.stale ? HIDDEN : standsIn(work, view.reviews);
-  const items = (needs?.items ?? []).map((item) => ({ key: item.id, ...item })), { shown, more } = cardsIn(items, at, view.allNeeds);
-  // Only what was dealt with shows a check. One that was taken back, or that the cards have no more room for, just goes.
+  const { needs, work, motion, at, rest } = view, { headline, main: room, short } = at, said = headlineOf(needs), stands = needs?.stale ? HIDDEN : standsIn(work, view.reviews);
+  const items = (needs?.items ?? []).map((item) => ({ key: item.id, ...item })), { shown, more } = cardsUnder(rest, motion, LEAVING, items, at, view.allNeeds);
+  // Only what was dealt with shows a check. Neither that nor one that was taken back goes while the pointer is on the page, since the cards
+  // under it would move up. One the cards have no more room for goes at once, as a new one took its place.
   const here = new Set(items.map((item) => item.key)), needing = shared(NEEDS_DOCS), listed = shared(DOC_LIST);
-  const cards = motion.leaving(LEAVING, shown, cx, { done: (item) => !here.has(item.key) && (item.kind === "doc" ? isDealtWith(item.path, needing, listed) : Boolean(needs?.went?.includes(item.id))), held: view.rests });
+  const cards = motion.leaving(LEAVING, shown, cx, { done: (item) => !here.has(item.key) && (item.kind === "doc" ? isDealtWith(item.path, needing, listed) : Boolean(needs?.went?.includes(item.id))), held: ({ key }) => (here.has(key) ? 0 : rest.held()), all: true });
   // One on HQ's board has a card of its own.
-  const carded = new Set(items.filter((item) => item.kind === "question").map((item) => `${item.path}#${item.question}`));
-  const asked = shown.map((item) => { const doc = item.kind === "doc" && view.docs?.find((one) => one.path === item.path); return doc ? asksIn(doc).filter((q) => !carded.has(`${item.path}#${q.id}`)) : []; });
+  const carded = new Set([...items, ...cards.map(({ item }) => item)].filter((item) => item.kind === "question").map((item) => `${item.path}#${item.question}`));
+  // One on its way out keeps the questions it had, and so does any while the pointer is on the page, since a doc is read before what needs you
+  // is counted again. Otherwise it and the ones under it would change height.
+  const drawn = cards.map(({ item }) => item), had = new Map(cards.filter(({ item, going }) => going && view.asks.were.has(item.id)).map(({ item }) => [item.id, view.asks.were.get(item.id)]));
+  const live = (item) => { const doc = item.kind === "doc" && view.docs?.find((one) => one.path === item.path); return doc ? asksIn(doc).filter((q) => !carded.has(`${item.path}#${q.id}`)) : []; };
+  const asked = drawn.map((item) => { if (had.has(item.id)) return had.get(item.id).list; const now = live(item), list = rest.keepAll(`asks ${item.id}`, now, (q) => q.id); if (list !== now && view.asks.were.has(item.id)) had.set(item.id, view.asks.were.get(item.id)); return list; });
   // A doc's only question can be what its card says already, and that one has just what's recommended.
-  const told = asked.map((list, i) => list.length === 1 && worded(shown[i].title).includes(worded(list[0].title))), shares = shareOf(asked.map((list, i) => (told[i] ? 0 : list.length)), at.rows.asks);
-  const asksOf = new Map(shown.map((item, i) => [item.id, told[i] ? { ...asked[i][0], ...(short && { pick: "" }), most: 0 } : { list: asked[i], most: shares[i] }]));
+  const told = asked.map((list, i) => had.get(drawn[i].id)?.told ?? (list.length === 1 && worded(drawn[i].title).includes(worded(list[0].title)))), shares = shareOf(asked.map((list, i) => (told[i] ? 0 : list.length)), at.rows.asks);
+  view.asks.were = new Map(drawn.map((item, i) => [item.id, { list: asked[i], told: told[i] }]));
+  const asksOf = new Map(drawn.map((item, i) => [item.id, told[i] ? { ...asked[i][0], ...(short && { pick: "" }), most: 0 } : { list: asked[i], most: shares[i] }]));
   // Where a card's line ends on what it's from, that has one width on all of them, so what's recommended runs as far on each.
-  const lean = room < LEAN, ends = Math.min(Math.round(room * 0.3), Math.max(MARK, ...shown.filter((item) => item.pick || asksOf.get(item.id).pick).map((item) => fromPx(lean ? { ...item, doc: null } : item))));
+  const lean = room < LEAN, ends = Math.min(Math.round(room * 0.3), Math.max(MARK, ...drawn.filter((item) => item.pick || asksOf.get(item.id).pick).map((item) => fromPx(lean ? { ...item, doc: null } : item))));
   const marked = cards.some(({ item }) => item.kind === "doc");
-  const words = [said.lead, said.says].filter(Boolean).join(" "), beside = textPx(words, headline) + 24 + textPx(stands, LEAD) + (said.clear ? headline : 0) <= room;
+  // The words change at once, but what's over the cards keeps its height under a pointer.
+  const words = [said.lead, said.says].filter(Boolean).join(" "), beside = rest.keep("beside", textPx(words, headline) + 24 + textPx(stands, LEAD) + (said.clear ? headline : 0) <= room, room), lined = rest.keep("stands", Boolean(stands), room);
+  const under = rest.keep("under", cards.length ? null : said.clear ? "cheer" : said.older ? "older" : null);
   // The check hangs in the page's edge where that has the room, so the words keep the column's line.
   const { clear } = lookOf(dress(t)), tick = Math.round(headline * clear.of), hangs = view.at.left >= tick + 8;
-  const line = stands && div().flex_none().text_size(LEAD).text_color(t.muted).child(stands);
+  const line = (beside ? stands : lined) && div().map((e) => (beside ? e.min_w(0).truncate() : e.flex_none())).text_size(LEAD).text_color(t.muted).child(stands || BLANK);
   return v_flex().id("section-needs").w_full().flex_none()
     .child(v_flex().gap(4)
       .child(h_flex().min_h(Math.round(headline * 1.2)).gap(18).items_baseline()
-        .child(h_flex().min_w(0).gap(headline / 4).items_baseline().text_size(headline).line_height(1.2).font_semibold().text_color(t.foreground)
+        .child(h_flex().map((e) => (beside ? e.flex_none() : e.min_w(0))).gap(headline / 4).items_baseline().text_size(headline).line_height(1.2).font_semibold().text_color(t.foreground)
           .relative().when(Boolean(said.clear), (e) => e.child(checkOver(t, "all-clear", null, true, clear.icon, tick).when(hangs, (e) => e.absolute().left(-tick - 4).top((headline * 1.2 - tick) / 2))))
           .when(Boolean(said.lead), (e) => e.child(div().flex_none().child(said.lead))).child(div().min_w(0).child(said.says)))
         .when(beside && Boolean(line), (e) => e.child(line)))
       .when(!beside && Boolean(line), (e) => e.child(line))
-      .children([said.clear && view.cheer()].filter(Boolean).map((line) => div().id("cheer").opacity(line === BLANK ? 0 : 1).transition("opacity", DRIFT).text_size(ASK).text_color(t.muted).child(line)))
-      .when(Boolean(said.older), (e) => e.child(h_flex().pt(6).child(textButton("older-docs", "Open Docs", t, () => openList())))))
+      .children([under === "cheer" && (said.clear ? view.cheer() : BLANK)].filter(Boolean).map((line) => div().id("cheer").opacity(line === BLANK ? 0 : 1).transition("opacity", DRIFT).text_size(ASK).text_color(t.muted).child(line)))
+      .when(under === "older", (e) => e.child(h_flex().pt(6).child(textButton("older-docs", "Open Docs", t, () => openList())))))
     .child(motion.room(LEAVING, short ? 6 : 10))
     .children(cards.flatMap(({ item, open, done }) => motion.folded(`needs-${item.key}`, open, () => [card(t, item, room, short, done, !at.tall && !at.two && cards.length > 1, view.actionOn, asksOf.get(item.id), item.key === shown[0]?.key, ends, marked, lean)], 8)))
-    .when(Boolean(more), (e) => e.child(h_flex().pt(8).child(textButton("needs-more", more, t, () => view.showAll(!view.allNeeds), null, true).ml(-10).mb(-4))));
+    .when(more !== null, (e) => e.child(h_flex().pt(8).opacity(more ? 1 : 0).child(textButton("needs-more", more || "Show more", t, () => more && view.showAll(!view.allNeeds), null, true).ml(-10).mb(-4))));
 }
