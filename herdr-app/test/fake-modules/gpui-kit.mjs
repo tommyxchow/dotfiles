@@ -6,6 +6,8 @@
 
 // The recorded data behind an element, for the test helpers: `children` and `id`
 // read through the element itself are the builder methods.
+import { tipped } from "../needless-tips.mjs";
+
 export const RAW = Symbol.for("fake-host.raw");
 
 // Real Herdr refuses a null or undefined child with "child(value) expects an
@@ -33,7 +35,7 @@ export function element(kind, arg) {
           addChild(node, c, "child");
           // Our tooltip (shared/tip.js) is a layer that takes no room, so it's kept apart from what the control draws.
           const said = (name) => c?.calls?.find?.(([call]) => call === name)?.[1][0];
-          if (said("role") === "tooltip") { node.tipLayer = node.children.pop(); node.tip = said("accessibility_label"); }
+          if (said("role") === "tooltip") { node.tipLayer = node.children.pop(); node.tip = said("accessibility_label"); tipped(node); }
           return proxy;
         };
         case "children": return (cs) => {
@@ -47,7 +49,7 @@ export function element(kind, arg) {
         case "map": return (change) => change(proxy);
         case "when_some": return (value, then) => (value != null ? then(proxy, value) : proxy);
         case "hover": return (fn) => { node.hoverStyle = element("hover"); fn(node.hoverStyle); return proxy; };
-        case "tooltip": return (tip) => { node.tip = tip; return proxy; };
+        case "tooltip": return (tip) => { node.tip = tip; tipped(node); return proxy; };
         default:
           if (prop in target) return target[prop];
           if (prop.startsWith("on_") && rowsOf.list) throw new Error(`${prop} can't be set on a virtual list's row`);

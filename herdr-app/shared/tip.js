@@ -115,7 +115,7 @@ export class Tips {
     const on = this.on === id, hide = (_e, cx) => this.hide(cx);
     // A page left by a key and come back to says nothing of a pointer that left it meanwhile, nor does a row that moved away.
     const follows = ({ position }, cx) => { const box = this.over.get(id); if (box && !holds(box, position)) this.leave(id, cx); };
-    return div().id(`${id}-tip`).absolute().inset_0().role("tooltip").accessibility_label(words)
+    return div().id(`${id}-tip`).absolute().inset_0().role("tooltip").when(!side.cut, (el) => el.accessibility_label(words))
       .on_hover((over, cx) => { if (!over) this.leave(id, cx); }).on_mouse_move((e, cx) => this.move(id, e, cx)).on_mouse_down("left", hide).on_mouse_down("right", hide).on_scroll_wheel(hide)
       .when(this.over.has(id), (el) => el.on_window_mouse_move(follows)).when(on, (el) => el.child(this.shown(t, id, linesOf(words), side)));
   }

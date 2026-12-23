@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { div, RAW } from "./fake-modules/gpui-kit.mjs";
+import { repeats } from "./needless-tips.mjs";
 
 const kids = (el) => el[RAW].children;
 
@@ -24,4 +25,10 @@ test("children refuses null in place of a list", () => {
 test("a false child is drawn as the word, alone or in a list", () => {
   const label = div();
   assert.deepEqual(kids(div().child(false).child(label).children([false])), ["false", label, "false"]);
+});
+
+test("a tooltip that only repeats its control is caught, and one that adds something isn't", () => {
+  const says = (tip, ...words) => repeats({ elementId: "send", tip, children: words });
+  assert.deepEqual([says("Send to nav", "Send to ", "nav"), says("3 docs", "3", "docs"), says("Send it", "SEND IT")], [true, true, true]);
+  assert.deepEqual([says("Send to nav", "Send"), says("Close"), says(undefined, "Send")], [false, false, false]);
 });
