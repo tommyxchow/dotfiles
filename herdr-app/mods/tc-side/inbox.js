@@ -739,7 +739,7 @@ export class Inbox {
       this.leave(cx, () => (ask.path ? openDoc(ask.path, ask) : goTo(group.to.address)));
     };
     const row = h_flex().id(`question-row-${name}`).px(8).pt(6).pb(open ? 4 : 6).gap(6).items_start().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `question-row-${name}`))
-        .when(open || (!can && this.card.open), (el) => el.map(tipOn(t, `question-row-${name}`, open ? `${cut ? `${ask.title}. ` : ""}Hide the choices` : `${cut ? `${ask.title}. ` : ""}${long ? `${says} ` : ""}${ask.path ? "Open its doc" : "Go to HQ"}`)))
+        .when(!can && this.card.open, (el) => el.map(tipOn(t, `question-row-${name}`, `${cut ? `${ask.title}. ` : ""}${long ? `${says} ` : ""}${ask.path ? "Open its doc" : "Go to HQ"}`)))
         .on_click((_e, cx) => click(cx))
         .child(this.start(t, name, number(t, ask.id ?? "?", done || gone ? lookOf(t).faint : t.muted), Boolean(answer.sent)))
         // Once answered its question is quiet, so what's left to answer stands out.
@@ -747,7 +747,7 @@ export class Inbox {
           .child(h_flex().items_start().gap(GAP).child(line(first).flex_1().min_w(0))
             // What every row has is at the edge, and what only some have goes before it, so none leaves a blank.
             .when(Boolean(ask.path), (el) => el.child(this.docButton(t, `question-open-${name}`, "Open its doc at this question", () => openDoc(ask.path, ask))))
-            .when(can, (el) => el.child(h_flex().h(LINE_PX).flex_none().items_center().opacity(gone && !open ? 0 : 1).text_color(lookOf(t).faint).child(foldArrow(t, `question-arrow-${name}`, open))))).when(Boolean(rest), (el) => el.child(line(rest)))
+            .when(can, (el) => el.child(h_flex().h(LINE_PX).flex_none().items_center().opacity(gone && !open ? 0 : 1).text_color(lookOf(t).faint).child(foldArrow(t, `question-arrow-${name}`, open))))).when(Boolean(rest), (el) => el.child(open ? div().line_height(`${LINE_PX}px`).child(rest) : line(rest))) // All of it on the one you're answering.
           .child(this.says(t, name, owner, says, room, { color: state && !gone && (done || answer.sent) ? t.foreground : t.muted })));
     const body = () => [this.choices(t, group, ask, name, answer, room, wide, gone)];
     const about = { ask, answer, owner, task: owner.goal, doc: this.docTitle(ask.path), last: this.lastNote(ask, answer) ?? "" };

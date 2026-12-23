@@ -1443,7 +1443,9 @@ test("a long question takes two lines and no more, with the whole of it on hover
   assert.equal(lines(question) - lines(says), 2);
   assert.ok(text(rest("question-3")).toLowerCase().startsWith(`3${long}`));
   click(question, cx);
-  assert.ok(row("question-row-3").tip.toLowerCase().startsWith(long), "open too, where it has no card");
+  const opened = row("question-row-3");
+  assert.deepEqual([opened.tip, lines(opened) - lines(row("says-3"))], [undefined, 1], "open, all of it is there, so there's nothing left to say");
+  assert.ok(text(opened).toLowerCase().replaceAll(" ", "").includes(long.replaceAll(" ", "")));
 });
 
 test("a question's arrow and doc button take room from the first line of its title only", async () => {
