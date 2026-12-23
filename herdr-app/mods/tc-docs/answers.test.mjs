@@ -118,6 +118,17 @@ test("Use all recommended fills only what was left alone", async () => {
   assert.equal(page.sent[0][2].split("\n")[0], "20b 21a");
 });
 
+test("Use all recommended leaves out one that can't be undone, and takes one that only removes something", async () => {
+  const ask = (n, about) => `## ${n}. Question ${n}?\n\n${about}\n\n- **a. Yes.** Recommended: it fits.\n- **b. No.** It stays.\n\n`;
+  const page = await open({ body: `# Picks\n\nVerdict: needs you: two questions.\n\n${ask(20, "**Takes away:** the old fonts.")}${ask(21, "**Takes away:** the old repo. It can't be undone.")}` });
+  await page.click("recommend");
+  assert.equal(page.at("recommend"), null, "nothing is left for it");
+  await page.click("answers-send");
+  assert.equal(page.sent[0][2].split("\n")[0], "20a");
+  const { parseDoc } = await loadMod("tc-docs/docs.js"), { questionsIn } = await loadMod("tc-docs/questions.js"), under = parseDoc("t.md", `# T\n\n${ask(1, "Old.")}**Takes away:** the repo. It can't be undone.\n\n${ask(2, "New.")}## Notes\n\nThis can't be undone.\n`, 2026);
+  assert.deepEqual(questionsIn(under).map((q) => Boolean(q.alone)), [true, false], "said under its choices it counts, and past the question it doesn't");
+});
+
 // A doc of three questions with words between them, each piece 100 tall in a view of `tall`, as a page that has been drawn.
 async function measured({ tall = 500, body, ...more } = {}) {
   const ask = (n) => `## ${n}. Question ${n}?\n\n- **a. Yes.** Recommended: it fits.\n- **b. No.** It stays.\n\n`, words = "Words.\n\nMore words.\n\n".repeat(3);

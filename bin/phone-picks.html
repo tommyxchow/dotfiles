@@ -223,7 +223,7 @@ function question(q) {
   return `<h1><span class="n">${q.id}</span>${q.title}</h1>${q.why ? `<div class="why">${q.why}</div>` : ""}${pics(q.pictures)}${options}<div class="opt own" data-l="own"><button class="head"><span class="mark">${PEN}</span><span><b>Something else</b></span></button></div>${q.after ? `<div class="after">${q.after}</div>` : ""}${pics(q.afterPictures)}`;
 }
 function list() {
-  const open = left(), easy = open.filter((q) => q.options.some((o) => o.recommended));
+  const open = left(), easy = open.filter((q) => !q.alone && q.options.some((o) => o.recommended));
   const rows = Q.map((q, i) => {
     const mine = has(q), own = S.p[q.key] === "own", o = q.options.find((x) => x.letter === S.p[q.key]);
     return `<button class="row" data-i="${i}"><span class="mark">${mine ? letter(q) || PEN : ""}</span><span><small>${q.id} ${q.title}</small>${mine ? `<b>${own ? esc(note(q)) : o.name || o.said}</b>` : '<b class="no">Not answered</b>'}${mine && !own && note(q) ? `<span class="w">${esc(note(q))}</span>` : ""}</span>${ON}</button>`;
@@ -283,7 +283,7 @@ main.onclick = (e) => {
   if (!b || e.target.closest("a")) return;
   if (b.className === "pic") return larger(b.querySelector("img"));
   if (b.className === "row") { fromList = N > 1 && (has(Q[+b.dataset.i]) ? "one" : "left"); return show(+b.dataset.i, -1); }
-  if (b.className === "fill") { for (const q of left()) { const o = q.options.find((x) => x.recommended); if (o) S.p[q.key] = o.letter; } changed(); return draw(); }
+  if (b.className === "fill") { for (const q of left()) { const o = !q.alone && q.options.find((x) => x.recommended); if (o) S.p[q.key] = o.letter; } changed(); return draw(); }
   if (b.className !== "head") return;
   const q = Q[S.i], l = b.parentNode.dataset.l;
   S.p[q.key] = S.p[q.key] === l ? "" : l;

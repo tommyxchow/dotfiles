@@ -34,13 +34,14 @@ The early one is quieter.
 
 **Takes away:** the pool.
 
-- **a. Cancel it.**
+- **a. Cancel it.** Recommended: nobody swims.
 - **b. Keep both.**
 
 ## Settled
 
 - **10a:** Thursday.
 `;
+const FINAL = "## 15. Delete the old bookings?\n\nThis can't be undone.\n\n- **a. Delete them.** Recommended: they're over.\n- **b. Keep them.**\n\n";
 let made = 0;
 async function open(text, options) {
   const file = path.join(home, `page ${++made}.html`), picks = read(text);
@@ -57,7 +58,7 @@ async function open(text, options) {
 test("a picks doc gives each question its number, options and pictures, and what's settled", () => {
   const { questions, settled, warnings } = read(TRIP);
   assert.deepEqual(questions.map((q) => [q.id, q.title, q.pictures.length, q.options.map((o) => `${o.letter} ${o.name}${o.recommended ? " *" : ""}`)]), [
-    ["12", "Which train?", 0, ["a The 8:10am *", "b The 9:40am"]], ["13", "Which map?", 1, ["a The big one *", "b The folding one"]], ["14", "Drop the second hotel?", 0, ["a Cancel it", "b Keep both"]],
+    ["12", "Which train?", 0, ["a The 8:10am *", "b The 9:40am"]], ["13", "Which map?", 1, ["a The big one *", "b The folding one"]], ["14", "Drop the second hotel?", 0, ["a Cancel it *", "b Keep both"]],
   ]);
   assert.deepEqual([settled, warnings], [["<b>10a:</b> Thursday."], []]);
 });
@@ -73,7 +74,7 @@ test("a takes-away line counts wherever it starts, and is marked in red", () => 
   for (const line of ["The second hotel.\n**Takes away:** the pool.", "- **Takes away:** the pool.", null]) {
     const options = "- **a. Yes.** Recommended: it's old.\n- **b. No.**";
     const { questions, warnings } = read(`## 3. Remove it?\n\n${line ? `${line}\n\n${options}` : `${options}\n\n**Takes away:** the pool.`}`);
-    assert.deepEqual([questions[0].options.map((o) => o.recommended), warnings.length], [[false, false], 1], line);
+    assert.deepEqual([questions[0].options.map((o) => o.recommended), warnings.length], [[true, false], 0], line);
     assert.match(questions[0].why + questions[0].after, /<b class="cost">Takes away:<\/b>/);
   }
 });
@@ -133,10 +134,10 @@ test("what's skipped is left out, and an answer in your own words says it is one
   assert.deepEqual(await p.js('[document.querySelectorAll(".row .no").length, document.querySelector(\'.row[data-i="1"] b\').innerHTML]'), [2, "&lt;b&gt;the old&lt;/b&gt; one"]);
 });
 
-test("taking the recommended ones leaves out what takes something away", async () => {
-  const p = await open(TRIP);
+test("taking the recommended ones takes what removes something, and leaves out what can't be undone", async () => {
+  const p = await open(FINAL + TRIP);
   await p.press("#list"); await p.press(".fill");
-  assert.equal(await p.says("#text"), "12A 13A");
+  assert.equal(await p.says("#text"), "12A 13A 14A");
   assert.equal(await p.says(".fill"), null);
 });
 

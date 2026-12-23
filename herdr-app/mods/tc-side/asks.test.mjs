@@ -93,6 +93,11 @@ test("a question HQ writes as it says it in chat is read too, and a line that on
 
 // How HQ wrote 135 to 138 on 2026-12-22, above Needs you, so the Inbox showed none of them and nothing said so.
 const OPEN = "- OPEN **138** hq (12/22): the line under Nothing needs you: a (pick): dry lines from your day / b: none";
+test("a question that can't be undone is marked as needing its own answer", () => {
+  const alone = (line) => questionsOn(`## Needs you\n${line}\n`, "").map((ask) => Boolean(ask.alone));
+  assert.deepEqual(alone("- **7.** hq: delete the old repo? a (pick) yes, since nothing uses it; this can't be undone / b no, keep it."), [true]);
+  assert.deepEqual(alone("- **8.** hq: remove the two fonts? a (pick) yes, since neither reads as well / b no, keep them."), [false]);
+});
 test("a question written where the Inbox can't read it is noticed, on the board and from HQ's message", () => {
   const good = "- **138.** hq: which line there? a (pick) dry lines, since they come from your day; drops the jokes / b none.";
   const board = (line, before = "") => `# HQ board\n${before}\n## Needs you\n${line}\n\n## Workers\n- 11. nobody: not a question (pick a: no)\n`;
@@ -108,7 +113,7 @@ test("a question written where the Inbox can't read it is noticed, on the board 
   for (const half of ["which line: a (pick): dry lines / b: none", "which line: a, pick: dry / b: none"]) assert.deepEqual(notShown(says, board(`- **138.** hq: ${half}`)), { missing: [], bare: ["138"] }, half);
   // What waits on purpose, or only names a number, leaves the board readable.
   for (const other of ["## Parked\n- **6.** fonts: which? a (pick) Inter, since it reads best / b Geist.", "- **138.** is open, and a (pick) is mine", "- **135.** answered a, the pick; build it", "- PR 45 is up: he has to pick a reviewer"]) assert.equal(unreadable(board(good, other)), false, other);
-  // One that takes something away has no pick, so it has no reason to miss.
+  // One with no pick has no reason to miss.
   assert.deepEqual(notShown(says, board("- **138.** hq: remove the two fonts")), { missing: [], bare: [] });
   // Only the Next block asks. A number before it, or a letter to veto, doesn't.
   assert.deepEqual(notShown("- **7.** done\n- **a.** built\n\nNothing needs you.", null), { missing: [], bare: [] });

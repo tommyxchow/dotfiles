@@ -91,7 +91,7 @@ export class Answering {
       // same in other words and has a correction of it, still to send or sent.
       const newer = there && answersTo(doc).said[found.key], isCorrected = there && went?.sent && (newer?.sent > went.sent || correctsAt(newer) >= went.sent) && isReworded(went.asked, found);
       const use = there && (isCorrected || !(went?.sent || isChanged(went))) ? there : link, from = there?.key === use?.key ? there : use;
-      return { id: q.number, who: q.who, title: q.text, picture: from?.picture, inDoc: from?.title, options: from?.options || q.options, board: q.options, doc: use ? { key: use.doc } : null, path: q.doc, key: use?.key ?? boardKey, boardKey, apart: (Boolean(known?.apart) || isOther) && !use };
+      return { id: q.number, who: q.who, title: q.text, picture: from?.picture, inDoc: from?.title, options: from?.options || q.options, alone: Boolean(from?.alone || q.alone), board: q.options, doc: use ? { key: use.doc } : null, path: q.doc, key: use?.key ?? boardKey, boardKey, apart: (Boolean(known?.apart) || isOther) && !use };
     });
     const others = docs.filter((doc) => !named.has(doc.path) && doc.whole && doc.to.address && !doc.to.guessed && doc.questions.length <= MOST
       // One with nothing left to answer asks for something else, which its own row says.
@@ -387,7 +387,7 @@ export class Answering {
   }
   // HQ reads a letter by its board, so where the doc's is another choice the answer says which.
   spelled(ask, { pick }) { return ask.board && ask.doc && pick && !sameChoice(pick, ask.board, ask.options) ? { ...ask, says: says(ask.options, pick) } : ask; }
-  leftToRecommend(group) { return group.asks.filter((ask) => !this.holds(group, ask) && !isAnswered(this.answer(ask)) && recommended(ask)); }
+  leftToRecommend(group) { return group.asks.filter((ask) => !ask.alone && !this.holds(group, ask) && !isAnswered(this.answer(ask)) && recommended(ask)); }
   recommend(groups, cx) { this.press(groups.flatMap(([group, asks]) => asks.map((ask) => ({ group, ask, letter: recommended(ask).letter }))), cx); }
 
   // An answer in full: its pick with that choice's words, and its note, unless that's `aside`.

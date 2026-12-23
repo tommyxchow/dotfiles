@@ -198,7 +198,7 @@ export function publishQuestions(docs) {
     return { key: doc.key, path: doc.path, title: doc.title, at: doc.at, asked: askedAt(doc), needs, whole: !missedSome(doc), to: asker(doc),
       questions: questions.map((q) => {
         const index = pictureOf(doc, q), { src } = doc.blocks[index] ?? {};
-        return { key: q.key, id: q.id, title: plain(q.title), options: choices(q), ...(src && { picture: { file: resolvePath(src, doc.path), index, at: doc.at } }) }; // `at` says when to look at the file again.
+        return { key: q.key, id: q.id, title: plain(q.title), options: choices(q), ...(q.alone && { alone: true }), ...(src && { picture: { file: resolvePath(src, doc.path), index, at: doc.at } }) }; // `at` says when to look at the file again.
       }) };
   }).filter(Boolean);
   if (JSON.stringify(asking) !== JSON.stringify(shared(DOC_QUESTIONS) ?? [])) setShared(DOC_QUESTIONS, asking);
@@ -487,10 +487,10 @@ export class Answers {
     say(doc, q, { pick: answersTo(doc).said[q.key]?.pick === letter ? null : letter, returned: false, asked: this.about(doc, q) });
   }
 
-  // The recommended choice for each question with no answer yet.
+  // The recommended choice for each question with no answer yet, but not where it can't be undone.
   leftToRecommend(doc) {
     const said = this.said(doc);
-    return questionsIn(doc).filter((q) => !isAnswered(said[q.key]) && q.options.some((o) => o.recommended));
+    return questionsIn(doc).filter((q) => !q.alone && !isAnswered(said[q.key]) && q.options.some((o) => o.recommended));
   }
   recommend(doc) { for (const q of this.leftToRecommend(doc)) this.pick(doc, q, q.options.find((o) => o.recommended).letter); }
 

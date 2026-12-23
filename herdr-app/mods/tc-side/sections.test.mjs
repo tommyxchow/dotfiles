@@ -918,6 +918,16 @@ test("Use all recommended leaves out a question that waits out of sight", async 
   assert.match(row("recommend-all").tip, /^Pick 12A\./, "it's there to take once you can see it");
 });
 
+test("Use all recommended leaves out a question that can't be undone", async (t) => {
+  const { row, press, write, over, later } = await pointed(t);
+  await write(NINE, TEN, "- 12. hq: delete the old copies? It can't be undone (a, pick: yes / b: no)");
+  over(false); later(50);
+  assert.ok(row("question-row-12"));
+  assert.match(row("recommend-all").tip, /^Pick 9A 10A\./);
+  press("recommend-all");
+  assert.equal(row("send-all").tip, "Sends 9A 10A to HQ");
+});
+
 test("a sent question holds its place while the pointer is on the Inbox, however long it rests, so a click lands where it was aimed", async (t) => {
   const { row, later, press, cx, tick, side } = await moving(t), part = () => row("sheet-inbox-part").handlers;
   host.state.window = { visible: true, active: true };

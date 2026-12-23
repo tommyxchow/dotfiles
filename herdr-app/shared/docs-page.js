@@ -32,7 +32,8 @@ export const PLANS = "tc.docs.plans";
 // And under this one, what those docs ask, for the sidebar to answer: { key, path, title, at, asked,
 // needs, whole, to, questions }. `needs` is false for one just answered, `whole` says every choice in
 // it could be read, `to` is { address, name } of the session that asked, with no address once it
-// has closed, and each question is { key, id, title, options: [{ letter, label, why, recommended }] }.
+// has closed, and each question is { key, id, title, options: [{ letter, label, why, recommended }] }, with `alone` on one
+// that needs its own answer (questions.js).
 export const DOC_QUESTIONS = "tc.docs.questions";
 
 // A doc that needs the person is asking now if it asked today or yesterday: yesterday's is

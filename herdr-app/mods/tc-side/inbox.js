@@ -688,7 +688,7 @@ export class Inbox {
     return { px: textPx(label, TEXT) + 2 * SEND_X, el: this.sendButton(t, "send-all", null, { label, sending: !ready.length, tip: `Sends ${says}` }) };
   }
   // What "g" is in chat: it picks the recommended choice wherever there's no answer yet, and each then has its Send.
-  // Not for one that waits out of sight until the pointer goes, which would be answered unread.
+  // Not for one that can't be undone, nor for one that waits out of sight until the pointer goes, which would be answered unread.
   recommendAll(t, groups, open, room, beside) {
     const left = groups.map((group) => [group, this.answering.leftToRecommend(group).filter((ask) => this.inSight.has(rowOf(group, ask)))]).filter(([, asks]) => asks.length), asks = left.flatMap(([, some]) => some);
     if (!asks.length) return null;

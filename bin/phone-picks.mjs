@@ -8,7 +8,8 @@
 //
 // The doc is the only place the questions are written, so the page can't say something else than the PC does. A question
 // is what Docs reads as one (herdr-app/shared/questions.js), and it needs a number. A paragraph that opens with
-// "**Takes away:**" says what goes, and that question never shows a recommended option. phone-picks.html is the page.
+// "**Takes away:**" says what goes, in red. One that says it can't be undone needs an answer of its own, so the button
+// that takes every recommended pick leaves it open. phone-picks.html is the page.
 //
 // One private page is used for every round, under one name, so a round never shows as a page of its own. Its address is
 // the one line in ~/.local/state/hq/picks-page.
@@ -24,7 +25,7 @@ import { inline, picture, prose, table } from "./phone-doc.mjs";
 
 const TEMPLATE = new URL("./phone-picks.html", import.meta.url), TITLE = "Phone picks";
 export const ADDRESS = path.join(os.homedir(), ".local", "state", "hq", "picks-page");
-const TAKES = /^[ \t]*(?:[-*+][ \t]+)?\*\*Takes away:?\*\*/im, SETTLED = /^(?:already )?settled$/i;
+const SETTLED = /^(?:already )?settled$/i;
 // `top` is what the Claude app's own bar takes, `cut` the camera's cutout as [x, y, width, height], `home` the home bar's room,
 // `keys` about what the keyboard covers, and `text` the text size set on the phone. All but the first are the hard cases.
 export const PHONES = [
@@ -51,7 +52,7 @@ export function picksIn(text, shot) {
     return /^h[1-6]$/.test(block.kind) ? `<p><b>${inline(block.text)}</b></p>` : "";
   };
   const shots = (list) => list.map((block) => shot(block.src, block.alt ?? "")).filter(Boolean);
-  const questions = asked.map(({ id, key, title: name, options, at }) => {
+  const questions = asked.map(({ id, key, title: name, options, at, alone }) => {
     if (!id) throw new Error(`"${name}" has no number. Write it as "## 20. ${name}"`);
     const first = options[0].at, last = options.at(-1).at;
     // Two numbered sets can share a heading, so each starts after the one before it and stops at the next.
@@ -62,14 +63,12 @@ export function picksIn(text, shot) {
     const end = blocks.findIndex((block, i) => i > last && ((/^h[1-6]$/.test(block.kind) && (Number(block.kind[1]) <= level || SETTLED.test(block.text.trim()))) || asked.some((q) => q.at === i || q.options[0].at === i)));
     const under = options.map((o, n) => blocks.slice(o.at + 1, options[n + 1]?.at ?? (end < 0 ? blocks.length : end))), tail = under.at(-1);
     const theirs = under.slice(0, -1).every((list) => list.some(isPicture)), cut = tail.findIndex((block) => !(block.kind === "code" || (theirs && isPicture(block)))), rest = cut < 0 ? [] : tail.splice(cut);
-    const takes = [...about, ...rest].some((block) => block.kind === "text" && TAKES.test(block.text));
-    if (takes && options.some((o) => o.recommended)) warnings.push(`${id} takes something away, so its recommended mark was left off`);
     return {
       // What's said about it counts too, since "1. Push it?" is another question the next day.
-      id, key: hash([key, ...about.map((block) => block.src ?? block.text)].join("|")), title: inline(name),
+      id, key: hash([key, ...about.map((block) => block.src ?? block.text)].join("|")), title: inline(name), alone,
       why: about.map(drawn).join(""),
       pictures: shots(about.filter(isPicture)),
-      options: options.map((o, n) => ({ letter: o.letter, name: inline(unstopped(o.label.text || o.shows || "")), said: prose(o.body.text), recommended: o.recommended && !takes, more: under[n].map(drawn).join(""), pictures: shots(under[n].filter(isPicture)) })),
+      options: options.map((o, n) => ({ letter: o.letter, name: inline(unstopped(o.label.text || o.shows || "")), said: prose(o.body.text), recommended: o.recommended, more: under[n].map(drawn).join(""), pictures: shots(under[n].filter(isPicture)) })),
       after: rest.map(drawn).join(""), afterPictures: shots(rest.filter(isPicture)),
       words: wordCount(plain([name, ...blocks.slice(at + 1, end < 0 ? blocks.length : end).map((block) => block.text ?? "")].join(" "))),
     };

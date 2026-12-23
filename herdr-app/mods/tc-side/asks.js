@@ -125,6 +125,8 @@ export function notShown(message, board) {
   };
 }
 
+// One that says so needs an answer of its own. The words are shared/questions.js's, written again since scripts run this file from the repo, where it has no shared folder.
+const ALONE = /\b(?:can['’]t|cannot) be undone\b/i;
 // In the board's own order, since HQ keeps the most urgent first. Answers find theirs by number.
 export function questionsOn(board, home) {
   return needsYou(board).map((line) => {
@@ -133,6 +135,6 @@ export function questionsOn(board, home) {
     const options = loose ? null : optionsIn(says), pick = options && pickOf(options.words), doc = /~(\/[^`;()]*?\.md)\b/.exec(says)?.[1], best = loose?.options.find((one) => one.recommended);
     // A file it names reads by its name alone, as a path would take both lines.
     const text = plain(loose ? loose.words : options ? says.slice(0, options.at) : sentence(says)).replace(/~\/[^;()]*?([^/;()]+\.md)\b/g, "$1").replace(/\.$/, "");
-    return { number, who, text: capital(text), pick: best ? `${number}${[best.letter, best.label].filter(Boolean).join(", ")}` : pick && plain(`${number}${pick}`), options: loose?.options ?? (pick ? optionsOf(options.words, pick[0]) : []), doc: doc ? home + doc : null };
+    return { number, who, text: capital(text), pick: best ? `${number}${[best.letter, best.label].filter(Boolean).join(", ")}` : pick && plain(`${number}${pick}`), options: loose?.options ?? (pick ? optionsOf(options.words, pick[0]) : []), doc: doc ? home + doc : null, ...(ALONE.test(line) && { alone: true }) };
   }).filter(Boolean);
 }

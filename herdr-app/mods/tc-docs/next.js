@@ -44,6 +44,8 @@ export function nextOf(doc, state, { sessions, own, to, left }) {
   }
   const questions = questionsIn(doc);
   if (!questions.length || !to?.address || !left.length || missedSome(doc) || questions.some((q) => !q.options.some((o) => o.recommended))) return null;
+  const n = left.length;
+  if (questions.some((q) => q.alone) && questions.length > 1) return { kind: "fill", does: `Picks ${n} recommended answer${n === 1 ? "" : "s"}, unsent` };
   if (questions.length > 1) return { kind: "fill", does: `Picks ${left.length < questions.length ? `${left.length} more` : left.length === 2 ? "both" : `all ${left.length}`} recommended answers, unsent` };
   const option = questions[0].options.find((o) => o.recommended), words = plain(option.label.text).replace(/\.$/, "");
   // One found only by its name might be another session, so it's sent from the doc, where the bar says who gets it.

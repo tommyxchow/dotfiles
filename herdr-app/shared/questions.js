@@ -92,7 +92,17 @@ function builtAlready(blocks, items, title) {
   return BUILT.test(title) || LABEL.test(lead) || items.filter((i) => INSTEAD.test(blocks[i].text)).length * 2 > items.length;
 }
 
-// Each is { key, id, title, options }: `id` is its number, "20" or "R1", or null, and each option's
+// A question that says "can't be undone" needs an answer of its own, so nothing that takes every recommended choice at once takes its.
+const ALONE = /\b(?:can['’]t|cannot) be undone\b/i;
+export const needsOwnAnswer = (words) => ALONE.test(words.replace(/[*_`]/g, "").replace(/\s+/g, " "));
+
+// Where what's said about a question ends: at the next one, or a heading as big as its own.
+function endOf(blocks, at, level) {
+  while (at < blocks.length && !(LETTERED.test(blocks[at].text ?? "") || named(blocks[at])?.id || (/^h[1-6]$/.test(blocks[at].kind) && (Number(blocks[at].kind[1]) <= level || /^(?:already )?settled$/i.test(blocks[at].text.trim()))))) at++;
+  return at;
+}
+
+// Each is { key, id, title, options }, with `alone` on one that needs its own answer: `id` is its number, "20" or "R1", or null, and each option's
 // `at` is its block, as the question's own is the one that names it. `key` stays the same while the
 // question and what its choices say do, so a pick never moves to a choice that now says something else. For one with no words
 // that's what its picture shows and which file it is, since "Option A" stays when the files are swapped.
@@ -111,7 +121,8 @@ function read(doc) {
       let key = hash(base);
       for (let n = 2; taken.has(key); n++) key = hash(`${base}|${n}`);
       taken.add(key);
-      found.push({ id, title: by.title, key, options, at: by.at });
+      const from = Math.max(by.at, (found.at(-1)?.options.at(-1).at ?? -1) + 1), alone = needsOwnAnswer([by.title, ...blocks.slice(from, endOf(blocks, options.at(-1).at + 1, by.level)).map((block) => block.text ?? "")].join("\n"));
+      found.push({ id, title: by.title, key, options, at: by.at, ...(alone && { alone }) });
       above = by; name = section = null;
       i = options.at(-1).at;
       continue;
