@@ -1,12 +1,13 @@
 // What an agent's little character does on its card, where it stands on its steps (home-cards.js). It's asleep once the agent
 // has been idle for a while, and it holds still as it sleeps, since here only work moves. Under your pointer it opens one eye. When a job
 // that took hours goes live it hops with its arms up, once, and only if you're there to see it. With less motion asked for
-// it puts its arms up and stays on the ground.
+// it puts its arms up and stays on the ground. On a holiday it's dressed for it (holidays.js).
 //
 // To change it: DOZES is how long until it falls asleep, LONG how long a job has to take to be worth a hop, and CHEERS who hops:
 // "own" is the one whose work it was, and "all" every one that's awake, one after the other like a wave in a stadium.
 
 import { div, image } from "gpui-kit";
+import { holiday } from "./holidays.js";
 import { HELD, isStill } from "./shared/motion.js";
 import { lookOf } from "./shared/look.js";
 import { lengthOf } from "./shared/ship-times.js";
@@ -14,9 +15,8 @@ import { lengthOf } from "./shared/ship-times.js";
 const DOZES = 5 * 60_000, LONG = 3 * 3_600_000, CHEERS = "own";
 // The one with a face. Any other harness's icon has the hop and the zs.
 const FACE = "icons/claude.svg", pose = (name) => `mods/tc-docs/claude-${name}.svg`;
-// From the day before Christmas to the day after, a hat, which holds still like the rest of it.
-const HAT = new Set(["12-24", "12-25", "12-26"]), hatOn = (now = new Date()) => HAT.has(`${now.getMonth() + 1}-${now.getDate()}`);
-const hatted = (el, low = 0, left = 10) => (hatOn() ? div().relative().size_full().child(el).child(div().absolute().left(left).top(-5 + low).child(image("mods/tc-docs/santa-hat.svg").w(16).h(13))) : el);
+// Asleep it lies this much lower.
+const LOW = { nap: 3, peek: 3 };
 const RESTS = new Set(["idle", "shipped"]);
 // After the walk to its last step, in ms from there: up and down, then a smaller one. Then its arms come down.
 const AFTER_WALK = 620, APART = 90, HOPS = [{ high: 13, from: 0, ms: 170 }, { high: 5, from: 350, ms: 110 }], ARMS_DOWN = 1100;
@@ -34,14 +34,22 @@ const between = (id, on, from, to, el) => {
   return shown("from", from === null || on, from).child(shown("to", to === null || !on, to).child(el));
 };
 
+// One of its poses, or how it `stands`, with what it wears today over and behind it.
+function dressed(name, stands, size, today) {
+  const { is, wears = [] } = today ?? {}, own = is ? image(`mods/tc-docs/${is}${name === "stands" ? "" : `-${name}`}.svg`).size(size) : name === "stands" ? stands() : image(pose(name)).size(size);
+  if (!wears.length) return own;
+  const put = (behind) => wears.filter((one) => Boolean(one.behind) === behind).map(({ art, w, h, left, top, cheering }) => div().absolute().left(name === "cheer" ? cheering?.left ?? left : left).top(top + (LOW[name] ?? 0)).child(image(`mods/tc-docs/${art}.svg`).w(w).h(h)));
+  return div().relative().size_full().children([...put(true), div().absolute().inset_0().child(own), ...put(false)]);
+}
+
 // `body()` draws its icon as it is, `size` its square, `id` its own on this page, `card` its card's, and `turn` its place among them.
 export function character(t, agent, body, { size, id, card, turn, entries }) {
-  const faced = agent.app?.icon === FACE, box = div().relative().size(size).flex_none(), drawn = (name) => (name === "cheer" ? hatted(image(pose(name)).size(size), 0, 5) : hatted(image(pose(name)).size(size), 3)), stands = () => hatted(body());
+  const faced = agent.app?.icon === FACE, box = div().relative().size(size).flex_none(), today = faced ? holiday() : null, drawn = (name) => dressed(name, body, size, today), stands = () => drawn("stands");
   // Asked every time, or one that woke would hop for something it slept through.
   const pace = t.motion?.walks?.(`hop-${id}`, cheeredAt(entries, agent.name), { duration: LASTS }) ?? HELD, sleeps = asleep(agent), hops = !sleeps && pace !== HELD;
   if (sleeps) {
     const peeks = Boolean(t.motion?.has(card) || t.motion?.has(`${card}-lift`)), z = (px, left, top) => div().absolute().left(left).top(top).text_size(px).line_height(1).font_semibold().text_color(lookOf(t).faint).child("z");
-    return box.child(faced ? drawn(peeks ? "peek" : "nap") : body()).children(peeks ? [] : [...(faced && hatOn() ? [] : [z(9, size - 5, -1)]), z(11, size + 1, -9)]); // The first would be on the hat.
+    return box.child(faced ? drawn(peeks ? "peek" : "nap") : body()).children(peeks ? [] : today ? [z(11, size + 5, -11)] : [z(9, size - 5, -1), z(11, size + 1, -9)]); // Clear of what it wears.
   }
   const late = AFTER_WALK + (CHEERS === "all" ? turn * APART : 0), down = late + ARMS_DOWN;
   const posed = faced ? [between(`${id}-stands`, hops, null, late, stands()), between(`${id}-cheers`, hops, late, down, drawn("cheer")), between(`${id}-stood`, hops, down, null, stands())] : [body()];

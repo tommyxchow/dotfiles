@@ -1,0 +1,26 @@
+// What the characters on agents' cards wear on a holiday (characters.js), for a day or three, and always holding still. They're the days the
+// United States keeps for fun, New York and California's among them, and none of its solemn ones, like Memorial Day.
+//
+// To change it: a day is one line in HOLIDAYS. `on` is its dates, as month-day, or whether a date is one, on this computer's own
+// clock. `wears` is what goes on the character or `behind` it: a drawing in this folder, how many px wide and tall it is, and where
+// its corner sits on the standing one, whose head is 5px down a 24px square. `cheering` moves it aside for raised arms. `is` is a drawing in
+// place of the character, with one for each pose.
+
+const on = (...days) => (d) => days.includes(`${d.getMonth() + 1}-${d.getDate()}`);
+// The first day of the year in China, from the Hong Kong Observatory's tables (hko.gov.hk/en/gts/time/conversion.htm). A calendar built
+// into a system is no help: Herdr's engine has none, and the usual one is a day off in 2027 and 2030, whose new moons are minutes from midnight.
+export const LUNAR = ["2027-2-6", "2028-1-26", "2029-2-13", "2030-2-3", "2031-1-23", "2032-2-11", "2033-1-31", "2034-2-19", "2035-2-8", "2036-1-28", "2037-2-15", "2038-2-4", "2039-1-24", "2040-2-12"];
+const isLunar = (d) => LUNAR.includes(`${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`), dayAfter = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+
+export const HOLIDAYS = [
+  { name: "New Year's", on: on("12-31", "1-1"), wears: [{ art: "party-hat", w: 30, h: 18, left: -3, top: -12 }] },
+  { name: "Lunar New Year", on: (d) => isLunar(d) || isLunar(dayAfter(d)), wears: [{ art: "lantern", w: 18, h: 24, left: 0, top: -12, cheering: { left: -2.5 } }] },
+  { name: "St. Patrick's Day", on: on("3-17"), wears: [{ art: "green-hat", w: 18, h: 12, left: 3, top: -6 }] },
+  { name: "The Fourth of July", on: on("7-4"), wears: [{ art: "star-hat", w: 18, h: 13, left: 3, top: -7 }] },
+  { name: "Halloween", on: on("10-31"), is: "ghost" },
+  // The fourth Thursday of November. A turkey's tail behind it, and its beak.
+  { name: "Thanksgiving", on: (d) => d.getMonth() === 10 && d.getDay() === 4 && Math.ceil(d.getDate() / 7) === 4, wears: [{ art: "feathers", w: 30, h: 15, left: -3, top: -8, behind: true }, { art: "beak", w: 6, h: 5, left: 9, top: 10 }] },
+  { name: "Christmas", on: on("12-24", "12-25", "12-26"), wears: [{ art: "santa-hat", w: 16, h: 13, left: 10, top: -5, cheering: { left: 5 } }] },
+];
+
+export const holiday = (now = new Date()) => HOLIDAYS.find((one) => one.on(now)) ?? null;
