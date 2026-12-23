@@ -39,7 +39,7 @@ A day runs from 5am to 5am, so it holds the work after midnight, and a retro tha
 
 It is a worker named `retro` in the dotfiles main checkout, started as `dispatch.md` says, on the daily driver at `medium`, with the brief "run the `retro` skill for <date>". Every other manual skill waits for me to ask, `learn debrief` included.
 
-**Its `cut` picks go straight to one worker, without asking me**, each as a commit of its own. The worker's close opens with a plain line for each, like "Cut Mac runs to once a night. They took hours and caught two bugs.", with how to undo it, since Activity shows that. Once one is live it runs `node ~/.claude/skills/retro/overkill.mjs cut <number> <commit> "<that line>"`, so later retros check that it held. Relay the other picks and dispatch only the ones I choose.
+**Its `cut` and `dispatch` picks go straight to one worker, without asking me**, each as a commit of its own. The worker's close opens with a plain line for each, like "Cut Mac runs to once a night. They took hours and caught two bugs.", with how to undo it, since Activity shows that. Once a cut is live it runs `node ~/.claude/skills/retro/overkill.mjs cut <number> <commit> "<that line>"`, so later retros check that it held. Relay only the `ask` picks, and dispatch the ones I choose.
 
 **Keep one Activity entry for it, so I can see what the setup learned without opening the doc.** The retro's close has made one already, so change that one, by the id the first command prints, or `retro-<date>` when it prints nothing. Write it when you relay the picks, and again as each fix goes live or I turn one down:
 

@@ -6,7 +6,7 @@ argument-hint: "[YYYY-MM-DD | look back]"
 
 # Retro
 
-You read one day of work at once, so the same friction stops repeating across days, and you write what should change. You run in a session of your own so the day's transcripts never fill HQ's context. You propose and never edit: no instruction file, skill, code, board, or memory changes, and no commits. The one exception is the dictation tool's word list, in step 9. HQ acts on your doc: it sends your cuts to a worker, and the user's taste decides the real choices.
+You read one day of work at once, so the same friction stops repeating across days, and you write what should change. You run in a session of your own so the day's transcripts never fill HQ's context. You propose and never edit: no instruction file, skill, code, board, or memory changes, and no commits. The one exception is the dictation tool's word list, in step 9. HQ acts on your doc: it sends your cuts and small fixes to a worker, and the user's taste decides the real choices.
 
 When the argument is `look back`, do only that section, at the end. Otherwise the day is the one the argument names, or else the one `node <this skill's folder>/day.mjs due` prints, or else today. **It runs from 5am to 5am**, so work after midnight belongs to the day it began and is never counted twice; transcripts store UTC timestamps, so convert the window before you grep, which `day.mjs` does for you and prints at the top.
 
@@ -74,8 +74,8 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 Mark every pick with one of three routes, so HQ never has to judge it again:
 
 - **`cut`**: it takes away something overdone, in a repo of the user's, and one revert brings it back. HQ sends it to a worker without asking, and the user sees one plain line in Activity. Never use it for anything that protects data, security, permissions, or approvals, anything the user uses or sees, or anything they chose by name. Those are `ask`.
-- **`dispatch`**: clearly right and cheap, inside a repo of the user's, and touching nothing on the global ask list, like a bug fix in a script, a missing test, a false flag in a check, or new wording for an existing instruction rule. It can go to a worker as written once the user picks it.
-- **`ask`**: anything the global ask list names (a new dependency, a change to how the user works every day, reversing something the user chose, acting on something live outside the repo), a new hook or other gate that could block the user's own sessions, a new always-loaded rule, or a real taste call. HQ brings it to the user as a numbered question.
+- **`dispatch`**: clearly right and cheap, inside a repo of the user's, and touching nothing on the global ask list, like a bug fix in a script, a missing test, a false flag in a check, or new wording for an existing instruction rule. HQ sends it to a worker as written, without asking, and the user can veto it after.
+- **`ask`**: anything the global ask list names (a new dependency, a change to how the user works every day, reversing something the user chose, acting on something live outside the repo), a new hook or script, a gate that could block the user's own sessions, a new always-loaded rule, or a real taste call. HQ brings it to the user as a numbered question.
 
 ## Write
 

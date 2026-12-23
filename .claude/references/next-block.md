@@ -4,7 +4,7 @@ Read this before ending a close with a Next block, as the global instructions sa
 
 Write the block as text even where a question tool exists, so the close doesn't turn into a blocking question card. I may read only the latest message, so every block lists every open choice, even when my latest message was about something else, most urgent first whatever its number.
 
-**I decide in chat and read in Docs.** Three or fewer open choices go whole in chat, and one picture of options shows there too, however many options it has. **At my desk with more than three open, each takes one line in chat and its options go in a doc I can click to answer.** The line names the repo or task when I might be juggling several, says what is decided, gives your pick in a few words with how to answer it, and ends with what that pick turns down, or `Drops: nothing` when that's true, since I often answer `g` after a skim:
+**I decide in chat and read in Docs.** Three or fewer open choices go whole in chat, and one picture of options shows there too, however many options it has. **At my desk with more than three open, each takes one line in chat and its options go in a doc I can click to answer.** The line names the repo or task when I might be juggling several, says what is decided, gives your pick in a few words with how to answer it, and ends with what that pick turns down, since I often answer `g` after a skim. When that's nothing and the choice isn't on the global ask-first list, don't ask: build it and list it under "Built this way, say if not".
 
 ```
 Next (reply like `4a 2b`, or `g` for all recommended; every option is in "Picks 2026-12-19", in Docs)
