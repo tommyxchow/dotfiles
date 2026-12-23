@@ -7,7 +7,7 @@
 
 import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
-import { layout, shared, window } from "herdr";
+import { layout, settings, shared, window } from "herdr";
 import { LastLook, asked } from "./home-asked.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";
@@ -18,7 +18,7 @@ import { Looks } from "./home-looks.js";
 import { Pictures } from "./home-pictures.js";
 import { HIGH, Parade, parade } from "./parade.js";
 import { LEAVING, agentsLine, needs, headlineOf } from "./home-needs.js";
-import { HIDDEN } from "./home-parts.js";
+import { HIDDEN, WORDS } from "./home-parts.js";
 import { repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
 import { loose, steps } from "./home-steps.js";
@@ -84,6 +84,8 @@ const VIEW = "agents.view", viewOf = (id) => VIEWS.find((view) => view.id === id
 const AWAKE_MS = 3000;
 // How old what the sidebar shared can be for a line to count its agents. It shares again each minute.
 const SAID_MS = 70_000;
+// What the side column keeps under it before its words give their second lines back.
+const SIDE_FOOT = 24;
 // The longest the reviews stay as they were under a pointer that keeps moving. The sidebar's rows have the same limit.
 const HOLD_MOST = 30_000;
 
@@ -161,6 +163,19 @@ export class HomePage {
     return this.parts.get(part).any ? this.views.row(t, part.name, (t) => part(t, view, cx), { look }) : null;
   }
 
+  // How many more lines the words in the side column can have before it runs past the page's bottom edge: a cut line over an empty column
+  // says less than it could, and in a full one a second line would push the rest out of sight. With one column all of it scrolls, so
+  // only a short page has none. `sideAt` is how tall the column is without them, so what they add never changes the answer.
+  spareIn({ two, short }, room) {
+    const left = !two ? (short ? 0 : Infinity) : this.sideAt === undefined ? 0 : Math.max(0, Math.floor((room - this.sideAt) / WORDS));
+    return { left: this.rest.keep("side-lines", left, two), used: 0 };
+  }
+  sideIs(tall, used, cx) {
+    const at = tall / (settings().zoom ?? 1) - used * WORDS;
+    if (Math.abs(at - (this.sideAt ?? -Infinity)) <= 1) return; // Sizes come back rounded.
+    this.sideAt = at; cx.notify();
+  }
+
   home(t, view, cx) {
     const { at } = view, draw = (sections) => sections.map((part) => this.part(t, view, part, cx)).filter(Boolean);
     const column = (parts, width) => v_flex().w(width).flex_none().gap(at.short ? SECTION_SHORT : SECTION).children(parts);
@@ -172,7 +187,7 @@ export class HomePage {
       else return column([...main, ...SECTIONS.halves.flat().map((part) => part(t, { ...view, at: { ...at, side: at.main } }, cx)).filter(Boolean), ...more], at.main);
     }
     const side = sides.map((parts) => column(parts, at.side));
-    if (at.two) return h_flex().items_start().gap(at.gap).child(column([...main, ...more], at.main)).children(side.map((one) => one.pt(4)));
+    if (at.two) return h_flex().items_start().gap(at.gap).child(column([...main, ...more], at.main)).children(side.map((one) => one.pt(4).on_size_change((size, cx) => this.sideIs(size.height, view.spare.used, cx))));
     return column([...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(side)] : []), ...more], at.main);
   }
 
@@ -200,7 +215,7 @@ export class HomePage {
     motion.back = Math.max(motion.back, this.awake); // A step that changed while the page was away isn't walked to.
     this.looks.want([]); this.looks.cx = cx; this.pictures.want([]); // For this draw only.
     const work = this.fresh(WORK, now), kept = work && !work.stale ? this.heldRows.asks : null, reviews = kept?.reviews ?? work?.reviews ?? [], beside = new Set(sidebarOpen() ? (kept ?? work)?.listed : []), only = (rows) => rows.filter(({ id }) => !beside.has(id));
-    const view = { at, motion, looks: this.looks, pictures: this.pictures, needs: this.fresh(NEEDS, now), work, reviews: only(reviews), toReview: reviews.length, crew: crewOf(work, kept?.agents), loose: only(kept?.loose ?? work?.loose ?? []), log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: () => this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, cheer, looked: this.looked, held: this.held, rest: this.rest, asks: this.asks, allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
+    const view = { at, spare: this.spareIn(at, height - top - SIDE_FOOT), motion, looks: this.looks, pictures: this.pictures, needs: this.fresh(NEEDS, now), work, reviews: only(reviews), toReview: reviews.length, crew: crewOf(work, kept?.agents), loose: only(kept?.loose ?? work?.loose ?? []), log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: () => this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, cheer, looked: this.looked, held: this.held, rest: this.rest, asks: this.asks, allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
     const said = headlineOf(view.needs), light = view.needs?.light;
     // The Inbox's own light, unless it's for something Home has no line for.
     // Docs draws it, over the row above the page too.

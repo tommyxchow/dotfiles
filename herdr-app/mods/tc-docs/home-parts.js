@@ -3,6 +3,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { figures } from "./shared/figures.js";
+import { twoLines, wordLines, wide } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights, lit, shy } from "./shared/motion.js";
 import { LEAD, REACH } from "./home-style.js";
@@ -39,5 +40,16 @@ export const rows = (pad, ...children) => v_flex().mt(4 - pad).mb(-pad).children
 // A list's row: one line of words, with what's quieter at its end.
 export const LINE = 28, LINE_PAD = 4;
 export const line = (t, id, onClick) => pressable(t, id, h_flex().h(LINE).flex_none().gap(10).items_center(), onClick);
+// Words that take a second line where one cuts them, for as long as `spare` has lines left (home-page.js), as { lines, cut }.
+export const WORDS = 20;
+export function spread(spare, text, size, room) {
+  const { rest, cut } = twoLines(text, size, room);
+  if (!rest || spare.left < 1) return { lines: [text], cut: Boolean(rest) };
+  spare.left--; spare.used++;
+  const lines = wordLines(text, size, room, 2), [first, last] = lines, space = first.lastIndexOf(" ");
+  // A word never ends up alone down there: the one before it goes along.
+  return { lines: !cut && space > 0 && last && !/\s/.test(last.trim()) && wide(`${first.slice(space + 1)} ${last}`, size) <= room ? [first.slice(0, space), `${first.slice(space + 1)} ${last}`] : lines, cut };
+}
+export const spreadOut = (lines) => v_flex().min_w(0).children(lines.map((words) => div().h(WORDS).line_height(`${WORDS}px`).truncate().child(words)));
 // Something to press as wide as its section.
 export const pressable = (t, id, el, onClick) => el.id(id).mx(-REACH).px(REACH).rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).on_click((_e, cx) => { onClick(cx); cx.notify(); });

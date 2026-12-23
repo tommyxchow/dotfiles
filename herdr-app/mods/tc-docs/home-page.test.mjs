@@ -203,6 +203,26 @@ test("the docs to read are the unread ones and then the newest, without the ones
   assert.equal(page.docs.active, null, "and the heading goes to all of them");
 });
 
+test("what went wrong takes a second line too, and its mark and time stay on the first", async () => {
+  const entry = { id: "w", kind: "wrong", at: Date.now(), title: "Move every saved card and billing address to the new checkout tables, one country at a time", more: "", by: "", repo: "site", links: [] }, page = await mod({ ...shared(CLEAR, work()), entries: [entry] });
+  const column = () => findAll(page.draw(), (n) => n.handlers?.on_size_change && find(n, "section-wrong")).at(-1), lines = () => findAll(page.at("wrong-w"), (n) => style(n, "line_height") === "20px" && !n.elementId).length;
+  page.draw(); const one = lines();
+  column().handlers.on_size_change({ height: 200 }, page.cx); assert.equal(lines(), one + 1);
+  const { spread } = await loadMod("tc-docs/home-parts.js"), says = "6 of 1,204 failed, all with no email on the customer.", broken = spread({ left: 1, used: 0 }, says, 14, 330).lines;
+  assert.equal(broken.join(" "), says); assert.match(broken[1], /^\S+ \S+$/, "no word is alone on the second");
+});
+
+test("a doc's words take a second line only while the side column has the room, and what's still cut is on hover", async () => {
+  const title = "How a release goes out, from the last commit to the notes every customer reads", page = await mod(shared(CLEAR, work()));
+  page.docs.docs = [written("a", `# ${title}\n\n## TL;DR\n\n- **${"Each step waits for the one before it and says so. ".repeat(6)}**\n`)];
+  const column = () => findAll(page.draw(), (n) => n.handlers?.on_size_change && find(n, "section-docs")).at(-1);
+  const lines = () => findAll(page.at("section-docs"), (n) => style(n, "line_height") === "20px").length;
+  page.draw(); assert.equal(lines(), 2, "until it's known how tall the rest is");
+  column().handlers.on_size_change({ height: 300 }, page.cx); assert.equal(lines(), 4);
+  column().handlers.on_size_change({ height: 340 }, page.cx); assert.equal(lines(), 4, "its own two lines take nothing from the room");
+  column().handlers.on_size_change({ height: page.docs.height }, page.cx); assert.equal(lines(), 2, "full");
+});
+
 test("each repo has its week's commits and how its last push ended, which opens on GitHub", async () => {
   const { reposIn } = await loadMod("tc-docs/home-repos.js"), now = Date.now(), day = (ago) => dayOf(now - ago * 24 * HOUR);
   const pushes = new Map([["app", { repo: "app", at: now, passed: false, link: "https://github.com/x/app/actions/runs/1" }], ["quiet", { repo: "quiet", at: now - 9 * 24 * HOUR, passed: true, link: null }]]);

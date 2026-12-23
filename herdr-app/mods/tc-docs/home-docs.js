@@ -1,4 +1,4 @@
-// The docs to read next: the unread ones first, then the newest, each with what it says in a line, and its kind where that has room. One
+// The docs to read next: the unread ones first, then the newest, each with what it says in a line, or two where the column has some to spare, and its kind where that has room. One
 // that needs you has a card of its own at the top, and Docs has them all. A report a session closed with says again what
 // shipped, and a guide is there to look up, so those are here only while they're unread.
 
@@ -10,7 +10,7 @@ import { count, day } from "./shared/format.js";
 import { textPx, wide } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
-import { heading, pressable, rows, section, signIcon } from "./home-parts.js";
+import { WORDS, heading, pressable, rows, section, signIcon, spread, spreadOut } from "./home-parts.js";
 import { KIND_AT, LEAD, REACH } from "./home-style.js";
 import { state } from "./store.js";
 
@@ -26,14 +26,14 @@ export function docs(t, view) {
   if (!shown.length) return null;
   const row = (doc) => {
     const id = `read-${doc.key}`, unread = updated.includes(doc), says = saysOf(doc), title = isReport(doc) ? doc.title.slice("Report: ".length) : doc.title, chip = kinds && view.chip(t, doc);
-    const own = room - (kinds ? textPx(aboutOf(doc).kind.one, TEXT) + 34 : 0), at = day(doc.at), words = room - wide(at, TEXT) - 10 - (aboutOf(doc).sign ? 24 : 0), cut = [[title, own, LEAD], [says, words, TEXT]].filter(([text, most, size]) => wide(text, size) > most).map(([text]) => text);
+    const own = room - (kinds ? textPx(aboutOf(doc).kind.one, TEXT) + 34 : 0), at = day(doc.at), words = room - wide(at, TEXT) - 10 - (aboutOf(doc).sign ? 24 : 0), named = spread(view.spare, title, LEAD, own), said = spread(view.spare, says, TEXT, words), cut = [named.cut && title, said.cut && says].filter(Boolean);
     return pressable(t, id, h_flex().py(6).gap(10).items_start(), (cx) => view.show(doc.key, cx)).map(tipOn(t, id, cut.join(". ") || null))
       // In the margin, so every title starts at the heading's own edge.
       .relative().when(unread, (e) => e.child(div().absolute().left(REACH - MARK - 6).top(12).size(MARK).rounded_full().bg(t.unread)))
       .child(v_flex().flex_1().min_w(0)
-        .child(h_flex().h(20).gap(10).items_center().child(div().min_w(0).truncate().text_size(LEAD).when(unread, (e) => e.font_medium()).text_color(t.foreground).child(title)).when(kinds, (e) => e.child(chip)))
+        .child(h_flex().gap(10).items_start().child(spreadOut(named.lines).text_size(LEAD).when(unread, (e) => e.font_medium()).text_color(t.foreground)).when(kinds, (e) => e.child(h_flex().h(WORDS).flex_none().items_center().child(chip))))
         // The time goes under the title, which is what tells one doc from another and needs the whole line.
-        .child(h_flex().h(20).gap(10).items_center().child(h_flex().flex_1().min_w(0).gap(10).items_center().children(signIcon(t, aboutOf(doc).sign)).child(div().min_w(0).truncate().text_color(t.muted).child(says))).child(div().flex_none().text_color(t.dim).child(at))));
+        .child(h_flex().gap(10).items_start().child(h_flex().flex_1().min_w(0).gap(10).items_start().children(signIcon(t, aboutOf(doc).sign).map((sign) => h_flex().h(WORDS).flex_none().items_center().child(sign))).child(spreadOut(said.lines).text_color(t.muted))).child(div().flex_none().text_color(t.dim).child(at))));
   };
   return section("docs", heading(t, "docs", "Docs", updated.length ? count(updated.length, "unread", "unread") : null, { says: "See all", go: (cx) => view.show(null, cx) }), rows(6, ...shown.map(row)));
 }

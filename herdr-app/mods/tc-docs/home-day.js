@@ -13,7 +13,7 @@ import { textPx, wide } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
 import { tookSays } from "./shared/ship-times.js";
-import { LINE_PAD, heading, line, pressable, rows, section } from "./home-parts.js";
+import { LINE_PAD, WORDS, heading, line, pressable, rows, section, spread, spreadOut } from "./home-parts.js";
 
 // "feat(inbox): show what you decided" is about the Inbox. A commit's subject says what changed in plain words, where what a
 // session closed with is often only "CI passed for 8331a6ef".
@@ -75,9 +75,9 @@ export function decided(t, view) {
   // No count: Today's is of the times you answered, and one of those can hold twenty answers.
   const wideId = Math.max(...shown.map((one) => idPx(tagOf(one)))), room = view.at.side - wideId - 10;
   return section("decided", heading(t, "decided", "You decided", null, { says: "See all", go: () => openActivity("decided") }), rows(6, ...shown.map((one) => {
-    const id = `decided-${one.row}`, says = capital(flat(one.says || one.note)), cut = Math.max(wide(says, TEXT), wide(one.title, TEXT)) > room;
+    const id = `decided-${one.row}`, says = capital(flat(one.says || one.note)), [lead, under] = [says || one.title, says && one.title].map((text) => text && spread(view.spare, text, TEXT, room)), cut = lead.cut || under?.cut;
     return pressable(t, id, h_flex().py(6).gap(10).items_start(), () => openActivity(one.entry)).map(tipOn(t, id, cut ? `${one.title} ${says}` : null))
-      .child(div().w(wideId).flex_none().whitespace_nowrap().text_color(t.dim).child(tagOf(one))).child(v_flex().flex_1().min_w(0).child(div().truncate().text_color(t.foreground).child(says || one.title)).when(Boolean(says), (e) => e.child(div().truncate().text_color(t.dim).child(one.title))));
+      .child(div().w(wideId).flex_none().whitespace_nowrap().text_color(t.dim).child(tagOf(one))).child(v_flex().flex_1().min_w(0).child(spreadOut(lead.lines).text_color(t.foreground)).when(Boolean(under), (e) => e.child(spreadOut(under.lines).text_color(t.dim))));
   })));
 }
 
@@ -91,6 +91,9 @@ export function wrong(t, view) {
   const now = Date.now(), open = view.rest.keepAll("wrong", view.log.entries.filter((entry) => entry.kind === "wrong" && !entry.fixed && (isPush(entry) || daysAgo(entry.at, now) <= 0)), (entry) => entry.id); // One that's over waits for the pointer to go.
   if (!open.length) return null;
   const shown = open.slice(0, 3), room = view.at.side - 14 - 10;
-  return section("wrong", heading(t, "wrong", "Went wrong", open.length, { says: "See all", go: () => openActivity("wrong") }), rows(LINE_PAD, ...shown.map((entry) => { const id = `wrong-${entry.id}`, at = day(entry.at); return line(t, id, () => openActivity(entry.id)).map(tipOn(t, id, wide(entry.title, TEXT) > room - wide(at, TEXT) - 10 ? entry.title : null))
-    .child(kindIcon(t, "wrong")).child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(entry.title)).child(div().flex_none().text_color(t.dim).child(at)); })));
+  return section("wrong", heading(t, "wrong", "Went wrong", open.length, { says: "See all", go: () => openActivity("wrong") }), rows(LINE_PAD, ...shown.map((entry) => {
+    const id = `wrong-${entry.id}`, at = day(entry.at), { lines, cut } = spread(view.spare, entry.title, TEXT, room - wide(at, TEXT) - 10);
+    return pressable(t, id, h_flex().py(LINE_PAD).gap(10).items_start(), () => openActivity(entry.id)).map(tipOn(t, id, cut ? entry.title : null))
+      .child(h_flex().h(WORDS).flex_none().items_center().child(kindIcon(t, "wrong"))).child(spreadOut(lines).flex_1().text_color(t.foreground)).child(div().flex_none().line_height(`${WORDS}px`).text_color(t.dim).child(at));
+  })));
 }

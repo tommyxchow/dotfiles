@@ -10,7 +10,7 @@ import { after } from "node:test";
 const RAW = Symbol.for("fake-host.raw");
 // These measure their own words and have a tooltip only where they're cut, and a page's button has its name for a moment
 // more as it fades to an icon.
-const MEASURED = /^(name|now|under|where|says|doc|needs|session|decided|line|file|finished|tab|page)(-|$)/;
+const MEASURED = /^(name|now|under|where|says|doc|read|wrong|needs|session|decided|line|file|finished|tab|page)(-|$)/;
 
 const said = (node) => (typeof node === "string" || typeof node === "number" ? String(node) : ((node?.[RAW] ?? node)?.children ?? []).map(said).join(" "));
 const bare = (words) => words.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
