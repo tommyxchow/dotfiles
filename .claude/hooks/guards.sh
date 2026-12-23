@@ -10,7 +10,8 @@
 # the repo's own copy. On macOS the shell
 # there is `sh`, which is bash 3.2 in POSIX mode. To add a check, write its guard
 # beside this and give it a line below. Exit 2 blocks the command and
-# shows each guard's stderr to the agent, and merge-guard asks on stdout. A guard
+# shows each guard's stderr to the agent. merge-guard exits 0 and asks or refuses on
+# stdout, which goes through as it is, so no other guard may write there. A guard
 # that fails any other way lets the command run, as every guard does when in doubt.
 # A syntax error is the exception: bash exits 2 on it, so one saved here or in a
 # guard blocks every command that reaches it.
@@ -29,8 +30,8 @@ guard() {
 }
 
 # The ones that wait on nothing go first, since Claude Code drops all this said
-# if its time runs out. merge-guard asks GitHub, and only asks, so it's left out
-# once a command is blocked.
+# if its time runs out. merge-guard waits on GitHub, and has nothing to add once a
+# command is blocked, so it's left out then.
 #
 # shell-parse-guard reads every Bash command, but only where Claude Code runs zsh.
 case "${CLAUDE_CODE_SHELL:-$SHELL}" in *zsh*) guard shell-parse-guard ;; esac

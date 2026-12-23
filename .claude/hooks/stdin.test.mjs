@@ -128,6 +128,14 @@ for (const tool of ["Bash", "PowerShell"]) {
     assert.equal(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision, "ask");
   });
 
+  test(`settings: a merge the agent has to rewrite is refused, with how, through ${tool}`, () => {
+    const result = feed("settings", 'gh pr merge "$PR" --squash', {}, [], tool);
+    assert.equal(result.status, 0, result.stderr);
+    const { permissionDecision, permissionDecisionReason } = JSON.parse(result.stdout).hookSpecificOutput;
+    assert.equal(permissionDecision, "deny");
+    assert.match(permissionDecisionReason, /one plain command with the PR's number/);
+  });
+
   test(`settings: a worker's push of main is blocked through ${tool}`, () => {
     const result = feed("settings", "git push origin main", { HC_TERMINAL_ID: "t-worker" }, [], tool);
     assert.equal(result.status, 2, result.stderr);

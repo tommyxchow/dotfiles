@@ -63,16 +63,19 @@ run() {
   echo "exit=$?"
 }
 
-# expect_ask <command> <text the reason must hold> <what the case shows>
-expect_ask() {
+# expect_ask <command> <text the reason must hold> <what the case shows>, and
+# expect_refusal, for what the agent can put right.
+expect_ask() { expect_decision ask "$@"; }
+expect_refusal() { expect_decision deny "$@"; }
+expect_decision() {
   local out
-  out=$(run "$1")
+  out=$(run "$2")
   case "$out" in
-    *'"permissionDecision": "ask"'*"$2"*"exit=0") ;;
-    *) echo "FAIL  $3: \`$1\` should ask with \"$2\", got: $out"; failed=1 ;;
+    *"\"permissionDecision\": \"$1\""*"$3"*"exit=0") ;;
+    *) echo "FAIL  $4: \`$2\` should $1 with \"$3\", got: $out"; failed=1 ;;
   esac
   case "$out" in
-    *deny* | *SECRET-BODY-LINE*) echo "FAIL  $3: the output denies or prints the body: $out"; failed=1 ;;
+    *SECRET-BODY-LINE*) echo "FAIL  $4: the output prints the body: $out"; failed=1 ;;
   esac
 }
 
@@ -93,9 +96,11 @@ expect_ask 'gh pr merge 5 --squash'                          '## Risk and rollba
 expect_ask 'gh pr merge 6 --squash'                          '**Data load**'            "a bold label line asks"
 expect_ask 'gh pr merge --squash'                            "the current branch's PR" "no PR means the current branch's PR"
 expect_ask 'git push && gh pr merge 7 && gh pr merge 1'      'PR 1'                     "each merge in a command is checked"
+expect_refusal 'gh pr merge 1; gh pr merge "$pr"'            'one plain command'        "with a step to judge and one to fix, it refuses first"
+case "$(run 'gh pr merge 1; gh pr merge "$pr"')" in *'## Migration'*) echo "FAIL  a refusal says only what to fix"; failed=1 ;; esac
 expect_ask "bash -c 'gh pr merge 1 --squash'"                'PR 1'                     "a merge inside bash -c is checked"
-expect_ask 'gh pr merge 8 --squash'                          'Could not resolve'        "a failed gh asks and says why"
-expect_ask 'gh pr merge "$pr" --squash'                      'variable'                 "a PR in a variable asks"
+expect_refusal 'gh pr merge 8 --squash'                          'Could not resolve'        "a failed gh asks and says why"
+expect_refusal 'gh pr merge "$pr" --squash'                      'variable'                 "a PR in a variable asks"
 # A variable counts only when the command plainly gives it one value, or the guard would read another PR's body.
 for command in 'pr=7; for pr in 1 3; do gh pr merge "$pr"; done' 'pr=7; while read -r pr; do gh pr merge $pr; done <list' \
   'pr=7; while true; do gh pr merge $pr; pr=$((pr+1)); done' 'pr=7; for i in 1 2; do gh pr merge $pr; ((pr++)); done' \
@@ -104,28 +109,28 @@ for command in 'pr=7; for pr in 1 3; do gh pr merge "$pr"; done' 'pr=7; while re
   "pr=7; pr=1 bash -c 'gh pr merge \$pr'" 'export pr=7; export "pr=1"; gh pr merge $pr' \
   'declare GUARD_TEST_PR=3; gh pr merge $GUARD_TEST_PR' 'while true; do gh pr merge $GUARD_TEST_PR; GUARD_TEST_PR=3; done' \
   'for GUARD_TEST_PR in 1 3; do gh pr merge "$GUARD_TEST_PR"; done' "pr=7; bash -c 'for pr in 1 3; do gh pr merge \$pr; done'"; do
-  GUARD_TEST_PR=7 expect_ask "$command" 'variable' "a variable that can hold another PR asks"
+  GUARD_TEST_PR=7 expect_refusal "$command" 'variable' "a variable that can hold another PR asks"
 done
-TOOL=PowerShell expect_ask '$pr = 7; foreach ($pr in 1, 3) { gh pr merge $pr }' 'variable' "PowerShell: so does a foreach's"
-TOOL=PowerShell expect_ask '$pr = 7; $PR += 1; gh pr merge $pr' 'variable'           "PowerShell: and one added to"
-TOOL=PowerShell expect_ask '$n = 7; foreach ($n in 1, 3) { $pr = $n; gh pr merge $pr }' 'variable' "PowerShell: and one taken from a loop's"
+TOOL=PowerShell expect_refusal '$pr = 7; foreach ($pr in 1, 3) { gh pr merge $pr }' 'variable' "PowerShell: so does a foreach's"
+TOOL=PowerShell expect_refusal '$pr = 7; $PR += 1; gh pr merge $pr' 'variable'           "PowerShell: and one added to"
+TOOL=PowerShell expect_refusal '$n = 7; foreach ($n in 1, 3) { $pr = $n; gh pr merge $pr }' 'variable' "PowerShell: and one taken from a loop's"
 TOOL=PowerShell expect_quiet '$pr = 7; gh pr merge $pr'      "PowerShell: a variable set once is read"
-TOOL=PowerShell expect_ask '$pr = (gh pr list --json number | ConvertFrom-Json)[0].number; gh pr merge $pr' 'variable' "PowerShell: and one a command gives"
-TOOL=PowerShell expect_ask '$pr = 7; 1, 3 | % { $pr = $_; gh pr merge $pr }' 'variable' "PowerShell: and one set for each of a list"
-expect_ask 'pr=7; function f { pr=1; gh pr merge $pr; }; f'  'variable'                 "one set in a function asks"
+TOOL=PowerShell expect_refusal '$pr = (gh pr list --json number | ConvertFrom-Json)[0].number; gh pr merge $pr' 'variable' "PowerShell: and one a command gives"
+TOOL=PowerShell expect_refusal '$pr = 7; 1, 3 | % { $pr = $_; gh pr merge $pr }' 'variable' "PowerShell: and one set for each of a list"
+expect_refusal 'pr=7; function f { pr=1; gh pr merge $pr; }; f'  'variable'                 "one set in a function asks"
 # A variable that can change doesn't hide that the command is a merge.
 for command in 'owner=o; base="repos/$owner/r"; gh api -X PUT "$base/pulls/1/merge"' 'repo=o/r; n=1; path=repos/$repo/pulls/$n; gh api --method PUT $path/merge' \
   'gh pr view 1; m=GET; [ -n "$x" ] && m=PUT; gh api -X $m repos/o/r/pulls/1/merge' 'gh pr view 1; a=view; a=merge; gh pr $a 1'; do
-  expect_ask "$command" 'variable' "a merge written with variables asks"
+  expect_refusal "$command" 'variable' "a merge written with variables asks"
 done
-TOOL=PowerShell expect_ask '$repo = "o/r"; $base = "repos/$repo/pulls"; gh api -X PUT "$base/1/merge"' 'variable' "PowerShell: so does one"
+TOOL=PowerShell expect_refusal '$repo = "o/r"; $base = "repos/$repo/pulls"; gh api -X PUT "$base/1/merge"' 'variable' "PowerShell: so does one"
 expect_quiet 'x=1; x=2; gh pr merge 1 --disable-auto $x'     "turning auto-merge off still isn't a merge"
 # A flag in a variable can name another repo or host, whose PR 7 isn't this one's.
 for command in 'repo=o/r; flag=--repo=$repo; gh pr merge 7 $flag --squash' 'R=; [ -n "$x" ] && R=--repo=o/r; gh pr merge 7 $R' \
   'repo=o/r; flag=-R$repo; gh pr merge $flag 7' 'dom=example.com; host=ghe.$dom; gh api --hostname $host -X PUT repos/a/b/pulls/7/merge' \
   'dom=example.com; host=--hostname=ghe.$dom; gh api $host -X PUT repos/a/b/pulls/7/merge' 'H=; [ -n "$x" ] && H=--hostname=ghe.example.com; gh api -XPUT $H repos/a/b/pulls/7/merge' \
   'gh pr merge 7 `cat flags`' 'gh pr merge 7 --squash "$(cat flags)"'; do
-  expect_ask "$command" 'variable' "a merge whose repo or host can be in a variable asks"
+  expect_refusal "$command" 'variable' "a merge whose repo or host can be in a variable asks"
 done
 for command in 'gh pr merge 7 --squash >"$log" 2>&1' 't=a; t=b; gh pr merge 7 --subject "$t"' 'b=x; b=y; gh pr merge 7 -b $b --squash' \
   'sha=a; sha=b; gh api -X PUT repos/a/b/pulls/7/merge -f "sha=$sha"' 'q=.a; q=.b; gh api -X PUT repos/a/b/pulls/7/merge --jq $q' 'q=.a; q=.b; gh pr merge 7 --match-head-commit "$q"'; do
@@ -148,7 +153,7 @@ expect_ask 'gh pr -R someone/app merge 1 --squash'           '## Migration'     
 expect_ask 'gh pr --repo=someone/app merge 1'                '## Migration'             "--repo= before the word merge asks"
 expect_ask 'gh api -X PUT repos/someone/app/pulls/1/merge'   '## Migration'             "a merge through gh api asks"
 expect_ask 'gh api --method=PUT /repos/{owner}/{repo}/pulls/1/merge -f merge_method=squash' '## Migration' "a merge through gh api in this repo asks"
-expect_ask 'gh api -X PUT "repos/someone/app/pulls/$n/merge"' 'variable'                "a PR in a variable asks through gh api too"
+expect_refusal 'gh api -X PUT "repos/someone/app/pulls/$n/merge"' 'variable'                "a PR in a variable asks through gh api too"
 expect_quiet 'gh api -X PUT repos/someone/app/pulls/7/merge' "a clean body merges through gh api"
 expect_quiet 'gh api repos/someone/app/pulls/1/merge'        "asking whether a PR is merged isn't a merge"
 expect_quiet 'gh api -X PUT repos/someone/app/pulls/1/update-branch' "another gh api call on a PR isn't a merge"
@@ -161,7 +166,7 @@ expect_quiet 'gh pr view 1'                                  "other gh pr comman
 
 # A gh that stalls is left to finish, since it may be renewing the sign-in, and neither it nor a second one is waited for.
 started=$SECONDS
-expect_ask 'gh pr merge 9 --squash; gh pr merge 9'           'more than 1 seconds'      "a gh that stalls past the limit asks"
+expect_refusal 'gh pr merge 9 --squash; gh pr merge 9'           'more than 1 seconds'      "a gh that stalls past the limit asks"
 [ $((SECONDS - started)) -lt 4 ] || { echo "FAIL  the guard waits only up to the limit, not $((SECONDS - started))s"; failed=1; }
 until grep -q 'finished 9' "$tmp/log" || [ $((SECONDS - started)) -gt 30 ]; do sleep 0.2; done
 grep -q 'finished 9' "$tmp/log" || { echo "FAIL  a stalled gh is left to finish"; failed=1; }
@@ -227,6 +232,11 @@ chmod +x "$tmp/no-jq/cat"
 no_jq() { jq -n --arg command "$1" '{tool_name: "Bash", tool_input: {command: $command}}' | PATH="$tmp/no-jq" "$BASH" "$guard" 2>&1; }
 case "$(no_jq 'gh pr merge 7')" in *"jq isn't installed"*) ;; *) echo "FAIL  without jq, a PR merge is asked about: $(no_jq 'gh pr merge 7')"; failed=1 ;; esac
 [ -z "$(no_jq 'git merge highlight-merge')" ] || { echo "FAIL  without jq, a git merge is left alone: $(no_jq 'git merge highlight-merge')"; failed=1; }
+
+# Input it can't read is the agent's to write again, and only when it looks like a PR merge.
+unread() { printf '{"tool_name": "Bash", "tool_input": {"command": "%s' "$1" | bash "$guard" 2>&1; }
+case "$(unread 'gh pr merge 7')" in *'"deny"'*'one plain command'*) ;; *) echo "FAIL  a merge it can't read is refused: $(unread 'gh pr merge 7')"; failed=1 ;; esac
+[ -z "$(unread 'git merge highlight-merge')" ] || { echo "FAIL  another merge it can't read is left alone"; failed=1; }
 
 # gh pr view runs in the folder the last cd before the merge leads to.
 expect_view 'true && cd sub && gh pr merge 7'                 '/repo/sub ::'              "a cd that isn't first is followed"

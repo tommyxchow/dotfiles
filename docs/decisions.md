@@ -119,6 +119,9 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   programs before every command. Claude Code's own `if` filter lost: it runs a
   hook anyway on many heredocs and loops, and once for each pattern, so a
   command it can't read would have started as many as before.
+  The merge guard refuses what the agent can put right and asks me only about a
+  step to judge, or a missing `jq` or `gh` (2026-12-22): an ask about anything
+  else was a prompt I couldn't judge.
   Neither hq hook ever exits 2, which would keep the session going:
   `wait-guard.sh` always exits 0, and `save-close.sh` exits 1 only when it
   can't save a close. `activity-close.sh` is `async`, so it can take its time:

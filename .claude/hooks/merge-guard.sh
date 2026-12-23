@@ -10,12 +10,15 @@
 # `cd`s and `pushd`s before the merge lead to, with the env words in front of
 # it or exported before it, like GH_HOST, so it reads the same repo's PR.
 #
-# It only ever asks: it never denies, and the decision stays with the person.
-# When it can't check, because gh fails, takes more than 10 seconds, or the PR
-# is a variable, it asks too and says why. It never prints the body.
+# It asks the person only what they have to judge, that step, or to install what is
+# missing, like gh. What the agent can put right it refuses, with what to do
+# instead: a PR in a variable, a command it can't read, or a gh that fails or
+# takes more than 10 seconds. An ask there was a prompt nobody could judge, and
+# in a session nobody watches a bare no. With both in one command it refuses, and
+# asks once that is fixed. It never prints the body.
 #
-# The ask goes to stdout as Claude Code's permission decision; exit 0 either
-# way. It must stay portable to Git Bash on Windows and bash 3.2 on macOS.
+# Either goes to stdout as Claude Code's permission decision; exit 0 both
+# ways. It must stay portable to Git Bash on Windows and bash 3.2 on macOS.
 # MERGE_GUARD_TIMEOUT overrides the 10 seconds, for the tests.
 
 # cat, not $(</dev/stdin), which Git Bash can't open when a Windows program
@@ -26,26 +29,30 @@ case "$input" in
   *) exit 0 ;;
 esac
 
-ask() {
+ask() { decide ask "$1"; }
+refuse() { decide deny "$1"; }
+decide() {
   if command -v jq >/dev/null 2>&1; then
-    jq -n --arg reason "merge-guard: $1" \
-      '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: $reason}}'
+    jq -n --arg decision "$1" --arg reason "merge-guard: $2" \
+      '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: $decision, permissionDecisionReason: $reason}}'
   else
-    local reason="${1//\\/\\\\}"
+    local reason="${2//\\/\\\\}"
     reason="${reason//\"/\\\"}"
-    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"merge-guard: %s"}}\n' "$reason"
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"%s","permissionDecisionReason":"merge-guard: %s"}}\n' "$1" "$reason"
   fi
   exit 0
 }
 
-# With no parse to go on, only text that looks like a PR merge is worth asking
-# about, since the filter above lets through words like "highlight" too.
+plain="Write the merge as one plain command with the PR's number, like \`gh pr merge 12 --squash\`, in a call of its own"
+
+# unparsed <ask or refuse> <why>: with no parse to go on, only text that looks
+# like a PR merge counts, since the filter above lets through words like "highlight" too.
 unparsed() {
-  case "$input" in *"pr merge"* | *pulls/*merge*) ask "$1" ;; esac
+  case "$input" in *"pr merge"* | *pulls/*merge*) "$1" "$2" ;; esac
   exit 0
 }
 command -v jq >/dev/null 2>&1 ||
-  unparsed "jq isn't installed, so this can't check the PR for a migration or release step before merging."
+  unparsed ask "jq isn't installed, so this can't check the PR for a migration or release step before merging."
 
 case "${BASH_SOURCE[0]}" in
   */*) here="${BASH_SOURCE[0]%/*}" ;;
@@ -53,7 +60,7 @@ case "${BASH_SOURCE[0]}" in
 esac
 [ -f "$here/merge-guard.jq" ] || exit 0
 parsed=$(jq -r -R -s -L "$here" --arg mode parse -f "$here/merge-guard.jq" <<<"$input" 2>/dev/null) ||
-  unparsed "couldn't read this command, so it can't check the PR for a migration or release step before merging."
+  unparsed refuse "couldn't read this command, so it can't check the PR for a migration or release step before merging. $plain."
 
 cwd=
 first=true
@@ -85,6 +92,7 @@ limit="${MERGE_GUARD_TIMEOUT:-10}"
 tmp="${TMPDIR:-/tmp}/merge-guard.$$"
 trap 'rm -f "$tmp.body" "$tmp.err"' EXIT
 reasons=()
+refusals=()
 
 for merge in "${merges[@]}"; do
   IFS=$'\037' read -r cd_dir pr repo env_line <<<"$merge"
@@ -96,7 +104,7 @@ for merge in "${merges[@]}"; do
   [ -d "$dir" ] || dir="$cwd"
   if [ -z "$pr" ]; then name="the current branch's PR"; else name="PR $pr"; fi
   if [ "$pr" = "?" ]; then
-    reasons+=("couldn't tell which PR \`gh pr merge\` names, since it's a variable, so it couldn't check the body for a migration or release step")
+    refusals+=("couldn't tell which PR \`gh pr merge\` names, since it's a variable, so it couldn't check the body for a migration or release step. $plain")
     continue
   fi
   if ! command -v gh >/dev/null 2>&1; then
@@ -121,14 +129,14 @@ for merge in "${merges[@]}"; do
   )
   if [ -z "$status" ]; then
     # GitHub isn't answering, and waiting on each merge would outlast the hook.
-    reasons+=("gh took more than $limit seconds to read $name, so it couldn't check the body for a migration or release step, there or in any merge after it")
+    refusals+=("gh took more than $limit seconds to read $name, so it couldn't check the body for a migration or release step, there or in any merge after it. Try again once \`gh pr view\` answers, and tell the user if it doesn't")
     break
   fi
   if [ "$status" != 0 ]; then
     error=
     IFS= read -r error <"$tmp.err"
     error="${error%$'\r'}"
-    reasons+=("gh couldn't read $name (${error:0:150}), so it couldn't check the body for a migration or release step")
+    refusals+=("gh couldn't read $name (${error:0:150}), so it couldn't check the body for a migration or release step. Get \`gh pr view\` to show that PR first, and tell the user if it won't")
     continue
   fi
 
@@ -143,9 +151,11 @@ for merge in "${merges[@]}"; do
   fi
 done
 
-[ "${#reasons[@]}" -gt 0 ] || exit 0
-joined=
-for reason in "${reasons[@]}"; do
-  joined="${joined:+$joined; }$reason"
-done
-ask "$joined."
+# join <reason...>: the reasons as sentences.
+join() {
+  local reason joined=
+  for reason in "$@"; do joined="${joined:+$joined }$reason."; done
+  printf '%s' "$joined"
+}
+[ "${#refusals[@]}" = 0 ] || refuse "$(join "${refusals[@]}")"
+[ "${#reasons[@]}" = 0 ] || ask "$(join "${reasons[@]}")"
