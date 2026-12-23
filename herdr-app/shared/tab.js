@@ -84,7 +84,7 @@ export function tabFace(tab, panes, live) {
   return {
     name, state, asks, others, icon: program?.icon ?? (pageOn(lead) ?? PANELS.find(({ mod }) => mod === lead?.mod))?.icon ?? null, tint: program ? Boolean(program.tint) : true,
     about: marked?.program?.agent && k ? { agent: { address: k.address, name: nameOf(marked), app: marked.program, says: report(state, k).slice(2) || null } } : null,
-    says: [[title || name, ...(given && doc?.asks ? [doc.title] : []), ...others].join(", "), doing, more > 0 && count(more, `${other}doc needs you`, `${other}docs need you`)].filter(Boolean).join(" · "),
+    says: [[title || name, ...(given && doc?.asks ? [doc.title] : []), ...others].join(", "), [doing, more > 0 && count(more, `${other}doc needs you`, `${other}docs need you`)].filter(Boolean).join(", and ")].filter(Boolean).join(" · "),
   };
 }
 

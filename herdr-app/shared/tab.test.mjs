@@ -81,7 +81,7 @@ test("a doc that begins to ask while the tab is behind another names it and mark
   assert.deepEqual(says(docsTab(away, [font])), ["The font doc", "blocked", 1]);
   assert.match(docsTab(away, [font]).says, /The font doc · Needs you: Question 41$/);
   assert.deepEqual(says(docsTab(away, [font, askDoc("tax", { at: Date.now() - 9 })])), ["The font doc", "blocked", 2], "the newest of several, and how many");
-  assert.match(docsTab(away, [font, askDoc("tax", { at: Date.now() - 9 })]).says, /The font doc · Needs you: Question 41 · 1 more doc needs you$/);
+  assert.match(docsTab(away, [font, askDoc("tax", { at: Date.now() - 9 })]).says, /The font doc · Needs you: Question 41, and 1 more doc needs you$/);
   assert.deepEqual(says(docsTab({ away: true }, [font])), ["The font doc", "blocked", 1], "over the list too");
   assert.deepEqual(says(docsTab(away, [])), ["Release notes", null, 0], "answered meanwhile, it's the doc you were reading again");
   assert.deepEqual(says(docsTab(away, [askDoc("old", { at: Date.now() - 9 * DAY })])), ["Release notes", null, 0], "one from days ago only stands in the list, as in the Inbox");
