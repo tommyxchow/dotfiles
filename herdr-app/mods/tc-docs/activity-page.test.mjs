@@ -258,6 +258,17 @@ test("a week too busy to draw in time shows fewer of its days, and the rest are 
   assert.equal(count(), 180);
 });
 
+test("what shipped has its last step under what it was, and search finds it by either", async () => {
+  const page = await open([{ id: "c", minutes: 2, title: "Wait for the session", more: "It no longer flickers.", last: "Two nits are fixed" }, { id: "d", minutes: 3 }]);
+  page.docs.showPage("activity", page.cx);
+  await page.click("entry-c");
+  assert.equal(seen(page.at("entry-c-box")), "Wait for the session12:02pmIt no longer flickers.Last step: Two nits are fixed");
+  await page.click("entry-d");
+  assert.equal(seen(page.at("entry-d-box")), "Work d12:03pm", "and nothing where there's none");
+  page.docs.activity.box.set_value("nits"); page.docs.activity.box.listeners.change({}, page.cx); await settle();
+  assert.equal(lines(page).filter((line) => /[ap]m/.test(line)).length, 1);
+});
+
 test("search looks in every day kept, at the title, the story, the name, the kind and the day", async () => {
   const page = await open([...SOME, { id: "old", days: 40, title: "Invoices add the tax", more: "It was folded in." }, ...[...Array(9)].map((_, i) => ({ id: `f${i}`, days: 10 + i }))]);
   page.docs.showPage("activity", page.cx);

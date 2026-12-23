@@ -4,8 +4,9 @@
 // Keep the same title rules as the shipped Agents list.
 const clean = s => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]️?(?=\s)|(?!(?:\p{Emoji}️|[#*]⃣))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
 
-// "feat(files): show a page" reads "Show a page": the kind of change is for a repo's history.
-export const bare = (title) => { const says = title.replace(/^[a-z]+(\([^)]*\))?!?: /, ""); return says.charAt(0).toUpperCase() + says.slice(1); };
+// "feat(files): show a page" reads "Show a page", and so does "ABC-123 feat(files): show a page": the kind of change is for
+// a repo's history, and the ticket is no part of what changed. Alone in front, "UTF-8" isn't a ticket.
+export const bare = (title) => { const says = title.replace(/^(?:[A-Z][A-Z0-9]*-\d+:? )?[a-z]+(\([^)]*\))?!?: /, ""); return says.charAt(0).toUpperCase() + says.slice(1); };
 
 // What a session is called: its own name, else HQ's for it, else what its title says it does.
 export const nameOf = (k) => k.name || k.labels?.["tc.agent"] || ownTitle(k.title, k.program, k.address);

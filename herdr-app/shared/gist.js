@@ -122,8 +122,9 @@ function wrong({ title, more, fixed }) {
   return { title, points: listed.slice(0, POINTS).map((lead) => ({ lead, words: "" })), more: Math.max(0, listed.length - POINTS), says: !one ? [] : another ? ["What was pushed:"] : [`What was pushed: ${one}`], state: state ? { words: bare(state), good: Boolean(fixed) } : null };
 }
 
-// One that somebody wrote down has no report to open, so its words stand as they are, all of them.
-const own = ({ kind, title, more = "" }) => ({ title: shownTitle({ kind, title }), points: [], more: 0, says: more.split("\n").map((line) => line.trim()).filter(Boolean), state: null, own: true });
+// One that somebody wrote down has no report to open, so its words stand as they are, all of them, with what its session said
+// last under them where the title is the whole work's.
+const own = ({ kind, title, more = "", last = "" }) => ({ title: shownTitle({ kind, title }), points: [], more: 0, says: [...more.split("\n"), last && `Last step: ${last}`].map((line) => line.trim()).filter(Boolean), state: null, own: true });
 
 // { title, points: [{ lead, words }], more, says: [sentence], state }: `points` where the report has a list of what changed,
 // `more` how many went unsaid, and `says` what it means. `state` is { words, good } for what went wrong: whether it still is.

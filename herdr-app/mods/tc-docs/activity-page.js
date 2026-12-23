@@ -46,7 +46,7 @@ const TIME = figuresPx("12:59pm", TEXT);
 const texts = new WeakMap(); // An entry -> all a search looks in, and the day that was, since "today" is in it.
 function textOf(entry) {
   const day = dayOf(Date.now()), known = texts.get(entry);
-  if (known?.day !== day) texts.set(entry, { day, text: [entry.title, entry.more, entry.by, entry.repo, kindOf(entry.kind).says, dayWords(entry.at, Date.now()), ...entry.links].filter(Boolean).join("\n").toLowerCase() });
+  if (known?.day !== day) texts.set(entry, { day, text: [entry.title, entry.more, entry.last, entry.by, entry.repo, kindOf(entry.kind).says, dayWords(entry.at, Date.now()), ...entry.links].filter(Boolean).join("\n").toLowerCase() });
   return texts.get(entry).text;
 }
 

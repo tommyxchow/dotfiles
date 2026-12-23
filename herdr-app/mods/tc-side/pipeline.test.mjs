@@ -131,13 +131,13 @@ test("two sessions in one checkout share its lines and it's either's, the newest
 
 test("the activity log hears of each push CI is done with and each merged pull request, oldest first, with whose it likely is", () => {
   const folders = { "/code/nav": folder("/code/nav", { made: made("a") }), "/code/menu": folder("/code/menu", { branch: "menu" }) }, sessions = [session("nav"), session("menu")];
-  const merged = [{ title: "feat: the menu", branch: "menu", url: "https://pr/9", at: NOW - 90 * MIN }, { title: "Old", branch: "x", url: "https://pr/1", at: NOW - 8 * DAY }];
+  const merged = [{ title: "feat: the menu", about: "It opens.", branch: "menu", url: "https://pr/9", at: NOW - 90 * MIN }, { title: "Old", branch: "x", url: "https://pr/1", at: NOW - 8 * DAY }];
   const news = newsOf({ folders, repos: { [REPO]: { pushes: [push("a", "failed", 30), push("b", "running", 5), push("c", "passed", 60), push("d", "stopped", 70), push("e", "passed", 9 * 24 * 60)], merged }, "/elsewhere": { pushes: [push("z", "failed", 1)] } } }, sessions, NOW);
   assert.deepEqual(news.map((one) => one.key), ["https://pr/9", "github.com/me/app c main passed", "github.com/me/app a main failed"]);
   const said = (args, name) => args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1) ?? args[args.indexOf(name) + 1];
   assert.deepEqual(news.map(({ args }) => [args[0], said(args, "--by"), said(args, "--branch")]), [["merged", "menu", "menu"], ["pushed", "", "main"], ["pushed", "nav", "main"]]);
   assert.deepEqual(news[2].args.slice(0, 2), ["pushed", "failed"]);
-  assert.deepEqual([news[0].args[1], said(news[0].args, "--title"), said(news[0].args, "--at"), news[0].folder], ["https://pr/9", "feat: the menu", String(NOW - 90 * MIN), "/code/nav"]);
+  assert.deepEqual([news[0].args[1], said(news[0].args, "--more"), said(news[0].args, "--title"), said(news[0].args, "--at"), news[0].folder], ["https://pr/9", "It opens.", "feat: the menu", String(NOW - 90 * MIN), "/code/nav"]);
 });
 
 const claude = { name: "Claude Code", key: "claude", agent: true };

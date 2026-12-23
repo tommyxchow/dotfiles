@@ -2436,6 +2436,12 @@ test("a press on a row that opens something takes its card down, which would cov
   }
 });
 
+test("a row of Activity says what shipped, and its card has the last step under it", async () => {
+  const { row, rest } = await activity([{ id: "one", by: "nav", minutes: 5, title: "Wait for the session", more: "It no longer flickers.", last: "Two nits are fixed" }]);
+  assert.match(text(row("activity-one")), /^Wait for the session/);
+  assert.match(text(rest("activity-one")), /It no longer flickers\.Last step: Two nits are fixed/);
+});
+
 test("Activity has today with a row for each session, which says how much more it did, and only then", async () => {
   const day = [...[...Array(9)].map((_, i) => ({ id: `e${i}`, by: `agent-${i}`, minutes: 100 - i })), { id: "early", title: "The nav has a test", by: "Nav", minutes: 120 }, { id: "top", title: "The nav waits for the session", by: "nav", kind: "wrong" }];
   const { ids, row } = await activity([{ id: "old", minutes: 40 * HOUR, title: "Two days ago" }, ...day]);

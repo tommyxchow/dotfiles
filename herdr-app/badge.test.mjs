@@ -5,6 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { summaryIn } from "./mods/tc-side/summary.mjs";
 import { folderState, formatBadge, pushesFrom, runsBadge, standingChecks } from "./badge.mjs";
 import { nodeAs } from "./test/node-as.mjs";
 
@@ -90,7 +91,7 @@ test("commits the session landing them has taken name its branch, until another 
   assert.deepEqual([folderState(mine).joined, folderState(mine).ahead], ["landing", 1]);
   const copied = join(root, "copied"), here = (file) => fileURLToPath(new URL(file, import.meta.url));
   mkdirSync(copied);
-  for (const [file, name] of [["./badge.mjs", "badge.mjs"], ["./mods/tc-side/joined.mjs", "joined.mjs"], ["./mods/tc-side/let-finish.mjs", "let-finish.mjs"]]) copyFileSync(here(file), join(copied, name));
+  for (const [file, name] of [["./badge.mjs", "badge.mjs"], ["./mods/tc-side/joined.mjs", "joined.mjs"], ["./mods/tc-side/let-finish.mjs", "let-finish.mjs"], ["./mods/tc-side/summary.mjs", "summary.mjs"]]) copyFileSync(here(file), join(copied, name));
   assert.equal(JSON.parse(execFileSync("node", [join(copied, "badge.mjs"), "--pipeline", mine], { encoding: "utf8" })).folders[mine].joined, "landing", "as a private window has it");
   writeFileSync(join(mine, "loose"), "");
   assert.equal(folderState(mine).joined, null, "a file changed since is the session's own again");
@@ -186,6 +187,31 @@ test("run as a program, it answers for each folder, and for a repo that isn't on
   assert.match(Object.values(out.repos)[0].error, /^gh /);
 });
 
+test("a description is told by its first real paragraph, wherever its headings, lists and tickets are", () => {
+  const says = (...parts) => summaryIn(parts.join("\n\n"));
+  assert.equal(says("## Jira ticket(s)", "- [ABC-1](https://a.test)", "Closes ABC-1.", "## Description", "The **nav** waits\nfor `session`.", "More."), "The nav waits for session.");
+  assert.equal(says("Not this one.", "### Summary of it", "<!-- say what -->", "| a | b |\n| --- | --- |", "- a list", "This one:\n- with **a** list.\n- and more"), "This one: with a list; and more.");
+  assert.equal(says("## Description", "It adds:", "1. a list\n2. after a gap", "More."), "It adds: a list; after a gap.");
+  assert.equal(says("It adds:", "- one", "  more of one", "- two\nwrapped", "* three."), "It adds: one more of one; two wrapped; three.", "with a gap between its items");
+  assert.equal(says("Run this:", "```\ncode\n```", "The nav waits."), "The nav waits.", "a lead-in with no list");
+  assert.deepEqual([says("The nav waits. To try it:", "```\ncode\n```", "Then sign in."), says("The nav waits. Before and after:", "| a |\n| --- |")], ["The nav waits.", "The nav waits."], "nor one that ends a paragraph");
+  assert.equal(says("It covers a few, e.g. this one:", "```\ncode\n```", "The nav waits."), "The nav waits.", "e.g. ends no sentence");
+  assert.equal(says("It does:", "## Test plan", "- ran it"), "", "another heading's list isn't its own");
+  assert.equal(says("The first.", "## Test plan", "Ran it."), "The first.", "with no such heading");
+  assert.equal(says("Before it.", "## Description", "- only a list", "## Test plan", "Ran it."), "Before it.", "nor a paragraph under it");
+  assert.equal(says("Closes #12, ABC-1 and https://a.test/1", "Ticket: ABC-2", "```\ncode here\n```", "Fixes the nav for good."), "Fixes the nav for good.");
+  assert.deepEqual([says("Closes ABC-1\nThe nav waits."), says("The nav waits.\nFixes [ABC-1](https://a.test), #2"), says("The nav waits\nCloses #12")], ["The nav waits.", "The nav waits.", "The nav waits"], "a ticket's line in the paragraph");
+  assert.equal(says("The nav waits now, which\nfixes #12.\nIt's faster."), "The nav waits now, which fixes #12. It's faster.", "but not the end of a sentence");
+  const began = Date.now();
+  says(`Fixes ${Array.from({ length: 40 }, (_, i) => `#${1234 + i}`).join("/")} for ABC-12345 good`);
+  assert.ok(Date.now() - began < 1000, "many tickets on a line don't hold it up");
+  for (const one of ["app-2#12", "a-1/b#2", "https://a.test/r-1#2"]) { const began = Date.now(); says(`Closes ${`${one} `.repeat(60)}and more words`); assert.ok(Date.now() - began < 1000, `nor do ones like ${one}`); }
+  assert.equal(says("The nav waits.\r\n\r\nMore."), "The nav waits.");
+  assert.deepEqual([says(""), says("- a", "## Description"), summaryIn(null), summaryIn(undefined)], ["", "", "", ""]);
+  const long = says("word ".repeat(300));
+  assert.ok(long.length <= 601 && long.endsWith("word…"));
+});
+
 // A `gh` that is node under another name, so it starts on Windows too, where only a real program
 // does. It notes what it was asked and gives the answer kept for it, after `slow` milliseconds.
 function withGh(name, answers, slow = 0) {
@@ -210,13 +236,13 @@ function withGh(name, answers, slow = 0) {
 test("GitHub is asked for my pushes and my open and merged pull requests only, once for a repo in two folders", () => {
   const { mine, theirs } = repos("asks"), sha = git(mine, "rev-parse", "HEAD");
   const { look, asked } = withGh("asks", { "config get": "someone", "run list": JSON.stringify([run(sha, "completed", "failure"), run("gone", "completed", "failure", 1, { headBranch: "deleted" })]),
-    "pr list": JSON.stringify([{ number: 7, title: "Seven", state: "OPEN", isDraft: false, reviewDecision: "APPROVED", headRefName: "topic", url: "https://example.com/7", updatedAt: "2026-12-19T10:00:00Z", mergedAt: "2026-12-19T11:00:00Z", statusCheckRollup: [{ name: "test", status: "COMPLETED", conclusion: "CANCELLED" }] }]) });
+    "pr list": JSON.stringify([{ number: 7, title: "Seven", body: "## Summary\n\nIt adds up.\n\n- a list", state: "OPEN", isDraft: false, reviewDecision: "APPROVED", headRefName: "topic", url: "https://example.com/7", updatedAt: "2026-12-19T10:00:00Z", mergedAt: "2026-12-19T11:00:00Z", statusCheckRollup: [{ name: "test", status: "COMPLETED", conclusion: "CANCELLED" }] }]) });
   const out = look(mine, theirs), [repo, ...others] = Object.values(out.repos);
 
   assert.equal(others.length, 0);
   assert.deepEqual(repo.pushes.map((push) => [push.branch, push.state]), [["main", "failed"]], "a failed push on a branch deleted since is over");
   assert.deepEqual(repo.prs.map((pr) => [pr.number, pr.review, pr.ci]), [[7, "approved", "stopped"]]);
-  assert.deepEqual(repo.merged, [{ title: "Seven", branch: "topic", url: "https://example.com/7", at: Date.parse("2026-12-19T11:00:00Z") }]);
+  assert.deepEqual(repo.merged, [{ title: "Seven", about: "It adds up.", branch: "topic", url: "https://example.com/7", at: Date.parse("2026-12-19T11:00:00Z") }]);
   assert.deepEqual(out.folders[mine].made.map(([one]) => one), [sha]);
   const runs = asked().filter((line) => line.startsWith("run list")), prs = asked().filter((line) => line.startsWith("pr list"));
   assert.equal(runs.length, 1);

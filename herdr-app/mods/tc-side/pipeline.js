@@ -188,7 +188,7 @@ export function newsOf({ folders = {}, repos = {} }, sessions, now) {
       const key = `${push.from} ${push.sha} ${push.branch} ${push.state}`;
       if (!news.has(key) || (by && !news.get(key).by)) news.set(key, { key, by, was: `${push.sha} ${push.state}`, folder, at: push.at, args: ["pushed", push.state, "--branch", push.branch, "--commit", push.sha, "--since", String(Math.floor(push.pushed / 1000)), "--at", String(push.at), "--link", push.url, `--title=${push.title}`, `--by=${by}`] });
     }
-    for (const pr of merged.filter(recent)) news.set(pr.url, { key: pr.url, folder, at: pr.at, args: ["merged", pr.url, "--branch", pr.branch, "--at", String(pr.at), `--title=${pr.title}`, `--by=${names(here.filter((s) => folders[s.folder].branch === pr.branch))}`] });
+    for (const pr of merged.filter(recent)) news.set(pr.url, { key: pr.url, folder, at: pr.at, args: ["merged", pr.url, "--branch", pr.branch, "--at", String(pr.at), `--title=${pr.title}`, `--more=${pr.about ?? ""}`, `--by=${names(here.filter((s) => folders[s.folder].branch === pr.branch))}`] });
   }
   return [...news.values()].sort((a, b) => a.at - b.at);
 }

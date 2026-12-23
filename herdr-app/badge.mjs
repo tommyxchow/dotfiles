@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 
 // Run through the installer's link, this file is in the checkout, and in a private window (try.sh) it's a copy in tc-side's own folder.
 const { joinedInto } = await import("./mods/tc-side/joined.mjs").catch(() => import("./joined.mjs"));
+const { summaryIn } = await import("./mods/tc-side/summary.mjs").catch(() => import("./summary.mjs"));
 const { letFinish } = await import("./mods/tc-side/let-finish.mjs").catch(() => import("./let-finish.mjs"));
 
 const FAILED_CHECKS = new Set(["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
@@ -360,10 +361,10 @@ async function openPrs(checkout) {
 }
 
 // The ones that went in, for the activity log. The newest by number, so one opened long before
-// thirty others and merged today is missed.
+// thirty others and merged today is missed. A description can be pages, so only what the log shows of it goes on.
 async function mergedPrs(checkout) {
-  const found = JSON.parse(await ask(["pr", "list", "--author", "@me", "--state", "merged", "--limit", String(PRS), "--json", "title,headRefName,mergedAt,url"], checkout));
-  return found.map((pr) => ({ title: pr.title, branch: pr.headRefName, url: pr.url, at: Date.parse(pr.mergedAt) }));
+  const found = JSON.parse(await ask(["pr", "list", "--author", "@me", "--state", "merged", "--limit", String(PRS), "--json", "title,body,headRefName,mergedAt,url"], checkout));
+  return found.map((pr) => ({ title: pr.title, about: summaryIn(pr.body), branch: pr.headRefName, url: pr.url, at: Date.parse(pr.mergedAt) }));
 }
 
 // GitHub lists every run of a check on the commit, so one cancelled for a newer run of itself is

@@ -7,6 +7,7 @@
 
 import { clock, daysAgo, longDay } from "./format.js";
 import { tookOf } from "./ship-times.js";
+import { bare } from "./titles.js";
 
 // `color` is a role in look.js. Red is only for what needs you, so what went wrong has its own.
 export const KINDS = [
@@ -50,6 +51,10 @@ export const SAME_WORK_MS = 30 * 60_000;
 //
 // A merged pull request is one whole line, with its address in `merged`: its last closing message
 // can be weeks older, in a day's file the sidebar doesn't read.
+//
+// What shipped is titled by the whole of the work, since a closing message often tells only of its last step. A merged pull
+// request says it by its own title and description. A push says it by its `commits`, the newest first, each { sha, title,
+// more }, with no more than the first paragraph of its message in `more`, and `session` on one it landed for another session. What the session said last is then in `last`.
 //
 // Something the person asked for is lines with an id like ask-12 and `asked`, when it was. The first says `ask`, where it
 // stands (ASK_STANDS), and `title`, the ask in plain words, and later ones only what changed: those two, `more`, what came
@@ -105,6 +110,8 @@ const FIELDS = {
   branch: oneLine,
   sha: oneLine,
   merged: oneLine,
+  last: oneLine,
+  commits: (v) => (Array.isArray(v) ? v.map((one) => ({ sha: oneLine(one?.sha), title: oneLine(one?.title), more: text(one?.more), ...(oneLine(one?.session) && { session: oneLine(one.session) }) })).filter((one) => one.sha && one.title) : null),
   ahead: (v) => (Number.isInteger(v) && v > 0 ? v : 0),
   push: (v) => (["passed", "failed"].includes(v) ? v : ""),
   since: (v) => (typeof v === "string" && Date.parse(v)) || 0,
@@ -158,24 +165,46 @@ export const ASK_LINKS_MOST = 4; // A row on Home has an icon for each.
 // time is its last change, so work that keeps growing stays near the top.
 export const entriesIn = (files) => entriesOf(linesIn(files));
 export function entriesOf(given) {
-  const lines = weighed(given), entries = new Map(), { live, merges } = shipped(lines);
+  const lines = weighed(given), entries = new Map(), { live, merges } = shipped(lines), apart = new Map();
   for (const said of lines) {
     if (said.push || askNumber(said.id)) continue;
-    const was = entries.get(said.id), went = live.get(said);
-    if (!said.closed) { entries.set(said.id, { ...was, ...said, ...(said.merged && { live: { took: merges.get(said) } }) }); continue; }
+    const went = live.get(said);
+    // What a session pushed after its pull request merged is work of its own, though its message went on from that one. The
+    // merge itself has no commits here, since they came with a fetch.
+    const one = entries.get(said.id), own = ({ sha }) => `${said.id}-${sha.slice(0, 12)}`;
+    if (said.closed && one?.merged && went?.commits?.length && said.sha !== one.sha && !apart.has(said.id)) apart.set(said.id, own(said));
+    // The merge can be told of after that, and then it's the entry already there that moves.
+    if (said.merged && one?.live?.commits?.length && said.sha !== one.sha) { apart.set(said.id, own(one)); entries.set(own(one), { ...one, id: own(one) }); entries.delete(said.id); }
+    const id = (said.closed && !(one?.merged && said.sha === one.sha) && apart.get(said.id)) || said.id, was = entries.get(id);
+    if (!said.closed) { entries.set(id, { ...was, ...(said.merged && { more: "", last: "", live: { took: merges.get(said) } }), ...said }); continue; }
     // Once something is live, only more said of that same commit changes it, or what went live after it.
     if (was?.live && !went && (was.sha !== said.sha || was.repo !== said.repo)) continue;
     // A doc is still there to read after a message that neither has one nor is live.
     if (was?.doc?.is && !was.live && !went && !said.doc?.is) continue;
-    // A message says all of it again, so nothing of the last one is left but what was named for it.
-    entries.set(said.id, { ...(was?.kind && { kind: was.kind }), ...(was?.merged && { merged: was.merged }), ...said, live: went ?? was?.live });
+    // A message says all of it again, so nothing of the last one is left but what was named for it. Once the work is live, it's
+    // only the last step of it.
+    const now = went ? { ...went, commits: together(went, was?.live) } : was?.live, whole = was?.merged && was.last ? was : now && sumOf(now);
+    entries.set(id, { ...(was?.kind && { kind: was.kind }), ...(was?.merged && { merged: was.merged }), ...said, id, live: now, ...(whole && { title: whole.title, more: whole.more, last: said.title }) });
   }
   return [...entries.values(), ...failures(lines)]
     .map((entry) => ({ ...entry, at: Math.max(entry.at, entry.live?.at ?? 0), links: [...new Set([entry.merged, ...entry.links ?? [], entry.live?.commit].filter(Boolean))], kind: entry.kind ?? (entry.live ? "shipped" : entry.doc?.is ? "read" : "") }))
     .filter((entry) => entry.kind && entry.title).sort((a, b) => b.at - a.at)
     // `live` is how it got there, where that's known: a push that "passed" CI, or a pull request "merged", which says nothing of CI.
     // `change` is the subject of the commit that push ended on, and `fixed` when CI passed again after one that went wrong.
-    .map(({ id, at, kind, title, more = "", by = "", repo = "", links, report = "", live, answers, fixed }) => ({ id, at, kind, title, more, by, repo, links, report, ...(answers?.length && { answers }), ...(live && { live: live.at ? "passed" : "merged" }), ...(live?.change && { change: live.change }), ...(live?.took && { took: live.took }), ...(fixed && { fixed }) }));
+    .map(({ id, at, kind, title, more = "", by = "", repo = "", links, report = "", last, live, answers, fixed }) => ({ id, at, kind, title, more, by, repo, links, report, ...(last && { last }), ...(answers?.length && { answers }), ...(live && { live: live.at ? "passed" : "merged" }), ...(live?.change && { change: live.change }), ...(live?.took && { took: live.took }), ...(fixed && { fixed }) }));
+}
+
+// What some pushed work was, as { title, more }: its newest feature, else its newest commit, and the rest by name. With no
+// commits known, as for a push from another clone, it's the subject of the one the push ended on. A line that doesn't name
+// its commits is from before they were kept, and is told by its message, as it was then.
+const ALSO_MOST = 6;
+const subject = (title) => bare(title.replace(/ \(#\d+\)$/, ""));
+function sumOf({ commits, change }) {
+  if (!commits) return null;
+  if (!commits.length) return change ? { title: subject(change), more: "" } : null;
+  const main = commits.find(({ title }) => /^(?:[A-Z][A-Z0-9]*-\d+:? )?feat\b/.test(title)) ?? commits[0], rest = commits.filter((one) => one !== main).map(({ title }) => subject(title)), left = rest.length - ALSO_MOST;
+  const also = [...rest.slice(0, ALSO_MOST), ...(left > 0 ? [`${left} more`] : [])];
+  return { title: `${subject(main.title)}${rest.length ? `, and ${rest.length} more ${rest.length === 1 ? "change" : "changes"}` : ""}`, more: [main.more, also.length && `Also: ${also.join("; ")}.`].filter(Boolean).join("\n") };
 }
 
 // A commit's page, from the address of a run on it.
@@ -221,13 +250,21 @@ function shipped(lines) {
     const theirs = [...new Set(push.carries ?? [])].flatMap((sha) => on({ sha, repo: push.repo })).filter((close) => close.ahead && close.session && close.session !== push.session).sort((a, b) => a.at - b.at);
     return [...Map.groupBy(theirs, (close) => close.session).values()].map((some) => { const then = some.findLast((close) => close.at <= push.since) ?? some[0]; return some.findLast((close) => close.id === then.id); });
   };
-  for (const push of all.filter((one) => one.push === "passed")) {
+  // In the order they were made, since CI can end in another, and each looks for what the ones before it made live.
+  for (const push of all.filter((one) => one.push === "passed").sort((a, b) => a.since - b.since)) {
     const later = Math.min(...others(push).filter((one) => one.since > push.since).map((one) => one.since));
     const first = push.session ? said(push).find((close) => !close.ahead && close.at >= push.since && close.at < later) : on(push).find((close) => !close.ahead);
     const waited = on(push).filter((close) => close.ahead && !(first?.session && close.session === first.session));
-    for (const close of [first, ...waited].filter(Boolean)) live.set(close, { at: Math.max(live.get(close)?.at ?? 0, push.at), commit: commitAt(push), change: push.title, push });
+    // A session can push a few times before it says anything that's live, like a fix for what failed CI, and then its
+    // message is about all of them.
+    const spoke = push.session && first ? said(push).findLast((close) => close.at < first.at && live.has(close))?.at ?? 0 : 0;
+    const before = push.session && first ? others(push).filter((one) => one.since >= spoke && one.since < push.since).sort((a, b) => b.since - a.since) : [];
+    for (const close of [first, ...waited].filter(Boolean)) {
+      const known = live.get(close);
+      live.set(close, { at: Math.max(known?.at ?? 0, push.at), commit: commitAt(push), change: push.title, push, commits: together(...[push, ...(close === first ? before : [])].map((one) => ({ commits: ownOf(one, close) })), known) });
+    }
     // The push's own title is of its last commit, which is someone else's work.
-    for (const close of took(push)) if (!live.has(close)) live.set(close, { at: push.at, commit: commitAt(push), push });
+    for (const close of took(push)) if (!live.has(close)) live.set(close, { at: push.at, commit: commitAt(push), push, commits: ownOf(push, close) });
   }
   return { live, merges: times(lines, live, all, closes) };
 }
@@ -287,6 +324,15 @@ function askedOf(lines) {
   for (const [i, one] of all.entries()) if (all[i + LISTED - 1]?.asked - one.asked <= LISTED_MS) for (const near of all.slice(i, i + LISTED)) listed.add(near);
   return all.filter((one) => !listed.has(one)).map((one) => ({ ...one, working: one.marks.find((mark) => mark.by === one.by)?.at ?? 0 }));
 }
+
+// The commits of a push that a closing message is about: its own session's. Undefined when they're all someone else's, since the
+// message says more than they do, and empty when the push names none.
+function ownOf({ commits, session }, close) {
+  const own = commits?.filter((one) => (one.session ?? session ?? close.session) === close.session);
+  return own?.length || !commits?.length ? own : undefined;
+}
+// The commits of some pushes, given newest first, each once, or undefined when none of them names any.
+const together = (...pushes) => pushes.some((one) => one?.commits) ? [...new Map(pushes.flatMap((one) => one?.commits ?? []).map((one) => [one.sha, one])).values()] : undefined;
 
 // When each push began, by the first of the watches that saw it, since two can write it down seconds apart.
 function beganIn(lines) {

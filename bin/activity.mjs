@@ -36,7 +36,7 @@
 //                                 what CI said of a commit, from push-watch. Only a repo's main branch counts.
 //                                 With --by <name> someone else saw it, so no session is named. Then --at <ms> says
 //                                 when, and --title what it's called, since the commit may not be fetched here.
-//   activity merged <url> --branch <name> --title "<title>" [--at <ms>] [--by <name>]
+//   activity merged <url> --branch <name> --title "<title>" [--more "<text>"] [--at <ms>] [--by <name>]
 //                                 a pull request that went in, from the sidebar's Pipeline, once for each.
 //
 // The log is a file a day in ~/.local/state/activity, on this computer only. Its format, its kinds
@@ -56,6 +56,7 @@ import { answersTyped, isTyped } from "../herdr-app/shared/chat-answers.js";
 import { decision, named as optionWords, recorded } from "../herdr-app/shared/decision.js";
 import { questionsOn } from "../herdr-app/mods/tc-side/asks.js";
 import { bare, ownTitle } from "../herdr-app/shared/titles.js";
+import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
 import { UNITS_PER_DOLLAR, report as spent } from "./token-spend.mjs";
 import { firstTyped, titleIn, transcriptTail } from "./transcript.mjs";
 
@@ -218,14 +219,6 @@ const real = (folder) => { try { return fs.realpathSync.native(folder); } catch 
 const inside = (folder, file) => { const to = path.relative(folder, file); return !to.startsWith("..") && !path.isAbsolute(to); };
 export const leaves = (cwd, by, repo, out = LEAVE_OUT) => isTrialFolder(cwd) || TRIAL_NAME.test(by) || out.includes(repo);
 const isTrialFolder = (cwd) => /[\\/]scratchpad(?:[\\/]|$)|^(?:\/private)?\/tmp\//.test(cwd) || inside(real(os.tmpdir()), real(cwd));
-const STORY_MAX = 600;
-
-// Markdown as the words it shows.
-const plain = (markdown) => markdown.replace(/!\[[^\]]*\]\([^)]*\)| \(\[[^\]]+\]\([^()]*\)\)/g, "").replace(/\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)/g, "$1").replace(/(\*\*|__|`)(.+?)\1/g, "$2").replace(/\s+/g, " ").trim();
-// Cut after a whole word.
-const cut = (text, most) => (text.length <= most ? text : `${text.slice(0, most).replace(/\s+\S*$/, "").replace(/[,;:]$/, "")}…`);
-
-const uncoded = (message) => message.replace(/\r/g, "").replace(/^(```|~~~)[^]*?^\1.*$/gm, "");
 
 // A closing message as its first sentence, the few after it, and what its first paragraph links. The
 // rules it was written under put the whole outcome first.
@@ -334,6 +327,27 @@ function carried(cwd, repo, branch, sha, since) {
   return arrived.size ? commits("--no-walk", "--ignore-missing", ...waited).filter(([, written]) => arrived.has(written)).map(([name]) => name) : [];
 }
 
+// The commits a push took to the main branch, the newest first, by Git's own note of where that branch was before it. Only
+// a push made here has one: what a fetch brought can be anyone's. One that landed another session's work, as `carried` found
+// it, says so by that `session`, since the entry of each is told by its own.
+const COMMITS_MOST = 30;
+function commitsOf(cwd, repo, branch, sha, carries) {
+  const moves = git(cwd, "reflog", "show", "--format=%H %gs", `refs/remotes/origin/${branch}`).split("\n"), i = moves.findIndex((line) => line === `${sha} update by push`), was = moves[i + 1]?.split(" ")[0];
+  if (i < 0 || !was) return [];
+  // A rebase keeps when a commit was written and its subject. The session with the fewest names it, for one built on another's, this one's own too, and on a tie the one that closed first.
+  const mine = sessionHere(), theirs = new Map(), waited = !carries.length ? [] : linesIn(dayTexts(logDir()).slice(-3)).filter((line) => line.closed && line.ahead && line.session && line.repo === repo && carries.includes(line.sha));
+  const wrote = [...new Map(waited.toReversed().map((line) => [line.sha, line.session]))].map(([tip, session]) => ({ session, all: git(cwd, "log", "--no-merges", "--format=%at %s", `${was}..${tip}`).split("\n").filter(Boolean) }));
+  for (const { session, all } of wrote.sort((a, b) => b.all.length - a.all.length)) for (const one of all) theirs.set(one, session);
+  return git(cwd, "log", "--no-merges", `-${COMMITS_MOST}`, "--format=%H%x00%at %s%x00%s%x00%b%x01", `${was}..${sha}`).split("\x01").map((one) => one.trim()).filter(Boolean)
+    .map((one) => { const [sha, wrote, title, body] = one.split("\0"), session = theirs.get(wrote); return { sha, title: plain(title), more: summaryIn(untrailed(body)), ...(session && session !== mine && { session }) }; });
+}
+// A commit's message without the lines at its end that are for programs, like "Co-Authored-By: ".
+function untrailed(body) {
+  const parts = body.trim().split(/\n\s*\n/);
+  while (parts.length && parts.at(-1).split("\n").every((line) => /^[A-Za-z][\w-]*: /.test(line))) parts.pop();
+  return parts.join("\n\n");
+}
+
 function pushed(args) {
   const { values, positionals: [result] } = parseArgs({ args, allowPositionals: true, options: { branch: { type: "string" }, commit: { type: "string", default: "HEAD" }, since: { type: "string" }, at: { type: "string" }, by: { type: "string" }, title: { type: "string" }, link: { type: "string", multiple: true } } });
   if (!["passed", "failed"].includes(result) || !values.branch) throw new Misuse("pushed takes passed or failed, and --branch");
@@ -343,13 +357,13 @@ function pushed(args) {
   if (!sha) throw new Misuse(`${values.commit} isn't a commit here`);
   const since = Number(values.since) * 1000 || at, carries = carried(cwd, repo, values.branch, sha, since);
   append({ id: `push-${sha.slice(0, 12)}`, push: result, sha, since: new Date(since).toISOString(), ...(carries.length && { carries }), ...(values.by === undefined && { session: sessionHere() }), branch: values.branch, repo, by, title: git(cwd, "log", "-1", "--format=%s", sha) || values.title, // GitHub cuts a long one, so that is for a commit that isn't here.
-    links: values.link ?? [] }, at);
+    links: values.link ?? [], commits: commitsOf(cwd, repo, values.branch, sha, carries) }, at);
 }
 
-// The work in a merged pull request is told best by the last message of a session on its branch, since
-// the one before it merged. With none, like one made on GitHub, its own title says it.
+// A merged pull request is told by its own title and what its description says first, which are about all of it. The last
+// message of a session on its branch, since the one before it merged, is only its last step, and says whose it is.
 function merged(args) {
-  const { values, positionals: [url = ""] } = parseArgs({ args, allowPositionals: true, options: { branch: { type: "string" }, title: { type: "string" }, at: { type: "string" }, by: { type: "string" } } });
+  const { values, positionals: [url = ""] } = parseArgs({ args, allowPositionals: true, options: { branch: { type: "string" }, title: { type: "string" }, more: { type: "string" }, at: { type: "string" }, by: { type: "string" } } });
   if (!/^https?:\/\/\S+$/i.test(url) || !values.branch || !oneLine(values.title)) throw new Misuse("merged takes the pull request's address, --branch and --title");
   const cwd = process.cwd(), repo = repoAt(cwd), by = values.by ?? "", at = Number(values.at) || Date.now(), dir = logDir();
   if (leaves(cwd, by, repo) || tooOld(at, dir)) return;
@@ -359,12 +373,12 @@ function merged(args) {
   // One that closes a little after the merge, like "it's merged", is still about it, unless it's on a later commit.
   const about = here.filter((line) => line.closed && line.at > before && line.at < at + SAME_WORK_MS), was = about.findLast((line) => line.at <= at);
   const last = about.findLast((line) => !was || line.at <= at || line.sha === was.sha);
+  const whole = plain(bare(oneLine(values.title))), title = cut(whole, TITLE_MAX - 1), more = [title !== whole && whole, values.more?.trim()].filter(Boolean).join("\n");
   // Two windows can tell of one merge at once, so without a message its address names the entry. So it does
   // when another pull request has the message's entry, as when the last one from this branch was told of late.
-  const whole = bare(oneLine(values.title)), short = cut(whole, TITLE_MAX - 1);
   const id = last && !lines.some((line) => line.merged && line.id === last.id) ? last.id : `merged-${createHash("sha256").update(url).digest("hex").slice(0, 12)}`;
-  const { title = short, more = short === whole ? "" : whole, links = [], report = "", sha = "", session = "" } = last ?? {};
-  append({ id, kind: "shipped", merged: url, title, more, by: last?.by ?? by, repo, branch: values.branch, sha, session, links, report }, at);
+  const { title: step = "", links = [], report = "", sha = "", session = "" } = last ?? {};
+  append({ id, kind: "shipped", merged: url, title, more, last: step, by: last?.by ?? by, repo, branch: values.branch, sha, session, links, report }, at);
 }
 
 // ---- answers typed in chat
@@ -516,8 +530,8 @@ const SPENT_DAYS = 3; // The day itself, and those before it that work on it can
 export function dayTimes(lines, day, projectsDir, now = Date.now()) {
   const all = entriesOf(lines).filter((entry) => entry.kind === "shipped"), shipped = all.filter((entry) => dayOf(entry.at) === day), tooks = shipped.map((entry) => entry.took).filter(Boolean);
   if (!shipped.length) return `Nothing shipped on ${day}.`;
-  const by = new Map(lines.filter((line) => (line.closed || line.merged) && line.session).map((line) => [line.id, line.session])), its = Map.groupBy(all, (entry) => by.get(entry.id));
-  const ids = new Set(shipped.map((entry) => by.get(entry.id)).filter((id) => id && its.get(id).length === 1)), end = Math.min(now, new Date(`${day}T00:00`).setHours(24) - 1);
+  const by = new Map(lines.filter((line) => (line.closed || line.merged) && line.session).map((line) => [line.id, line.session])), whose = ({ id }) => by.get(id) ?? by.get(id.slice(0, -13)), its = Map.groupBy(all, whose); // Work pushed after a pull request merged has the commit at the end of its id.
+  const ids = new Set(shipped.map(whose).filter((id) => id && its.get(id).length === 1)), end = Math.min(now, new Date(`${day}T00:00`).setHours(24) - 1);
   const costs = (ids.size ? spent({ projectsDir, days: SPENT_DAYS, now: end, ids }).bySession : []).filter((one) => one.units && !one.unpricedTokens).map((one) => one.units / UNITS_PER_DOLLAR).sort((a, b) => a - b);
   const usual = usualOf(tooks), took = usual && `usually live in ${duration(usual.usual)}, half of them in ${duration(usual.from)} to ${duration(usual.to)}`;
   const went = usual?.parts.map(({ says, share }) => `${says} ${Math.round(share * 100)}%`).join(", "), cost = costs.length > 0 && `usually $${middle(costs).toFixed(2)} each`;
