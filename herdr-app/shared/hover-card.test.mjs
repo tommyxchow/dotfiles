@@ -20,6 +20,7 @@ function rows() {
     up: () => { let shows = []; for (let i = 0; i < 4; i++) shows = frame(); return cards.warm && !shows.length ? text(inside(cards.on)) : shows.join(); },
     to: (id, from = null) => { draw(id).handlers.on_hover(true, cx); if (from) draw(from).handlers.on_hover(false, cx); }, off: (id) => draw(id).handlers.on_hover(false, cx),
     onto: (id) => inside(id).handlers.on_hover(true, cx),
+    cx, move: (id, position, bounds, pressed_button) => draw(id).handlers.on_mouse_move({ position, bounds, pressed_button }, cx),
     pass: (ms) => { const until = now + ms; for (;;) { const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; waits.splice(waits.indexOf(due), 1); now = due.at; due.fn(cx); } now = until; },
   };
 }
@@ -94,6 +95,49 @@ test("whether the pointer is on a row goes by where it is, though Herdr said it 
   const r = rows(), at = { x: 20, y: 10 }, was = globalThis.window; globalThis.window = { mouse_position: () => at, viewport_size: () => ({ width: 900, height: 900 }) }; tt.after(() => { globalThis.window = was; });
   r.cards.near = { id: "a", box: { x: 0, y: 0, width: 40, height: 20 } }; r.cards.on = "a";
   assert.equal(r.cards.onRow("a"), true); at.y = 30; assert.equal(r.cards.onRow("a"), false); at.y = 10; assert.equal(r.cards.onRow("b"), false);
+});
+
+// Herdr says once that the pointer is on a row, and then nothing more about it (hover-card.js, `lost`).
+function silent(tt) {
+  const r = rows(), card = { x: 60, y: 0, width: 100, height: 400 }, boxes = { a: { x: 0, y: 0, width: 40, height: 20 }, b: { x: 0, y: 20, width: 40, height: 20 } }, was = globalThis.window;
+  tt.after(() => { globalThis.window = was; });
+  const to = (x, y, pressed_button) => {
+    const position = { x, y }; globalThis.window = { ...was, mouse_position: () => position };
+    if (r.cards.on && r.cards.warm) r.cards.moved(r.cards.on, { position, bounds: card, pressed_button }, r.cx);
+    for (const [id, box] of Object.entries(boxes)) if (x <= 40 && y >= box.y && y < box.y + box.height) r.move(id, position, box, pressed_button);
+  };
+  return { ...r, at: to, start: (id, y) => { r.to(id); to(20, y); r.pass(600); assert.equal(r.up(), `about ${id}`); } };
+}
+
+test("a card goes once the pointer is off it and its row, though Herdr never said it left, and comes again when it's back", (tt) => {
+  const r = silent(tt);
+  r.start("a", 10);
+  r.at(20, 12); r.pass(1000); assert.equal(r.up(), "about a", "still on the row");
+  r.at(20, 500); r.at(20, 600); r.pass(1000); assert.equal(r.up(), "", "off both");
+  r.at(20, 10); r.pass(600); assert.equal(r.up(), "about a", "back, which Herdr doesn't say either");
+  r.off("a"); r.pass(1000); assert.equal(r.up(), "", "and when it does say so");
+});
+
+for (const ends of ["hide", "finish"]) {
+  test(`a row Herdr went silent about opens again after its card is taken down from inside (${ends})`, (tt) => {
+    const r = silent(tt);
+    r.start("a", 10); r.at(80, 10); r.onto("a"); r.cards[ends](r.cx); r.pass(1000); assert.equal(r.up(), "");
+    r.at(20, 500); r.at(20, 10); r.pass(600); assert.equal(r.up(), "about a");
+  });
+}
+
+test("a click on the row takes its card down until the pointer has left", (tt) => {
+  const r = silent(tt);
+  r.start("a", 10); r.cards.hide(r.cx); r.at(20, 11); r.pass(1000); assert.equal(r.up(), "");
+});
+
+test("each row Herdr went silent about is remembered, and a drag or a quick pass over one opens nothing", (tt) => {
+  const r = silent(tt);
+  r.start("a", 10); r.at(20, 500); r.pass(1000); r.start("b", 30); r.at(20, 500); r.pass(1000);
+  r.at(20, 10); r.pass(600); assert.equal(r.up(), "about a", "the first of the two");
+  r.at(20, 500); r.pass(1000); r.at(20, 10, "left"); r.pass(1000); assert.equal(r.up(), "", "dragging");
+  r.at(20, 10); r.pass(50); r.at(20, 500); r.pass(1000); assert.equal(r.up(), "", "gone again before it opened");
+  r.at(20, 10); r.pass(600); assert.equal(r.up(), "about a", "and a rest still opens it");
 });
 
 test("a pointer on its way to the card finds it as it was, and is still on it there", () => {
