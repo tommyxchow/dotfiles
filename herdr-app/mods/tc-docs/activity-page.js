@@ -13,6 +13,8 @@ import { harnessIcon } from "./shared/app-icon.js";
 import { Gists } from "./shared/gist-view.js";
 import { codeFont } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { imageCopier } from "./shared/doc-images.js";
+import { drawn, finder, fitted } from "./shared/saved-picture.js";
 import { pageOf } from "./shared/markdown.js";
 import { TOOK_ROOM, tookLine } from "./shared/took-view.js";
 import { BESIDE_WORDS, Counted, Pieces, drawPiece, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
@@ -48,6 +50,8 @@ function textOf(entry) {
   return texts.get(entry).text;
 }
 
+const copyPicture = imageCopier("activity-images");
+
 export class ActivityPage {
   constructor(cx) {
     this.onPage = onView(cx); this.views = new RowViews();
@@ -55,7 +59,7 @@ export class ActivityPage {
     this.copy = new ChatCopy();
     this.kind = localStorage.getItem("activity.kind") || null;
     this.opened = localStorage.getItem("activity.opened") || null;
-    this.gists = new Gists({ read: (entry) => readTextFile(reportPath(entry)) });
+    this.gists = new Gists({ read: (entry) => readTextFile(reportPath(entry)), find: finder(copyPicture, home()) });
     this.reports = new Map(); // An entry's report file -> its pieces, or null for one that's gone.
     this.reading = null; // The entry whose report is open under it.
     this.wanted = null; // The entry to open once the log is read.
@@ -307,6 +311,8 @@ export class ActivityPage {
     const reading = this.reading === entry.id;
     const took = tookLine(t, id, entry, Math.min(TOOK_ROOM, width));
     const says = reading ? [] : story(t, id, entry, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room: width, past: said });
+    const picture = !reading && fitted(t, this.gists.picture(entry), width);
+    if (picture) says.push(drawn(picture).rounded(RADIUS).border_1().border_color(t.border));
     const links = linkRow([report, ...linksOf(t, id, entry)].filter(Boolean)).map((el) => el.text_size(TEXT));
     const inside = [...says, ...took, ...links, ...(reading ? [this.report(t, entry, width, layout, docs, cx)] : [])];
     return box.bg(t.hover).child(row).when(inside.length > 0, (el) => el.child(v_flex().pl(PAD + text).pr(PAD).pb(10).gap(8).text_size(ROW_TEXT).line_height(1.5).children(inside)));

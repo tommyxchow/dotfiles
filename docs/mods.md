@@ -41,6 +41,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   The words are out of the whole report, without how the work got there (`HOW`), what was checked (`CHECKED`) and lists meant for the next
   builder (`ASIDE`). When a card says something odd, print what it picks for every report on this machine before changing one of those
   lists, since a word that fixes one hides another.
+  The picture on top is the one its agent saved for its card on Home, and `shared/saved-picture.js` finds it.
 - **"Close finished" on the sidebar's Idle heading is `finished.js` and `finish.mjs` in `tc-side`.** The script judges and closes, and
   the other draws. The reasons a session stays open are `WHY` in `finished.js`, and what counts as finished is in the header of `finish.mjs`,
   which asks as `finished-workers.sh` in the `hq` skill does, so a change to one is worth making in both. Try it on sessions you start in a private window.

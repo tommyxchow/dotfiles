@@ -9,6 +9,7 @@ import { atFirst, gistOf } from "./gist.js";
 import { wordLines } from "./lines.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { literal } from "./markdown.js";
+import { mayCome } from "./saved-picture.js";
 
 const DOT = 4, BESIDE = 8, CHECK = "mods/tc-docs/check.svg", ALERT = "mods/tc-docs/triangle-alert.svg";
 // Bold letters are wider than the ones a line is measured in.
@@ -44,14 +45,15 @@ export function gistLines(t, id, gist, { size = TEXT, high = Math.round(TEXT * 1
 
 // ---- what the reports say
 
-// How long after one whose report couldn't be read is looked at again, and how often at most.
+// How long after one whose report couldn't be read, or that may still get its picture, is looked at again, and how often at most for a report.
 const AGAIN = 30_000, TRIES = 3, LATE = 1000;
 // A session that closes again keeps its entry, and its report's name when the commit is the same, with other words in it.
 const keyOf = ({ id, report, at, change }) => [id, report, at, change].join("\n"), whole = ({ kind }) => kind === "decided" || kind === "wrong"; // Which have no report to read.
 
 // The entries a view draws, each read once, ahead of its card: one that grew under the pointer would move what's being read.
+// `find` looks for an entry's picture (saved-picture.js).
 export class Gists {
-  constructor({ read }) { Object.assign(this, { read, known: new Map(), asked: new Map(), landed: 0, wake: null }); }
+  constructor({ read, find }) { Object.assign(this, { read, find, known: new Map(), asked: new Map(), landed: 0, wake: null }); }
 
   // Asked for in a draw, where nothing can be read, and read by `watch`.
   want(entries) {
@@ -81,9 +83,11 @@ export class Gists {
     const { entry, key } = job, was = this.known.get(entry.id), tries = was?.key === key ? was.tries + 1 : 1;
     const report = entry.report ? await this.read(entry).catch(() => null) : null;
     const gist = gistOf(entry, report); // Here and not in a draw, which has even less time.
+    await cx.sleep(1);
+    const picture = await this.find(entry, report, (ms) => cx.sleep(ms)).catch(() => null);
     const unread = entry.report && report === null && tries < TRIES;
-    const again = unread ? Date.now() + AGAIN : Infinity;
-    this.known.set(entry.id, { key, tries, again, gist });
+    const again = unread || (!picture && mayCome(entry)) ? Date.now() + AGAIN : Infinity;
+    this.known.set(entry.id, { key, tries, again, gist, picture });
     if (this.asked.get(entry.id) === job) this.asked.delete(entry.id);
     // Those that land together are one draw.
     const turn = ++this.landed;
@@ -100,4 +104,5 @@ export class Gists {
     const { title } = atFirst(entry), read = this.of(entry).title;
     return title.endsWith("…") && read.startsWith(title.slice(0, -1)) ? read : title;
   }
+  picture(entry) { return this.known.get(entry.id)?.picture ?? null; }
 }

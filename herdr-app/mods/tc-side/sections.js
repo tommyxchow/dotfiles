@@ -5,7 +5,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { readTextFile, run } from "herdr";
+import { home, readTextFile, run } from "herdr";
 import { GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, dayHeading, goTo, heading, line, nameOf, sized } from "./parts.js";
 import { COLUMN, answeredCard, cardIcon, cardTop, columnOf } from "./shared/inbox-cards.js";
 import { Pipeline, countsOf, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
@@ -18,6 +18,8 @@ import { ActivityLog, ChatCopy, appOf, credit, joint, kindIcon, linkRow, linkTo,
 import { Gists } from "./shared/gist-view.js";
 import { CARD_SIDE, HoverCards } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
+import { imageCopier } from "./shared/doc-images.js";
+import { drawn, finder, fitted } from "./shared/saved-picture.js";
 import { stateColor, stepState } from "./shared/work-states.js";
 import { tookLine } from "./shared/took-view.js";
 import { figures, lineCounts } from "./shared/figures.js";
@@ -42,6 +44,8 @@ const TIMES_FROM = 200;
 const NAME_LEAST = 90;
 // Room for the report, a commit and a doc on one line beside the copy button.
 const CARD = 360;
+// With a picture it's as wide as an agent's card on Home with one, so the picture is as big as it was drawn.
+const PICTURED = 400;
 // How many rows of a section show before the rest are a press away: a morning's worth of reviews, with your own work still
 // in sight under them, and what Activity had since you last looked.
 const MOST = { [REVIEWS.id]: 5, activity: 7 };
@@ -63,11 +67,13 @@ const isReview = (row) => Boolean(row.asked);
 const standsOf = (row) => (isReview(row) ? waitSays(row) : row.number ? stateOf(row.state).says : wordsOf(row));
 const roomFor = (rows, width) => width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - Math.max(...rows.map((row) => textPx(standsOf(row), TEXT))) >= NAME_LEAST;
 
+const copyPicture = imageCopier("side-images");
+
 export class Sections {
   constructor(cx, persist) {
     this.log = new ActivityLog(DAYS);
     this.copy = new ChatCopy();
-    this.gists = new Gists({ read: (entry) => readTextFile(reportPath(entry)) });
+    this.gists = new Gists({ read: (entry) => readTextFile(reportPath(entry)), find: finder(copyPicture, home()) });
     this.cards = new HoverCards();
     this.clicks = new Clicks();
     this.laid = []; // What the last draw put in the list, in order: { id, section, margin, heading }.
@@ -292,17 +298,19 @@ export class Sections {
       .when(times > 0, (el) => el.child(line(day(entry.at, { now })).w(times).ml(GAP).flex_none().text_right().text_color(lookOf(t).faint)));
     // What's read while its card is up waits for the next one, since a card that grew would move what's under the pointer.
     const gist = this.cards.asOpened(id, "gist", this.gists.of(entry)), title = this.cards.asOpened(id, "title", this.gists.title(entry));
-    return div().id(`activity-row-${entry.id}`).flex_none().child(this.cards.card(id, t, row, () => this.entryCard(t, entry, more, { now, address, app, gist, title }), { beside: true, width: CARD }));
+    const picture = this.cards.asOpened(id, "picture", fitted(t, this.gists.picture(entry), PICTURED - 2));
+    const width = picture ? PICTURED : CARD, head = picture && { high: picture.high, el: drawn(picture).rounded_t(lookOf(t).box - 1) };
+    return div().id(`activity-row-${entry.id}`).flex_none().child(this.cards.card(id, t, row, () => this.entryCard(t, entry, more, { now, address, app, gist, title, width }), { beside: true, width, head }));
   }
 
   // The line that says whose it was goes to that session while it's live.
-  entryCard(t, entry, more, { now, address, app, gist, title }) {
+  entryCard(t, entry, more, { now, address, app, gist, title, width }) {
     const id = `card-${entry.id}`, leave = (go) => (_e, cx) => { this.cards.hide(cx); go(); };
     const report = entry.report && linkTo(t, `${id}-report`, "Open the report", "Open it in Docs", (cx) => { this.cards.hide(cx); run(`tc-docs.report=${entry.id}`); }).flex_none();
     // One answer alone looks as it does on the Inbox's card.
     const [one, another] = toldIn(entry) ?? [], alone = one && !another && !one.back, by = div().id(`${id}-by`).text_color(t.dim).when(Boolean(address), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(leave(() => goTo(address)))).child(credit(t, entry, now, app, Boolean(address)));
     // Its words and links start where its title does.
-    const column = alone ? columnOf(one.id) : COLUMN, inset = (el) => el.pl(column), titled = (words) => this.copy.titled(t, `${id}-copy`, entry, words, { width: room, size: TEXT }), room = CARD - 2 * CARD_SIDE - column;
+    const column = alone ? columnOf(one.id) : COLUMN, inset = (el) => el.pl(column), titled = (words) => this.copy.titled(t, `${id}-copy`, entry, words, { width: room, size: TEXT }), room = width - 2 * CARD_SIDE - column;
     return v_flex().gap(8).child(alone ? answeredCard(t, one, { under: by, titled }) : cardTop(t, cardIcon(kindIcon(t, entry.kind)), titled(title), by))
       .children(alone ? [] : [...story(t, id, entry, gist, { room, past: title }), ...tookLine(t, id, entry, room).map((line) => div().child(line))].map(inset))
       .children(linkRow([report, ...linksOf(t, id, entry)].filter(Boolean)).map(inset))

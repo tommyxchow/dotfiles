@@ -2589,6 +2589,19 @@ test("each kind has its own color, and what went wrong is neither the red of wha
   assert.equal(new Set([color("wrong"), t.needs, t.ansi1, t.ansi3, t.needs_words]).size, 5);
 });
 
+test("an entry's card has its agent's picture on top, one saved near when it finished, and draws it anew each time", async () => {
+  const home = tempFolder("side-test-").replaceAll("\\", "/"), reports = `${home}/.local/state/activity/reports`, card = (folder, minutes) => { mkdirSync(`${home}/docs/${folder}/card`, { recursive: true }); for (const size of ["small", "big"]) writeFileSync(`${home}/docs/${folder}/card/dark-${size}.png`, `${folder} ${size}`); writeFileSync(`${home}/docs/${folder}/card/card.json`, JSON.stringify({ at: NOW - minutes * 60_000, light: false, big: [796, 290], small: [384, 304] })); };
+  mkdirSync(reports, { recursive: true });
+  card("nav", 30); card("old", 3 * 24 * 60); card("slow", -60);
+  for (const id of ["a", "b", "c"]) writeFileSync(`${reports}/2026-12-19-${id}.md`, "The menu keeps its place.\n\n- **Rows** stay where they are.\n- **Groups** fold.\n");
+  const page = await activity([], { ...logged([{ id: "a", by: "nav", report: "2026-12-19-a.md" }, { id: "b", by: "old", report: "2026-12-19-b.md" }, { id: "c", by: "", report: "2026-12-19-c.md" }, { id: "d", by: "slow", title: "A slow one", report: "2026-12-19-d.md" }], home), appHome: `${home}/app` });
+  const { gists } = page.side.sections, heads = (id) => findAll(page.rest(id), (n) => n.kind === "image").length;
+  page.row("activity-a"); for (let i = 0; i < 400 && gists.asked.size; i++) await new Promise((done) => setTimeout(done, 5));
+  assert.deepEqual(["activity-a", "activity-b", "activity-c", "activity-d"].map(heads), [1, 0, 0, 0], "a picture saved days before, or well after, is of other work");
+  page.rest("activity-a"); const [once, again] = [0, 1].map(() => findAll(page.row("activity-a-inside"), (n) => n.kind === "image")[0]);
+  assert.ok(once && again && once !== again, "Herdr takes an element only once, so an open card's picture is a new one in each draw");
+});
+
 test("on the narrowest sidebar the heading keeps the bare count and See all, and folded only the count", async () => {
   const { row, cx } = await activity([{ id: "a", title: "Hi", by: "nav" }, { id: "b", title: "Hi", by: "calendar-survey" }], { width: 160 });
   assert.equal(text(row("activity-a")), "Hi", "with no room for both, the words win over the time");
