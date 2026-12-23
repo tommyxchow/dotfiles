@@ -336,8 +336,8 @@ export default class Tabs extends View {
   // A press doesn't start moving the window as one on the bare row does.
   down(cx) { cx.stop_propagation(); this.last = null; }
 
-  // Where a menu hangs under the button that was pressed, whose box is `under`, rather than over it at the pointer.
-  hung() { const box = this.under; return box && { x: box.x, y: box.y + box.height + 4 * settings().zoom }; }
+  // Opens a menu that hangs under the button that was pressed, whose box is `under`, rather than over it at the pointer.
+  hang(size, given, mod) { openMenu(this.under, size, given, mod, { gap: 4 }); }
 
   button(t, id, icon, label, action, { size = ROW, round = false } = {}) {
     const el = lit(t, id, div(), { radius: round ? size / 2 : lookOf(t).corner }).size(size).flex_none().flex().items_center().justify_center()
@@ -508,7 +508,7 @@ export default class Tabs extends View {
       const needs = red ? shown.filter(tab => !tab.active && faces.get(tab.id).state === "blocked").length : 0, label = [openTabs(shown.length), needs && count(needs, "needs you", "need you")].filter(Boolean).join(", ");
       const el = lit(t, "tab-list", h_flex()).h(ROW).min_w(button - 4).px(8).gap(6).items_center().justify_center().text_size(TEXT).font_medium().text_color(red ? t.foreground : t.muted).when(red, el => el.bg(needsTint(t))).hover(s => s.text_color(t.foreground)).cursor_pointer()
         .accessibility_label(label).on_mouse_down("left", (e, cx) => { this.down(cx); this.under = e.bounds; })
-        .on_click(() => openMenu(this.hung(), { width: HIDDEN_WIDTH, height: hiddenHeight(shown.length) }, { hidden: ids }, "tc-tabs"))
+        .on_click(() => this.hang({ width: HIDDEN_WIDTH, height: hiddenHeight(shown.length) }, { hidden: ids }, "tc-tabs"))
         .when(red || state === "wrong", el => el.child(rowMark(t, state))).child(red ? `${needs} of ${shown.length}` : String(shown.length)).child(svg("mods/tc-docs/chevron-down.svg").size(12));
       return div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center().mr(4).child(el.map(tipOn(t, "tab-list", label)));
     };
@@ -548,7 +548,7 @@ export default class Tabs extends View {
           .children([...shown.map(item), ...shown.filter(tab => tab.id === up?.id).map(lifted)])))
       .when(listed, el => el.child(list()))
       .child(div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center()
-        .child(this.button(t, "tab-new", svg("mods/workspace-chrome/plus.svg").size(ICON), "New tab", () => openMenu(this.hung(), { width: 250, height: 640 }, { tab: "new" }))))
+        .child(this.button(t, "tab-new", svg("mods/workspace-chrome/plus.svg").size(ICON), "New tab", () => this.hang({ width: 250, height: 640 }, { tab: "new" }))))
       .child(div().id("grab").flex_1().min_w(grab))
       .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center().gap(2)
         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))

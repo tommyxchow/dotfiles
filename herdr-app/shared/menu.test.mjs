@@ -21,3 +21,19 @@ test("a long menu's rows run on to its ends, and its first and last keep the roo
   assert.ok(outside < style(list, "px"), "less than that is blank where a row is cut");
   assert.ok(rows.slice(1, -1).every((row) => !room(row, "pt") && !room(row, "pb")));
 });
+
+test("a menu hangs under its button, or stands on it where there's no room, with their edges lined up", () => {
+  const waits = [], cx = { focus_handle: () => ({}), notify() {}, timer: { after: (_ms, then) => waits.push(then) } }, t = dress(new Motion().on(theme(), null));
+  globalThis.window = { viewport_size: () => ({ width: 1000, height: 800 }) };
+  try {
+    const opens = (x, y, more) => {
+      const menu = new Menu("m", cx), draw = () => menu.render(t, "Sort", [{ id: "a", label: "A", action() {} }], { width: 240, ...more });
+      find(draw(), "m-button").handlers.on_mouse_down({ bounds: { x, y, width: 60, height: 28 } }, cx);
+      menu.setOpen(true, cx); draw();
+      findAll(draw(), (n) => Boolean(n.handlers?.on_size_change))[0]?.handlers.on_size_change({ width: 240, height: 98 }, cx);
+      return [style(findAll(draw(), (n) => n.kind === "popover")[0], "anchor"), style(find(draw(), "m-list"), "top")];
+    };
+    assert.deepEqual([opens(40, 40), opens(40, 600), opens(40, 750), opens(900, 40), opens(900, 750)], [["top_left", -4], ["top_left", -4], ["bottom_left", 4], ["top_right", -4], ["bottom_right", 4]]);
+    assert.deepEqual([opens(500, 40, { align: "right" }), opens(20, 40, { align: "right" })], [["top_right", -4], ["top_left", -4]]);
+  } finally { delete globalThis.window; }
+});

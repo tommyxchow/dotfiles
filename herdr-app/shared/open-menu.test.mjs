@@ -31,3 +31,22 @@ test("a menu taller than the window is as tall as fits, at any zoom, and any oth
   assert.deepEqual(opens(516, 1), [500, 476]);
   assert.deepEqual(opens(1016, 2), [500, 476]);
 });
+
+test("a menu near the window's bottom or right opens up or to the left, off what was pressed, with its foot where it was asked for", () => {
+  const opens = (at, more, zoom = 1) => {
+    globalThis.window = { viewport_size: () => ({ width: 1000 * zoom, height: 800 * zoom }) };
+    try { host.reset({ settings: { zoom } }); openMenu(at, { width: 200, height: 300 }, {}, "tc-menu", more); } finally { delete globalThis.window; }
+    const [, { at: from, width, height, props }] = host.ran.find(([name]) => name === "openOverlay"), { left, top, right, bottom, up = false } = props.shade;
+    assert.deepEqual([width - left - right, height - top - bottom], [200, 300]);
+    assert.ok(from.x >= 8 && from.y >= 8 && from.x + width * zoom <= 1000 * zoom - 8 && from.y + height * zoom <= 800 * zoom - 8, "or Herdr would push it off its place");
+    return [from.x / zoom + left, from.y / zoom + top, up];
+  };
+  assert.deepEqual(opens({ x: 300, y: 200 }), [300, 200, false]);
+  assert.deepEqual(opens({ x: 300, y: 700 }), [300, 400, true]);
+  assert.deepEqual(opens({ x: 950, y: 200 }), [750, 200, false]);
+  assert.deepEqual(opens({ x: 1900, y: 1400 }, {}, 2), [750, 400, true]);
+  const button = { x: 900, y: 750, width: 60, height: 28 };
+  assert.deepEqual(opens(button, { gap: 4 }), [760, 446, true], "over a button, with their right edges lined up");
+  assert.deepEqual(opens({ ...button, x: 300, y: 10 }, { gap: 4 }), [300, 42, false]);
+  assert.deepEqual(opens({ x: 300, y: 480 }, { spot: true }), [300, 480, false]);
+});

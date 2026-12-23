@@ -4,10 +4,10 @@
 
 import { div } from "gpui-kit";
 import { Popup } from "gpui-base";
-import { settings } from "herdr";
 import { textPx, wordLines } from "./lines.js";
 import { TEXT, ROW, UI_FONT, lookOf } from "./look.js";
 import { GONE_MS, Motion, NEXT, pop } from "./motion.js";
+import { EDGE, anchorOf, gapTo, placed, slideFrom, unzoomed, windowRoom } from "./place.js";
 
 // How long the pointer rests before the first one, and how long the last one outlasts it: past the time a pointer
 // takes over the gap between two buttons, so a row of them reads as one.
@@ -23,11 +23,12 @@ const short = (words) => { const letters = typeof words === "string" ? [...words
 // "…", would do the same to its tooltip, and nothing takes a "…" off again. So the lines are broken here, each short enough
 // that neither shows.
 const linesOf = (words) => String(short(words)).split("\n").flatMap((line) => wordLines(line, TEXT, LINE, Infinity));
-// It opens above, except this close to the window's top, where it would cover the tabs or the bar over a panel.
-const HEAD = 100;
-// How near the far side it comes: the window's, or that of a part of it whose view says how wide it is, in
-// `motion.tipsWithin`. A part this narrow, like the folded sidebar, has its tooltips beside it.
-const EDGE = 8, NARROW = 100;
+// It opens above, unless that would cover the tabs or the bar over a panel, which are this far down.
+const HEAD = 66;
+const LINE_TALL = 18, SLIDE = 4;
+// How narrow a part of the window is that has its tooltips beside it, like the folded sidebar. A part whose view says how
+// wide it is, in `motion.tipsWithin`, keeps them inside.
+const NARROW = 100;
 
 // The tooltips of one view, kept on its Motion. The first waits for the pointer to rest and fades in; along a row of
 // buttons the next ones are simply there. A press or a scroll takes it away until the pointer has left and come back,
@@ -104,39 +105,35 @@ export class Tips {
   }
 
   // The part that follows the pointer, laid over what the control draws, taking no room and none of its clicks.
-  layer(t, id, words, below) {
+  layer(t, id, words, side) {
     this.drawn.add(id);
     const on = this.on === id, hide = (_e, cx) => this.hide(cx);
     // A page left by a key and come back to says nothing of a pointer that left it meanwhile, nor does a row that moved away.
     const follows = ({ position }, cx) => { const box = this.over.get(id); if (box && !holds(box, position)) this.leave(id, cx); };
     return div().id(`${id}-tip`).absolute().inset_0().role("tooltip").accessibility_label(words)
       .on_hover((over, cx) => { if (!over) this.leave(id, cx); }).on_mouse_move((e, cx) => this.move(id, e, cx)).on_mouse_down("left", hide).on_mouse_down("right", hide).on_scroll_wheel(hide)
-      .when(this.over.has(id), (el) => el.on_window_mouse_move(follows)).when(on, (el) => el.child(this.shown(t, id, linesOf(words), below)));
+      .when(this.over.has(id), (el) => el.on_window_mouse_move(follows)).when(on, (el) => el.child(this.shown(t, id, linesOf(words), side)));
   }
 
-  shown(t, id, lines, below) {
-    const { corner, line } = lookOf(t), zoom = settings()?.zoom ?? 1, box = this.over.get(id), room = t.motion.tipsWithin || edgeOf(zoom);
-    const { x = 0, y = Infinity, width = 0 } = box ? { x: box.x / zoom, y: box.y / zoom, width: box.width / zoom } : {};
-    const wide = Math.min(WIDTH, Math.max(0, ...lines.map((line) => textPx(line, TEXT))) + 2 * PAD + 2), beside = room < NARROW, under = below ?? y < HEAD;
-    // From the control's left edge, or up to its right one where that would leave the part it's in.
-    const end = !beside && x + wide > room - EDGE && x + width - wide >= EDGE;
-    const anchor = beside ? "left_center" : `${under ? "top" : "bottom"}_${end ? "right" : "left"}`;
-    const from = beside ? { left: -4 } : { top: under ? -4 : 4 };
-    return Popup.new(`${id}-tip-at`, div().size_full()).absolute().inset_0().anchor(anchor)
-      // The gap is padding, since a margin isn't counted in where it opens.
+  shown(t, id, lines, { below = false, end = false }) {
+    const { corner, line } = lookOf(t), box = this.over.get(id), within = t.motion.tipsWithin, beside = within < NARROW, view = windowRoom();
+    const wide = Math.min(WIDTH, Math.max(0, ...lines.map((line) => textPx(line, TEXT))) + 2 * PAD + 2), tall = Math.max(ROW, lines.length * LINE_TALL + 10);
+    const want = beside ? "right" : below ? "below" : "above";
+    const at = box ? placed(unzoomed(box), { width: wide, height: tall }, want, { gap: GAP, end, room: { ...view, top: beside ? view.top : HEAD, ...(within && !beside && { right: within - EDGE }) } }) : { side: want, end };
+    // Beside one it's level with its middle, since both are about a row tall.
+    return Popup.new(`${id}-tip-at`, div().size_full()).absolute().inset_0().anchor(beside ? (at.side === "right" ? "left_center" : "right_center") : anchorOf(at))
       // It takes the clicks of what it covers, so it goes as soon as the pointer leaves for it.
-      .content(div().id(`${id}-tip-over`).on_mouse_move(({ position }, cx) => { if (!box || !position || !holds(box, position)) this.hide(cx); }).when(beside, (e) => e.pl(GAP)).when(!beside && under, (e) => e.pt(GAP)).when(!beside && !under, (e) => e.pb(GAP))
-        .child(pop(div(), this.up, from).id(`${id}-tip-words`).min_h(ROW).max_w(WIDTH).px(PAD).py(4).rounded(corner).border_1().border_color(line).bg(t.popover).shadow_md()
-          .font_family(UI_FONT).text_size(TEXT).line_height("18px").text_color(t.foreground).font_normal().whitespace_normal().text_decoration_0().children(lines.map((line) => div().child(line)))));
+      .content(div().id(`${id}-tip-over`).on_mouse_move(({ position }, cx) => { if (!box || !position || !holds(box, position)) this.hide(cx); }).map(gapTo(at.side, GAP))
+        .child(pop(div(), this.up, slideFrom(at.side, SLIDE)).id(`${id}-tip-words`).min_h(ROW).max_w(WIDTH).px(PAD).py(4).rounded(corner).border_1().border_color(line).bg(t.popover).shadow_md()
+          .font_family(UI_FONT).text_size(TEXT).line_height(`${LINE_TALL}px`).text_color(t.foreground).font_normal().whitespace_normal().text_decoration_0().children(lines.map((line) => div().child(line)))));
   }
 }
-// Where the window ends. A test has none.
-const edgeOf = (zoom) => { const width = globalThis.window?.viewport_size?.().width; return width ? width / zoom : Infinity; };
 const holds = (box, { x, y }) => x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
 
 // With no `words` the control is drawn the same and nothing opens, so one that comes and goes never moves anything.
-// `below` says which side it opens on where the usual one would cover something. `within` is the id of the row it's in, one
-// drawn with `lit`: the part that follows the pointer is there only while the pointer is on that row. Herdr lays every one out
+// `below` says which side it opens on where the usual one would cover something, and `end` lines it up with the control's
+// right edge, for the last one in a bar, whose tooltip would hang out past the bar's end. `within` is the id of the row it's
+// in, one drawn with `lit`: the part that follows the pointer is there only while the pointer is on that row. Herdr lays every one out
 // on each frame, and three or four to a row were most of what a long list cost it. Every view makes a Motion; only a
 // test's bare theme has none.
-export const tipOn = (t, id, words, { below, within } = {}) => (el) => (!words || (within && t.motion instanceof Motion && !t.motion.has(within)) ? el : t.motion instanceof Motion ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, below)) : el.tooltip(words));
+export const tipOn = (t, id, words, { below, end, within } = {}) => (el) => (!words || (within && t.motion instanceof Motion && !t.motion.has(within)) ? el : t.motion instanceof Motion ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, { below, end })) : el.tooltip(words));

@@ -6,6 +6,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
 import { TEXT, ROW, FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, edge, lookOf } from "./look.js";
 import { NO_FILL, lit, pop, NEXT } from "./motion.js";
+import { Placing, anchorOf, slideFrom, unzoomed } from "./place.js";
 import { barRoom, scrollBar } from "./scroll-bar.js";
 import { tipOn } from "./tip.js";
 
@@ -32,6 +33,8 @@ export class Menu {
     this.at = -1; // The row the arrow keys are on; none until one is pressed.
     this.up = true; // Whether it has come all the way in.
     this.held = false; // Whether it has had the keyboard since it opened.
+    this.box = null; // Where its button is, from the press that opened it.
+    this.placing = new Placing();
     this.handle = cx.focus_handle();
     this.scroll = ScrollHandle.new();
   }
@@ -41,9 +44,10 @@ export class Menu {
     this.at = -1;
     this.held = false;
     this.placed = false;
+    this.placing.clear();
     if (open) this.motion?.over.clear(); // Herdr never says the pointer left what an open menu covers, so it would stay lit after.
     this.up = !open; // Drawn a step away first, then it drops into place. Closing is at once.
-    if (open) cx.timer.after(NEXT, (cx) => { this.up = true; cx.notify(); });
+    if (open) cx.timer.after(NEXT, (cx) => { this.up = true; this.placing.settle(); cx.notify(); });
     cx.notify();
   }
 
@@ -81,23 +85,26 @@ export class Menu {
   render(t, face, rows, { width, tip, align = "left", icon = false, tint = null }) {
     this.motion = t.motion;
     if (this.open && !this.placed) { this.placed = true; if (rows.some((row) => row.under)) this.scroll.scroll_to_item(Math.max(0, rows.findIndex((row) => row.here))); }
-    const button = lit(t, `${this.id}-button`, h_flex(), { color: this.open ? NO_FILL : t.hover }).h(ROW).when(Boolean(icon), (e) => e.w(icon === true ? ROW : icon).justify_center()).when(!icon, (e) => e.px(8).gap(4)).flex_none().items_center().cursor_pointer()
+    const button = lit(t, `${this.id}-button`, h_flex(), { color: this.open ? NO_FILL : t.hover }).h(ROW).when(Boolean(icon), (e) => e.w(icon === true ? ROW : icon).justify_center()).when(!icon, (e) => e.px(8).gap(4)).flex_none().items_center().cursor_pointer().on_mouse_down("left", ({ bounds }) => { if (bounds) this.box = bounds; })
       .text_size(TEXT).font_medium().text_color(this.open || tint ? t.foreground : t.muted).when(this.open || Boolean(tint), (e) => e.bg(this.open ? t.selected : tint))
       .hover((s) => s.text_color(t.foreground))
       .when(Boolean(tip) && !this.open, (e) => e.map(tipOn(t, `${this.id}-button`, tip)))
       .child(face)
       .when(!icon, (e) => e.child(svg("mods/workspace-chrome/chevron-down.svg").size(ICON).flex_none().text_color(t.dim)));
-    return Popover.new(this.id).anchor(align === "right" ? "top_right" : "top_left").open(this.open).track_focus(this.handle)
+    // Under its button, or over it where there's more room, with their edges lined up (place.js).
+    const { drop } = lookOf(t), most = (rows.some((row) => row.under) ? TALL_MAX : LIST_MAX) + 2 * (FLOAT_CLEAR + FLOAT_ENDS + 1);
+    const at = this.open ? this.placing.at(this.id, unzoomed(this.box), width, most, "below", { end: align === "right", gap: drop }) : { side: "below", end: align === "right" };
+    return Popover.new(this.id).anchor(anchorOf(at)).open(this.open).track_focus(this.handle)
       .on_open_change((open, cx) => this.setOpen(open, cx))
       .trigger(button)
-      .when(this.open, (e) => e.content(this.list(t, rows, width)));
+      .when(this.open, (e) => e.content(this.list(t, rows, width, at)));
   }
 
-  list(t, rows, width) {
+  list(t, rows, width, at = { side: "below", sure: true }) {
     const led = rows.some((row) => row.lead), picks = rows.some((row) => row.checked !== undefined);
-    const { box, line, faint, drop } = lookOf(t), corner = box - FLOAT_PAD - 1; // Its padding and its own line in from the edge.
+    const { box, line, faint, drop } = lookOf(t), over = at.side === "above", corner = box - FLOAT_PAD - 1; // Its padding and its own line in from the edge.
     // It holds the focus the popover hands over on opening, so the arrow keys reach it.
-    return pop(v_flex(), this.up, { top: -4 }).id(`${this.id}-list`).track_focus(this.handle).w(width).mt(drop).px(FLOAT_PAD).py(FLOAT_CLEAR).rounded(box).border_1().border_color(line).bg(t.popover).shadow_lg()
+    const list = pop(v_flex(), this.up, at.sure ? slideFrom(at.side, 4) : {}).id(`${this.id}-list`).map(this.placing.measures(this.id, () => !this.up, (cx) => cx.notify())).track_focus(this.handle).w(width).when(!over, (e) => e.mt(drop)).px(FLOAT_PAD).py(FLOAT_CLEAR).rounded(box).border_1().border_color(line).bg(t.popover).shadow_lg()
       .text_size(TEXT).text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, rows, cx))
       .on_scroll_wheel((_e, cx) => cx.stop_propagation())
@@ -121,5 +128,6 @@ export class Menu {
             .when(picks && row.on === undefined, (e) => e.child(div().w(ICON).flex_none().when(Boolean(row.checked), (slot) => slot.child(svg("mods/workspace-chrome/check.svg").size(ICON))))))
           .when(Boolean(row.line), (e) => e.child(div().mx(8).my(5).h(1).bg(line))))))
         .children(scrollBar(t, `${this.id}-rows`, this.scroll, { right: -FLOAT_PAD })));
+    return over ? div().pb(drop).child(list) : list; // A margin under it isn't counted in where it opens.
   }
 }

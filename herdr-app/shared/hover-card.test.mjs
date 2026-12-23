@@ -81,6 +81,25 @@ test("a card beside its row starts level with it, and is up from the pointer's r
   inside.handlers.on_hover(false, cx); pass(300); assert.equal(says("b"), null);
 });
 
+test("a card near an edge opens on the side with room, lined up with its row, and slides out of the row there", () => {
+  globalThis.window = { viewport_size: () => ({ width: 1000, height: 800 }) };
+  try {
+    const opened = (box, more) => {
+      const cards = new HoverCards(), cx = { notify() {}, timer: { after() {} } }; cards.on = "a"; cards.warm = true;
+      const draw = () => cards.card("a", t, "row", "words", more), all = (test) => findAll(draw(), test)[0];
+      findAll(draw(), (n) => n.elementId === "row-a")[0].handlers.on_mouse_move({ position: { x: box.x + 5, y: box.y + 5 }, bounds: box }, cx); cards.place.clear();
+      draw(); findAll(draw(), (n) => Boolean(n.handlers?.on_size_change))[0]?.handlers.on_size_change({ width: 339, height: 198 }, cx);
+      const el = all((n) => n.elementId === "a-inside");
+      return [style(all((n) => n.kind === "popup"), "anchor"), style(el, "top") ?? style(el, "left")];
+    };
+    const row = (x, y) => ({ x, y, width: 200, height: 28 });
+    assert.deepEqual([opened(row(30, 500)), opened(row(30, 60))], [["bottom_left", 6], ["top_left", -6]]);
+    assert.deepEqual([opened(row(30, 100), { below: true }), opened(row(30, 700), { below: true })], [["top_left", -6], ["bottom_left", 6]]);
+    assert.deepEqual([opened(row(30, 100), { beside: true }), opened(row(30, 740), { beside: true }), opened(row(780, 100), { beside: true })], [["top_left", -6], ["bottom_left", -6], ["top_right", 6]]);
+    assert.deepEqual(opened(row(780, 500)), ["bottom_right", 6]);
+  } finally { delete globalThis.window; }
+});
+
 test("a card with too much to say stops at its height and scrolls, from the top each time", () => {
   const cards = new HoverCards(), cx = { notify() {}, timer: { after() {} } }, says = () => findAll(cards.card("a", t, "row", "words", { beside: true }), (n) => n.elementId === "a-says")[0];
   cards.on = "a"; cards.warm = true;
