@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # For hq: the background wait HQ runs while a child works, started with the
 # Bash tool's background flag. It returns only for news: what
-# `hc wait --children any` prints for a child's news or a message typed to HQ,
+# `hc wait --children any` prints for a child's news,
 # "reason: moved" when a child's turn or status, checked every two minutes,
 # changed while the wait stayed silent, which a real wait once did for
 # 52 minutes, "reason: answered" with my words when I answered a child's
@@ -12,7 +12,9 @@
 # that only holds a background shell under Waiting, so a wait held with
 # nothing to hear would show HQ waiting all day; that is why it returns
 # idle, at the start after a short grace and at any check after. The checks
-# run in this shell, so waiting costs HQ no model calls. Portable to Git Bash
+# run in this shell, so waiting costs HQ no model calls. A message typed to HQ
+# ends hc's own wait too, but it reaches HQ by itself, in both harnesses, so
+# the wait goes on instead of adding an empty turn. Portable to Git Bash
 # and bash 3.2 on macOS.
 #
 # The two hours run as a loop of short waits, because on hc 0.1.23 a stopped
@@ -246,8 +248,9 @@ end_loop() {
 }
 # What a finished wait printed: timeout, idle (the empty list a newer hc
 # gives when no child is working), ended (only the exits of children HQ
-# ended on purpose), none, or news, which covers a message, a failure, and
-# anything this doesn't recognize, so nothing unknown loops.
+# ended on purpose), message (someone typed to HQ, with no child in it), none,
+# or news, which covers a failure and anything this doesn't recognize, so
+# nothing unknown loops.
 kind() {
   [ -n "$(tr -d ' \r\n' <"$out")" ] || { echo none; return; }
   ended_recently >"$gone"
@@ -255,6 +258,7 @@ kind() {
     ($gone | split("\n") | map(select(. != ""))) as $gone
     | if .reason == "timeout" then "timeout"
     elif .reason == "children" and .children == [] then "idle"
+    elif .reason == "message" and (.children // []) == [] then "message"
     elif .reason == "children" and all(.children[];
       (.terminal as $t | $gone | index([$t]) != null)
       and (.reason == "exit" or .exit_code != null or .signal != null)) then "ended"
@@ -467,6 +471,8 @@ while [ ! -e "$halt" ]; do
   case "$what" in
     timeout) [ "$SECONDS" -ge "$deadline" ] && ! only_asking && { news=1; break; } ;;
     ended) ;;
+    # hc can say it again until HQ takes the message, so this doesn't spin.
+    message) run /dev/null sleep "$confirm" ;;
     idle)
       # hc says nothing works; a child that moved is still told as moved,
       # and with none working the wait returns idle.

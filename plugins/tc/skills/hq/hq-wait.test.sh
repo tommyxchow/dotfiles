@@ -451,8 +451,19 @@ check "the two-hour deadline returns the wait's own timeout" 0 '^\{.*"reason":"t
 
 reset
 echo '{"children":[],"ended":true,"reason":"message"}' >"$stub/news"
+quiet_for 3 "a message typed to HQ, which reaches it by itself, ended the wait"
+rm -f "$stub/starts"
+(within 30 started_at_least 2
+  echo '{"children":[{"status":"done","terminal":"t3","turn":2}],"ended":true,"reason":"children"}' >"$stub/news") &
 out=$(bash "$hq/hq-wait.sh"); code=$?
-check "a message typed to HQ ends it" 0 '"reason":"message"' "$code" "$out"
+check "and a child's news after one still does" 0 '"reason":"children"' "$code" "$out"
+printf '%s\n' "$out" | grep -q '"message"' && { echo "FAIL  the message reached HQ beside the news: $out"; failed=1; }
+
+reset
+export HQ_WAIT_INNER=1 HQ_WAIT_TOTAL=2
+echo '{"children":[],"ended":true,"reason":"message"}' >"$stub/news"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "and the two-hour deadline still ends a wait with one in it" 0 '^\{.*"reason":"timeout"' "$code" "$out"
 
 # A newer hc returns at once, empty, while no child works and nothing is
 # unseen, which is how HQ's workers sit between tasks.
@@ -539,8 +550,7 @@ check "and one that ended right after it at the next run" 0 "^t7g stuck-watch: t
 
 reset
 children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
-echo '{"ended":true,"reason":"message","children":[]}' >"$stub/news"
-bash "$hq/hq-wait.sh" >/dev/null
+HQ_WAIT_INNER=1 HQ_WAIT_TOTAL=1 bash "$hq/hq-wait.sh" >/dev/null
 children t7g stuck-watch 2 done t7n dotfiles-edits 1 done >"$stub/ls"
 echo '{"children":[{"ended":true,"status":"done","terminal":"t7g","turn":2}],"ended":true,"reason":"children"}' >"$stub/news"
 out=$(bash "$hq/hq-wait.sh"); code=$?
@@ -560,9 +570,7 @@ check "a child that moved after HQ stopped a run is reported by the next" 0 "^t7
 
 reset
 children t7g stuck-watch 1 working t7n dotfiles-edits 3 done >"$stub/ls"
-echo '{"ended":true,"reason":"message","children":[]}' >"$stub/news"
-bash "$hq/hq-wait.sh" >/dev/null
-rm -f "$stub/news"
+HQ_WAIT_INNER=1 HQ_WAIT_TOTAL=1 bash "$hq/hq-wait.sh" >/dev/null
 cp "$handoff" "$stub/handoff"
 end_on_purpose t7n
 children t7g stuck-watch 1 working >"$stub/ls"

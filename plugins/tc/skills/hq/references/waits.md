@@ -2,7 +2,7 @@
 
 Message me only for a finished result, a question I have to answer, or a failure that needs me. These returns aren't news, so start the next wait while a child still works and say nothing:
 
-- `reason: message` (I typed to you), `reason: timeout`, or a worker whose `turn` hasn't moved since you last looked.
+- `reason: timeout`, or a worker whose `turn` hasn't moved since you last looked.
 - A worker that is neither done nor blocked, like one that flipped back to working.
 - A second return for something you already relayed.
 
