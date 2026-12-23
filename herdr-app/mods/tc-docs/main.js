@@ -71,7 +71,7 @@ import { fitPages, pagesRow } from "./pages-row.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
 import { Said } from "./said.js";
 import { pictureKind } from "./shared/doc-images.js";
-import { Answers, choiceAt, choicesOf, askNow, holdsWords, askedBy, asker, follow, publishPlans, publishQuestions, playing, settle, settleNamed } from "./answers.js";
+import { Answers, choiceAt, choicesOf, askNow, holdsWords, askedBy, asker, follow, sendsTo, publishPlans, publishQuestions, playing, settle, settleNamed } from "./answers.js";
 import { capital, named, shownLetter } from "./shared/decision.js";
 import { answersTo, askedAt, isChanged } from "./shared/doc-answers.js";
 import { oneRead } from "./shared/one-read.js";
@@ -1419,7 +1419,7 @@ export default class Docs extends View {
   // ---- the one thing a doc asks for
 
   nextOf(doc) {
-    return nextOf(doc, state(), { sessions: this.sessions, own: this.ownOf(doc), to: asker(doc, this.sessions), left: this.answers.leftToRecommend(doc) });
+    return nextOf(doc, state(), { sessions: this.sessions, own: this.ownOf(doc), to: sendsTo(doc, this.sessions), left: this.answers.leftToRecommend(doc) });
   }
   // What a doc's main button does, here and on Home: { kind, does, now, press }, for actionButton. With no next step it opens
   // the doc. `ask`, `asks` and `pick` are the doc's words, its first question's key and what that recommends, for a card drawn from an older list.

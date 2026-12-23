@@ -752,6 +752,19 @@ test("a session found only by its name gets no one-click answer, and the bar say
   assert.equal(page.docs.nextOf(page.docs.doc()), null);
 });
 
+test("with its session gone, or never known, a doc's answers go to HQ while that's here", async () => {
+  const keeper = { ...HQ, address: "t1", name: "keeper", labels: { "tc.agent": "hq" } }, words = "20b\n\nAnswered in Docs, on \"Picks\".";
+  const gone = await open({ from: { address: "t14", name: "nav" }, terminals: [keeper] });
+  assert.match(bar(gone), /nav has closed, so keeper gets these\..*Send to keeper/);
+  await gone.click(gone.choice(0, "b")); await gone.click("answers-send");
+  assert.deepEqual([gone.sent, gone.copied], [[["send", "t1", words]], []]);
+  const never = await open({ from: null, terminals: [keeper] });
+  assert.match(bar(never), /Can't tell which session asked, so keeper gets these\..*Send to keeper/);
+  const asked = await open({ from: { address: "t2", name: "nav" }, terminals: [keeper, { ...HQ, address: "t2", name: "nav" }] });
+  assert.match(bar(asked), /Send to nav/, "one that's still here gets its own");
+  for (const no of [{ address: "far-away/t1" }, { state: "finished" }]) assert.match(bar(await open({ from: null, terminals: [{ ...keeper, ...no }] })), /Copy answers/, JSON.stringify(no));
+});
+
 test("a send whose doc gets a new question while the list can't be read leaves the doc asking, and settles once it can be read", async () => {
   const send = slow(), page = await open({ hc: send.hc }), list = host.state.exec;
   await page.click(page.choice(0, "a")); await page.click(page.choice(1, "a")); await page.click("answers-send");
@@ -1202,6 +1215,31 @@ test("an answer that was on its way when its session took the verdict out is sti
   host.state.hc = async () => { page.files["picks.md"] = page.files["picks.md"].replace(/^Verdict:.*$/m, ""); return { code: 0, stdout: "", stderr: "" }; };
   await page.click(page.choice(0, "b")); await page.click(page.choice(1, "a")); await page.click("answers-send"); await settle();
   assert.deepEqual(logged, ["20b and 21a: The reader; Yes"]);
+});
+
+test("a question sent back whose session has closed says HQ gets it, never that HQ stopped", async () => {
+  const keeper = { ...working, address: "t1", name: "keeper", labels: { "tc.agent": "hq" } }, page = await answered(back);
+  page.look(5);
+  host.state.terminals = [keeper];
+  page.look(5); page.look(6);
+  assert.equal(kept()[page.q[0]].returned, true);
+  assert.match(bar(page), /hq has closed, so keeper gets these\./);
+  assert.doesNotMatch(bar(page), /stopped/);
+});
+
+test("a note HQ passes on isn't asked again while a new session of that name works on it", async () => {
+  const keeper = { ...working, address: "t1", name: "keeper", labels: { "tc.agent": "hq" } }, nav = { ...working, address: "t30", name: "nav" };
+  const page = await open({ from: { address: "t14", name: "nav" }, terminals: [keeper] });
+  page.type(0, "Show me two more."); await page.click(page.choice(1, "a")); await page.click("answers-send");
+  const at = (m) => follow([page.docs.doc()], Date.now() + m * 60_000), returned = () => kept()[page.q[0]].returned;
+  const { reworking } = await loadMod("../shared/sent-back.js");
+  assert.deepEqual([kept()[page.q[0]].asked.who, kept()[page.q[0]].asked.via], ["nav", true]);
+  assert.deepEqual([...reworking()], [["t1", ["20"]]], "HQ's row says what it's on until then");
+  host.state.terminals = [{ ...keeper, status: "idle" }, nav]; at(2); at(3);
+  assert.deepEqual([...reworking()], [["t30", ["20"]]]);
+  assert.equal(returned(), false);
+  host.state.terminals = [{ ...keeper, status: "idle" }, { ...nav, status: "idle" }]; at(4); at(5);
+  assert.equal(returned(), true);
 });
 
 test("a question sent back stays quiet while its session works, and asks again when it stops with the same choices", async () => {

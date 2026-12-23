@@ -59,6 +59,13 @@ export function asker(doc, sessions = null, all = terminals()) {
   return found ? { address: found.address, name: nameOf(found) } : { address: null, name: from.name };
 }
 
+// Who gets what you send from a doc: whoever its answers go to, or HQ when that one has closed or was never known, since HQ
+// can pass them on. `instead` says it's HQ for that reason. With no HQ here they're copied.
+export function sendsTo(doc, sessions = null, all = terminals()) {
+  const to = asker(doc, sessions, all), hq = to.address ? null : all.find((t) => isAgent(t) && !t.address.includes("/") && t.labels?.["tc.agent"] === "hq");
+  return hq ? { address: hq.address, name: nameOf(hq), instead: true } : to;
+}
+
 // Whether something you wrote for a doc hasn't gone yet, or is on its way: a comment or a note, with one still being typed,
 // or a bare pick while the doc still asks. No tab with such a doc closes by itself.
 export function holdsWords(doc) {
@@ -479,7 +486,7 @@ export class Answers {
     if (this.sending(doc)) return null;
     const asks = needsYou(doc, state());
     if (asks) { adopt(doc); this.catchUp(doc); this.keepNotes(doc); }
-    const list = asks ? this.waiting(doc) : [], comments = only ? [] : this.comments.take(doc), to = asker(doc);
+    const list = asks ? this.waiting(doc) : [], comments = only ? [] : this.comments.take(doc), to = sendsTo(doc);
     if (!list.length && !comments.length) return null;
     const went = this.said(doc), text = [list.length && answerText(doc.title, list, went), comments.length && commentsText(doc, comments, list.length > 0)].filter(Boolean).join("\n\n"), began = Date.now(), id = `page-${began}-${Math.random()}`;
     // The doc can be moved during the send, so the send is kept, and ended, wherever it is by then.
@@ -511,12 +518,12 @@ export class Answers {
       for (const key of places) this.comments.went({ key }, comments, { at, to: to.address, copied: !to.address });
       over(({ key }) => {
         const now = key === doc.key ? this.said(doc) : answersTo({ key }).said;
-        const sent = Object.fromEntries(list.map((q) => [q.key, sentNow(asSidebar(q), went[q.key], { at, to: to.address, copied: !to.address })])), same = unchanged(went, now);
+        const sent = Object.fromEntries(list.map((q) => [q.key, sentNow(asSidebar(q), went[q.key], { at, to: to.address, copied: !to.address, ...(to.instead && { who: asker(doc).name, via: true }) })])), same = unchanged(went, now);
         return { said: { ...answersTo({ key }).said, ...Object.fromEntries(list.map((q) => [q.key, same(q) ? sent[q.key] : landed(now[q.key], went[q.key], sent[q.key], began)]).filter(([, answer]) => answer)) } };
       });
       // At once, since the tab can be closed from here on, and that would end this.
       const path = known?.path ?? (places.at(-1) ?? doc.key).replace(/^~(?=\/)/, slash(home()));
-      const logged = list.length ? logDecision(list, went, { by: to.name ?? "", to: to.address, path }) : null;
+      const logged = list.length ? logDecision(list, went, { by: asker(doc).name ?? to.name ?? "", to: to.address, path }) : null;
       this.told = { key: doc.key, text: to.address ? `Sent to ${to.name}` : "Copied" };
       if (!list.length) { this.busy--; cx.notify(); return gone; } // Comments answer nothing, so the doc asks what it did.
       this.told.went = true;
@@ -693,9 +700,10 @@ export class Answers {
       return { wide: wide + (on ? on.wide + FLOAT_GAP : 0), rows: [floatRow().id("answer-bar").child(words(h_flex()).id("answer-told").max_w(most).gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(div().min_w(0).truncate().child(says)).when(full > most, (e) => e.map(tipOn(t, "answer-told", says)))).children(on ? [on.el] : [])] };
     }
     const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), picked = asks && this.waiting(doc).length > 0, ready = !sending && (picked || comments > 0);
-    const to = asker(doc), failed = this.failed?.key === doc.key ? this.failed.text : null;
-    const gone = to.address ? (to.guessed ? "Check it's the right session." : null) : to.name ? `${to.name} has closed${ready ? ", so copy these instead" : ""}.` : `Can't tell which session ${asks ? "asked" : "wrote this"}${ready ? ", so copy these and paste them there" : ""}.`;
-    const back = to.address ? questions.filter((q) => said[q.key]?.returned) : [];
+    const asked = asker(doc), to = sendsTo(doc), failed = this.failed?.key === doc.key ? this.failed.text : null;
+    const gone = asked.address ? (to.guessed ? "Check it's the right session." : null) : asked.name ? `${asked.name} has closed${to.instead ? `, so ${to.name} gets these` : ready ? ", so copy these instead" : ""}.` : `Can't tell which session ${asks ? "asked" : "wrote this"}${to.instead ? `, so ${to.name} gets these` : ready ? ", so copy these and paste them there" : ""}.`;
+    // Not once it has closed: whoever gets these next isn't the one that stopped.
+    const back = asked.address ? questions.filter((q) => said[q.key]?.returned) : [];
     const stopped = back.length ? `${to.name} stopped with the same choices${back.every((q) => q.id) ? ` for ${back.map((q) => q.id).join(" and ")}` : ""}.` : null;
     // What went wrong or to look out for is on a line above, or on the button in a pane too short for one.
     const rest = (asks && sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped, aside = failed ?? rest ?? gone, hint = short && !failed && !rest ? gone : null;

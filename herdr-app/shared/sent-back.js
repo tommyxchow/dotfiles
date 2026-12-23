@@ -74,7 +74,8 @@ export function lastSaidOf(said, key, id) {
 export function reworking(own = {}, now = Date.now()) {
   const found = new Map(), all = [...Object.values(shared(ANSWERS) ?? {}).flatMap((kept) => Object.values(kept.said ?? {})), ...Object.values(own)];
   for (const { sent, asked } of all.filter((answer) => isOut(answer) && !answer.off)) {
-    const at = asked?.who || asked?.to;
+    // HQ's own while the one it's for isn't here, so its row says what it's on.
+    const at = workerOf(asked)?.address ?? (asked?.who || asked?.to);
     if (at && now - sent < OLD_MS) found.set(at, [...new Set([...found.get(at) ?? [], asked.id].filter(Boolean))]);
   }
   return found;
