@@ -477,6 +477,20 @@ test("on steps with their names one that shipped stands at the end, working agai
   assert.equal(findAll(walker(page, "named-plain"), (n) => ["svg", "image"].includes(n.kind)).length, 0);
   assert.ok(2 * AGENT_Y + 3 * 20 + 6 + NAMED_H + 2 + WALKER.size <= AGENT_HIGH, "its first line, two under it, and the walk");
 });
+test("only a step that changes under your eyes is walked to: not a first draw, a redraw, a new order, or one that changed while Home was hidden", async () => {
+  const at = (name, now, state) => agent(name, state, { steps: now && stepsOf({ now, done: ["plan"] }) }), page = await home([at("one", "build"), at("two", "build"), at("new", null)]);
+  const turn = (...agents) => { host.state.shared = { ...host.state.shared, [WORK]: { at: Date.now(), loose: [], agents } }; };
+  const paces = () => { const all = page.draw(); return findAll(all, (n) => /^(walker|now|fill|ahead)-(named-)?\d+-/.test(n.elementId ?? "") && n.calls.some(([name]) => name === "transition")).filter((n) => n.calls.find(([name]) => name === "transition")[1][1].duration > 1).map((n) => n.elementId.split("-").at(-1)); };
+  const walking = (ms) => later(ms, () => { page.tick(); return [...new Set(paces())]; });
+  for (const ms of [0, 1000, 2000, 3000, 4000, 5000]) assert.deepEqual(walking(ms), [], "drawn again");
+  later(5000, () => turn(at("two", "build", "wrong"), at("new", "build"), at("one", "build")));
+  assert.deepEqual(walking(6000), [], "in another order, with one's steps known at last");
+  later(6000, () => turn(at("two", "build"), at("new", "build"), at("one", "ci")));
+  assert.deepEqual([walking(7000), walking(9000)], [["one"], []], "the one that moved on, once");
+  later(9000, () => turn(at("two", "review"), at("new", "build"), at("one", "ci")));
+  assert.deepEqual([walking(60_000), walking(61_000), walking(64_000)], [[], [], []], "nobody saw it change");
+});
+
 test("with animation off it's on its next step at once", async () => {
   const { setStill } = await import("../../shared/motion.js"), page = await home([agent("nav")]), moves = () => walker(page, "nav").calls.some(([name]) => name === "transition");
   assert.equal(moves(), true);

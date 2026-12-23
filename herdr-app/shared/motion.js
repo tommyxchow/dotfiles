@@ -42,6 +42,14 @@ export const STEP_IN = 8;
 const SHOWN = { duration: 220, easing: "ease-out" };
 // Something large at the side of a page, which leaves as something else needs its room.
 const ASIDE = { duration: 200, easing: "ease-out" }, AWAY = { duration: 140, easing: "ease-out" };
+// What Herdr knows how to move and shouldn't now: it moves only what had a policy the draw before, so a change that isn't
+// to be seen takes 1ms.
+export const HELD = { duration: 1 };
+// How long after a view starts, or is back on screen, what it shows is still catching up: the sidebar shares within a second, and a
+// session's work is found over the next one or two.
+const CATCH_UP_MS = 3000;
+// How long a walk's policy stays past its end, since Herdr can start one late on a busy computer.
+const LATE_MS = 200;
 // How far a card or a menu travels as it comes, and a card as the pointer lifts it.
 const RISE = 6, LIFT = 2;
 // Herdr animates a change and not a start, so what arrives is drawn a step away first. Two frames.
@@ -141,7 +149,7 @@ export const swap = (t, id, on, first, second, size = ICON) => turning(t, id, Bo
 // one in init() and draws with `const t = this.motion.on(theme(), cx)`, which carries it to every
 // shared piece, so a button needs no state of its own.
 export class Motion {
-  constructor() { this.over = new Set(); this.drawn = new Set(); this.folds = new Map(); this.sizes = new Map(); this.coming = new Set(); this.shown = new Set(); this.settled = new Set(); this.cx = null; this.lists = new Map(); this.asides = new Map(); this.icons = new Map(); this.iconsDrawn = new Set(); this.draws = 0; this.redraws = 0; this.turns = false; this.turn = 0; this.began = 0; this.whole = true; this.finished = true; this.looking = false; this.missed = 0; }
+  constructor() { this.over = new Set(); this.drawn = new Set(); this.folds = new Map(); this.sizes = new Map(); this.coming = new Set(); this.shown = new Set(); this.settled = new Set(); this.cx = null; this.lists = new Map(); this.asides = new Map(); this.icons = new Map(); this.iconsDrawn = new Set(); this.draws = 0; this.redraws = 0; this.turns = false; this.turn = 0; this.began = 0; this.whole = true; this.finished = true; this.looking = false; this.missed = 0; this.places = new Map(); this.placed = new Set(); this.back = this.seenAt = Date.now(); }
 
   // Every view draws inside this. Herdr stops a draw at about 50ms and shows "This view could not be
   // re-rendered" until one makes it, and a busy computer can do that to any of them. Nothing in the draw
@@ -174,15 +182,28 @@ export class Motion {
       for (const id of this.over) if (!this.drawn.has(id)) this.over.delete(id);
       for (const id of this.settled) if (!this.shown.has(id)) this.settled.delete(id);
       for (const id of this.icons.keys()) if (!this.iconsDrawn.has(id)) this.icons.delete(id);
+      for (const id of this.places.keys()) if (!this.placed.has(id)) this.places.delete(id);
       this.draws++;
     }
     this.drawn.clear();
     this.iconsDrawn.clear();
+    this.placed.clear();
     this.shown.clear();
     this.tips?.next(cx, this); // Made by the first tooltip (tip.js).
     this.cx = cx; // For this draw only.
     if (!asked && cx) cx.spawn(askOnce);
     return Object.assign(Object.create(t), { motion: this });
+  }
+
+  // Called over and over while the view is on screen, so a gap says it was away.
+  seen(now = Date.now()) { if (now - this.seenAt > CATCH_UP_MS) this.back = now; this.seenAt = now; }
+  // How something that stands at `place`, like the step work is at, gets there: by `policy` when it was just seen somewhere else, and at
+  // once otherwise. So nothing walks as it's first drawn, drawn again or reordered, nor to a place it got to while nobody could see it.
+  walks(id, place, policy) {
+    const was = this.places.get(id), now = Date.now();
+    this.placed.add(id);
+    if (was?.place !== place) this.places.set(id, { place, since: was && now - this.back >= CATCH_UP_MS ? now : 0 });
+    return now - this.places.get(id).since < policy.duration + LATE_MS ? policy : HELD;
   }
 
   has(id) { return this.over.has(id); }

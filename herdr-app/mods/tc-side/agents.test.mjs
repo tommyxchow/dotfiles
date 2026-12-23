@@ -932,3 +932,22 @@ test("a folded group is still folded after a restart, except the two not to miss
   assert.deepEqual(ids(list), ["agent-section-status-blocked", "agent-section-status-waiting"]);
   assert.deepEqual(ids(new AgentList(cx, true)), ["agent-section-status-blocked", "agent-t1", "agent-section-status-waiting"]);
 });
+
+test("a step that changed while the window was hidden is simply there on the first draw back, and one that changes in view slides", async (test) => {
+  const nav = { address: "nav", name: "nav", state: "live", status: "working", program: claude, cwd: "/code/nav", created_ms: 1, labels: { "tc.step": "plan,build" } }, every = [], began = Date.now();
+  let now = began;
+  test.mock.method(Date, "now", () => now);
+  reset({ props: { part: "agents" }, terminals: [nav], agents: [agent("nav", "working")], spaces: space(["tab-nav"]), exec: () => new Promise(() => {}), readTextFile: async () => null });
+  const cx = { new: (View, props) => nested(View, props, cx), focus_handle, timer: { every: (ms, fn) => ms === 250 && every.push(fn), after() {} }, notify() {}, stop_propagation() {}, sleep: () => new Promise(() => {}), spawn() {} };
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide();
+  side.init(null, cx);
+  const show = (visible) => { host.state.window = { visible, active: visible }; }, wait = (ms) => { for (const end = now + ms; now < end;) { now += 250; every.forEach((fn) => fn(cx)); } };
+  const slides = () => findAll(side.render(cx), (n) => /^now-\d+-nav/.test(n.elementId ?? "")).map((n) => n.calls.find(([name]) => name === "transition")[1][1].duration > 1);
+  show(true); slides(); wait(5000); slides();
+  nav.labels = { "tc.step": "plan,build,ci" };
+  assert.deepEqual(slides(), [true]);
+  show(false); wait(60_000);
+  nav.labels = { "tc.step": "plan,build,ci,review" };
+  show(true);
+  assert.deepEqual(slides(), [false]);
+});

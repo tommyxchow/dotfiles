@@ -14,7 +14,7 @@ import { day, duration, thousands } from "./shared/format.js";
 import { laterThan } from "./shared/home-data.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { ICON, TEXT, isDark, lookOf } from "./shared/look.js";
-import { isStill, lifted, lit } from "./shared/motion.js";
+import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { whereOf } from "./shared/steps.js";
 import { NAMED_H, STEPS_H, isShipped, middleOf, namedMiddleOf, namedSteps, stepLine } from "./shared/steps-view.js";
 import { LIVE, stateColor, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
@@ -84,19 +84,21 @@ const BESIDE = 6; // Between it and the words.
 const CLEAR = 2; // Between its feet and the mark, or an × reads as part of them.
 
 // With room (`names`), its steps are the large ones with each one's name, as on the card that opens, and it stands over its own with nothing to say.
+// It walks with its ring, so only when its step has just changed (`walks` in motion.js).
 function walk(t, agent, room, names = false) {
   const { address, steps, state, wrong } = agent, { size, under } = WALKERS[agent.app?.icon] ?? WALKER, body = agent.app && appIcon(agent.app, size, t);
   const now = steps ? steps.findIndex(({ at }) => at === "now") : -1, at = !steps ? 0 : now < 0 ? 5 : now, stand = (names ? NAMED_H : STEPS_H) + CLEAR - under, middle = names ? namedMiddleOf(steps, at, room) : middleOf(at, room);
   const again = steps && isShipped(steps) && LIVE.has(state), { name, count } = again || names ? NOTHING : steps ? whereOf(steps) : UNKNOWN; // At it again after it shipped: its state is at the card's top.
   // It stands over the middle of its step's mark, and within the card at both ends. Its words go ahead of it on the last step, and wherever they don't fit after it.
-  const x = Math.round(Math.max(0, Math.min(room - size, middle - size / 2))), ahead = x + size + BESIDE + textPx(`${name} ${count}`, SMALL) > room, moves = !isStill();
+  const x = Math.round(Math.max(0, Math.min(room - size, middle - size / 2))), ahead = x + size + BESIDE + textPx(`${name} ${count}`, SMALL) > room, moves = !isStill(), id = `${names ? "named-" : ""}${room}-${address}`;
+  const pace = steps ? t.motion?.walks?.(`walker-${id}`, at, WALK) ?? HELD : HELD;
   const says = (id, on) => h_flex().id(`${id}-${address}`).h(size).gap(4).text_size(SMALL).whitespace_nowrap().children(on ? [div().font_medium().text_color(steps ? t.foreground : t.muted).child(name), count && div().text_color(t.muted).child(count)].filter(Boolean) : []);
   const line = names ? namedSteps : stepLine;
   return div().relative().w(room).h(names ? NAMED_H + CLEAR + size : WALK_ROOM).flex_none()
     .when(Boolean(steps), (e) => e.child(div().absolute().left(0).bottom(0).child(line(t, address, steps, stepState(state, wrong), room, { policy: WALK }))))
-    .child(says("ahead", ahead).absolute().bottom(stand).left(0).w(Math.max(0, x - BESIDE)).justify_end().opacity(ahead ? 1 : 0).when(moves, (e) => e.transition("opacity", ahead ? ARRIVED : { duration: 1 })))
-    .child(h_flex().id(`walker-${names ? "named-" : ""}${room}-${address}`).absolute().bottom(stand).left(x).gap(BESIDE).items_center()
-      .when(moves, (e) => e.transition("left", WALK)).children(body ? [body, says("step", !ahead)] : [says("step", !ahead)]));
+    .child(says("ahead", ahead).absolute().bottom(stand).left(0).w(Math.max(0, x - BESIDE)).justify_end().opacity(ahead ? 1 : 0).when(moves, (e) => e.transition("opacity", ahead && pace !== HELD ? ARRIVED : HELD)))
+    .child(h_flex().id(`walker-${id}`).absolute().bottom(stand).left(x).gap(BESIDE).items_center()
+      .when(moves, (e) => e.transition("left", pace)).children(body ? [body, says("step", !ahead)] : [says("step", !ahead)]));
 }
 
 // ---- the card

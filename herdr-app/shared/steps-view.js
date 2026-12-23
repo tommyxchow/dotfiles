@@ -3,8 +3,8 @@
 // one it's at is a ring in the work's color, one that went wrong an ×, and one ahead a faint small dot, planned or not, so "2 of 6"
 // always has six to count. A step it went past without doing is a hollow dot, so it's never taken for done. A list has them small.
 // The hover card and the table on Agents have them large, with a check or an × inside, a slash through one it skipped, and each one's name with it. Only the size and
-// the room between them differ, so marks learned in one place read the same in the next. When the work moves on, the ring slides to
-// its new step and the line fills in behind it. The colors are the look's (look.js).
+// the room between them differ, so marks learned in one place read the same in the next. When the work moves on under your eyes, the ring slides to
+// its new step and the line fills in behind it. Any other time it's simply there (`walks` in motion.js). The colors are the look's (look.js).
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -12,7 +12,7 @@ import { figures } from "./figures.js";
 import { duration } from "./format.js";
 import { textPx } from "./lines.js";
 import { TEXT, lookOf } from "./look.js";
-import { isStill } from "./motion.js";
+import { HELD, isStill } from "./motion.js";
 import { nameOf, whereOf } from "./steps.js";
 import { LIVE, stateColor, stateMark, stateName, stateWords } from "./work-states.js";
 
@@ -65,7 +65,7 @@ export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, poli
   // Only one it has passed says why, and until then it's a step ahead like the rest.
   const kinds = steps.map(({ at, why }) => (at === "skipped" && !why ? "next" : at)), left = kinds.map((kind, i) => middleOf(i, room, size) - size[kind] / 2), right = left.map((x, i) => x + size[kinds[i]]);
   // Another width is another drawing, so the marks don't slide when a panel is resized.
-  const name = (what) => `${what}-${room}-${id}`, still = isStill(), moves = (el, side) => (still ? el : el.transition(side, policy)), icon = (path, color) => svg(path).size(size.icon).flex_none().text_color(color);
+  const name = (what) => `${what}-${room}-${id}`, still = isStill(), pace = t.motion?.walks?.(name(large ? "large" : "small"), shipped ? "shipped" : on, policy) ?? HELD, moves = (el, side) => (still ? el : el.transition(side, pace)), icon = (path, color) => svg(path).size(size.icon).flex_none().text_color(color);
   // Green says it's known, so a dot nothing proves and the line out of one, or out of a hollow one, stay gray.
   const unsure = (i) => kinds[i] === "skipped" || steps[i].claimed;
   // A filled line and a faint one, under the dots. They stop at the ring and at a hollow one, which show what's behind them, and

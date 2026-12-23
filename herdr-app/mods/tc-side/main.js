@@ -96,6 +96,7 @@ export default class SheetSide extends View {
       const marks = this.agents ? [new MarkShare(() => (loading() ? null : this.agents.tabMarks())), new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED), new MarkShare(() => (loading() ? null : this.agents.forHome()), TAB_AGENTS, () => shared(TAB_ASKS))] : [];
       if (persist) cx.timer.every(250, cx => {
         if (!window()?.visible) return;
+        this.motion.seen();
         this.split.still.tick(cx);
         home?.tick();
         for (const one of marks) one.tick();
@@ -340,6 +341,7 @@ export default class SheetSide extends View {
     return LISTS.includes(this.part) && this.split.alone ? v_flex().size_full().min_h(0).child(drawn) : drawn; // As tall as its block, past which it scrolls.
   }
   draw(cx) {
+    if (window()?.visible) this.motion.seen(); // Before the steps are drawn, since the first draw back can come before the tick.
     const t = dress(this.motion.on(theme(), cx));
     if (this.card) return this.card.render(t);
     const root = layout();
