@@ -15,15 +15,6 @@ const RING = 3;
 const box = (t, id) => h_flex().id(id).h(ROW).pl(7).pr(7).gap(7).items_center().rounded(lookOf(t).corner).border_1().bg(lookOf(t).field);
 const glass = (color) => svg("mods/tc-docs/search.svg").size(ICON).flex_none().text_color(color);
 
-// One that is really a button, for a search that opens somewhere else. `hint` is its shortcut.
-export function fieldButton(t, id, label, onClick, hint = "") {
-  const { fieldOver, fieldLine, fieldLineOver, faint } = lookOf(t);
-  return box(t, id).min_w(0).border_color(fieldLine).hover((s) => s.border_color(fieldLineOver).bg(fieldOver)).cursor_pointer().accessibility_label(label)
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => onClick(cx))
-    .child(glass(faint)).child(div().flex_1().min_w(0).truncate().text_size(TEXT).text_color(faint).child(label))
-    .when(Boolean(hint), (e) => e.child(div().flex_none().text_size(TEXT).text_color(faint).child(hint)));
-}
-
 // `input` is its InputState and `focused` whether it has the keyboard. `note` is a word on what was found,
 // drawn at the end, and `clear`, given once there's something to clear, empties the box and leaves the keyboard in it.
 // `search` off leaves out the icon, for a box that takes a name.

@@ -58,7 +58,7 @@ export const SAME = [
   ["The mark for its state", [["Sidebar", "home", "status-{nav-flicker}"], ["Its tab", "home", "mark-adopt:tb:{nav-flicker}"], ["Docs list", "docs", `mark-${KEY}`], ["Sidebar, at work", "home", "status-{export-retry}"], ["Its tab, at work", "home", "mark-adopt:tb:{export-retry}"]]],
   ["A row that's selected", [["Sidebar, a page", "doc", "page-docs"], ["Sidebar, a space", "home", "space-try"], ["Sidebar, HQ", "home", "agent-{hq}"], ["Search", "search", "search-page:home"], ["A tab", "home", "tab-adopt:tb:{hq}"], ["Docs, a tab", "doc", `tab-${KEY}`], ["A panel's button", "changes", "panel-changes"]]],
   ["A box to type in", [
-    ["Sidebar", "home", "sheet-search"], ["Docs list", "docs", "find-box"], ["Activity", "activity", "activity-find"], ["Files", "files", "quick-open"], ["Search", "search", "search-field"],
+    ["Docs list", "docs", "find-box"], ["Activity", "activity", "activity-find"], ["Files", "files", "quick-open"], ["Search", "search", "search-field"],
     ["Find in a doc", "doc-find", "find-text"], ["Find in Changes", "changes-find", "find-text"], ["A note on a question", "doc", "note-1137ohu"],
   ]],
   ["A switch between views", [["Agents", "agents", "agents-view-cards"], ["Docs list", "docs", "view-day"], ["Changes", "changes", "compare-branch"], ["Changes, the view", "changes", "view-reader"], ["Files", "files", "view-files"], ["Activity's filter", "activity", "activity-kind-all"]]],

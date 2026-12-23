@@ -1,4 +1,4 @@
-// What the search box and its shortcut open: our own search (tc-search), in place of Herdr's command list. To go
+// What the search icon and its shortcut open: our own search (tc-search), in place of Herdr's command list. To go
 // back to Herdr's, make SEARCH `HERDRS` and run the installer, which points the shortcut at it too (set-keys.mjs).
 // No Herdr imports, so Node can read it.
 

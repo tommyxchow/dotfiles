@@ -914,7 +914,7 @@ async function partAt(part, width, on, zoom = 1, more = {}) {
   return side.render(cx);
 }
 
-test("on macOS the search box and the fold button share the top row, clear of the window's own buttons", async () => {
+test("on macOS search and the fold button share the top row, clear of the window's own buttons", async () => {
   const top = await partAt("top", 268, MAC);
   assert.ok(find(top, "sheet-search") && find(top, "sheet-sidebar-toggle"));
   assert.ok(style(top, "pl") >= 16 + 52, "past the last of the three");
@@ -942,7 +942,7 @@ test("the four pages have their names, how many docs are unread, and search as a
   const top = await at(12), tips = PAGE_BUTTONS.map((id) => [find(top, id).tip].find((tip) => typeof tip === "string") ?? null);
   assert.deepEqual(says(top), ["Home", "Agents", "Docs12", "Activity"]);
   assert.deepEqual(tips, [null, null, "12 unread docs", null], "a name isn't said twice");
-  assert.deepEqual([find(top, "page-docs-dot"), text(find(top, "sheet-search"))], [null, ""]);
+  assert.deepEqual([style(find(top, "page-docs-dot"), "opacity"), text(find(top, "sheet-search"))], [0, ""]);
   assert.deepEqual(says(await at(0)), ["Home", "Agents", "Docs", "Activity"]);
   // All four or none, and never by how many are unread, up to 99.
   let least = 430; while (says(await at(0, least - 1))[0]) least--;
@@ -958,32 +958,56 @@ test("the four pages have their names, how many docs are unread, and search as a
   for (const id of [...PAGE_BUTTONS, "sheet-search"]) { let held = 0; find(mac, id).handlers.on_mouse_down("left", { stop_propagation() { held++; } }); assert.equal(held, 1, id); }
 });
 
-test("with no room for their names the four pages are icons before the search box, with their names in tooltips and a dot while a doc is unread", async () => {
+test("with no room for their names the four pages are icons, with their names in tooltips and a dot while a doc is unread", async () => {
   const shown = { panes: [{ pane: "p2", mod: "tc-docs", tab: "t2" }], focused: { tab: "t2", pane: "p2" } }, at = (unread) => partAt("top", 380, WINDOWS, 1, { ...shown, shared: { "tc.docs.shows": { t2: "home" }, "tc.docs.unread": unread } });
   const top = await at(3), cx = { stop_propagation() {}, notify() {} };
   assert.deepEqual(PAGE_BUTTONS.map((id) => find(top, id).tip ?? find(top, id).accessibilityLabel), ["Home", "Agents", "Docs, 3 unread docs", "Activity"]);
   assert.deepEqual(PAGE_BUTTONS.map((id) => style(find(top, id), "bg") !== undefined), [true, false, false, false]);
-  assert.deepEqual([Boolean(find(top, "page-docs-dot")), find(await at(0), "page-docs-dot")], [true, null]);
+  assert.deepEqual([style(find(top, "page-docs-dot"), "opacity"), find(await at(0), "page-docs-dot")], [1, null]);
   host.ran = []; click(find(top, "page-agents"), cx);
   assert.equal(host.state.shared["tc.docs.open"].page, "agents");
+  host.ran = []; click(find(top, "sheet-search"), cx);
+  assert.equal(host.ran.at(-1)?.[0], SEARCH.name);
   assert.equal(find(await partAt("top", 48, WINDOWS), "page-home"), null, "folded, they're a column under it");
 });
 
-// The box says as much as it has room for, and the four go to a line of their own only where not even an icon fits.
-test("the search box gives way before the page buttons do, beside macOS's own buttons too", async () => {
-  const at = async (width, on, zoom) => { const top = await partAt("top", width, on, zoom); return [Boolean(find(top, "page-home")), find(top, "sheet-search") && text(find(top, "sheet-search"))]; };
-  assert.match((await at(390, WINDOWS))[1], /^Search or run/);
-  assert.deepEqual(await at(268, WINDOWS), [true, "Search"]);
-  assert.deepEqual([await at(197, WINDOWS), await at(196, WINDOWS)], [[true, ""], [false, "Search or run"]]);
-  assert.match((await at(430, MAC))[1], /^Search or run/);
-  assert.deepEqual([await at(268, MAC), await at(267, MAC)], [[true, ""], [false, "Search or run"]], "268 is the width it starts at");
-  assert.deepEqual(await at(200, MAC), [false, ""]);
-  const small = await partAt("top", 268, MAC), cx = { stop_propagation() {}, notify() {} };
-  host.ran = []; click(find(small, "sheet-search"), cx);
-  assert.deepEqual(host.ran.at(-1)?.[0], SEARCH.name);
-  const tiny = await partAt("top", 205, MAC, 0.5);
-  assert.equal(find(tiny, "sheet-search"), null, "with no room for even that, it's left out rather than put under them");
-  assert.ok(find(tiny, "sheet-sidebar-toggle"));
+// Every width a drag of the sidebar's edge passes, one px at a time.
+test("dragged to any width, search is the same icon in the same place and no page jumps, beside macOS's own buttons too", async () => {
+  for (const [name, on, from] of [["Windows", WINDOWS, 160], ["macOS", MAC, 227]]) {
+    let before = null, turns = 0;
+    for (let width = 480; width >= from; width--) {
+      const top = await partAt("top", width, on), search = find(top, "sheet-search"), says = `${name} at ${width}`, start = style(top, "pl"), end = width - style(top, "pr") - style(search, "w") - style(find(top, "sheet-sidebar-toggle"), "w");
+      assert.equal(text(search), "", says);
+      const pages = PAGE_BUTTONS.map((id) => find(top, id)), left = pages.map((el) => start + style(el, "left")), icon = pages.map((el, i) => left[i] + style(el, "pl")), names = pages.filter((el) => text(el)).length;
+      assert.ok(names === 0 || names === 4, says);
+      assert.ok(pages.every((el, i) => left[i] + style(el, "w") <= (left[i + 1] ?? end - 4)), `${says}, none lies over the next`);
+      if (!names) assert.equal(new Set(icon.slice(1).map((x, i) => x - icon[i])).size, 1, `${says}, all as far apart`);
+      // Past where the names go, an icon moves by more than the drag does only as the ones before it draw together too.
+      if (before) for (const [i, x] of icon.entries()) assert.ok(Math.abs(x - before.icon[i]) <= (names === before.names ? 5 : 12), `${says}, ${PAGE_BUTTONS[i]} from ${before.icon[i]} to ${x}`);
+      if (before && before.names !== names) turns++;
+      before = { icon, names };
+    }
+    assert.equal(turns, 1, `${name}: the names go once and stay gone`);
+  }
+});
+
+test("beside macOS's own buttons a very narrow sidebar has the pages on a line of their own, and search where it was", async () => {
+  const at = async (width, zoom) => { const top = await partAt("top", width, MAC, zoom); return [Boolean(find(top, "page-home")), Boolean(find(top, "sheet-search")), Boolean(find(top, "sheet-sidebar-toggle"))]; };
+  assert.deepEqual([await at(268), await at(223), await at(160)], [[true, true, true], [false, true, true], [false, true, true]], "268 is the width it starts at");
+  assert.deepEqual(await at(205, 0.5), [false, false, true], "with no room for both, search is left out rather than put under them");
+});
+
+test("the names fade as they go, and only then are they gone", async () => {
+  const at = (px) => ({ id: "root", children: [{ id: "sidebar", size: { px } }] });
+  host.reset({ props: { part: "top" }, window: WINDOWS, settings: { font_size: 14, zoom: 1 }, layout: at(430) });
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), cx = { new: (View, props) => nested(View, props, cx), focus_handle, timer: { every() {}, after() {} }, notify() {}, spawn() {} };
+  side.init(null, cx);
+  const name = () => { const el = find(side.render(cx), "page-home-name"); return el && style(el, "opacity"); };
+  assert.equal(name(), 1);
+  host.state.layout = at(380);
+  assert.equal(name(), 0, "still there, on its way out");
+  side.motion.asides.get("page-names").until = 0;
+  assert.equal(name(), null);
 });
 
 test("folded under macOS's own buttons, the fold button forgets the pointer that was on it", async () => {
@@ -1010,10 +1034,10 @@ test("a sidebar folded at an older width on macOS gets the one its window button
 });
 
 test("Home's icon, the first on the top row, is in line with the rows' under it", async () => {
-  const named = await partAt("top", 430, WINDOWS);
-  assert.equal(style(named, "pl") + style(find(named, "page-home"), "px"), 16);
-  const top = await partAt("top", 362, WINDOWS), home = find(top, "page-home");
-  assert.equal(style(top, "pl") + (style(home, "size") - 14) / 2, 16);
+  for (const width of [430, 362, 200, 160]) {
+    const top = await partAt("top", width, WINDOWS), home = find(top, "page-home");
+    assert.equal(style(top, "pl") + style(home, "left") + style(home, "pl"), 16, `at ${width}`);
+  }
 });
 
 test("the tint behind Inbox is red while something waits, green when all is clear, and gone until that's known", async () => {

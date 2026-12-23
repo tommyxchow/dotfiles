@@ -460,10 +460,11 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   the buttons. A row of their own had taken 36 pixels off the lists under it,
   so they stay on this one. All four names need 397 pixels, and a sidebar
   comes out 399 wide. Under that, and beside macOS's own buttons under about
-  470, all four are icons with a dot for unread docs, and the search box has
-  the room that leaves. The narrower it gets the more the box gives way, to
-  "Search" and then to an icon, and only where not even that fits do the four
-  get a line of their own. That is under 268 on a Mac and under 197 elsewhere.
+  470, all four are icons with a dot for unread docs, sharing the room evenly,
+  and search stays the icon it is. The box used to come back there, which made
+  it pop in and out as the sidebar was dragged. In the narrowest sidebar all
+  six buttons get a little narrower. Only beside macOS's own buttons, under
+  227, do the four get a line of their own.
 
 - **A doc that asks doesn't open a tab of its own (2026-12-21, part of 1a).**
   Each one used to (12a), named after the doc, and with several asking at once

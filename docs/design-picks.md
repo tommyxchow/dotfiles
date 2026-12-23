@@ -204,7 +204,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** 82d. Home, Agents, Docs and Activity with their names, in the row they already had, and search as an icon beside the sidebar's button. Docs has its unread number again.
 - **Lost:** 57a, the four as icons with a wide search box after them, picked a few hours before.
 - **Why:** the box sat between two sets of buttons and took the most room for the thing its shortcut opens anyway. The names fill that room with something useful, and the pages are easier to find. What it gives up is the box, whose shortcut is in a tooltip now, and a calmer row.
-- **Where the names don't all fit**, all four are icons again, with the box: never a mix, and never a cut-off name.
+- **Where the names don't all fit**, all four are icons, never a mix and never a cut-off name, and search is the same icon in the same place as at every other width. The icons share the room evenly, so each stays about where it was as its name goes. Until 12/22 the search box came back there, and it popped in and out as the sidebar was dragged. Closing the icons up at the left lost because three of them jumped as the names went, and keeping only the open page's name lost because the others moved with each page.
 - **Source:** 12/22, `side-scroll`.
 
 ## Character and motion

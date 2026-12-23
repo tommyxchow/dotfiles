@@ -1,11 +1,11 @@
 // The part of the sidebar under its top row, for the four page buttons where that row has no room for them: a column with
-// the sidebar folded, and a line in a very narrow one. Elsewhere it's only the space before the next part.
+// the sidebar folded, and a line in a very narrow one beside macOS's own buttons. Elsewhere it's only the space before the next part.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { layout, run } from "herdr";
 import { ROW } from "./shared/look.js";
-import { EDGE, PAGE_GAP, pageButtons, pagesPlace } from "./shared/page-buttons.js";
+import { EDGE, pageColumn, pageLine, pagesPlace } from "./shared/page-buttons.js";
 import { PAGES } from "./shared/pages.js";
 import { findNode } from "./shared/sidebar.js";
 
@@ -21,5 +21,5 @@ export function fitPages() {
 export function pagesRow(t) {
   const place = pagesPlace();
   if (place === "top") return div();
-  return (place === "column" ? v_flex().items_center() : h_flex().items_start().px(EDGE + 1).gap(PAGE_GAP)).size_full().pt(TOP).children(pageButtons(t));
+  return (place === "column" ? v_flex().items_center().children(pageColumn(t)) : h_flex().items_start().pl(EDGE + 1).children(pageLine(t))).size_full().pt(TOP);
 }

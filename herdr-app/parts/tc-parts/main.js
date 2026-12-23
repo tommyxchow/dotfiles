@@ -17,7 +17,7 @@ import { KINDS } from "./shared/activity.js";
 import { iconButton, solidButton, switcher, textButton, toggleButton } from "./shared/buttons.js";
 import { followCodeFont } from "./shared/code-font.js";
 import { BUBBLE, FILLED, WORDS, commentBox, commentRow, removedWords } from "./shared/comments.js";
-import { field, fieldButton } from "./shared/field.js";
+import { field } from "./shared/field.js";
 import { figures } from "./shared/figures.js";
 import { clock, compact, count, day, duration, moment, thousands } from "./shared/format.js";
 import { HoverCards } from "./shared/hover-card.js";
@@ -147,7 +147,6 @@ export default class Parts extends View {
       this.part(t, "Solid button", [...this.held((end) => solidButton(`solid${end}`, "Answer", t, none)), ["Off", solidButton("solid-off", "Send", t, none, true)], ["Long", solidButton("solid-long", "Send to nav-flicker", t, none)]]),
       this.part(t, "Switch of a few", [["Two", switcher("two", [{ id: "a", label: "By day" }, { id: "b", label: "By kind" }], "a", t, none)], ["Three", switcher("three", [{ id: "a", label: "Branch" }, { id: "b@over", label: "Uncommitted" }, { id: "c", label: "Last commit" }], "c", t, none)], ["Icons", switcher("icons", [{ id: "a", label: "", icon: icon("list") }, { id: "b", label: "", icon: FILE }], "b", t, none)]]),
       this.part(t, "Text box", [["Empty", wide(field(t, "f1", this.empty, false))], ["Pointed at", wide(field(t, "f2@over", this.empty, false))], ["Has the keyboard", wide(field(t, "f3", this.empty, true))], ["Typed, one found", wide(field(t, "f4", this.typed, true, { note: "1 of 12", clear: none }))], ["Nothing found", wide(field(t, "f5", this.typed, false, { note: "None", tone: t.error_words, clear: none }))], ["Long", wide(field(t, "f6", this.long, false, { clear: none }))]]),
-      this.part(t, "Box that opens a search", [["Resting", wide(fieldButton(t, "fb", "Search or run", none, "Ctrl ⇧ P"))], ["Pointed at", wide(fieldButton(t, "fb@over", "Search or run", none, "Ctrl ⇧ P"))]]),
       this.part(t, "Box for a comment", [["Empty", this.box(t, "c1", this.note, false)], ["Has the keyboard", this.box(t, "c2", this.written, true)]]),
       this.part(t, "Menu", [["Its button", this.menu.render(t, "View", rows, { width: 240 })], ["Its icon button", this.icons.render(t, svg(icon("wrap-text")).size(ICON), rows, { width: 240, icon: true })], ["Open, on the second row", this.open.list(t, rows, 260)]]),
       this.part(t, "Tooltip", [["", h_flex().id("tip-short").h(28).items_center().text_color(t.muted).map(tipOn(t, "tip-short", "Copy a link to this section")).child("Pointed at: a few words")]]),

@@ -1,8 +1,8 @@
 // Modified by tc from Herdr's sheet-side (version in mod.json), under the Apache
 // License 2.0 (herdr-app/LICENSE in the dotfiles repo). This copy draws the spaces
 // and agents parts of the `tc` layout and its top; the foot stays on Herdr's own
-// sheet-side. Changes here: the top row is drawn in top.js, where the search box looks like every other
-// text box of ours, with a magnifier in place of Herdr's picture, and the button beside it has our own tooltip; the agents list gets the sidebar's width and the view's cx, for its
+// sheet-side. Changes here: the top row is drawn in top.js, with our four pages in place of Herdr's search box,
+// and search as an icon beside the button that folds the sidebar, both with our own tooltips; the agents list gets the sidebar's width and the view's cx, for its
 // status lines and its workers' git, and has under it the work that is no agent's here, which the folded
 // sidebar counts with them, and Activity (sections.js); over it all stays the heading of the section at the list's top edge, the Agents one first (top-heading.js); a part of its own above Spaces,
 // Inbox (inbox.js), has what waits on the person; the Agents heading counts every agent, helpers

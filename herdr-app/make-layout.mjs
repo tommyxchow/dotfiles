@@ -51,7 +51,7 @@ const lists = ({ divider, children, ...node }) => ({ ...node, type: "block", con
 
 // Where macOS's own close, minimize and expand buttons sit. They're drawn 1 in from the left of this, so 15 starts them at 16,
 // where every heading under them starts and as far in as the fold icon is from the other side. They're 16 tall, so 20.5 puts
-// their middle on the line the search box and the tab labels share, 28.5 down (tc-side/top.js). A layout can only name a fixed
+// their middle on the line the page icons and the tab labels share, 28.5 down (tc-side/top.js). A layout can only name a fixed
 // place, so zoomed in or out they leave that line: from about 60% down they cover what's under it.
 const LIGHTS = [15, 20.5];
 

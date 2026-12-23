@@ -996,13 +996,13 @@ test("the part under the top row holds the buttons only where that row can't, an
   assert.deepEqual([sized(430, 36), sized(430, 4)], [[false, [4]], [false, []]]);
   assert.deepEqual([sized(48, 4), sized(48, 120)], [[true, [120]], [true, []]]);
   // Full screen takes macOS's own buttons away, which changes no size here.
-  host.state.window = { platform: "macos", titlebar: "none", fullscreen: true, visible: true }; host.state.layout = { ...sidebarAt(230, 4), traffic_lights: [15, 20.5] };
+  host.state.window = { platform: "macos", titlebar: "none", fullscreen: true, visible: true }; host.state.layout = { ...sidebarAt(220, 4), traffic_lights: [15, 20.5] };
   const fits = () => { host.ran = []; draw(); cx.soon(cx); return host.ran.map(([, { px }]) => px); };
   assert.deepEqual(fits(), []);
   host.state.window.fullscreen = false;
   assert.deepEqual(fits(), [36], "asked for as they come back, not a second later");
   host.state.window = { platform: "macos", visible: true };
-  assert.deepEqual([sized(197, 4), sized(196, 4)], [[false, []], [true, [36]]], "too narrow for all six, they're a line of their own");
+  assert.deepEqual([sized(160, 36), sized(159, 4)], [[false, [4]], [true, [120]]], "without them all six fit at every width it has, and under that it's folded");
 });
 
 const SESSION = { focused: { tab: "tab1", pane: "p1" }, panes: [{ pane: "p1", tab: "tab1" }] };
