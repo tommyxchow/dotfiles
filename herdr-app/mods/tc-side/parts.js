@@ -82,9 +82,9 @@ export const besideCard = (t, el, high) => el.w(CARD_W).mt(-high).ml((railWidth(
 // Its rows, which scroll past `room`, like the sidebar's own. They run on to the card's end, with the last of its padding under them.
 export class CardRows {
   constructor() { this.scroll = ScrollHandle.new(); }
-  draw(t, id, room, rows, moved = null) {
+  draw(t, id, room, rows) {
     return div().relative().min_h(0)
-      .child(v_flex().id(id).max_h(room).pr(barRoom(t, this.scroll)).overflow_y_scroll().track_scroll(this.scroll).when(Boolean(moved), (el) => el.on_scroll_wheel((_e, cx) => afterScroll(cx, moved))).children(rows).child(div().h(FLOAT_ENDS).flex_none()))
+      .child(v_flex().id(id).max_h(room).pr(barRoom(t, this.scroll)).overflow_y_scroll().track_scroll(this.scroll).children(rows).child(div().h(FLOAT_ENDS).flex_none()))
       // In the card's own padding, clear of what a row says at its end.
       .children(scrollBar(t, id, this.scroll, { right: -CARD_PAD }));
   }

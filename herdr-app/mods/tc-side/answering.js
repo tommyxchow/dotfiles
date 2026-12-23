@@ -55,7 +55,7 @@ const PLACES = ["opened", "carded"];
 const recommended = (ask) => ask.options.find((o) => o.recommended);
 
 export class Answering {
-  constructor() { this.outgoing = new Map(); this.failed = null; this.opened = this.carded = null; this.seen = {}; }
+  constructor() { this.outgoing = new Map(); this.queued = new Map(); this.failed = null; this.opened = this.carded = null; this.seen = {}; }
 
   // The groups of questions, each sent as one message: { id, to, title, asks }, and the paths of
   // the docs drawn this way. `questions` are the board's, and `hq` is { address, name }.
@@ -224,6 +224,9 @@ export class Answering {
   sending(group) {
     return this.outgoing.has(group.id) || Date.now() - (own().sending[group.id] ?? 0) < SEND_LIMIT || docsOf(group).some(sendUnderWay);
   }
+  // Whether this answer is on its way or next in line, and so can't be changed. A send from Docs or another window doesn't
+  // say which ones it took, so then it's all of them.
+  holds(group, ask) { const own = this.outgoing.get(group.id), id = idOf(group, ask); return own ? own.ids.has(id) || Boolean(this.queued.get(group.id)?.ids.has(id)) : this.sending(group); }
   // Says a send is still under way, or over, to Docs and to another window's sidebar. A board
   // question's doc is held by its path too, since Docs may read the doc for the first time during
   // the send, and could then send the same pick. `id` names the send, so a doc moved during it is found, and each doc's
@@ -239,7 +242,7 @@ export class Answering {
   // and taking it back, or picking what was sent, leaves the answer that went.
   pick(group, ask, letter) {
     // `asked` stays with it, since a doc that asks for its number finds it by that, and so does its question once it's worded another way.
-    if (this.sending(group)) return;
+    if (this.holds(group, ask)) return;
     const answer = this.answer(ask), { pick, note, words: went, sent, was: before, asked, told } = answer, out = isOut(answer), was = sent ? { pick, note, words: went, sent, asked, told, back: out } : before ?? null;
     if (sent && pick === letter) return;
     this.failed = null;
@@ -252,13 +255,20 @@ export class Answering {
   }
   // HQ reads a letter by its board, so where the doc's is another choice the answer says which.
   spelled(ask, { pick }) { return ask.board && ask.doc && pick && !sameChoice(pick, ask.board, ask.options) ? { ...ask, says: says(ask.options, pick) } : ask; }
-  leftToRecommend(group) { return group.asks.filter((ask) => !isAnswered(this.answer(ask)) && recommended(ask)); }
+  leftToRecommend(group) { return group.asks.filter((ask) => !this.holds(group, ask) && !isAnswered(this.answer(ask)) && recommended(ask)); }
   recommend(group, asks = this.leftToRecommend(group)) { for (const ask of asks) this.pick(group, ask, recommended(ask).letter); }
 
-  async send(group, cx) {
-    const list = this.waiting(group), began = Date.now();
+  // Sends the answers named in `ids` (`idOf`), or all that wait. One sent while another to the same session is on its way
+  // goes right after it, since they're kept in the same places.
+  async send(group, cx, ids = this.waiting(group).map((ask) => idOf(group, ask))) {
+    if (this.outgoing.has(group.id)) {
+      const more = ids.filter((id) => !this.outgoing.get(group.id).ids.has(id));
+      if (more.length) { this.queued.set(group.id, { group, ids: new Set([...this.queued.get(group.id)?.ids ?? [], ...more]) }); cx.notify(); }
+      return;
+    }
+    const list = this.waiting(group).filter((ask) => ids.includes(idOf(group, ask))), began = Date.now();
     if (!list.length || this.sending(group)) return;
-    const went = Object.fromEntries(list.map((ask) => [ask.key, this.answer(ask)])), going = { group, id: `side-${Date.now()}-${Math.random()}` };
+    const went = Object.fromEntries(list.map((ask) => [ask.key, this.answer(ask)])), going = { group, id: `side-${Date.now()}-${Math.random()}`, ids: new Set(list.map((ask) => idOf(group, ask))) };
     this.failed = null;
     this.link([group]); // The session may take a question out of its doc as soon as it has the answer.
     this.outgoing.set(group.id, going);
@@ -285,11 +295,14 @@ export class Answering {
       // Docs decides whether the doc still asks for anything.
       for (const path of new Set(group.asks.filter((ask) => ask.doc).flatMap((ask) => sentAs(ask.doc, idIn(going.id, ask.doc)).map(({ key }) => (key === ask.doc.key ? ask.path : key))))) tellDocs(`answered=${path}`);
     } catch (e) {
-      this.failed = { group: group.id, text: `Couldn't send to ${group.to.name}: ${e?.message ?? e}. Your answers are still here.` };
+      this.failed = { id: idOf(group, list[0]), text: `Couldn't send to ${group.to.name}: ${e?.message ?? e}. Your ${list.length > 1 ? "answers are" : "answer is"} still here.` };
     }
-    this.outgoing.delete(group.id);
+    const next = this.queued.get(group.id);
+    this.outgoing.delete(group.id); this.queued.delete(group.id);
     this.markSending(going, null);
     cx.notify();
+    // With this one not sent the next would fail too, so it waits to be pressed again.
+    if (next && !this.failed) await this.send(next.group, cx, [...next.ids]);
   }
 }
 

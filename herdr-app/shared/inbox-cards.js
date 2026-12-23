@@ -59,15 +59,16 @@ const checked = (t, el, high = LINE) => [el.min_w(0), h_flex().h(high).flex_none
 
 // What a choice says beside its letter, on a card and where you pick it (inbox.js): its name with what it is at the end,
 // its reason, and what it gives up. An `id` lets the words be selected. `on` is the one that counts, your pick or else the recommended one, `room` how
-// wide its words can be and `high` how tall a line of them is.
-export function choiceWords(t, { label, why: whole, recommended }, { on, picked, sent, note = "", room, high = LINE, id = null }) {
-  const { faint } = lookOf(t), { why, drops } = label ? reasonOf(whole) : { why: whole, drops: "" }, tag = picked ? (sent ? "" : "Your pick") : recommended ? "Recommended" : "", name = capital(label || why);
+// wide its words can be and `high` how tall a line of them is. `end` is what your pick has at the end of its first line in place of
+// "Your pick", like Send, and `ends` its room, kept clear of every choice's name so a pick moves no words.
+export function choiceWords(t, { label, why: whole, recommended }, { on, picked, sent, note = "", room, high = LINE, id = null, end = null, ends = 0 }) {
+  const { faint } = lookOf(t), { why, drops } = label ? reasonOf(whole) : { why: whole, drops: "" }, tag = picked && (sent || !end) ? (sent ? "" : "Your pick") : recommended ? "Recommended" : "", name = capital(label || why);
   const words = (part, said, color) => (id ? selectable(`${id}-${part}`, said, color) : said);
   // Beside a name of more than one line the tag would squeeze every line, so it goes over it.
-  const named = div().text_color(on || !sent ? t.foreground : faint).when(on, (el) => el.font_medium()).child(sent && on ? name : words("name", name, on || !sent ? t.foreground : faint)), over = Boolean(tag) && Boolean(twoLines(name, TEXT, room - TAG).rest), tagged = () => div().flex_none().truncate().text_color(faint).child(tag);
+  const named = div().when(ends > 0, (el) => el.max_w(room - ends)).text_color(on || !sent ? t.foreground : faint).when(on, (el) => el.font_medium()).child(sent && on ? name : words("name", name, on || !sent ? t.foreground : faint)), over = Boolean(tag) && Boolean(twoLines(name, TEXT, room - TAG - ends).rest), tagged = () => div().flex_none().truncate().text_color(faint).child(tag);
   return v_flex().flex_1().min_w(0).children(over ? [tagged()] : [])
     .child(h_flex().gap(GAP).items_start().children(sent && on ? checked(t, named, high) : [named.flex_1().min_w(0)])
-      .when(Boolean(tag) && !over, (el) => el.child(tagged())))
+      .when(Boolean(tag) && !over, (el) => el.child(tagged())).when(Boolean(end), (el) => el.child(h_flex().flex_none().ml_auto().child(end))))
     .when(Boolean(label && why), (el) => el.child(div().text_color(sent && !on ? faint : t.muted).child(words("why", why, sent && !on ? faint : t.muted))))
     .when(Boolean(drops), (el) => el.child(h_flex().gap(5).items_start().text_color(faint).child(h_flex().h(high).flex_none().items_center().child(svg(MINUS).size(ICON))).child(div().flex_1().min_w(0).child(words("drops", `Drops ${drops}`, faint)))))
     // With what it came with.

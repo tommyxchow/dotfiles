@@ -66,11 +66,10 @@ export class HoverCards {
   // none of the rows around it, or with `below` under it, for a row whose own picture is above it. Where it doesn't fit there
   // it's on the other side (place.js).
   // `content` can be a function, which only the card in use calls, since every draw builds what it's given.
-  // `head` is what stands over the words from edge to edge, like a picture: { el, high }, or null. `foot` draws what stays under
-  // them while they scroll, like a box to type in and its button. `hovers` hears the pointer come onto the card and leave it, and
+  // `head` is what stands over the words from edge to edge, like a picture: { el, high }, or null. `hovers` hears the pointer come onto the card and leave it, and
   // `outside` a press anywhere else while the card is kept (`keeps`). `keys` puts what hears the keyboard on the card. Content that's
   // a list is one child of what scrolls for each part, so `scroll.scroll_to_item` finds one.
-  card(id, t, trigger, content, { width = WIDTH, beside = false, below = false, head = null, foot = null, hovers = null, outside = null, keys = null, lights = id } = {}) {
+  card(id, t, trigger, content, { width = WIDTH, beside = false, below = false, head = null, hovers = null, outside = null, keys = null, lights = id } = {}) {
     // A row that went from a view of its own into the list, or back, is drawn anew, and Herdr never says the pointer left it.
     if (this.on === id && this.rows.has(id) && this.rows.get(id).own !== t.motion?.own) this.reset();
     const mine = this.on === id;
@@ -84,7 +83,7 @@ export class HoverCards {
     const at = inside && this.warm ? this.place.at(id, this.rowBox(id), width, tallest(head?.high) + (head?.high ?? 0), want, { gap }) : { side: want, end: false, sure: true };
     const drawn = inside && ((over) => pop(v_flex(), this.up, at.sure ? slideFrom(at.side, RISE) : {}).id(`${id}-inside`).on_hover((on, cx) => { hovers?.(on, cx); over(on, cx); }).on_mouse_down("left", () => { this.pressed = true; }).when(Boolean(keys), (el) => keys(el)).when(Boolean(outside), (el) => el.on_mouse_down_out((_e, cx) => { if (this.on === id && this.keeps()) outside(cx); })).w(width)
       .when(at.side === "right", (el) => el.ml(gap)).when(at.side === "below", (el) => el.mt(gap)).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).map(raised.menu)
-      .text_size(TEXT).line_height(1.45).text_color(t.foreground).map(this.place.measures(id, () => !this.up, (cx) => this.tell(cx, id))).when(Boolean(head), (el) => el.child(head.el)).when(Boolean(foot), (el) => el.max_h(tallest())).child(this.within(id, t, inside, head?.high, Boolean(foot))).when(Boolean(foot), (el) => el.child(foot())));
+      .text_size(TEXT).line_height(1.45).text_color(t.foreground).map(this.place.measures(id, () => !this.up, (cx) => this.tell(cx, id))).when(Boolean(head), (el) => el.child(head.el)).child(this.within(id, t, inside, head?.high)));
     // The gap over or left of a row is padding around it, since a margin there isn't counted in where it opens. One whose
     // height isn't known yet is out of sight for that frame.
     const around = at.side === "above" || at.side === "left", draw = drawn && (!around && at.sure ? drawn : (over) => div().when(around, gapTo(at.side, gap)).when(!at.sure, (el) => el.opacity(0)).child(drawn(over)));
@@ -105,13 +104,12 @@ export class HoverCards {
   onRow(id) { const at = globalThis.window?.mouse_position?.(); return this.over.has("row") || Boolean(at && this.near?.id === id && within(at, this.near.box)); }
 
   // What a card says, which scrolls once it's taller than a card gets.
-  within(id, t, inside, over, footed = false) {
-    // It runs to the card's own line, so a row that's cut is cut there and nothing blank is under it. Over a foot it has what that
-    // leaves, however tall the foot grows.
-    return v_flex().relative().map(tipRoom(t, `${id}-says`, PAD_X)).when(footed, (el) => el.min_h(0)).child(v_flex().id(`${id}-says`).map((el) => (footed ? el.min_h(0) : el.max_h(tallest(over) - 2))).overflow_y_scroll().track_scroll(this.scroll)
+  within(id, t, inside, over) {
+    // It runs to the card's own line, so a row that's cut is cut there and nothing blank is under it.
+    return v_flex().relative().map(tipRoom(t, `${id}-says`, PAD_X)).child(v_flex().id(`${id}-says`).max_h(tallest(over) - 2).overflow_y_scroll().track_scroll(this.scroll)
       // Kept at its own height, or it's squeezed to the card's and there's nothing to scroll.
       // The padding is on what scrolls: on the list itself, in a card, some of it counts twice and the end is blank.
-      .children([inside].flat().map((part, i, all) => v_flex().flex_none().px(PAD_X).when(i === 0, (el) => el.pt(PAD_Y)).when(i === all.length - 1 && !footed, (el) => el.pb(PAD_Y)).child(part))))
+      .children([inside].flat().map((part, i, all) => v_flex().flex_none().px(PAD_X).when(i === 0, (el) => el.pt(PAD_Y)).when(i === all.length - 1, (el) => el.pb(PAD_Y)).child(part))))
       .children(scrollBar(t, `${id}-says`, this.scroll, { ends: FLOAT_PAD }));
   }
 
