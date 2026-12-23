@@ -52,13 +52,15 @@ if [ -f "$STUB/idle" ]; then
   echo '{"children":[],"ended":true,"reason":"children","terminal":"t4r","turn":0}'
   exit 0
 fi
-while [ "$SECONDS" -lt "$timeout" ]; do
+# News that's there is told however late this got to look, as the real one does.
+while :; do
   if [ -f "$STUB/news" ]; then
     cat "$STUB/news"
     # Real hc hands each piece of news out once.
     [ -f "$STUB/news-once" ] && rm -f "$STUB/news" "$STUB/news-once"
     exit "$(cat "$STUB/code" 2>/dev/null || echo 0)"
   fi
+  [ "$SECONDS" -lt "$timeout" ] || break
   sleep 0.1
 done
 echo '{"children":[{"status":"done","terminal":"t7g","turn":1}],"ended":false,"reason":"timeout","terminal":"t4r","turn":0}'
