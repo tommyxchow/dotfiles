@@ -790,21 +790,20 @@ export class Inbox {
   docTitle(path) { return this.titleOf(path) ?? path?.split("/").slice(-2).join("/") ?? ""; }
 
   // One of an open question's choices, saying what its card says (inbox-cards.js), and nothing in it cut, since this is
-  // where you choose. The recommended one has the fill until you pick, and your pick is outlined too, as Docs outlines it.
+  // where you choose. Only your pick has a fill and an outline, as in Docs: with a
+  // fill of its own the recommended one passes for picked.
   // `inCard` is for one in the card over its row, { column, name }, whose words start `column` in.
   choice(t, group, ask, option, name, picked, room, answer, gone, inCard = null) {
     // As it was sent while it closes, since the check is on the question's number by then.
     const { corner } = lookOf(t), sent = Boolean(answer.sent) && this.answering.opened === idOf(group, ask), its = idOf(group, ask), sending = this.answering.holds(group, ask), locked = gone || sending, id = `choice-${name}-${option.letter}`;
-    const counts = picked || Boolean(option.recommended && !answer.pick && !answer.words && !sent);
     return h_flex().id(id).px(7).py(4).gap(GAP).items_start().rounded(corner).border_1().border_color(`${t.foreground}00`)
-      .when(!locked, (el) => el.map(lights(t, id, { radius: corner - 1, color: counts ? NO_FILL : t.hover })))
-      .relative().child(div().id(`${id}-counts`).absolute().inset_0().rounded(corner - 1).bg(t.selected).opacity(counts ? 1 : 0).transition("opacity", PICK))
-      .child(div().id(`${id}-picked`).absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(corner).border_1().border_color(`${t.foreground}90`).opacity(picked ? 1 : 0).transition("opacity", PICK))
+      .when(!locked, (el) => el.map(lights(t, id, { radius: corner - 1, color: picked ? NO_FILL : t.hover })))
+      .relative().child(div().id(`${id}-picked`).absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(corner).border_1().border_color(`${t.foreground}90`).bg(t.selected).opacity(picked ? 1 : 0).transition("opacity", PICK))
       .when(Boolean(option.more), (el) => el.map(tipOn(t, `${id}-picked`, option.more)))
       .when(!locked, (el) => el.cursor_pointer().on_click((_e, cx) => { if (inCard) this.answersIn(its, inCard.name, cx); this.answering.pick(group, ask, option.letter); cx.notify(); }))
       // A pixel past its column on both sides, so the words still start where a row's do, or its card's title does.
       .child(letterAt(LINE_PX, letterBox(t, id, option.letter, picked, SMALL_LETTER)).map((el) => (inCard ? el.w(inCard.column - GAP) : el.mx((LETTER_PX - SMALL_LETTER.box) / 2))))
-      .child(choiceWords(t, option, { on: counts, picked, sent, note: sent || inCard ? answer.note : "", room, high: LINE_PX,
+      .child(choiceWords(t, option, { on: picked, picked, sent, note: sent || inCard ? answer.note : "", room, high: LINE_PX,
         // It stays, dimmed, while the choices close up behind what it sent.
         ends: SEND_ROOM, end: picked && !sent && !gone ? this.sendButton(t, `send-${name}${inCard ? "-card" : ""}`, its, { sending: sending || Boolean(answer.sent), card: inCard?.name }).mr(-3) : null }).id(`${id}-words`).line_height(`${LINE_PX}px`));
   }

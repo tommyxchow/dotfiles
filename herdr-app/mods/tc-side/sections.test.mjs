@@ -146,15 +146,15 @@ test("while an answer is on its way, one press takes the picks of those left, fo
   assert.equal(row("recommend-all").tip, "Pick 9A 1A. Nothing goes out until you press Send.");
 });
 
-test("the recommended choice has the fill until you pick another, and what a choice gives up has a line of its own", async () => {
+test("only your pick has the fill, not the recommended choice, and what a choice gives up has a line of its own", async () => {
   const doc = asking({ questions: [{ ...asking().questions[0], options: [{ letter: "a", label: "One list", why: "It keeps one place to look; drops the tabs.", recommended: true }, { letter: "b", label: "Two", why: "More room.", recommended: false }] }] });
   const { row, cx } = await open({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } }), id = `${PICKS}-k1`;
   click(row(`question-row-${id}`), cx);
-  const drawn = () => ["a", "b"].map((letter) => ["counts", "picked"].map((part) => style(row(`choice-${id}-${letter}-${part}`), "opacity")));
+  const drawn = () => ["a", "b"].map((letter) => style(row(`choice-${id}-${letter}-picked`), "opacity"));
   assert.equal(text(row(`choice-${id}-a`)), "AOne listRecommendedIt keeps one place to look.Drops the tabs");
-  assert.deepEqual(drawn(), [[1, 0], [0, 0]]);
+  assert.deepEqual(drawn(), [0, 0]);
   click(row(`choice-${id}-b`), cx);
-  assert.deepEqual(drawn(), [[0, 0], [1, 1]]);
+  assert.deepEqual(drawn(), [0, 1]);
   assert.equal(text(row(`choice-${id}-b`)), "BTwoSendMore room.");
 });
 
