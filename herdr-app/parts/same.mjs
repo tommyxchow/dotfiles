@@ -41,13 +41,13 @@ const CROWDED = ["home", "rail", "agents", "steps", "activity", "docs", "doc", "
 // What to line up: [where it is, the scene, the id, how much of it from its top when not all].
 export const SAME = [
   ["An agent that needs you", [
-    ["Sidebar, in Inbox", "home", "row-stopped-{nav-flicker}"], ["Sidebar, in Agents", "home", "agent-{nav-flicker}"], ["Home, on top", "home", "needs-agent {nav-flicker}-card"], ["Home, in Agents", "home", "agent-{nav-flicker}-card"],
+    ["Sidebar, in Inbox", "home", "stopped-{nav-flicker}"], ["Sidebar, in Agents", "home", "agent-{nav-flicker}"], ["Home, on top", "home", "needs-agent {nav-flicker}-card"], ["Home, in Agents", "home", "agent-{nav-flicker}-card"],
     ["Agents, as cards", "agents", "agent-{nav-flicker}-card"], ["Agents, as steps", "steps", "work-{nav-flicker}"], ["Search", "search", "search-agent:{nav-flicker}"], ["Its tab", "home", "tab-adopt:tb:{nav-flicker}"],
   ]],
   ["An agent at work", [
     ["Sidebar", "home", "agent-{export-retry}"], ["Home", "home", "agent-{export-retry}-card"], ["Agents, as steps", "steps", "work-{export-retry}"], ["Search", "search", "search-agent:{export-retry}"], ["Its tab", "home", "tab-adopt:tb:{export-retry}"], ["Changes and Files", "changes", "session-menu-button"],
   ]],
-  ["A question for you", [["Sidebar", "home", "row-question-41"], ["Home", "home", "needs-question 41*-card"], ["Sidebar, from a doc", "home", `row-needs-${PLAN}`], ["Home, from a doc", "home", `needs-doc ${PLAN}-card`], ["Docs list", "docs", `card-${KEY}-lift`], ["In its doc", "doc", "top-card"]]],
+  ["A question for you", [["Sidebar", "home", "question-row-41"], ["Home", "home", "needs-question 41*-card"], ["Sidebar, from a doc", "home", `needs-${PLAN}`], ["Home, from a doc", "home", `needs-doc ${PLAN}-card`], ["Docs list", "docs", `card-${KEY}-lift`], ["In its doc", "doc", "top-card"]]],
   ["A doc", [["Docs list", "docs", `row-doc-${LONG_DOC}`], ["Docs list, short", "docs", "row-doc-~/docs/invoice-export/report-failed-invoices.md"], ["Search", "search", "search-doc:{docs}/invoice-export/report-failed-invoices.md"], ["Its tab in Docs", "doc", `tab-${KEY}`]]],
   ["Something that happened", [["Sidebar", "home", "activity-p2"], ["Activity", "activity", "entry-p2-box"]]],
   ["A heading over a list", [
