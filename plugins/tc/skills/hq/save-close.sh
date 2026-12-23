@@ -3,7 +3,8 @@
 # message to ~/.local/state/hq/closes/<name>.md, so hq reads the whole close
 # instead of a screen that cuts long ones off. A full one, with its Checks: line,
 # is also kept in closes/reports/. One hq hasn't read yet is never replaced: what
-# comes after it, like "CI passed", goes below it.
+# comes after it, like "CI passed", goes below it. A note from a worker that only
+# waits on its own background work is marked as one, and its full close replaces it.
 # One hq has read is copied to closes-archive/ when the worker closes again. On a turn that an API error or
 # an interrupt ends, it saves a one-line notice instead. settings.json runs it
 # on Stop, StopFailure, and Interrupt; it must stay portable to Git Bash on
@@ -110,9 +111,15 @@ file="$dir/closes/$name.md"
 # finished-workers.sh reads this one beside a later note, and files it as the
 # report of a ticket with no doc. The address keeps a
 # later worker of the same name from getting it. Losing the copy loses no close.
+full="" note=""
 if grep -qiE '^[*_ ]*checks:' "$tmp"; then
+  full=1
   mkdir -p "$dir/closes/reports" && cp "$tmp" "$dir/closes/reports/$name-$HC_TERMINAL_ID.md"
 fi
+# A note while its own background work runs isn't news: the worker comes back once that work ends. The first line
+# is in the shape finished-workers.sh reads as no close.
+waiting="Turn waits on background work, with no close. It said:"
+[ -n "$full" ] || note=$(jq -r 'select(any((.records // {})[]; .state == "working")) | "1"' <<<"$me" 2>/dev/null | tr -d '\r')
 # What hq hasn't read stays whole, whichever session wrote it, and this goes
 # below it. Only a stop notice on top comes off, since the worker has carried
 # on. The heading is the one finished-workers.sh puts over a note in a report,
@@ -124,8 +131,16 @@ if [ -s "$file" ]; then
   else
     unread=$(cat "$file")
   fi
+  # Below its mark, a note goes once the full close is in, which says all of it again. A copy stays, for a question only it has.
+  if [ "${unread%%$'\n'*}" = "$waiting" ]; then
+    unread=${unread#"$waiting"$'\n\n'}
+    [ -z "$full" ] || { keep "$file"; unread=""; }
+  else
+    [ -z "$unread" ] || note=""
+  fi
   [ -z "$unread" ] || printf '%s\n\n## After that\n\n%s' "$unread" "$message" >"$tmp" || exit 1
 fi
+[ -z "$note" ] || { message=$(cat "$tmp") && printf '%s\n\n%s' "$waiting" "$message" >"$tmp"; } || exit 1
 
 keep_read
 mv -f "$tmp" "$file" || exit 1

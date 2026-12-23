@@ -198,8 +198,29 @@ expect "and one with no copy kept for the report, as another session of the name
 mv "$closes/nav-flicker.md" "$closes/seen/"; stop "CI passed again."
 expect "a note after a close hq has read stands alone" nav-flicker "CI passed again."
 
+# A worker that ends a turn to wait on its own background work, like a review, says
+# so in a message that isn't its close.
+# waits <n>: it has that many background jobs at work.
+waits() { jq -n --argjson n "$1" '{address: "t2", name: "nav-flicker", labels: {}, records: ([range($n) | {key: "b\(.)", value: {state: "working"}}] + [{key: "old", value: {state: "done"}}] | from_entries)}' >"$stub/me.json"; }
+top="Turn waits on background work, with no close. It said:"
+reset; rm -rf "$HOME/.local/state/hq/closes-archive"; waits 1; stop "The review still runs."
+expect "a note while background work runs is marked as one" nav-flicker "$top"$'\n\nThe review still runs.'
+stop "So does CI."
+expect "a second one goes below it, under the same mark" nav-flicker "$top"$'\n\nThe review still runs.\n\n## After that\n\nSo does CI.'
+stop "$close_plain"
+expect "and the full close takes their place, whatever still runs" nav-flicker "$close_plain"
+[ "$(cat "$HOME/.local/state/hq/closes-archive"/nav-flicker-*_earlier.md 2>/dev/null)" = "$top"$'\n\nThe review still runs.\n\n## After that\n\nSo does CI.' ] && pass "with a copy of them in the archive" || fail "the replaced notes weren't kept"
+reset; waits 2; stop "The review still runs."; waits 0; stop "$no_checks"
+expect "a message with no Checks: line after it leaves both, with no mark" nav-flicker $'The review still runs.\n\n## After that\n\n'"$no_checks"
+reset; waits 1; stop "The review still runs."; ended "$rate_limit"; stop "$close_plain"
+expect "a stop in between doesn't bring the note back" nav-flicker "$close_plain"
+reset; waits 1; stop "$close_plain"; stop "CI still runs."
+expect "a note never marks a full close above it" nav-flicker "$close_plain"$'\n\n## After that\n\nCI still runs.'
+reset; waits 1; stop "The review still runs."
+head -n 1 "$closes/nav-flicker.md" | grep -qE "$pattern" && pass "finished-workers.sh knows the mark" || fail "finished-workers.sh doesn't know the mark"
+
 # HQ moves a close it has read into seen/, where the next one takes its place.
-reset; rm -rf "$HOME/.local/state/hq/closes-archive"; stop "$close_plain"; mv "$closes/nav-flicker.md" "$closes/seen/"; touch -t 202612010900 "$closes/seen/nav-flicker.md"; stop "$second"; stop "CI passed."
+reset; rm -rf "$HOME/.local/state/hq/closes-archive"; waits 0; stop "$close_plain"; mv "$closes/nav-flicker.md" "$closes/seen/"; touch -t 202612010900 "$closes/seen/nav-flicker.md"; stop "$second"; stop "CI passed."
 [ -n "$(find "$HOME/.local/state/hq/closes-archive" -name '*_earlier.md' ! -newer "$closes/seen/nav-flicker.md")" ] && pass "a kept close keeps its time" || fail "a kept close got today's time"
 if [ "$(cat "$HOME/.local/state/hq/closes-archive"/nav-flicker-*_earlier.md 2>/dev/null)" = "$close_plain" ] && [ "$(cat "$closes/seen/nav-flicker.md")" = "$close_plain" ]; then
   pass "a close that was read is kept once when the worker closes again"

@@ -531,6 +531,13 @@ turn_ended t91 "$(date +%s)"
 worktree stopped;   worker t92 stopped   "$tmp/wt/stopped"   claude-code done
 close stopped "Turn stopped on rate_limit, with no close: API Error: Rate limit reached"
 turn_ended t92 "$(date +%s)"
+# So is a note from one that ended its turn to wait on its own background work,
+# even once that work is over.
+worktree bg-note;   worker t941 bg-note  "$tmp/wt/bg-note"   claude-code done
+close bg-note "Turn waits on background work, with no close. It said:
+
+The review still runs."
+turn_ended t941 "$(date +%s)"
 
 # Two workers in the shared main checkout, which also holds someone else's
 # uncommitted file.
@@ -716,6 +723,7 @@ expect check oc-stopped "nor by the notice it left"
 expect check limit      "a close older than its last turn, like one a usage limit stopped, isn't judged"
 expect end   turn-ok    "a close saved as its last turn ended is"
 expect check stopped    "a read notice that its turn stopped on an error isn't judged as a close"
+expect check bg-note    "nor is a read note that it waits on background work"
 expect end   pair-a     "a finished handoff doesn't block its finished successor"
 expect end   pair-b     "nor the other way round"
 expect end   shared-ok  "a shared checkout is judged by the commits its close names"

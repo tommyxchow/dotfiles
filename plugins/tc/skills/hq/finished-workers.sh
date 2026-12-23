@@ -408,9 +408,10 @@ close_predates_turn() {
 
 # is_stop_notice <file>: whether a close is the one-line notice save-close.sh,
 # or tc-context for OpenCode, writes for such a turn, matching its notice_line,
-# so it says what stopped the worker and never that the work is finished.
+# so it says what stopped the worker and never that the work is finished. A note
+# from a worker that waits on its own background work says so the same way.
 is_stop_notice() {
-  head -n 1 "$1" | grep -qE '^Turn (stopped on [a-z_]+|interrupted \([a-z_]+, [a-z_]+\)), with no close'
+  head -n 1 "$1" | grep -qE '^Turn (stopped on [a-z_]+|interrupted \([a-z_]+, [a-z_]+\)|waits on background work), with no close'
 }
 
 # The folder in ~/docs that holds the worker's task, from its tc.plan label
