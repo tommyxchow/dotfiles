@@ -37,5 +37,5 @@ These are the parts in their order, not a call for bullets. Leave out a section 
 - Checkboxes for what is done or left. A numbered list only for steps in order or items I'll name by number.
 - A table only for a grid: three or more facts about each row, and no cell past two sentences. Otherwise a list.
 - A heading covers more than a sentence or two and says what its section found. Three levels at most.
-- Link a doc, commit or page on its name, and embed a picture, never its path.
+- Link a doc, commit or page on its name, and embed a picture as `![what it shows](relative/path.png)`. Its path alone, or `![[name.png]]`, shows as raw text.
 - Docs shows these as raw text, so leave them out: `[!NOTE]` callouts, footnotes, fold-out sections, definition lists, and Mermaid.
