@@ -33,7 +33,8 @@ export class Rail {
     // Every mark in one column and every number in the next, as wide as the widest.
     const wide = Math.ceil(Math.max(...[...rows.map(([, count]) => count), ...(reviews ? [reviews] : [])].map((count) => figuresPx(count, TEXT)), 8));
     const row = (id, mark, count) => h_flex().id(`count-${id}`).h(ROW).w_full().gap(5).items_center().justify_center().child(h_flex().w(14).flex_none().justify_center().children(mark ? [mark] : [])).child(div().w(wide).flex_none().children(count ? [count] : []));
-    const group = v_flex().id("agents-counts").w(RAIL_W).flex_none().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, "agents-counts")).on_click(() => { this.cards.reset(); unfold(); })
+    // Lit by its card, which sees the pointer leave where Herdr doesn't say so (`offRow` in hover-card.js).
+    const group = v_flex().id("agents-counts").w(RAIL_W).flex_none().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, "agents-counts", { on: this.cards.live("agents-counts") })).on_click(() => { this.cards.reset(); unfold(); })
       .children(rows.map(([state, count]) => row(state, stateMark(t, state), div().font_medium().text_color(state === "wrong" ? stateColor(t, "wrong") : t.foreground).child(figures(count, TEXT)))))
       // With nothing going on, how many rest, or the one there is, like HQ on its own, so there's still a way to it.
       .when(!rows.length && agents, (el) => el.child(h_flex().id(idle ? "count-idle" : "agents-face").h(ROW).items_center().justify_center().text_color(t.dim).child(idle ? figures(idle, TEXT) : face)))

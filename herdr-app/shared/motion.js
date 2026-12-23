@@ -223,9 +223,10 @@ export class Motion {
   }
 
   // The layer behind a row. Its own hitbox follows the pointer, so the row keeps its handlers.
-  layer(id, { radius, color, press }) {
+  // `on` is whether the pointer is on it, from what knows better than Herdr says.
+  layer(id, { radius, color, press, on = null }) {
     // A row stays lit while its card is up, or a pointer on its way there leaves no sign of whose card it is.
-    const over = this.has(id) || this.has(`${id}-lift`) || Boolean(this.tips?.shows(id));
+    const over = on ?? (this.has(id) || this.has(`${id}-lift`) || Boolean(this.tips?.shows(id)));
     return div().id(`${id}-lit`).absolute().inset_0().rounded(radius).bg(color).opacity(over ? 1 : 0).transition("opacity", over ? LIT : UNLIT)
       .on_hover(this.hovering(id)).when(Boolean(press), (e) => e.active((s) => s.bg(press)));
   }
@@ -434,7 +435,7 @@ export const lit = (t, id, el, { radius = lookOf(t).corner, layer = id, ...rest 
 // its children, where a hover style would go. Not on a row of a virtual list, which takes no handlers
 // and keeps its hover style.
 // Every view makes a Motion; only a test's bare theme has none.
-export const lights = (t, id, { radius = lookOf(t).corner, color = t.hover, press = color === NO_FILL ? NO_FILL : t.selected } = {}) => (el) => (t.motion instanceof Motion ? el.relative().child(t.motion.layer(id, { radius, color, press })) : el);
+export const lights = (t, id, { radius = lookOf(t).corner, color = t.hover, press = color === NO_FILL ? NO_FILL : t.selected, on = null } = {}) => (el) => (t.motion instanceof Motion ? el.relative().child(t.motion.layer(id, { radius, color, press, on })) : el);
 
 // A quiet link that only goes to a page, unseen until the pointer is on `by`, the name of the highlight or the part around it
 // (`hovering`). It keeps its room, so nothing moves as it comes. One that does something stays in sight instead.

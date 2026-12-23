@@ -672,6 +672,14 @@ test("pointing at the folded counts opens the whole list, and a click there goes
   assert.equal(find(list(), "pin-t2"), null, "no pin is left on the row that was pressed");
 });
 
+test("the folded counts are lit while the pointer is on them or their list, though Herdr never says it left them", async () => {
+  const { at, over, cx } = await folded([agent("t1", "working")]), lit = () => style(at("agents-counts-lit"), "opacity");
+  assert.equal(lit(), 0);
+  over(true); at("agents-counts-lit").handlers.on_hover(true, cx); assert.equal(lit(), 1);
+  over(false); assert.equal(lit(), 0, "the card saw it go");
+  over(true); assert.equal(lit(), 1, "and come back");
+});
+
 test("the folded counts always leave a way to the list: how many rest, or the picture of the one there is", async () => {
   const drawn = async (...list) => { const { at } = await folded(list, { terminals: list.map((a) => ({ address: a.address, state: "live", program: claude, labels: a.labels })) }); return ["count-idle", "agents-face"].map((id) => at(id) && text(at(id))); };
   assert.deepEqual(await drawn(agent("t1", "blocked"), agent("t2", "idle")), ["1", null], "the one that needs you is in the red number");
