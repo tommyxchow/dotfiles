@@ -42,6 +42,18 @@ test("a section opens to the height its rows measure, and its rows stay until it
   m.next(); assert.equal(text(draw(false)), "");
 });
 
+test("the edge that cuts a section off as it moves is never seen: its rows fade in once most of the room is there, and out before it closes", () => {
+  const m = moving(), draw = (open) => { m.on(); return div().children(m.motion.folded("s", open, () => ["row"])); };
+  const moves = (open) => { const el = draw(open), of = (id, what) => find(el, id).calls.find(([name, [on]]) => name === "transition" && on === what)[1][1]; return { room: of("s-fold", "height"), rows: of("s-folded", "opacity") }; };
+  // How much of the way an ease-out has gone, as a cubic.
+  const gone = ({ duration, delay = 0 }, at) => 1 - (1 - Math.max(0, Math.min(1, (at - delay) / duration))) ** 3;
+  const worst = ({ room, rows }, open) => Math.max(...Array.from({ length: 60 }, (_, i) => { const at = i * 5, cut = open ? 1 - gone(room, at) : gone(room, at), seen = open ? gone(rows, at) : 1 - gone(rows, at); return cut * seen; }));
+  m.motion.fold("s", true, m.cx); find(draw(true), "s-folded").handlers.on_size_change({ height: 80 }, m.cx);
+  assert.ok(worst(moves(true), true) < 0.03, `as it opens, ${worst(moves(true), true)}`);
+  m.next(); m.next(); m.motion.fold("s", false, m.cx); m.next();
+  assert.ok(worst(moves(false), false) < 0.03, `as it shuts, ${worst(moves(false), false)}`);
+});
+
 test("the rows of a list that scrolls to one are its own children, and in a fold only while they move", () => {
   const m = moving(), draw = () => m.motion.spread("list", open, () => [div().id("a"), div().id("b")]).map((el) => el.elementId);
   let open = true;
