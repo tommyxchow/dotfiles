@@ -80,6 +80,9 @@ cat >"$shared" <<JSON
       { "title": "Which icon?", "options": [{ "letter": "a", "recommended": false }, { "letter": "b", "recommended": true }] },
       { "title": "Which name?", "options": [{ "letter": "a", "recommended": false }, { "letter": "b", "recommended": false }] }
     ] },
+    { "path": "$native/docs/words/plan.md", "title": "Words", "at": $now, "needs": true, "whole": true, "questions": [
+      { "id": "6", "title": "Three lines", "picture": { "file": "$native/docs/words/before-after.png", "index": 1 }, "options": [{ "letter": "a", "recommended": true }, { "letter": "b", "recommended": false }] }
+    ] },
     { "path": "$native/docs/done/plan.md", "title": "Answered", "at": $now, "needs": false, "whole": false, "questions": [
       { "title": "Settled", "options": [{ "letter": "a", "recommended": false }, { "letter": "b", "recommended": true }] }
     ] }
@@ -106,10 +109,11 @@ lacks '"The menu" has a question' "two questions under one heading that each sta
 lacks 'Question 6' "a line that names a picture and then the doc that asks is not listed"
 lacks 'Question 7' "nor one that names another doc before it"
 has 'Question 8 on the board names ~/docs/gone/plan.md,' "a path after a picture's is named alone"
+has 'Question 8 on the board names a picture' "and a picture its doc's question doesn't have is listed"
 lacks 'Last week' "a doc saved before yesterday isn't in the Inbox, so it is not listed"
 lacks 'Edited since' "nor is one that asked before yesterday and was only saved again since"
 lacks 'Answered' "a doc that asks nothing now is not listed"
-[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 7 ] || { echo "FAIL  each finding is one line, got: $out"; failed=1; }
+[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 8 ] || { echo "FAIL  each finding is one line, got: $out"; failed=1; }
 
 printf '## Needs you\nNothing open.\n' >"$board"
 echo '{ "tc.docs.needs": [], "tc.docs.questions": [] }' >"$shared"

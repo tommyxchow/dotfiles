@@ -49,7 +49,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState } from "gpui-base";
-import { spaces, theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, notify, focused, home, window } from "herdr";
+import { closeOverlay, spaces, theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, notify, focused, home, window } from "herdr";
 import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, whenIn, inFull, docLink, findIn, readyToFind, readMore, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport, verdictIn } from "./docs.js";
 import { readAt } from "./store.js";
 import { aboutOf, KINDS } from "./about.js";
@@ -81,6 +81,7 @@ import { oneRead } from "./shared/one-read.js";
 import { SLIDES, hush, hushed } from "./shared/quiet.js";
 import { pagesPlace } from "./shared/page-buttons.js";
 import { askIn, besideAsk, cardsIn, tipFor } from "./shared/red-card.js";
+import { isUp, pictureGone, sayUnsent, shutPicture, strayed, takesKeys } from "./shared/ask-picture.js";
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, startsIn, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { VERDICT, WHOLE, anchorOf, commentsOn, placeOf } from "./comment-store.js";
@@ -230,7 +231,7 @@ const CLAIMED = "tc.docs.claimed"; // When the last request that a page took as 
 
 export default class Docs extends View {
   init(_props, cx) {
-    this.row = props()?.part === "row";
+    this.row = props()?.part === "row"; this.onlyPicture = props()?.part === "picture" ? props() : null;
     if (!checking()) takeOverFont();
     this.motion = new Motion();
     this.widening = new Widths(); // Its width, while an edge beside it is dragged.
@@ -239,8 +240,8 @@ export default class Docs extends View {
     if (props()?.part === "send") { if (!checking()) this.sender = new SendBar(cx); return; }
     this.docs = lastDocs(); this.error = null;
     if (!this.row) {
-      this.open = openDocs();
-      const active = localStorage.getItem("active");
+      this.open = this.onlyPicture ? [this.onlyPicture.doc.key] : openDocs();
+      const active = this.onlyPicture ? this.onlyPicture.doc.key : localStorage.getItem("active");
       this.active = isPage(active) || this.open.includes(active) ? active : null;
       this.activity = new ActivityPage(cx); this.home = new HomePage(this.activity.log);
       this.at = null; // The tab it's in, once it can tell.
@@ -258,7 +259,7 @@ export default class Docs extends View {
       this.past = []; this.future = []; // What Back and Forward go to: a doc's key, a page, or null for the list.
       this.comments = new Comments(() => this.pieces.moving()); this.comments.grew = (cx) => this.keepClear(cx, (doc) => this.comments.opensAt(doc)); this.comments.done = () => { if (!this.zoomed) return; const { writes } = this.zoomed; if (this.comments.removed.some((r) => r.comment.id === writes)) this.zoomed.undoes = writes; this.handle.focus(); }; // Or Escape and the arrows would reach nothing.
       this.answers = new Answers(async (key, cx) => { const doc = (await this.load(cx)) && this.docs.find((d) => d.key === key); return doc && !doc.stale ? doc : null; }, this.comments);
-      this.answers.wentBy = (doc, list, cx) => this.toNext(doc, list.at(-1), cx);
+      this.answers.wentBy = (doc, list, cx) => { if (!this.onlyPicture) this.toNext(doc, list.at(-1), cx); }; // A picture on its own has no page to move.
       this.answers.grew = (cx) => this.keepClear(cx, (doc) => this.answers.typingAt(doc)); this.answers.took = (at, cx) => this.keepClear(cx, () => at, true);
       this.answers.stands = this.comments.stands = () => this.stands();
       this.find = InputState.new({ placeholder: "Search docs" });
@@ -284,11 +285,12 @@ export default class Docs extends View {
     // A check renders once and reports anything still waiting, so it loads nothing.
     if (checking()) return;
     firstRun();
-    this.wasTyping = this.row ? null : keeps.back();
+    this.wasTyping = this.row || this.onlyPicture ? null : keeps.back();
     cx.spawn((cx) => this.load(cx));
     if (!this.row && !this.docs) cx.timer.after(SLOW, (cx) => { this.slow = true; cx.notify(); });
     for (const dir of folders()) cx.spawn((cx) => this.watch(dir, cx));
     if (this.row) { this.keepUp(cx); cx.timer.every(1000, (cx) => this.loadAgain(cx)); return; }
+    if (this.onlyPicture) { cx.timer.every(TICK, (cx) => this.aloneTick(cx)); return; }
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
     cx.spawn((cx) => this.activity.gists.watch(cx));
@@ -396,7 +398,7 @@ export default class Docs extends View {
       if (up && this.doc()) this.keepShown(this.doc());
       this.error = null; read = true;
       if (this.row) follow(this.docs); // Here too, so an answered doc its session edits doesn't ask for a second first.
-      if (!this.row) { this.tidyOpen(cx); this.typeOn(cx); }
+      if (!this.row && !this.onlyPicture) { this.tidyOpen(cx); this.typeOn(cx); }
       if (!this.row) cx.spawn(async (cx) => { const sessions = sessionFinder(); await this.harnesses.learn(this.docs, (doc) => sessions.of(doc, taskName(doc))); cx.notify(); });
       if (!this.row) for (const [id, known] of this.images) if (!known.path) this.lookAgain(id);
     } catch (e) { this.error = String(e?.message ?? e); }
@@ -726,8 +728,9 @@ export default class Docs extends View {
 
   // Back opens a closed doc again.
   close(key, cx) {
-    // Herdr calls this too, as a view goes, and the Send bar and the sidebar's row have no docs open.
-    if (this.sender || this.row) return;
+    // Herdr calls this too, as a view goes, and the Send bar, the sidebar's row and a question's picture have no docs open.
+    if (this.onlyPicture) { this.comments.shut(); pictureGone(props()?.overlay); }
+    if (this.sender || this.row || this.onlyPicture) return;
     this.sync();
     const at = this.open.indexOf(key), next = this.open[at + 1] ?? this.open[at - 1] ?? null;
     if (at >= 0) this.open.splice(at, 1);
@@ -2434,6 +2437,40 @@ export default class Docs extends View {
     return [floatBar(t, `float-${doc.key}`, rows, { left, width: column, put, onSize: (size, cx) => { const tall = size.height / (settings().zoom ?? 1); if (tall !== was.tall) { was.tall = tall; was.most = Math.max(was.most, tall); cx.notify(); } } })];
   }
 
+  // ---- a question's picture, opened from the Inbox (shared/ask-picture.js): only the picture view, with no page under it
+
+  aloneTick(cx) {
+    if (!isUp(props()?.overlay)) { closeOverlay(props()?.overlay); return; } // This mod was started over with it up.
+    this.loadAgain(cx);
+    if (strayed()) { if (this.writesOn(this.zoomed)) this.comments.shut(); shutPicture(); return; }
+    const doc = this.doc(), menu = this.menus().find((one) => one.open);
+    menu?.closeIfLeft(cx);
+    if (!doc) return;
+    if (!this.zoomed) {
+      const { index } = this.onlyPicture;
+      if (doc.blocks[index]?.kind !== "image") { shutPicture(); return; }
+      this.openImage({ path: null, size: null, alt: doc.blocks[index].alt }, null, { doc, blocks: doc.blocks, index }); cx.notify();
+    }
+    if (this.comments.tick(doc)) cx.notify();
+    const pictures = this.zoomed.set ? this.among(this.zoomed.set).all : [];
+    sayUnsent(pictures.some(({ index }) => [this.comments.lastOn(doc, index), ...this.comments.pinsOn(doc, index)].some((one) => one?.text.trim() && !one.sent)) || (this.writesOn(this.zoomed) && this.comments.input.value().trim() !== ""));
+    if (takesKeys()) { if (this.writesOn(this.zoomed)) this.comments.input.focus(); else this.handle.focus(); }
+    this.freeKeys();
+  }
+  alonePicture(t, cx) {
+    const view = this.zoomed, room = { width: this.width, height: this.height }, menu = this.menus().find((one) => one.open), zoom = settings().zoom ?? 1, { card = 0 } = this.onlyPicture;
+    if (view) this.readImage(view, cx);
+    // All of the page is its ground, and the folded sidebar's card stands on that. It has no line of its own, which would show the page behind its corners.
+    return div().size_full().relative().rounded(lookOf(t).box).bg(t.background).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(v_flex().id("docs-picture").map(tipRoom(t, "docs-picture", 8)).absolute().left(card).right(0).top(0).bottom(0).overflow_hidden().track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape" || view?.size) this.key(e, cx); })
+      // A press that got as far as Herdr would drag all of it.
+      .on_mouse_down("left", (e, cx) => { this.pane = e.bounds ?? null; cx.stop_propagation(); })
+      .on_mouse_down("right", (e, cx) => { this.pane = e.bounds ?? this.pane; cx.stop_propagation(); })
+      .on_size_change((size, cx) => { this.width = size.width / zoom; this.height = size.height / zoom; cx.notify(); })
+      .when(Boolean(view) && this.width > 0, (e) => e.child(view.draw(t, room, ICON, (cx) => this.closeImage(cx), this.enlarged(t, view))))
+      .when(Boolean(this.said.now) && this.width > 0, (e) => e.child(this.said.draw(t, room)))
+      .when(Boolean(menu && this.pane), (e) => { const shut = (cx) => menu.setOpen(false, cx); return e.child(this.layer(`${menu.id}-back`, shut).on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); shut(cx); })).child(menu.place(t, this.pane, room, zoom)); }));
+  }
+
   // With `cx`, from a click, it flies out of its place in the doc. A command just shows it.
   // `set` is { doc, blocks, index }: the page the picture is from and its place there.
   openImage(found, cx = null, set = null) {
@@ -2598,6 +2635,7 @@ export default class Docs extends View {
     this.leaving = null;
     if (!view) return;
     if (this.writesOn(view)) this.shutBox();
+    if (this.onlyPicture && cx) { shutPicture(); return; }
     view.closed = true; this.zoomed = null;
     view.writes = null; // On its way back it shows no box, since the page can have it again.
     if (this.held?.until === Infinity) this.held.until = Date.now() + HOLD;
@@ -2643,6 +2681,7 @@ export default class Docs extends View {
     else if (docShown(this.at)?.away) cx.timer.after(0, (cx) => { this.comeBack(); this.takeHandoff(cx); });
     if (this.wasTyping && !keeps.mine(this.wasTyping)) cx.timer.after(0, (cx) => this.typeOn(cx));
     this.sessions = sessionFinder(); this.harnesses.look();
+    if (this.onlyPicture) return this.alonePicture(t, cx);
     const shown = this.zoomed ?? this.leaving, covered = this.zoomed?.phase === "open"; // While it flies the page shows around it.
     this.takeOff(this.zoomed, cx);
     if (this.zoomed?.set) this.readImage(this.zoomed, cx);

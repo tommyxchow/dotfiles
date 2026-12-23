@@ -91,7 +91,7 @@ export class Answering {
       // same in other words and has a correction of it, still to send or sent.
       const newer = there && answersTo(doc).said[found.key], isCorrected = there && went?.sent && (newer?.sent > went.sent || correctsAt(newer) >= went.sent) && isReworded(went.asked, found);
       const use = there && (isCorrected || !(went?.sent || isChanged(went))) ? there : link, from = there?.key === use?.key ? there : use;
-      return { id: q.number, who: q.who, title: q.text, inDoc: from?.title, options: from?.options || q.options, board: q.options, doc: use ? { key: use.doc } : null, path: q.doc, key: use?.key ?? boardKey, boardKey, apart: (Boolean(known?.apart) || isOther) && !use };
+      return { id: q.number, who: q.who, title: q.text, picture: from?.picture, inDoc: from?.title, options: from?.options || q.options, board: q.options, doc: use ? { key: use.doc } : null, path: q.doc, key: use?.key ?? boardKey, boardKey, apart: (Boolean(known?.apart) || isOther) && !use };
     });
     const others = docs.filter((doc) => !named.has(doc.path) && doc.whole && doc.to.address && !doc.to.guessed && doc.questions.length <= MOST
       // One with nothing left to answer asks for something else, which its own row says.

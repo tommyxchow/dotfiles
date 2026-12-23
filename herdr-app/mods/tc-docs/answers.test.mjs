@@ -1677,3 +1677,13 @@ test("the row over the page hears that a doc no longer asks only once its last a
   for (const [, fn] of later) fn(cx);
   assert.deepEqual(asks(), [false]);
 });
+
+test("the Inbox gets the picture right above a question's choices, else the first among them, and none from anywhere else in its doc", async () => {
+  const ask = (n, over = "", among = "") => `## ${n}. Which ${n}?\n\n${over}- **a. One.** Recommended: it fits.\n\n${among}- **b. Two.**\n`;
+  const page = await open({ body: `# Picks\n\nVerdict: needs you: six.\n\n![Not one](not.png)\n\nWords.\n\n${ask(20, "![Over](over.png)\n\n")}\n${ask(21, "", "![Among](among.png)\n\n")}\n${ask(22)}\n${ask(23, "Today:\n\n![Today](today.png)\n\nThe looks:\n\n![Looks](looks.png)\n\n")}\n![Shared](shared.png)\n\n${ask(24)}\n${ask(25, "![Own](own.png)\n\n")}` });
+  const { publishQuestions } = await loadMod("tc-docs/answers.js"), { Answering } = await loadMod("tc-side/answering.js"), doc = page.docs.doc();
+  publishQuestions([doc]);
+  const board = ["20", "21", "22", "23", "24", "25"].map((number) => ({ number, who: "picks", text: `Which ${number}`, pick: `${number}a`, options: [], doc: doc.path }));
+  const pictures = new Answering().groups(board, { address: "t14", name: "hq" })[0].asks.map(({ picture }) => picture && [picture.file.split("/").at(-1), doc.blocks[picture.index].alt, picture.at === doc.at]);
+  assert.deepEqual(pictures, [["over.png", "Over", true], ["among.png", "Among", true], undefined, ["looks.png", "Looks", true], ["shared.png", "Shared", true], ["own.png", "Own", true]]);
+});

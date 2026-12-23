@@ -7,11 +7,12 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle, Textarea } from "gpui-base";
 import { focused, machines, readTextFile, run, setShared, settings, shared, terminals, watchFolder, window } from "herdr";
+import { AskPictures } from "./ask-picture.js";
 import { heldOn, questionsOn, unreadable } from "./asks.js";
 import { Answering, idOf } from "./answering.js";
 import { listedAgents, needingYou } from "./agents.js";
 import { OwnWords, keeps, opens } from "./own-words.js";
-import { ARROW_PX, CARD_AS, CARD_PAD, DOT_PX, GAP, HEADING_BOTTOM, HEADING_TOP, HELD, HOLDING, INDENT_PX, LINE_PX, RETRY_MS, SIDES_PX, TICK_MS, YOU, CardRows, dayHeading, firstFew, goTo, grown, grownCard, heading, hqDir, isHq, line, loading, nameOf, needsDot, railCell, sayOf, userHome } from "./parts.js";
+import { ARROW_PX, CARD_AS, CARD_PAD, CARD_W, DOT_PX, GAP, HEADING_BOTTOM, HEADING_TOP, HELD, HOLDING, INDENT_PX, LINE_PX, RETRY_MS, SIDES_PX, TICK_MS, YOU, CardRows, dayHeading, firstFew, goTo, grown, grownCard, heading, hqDir, isHq, line, loading, nameOf, needsDot, railCell, sayOf, userHome } from "./parts.js";
 import { answeredCard, choiceWords, columnOf, docCard, questionCard } from "./shared/inbox-cards.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
 import { CELL, GLYPH, GROUP } from "./shared/folded.js";
@@ -32,7 +33,9 @@ import { SMALL_LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { choiceRows, idBesideIcons, letterPx } from "./shared/decided-view.js";
 import { answersTo, stillAsked } from "./shared/doc-answers.js";
 import { figures } from "./shared/figures.js";
+import { bigPicture, cardClosed, giveKeys, goesOnAs, hasUnsent, showPicture, shutPicture } from "./shared/ask-picture.js";
 import { iconButton } from "./shared/buttons.js";
+import { sidebarWidth } from "./shared/page-buttons.js";
 import { appsIn } from "./shared/harness.js";
 import { called } from "./shared/hq.js";
 import { textPx, twoLines } from "./shared/lines.js";
@@ -54,6 +57,7 @@ const READ_MS = 60_000;
 // From this much room on, a line has room for a time at its end.
 const TIME_FROM = 200;
 // As the Docs homepage says it.
+const NOTICED = 400; // How soon a picture is read, and one that is up goes once its question was answered.
 const CLEAR = "Nothing needs you";
 // The heading with the line over it, and the room under the last row, or under the heading alone, with
 // the line that ends it.
@@ -117,6 +121,7 @@ export class Inbox {
     this.told = told; // Says that how they share it changed.
     this.split = split; // What it, Spaces and Agents share (sidebar.js).
     this.cards = new HoverCards();
+    this.pictures = new AskPictures();
     this.questions = [];
     this.lately = []; // The last few answered (shared/decision.js).
     this.answered = []; // Every one of the last days.
@@ -145,6 +150,7 @@ export class Inbox {
     if (!persist) return;
     cx.timer.every(TICK_MS, () => { this.answering.renew(); if (hqTerminal() && this.answering.waitsToHear()) this.hear(); const { groups, waiting } = this.answers(); this.answering.link(groups); this.answering.follow(groups); this.answering.bringBack(groups); this.holds(waiting); });
     cx.timer.every(TICK_MS, (cx) => this.answering.resume(cx));
+    cx.timer.every(NOTICED, (cx) => { this.readPictures(cx); this.besidePicture(cx); });
     cx.spawn((cx) => this.watch(cx));
     // Today's answers and, after midnight, yesterday's last ones.
     this.typed = new LogReader(1);
@@ -486,7 +492,7 @@ export class Inbox {
       : clear || card.open ? railCell(t, "answer-clear", card.open ? "" : "Inbox: nothing needs you", svg(CHECK).size(GLYPH).text_color(clear ? t.finished : t.muted), card.open && grown(t)).when(!card.open && !lately, (el) => el.on_click(() => unfold())) : null;
     // Null with nothing to say, like while it's all still being read, and then its group isn't there.
     return cell && (names.length || lately || card.open)
-      ? Popover.new("answer-card").anchor("top_left").open(card.open).track_focus(card.handle).on_open_change((open, cx) => this.showCard(open, cx)).trigger(cell).when(card.open, (el) => el.content(this.answerCard(t, rows, cx)))
+      ? Popover.new("answer-card").anchor("top_left").open(card.open).track_focus(card.handle).on_open_change((open, cx) => { if (open || !this.beside) this.showCard(open, cx); }).trigger(cell).when(card.open, (el) => el.content(this.answerCard(t, rows, cx)))
       : cell;
   }
 
@@ -520,7 +526,7 @@ export class Inbox {
     if (this.on.has("card") && window()?.active && (this.asking || Date.now() - this.cardAt < READ_MS)) this.split.still.moves("inbox");
     if (this.asking && (this.asking.from !== tabNow() || this.cards.unused)) this.cardDone(cx);
     const { card } = this;
-    if (!card.open) return;
+    if (!card.open || this.beside) return; // A press on the picture beside it isn't one that leaves it.
     // Going to another window takes the keyboard from it too, and that's no reason to close what you're writing in. Herdr says
     // it's gone just before the window is behind, and back just after it's in front, so one look without it isn't enough.
     if (card.handle.is_focused() || this.own.focused) { card.held = true; card.without = 0; }
@@ -791,7 +797,7 @@ export class Inbox {
   // you pick. It only shows them until you press one.
   askCard(t, group, about, name, off, row) {
     const { ask, answer } = about, id = `question-${name}`, column = columnOf(ask.id);
-    const choices = [...this.docAsks(t, ask, name), v_flex().mx(-CARD_REACH).gap(2).opacity(off && !answer.sent ? 0.5 : 1).children(ask.options.map((option) => this.choice(t, group, ask, { ...option, why: option.more ?? option.why, more: null }, name, answer.pick === option.letter, CARD_ROOM - column, answer, off, { column, name: id }))), ...(off ? [] : this.failure(t, group, ask, `${name}-card`))];
+    const choices = [...this.docAsks(t, ask, name), ...this.picture(t, group, ask, `${name}-card`, CARD_ROOM - column).map((el) => el.ml(column)), v_flex().mx(-CARD_REACH).gap(2).opacity(off && !answer.sent ? 0.5 : 1).children(ask.options.map((option) => this.choice(t, group, ask, { ...option, why: option.more ?? option.why, more: null }, name, answer.pick === option.letter, CARD_ROOM - column, answer, off, { column, name: id }))), ...(off ? [] : this.failure(t, group, ask, `${name}-card`))];
     return this.cards.card(id, t, row, () => questionCard(t, { ...about, choices }), { beside: true, lights: `question-row-${name}`, hovers: (on, cx) => this.pointed(on, cx, "card"), outside: (cx) => this.cardDone(cx) });
   }
   // The first press on something to answer with: from here the card stays until you're done with it.
@@ -825,11 +831,48 @@ export class Inbox {
   // The choices are its doc's, which can ask it the other way around, as "disable" for "enable".
   docAsks(t, ask, name) { return ask.inDoc && !sameQuestion(ask.title, ask.inDoc) ? [div().id(`in-doc-${name}`).line_height(`${LINE_PX}px`).child(`Its doc asks: ${ask.inDoc}`)] : []; }
 
-  // What an open question has under it: its choices, what you said to its last round, and the box for your own words.
+  // Its picture, which a press shows big beside this, with the question open here to answer while you look. A second press closes it.
+  picture(t, group, ask, name, room) {
+    const id = idOf(group, ask);
+    return this.pictures.draw(t, name, id, ask, room, (cx) => {
+      if (bigPicture() === id) { shutPicture(); return; }
+      this.answering.opened = id; if (this.answering.carded) this.cardDone(cx); else this.cards.hide(cx);
+      showPicture(id, { left: sidebarWidth(), card: this.card.open ? CARD_W + 2 * CARD_PAD : 0 }, { doc: { key: ask.doc.key }, index: ask.picture.index }); this.beside = { id, tab: focused()?.tab, file: ask.picture.file }; cx.notify();
+    });
+  }
+  // It goes once its question was answered, or is closed, unless a comment on it waits to be sent. Then the folded sidebar's card has
+  // the keyboard again, if you're still where it was opened.
+  besidePicture(cx) {
+    if (!this.beside) return;
+    const { opened } = this.answering, { id, tab, file } = this.beside;
+    if (!this.card.open) cardClosed();
+    if (bigPicture() === id) {
+      const open = opened && this.answers().groups.flatMap((group) => group.asks.map((ask) => [idOf(group, ask), ask])).find(([now]) => now === opened);
+      if (open && opened === id) return;
+      // HQ or its doc put it another way, and it's still the one that's open.
+      const again = open?.[1].picture?.file === file;
+      if (again) { goesOnAs(opened); this.beside.id = opened; return; }
+      if (hasUnsent()) { if (!this.beside.stays) giveKeys(); this.beside.stays = true; return; }
+      if (this.own.focused) shutPicture(false); else shutPicture();
+    }
+    this.beside = null;
+    if (this.card.open) { if (focused()?.tab === tab) this.card.handle.focus(); else this.showCard(false, cx); }
+  }
+  // Which pictures to have at hand, looked at again when something is asked or a question opens, and now and then for one drawn since.
+  readPictures(cx) {
+    const { opened } = this.answering, now = [opened, Math.floor(Date.now() / TICK_MS), ...(shared(DOC_QUESTIONS) ?? []).map((doc) => doc.at)].join();
+    if (now === this.readFor || window()?.visible === false) return;
+    const open = opened !== this.readOpen; this.readFor = now; this.readOpen = opened;
+    const asks = this.answers().groups.flatMap((group) => group.asks.map((ask) => ({ ...ask, again: open && idOf(group, ask) === opened })));
+    this.pictures.ready(asks, cx);
+  }
+
+  // What an open question has under it: its picture, its choices, what you said to its last round, and the box for your own words.
   choices(t, group, ask, name, answer, room, gone) {
     const last = this.lastNote(ask, answer);
     return v_flex().id(`choices-${name}`).pl(this.lead + 6).pb(6).gap(2).opacity(gone ? 0.5 : 1)
         .children(this.docAsks(t, ask, name).map((el) => el.px(8).pb(2)))
+        .children(this.picture(t, group, ask, name, room - 16).map((el) => el.ml(8)))
         .children(ask.options.map((option) => this.choice(t, group, ask, option, name, answer.pick === option.letter, room - LETTER_PX - GAP - 8, answer, gone)))
         .when(Boolean(last), (box) => box.child(div().id(`told-${name}`).px(8).pt(2).line_height(`${LINE_PX}px`).text_color(t.muted).child(last)))
         .child(this.words(t, group, ask, name, answer, gone));

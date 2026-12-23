@@ -1,0 +1,47 @@
+// A question's picture, big beside the sidebar it's asked in, so its choices and Send are there to press while you look. It's the
+// picture view of Docs (tc-docs, `part: "picture"`), over the page and nothing else, and closing it leaves everything as it was.
+// Every copy of the sidebar and of Docs shares which one is up: `of` is the question's id, and `unsent` whether a comment on it waits.
+
+import { closeOverlay, focused, layout, openOverlay, run, settings, shared } from "herdr";
+import { HANDOFF, shownPage } from "./pages.js";
+import { findNode } from "./sidebar.js";
+
+const none = { id: null, of: null, place: "", tab: null, pane: null, card: false, unsent: false, keys: false };
+const up = globalThis[Symbol.for("tc.ask-picture")] ??= { ...none };
+const windowSize = () => { const { width = 1440, height = 900 } = globalThis.window?.viewport_size?.() ?? {}; return { width, height }; };
+const px = (id, or) => findNode(layout(), id)?.size?.px ?? or;
+// Where you are: the tab, the page in it and what that was last asked for, and the room there is.
+const placeNow = () => { const { width, height } = windowSize(); return [focused()?.tab, shownPage(), shared(HANDOFF)?.at, width, height, settings().zoom ?? 1, px("sidebar", 0)].join(); };
+
+export const bigPicture = () => up.of;
+export const isUp = (id) => up.id === id;
+export const hasUnsent = () => up.unsent;
+export const sayUnsent = (unsent) => { up.unsent = unsent; };
+// It takes the keyboard, once: its question was answered beside it, and it stays for the comment.
+export const giveKeys = () => { up.keys = true; };
+export const takesKeys = () => { const { keys } = up; up.keys = false; return keys; };
+// The same picture, for a question that has another id since it was put another way.
+export const goesOnAs = (of) => { up.of = of; };
+// Herdr closed it by itself, as it does all of them when the layout changes.
+export const pictureGone = (id) => { if (up.id === id) Object.assign(up, none); };
+// The folded sidebar's card has closed under it, so it's the pane that gets the keyboard back.
+export const cardClosed = () => { up.card = false; };
+// It had the keyboard, so what's under it gets it back, unless `back` is false: something else has it by then, as in another tab.
+export function shutPicture(back = up.tab === focused()?.tab) {
+  const { id, card } = up, pane = card ? null : up.pane;
+  if (!id) return;
+  Object.assign(up, none);
+  closeOverlay(id);
+  if (back && pane) run("pane.focus", { pane });
+}
+// `left` is where the sidebar ends, and `card` how much of the page the folded one's card is over, which the picture keeps clear of.
+// That card then has the keyboard back, and no pane. `doc` is { key }, and `index` the picture's place in it.
+export function showPicture(of, { left, card = 0 }, { doc, index }) {
+  shutPicture(false);
+  const zoom = settings().zoom ?? 1, { width, height } = windowSize(), top = px("tabs", 46), margin = px("sheet-right-margin", 8);
+  // `at` is in the window's own pixels, and the size isn't.
+  const id = openOverlay({ mod: "tc-docs", kind: "window", frame: "none", at: { x: left * zoom, y: top * zoom }, width: width / zoom - left - margin, height: height / zoom - top - px("work-bottom", 8), props: { part: "picture", doc, index, card } });
+  Object.assign(up, none, { id, of, place: placeNow(), tab: focused()?.tab, pane: focused()?.pane ?? null, card: card > 0 });
+}
+// It's over one page, at one size and beside one sidebar, so it goes with any of them.
+export const strayed = () => up.id !== null && placeNow() !== up.place;

@@ -6,11 +6,11 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
 import { hc, home, run, shared, setShared, terminals } from "herdr";
 import { needsYou, taskName, whenIn } from "./docs.js";
-import { questionsIn, missedSome, isAnswered, answerText } from "./questions.js";
+import { questionsIn, missedSome, pictureOf, isAnswered, answerText } from "./questions.js";
 import { commentsOn, commentsText } from "./comment-store.js";
 import { lookClose } from "./pins.js";
 import { copyImage, state, setDone, askAgain, keyNow, stillAsRead } from "./store.js";
-import { plain } from "./shared/markdown.js";
+import { plain, resolvePath } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
 import { read } from "./shared/one-read.js";
@@ -40,7 +40,7 @@ import { hushed } from "./shared/quiet.js";
 // A picked choice's fill, then a stronger one once it's sent: it's the answer now, so it reads from across the desk.
 const pickedFill = (t, sent) => (sent ? lookOf(t).on : lookOf(t).over);
 const CHECK = "mods/tc-docs/check.svg";
-export const SEND_OVER = 84, COPY_OVER = 132; // As wide as "Sending…" and "Copy comments" need, whatever it says.
+export const SEND_OVER = 92, COPY_OVER = 132; // As wide as "Sending…" and "Copy comments" need, whatever it says.
 const LETTER_GAP = 10; // Between a choice's letter and its words.
 // In the bar: what's beside its words, the most "Send to" and a name take, how much wider that is in its weight, and how
 // wide a line over the buttons can be when they are narrower. NEXT_LEAST is what Next keeps beside a long name.
@@ -196,7 +196,10 @@ export function publishQuestions(docs) {
     const questions = questionsIn(doc), needs = needsYou(doc, state());
     if (!questions.length || (!needs && !questions.some((q) => { const answer = answersTo(doc).said[q.key]; return now - answer?.sent < JUST_SENT || isChanged(answer); }))) return null;
     return { key: doc.key, path: doc.path, title: doc.title, at: doc.at, asked: askedAt(doc), needs, whole: !missedSome(doc), to: asker(doc),
-      questions: questions.map(({ key, id, title, options }) => ({ key, id, title: plain(title), options: choices({ options }) })) };
+      questions: questions.map((q) => {
+        const index = pictureOf(doc, q), { src } = doc.blocks[index] ?? {};
+        return { key: q.key, id: q.id, title: plain(q.title), options: choices(q), ...(src && { picture: { file: resolvePath(src, doc.path), index, at: doc.at } }) }; // `at` says when to look at the file again.
+      }) };
   }).filter(Boolean);
   if (JSON.stringify(asking) !== JSON.stringify(shared(DOC_QUESTIONS) ?? [])) setShared(DOC_QUESTIONS, asking);
 }

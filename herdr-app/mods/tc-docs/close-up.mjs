@@ -81,7 +81,7 @@ export async function closeUps({ folder, pins }, launch, waits = WAITS_MS) {
   const cut = async () => {
     await mkdir(folder, { recursive: true });
     await clearOld(folder);
-    browser = await launch({ width: MOST, height: MOST });
+    browser = await launch({ width: MOST, height: MOST, waits: waits - 2000 });
     const { cdp } = await browser.newPage();
     for (const { pin, bytes, kind } of cuts) {
       const crop = cropAt(pin, pin.of), [, , width, height] = crop, file = join(folder, `${pin.id}.png`);

@@ -1,7 +1,7 @@
 // What the sidebar shares with the Home page (shared/home-data.js), out of the real parts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, focus_handle, nested } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, focus_handle, nested } from "../../test/fake-host.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { cheer } = await loadMod("../shared/cheer.js");
@@ -129,4 +129,29 @@ test("with nothing open Home gets Inbox's own words, which don't call an HQ it c
   const none = await part("inbox");
   none.tick();
   assert.equal(host.state.shared[NEEDS].quiet.kind, "unknown");
+});
+
+test("a question's picture is under it in the Inbox, opens big beside the sidebar with the question open, and goes once that's answered", async () => {
+  const path = "/fake/home/docs/nav/plan.md", key = "~/docs/nav/plan.md", options = [{ letter: "a", label: "Sections", recommended: true, why: "" }, { letter: "b", label: "List", why: "" }];
+  const asks = [{ key, path, title: "Nav", at: 1, asked: Date.now(), needs: true, whole: true, to: { address: "hq", name: "hq" }, questions: [{ key: "q10", id: "10", title: "Which menu?", options, picture: { file: "/fake/home/docs/nav/two.png", index: 3, at: 1 } }] }];
+  const { side, cx, tick } = await part("inbox", { files: { "board.md": "## Needs you\n- 10. nav: which menu? (a, pick: sections / b: list). In ~/docs/nav/plan.md.\n", "nav/plan.md": "# Nav" }, focused: { tab: "t9", pane: "p9" }, shared: { "tc.docs.shows": { t9: "home" }, "tc.docs.questions": asks } });
+  const { inbox } = side, starts = (id) => findAll(side.render(cx), (n) => n.elementId?.startsWith(id))[0] ?? null;
+  inbox.pictures.known.set("/fake/home/docs/nav/two.png", { at: 1, path: "ask-images/two.png", size: { width: 2000, height: 900 } });
+  const row = () => starts("ask-picture-"), press = (el) => el.handlers.on_click({}, cx);
+  const { sayUnsent, takesKeys, bigPicture, goesOnAs } = await loadMod("../shared/ask-picture.js");
+  assert.equal(row(), null, "not while it's closed");
+  press(starts("question-row-")); assert.ok(row());
+  press(row()); const opened = inbox.answering.opened;
+  const [, spec] = host.ran.find(([name]) => name === "openOverlay");
+  assert.deepEqual([spec.props.doc, spec.props.index, host.state.closed], [{ key }, 3, undefined]);
+  tick(); assert.equal(host.state.closed, undefined, "it stays while the question is open");
+  host.state.shared["tc.docs.questions"] = []; inbox.answering.opened = "gone"; inbox.beside.id = "gone"; goesOnAs("gone"); tick(); assert.ok(host.state.closed, "and goes with one that's no longer asked");
+  host.state.shared["tc.docs.questions"] = asks; host.state.closed = undefined; inbox.answering.opened = null; press(starts("question-row-")); press(row());
+  sayUnsent(true); inbox.answering.opened = null; tick(); assert.equal(host.state.closed, undefined, "nor while a comment on it waits to be sent"); assert.equal(takesKeys(), true, "which it has the keyboard for");
+  sayUnsent(false); tick(); assert.deepEqual([bigPicture(), host.ran.at(-1)], [null, ["pane.focus", { pane: "p9" }]]);
+  // In the folded sidebar's card, which has the keyboard again only where you still are.
+  let focuses = 0; inbox.card.handle = { focus: () => { focuses++; }, is_focused: () => false };
+  const again = () => { inbox.answering.opened = opened; inbox.card.open = true; inbox.beside = { id: null, tab: "t9", file: "" }; };
+  again(); tick(); assert.deepEqual([focuses, inbox.card.open], [1, true]);
+  again(); host.state.focused = { tab: "t2", pane: "p2" }; tick(); assert.deepEqual([focuses, inbox.card.open], [1, false]);
 });

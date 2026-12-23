@@ -400,7 +400,9 @@ async function waitForFile(file, timeoutMs, stopped) {
 
 // A headless Chrome with a throwaway profile and its own debugging port, so it
 // never touches a browser someone else has open. picture.mjs uses it too.
-export async function launchChrome({ width, height }, chrome = findChrome()) {
+// `waits` is how long a start can take, past which it's ended and cleaned up. A first start on a busy machine, like CI's Windows
+// runner with other tests going, can take over 15 seconds.
+export async function launchChrome({ width, height, waits = 60000 }, chrome = findChrome()) {
   if (!chrome) throw new Error('No Chrome found. Install Chrome or set CHROME_PATH.');
   const profile = await mkdtemp(path.join(os.tmpdir(), 'uat-walk-'));
   const proc = spawn(
@@ -429,8 +431,7 @@ export async function launchChrome({ width, height }, chrome = findChrome()) {
   let failed = false;
   try {
     portFile = await Promise.race([
-      // A first start on a busy machine, like CI's Windows runner with other tests going, can take over 15 seconds.
-      waitForFile(path.join(profile, 'DevToolsActivePort'), 60000, () => failed),
+      waitForFile(path.join(profile, 'DevToolsActivePort'), waits, () => failed),
       new Promise((_, reject) => proc.once('error', (error) => reject(new Error(`couldn't start ${chrome}: ${error.message}`)))),
     ]);
   } catch (error) {

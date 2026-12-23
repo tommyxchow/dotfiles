@@ -21,6 +21,26 @@ export function startOf(doc, question) {
   while (shows(at - 1)) at--;
   return at < own(first) ? at : own(question);
 }
+// The picture a question is about, as its block's index, which the Inbox shows under it: the last one over its choices, from its own
+// words on, or else the one right above those. With none there it's the first among the choices, or the one it shares with the
+// questions before it. -1 is none.
+export function pictureOf(doc, question) {
+  const all = questionsIn(doc), own = wordsAt(all, question), [first, last] = [question.options[0].at, question.options.at(-1).at], isPicture = (i) => doc.blocks[i]?.kind === "image";
+  const back = (at, to) => { while (at >= to && !isPicture(at)) at--; return at >= to ? at : -1; };
+  const before = all[all.indexOf(question) - 1], shows = (i) => ["image", "table"].includes(doc.blocks[i]?.kind);
+  let top = own;
+  while (shows(top - 1)) top--;
+  // Right under the last choice of one that has a picture for each, it's that choice's.
+  if (before && top - 1 === before.options.at(-1).at && doc.blocks.slice(before.options[0].at, top).some(({ kind }) => kind === "image")) top = own;
+  const over = back(first - 1, top);
+  if (over >= 0) return over;
+  for (let i = first; i <= last; i++) if (isPicture(i)) return i;
+  const start = startOf(doc, question);
+  if (!before || start > before.at) return -1;
+  // A run of questions under one picture: only what's over the first of them, and none of what's theirs.
+  let at = start; while (shows(at)) at++;
+  return back(at - 1, start);
+}
 // Where each question starts, going through them in order: at what it's about, or at its own words where that's shared
 // with the one before, which has started there already.
 const starts = new WeakMap();

@@ -3,8 +3,9 @@
 # disagree, or nothing. The Inbox shows the board's Needs you lines and every
 # doc that asked since yesterday and whose verdict says it needs Tommy, so a choice
 # settled in one and left in the other keeps asking. It also names a question
-# whose first option or whose pick isn't a, since a is the pick everywhere
-# else, and says so when it couldn't compare. It only reads: the board, what
+# whose first option or whose pick isn't a, since a is the pick everywhere else,
+# and one with a picture its doc doesn't have over the choices, where the Inbox
+# takes it from. It says so when it couldn't compare. It only reads: the board, what
 # Docs shares in Herdr's shared.json, and the docs that ask. pickup.sh runs
 # it, and HQ runs it on a status. Portable to Git Bash on Windows and bash 3.2
 # on macOS.
@@ -26,6 +27,7 @@ found=$(needs_you=$(section "Needs you" | tr -d '\r') jq -r --arg home "$home" '
   | (env.needs_you | split("\n") | map(select(startswith("- ")))) as $lines
   | if ."tc.docs.needs" == null then "Docs hasn'"'"'t said which docs need Tommy, so the Inbox wasn'"'"'t compared with the board." else
     ."tc.docs.needs" as $docs
+  | (."tc.docs.questions" // []) as $questions
   | ($docs | map(.path | short)) as $asking
   | ($docs[] | select((.asked // .at) >= $since) | "\t\(.path)\t\(.title)",
       ((.path | short) as $path
@@ -38,8 +40,11 @@ found=$(needs_you=$(section "Needs you" | tr -d '\r') jq -r --arg home "$home" '
           | (capture("(?<path>~/[^`;()]*?\\.md)") // empty).path | "~/" + (split("~/") | last)
           | "Question \($number) on the board names \(.), whose verdict doesn'"'"'t say it needs Tommy. Drop the line if it is answered, or fix the verdict."),
         ((capture("\\b(?<letter>[b-z]), pick\\b") // capture("\\bpick (?<letter>[b-z])\\b") // empty).letter
-          | "Question \($number) on the board has \(.) as its pick. Put the pick first, as a.")),
-    ((."tc.docs.questions" // [])[] | select(.needs and (.asked // .at) >= $since) | . as $doc | .questions[]
+          | "Question \($number) on the board has \(.) as its pick. Put the pick first, as a."),
+        (select(test("\\.(png|jpe?g|gif|webp|svg)\\b"; "i"))
+          | select(any($questions[] as $doc | $doc.questions[] | select(($line | contains($doc.path | short)) and .id == $number); .picture) | not)
+          | "Question \($number) on the board names a picture, which the Inbox shows only from the question'"'"'s doc. Put it there, right above the choices.")),
+    ($questions[] | select(.needs and (.asked // .at) >= $since) | . as $doc | .questions[]
       | select((.options[0].recommended | not) and any(.options[]; .recommended))
       | "\"\($doc.title)\" recommends \(first(.options[] | select(.recommended)).letter) for \"\(.title)\". Put the pick first, as a.")
   end

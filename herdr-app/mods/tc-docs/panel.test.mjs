@@ -5722,3 +5722,20 @@ test("a doc asked for by name wins over the one the tab names", async () => {
   go(0); turn(); assert.equal(page.active, key("report.md"));
   openDoc(`${PLANS}/notes.md`); page.comeBack(); assert.equal(face()[0], "Release notes", "nor in front");
 });
+
+test("a question's picture, opened from the Inbox, is the picture view alone, and closing it leaves the docs that were open as they were", async () => {
+  const body = "# Looks\n\nVerdict: needs you: one.\n\n## 7. Which look?\n\n![Two looks](two.png)\n\n- **a. A drop.** Recommended: exact.\n- **b. A dot.**\n", key = "~/.claude/plans/looks.md", { showPicture, bigPicture, strayed } = await loadMod("../shared/ask-picture.js");
+  const { docs, cx } = await open({ "looks.md": body }, { props: { part: "picture", doc: { key }, index: 1 }, localStorage: { open: '["other"]', active: "other" }, focused: { tab: "t1", pane: "p1" } });
+  showPicture("hq 7", { left: 392 }, { doc: { key }, index: 1 });
+  const [, spec] = host.ran.find(([name]) => name === "openOverlay");
+  assert.deepEqual([spec.mod, spec.kind, spec.at.x, spec.props.index], ["tc-docs", "window", 392, 1]);
+  host.state.props = { ...spec.props, overlay: `overlay-${host.ran.findIndex(([name]) => name === "openOverlay") + 1}` };
+  docs.height = 900; docs.imageOf = () => ({ path: "docs-images/two.png", size: { width: 2000, height: 1000 } });
+  docs.aloneTick(cx); const drawn = docs.render(cx);
+  assert.deepEqual([docs.zoomed.alt, Boolean(find(drawn, "zoomed")), find(drawn, "docs")], ["Two looks", true, null]);
+  assert.deepEqual([host.state.localStorage.open, host.state.localStorage.active], ['["other"]', "other"]);
+  docs.key({ key: "escape", keystroke: "escape" }, cx);
+  assert.deepEqual([host.state.closed, bigPicture(), host.ran.at(-1)], [`overlay-${host.ran.findIndex(([name]) => name === "openOverlay") + 1}`, null, ["pane.focus", { pane: "p1" }]]);
+  showPicture("hq 7", { left: 392 }, { doc: { key }, index: 1 }); assert.equal(strayed(), false);
+  host.state.shared["tc.docs.open"] = { at: 5 }; assert.equal(strayed(), true, "another page was asked for under it");
+});

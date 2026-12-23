@@ -24,6 +24,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   message are in `shared/comments.js`, since Changes draws its comments the same way.
   A comment on one spot of a picture is a pin: `pins.js` has how it looks, where its box goes and what's asked of `close-up.mjs`,
   which cuts the close-up in headless Chrome as it's sent and reads the panels and marks `picture.mjs` notes in a picture it draws.
+- **A question's picture in the Inbox is the one right above its choices in its doc**, or the first among them. `pictureOf` in `tc-docs/questions.js`
+  finds it and `tc-side/ask-picture.js` draws the small one. The big one is `tc-docs` itself with `part: "picture"`, in a window that
+  `shared/ask-picture.js` opens over the page only, so the question's choices stay in reach beside it.
 - **Its Home and Agents parts**: `home-page.js` lists what Home shows and the two ways Agents has, cards or steps,
   `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
   charts' colors, and `home-needs.js`, `home-cards.js`, `home-steps.js`, `home-day.js` (what shipped, was decided and
