@@ -7,7 +7,8 @@
 // is what Docs reads as one (herdr-app/shared/questions.js), and it needs a number. A paragraph that opens with
 // "**Takes away:**" says what goes, and that question never shows a recommended option. phone-picks.html is the page.
 //
-// One private page is used for every round. Its address is the one line in ~/.local/state/hq/picks-page.
+// One private page is used for every round, under one name, so a round never shows as a page of its own. Its address is
+// the one line in ~/.local/state/hq/picks-page.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -18,7 +19,7 @@ import { fontCss } from "../plugins/tc/skills/uat/picture.mjs";
 import { isMain, launchChrome } from "../plugins/tc/skills/uat/walk.mjs";
 import { inline, picture, prose, table } from "./phone-doc.mjs";
 
-const TEMPLATE = new URL("./phone-picks.html", import.meta.url);
+const TEMPLATE = new URL("./phone-picks.html", import.meta.url), TITLE = "Phone picks";
 export const ADDRESS = path.join(os.homedir(), ".local", "state", "hq", "picks-page");
 const TAKES = /^[ \t]*(?:[-*+][ \t]+)?\*\*Takes away:?\*\*/im, SETTLED = /^(?:already )?settled$/i;
 // `top` is what the Claude app's own bar takes, `cut` the camera's cutout as [x, y, width, height], `home` the home bar's room,
@@ -38,7 +39,7 @@ const isPicture = (block) => block?.kind === "image";
 
 // The page's data and what was wrong with the doc. `shot` turns a picture's path into { src, alt }, or null.
 export function picksIn(text, shot) {
-  const { title, blocks } = pageOf(text), doc = { blocks }, warnings = [], asked = questionsIn(doc);
+  const { blocks } = pageOf(text), doc = { blocks }, warnings = [], asked = questionsIn(doc);
   if (!asked.length) throw new Error("no questions here. One is a heading like `## 20. Which font?` with its options under it as `- **a. Name.** Recommended: why.`");
   if (missedSome(doc)) warnings.push("some lettered choices couldn't be read as a question, so they aren't on the page. Letters run a, b, c under one numbered heading");
   const drawn = (block) => {
@@ -74,7 +75,7 @@ export function picksIn(text, shot) {
   if (repeat) throw new Error(`two questions are numbered ${repeat.id}`);
   const from = blocks.findIndex((block) => /^h[2-6]$/.test(block.kind) && SETTLED.test(block.text.trim())), settled = [];
   for (let i = from + 1; from >= 0 && i < blocks.length && !/^h[1-6]$/.test(blocks[i].kind); i++) if (blocks[i].kind === "text") settled.push(prose(blocks[i].text).replace(/^<ul><li>([\s\S]*)<\/li><\/ul>$/, "$1").replace(/^<p>([\s\S]*)<\/p>$/, "$1"));
-  return { title: title ?? "Picks", questions, settled, warnings };
+  return { questions, settled, warnings };
 }
 
 // About how long it takes: reading at 220 words a minute, and 8 seconds a question to decide and tap.
@@ -84,11 +85,11 @@ export function linkFor(questions, url) {
   return `**[Answer ${n} question${n === 1 ? "" : "s"} (about ${long === 1 ? "a minute" : `${long} minutes`})](${url})**`;
 }
 
-export function htmlFor({ title, questions, settled }) {
+export function htmlFor({ questions, settled }) {
   const data = JSON.stringify({ questions: questions.map(({ words, ...q }) => q), settled }).replace(/</g, "\\u003c");
   // The two weights the page uses, since each is over 200 KB to download on a phone.
   const fonts = fontCss().split("\n").filter((line) => /font-weight:(?:400|600);/.test(line)).join("\n");
-  const fill = { TITLE: plain(title).replace(/&/g, "&amp;").replace(/</g, "&lt;"), FONTS: fonts, DATA: data };
+  const fill = { TITLE, FONTS: fonts, DATA: data };
   return fs.readFileSync(TEMPLATE, "utf8").replace(/__(TITLE|FONTS|DATA)__/g, (_all, name) => fill[name]);
 }
 
@@ -239,12 +240,12 @@ export async function phonePicks(file, { docs = path.join(os.homedir(), "docs"),
 }
 
 // What HQ needs to put the page up and send its link.
-export function report({ title, to, questions }, address = ADDRESS) {
+export function report({ to, questions }, address = ADDRESS) {
   let url = null;
   try { url = fs.readFileSync(address, "utf8").trim() || null; } catch {}
   return [
     `page: ${to}`,
-    `title: ${plain(title)}`,
+    `title: ${TITLE}`,
     url ? `update: ${url}` : `new: no page yet. Publish one with {"db":{}}, then save its address in ${address}`,
     `link: ${linkFor(questions, url ?? "<its address>")}`,
   ].join("\n");

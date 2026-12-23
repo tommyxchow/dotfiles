@@ -56,8 +56,7 @@ async function open(text, options) {
 }
 
 test("a picks doc gives each question its number, options and pictures, and what's settled", () => {
-  const { title, questions, settled, warnings } = read(TRIP);
-  assert.equal(title, "Picks for the trip");
+  const { questions, settled, warnings } = read(TRIP);
   assert.deepEqual(questions.map((q) => [q.id, q.title, q.pictures.length, q.options.map((o) => `${o.letter} ${o.name}${o.recommended ? " *" : ""}`)]), [
     ["12", "Which train?", 0, ["a The 8:10am *", "b The 9:40am"]], ["13", "Which map?", 1, ["a The big one *", "b The folding one"]], ["14", "Drop the second hotel?", 0, ["a Cancel it", "b Keep both"]],
   ]);
@@ -295,6 +294,7 @@ test("the try says when a picture doesn't open, and passes twenty questions", as
 
 test("the try fails when a control touches the home bar, a corner or the cutout, or the keyboard covers the note", async () => {
   const picks = read(TRIP.slice(0, TRIP.indexOf("## 13"))), file = path.join(home, "shape.html"), page = htmlFor(picks);
+  assert.match(page, /<title>Phone picks<\/title>/, "every round keeps the page's one name");
   const tried = async (from, to) => { assert.ok(page.includes(from), from); fs.writeFileSync(file, page.replaceAll(from, to)); return (await tryPage(browser, file, picks)).join("\n"); };
   const low = await tried("--room:max(38px", "--room:max(13px");
   assert.match(low, /12 on a large iPhone: “Copy my answer” touches the home bar/);
@@ -336,7 +336,7 @@ test("a doc becomes a page, and what's printed says where it goes, before and af
   assert.deepEqual([made.wrong, made.warnings, fs.existsSync(out)], [[], ["left out a picture, not found: maps.svg"], true]);
   assert.match(report(made, address), /^new: no page yet\./m);
   fs.writeFileSync(address, "https://example.com/page\n");
-  assert.equal(report(made, address), `page: ${out}\ntitle: Picks for the trip\nupdate: https://example.com/page\nlink: **[Answer 3 questions (about a minute)](https://example.com/page)**`);
+  assert.equal(report(made, address), `page: ${out}\ntitle: Phone picks\nupdate: https://example.com/page\nlink: **[Answer 3 questions (about a minute)](https://example.com/page)**`);
 });
 
 test("the command takes one doc, and says when it can't be read", () => {
