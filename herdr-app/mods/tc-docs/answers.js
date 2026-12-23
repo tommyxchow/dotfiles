@@ -20,6 +20,7 @@ import { logDecision } from "./shared/decided.js";
 import { askedAgain, cameBack, hasBegun, hasStopped, isOnIt, isOut, isReworded, isUnsent, knownBy, lastSaidOf, went as sentNow } from "./shared/sent-back.js";
 import { sendFailure } from "./shared/send.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { called } from "./shared/hq.js";
 import { textPx } from "./shared/lines.js";
 import { FLOAT_GAP, FLOAT_WORDS, STEPS_ROOM, floatRow, floatSteps } from "./shared/float-bar.js";
 import { slash } from "./shared/docs-open.js";
@@ -502,7 +503,7 @@ export class Answers {
       } else cx.write_to_clipboard(text);
     } catch (e) {
       over(() => ({}));
-      this.failed = { key: doc.key, text: `Couldn't send to ${to.name}: ${e?.message ?? e}. Your ${list.length ? `answers${comments.length ? " and comments" : ""}` : "comments"} are still here.` };
+      this.failed = { key: doc.key, text: `Couldn't send to ${called(to.name, to.address)}: ${e?.message ?? e}. Your ${list.length ? `answers${comments.length ? " and comments" : ""}` : "comments"} are still here.` };
       this.busy--;
       cx.notify();
       return null;
@@ -524,11 +525,11 @@ export class Answers {
       // At once, since the tab can be closed from here on, and that would end this.
       const path = known?.path ?? (places.at(-1) ?? doc.key).replace(/^~(?=\/)/, slash(home()));
       const logged = list.length ? logDecision(list, went, { by: asker(doc).name ?? to.name ?? "", to: to.address, path }) : null;
-      this.told = { key: doc.key, text: to.address ? `Sent to ${to.name}` : "Copied" };
+      this.told = { key: doc.key, text: to.address ? `Sent to ${called(to.name, to.address)}` : "Copied" };
       if (!list.length) { this.busy--; cx.notify(); return gone; } // Comments answer nothing, so the doc asks what it did.
       this.told.went = true;
       if (known?.key === doc.key) settle(known);
-      if (to.address && !needsYou(known ?? doc, state())) this.told.text = `All sent to ${to.name}`;
+      if (to.address && !needsYou(known ?? doc, state())) this.told.text = `All sent to ${called(to.name, to.address)}`;
       goes = at + GOES_MS;
       cx.notify();
       // The rest draws the page again, so it waits until that has played.
@@ -700,15 +701,15 @@ export class Answers {
       return { wide: wide + (on ? on.wide + FLOAT_GAP : 0), rows: [floatRow().id("answer-bar").child(words(h_flex()).id("answer-told").max_w(most).gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(div().min_w(0).truncate().child(says)).when(full > most, (e) => e.map(tipOn(t, "answer-told", says)))).children(on ? [on.el] : [])] };
     }
     const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), picked = asks && this.waiting(doc).length > 0, ready = !sending && (picked || comments > 0);
-    const asked = asker(doc), to = sendsTo(doc), failed = this.failed?.key === doc.key ? this.failed.text : null;
-    const gone = asked.address ? (to.guessed ? "Check it's the right session." : null) : asked.name ? `${asked.name} has closed${to.instead ? `, so ${to.name} gets these` : ready ? ", so copy these instead" : ""}.` : `Can't tell which session ${asks ? "asked" : "wrote this"}${to.instead ? `, so ${to.name} gets these` : ready ? ", so copy these and paste them there" : ""}.`;
+    const asked = asker(doc), to = sendsTo(doc), who = called(to.name, to.address), failed = this.failed?.key === doc.key ? this.failed.text : null;
+    const gone = asked.address ? (to.guessed ? "Check it's the right session." : null) : asked.name ? `${called(asked.name)} has closed${to.instead ? `, so ${who} gets these` : ready ? ", so copy these instead" : ""}.` : `Can't tell which session ${asks ? "asked" : "wrote this"}${to.instead ? `, so ${who} gets these` : ready ? ", so copy these and paste them there" : ""}.`;
     // Not once it has closed: whoever gets these next isn't the one that stopped.
     const back = asked.address ? questions.filter((q) => said[q.key]?.returned) : [];
-    const stopped = back.length ? `${to.name} stopped with the same choices${back.every((q) => q.id) ? ` for ${back.map((q) => q.id).join(" and ")}` : ""}.` : null;
+    const stopped = back.length ? `${who} stopped with the same choices${back.every((q) => q.id) ? ` for ${back.map((q) => q.id).join(" and ")}` : ""}.` : null;
     // What went wrong or to look out for is on a line above, or on the button in a pane too short for one.
     const rest = (asks && sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped, aside = failed ?? rest ?? gone, hint = short && !failed && !rest ? gone : null;
     const counted = (does) => [asks && `${answered} of ${questions.length} ${does}`, comments && `${comments} unsent comment${comments === 1 ? "" : "s"}`].filter(Boolean).join(", "), counts = counted(sent && sent === answered ? "sent" : "answered");
-    const named = to.address && `Send to ${to.name}`, long = named && textPx(named, TEXT) > SEND_MOST - 26, name = long ? "Send" : named || (!comments ? "Copy answers" : picked ? "Copy both" : "Copy comments");
+    const named = to.address && `Send to ${who}`, long = named && textPx(named, TEXT) > SEND_MOST - 26, name = long ? "Send" : named || (!comments ? "Copy answers" : picked ? "Copy both" : "Copy comments");
     const recommends = asks && !sending && this.leftToRecommend(doc).length > 0 && (questions.length === 1 ? "Use recommended" : "Use all recommended");
     const sendPx = (label) => Math.max(72, Math.ceil(textPx(label, TEXT) * BOLDER) + 26), sayPx = figuresPx(counted("answered"), TEXT) + 2 * FLOAT_WORDS, px = (label) => sendPx(label) + (recommends ? textPx(recommends, TEXT) + 22 + FLOAT_GAP : 0);
     const led = sayPx + STEPS_ROOM - 2 * FLOAT_WORDS, over = sayPx + 2 * ROW + 4, steps = Boolean(arrows) && (short ? led + px(named ? "Send" : name) : over) <= room, lead = steps ? led : sayPx + FLOAT_GAP;

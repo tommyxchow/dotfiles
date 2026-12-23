@@ -123,7 +123,7 @@ test("one press takes every recommended pick, sends nothing, and leaves a pick a
   let stopped = 0; cx.stop_propagation = () => { stopped++; };
   click(row("recommend-all"), cx);
   assert.equal(stopped, 1, "or the press would fold the section too");
-  assert.deepEqual([text(row("send-all")), row("send-all").tip], ["Send 3", "Sends 9A 10B to hq, 1A to other"]);
+  assert.deepEqual([text(row("send-all")), row("send-all").tip], ["Send 3", "Sends 9A 10B to HQ, 1A to other"]);
   assert.deepEqual(sent, []);
   assert.equal(row("recommend-all"), null, "nothing is left to take");
 });
@@ -133,7 +133,7 @@ test("one press leaves a question with nothing recommended to you, on the board 
   const { row, cx, sent } = await answerHQ({ files: { [BOARD]: `${board}- 11. hq: delete the old copies? (a: yes / b: no)\n- 12 (old copies): delete them? a yes / b no.\n`, [PICKS]: "# Picks" }, shared: { "tc.docs.needs": [], "tc.docs.questions": [none] } });
   assert.equal(row("recommend-all").tip, "Pick 9A 10A. Nothing goes out until you press Send.");
   click(row("recommend-all"), cx);
-  assert.deepEqual([row("send-all").tip, sent], ["Sends 9A 10A to hq", []]);
+  assert.deepEqual([row("send-all").tip, sent], ["Sends 9A 10A to HQ", []]);
   // Each can be taken back before it goes.
   click(row("question-row-10"), cx); click(row("choice-10-a"), cx);
   assert.deepEqual([row("send-all"), row("send-10"), Boolean(row("send-9"))], [null, null, true]);
@@ -187,7 +187,7 @@ test("a row says what its session is for, else the doc it's in, and one with nei
   const menu = { address: "t2", state: "live", name: "nav-menu", program: claude, status: "idle", labels: { "tc.goal": "The menu fits on a laptop" } };
   const { row, rest } = await open({ terminals: [hq, menu] });
   assert.equal(text(row("says-10")), "nav-menu · The menu fits on a laptop");
-  assert.equal(text(row("says-9")), "hq · Recommended 9A: yes");
+  assert.equal(text(row("says-9")), "HQ · Recommended 9A: yes");
   assert.match(text(rest("question-10")), /The menu fits on a laptop/);
   host.state.terminals = [hq];
   assert.match(text(row("says-10")), /^nav-menu · The menu fits on a laptop/, "once it has closed too, or the row would get shorter under a pointer");
@@ -217,7 +217,7 @@ test("a doc's row starts with the first number it still asks, and says them all 
 
 test("on the narrowest sidebar a question's line still says which choice, recommended or picked", async () => {
   const { sections, row, cx } = await open(), says = (width, id = 10) => text(find({ children: sections.rows(theme(), width) }, `says-${id}`)), bunched = (words) => words.replaceAll(" ", "");
-  assert.deepEqual([says(268, 9), says(160, 9)].map(bunched), ["hq·Recommended9A:yes", "hq·Rec9A:yes"]);
+  assert.deepEqual([says(268, 9), says(160, 9)].map(bunched), ["HQ·Recommended9A:yes", "HQ·Rec9A:yes"]);
   for (const id of ["question-row-10", "choice-10-b", "question-row-10"]) click(row(id), cx);
   assert.deepEqual([says(268), says(160)].map(bunched), ["nav-menu·Yourpick10B:onelistSend", "nav-menu·Pick10B:onelistSend"]);
 });
@@ -312,7 +312,7 @@ test("a question is answered from the card over its row, and the row stays close
   to("10"); assert.match(text(card("10")), /^10/); onto("10"); assert.equal(row("send-10-card"), null);
   press("choice-10-b");
   assert.match(text(card("10")), /BOne listSend$/);
-  assert.deepEqual([text(row("send-10-card")), row("send-10-card").tip, row("choices-10")], ["Send", "To hq", null]);
+  assert.deepEqual([text(row("send-10-card")), row("send-10-card").tip, row("choices-10")], ["Send", "To HQ", null]);
   click(row("send-10-card"), cx); await settle();
   assert.match(sent[0][2], /^10b\n/, "sent in small letters, as HQ has them");
   card("10"); pass(500);
@@ -359,7 +359,7 @@ test("an answer from the card that didn't go keeps it up, with why", async () =>
   const { row, cx, card, to, onto, press, pass, leave } = await overRow({ hc: async () => ({ code: 1, stdout: "", stderr: "gone" }) });
   to("10"); onto("10"); press("choice-10-a"); leave("10");
   click(row("send-10-card"), cx); await settle(); pass(1000);
-  assert.match(text(card("10")), /Couldn't send to hq/);
+  assert.match(text(card("10")), /Couldn't send to HQ/);
 });
 
 test("a question answered elsewhere takes its card away", async () => {
@@ -519,7 +519,7 @@ test("picks go to HQ as one message, then the questions leave the list and stop 
   assert.equal(text(row("question-row-10")), "10Menu looknav-menu · Your pick 10B: one listSend");
   assert.deepEqual([text(row("send-10")), row("send-all")], ["Send", null], "one waiting needs no more than its own");
   click(row("recommend-all"), cx);
-  assert.deepEqual([text(row("send-all")), row("send-all").tip], ["Send 2", "Sends 9A 10B to hq"], "a choice already made stays");
+  assert.deepEqual([text(row("send-all")), row("send-all").tip], ["Send 2", "Sends 9A 10B to HQ"], "a choice already made stays");
   click(row("send-all"), cx);
   await settle();
 
@@ -670,7 +670,7 @@ test("a question HQ took back under the pointer keeps its place and can't be ans
   await write();
   assert.deepEqual([text(row("says-10")), row("choice-10-b").handlers.on_click, row("send-10")], ["nav-menu · No longer asked", undefined, null]);
   press("question-row-9");
-  assert.deepEqual([text(row("says-9")), row("choice-9-a")], ["hq · No longer asked", null]);
+  assert.deepEqual([text(row("says-9")), row("choice-9-a")], ["HQ · No longer asked", null]);
 });
 
 test("Use all recommended leaves out a question that waits out of sight", async (t) => {
@@ -679,7 +679,7 @@ test("Use all recommended leaves out a question that waits out of sight", async 
   assert.equal(row("question-row-12"), null);
   assert.doesNotMatch(row("recommend-all").tip, /12a/);
   press("recommend-all");
-  assert.equal(row("send-all").tip, "Sends 9A 10A to hq");
+  assert.equal(row("send-all").tip, "Sends 9A 10A to HQ");
   over(false); later(50);
   assert.match(row("recommend-all").tip, /^Pick 12A\./, "it's there to take once you can see it");
 });
@@ -849,7 +849,7 @@ test("a sent answer can be changed and sent again, and stays sent after a restar
   await again.load(cx);
   latest = again;
   assert.equal(at("question-row-9"), null, "it left, and stays gone");
-  assert.equal(went("9"), "Save the rulehq · Sent 9A: yes");
+  assert.equal(went("9"), "Save the ruleHQ · Sent 9A: yes");
   click(at("question-row-10"), cx);
   click(at("choice-10-a"), cx);
   click(at("choice-10-b"), cx);
@@ -894,8 +894,8 @@ test("a send that fails says why and keeps the picks, and one under way can't be
 
   finish({ code: 1, stdout: "", stderr: '{"error":{"kind":"blocked"}}' });
   await settle();
-  assert.match(text(row("send-failed-10")), /^Couldn't send to hq: it's waiting on a prompt/);
-  assert.equal(row("send-10").tip, "To hq");
+  assert.match(text(row("send-failed-10")), /^Couldn't send to HQ: it's waiting on a prompt/);
+  assert.equal(row("send-10").tip, "To HQ");
   click(row("choice-10-b"), cx);
   assert.equal(row("send-failed-10"), null);
 });
@@ -1956,18 +1956,18 @@ test("a board saved before its folder could be watched, or while it's watched, s
   files[BOARD] = "## Needs you\n- 1. hq: first (pick a: yes)\n";
   naps.shift()();
   await settle();
-  assert.equal(text(rows()[2]), "1Firsthq · Recommended 1A: yes");
+  assert.equal(text(rows()[2]), "1FirstHQ · Recommended 1A: yes");
 
   files[BOARD] = "## Needs you\n- 2. hq: second (pick a: yes)\n";
   saves.at(-1)();
   await settle(); naps.shift()(); await settle();
-  assert.equal(text(rows()[2]), "2Secondhq · Recommended 2A: yes");
+  assert.equal(text(rows()[2]), "2SecondHQ · Recommended 2A: yes");
   assert.equal(naps.length, 0, "then it waits for the next save instead of reading again");
 
   files[BOARD] = "## Needs you\n- 3. hq: third (pick a: yes)\n";
   saves.at(-1)();
   await settle(); naps.shift()(); await settle();
-  assert.equal(text(rows()[2]), "3Thirdhq · Recommended 3A: yes", "and every save after it");
+  assert.equal(text(rows()[2]), "3ThirdHQ · Recommended 3A: yes", "and every save after it");
 });
 
 test("while answers are on their way nothing can change or repeat them, here or in Docs, and one changed there anyway still waits", async () => {
@@ -2040,7 +2040,7 @@ test("a board question answered on the Docs page, or changed since, still says s
   host.state.shared["tc.docs.questions"] = [];
   click(row("question-row-10"), cx);
   assert.match(text(row("question-row-10")), /Your pick 10A: The page you came ?from/);
-  assert.equal(row("send-10").tip, "To hq");
+  assert.equal(row("send-10").tip, "To HQ");
 });
 
 test("a pick doesn't move to a choice HQ reworded, and a question sent isn't sent for the new ones", async () => {
@@ -2786,6 +2786,7 @@ test("a card always says its kind, and with its line of times names the day only
   const at = NOW - 30 * 3600_000, took = { started: { at: at - 3600_000, by: "typed" }, live: { at, by: "push" } };
   assert.match(seen(credit(t, { id: "a", kind: "shipped", by: "nav", at, took }, NOW)), /^Shipped yesterday by\snav$/);
   assert.match(seen(credit(t, { id: "a", kind: "shipped", by: "nav", at: NOW, took }, NOW)), /^Shipped by\snav$/);
+  assert.match(seen(credit(t, { id: "a", kind: "shipped", by: "hq", at: NOW, took }, NOW)), /^Shipped by\sHQ$/);
   assert.equal(seen(credit(t, { id: "a", kind: "shipped", repo: "shop", at: NOW, took }, NOW)), "Shipped in shop");
 });
 

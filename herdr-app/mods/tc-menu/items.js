@@ -7,6 +7,7 @@ import { image, svg } from "gpui-kit";
 import { exec, openOverlay, panes, run, spaces, terminals } from "herdr";
 import { closePane, closeSpace, closeTab, removeWorktree } from "./shared/close-tab.js";
 import { openPageTab } from "./shared/docs-open.js";
+import { called } from "./shared/hq.js";
 import { PAGES } from "./shared/pages.js";
 import { PANELS, openPanelTab } from "./shared/panel-tab.js";
 import { rename } from "./shared/rename.js";
@@ -29,7 +30,7 @@ export function paneRows({ pane, terminal }) {
     inTab && command("Zoom", "square", "pane.zoom", { pane }),
     term && command(toProgram ? "Use Herdr right-click menu" : "Send right-clicks to pane", "terminal", "terminal.right_click", { terminal: term.address, to: toProgram ? "menu" : "program" }),
     // A helper that was kept can go back under the agent that started it, still running.
-    parent && command(`Send back to ${parent.name || parent.address}`, "terminal", "terminal.park", { terminal: term.address }),
+    parent && command(`Send back to ${called(parent.name, parent.address) || parent.address}`, "terminal", "terminal.park", { terminal: term.address }),
     inTab && command("Close pane", "x", "pane.close", { pane }, { line: true, go: () => closePane(pane) }),
   ].filter(Boolean);
 }

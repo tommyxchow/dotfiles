@@ -7,7 +7,7 @@ import { tempFolder } from "../../test/temp-folder.mjs";
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const PLANS = "/fake/home/.claude/plans", KEY = "~/.claude/plans/picks.md";
 const PICKS = "# Picks\n\nVerdict: needs you: two questions.\n\n## 20. Which direction?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The reader.** Nicest.\n\n## 21. Answer here?\n\n- **a. Yes.** Recommended: it's closer.\n- **b. No.** Stay in chat.\n";
-const HQ = { address: "t14", name: "hq", state: "live", report: { app: "claude-code" }, cwd: "/work", created_ms: 1 };
+const HQ = { address: "t14", name: "hq", state: "live", labels: { "tc.agent": "hq" }, report: { app: "claude-code" }, cwd: "/work", created_ms: 1 };
 
 // The page open on the doc, with HQ as the session that asked.
 async function open({ body = PICKS, terminals = [HQ], from = { address: "t14", name: "hq" }, hc, dir = PLANS, ...state } = {}) {
@@ -118,7 +118,7 @@ test("nothing is sent before Send, and then every answer goes as one message and
   await page.click("answers-send");
   assert.deepEqual(page.sent, [["send", "t14", "20b\n21: both, for now\n\nAnswered in Docs, on \"Picks\"."]]);
   assert.match(text(page.draw()), /Done.*BThe readerSent \S+.*both, for nowSent \S+/s);
-  assert.match(bar(page), /^All sent to hq. No other doc needs you.$/);
+  assert.match(bar(page), /^All sent to HQ. No other doc needs you.$/);
 });
 
 test("an answered question folds with the code and words that go with its choices", async () => {
@@ -166,7 +166,7 @@ test("Use all recommended fills only what was left alone", async () => {
 test("how many are answered shares a row with the buttons, with anything to look out for on the line above", async () => {
   const page = await open({ hc: async () => ({ code: 1, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }) });
   await page.click(page.choice(0, "b"));
-  assert.deepEqual(lines(page), ["1 of 2 answeredUse all recommendedSend to hq"]);
+  assert.deepEqual(lines(page), ["1 of 2 answeredUse all recommendedSend to HQ"]);
   await page.click("answers-send");
   assert.equal(lines(page).length, 2); assert.match(lines(page)[0], /^Couldn't send/); assert.match(lines(page)[1], /^1 of 2 answered/);
 });
@@ -249,15 +249,15 @@ test("a short pane keeps its one row over the arrows, and a doc that asks nothin
 test("a send that fails keeps every answer and says why", async () => {
   const page = await open({ hc: async () => ({ code: 9, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }) });
   await page.click(page.choice(0, "b")); await page.click("answers-send");
-  assert.match(bar(page), /Couldn't send to hq: it's waiting on a prompt.*1 of 2 answered/);
+  assert.match(bar(page), /Couldn't send to HQ: it's waiting on a prompt.*1 of 2 answered/);
   assert.equal(find(page.draw(), "undo-done"), null);
   assert.ok(page.at(page.choice(0, "a")).handlers.on_click, "it can still change");
 });
 
 test("with the session gone the bar says so and copies the answers", async () => {
   const page = await open({ terminals: [{ ...HQ, state: "finished" }] });
-  assert.match(bar(page), /hq has closed\.0 of 2/, "with nothing to copy yet");
-  await page.click(page.choice(0, "b")); assert.match(bar(page), /hq has closed, so copy these instead/);
+  assert.match(bar(page), /HQ has closed\.0 of 2/, "with nothing to copy yet");
+  await page.click(page.choice(0, "b")); assert.match(bar(page), /HQ has closed, so copy these instead/);
   await page.click("answers-send");
   assert.deepEqual([page.sent, page.copied], [[], ["20b\n\nAnswered in Docs, on \"Picks\"."]]);
 });
@@ -323,7 +323,7 @@ test("typing a note draws the page again only when what's around the box changes
   assert.equal(draws(""), 1);
   assert.match(bar(page), /^0 of 2 answered/);
   assert.equal(draws("a"), 1);
-  page.docs.answers.failed = { key: KEY, text: "Couldn't send to hq" };
+  page.docs.answers.failed = { key: KEY, text: "Couldn't send to HQ" };
   assert.equal(draws("ab"), 1);
   assert.doesNotMatch(bar(page), /Couldn't send/);
   page.docs.answers.keepNotes(page.docs.doc());
@@ -616,13 +616,13 @@ test("a send that takes minutes stays locked, here and on a second page", async 
 });
 
 test("sending from a second doc keeps the first one's send locked", async (t) => {
-  const send = slow(), page = await open({ hc: send.hc });
+  const send = slow(), page = await open({ hc: send.hc, terminals: [{ ...HQ, labels: {} }] });
   page.files["other.md"] = PICKS.replace("# Picks", "# Other");
   await page.docs.load(page.cx);
   await page.click(page.choice(0, "b")); await page.click("answers-send");
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   page.docs.show("~/.claude/plans/other.md", page.cx);
-  await page.click(page.choice(0, "a")); await page.click("answers-send"); // Nobody named, so it's copied at once.
+  await page.click(page.choice(0, "a")); await page.click("answers-send"); // Nobody named and no HQ, so it's copied at once.
   for (let i = 0; i < 4; i++) { t.mock.timers.tick(30000); page.docs.answers.renew(); }
   page.docs.show(KEY, page.cx);
   await page.click("answers-send");
@@ -1225,7 +1225,7 @@ test("a question sent back whose session has closed says HQ gets it, never that 
   host.state.terminals = [keeper];
   page.look(5); page.look(6);
   assert.equal(kept()[page.q[0]].returned, true);
-  assert.match(bar(page), /hq has closed, so keeper gets these\./);
+  assert.match(bar(page), /HQ has closed, so keeper gets these\./);
   assert.doesNotMatch(bar(page), /stopped/);
 });
 
@@ -1256,7 +1256,7 @@ test("a question sent back stays quiet while its session works, and asks again w
   assert.ok(page.asks());
   assert.equal(kept()[page.q[0]].returned, true);
   assert.ok(kept()[page.q[1]].sent, "the other stays answered");
-  assert.match(bar(page), /hq stopped with the same choices for 20\./);
+  assert.match(bar(page), /HQ stopped with the same choices for 20\./);
   // What was said went, so the box is empty and nothing would send it again.
   page.docs.answers.ready(page.docs.doc());
   assert.equal(page.docs.answers.notes.get(page.docs.answers.noteKey(page.docs.doc(), { key: page.q[0] })).input.value(), "");

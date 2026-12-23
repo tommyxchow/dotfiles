@@ -2652,7 +2652,7 @@ async function followingPanel(shared = {}) {
   const panel = await panelOnRepo([], { shared, terminals, exec: async (_cmd, args, { cwd } = {}) => ({ code: 0, stdout: at(args, cwd), stderr: "" }) });
   const live = { ...cx, sleep: async () => {}, spawn: (task) => { const run = { is_done: () => Boolean(run.over) }; Promise.resolve(task(live)).finally(() => { run.over = true; }); return run; } };
   const settle = async () => { for (let i = 0; i < 60; i++) await new Promise((resolve) => setImmediate(resolve)); };
-  const goTo = async (name, folder = "") => { host.state.focused = { terminal: name, cwd: `C:/repos/${name}${folder}` }; panel.location = () => ({ cwd: `C:/repos/${name}${folder}`, on: null, target: terminals.find((one) => one.address === name) }); panel.refresh(live); await settle(); };
+  const goTo = async (name, folder = "") => { host.state.focused = { terminal: name, cwd: `C:/repos/${name}${folder}` }; panel.location = () => ({ cwd: `C:/repos/${name}${folder}`, on: null, target: name }); panel.refresh(live); await settle(); };
   await goTo("api");
   assert.equal(panel.root, "C:/repos/api", panel.error);
   return { panel, goTo, settle, live };

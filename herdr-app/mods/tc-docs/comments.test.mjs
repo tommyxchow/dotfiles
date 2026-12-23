@@ -8,7 +8,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 const DIR = "/fake/home/.claude/plans", KEY = "~/.claude/plans/plan.md";
 const PLAN = "# Plan\n\nVerdict: good, nothing for you.\n\n**TL;DR**\n\n- Short one.\n\n## One\n\nFirst part.\n\nSecond part.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n";
 const ASKS = "# Plan\n\nVerdict: needs you: one question.\n\nWhy we ask.\n\n## 20. Which way?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The reader.** Nicest.\n\n## 21. Now?\n\n- **a. Yes.** Recommended: now.\n- **b. No.** Later.\n";
-const HQ = { address: "t14", name: "hq", state: "live", report: { app: "claude-code" }, cwd: "/work", created_ms: 1 };
+const HQ = { address: "t14", name: "hq", state: "live", labels: { "tc.agent": "hq" }, report: { app: "claude-code" }, cwd: "/work", created_ms: 1 };
 
 function context(copied) {
   const cx = { notify() {}, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), stop_propagation() {}, sleep: () => Promise.resolve(), write_to_clipboard: (words) => copied.push(words), focus_handle: () => ({ focus() {} }), timer: { every() {}, after() {} } };
@@ -86,7 +86,7 @@ test("every comment goes in one message to the doc's session, and then says when
   await page.click("answers-send");
   assert.deepEqual(page.sent, [["send", "t14", `My comments on "Plan", from Docs (${DIR}/plan.md):\n\nComment 1: on the paragraph in "One"\n   > First part.\n   Why first?\n\nComment 2: on the paragraph in "One"\n   > Second part.\n   Drop it.`]]);
   assert.match(under(page, page.part("First")), /First part\.Why first\?Sent \d+:\d\d[ap]m/);
-  assert.match(text(page.at("answer-bar")), /^Sent to hq$/);
+  assert.match(text(page.at("answer-bar")), /^Sent to HQ$/);
   await page.click("answers-send").catch(() => {});
   assert.equal(page.sent.length, 1, "and not again");
 });
@@ -124,7 +124,7 @@ test("words still in the box go with Send, and an empty box doesn't", async () =
 test("a failed send keeps every comment and says so", async () => {
   const page = await open({ hc: async () => ({ code: 1, stdout: "", stderr: "it is busy" }) });
   await page.write("First", "Why?"); await page.click("answers-send");
-  assert.match(text(page.at(`float-${page.docs.doc().key}-in`)), /Couldn't send to hq: .*Your comments are still here\..*1 unsent comment/s);
+  assert.match(text(page.at(`float-${page.docs.doc().key}-in`)), /Couldn't send to HQ: .*Your comments are still here\..*1 unsent comment/s);
   assert.match(under(page, page.part("First")), /Why\?Not sent yet/);
 });
 

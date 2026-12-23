@@ -208,6 +208,7 @@ import { DIFF_FORMAT, isLink, shortNames, splitDiff } from "./reader.js";
 import { rowText, rowTint } from "./row-text.js";
 import { GUESS_FILES, namesCheckout, planProgress, planCount } from "./plan.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { called } from "./shared/hq.js";
 import { closeTab } from "./shared/close-tab.js";
 import { compact, count, thousands } from "./shared/format.js";
 import { codeFont } from "./shared/code-font.js";
@@ -1364,9 +1365,9 @@ export default class Changes extends View {
         const sent = new Map(list.map(c => [c.id, c.text]));
         this.setPending(this.pending(root, on).flatMap(c => sent.get(c.id) !== c.text ? [c] : c.id === this.editing && this.draft.trim() !== c.text ? [{ ...c, went: c.text }] : []), root, on);
         this.removed = this.removed.filter(r => r.key !== this.commentsKey(root, on));
-        if (here()) this.sent = `Sent ${count(list.length, "comment", "comments")} to ${target.label}`;
+        if (here()) this.sent = `Sent ${count(list.length, "comment", "comments")} to ${called(target.label, target.address)}`;
       } catch (e) {
-        const failed = `Couldn't send to ${target.label}`;
+        const failed = `Couldn't send to ${called(target.label, target.address)}`;
         if (here()) this.sendError = `${failed}: ${e?.message ?? e}. Your comments are still here.`;
         else notify({ title: failed, body: `${e?.message ?? e}. Your comments are still in Changes.`, level: "error" });
       } finally {
@@ -2902,7 +2903,7 @@ export default class Changes extends View {
     this.loadPlan(cx);
     const reviewTab = this.reviewTab();
     const reading = this.view() === "reader", t = dress(this.motion.on(theme(), cx)), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
-    const sessions = this.sessions(), comments = this.pending(), target = this.target(), shown = this.shownFiles();
+    const sessions = this.sessions(), comments = this.pending(), target = this.target(), sendsTo = target && `Send to ${called(target.label, target.address)}`, shown = this.shownFiles();
     const marked = this.commentedMarks(comments);
     this.followEdit();
     const selRows = this.selectedRows(), viewedCount = this.files.filter(f => f.viewed).length;
@@ -3029,9 +3030,9 @@ export default class Changes extends View {
             .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; this.motion.fold("comments", this.commentsOpen, cx); cx.notify(); })
             .child(div().flex_none().text_color(t.dim).child(foldArrow(t, "comments-arrow", this.commentsOpen)))
             .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(comments.length ? count(comments.length, "comment", "comments") : "No comments"))
-            .child(solidButton("comments-send", sending ? "Sending…" : target && !columned ? `Send to ${target.label}` : "Send", t, (cx) => this.send(cx), !canSend).max_w(200)
+            .child(solidButton("comments-send", sending ? "Sending…" : target && !columned ? sendsTo : "Send", t, (cx) => this.send(cx), !canSend).max_w(200)
               // The button cuts a long session name, and leaves it out in the narrow column; the tooltip has all of it.
-              .map(tipOn(t, "comments-send", target && (columned || textPx(`Send to ${target.label}`, TEXT) > 200 - 2 * 13) && `Send to ${target.label}`)))))
+              .map(tipOn(t, "comments-send", target && (columned || textPx(sendsTo, TEXT) > 200 - 2 * 13) && sendsTo)))))
         // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
         // Folded, the 6px under the row stays, so it grows from there.
         .when(listing && !drawer, (e) => e.child(div().h(6)))

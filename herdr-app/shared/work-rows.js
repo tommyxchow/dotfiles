@@ -2,6 +2,7 @@
 // (tc-docs). What they're headed, whose they are and what a click on one does is here, so both say and do the same.
 
 import { focused } from "herdr";
+import { called } from "./hq.js";
 
 // In order. They never go by "agent", since under that they read as sessions that had closed.
 const GROUPS = [
@@ -15,10 +16,11 @@ export const grouped = (rows) => GROUPS.map(({ has, ...group }) => ({ ...group, 
 // "shared by nav and menu": the sessions in one folder it could be from, since Git can't say which did it, or "by nav".
 // Null for one that's no session's here.
 const NAMED = 3;
-export function byline(by = []) {
+export function byline(names = []) {
+  const by = names.map((name) => called(name));
   if (by.length < 2) return by.length ? `by ${by[0]}` : null;
-  const more = by.length - NAMED, names = more > 0 ? [...by.slice(0, NAMED - 1), `${more + 1} more`] : by;
-  return `shared by ${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  const more = by.length - NAMED, shown = more > 0 ? [...by.slice(0, NAMED - 1), `${more + 1} more`] : by;
+  return `shared by ${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
 }
 
 // Long enough to read two words, and gone before the next click.

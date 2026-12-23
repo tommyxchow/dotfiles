@@ -11,6 +11,7 @@ import { harnessIcon } from "./app-icon.js";
 import { gistLines } from "./gist-view.js";
 import { answersStory } from "./decided-view.js";
 import { goToSession } from "./doc-session.js";
+import { called } from "./hq.js";
 import { inDocs } from "./docs-open.js";
 import { appsIn } from "./harness.js";
 import { ICON, lookOf } from "./look.js";
@@ -181,7 +182,7 @@ const since = (at, now) => (daysAgo(at, now) <= 0 ? clock(at) : `${day(at, { now
 // `app` is its session's harness, whose icon goes before the name, and `runs` whether that's running. One with its line of times
 // (took-view.js) has when it shipped at the end of that, and only an earlier day is said here. What kind it is always comes first.
 export const credit = (t, entry, now, app = null, runs = false) => h_flex().items_center().child(div().flex_none().child(`${kindOf(entry.kind).says}${!entry.took ? ` ${since(entry.at, now)}` : daysAgo(entry.at, now) > 0 ? ` ${day(entry.at, { now, spelled: true })}` : ""}${entry.by ? ` ${entry.kind === "decided" ? "for" : "by"}\u00a0` : entry.repo ? ` in ${entry.repo}` : ""}`))
-  .children(entry.by ? [...harnessIcon(t, `credit-${entry.id}`, app, runs).map((el) => el.mr(NAME_GAP)), div().min_w(0).truncate().child(entry.by)] : []);
+  .children(entry.by ? [...harnessIcon(t, `credit-${entry.id}`, app, runs).map((el) => el.mr(NAME_GAP)), div().min_w(0).truncate().child(called(entry.by))] : []);
 // Whose a row is: the session, or the repo for one no session is known for.
 export const whose = (entry) => entry.by || (entry.repo ? `in ${entry.repo}` : "");
 // Where an entry goes on to, on a row under its story, or no row at all with nowhere to go.

@@ -10,6 +10,7 @@
 import { needsYou } from "./docs.js";
 import { questionsIn, missedSome } from "./questions.js";
 import { shownLetter } from "./shared/decision.js";
+import { called } from "./shared/hq.js";
 import { plain } from "./shared/markdown.js";
 
 // A doc that says anywhere that something in it is for good, in the ways a writer puts it. One caught by
@@ -36,7 +37,7 @@ export function nextOf(doc, state, { sessions, own, to, left }) {
   const { step } = doc;
   if (step?.kind === "run") return { kind: "copy", words: step.words, does: `Copies ${said(step.words)}` };
   if (step) {
-    const { words } = step, found = step.session === null ? own : sessions.named(step.session), name = found?.name ?? step.session;
+    const { words } = step, found = step.session === null ? own : sessions.named(step.session), name = called(found?.name ?? step.session, found?.address);
     if (found?.address) return { kind: "type", words, to: found, does: `Types ${said(words)} in ${name}, unsent` };
     const closed = step.sure && name;
     return { kind: "copy", words, does: `Copies ${said(words)}${closed ? `, since ${name} has closed` : ""}`, ...(closed && { closed }) };
@@ -47,5 +48,5 @@ export function nextOf(doc, state, { sessions, own, to, left }) {
   const option = questions[0].options.find((o) => o.recommended), words = plain(option.label.text).replace(/\.$/, "");
   // One found only by its name might be another session, so it's sent from the doc, where the bar says who gets it.
   if (forGood(doc, questions[0]) || to.guessed) return null;
-  return { kind: "send", to, does: `Sends ${to.name} ${said(`${shownLetter(option.letter)}${words ? `. ${words}` : ""}`)}` };
+  return { kind: "send", to, does: `Sends ${called(to.name, to.address)} ${said(`${shownLetter(option.letter)}${words ? `. ${words}` : ""}`)}` };
 }

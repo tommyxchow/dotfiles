@@ -9,6 +9,7 @@ import { cardWords } from "./agent-card.js";
 import { harnessIcon } from "./app-icon.js";
 import { choiceRows, idBesideIcons } from "./decided-view.js";
 import { capital, shownLetter } from "./decision.js";
+import { called } from "./hq.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./choice-letter.js";
 import { textPx, twoLines } from "./lines.js";
 import { ICON, TEXT, lookOf } from "./look.js";
@@ -31,8 +32,8 @@ export function reasonOf(text) {
 }
 
 // Whose it is and the doc it's in, then when. A doc's name that would be cut goes on a line of its own, whole.
-function from(t, { name, address, app }, { doc, when } = {}, room = ROOM - COLUMN) {
-  const icon = harnessIcon(t, "card-from", app, Boolean(address)), end = when ? div().flex_none().text_color(lookOf(t).faint).child(when) : null;
+function from(t, { name: own, address, app }, { doc, when } = {}, room = ROOM - COLUMN) {
+  const name = called(own, address), icon = harnessIcon(t, "card-from", app, Boolean(address)), end = when ? div().flex_none().text_color(lookOf(t).faint).child(when) : null;
   const who = name && h_flex().min_w(0).gap(5).items_center().children(icon).child(div().min_w(0).truncate().child(name));
   const its = doc && h_flex().min_w(0).gap(5).items_start().child(h_flex().h(LINE).flex_none().items_center().child(svg(DOC).size(ICON))).child(div().flex_1().min_w(0).child(doc));
   const beside = !who || !its || textPx(name, TEXT) + textPx(doc, TEXT) + (when ? textPx(when, TEXT) + 14 : 0) + 2 * (ICON + 5) + 14 <= room;

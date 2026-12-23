@@ -10,6 +10,7 @@ import { isAgent } from "./shared/sessions.js";
 import { iconButton, solidButton } from "./shared/buttons.js";
 import { tipRoom } from "./shared/tip.js";
 import { textPx } from "./shared/lines.js";
+import { called } from "./shared/hq.js";
 import { ROW, TEXT, lookOf } from "./shared/look.js";
 
 // A session in another tab or space is on screen within a few frames; past two seconds it isn't coming.
@@ -39,7 +40,7 @@ async function type(to, words, doc, cx, press) {
   const blocked = prompted();
   if (blocked || !find(to.address) || !there(to.address)) {
     cx.write_to_clipboard(words);
-    notify({ title: blocked ? `${to.name} is waiting on a prompt` : `Couldn't type into ${to.name}`, body: blocked ? "Answer it first. The words are copied, so you can paste them after." : "The words are copied, so you can paste them there.", level: "warning" });
+    notify({ title: blocked ? `${called(to.name, to.address)} is waiting on a prompt` : `Couldn't type into ${called(to.name, to.address)}`, body: blocked ? "Answer it first. The words are copied, so you can paste them after." : "The words are copied, so you can paste them there.", level: "warning" });
     return false;
   }
   const kept = cx.read_from_clipboard();
@@ -59,7 +60,7 @@ const typed = (said) => `Typed ${said ? `${said} ` : ""}into`, COPIED = "and sti
 // now. Herdr keeps a window in at the bottom but not at the right, so it ends by the page's right edge.
 const BUTTONS = 194; // All of the bar but its words.
 function under(press, { to, said, copied }) {
-  const width = textPx(typed(said), TEXT) + Math.min(NAME_MAX, textPx(to.name, TEXT)) + (copied ? textPx(COPIED, TEXT) : 0) + BUTTONS;
+  const width = textPx(typed(said), TEXT) + Math.min(NAME_MAX, textPx(called(to.name, to.address), TEXT)) + (copied ? textPx(COPIED, TEXT) : 0) + BUTTONS;
   return { x: Math.max(8, Math.min(press.x - 260, press.right - 8 - width)), y: press.y + 12 };
 }
 
@@ -98,7 +99,7 @@ export class SendBar {
   render(t) {
     const { box, line } = lookOf(t), hold = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
     return h_flex().id("send-bar").map(tipRoom(t, "send-bar", 8)).h(ROW + 16).pl(14).pr(8).gap(12).items_center().rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT).font_medium().text_color(t.muted)
-      .child(h_flex().gap(4).child(this.failed ? "Couldn't press Enter in" : typed(this.said)).child(div().max_w(NAME_MAX).truncate().text_color(t.foreground).child(this.to.name)).when(Boolean(this.copied), (e) => e.child(COPIED)))
+      .child(h_flex().gap(4).child(this.failed ? "Couldn't press Enter in" : typed(this.said)).child(div().max_w(NAME_MAX).truncate().text_color(t.foreground).child(called(this.to.name, this.to.address))).when(Boolean(this.copied), (e) => e.child(COPIED)))
       .child(h_flex().gap(8).items_center()
         .child(hold(solidButton("send-now", this.sending ? "Sending…" : "Send", t, (cx) => cx.spawn((cx) => this.send(cx)))))
         .child(div().text_color(t.dim).child("Enter")))

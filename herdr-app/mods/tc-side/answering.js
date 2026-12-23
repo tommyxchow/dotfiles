@@ -9,6 +9,7 @@ import { BOARD_ANSWERS as OWN, answersTo, correctsAt, isChanged, keepAnswers, la
 import { asksStill, DOC_QUESTIONS } from "./shared/docs-page.js";
 import { keyOf, slash } from "./shared/docs-open.js";
 import { logDecision } from "./shared/decided.js";
+import { called } from "./shared/hq.js";
 import { askedAgain, cameBack, hasBegun, hasStopped, isOut, isReworded, isUnsent, knownBy, reworking, lastSaidOf, sameAs, went as sentNow } from "./shared/sent-back.js";
 import { sendFailure } from "./shared/send.js";
 
@@ -295,7 +296,7 @@ export class Answering {
       // Docs decides whether the doc still asks for anything.
       for (const path of new Set(group.asks.filter((ask) => ask.doc).flatMap((ask) => sentAs(ask.doc, idIn(going.id, ask.doc)).map(({ key }) => (key === ask.doc.key ? ask.path : key))))) tellDocs(`answered=${path}`);
     } catch (e) {
-      this.failed = { id: idOf(group, list[0]), text: `Couldn't send to ${group.to.name}: ${e?.message ?? e}. Your ${list.length > 1 ? "answers are" : "answer is"} still here.` };
+      this.failed = { id: idOf(group, list[0]), text: `Couldn't send to ${called(group.to.name, group.to.address)}: ${e?.message ?? e}. Your ${list.length > 1 ? "answers are" : "answer is"} still here.` };
     }
     const next = this.queued.get(group.id);
     this.outgoing.delete(group.id); this.queued.delete(group.id);

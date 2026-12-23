@@ -102,6 +102,7 @@ import { HoverCards } from "./shared/hover-card.js";
 import { AIMS, GOES_MS, NO_FILL, PICK, Motion, more, DRIFT, entered, foldArrow, isStill, lit, lifted, pop, swap, checkOver, STEP_IN, fadedIn, slid } from "./shared/motion.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { called } from "./shared/hq.js";
 import { clock, count, datesOf, day, daysAgo, thousands } from "./shared/format.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
 import { wash, mix } from "./shared/wash.js";
@@ -1457,7 +1458,7 @@ export default class Docs extends View {
       const went = same && await this.answers.send(now, cx, { only: true });
       // Its card has gone from the list, so a note says where the answer went. The doc's own bar says what went wrong.
       if (!went) this.show(doc.key, cx);
-      else if (this.active !== doc.key) notify({ title: `Sent to ${went.to.name}`, body: `${went.said.map(({ letter, words }) => [shownLetter(letter), words].filter(Boolean).join(": ")).join(", ")}, on “${doc.title}”`, level: "success" });
+      else if (this.active !== doc.key) notify({ title: `Sent to ${called(went.to.name, went.to.address)}`, body: `${went.said.map(({ letter, words }) => [shownLetter(letter), words].filter(Boolean).join(": ")).join(", ")}, on “${doc.title}”`, level: "success" });
       cx.notify();
     });
   }
@@ -1472,7 +1473,7 @@ export default class Docs extends View {
     const own = doc.step?.at === index ? doc.step : null, file = !hands?.sure && !to && /[\\/]|^[.~]|\.\w+$/.test(hands?.session ?? "");
     return {
       ...this.code.at(doc.key, doc.blocks[index]), step: Boolean(hands || own), command: own?.kind === "run" || file, side: this.sideAt?.id === `${doc.key}|${index + 1}` ? this.sideAt : null,
-      act: to?.address && code.trim() ? { label: `Type into ${to.name}`, tip: "Types this in there, and you send it", click: (cx) => cx.spawn((cx) => typeInto(to, code.trimEnd(), null, cx, this.press)) } : null,
+      act: to?.address && code.trim() ? { label: `Type into ${called(to.name, to.address)}`, tip: "Types this in there, and you send it", click: (cx) => cx.spawn((cx) => typeInto(to, code.trimEnd(), null, cx, this.press)) } : null,
     };
   }
 
@@ -1524,7 +1525,8 @@ export default class Docs extends View {
   // time above it. A row with a card keeps to one line, since the card has the rest, and the others
   // take two and have the rest on hover. A pane too short for a list of tall rows has none, but for a
   // search's hit, which says why it's there on one.
-  under(t, id, words, color, { less = 0, hit = false, found = false, name = null, app = null, address = null, carded = false, first: lead = [], sign = null } = {}) {
+  under(t, id, words, color, { less = 0, hit = false, found = false, name: its = null, app = null, address = null, carded = false, first: lead = [], sign = null } = {}) {
+    const name = called(its, address);
     if ((!words && !name && !app && !lead.length) || (this.short() && !hit)) return [];
     const tight = this.tight(), width = this.across().column - less, icon = harnessIcon(t, id, app, Boolean(address)), small = (el) => el.flex_none().text_size(13).text_color(t.dim);
     // Its session, as a way to it while it runs, and only its quiet name once it has closed.
@@ -2012,7 +2014,7 @@ export default class Docs extends View {
   }
   // Whose doc this is: a link while that session runs, in the ink of what can be pressed, and only its name once it has closed.
   sessionLink(t, doc, room) {
-    const own = this.sessionOf(doc), { name, address } = own, app = this.harnesses.of(doc, own), row = (address ? lit(t, "session", h_flex()) : h_flex().id("session")).flex_none().gap(6).items_center().line_height(20 / 13).text_color(address ? t.foreground : t.dim);
+    const own = this.sessionOf(doc), { address } = own, name = called(own.name, address), app = this.harnesses.of(doc, own), row = (address ? lit(t, "session", h_flex()) : h_flex().id("session")).flex_none().gap(6).items_center().line_height(20 / 13).text_color(address ? t.foreground : t.dim);
     const icon = harnessIcon(t, "header", app, Boolean(address)), most = Math.max(40, room - (icon.length ? 20 : 0)), cut = factPx(name) > most;
     const named = row.children(icon).child(div().max_w(most).truncate().child(name)).map(tipOn(t, "session", cut && name));
     if (!address) return named;

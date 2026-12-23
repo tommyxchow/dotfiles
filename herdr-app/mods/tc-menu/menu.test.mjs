@@ -36,6 +36,8 @@ test("a terminal that takes its own right-clicks, and one an agent started, say 
   assert.deepEqual(menu.names(), ["Use Herdr right-click menu", "Send back to nav"]);
   menu.click("menu-terminal.right_click-menu");
   assert.deepEqual(menu.ran(), [["terminal.right_click", { terminal: "k1", to: "menu" }]]);
+  const helper = await open({ tab: "pane", target: { pane: "block", terminal: "k1" } }, { terminals: [{ address: "k1", parent: "k0" }, { address: "k0", name: "hq", state: "live", labels: { "tc.agent": "hq" } }] });
+  assert.ok(helper.names().includes("Send back to HQ"));
 });
 
 test("a space's menu has the worktree rows its checkout calls for", async () => {

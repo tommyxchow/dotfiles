@@ -30,6 +30,7 @@ import { choiceRows, idBesideIcons, letterPx } from "./shared/decided-view.js";
 import { answersTo, stillAsked } from "./shared/doc-answers.js";
 import { figures } from "./shared/figures.js";
 import { appsIn } from "./shared/harness.js";
+import { called } from "./shared/hq.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
 import { goalOf } from "./work.js";
@@ -221,7 +222,7 @@ export class Inbox {
     const older = needs.filter((doc) => !asksStill(doc) && (!asked.has(doc.path) || this.answering.asksMore(doc.path, groups))).length;
     const waiting = groups.flatMap((group) => group.asks).filter((ask) => !this.answering.answer(ask).sent);
     const all = loading() ? [] : terminals(), needing = new Set(needingYou(listedAgents(all), all));
-    const stopped = all.filter((k) => needing.has(k.address)).map((k) => ({ address: k.address, app: k.program, name: nameOf(k) || "An agent", says: sayOf(k)?.replace(/\s+/g, " ") }));
+    const stopped = all.filter((k) => needing.has(k.address)).map((k) => ({ address: k.address, app: k.program, name: called(nameOf(k), k.address) || "An agent", says: sayOf(k)?.replace(/\s+/g, " ") }));
     const open = stopped.length + waiting.length + docs.length, only = open === 1 ? stopped[0] : undefined;
     // One that's answered has left the list, unless it's opened again to change what was sent.
     const shown = groups.map((group) => ({ ...group, whole: group, asks: group.asks.filter((ask) => !this.answering.answer(ask).sent || this.answering.opened === idOf(group, ask)) })).filter((group) => group.asks.length);
@@ -274,7 +275,7 @@ export class Inbox {
       open, older, went, quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says } : null,
       items: [
         ...[only, ...stopped].filter(Boolean).map(({ address, name, says, app }) => ({ id: `agent ${address}`, kind: "agent", title: says || `${name} needs you`, from: name, address, ...this.ran({ app, address }) })),
-        ...waiting.map((ask) => ({ id: homeId(ask), kind: "question", number: ask.id ?? null, title: ask.title, from: ask.who || null, ...this.ran(this.owner(ask.path, ask.who)), doc: titles.get(ask.path) ?? null, path: ask.path ?? null, question: ask.path ? String(ask.id ?? ask.key) : null, address: hqTerminal()?.address ?? null, onBoard: Boolean(ask.boardKey), asks: ask.key ?? null, ...recommends(ask) })),
+        ...waiting.map((ask) => ({ id: homeId(ask), kind: "question", number: ask.id ?? null, title: ask.title, from: called(ask.who) || null, ...this.ran(this.owner(ask.path, ask.who)), doc: titles.get(ask.path) ?? null, path: ask.path ?? null, question: ask.path ? String(ask.id ?? ask.key) : null, address: hqTerminal()?.address ?? null, onBoard: Boolean(ask.boardKey), asks: ask.key ?? null, ...recommends(ask) })),
         ...docs.map((doc) => ({ id: `doc ${doc.path}`, kind: "doc", title: doc.ask.replaceAll("`", ""), from: null, doc: doc.title, at: doc.at, path: doc.path })),
       ],
     };
@@ -600,7 +601,7 @@ export class Inbox {
   sendAll(t) {
     const waits = this.takes(null, true), ready = this.takes(null), many = (parts) => parts.reduce((sum, [, asks]) => sum + asks.length, 0), n = many(ready) || many(waits);
     if (n < 2) return null;
-    const label = `${SEND} ${n}`, says = waits.map(([group, asks]) => `${asks.map((ask) => `${ask.id ?? ""}${shownLetter(this.answering.answer(ask).pick)}`).join(" ")} to ${group.to.name}`).join(", ");
+    const label = `${SEND} ${n}`, says = waits.map(([group, asks]) => `${asks.map((ask) => `${ask.id ?? ""}${shownLetter(this.answering.answer(ask).pick)}`).join(" ")} to ${called(group.to.name, group.to.address)}`).join(", ");
     return { px: textPx(label, TEXT) + 18, el: this.sendButton(t, "send-all", null, { label, sending: !ready.length, tip: `Sends ${says}` }) };
   }
   // What "g" is in chat: it picks the recommended choice wherever there's no answer yet, and each then has its Send.
@@ -650,8 +651,8 @@ export class Inbox {
 
   // The one line under a row's title: whose it is, then what it says. A click on the name goes to the session. `color` is the
   // words', and the name is always quieter or the same, and takes no more than half where the words need the rest.
-  says(t, id, { name, address, app }, words, room, { color = t.muted, end = null } = {}) {
-    const icon = name ? harnessIcon(t, `owner-${id}`, app, Boolean(address)) : [];
+  says(t, id, { name: own, address, app }, words, room, { color = t.muted, end = null } = {}) {
+    const name = called(own, address), icon = name ? harnessIcon(t, `owner-${id}`, app, Boolean(address)) : [];
     const most = Math.round(Math.max(room / 2, room - (icon.length ? ICON + NAME_GAP : 0) - textPx(`${words ?? ""}\u00a0· `, TEXT) - 4));
     const label = name && div().id(`owner-${id}`).min_w(0).truncate().when(Boolean(words), (el) => el.max_w(most)).text_color(lookOf(t).faint).child(name).map(tipOn(t, `owner-${id}`, name, { cut: TEXT }))
       .when(Boolean(address), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.leave(cx, () => goTo(address)); }));
@@ -830,7 +831,7 @@ export class Inbox {
     if (parts.length) this.saysIt.set(id, this.saysOf(parts));
     return h_flex().id(id).h(SEND_PX).my((LINE_PX - SEND_PX) / 2).px(9).flex_none().items_center().rounded(radius).font_medium().bg(t.solid).text_color(t.solid_foreground)
       .when(sending, (el) => el.opacity(0.6).on_click((_e, cx) => cx.stop_propagation()))
-      .when(!sending, (el) => el.cursor_pointer().map(tipOn(t, id, tip ?? (parts.length ? `To ${parts[0][0].to.name}` : null))).map(lights(t, id, { radius, color: solidOver, press: solidPress })).on_click((e, cx) => { cx.stop_propagation(); if (!isTwice(e)) cx.spawn((cx) => this.send(id, of, cx, card)); }))
+      .when(!sending, (el) => el.cursor_pointer().map(tipOn(t, id, tip ?? (parts.length ? `To ${called(parts[0][0].to.name, parts[0][0].to.address)}` : null))).map(lights(t, id, { radius, color: solidOver, press: solidPress })).on_click((e, cx) => { cx.stop_propagation(); if (!isTwice(e)) cx.spawn((cx) => this.send(id, of, cx, card)); }))
       .child(label);
   }
   // Why one didn't go, under the question it was for.
