@@ -12,6 +12,7 @@ import { Pipeline, countsOf, spelled, stateOf, stepsFor, wordsOf } from "./pipel
 import { Reviews } from "./reviews.js";
 import { Work, hueName, hueOf, linesOf } from "./work.js";
 import { dayOf } from "./shared/activity.js";
+import { CUSTOM } from "./shared/custom.js";
 import { toldIn } from "./shared/decision.js";
 import { day } from "./shared/format.js";
 import { ActivityLog, ChatCopy, appOf, credit, joint, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story } from "./shared/activity-view.js";
@@ -37,6 +38,7 @@ const COUNT_GAP = 5;
 // The space over a section's line, which its measured height leaves out.
 const RULE_TOP = 10;
 const ACTIVITY = "Activity";
+const hides = (id) => CUSTOM.hide.sidebar.includes(id);
 // How long the sidebar holds still before Activity takes its room or gives it back.
 const SETTLE_MS = 150;
 // How many from before today a day with nothing yet shows, and how many of a session's earlier ones its card lists.
@@ -103,15 +105,17 @@ export class Sections {
     });
   }
 
-  // The lists of one line each, in order: the reviews, then the work.
+  // The lists of one line each, in order: the reviews, then the work, without what a copy of this repo hides.
   groups() {
     const { rows } = this.reviews;
-    return [...(rows.length ? [{ ...REVIEWS, tip: this.reviews.tip(), rows }] : []), ...grouped(this.work.loose)];
+    return [...(rows.length ? [{ ...REVIEWS, tip: this.reviews.tip(), rows }] : []), ...grouped(this.work.loose)].filter(({ id }) => !hides(id));
   }
+  // How many reviews the folded sidebar counts.
+  waiting() { return this.groups().find(({ id }) => id === REVIEWS.id)?.rows.length ?? 0; }
 
   // How much of it there's to act on or wait for, for the folded sidebar's counts, where it's beside the agents'.
   counts() {
-    const rows = this.work.loose.map((row) => stateOf(row.state)).filter(({ folded }) => folded), wrong = rows.filter(({ loud }) => loud).length;
+    const rows = this.groups().filter(({ id }) => id !== REVIEWS.id).flatMap((group) => group.rows).map((row) => stateOf(row.state)).filter(({ folded }) => folded), wrong = rows.filter(({ loud }) => loud).length;
     return { wrong, waiting: rows.length - wrong };
   }
 
@@ -195,7 +199,7 @@ export class Sections {
     const timeOf = (group) => group && day(group[0].at, { now });
     const { shown, more: rest } = this.cut("activity", groups, (entries) => entries.length);
     this.gists.want(shown.map(([entry]) => entry));
-    return this.section(t, "activity", entries.length > 0, today.length, () => [...shown.map(([entry, ...more], i) => this.own(t, `activity-${entry.id}`, (t) => this.entry(t, entry, more, { now, time: room >= TIMES_FROM && timeOf(shown[i]) !== timeOf(shown[i - 1]) ? timeOf(shown[i]) : null, address: live.get(entry.by)?.address, app: appOf(this.log.apps, entry, live), first: !i, last: i === shown.length - 1 }))), ...(rest ? [this.moreRow(t, "activity", rest)] : [])]);
+    return this.section(t, "activity", entries.length > 0 && !hides("activity"), today.length, () => [...shown.map(([entry, ...more], i) => this.own(t, `activity-${entry.id}`, (t) => this.entry(t, entry, more, { now, time: room >= TIMES_FROM && timeOf(shown[i]) !== timeOf(shown[i - 1]) ? timeOf(shown[i]) : null, address: live.get(entry.by)?.address, app: appOf(this.log.apps, entry, live), first: !i, last: i === shown.length - 1 }))), ...(rest ? [this.moreRow(t, "activity", rest)] : [])]);
   }
   today() { const day = dayOf(Date.now()); return this.log.entries.filter((entry) => dayOf(entry.at) === day).length; }
 

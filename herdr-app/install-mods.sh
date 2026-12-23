@@ -26,6 +26,36 @@ link_herdr_badge() {
     link "herdr-app/badge.mjs" "$HERDR_APP_DIR/mods/$1/badge.mjs"
   fi
 }
+# Puts what the repo's own herdr-app/custom.js says in folder $1, to go where shared/custom.js would, and sets CUSTOM_FROM to
+# that. This repo has none: it's what a copy of the repo changed about the panels (docs/mods.md, "Customizing").
+CUSTOM_FROM=""
+use_herdr_custom() {
+  local from="$MODS_FROM/herdr-app/custom.js" problems line
+  CUSTOM_FROM=""
+  [ -f "$from" ] || return 0
+  if ! command -v node >/dev/null 2>&1; then
+    printf "  WARN  herdr-app/custom.js isn't used: node is not on PATH\n"
+    return 0
+  fi
+  if problems="$(node "$MODS_FROM/herdr-app/custom.mjs" "$from" 2>&1 >"$1/custom.js")"; then CUSTOM_FROM="$1/custom.js"; fi
+  # Node reads patterns Herdr can't, like /(?i:one)/, and one of those would stop every panel. So Herdr loads it once by itself.
+  if [ -n "$CUSTOM_FROM" ]; then
+    mkdir -p "$1/custom-check/shared" && cp "$CUSTOM_FROM" "$1/custom-check/shared/"
+    printf '{ "place": "none" }\n' > "$1/custom-check/mod.json"
+    printf 'import { View, div } from "gpui-kit";\nimport "./shared/custom.js";\nexport default class Check extends View { render() { return div(); } }\n' > "$1/custom-check/main.js"
+    if ! herdr-app check "$1/custom-check" >/dev/null 2>&1; then
+      CUSTOM_FROM=""
+      printf "  WARN  herdr-app/custom.js: Herdr can't read a pattern in it, so write each when more simply, like /runbook/i. None of it is used until that's fixed\n"
+    fi
+  fi
+  [ -z "$problems" ] || printf '%s\n' "$problems" | tr -d '\r' | while IFS= read -r line; do printf "  WARN  herdr-app/custom.js: %s\n" "$line"; done
+}
+# Sets SHARED_FROM to where the shared file $1 is copied from.
+SHARED_FROM=""
+find_shared_file() {
+  SHARED_FROM="$MODS_FROM/herdr-app/shared/$1"
+  if [ "$1" = custom.js ] && [ -n "$CUSTOM_FROM" ]; then SHARED_FROM="$CUSTOM_FROM"; fi
+}
 # Prints which files of mod $1 are already in folder $2 as they should be, as |one|another|, going by the caller's
 # $shared and $files. One perl for the whole mod, since a cmp for each file was half of an install on Windows. With no
 # perl none is listed, so every file is copied again.
@@ -33,7 +63,7 @@ same_herdr_files() {
   local from="$MODS_FROM/herdr-app" file
   printf '|'
   {
-    for file in $shared; do printf '%s|%s\n' "$from/shared/$file" "$2/shared/$file"; done
+    for file in $shared; do find_shared_file "$file" && printf '%s|%s\n' "$SHARED_FROM" "$2/shared/$file"; done
     for file in $files; do printf '%s|%s\n' "$from/mods/$1/$file" "$2/$file"; done
   } | perl -MFile::Compare -ne 'chomp; ($from, $to) = split /\|/; print "$to|" if -f $to && compare($from, $to) == 0' || true
 }
@@ -178,6 +208,7 @@ copy_herdr_app_mods() {
   # Next to the mods, since a move is at once only within one disk. Not local, so install.sh removes it if this stops halfway.
   mkdir -p "$HERDR_APP_DIR"
   aside="$(mktemp -d "$HERDR_APP_DIR/.install.XXXXXX")"
+  use_herdr_custom "$aside"
   for dir in "$MODS_FROM"/herdr-app/mods/*/; do
     # A mod deleted from the repo can leave its gitignored typings behind.
     [ -f "${dir}mod.json" ] || continue
@@ -212,7 +243,8 @@ copy_herdr_app_mods() {
       printf "  NOTE  %s is ported from Herdr %s and this app is %s; docs/resync.md says how to port\n" "$name" "$mod_version" "$app_version"
     fi
     for file in $shared; do
-      copy_herdr_file "$from/shared/$file" "$to/shared/$file" "herdr-app/shared/$file" "$aside/$name/shared/$file"
+      find_shared_file "$file"
+      copy_herdr_file "$SHARED_FROM" "$to/shared/$file" "herdr-app/shared/$file" "$aside/$name/shared/$file"
     done
     for file in $files; do
       [ "$file" = mod.json ] || copy_herdr_file "$from/mods/$name/$file" "$to/$file" "herdr-app/mods/$name/$file" "$aside/$name/$file"
@@ -230,7 +262,6 @@ copy_herdr_app_mods() {
     link_herdr_badge "$name"
     check_herdr_mod "$name"
   done
-  rm -rf "$aside"
   # Themes are copied like the mods; a linked theme reloading is untested.
   mkdir -p "$HERDR_APP_DIR/themes"
   for src in "$MODS_FROM"/herdr-app/themes/*.json; do
@@ -273,6 +304,7 @@ copy_herdr_app_mods() {
   fi
   write_herdr_app_layout "$app_version" "$held"
   write_herdr_app_keys "$held"
+  rm -rf "$aside"
 }
 # The shortcut for Herdr's command list opens our search, and the ones that close or rename something ask in our own box. It waits for the mods as the layout does,
 # or it would open a mod that isn't there.
@@ -319,7 +351,7 @@ write_herdr_app_layout() {
     printf "  WARN  herdr-app tc layout not written: node is not on PATH\n"
     return
   fi
-  if ! node "$MODS_FROM/herdr-app/make-layout.mjs" "$main" "$app_version" > "$target.new"; then
+  if ! node "$MODS_FROM/herdr-app/make-layout.mjs" "$main" "$app_version" ${CUSTOM_FROM:+"$CUSTOM_FROM"} > "$target.new"; then
     rm -f "$target.new"
     printf "  WARN  herdr-app tc layout not written: make-layout.mjs failed on %s\n" "$main"
     return

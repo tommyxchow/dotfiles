@@ -184,3 +184,38 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   header's list of what tc changed current, since it is the license's notice
   and what resync diffs against. A badge change goes in
   `herdr-app/badge.mjs`, which `tc-side`'s spaces list and its agents' work run.
+
+## Customizing
+
+A copy of this repo, like the work fork, changes the panels in one file of its own, `herdr-app/custom.js`, and never in ours, so a
+sync has nothing to clash with. This repo has no such file, and without it nothing is different. Commit it and run
+`./install.sh`: the installer copies what it says into each panel, and a `WARN` line names anything it couldn't use, with the line
+number when the file itself is broken. What it couldn't use is left out, and the rest still counts. With
+a file that can't be read at all, or a pattern Herdr can't read, the panels stay as they are here.
+
+```js
+export default {
+  // A kind of doc of your own, found by a word in its title, file or folder name. It's looked for before ours.
+  kinds: [{ name: "Runbook", color: "lime", when: /runbook/i }],
+  // Sections you don't want.
+  hide: { sidebar: ["activity"], home: ["commits"] },
+  // A panel of your own in the sidebar, by its folder's name.
+  panels: [{ mod: "my-queue", at: "bottom", height: 160 }],
+};
+```
+
+Every part can be left out. To change something:
+
+- **A doc kind:** `kinds`. The colors are lime, green, yellow, purple, teal and gray, and lime is the one no kind of ours has. `many` is its plural where an s isn't enough.
+- **A section you don't want:** `hide`. In the sidebar: `reviews`, `prs` (your pull requests), `pushes` (failed pushes), `folder`
+  (not pushed yet), `activity`. On Home: `asked`, `reviews`, `loose` (work with no agent), `shipped`, `today`, `wrong`, `docs`,
+  `decided`, `usage`, `repos`, `commits`. What needs you, Spaces and the agents always show.
+- **A panel of your own:** a folder `herdr-app/mods/<name>` with a `main.js` and a `mod.json` of `{ "place": "none" }`, then its name
+  in `panels`. A name that doesn't start with `tc-` never meets one of ours. It can import from `./shared/` as ours do, so
+  it looks like the rest, and it's hidden while the sidebar is folded.
+- **Colors:** a theme file of its own in `herdr-app/themes`, picked in the theme menu.
+- **What a month may cost:** `herdr-app do "tc-docs.budget=300 month"`, kept on each computer.
+- **Where pages open:** Settings, under Look, kept on each computer.
+
+Anything else is a change to our code, so it's better made here and synced (`docs/upstream.md`). `custom.mjs` reads the file, and
+its test holds the names above to the ones the panels have.

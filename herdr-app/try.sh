@@ -299,6 +299,7 @@ copy_mod() {
   HERDR_APP_DIR="$home"
   link() { [ -f "$DOTFILES/$1" ] && rm -f "$2" && cp "$DOTFILES/$1" "$2"; }
   . "$here/install-mods.sh"
+  use_herdr_custom "$(dirname "$home")"
   shared="$(herdr_shared_imports "$src")"
   files="$(herdr_mod_files "$src")"
   same="$(same_herdr_files "$name" "$dest")"
@@ -307,7 +308,8 @@ copy_mod() {
     copy_herdr_file "$src/mod.json" "$dest/mod.json" "$src/mod.json"
     for file in $shared; do
       mkdir -p "$dest/shared"
-      copy_herdr_file "$DOTFILES/herdr-app/shared/$file" "$dest/shared/$file" "herdr-app/shared/$file"
+      find_shared_file "$file"
+      copy_herdr_file "$SHARED_FROM" "$dest/shared/$file" "herdr-app/shared/$file"
     done
     for file in $files; do
       [ "$file" = mod.json ] || copy_herdr_file "$src/$file" "$dest/$file" "$src/$file"

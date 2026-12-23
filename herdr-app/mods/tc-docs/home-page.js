@@ -24,6 +24,7 @@ import { loose, steps } from "./home-steps.js";
 import { commits, hasCommits, hasToday, today, usage } from "./home-side.js";
 import { LEAD, SECTION, SECTION_SHORT, WASH, layoutOf } from "./home-style.js";
 import { switchPx, switcher } from "./shared/buttons.js";
+import { CUSTOM } from "./shared/custom.js";
 import { factsOf } from "./shared/day-facts.js";
 import { dayOf } from "./shared/activity.js";
 import { NEEDS, STALE_MS, WORK } from "./shared/home-data.js";
@@ -39,20 +40,21 @@ import { scrollBar } from "./shared/scroll-bar.js";
 export const HOME = "home", AGENTS = "agents";
 // Home's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show. `main` is
 // the wide column and `side` the one beside it. On a narrower page that one comes after it, as the two of `halves` while
-// both fit, which are about as tall as each other.
-const SECTIONS = {
-  main: [
+// both fit, which are about as tall as each other. One a copy of this repo hides is left out of all of them.
+const kept = (parts) => parts.filter((part) => !CUSTOM.hide.home.includes(part.name));
+export const SECTIONS = {
+  main: kept([
     needs,
     asked,
     agents,
     reviews,
     loose,
-  ],
+  ]),
   // Under those where there are two columns, and at the end where there's one, which keeps Today in sight.
-  more: [
+  more: kept([
     shipped,
-  ],
-  side: [
+  ]),
+  side: kept([
     today,
     wrong,
     docs,
@@ -60,11 +62,11 @@ const SECTIONS = {
     usage,
     repos,
     commits,
-  ],
+  ]),
   halves: [
     [today, wrong, docs, usage],
     [decided, repos, commits],
-  ],
+  ].map(kept),
 };
 // The two that take longest to draw, for their many dots and squares, and seldom change. Each is a view of its own, drawn again
 // only once what it's from is another reading of the log or of the commits, or its room or the hour changes.

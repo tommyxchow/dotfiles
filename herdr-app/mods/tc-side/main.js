@@ -319,7 +319,7 @@ export default class SheetSide extends View {
     for (const state of Object.keys(more)) counts[state] = (counts[state] ?? 0) + more[state];
     if (agents.cards.on) agents.cards.reset(); // Folded with a card open.
     agents.within = sections.within = this.rail.cards;
-    const cell = this.rail.render(t, counts, agents.face(t, at), Boolean(shared(HOLDING)) && at.list.some(a => agents.isHq(a)), sections.reviews.rows.length, () => { const list = agents.rows(t, at); return [...list, ...sections.loose(t, CARD_AS, !list.length)]; }, () => toggleSidebar());
+    const cell = this.rail.render(t, counts, agents.face(t, at), Boolean(shared(HOLDING)) && at.list.some(a => agents.isHq(a)), sections.waiting(), () => { const list = agents.rows(t, at); return [...list, ...sections.loose(t, CARD_AS, !list.length)]; }, () => toggleSidebar());
     return v_flex().id("sheet-agents-part").size_full().min_h(0).items_center().pb(BETWEEN).text_size(TEXT)
       // macOS keeps the window's own buttons where the fold button is, so there's one down here.
       .children([cell, div().flex_1(), lightsRoom() > 0 && this.cell(t, "sheet-agents-expand", "sidebar", "Expand sidebar", () => toggleSidebar())].filter(Boolean));

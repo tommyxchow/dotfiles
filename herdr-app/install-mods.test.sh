@@ -40,6 +40,8 @@ cat > "$tmp/bin/herdr-app" <<'EOF'
 case "$1" in
   --version) echo "herdr-app 0.1.21" ;;
   check)
+    # The real one can't read a pattern like this.
+    if grep -qs '(?i:' "$2/shared/custom.js"; then exit 1; fi
     printf '// gpui-shell 0.7.1\n' > "$2/gpui-kit.d.ts"
     [ -f "$2/jsconfig.json" ] || printf '{ "new": true }\n' > "$2/jsconfig.json"
     ;;
@@ -276,6 +278,44 @@ if [ "$(cat "$keys")" != "not json" ] || [ -e "$keys.new" ]; then
   echo "FAIL  and is left as it was"
   failed=1
 fi
+
+# A copy's own custom.js goes where the shared one would, and one that can't be read leaves the panels as they were.
+cp "$here/custom.mjs" "$here/make-layout.mjs" "$DOTFILES/herdr-app/" && cp "$here/shared/custom.js" "$here/shared/folded.js" "$DOTFILES/herdr-app/shared/"
+printf '{ "id": "root", "children": [] }\n' > "$HERDR_APP_DIR/layouts/main.json"
+printf 'import { CUSTOM } from "./shared/custom.js";\nexport default class { a = CUSTOM; }\n' > "$mod/main.js"
+custom="$DOTFILES/herdr-app/custom.js" put="$HERDR_APP_DIR/mods/demo/shared/custom.js"
+is_plain() { cmp -s "$put" "$here/shared/custom.js"; }
+none="$(run)"
+if ! is_plain || printf '%s\n' "$none" | grep -q 'custom\.js: '; then
+  echo "FAIL  with no custom.js the panels get the plain one, and nothing is said"
+  failed=1
+fi
+printf 'export default { kinds: [{ name: "Runbook", when: /runbook/i }], hide: { home: ["nope"] } };\n' > "$custom"
+own="$(run)"
+if ! grep -q '/runbook/i' "$put" || ! printf '%s\n' "$own" | grep -qF '  WARN  herdr-app/custom.js: hide.home has no "nope"'; then
+  echo "FAIL  what custom.js says reaches the panels, and what it gets wrong is a WARN; got:"
+  printf '%s\n' "$own" | sed 's/^/        /'
+  failed=1
+fi
+if run | grep -q 'COPY .*/shared/custom\.js'; then
+  echo "FAIL  a second run with the same custom.js copies it again"
+  failed=1
+fi
+printf 'export default {\n  kinds: [\n};\n' > "$custom"
+own="$(set -e; run)"
+if [ $? != 0 ] || ! is_plain || ! printf '%s\n' "$own" | grep -q '  WARN  herdr-app/custom\.js: line 3: '; then
+  echo "FAIL  a custom.js that can't be read leaves the plain one, and says which line; got:"
+  printf '%s\n' "$own" | sed 's/^/        /'
+  failed=1
+fi
+printf 'export default { kinds: [{ name: "Runbook", when: /(?i:runbook)/ }] };\n' > "$custom"
+own="$(set -e; run)"
+if [ $? != 0 ] || ! is_plain || ! printf '%s\n' "$own" | grep -q "  WARN  herdr-app/custom\.js: Herdr can't read a pattern"; then
+  echo "FAIL  a pattern only Node can read leaves the plain one, and says so; got:"
+  printf '%s\n' "$own" | sed 's/^/        /'
+  failed=1
+fi
+rm -f "$custom"
 
 [ "$failed" = 0 ] && echo "ok"
 exit "$failed"

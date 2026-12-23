@@ -44,6 +44,10 @@ from there, and never clone the fork again.
   Work-only rules go in files of their own, like a work reference file the
   fork's global file points to. Then any edit to a shared file is a candidate
   by definition.
+- Work's own changes to Herdr's panels go in `herdr-app/custom.js`, and a panel
+  of its own in a folder under `herdr-app/mods` whose name doesn't start with
+  `tc-`. This repo never has either, so a sync leaves them alone and can't clash.
+  "Customizing" in `docs/mods.md` says what the file can change.
 - A generic commit at work gets an `Upstream: yes` trailer, so it's easy to
   find later.
 - The denylist holds the employer's and its products' names, internal tool

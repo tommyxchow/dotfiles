@@ -189,7 +189,8 @@ agent() {
 # The layout, themes and fonts of this code, which the installed ones the window copied can
 # differ from, and no toasts: one shows when a session starts waiting, at its own time.
 put_looks() {
-  local home="$work/home/try/home" version
+  local home="$work/home/try/home" version custom="$work/home/try/custom.js"
+  [ -s "$custom" ] || custom="" # What try.sh made of the custom.js in this code, if it has one.
   mkdir -p "$home/mods/toast" "$home/themes" "$home/fonts"
   cat > "$home/mods/toast/main.js" <<'JS'
 import { View, div } from "gpui-kit";
@@ -206,7 +207,7 @@ JS
   cp "$tree"/herdr-app/themes/*.json "$home/themes/" || die "couldn't copy the themes"
   cp "$tree"/fonts/*/*.ttf "$home/fonts/" || die "couldn't copy the fonts"
   version="$(herdr-app --version | tr -d '\r' | awk '{print $NF}')"
-  node "$tree/herdr-app/make-layout.mjs" "$home/layouts/main.json" "$version" > "$work/layout.json" || die "make-layout.mjs failed"
+  node "$tree/herdr-app/make-layout.mjs" "$home/layouts/main.json" "$version" ${custom:+"$custom"} > "$work/layout.json" || die "make-layout.mjs failed"
   # The theme this code comes with, over the one picked in the window the copy was made from.
   if jq -e .theme "$work/layout.json" >/dev/null && [ -f "$home/layouts/.state/tc.json" ]; then
     jq 'del(.theme)' "$home/layouts/.state/tc.json" > "$work/picks.json" && cp "$work/picks.json" "$home/layouts/.state/tc.json" || die "couldn't put the theme back to this code's"

@@ -1,5 +1,6 @@
 import { layout, setShared, shared } from "herdr";
-import { blocksTall } from "./shared/folded.js";
+import { CUSTOM } from "./shared/custom.js";
+import { blocksTall, panelId } from "./shared/folded.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { NEXT, windowTall } from "./shared/motion.js";
 import { SIDEBAR, findNode, fitBlocks, railWidth, resizeSidebar } from "./shared/sidebar.js";
@@ -76,8 +77,10 @@ const ROW_TOP = 46, CLEAR = 16;
 export const grownRoom = () => windowTall() - (findNode(layout(), "sidebar-top")?.size?.px ?? ROW_TOP) - blocksTall(true).pages - CLEAR;
 
 // One folded at an older, narrower width, or dragged under it, gets the width what's in it is drawn for, and its foot the height.
+// So do panels of a copy's own, whose height can be another than the one Herdr kept.
+const FITTED = ["sidebar-footer", ...CUSTOM.panels.map(panelId)];
 export function fitRail() {
   const { hidden, size } = findNode(layout(), SIDEBAR.id) ?? {};
   if (!hidden && size?.px < railWidth()) resizeSidebar(railWidth());
-  else fitBlocks(size?.px, "sidebar-footer");
+  else fitBlocks(size?.px, FITTED);
 }

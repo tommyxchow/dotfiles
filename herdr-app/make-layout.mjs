@@ -1,6 +1,6 @@
 // Builds the `tc` layout: Herdr's own main layout with our mods in its places.
 //
-//   node herdr-app/make-layout.mjs <app home>/layouts/main.json <app version>
+//   node herdr-app/make-layout.mjs <app home>/layouts/main.json <app version> [what custom.mjs wrote]
 //
 // Prints the layout; install.sh compares it with layouts/tc.json and writes it on a
 // change. It starts from the app's main.json, so every change Herdr makes to its
@@ -16,8 +16,10 @@
 // Herdr's own menus draw in Allo; the terminals keep settings.json's font.
 
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { CUSTOM } from "./shared/custom.js";
+import { panelId } from "./shared/folded.js";
 import { SERIFS } from "./shared/serifs.js";
 
 // The family name of the Allo files in fonts/allo-tt.
@@ -48,6 +50,9 @@ const PAGES = { id: "pages", type: "block", size: { px: 4 }, min: 1, content: { 
 const LISTS = "sidebar-lists";
 const lists = ({ divider, children, ...node }) => ({ ...node, type: "block", content: { mod: "tc-side", props: { part: "lists" } } });
 
+// A panel of a copy's own, over or under those lists (docs/mods.md, "Customizing"). The sidebar keeps it at its height (shared/folded.js).
+const panelsAt = (panels, at) => panels.filter((panel) => panel.at === at).map((panel) => ({ id: panelId(panel), type: "block", size: { px: panel.height }, min: 0, content: { mod: panel.mod } }));
+
 // Where macOS's own close, minimize and expand buttons sit. They're drawn 1 in from the left of this, so 15 starts them at 16,
 // where every heading under them starts and as far in as the fold icon is from the other side. They're 16 tall, so 20.5 puts
 // their middle on the line the page icons and the tab labels share, 28.5 down (tc-side/top.js). A layout can only name a fixed
@@ -63,7 +68,7 @@ const DOCS_OPEN = {
   choices: [{ value: "tab", label: "Own tab" }, { value: "below", label: "Below" }, { value: "beside", label: "Beside" }],
 };
 
-export function tcLayout(main, version) {
+export function tcLayout(main, version, { panels } = CUSTOM) {
   const swap = (node) => {
     const ours = (content) => (content && OURS[content.mod] ? { ...content, mod: OURS[content.mod](content.props) } : content);
     // The block that shows the open tab names what draws the strip over each of its panes.
@@ -72,7 +77,7 @@ export function tcLayout(main, version) {
     return {
       ...node,
       ...(content ? { content } : {}),
-      ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), PAGES] : child.id === LISTS ? [lists(child)] : [swap(child)])) } : {}),
+      ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), PAGES] : child.id === LISTS ? [...panelsAt(panels, "top"), lists(child), ...panelsAt(panels, "bottom")] : [swap(child)])) } : {}),
     };
   };
   const tc = { ...swap(main), ...(main.traffic_lights ? { traffic_lights: LIGHTS } : {}), ui_font: UI_FONT, theme: THEME, terminal_menu: "tc-menu", toast: "tc-notice", tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
@@ -99,13 +104,14 @@ function missingFrom(layout) {
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  const [mainPath, version] = process.argv.slice(2);
+  const [mainPath, version, customPath] = process.argv.slice(2);
   if (!mainPath || !version) {
-    console.error("usage: node make-layout.mjs <path to main.json> <app version>");
+    console.error("usage: node make-layout.mjs <path to main.json> <app version> [what custom.mjs wrote]");
     process.exit(2);
   }
   const main = JSON.parse(readFileSync(mainPath, "utf8"));
-  try { process.stdout.write(JSON.stringify(tcLayout(main, version), null, 2) + "\n"); } catch (error) {
+  const { CUSTOM: custom } = customPath ? await import(pathToFileURL(customPath)) : {};
+  try { process.stdout.write(JSON.stringify(tcLayout(main, version, custom), null, 2) + "\n"); } catch (error) {
     console.error(error.message);
     process.exit(1);
   }

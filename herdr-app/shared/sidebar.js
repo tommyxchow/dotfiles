@@ -30,7 +30,7 @@ export function resizeSidebar(px) {
 export function fitBlocks(width, only = null) {
   const root = layout();
   for (const [id, px] of Object.entries(blocksTall(!expanded(width)))) {
-    const now = !only || only === id ? findNode(root, id)?.size?.px : undefined;
+    const now = !only || only.includes(id) ? findNode(root, id)?.size?.px : undefined;
     if (now !== undefined && now !== px) run("layout.resize", { id, px });
   }
 }

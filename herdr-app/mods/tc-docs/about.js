@@ -3,6 +3,7 @@
 
 import { brief, gist, isGuide, isReport, signIn, withoutLead } from "./docs.js";
 import { pointsIn } from "./tldr.js";
+import { CUSTOM } from "./shared/custom.js";
 import { plain } from "./shared/markdown.js";
 
 // In the order the grouped list has them: what's there to read, then what's there to look up. The
@@ -15,6 +16,7 @@ export const KINDS = [
   { id: "plan", one: "Plan", many: "Plans", color: "ansi6", ink: "ansi14" },
   { id: "report", one: "Report", many: "Reports", color: "ansi2", ink: "ansi10" },
   { id: "guide", one: "Guide", many: "Guides", color: "ansi3", ink: "ansi11" },
+  ...CUSTOM.kinds,
   // One that none of the rest fits says so, since a wrong label is worse than a vague one.
   { id: "note", one: "Note", many: "Notes", color: "muted", ink: "muted" },
 ];
@@ -28,8 +30,11 @@ const LOOKED_UP = 8;
 const links = (body) => new Set([...body.matchAll(/\]\((https?:\/\/[^)\s]+)/g)].map((m) => m[1])).size;
 
 function sorted(doc) {
-  if (isGuide(doc)) return "guide";
   const parts = doc.key.split("/"), file = parts.at(-1).replace(/\.md$/i, "").replace(/[-_ ]*\d{4}-\d{2}-\d{2}$/, ""), words = [file, doc.task].map((s) => (s ?? "").replace(/[-_]/g, " "));
+  // Someone's own first, since they named what they look for and the rest of these guess. A name counts with its hyphens too.
+  const own = CUSTOM.kinds.find(({ when }) => [file, doc.task ?? "", ...words, doc.title].some((s) => when.test(s)));
+  if (own) return own.id;
+  if (isGuide(doc)) return "guide";
   if (isReport(doc) || /^report\b/i.test(doc.title)) return "report";
   if (ASKS.test(doc.title) || [...words, doc.title].some((s) => RESEARCH.test(s))) return "research";
   if ([...words, doc.title].some((s) => REVIEW.test(s))) return "review";
