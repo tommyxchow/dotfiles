@@ -592,6 +592,22 @@ test("watching a failed commit again doesn't undo the pass that followed it", ()
   assert.deepEqual(told(push("1", "passed", 9, 10), again), [], "a commit that passed once isn't a failed push");
 });
 
+// push-watch ends before a Mac that hasn't started, so that run can fail once the push is down as passed.
+test("a run that fails after its push passed without it is a failed push", () => {
+  const run = (n) => `https://github.com/me/app/actions/runs/${n}`, of = (result, minute, ...runs) => push("1", result, 9, minute, { since: iso(9, 4), links: runs.map(run) });
+  const says = (...lines) => only(...lines).filter((entry) => entry.kind === "wrong").map((entry) => [entry.title, entry.more.split("\n").at(-1)]), title = "CI failed on a push to main in app";
+  const passed = of("passed", 10, 1), late = of("failed", 30, 2);
+  assert.deepEqual(says(passed, late), [[title, "It hasn't passed since."]]);
+  assert.deepEqual(says(passed, late, of("failed", 31, 1, 2)), [[title, "It hasn't passed since."]], "told by the sidebar and by a watch, it's one");
+  assert.deepEqual(says(passed, late, of("passed", 40, 1, 2)), [[title, "Passed again at 9:40am."]]);
+  assert.deepEqual(says(passed, late, push("2", "passed", 9, 50)), [[title, "Passed again at 9:50am."]], "a later push");
+  assert.deepEqual(says(of("passed", 10, 1, 2), late), [], "a run that pass had seen");
+  assert.deepEqual(says(passed, push("2", "passed", 9, 20), late), [], "a later push passed already");
+  const twice = only(of("failed", 6, 1), passed, late).filter((entry) => entry.kind === "wrong");
+  assert.deepEqual([twice.length, new Set(twice.map((entry) => entry.id)).size], [2, 2], "one that had failed before too, each a row of its own");
+  assert.ok(told(closed("a", 9, 5), passed, late).includes("shipped: Work a"), "what went live stays so");
+});
+
 test("two windows that tell of one merge at once make one entry", () => {
   const { home, folder, env } = project(), args = ["merged", "https://github.com/me/app/pull/12", "--branch", "x", "--title", "feat: search"];
   const ids = [0, 1].map(() => { const to = temp(); cli(args, { home: to, env: { ...env, TMPDIR: to, TEMP: to, TMP: to }, cwd: folder }); return JSON.parse(cli(["--json"], { home: to }).stdout).id; });

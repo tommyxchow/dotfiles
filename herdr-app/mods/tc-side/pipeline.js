@@ -197,7 +197,7 @@ export function stepsFor(given, { plan = false, label = null, shipped = null, re
 }
 
 // What the activity log should hear of, from what the script answered: each push CI is done with, and
-// each merged pull request, as { key, was, by, folder, args } for the `activity` command, where `was` is the key a push
+// each merged pull request, as { key, was, push, run, by, folder, args } for the `activity` command, where `was` is the key a push
 // had before it named the repo and the branch, so what was told by it isn't told again. Words that could start
 // with a dash go after an =, or it would take them for an option. It leaves out what
 // isn't on a main branch, and knows a push that push-watch told it of already.
@@ -211,7 +211,7 @@ export function newsOf({ folders = {}, repos = {} }, sessions, now) {
       // By the repo its runs are in, since a fork's checkout can list its source's pushes too. Of two checkouts that
       // list it, the one with the session that made it tells it.
       const key = `${push.from} ${push.sha} ${push.branch} ${push.state}`;
-      if (!news.has(key) || (by && !news.get(key).by)) news.set(key, { key, by, was: `${push.sha} ${push.state}`, folder, at: push.at, args: ["pushed", push.state, "--branch", push.branch, "--commit", push.sha, "--since", String(Math.floor(push.pushed / 1000)), "--at", String(push.at), "--link", push.url, `--title=${push.title}`, `--by=${by}`] });
+      if (!news.has(key) || (by && !news.get(key).by)) news.set(key, { key, by, push: `${push.from} ${push.sha} ${push.branch} `, ...(push.state === "failed" && { run: push.url }), was: `${push.sha} ${push.state}`, folder, at: push.at, args: ["pushed", push.state, "--branch", push.branch, "--commit", push.sha, "--since", String(Math.floor(push.pushed / 1000)), "--at", String(push.at), "--link", push.url, `--title=${push.title}`, `--by=${by}`] });
     }
     for (const pr of merged.filter(recent)) news.set(pr.url, { key: pr.url, folder, at: pr.at, args: ["merged", pr.url, "--branch", pr.branch, "--at", String(pr.at), `--title=${pr.title}`, `--more=${pr.about ?? ""}`, `--by=${names(here.filter((s) => folders[s.folder].branch === pr.branch))}`] });
   }
@@ -223,6 +223,19 @@ const asked = (nameOf) => terminals().filter((k) => k.state === "live" && k.prog
 
 // The repos still looked in that the script had no answer about.
 const kept = (folders, repos = {}) => Object.fromEntries(Object.values(folders).filter((at) => at?.repo in repos).map((at) => [at.repo, repos[at.repo]]));
+
+// What of `news` the log hasn't heard, going by `told`, the marks of what it was told, oldest first. Of a push it's the last
+// one that counts, so a run that fails after the push passed is news, and so is a pass later than that failure. An
+// earlier pass only means the failed run is gone from GitHub's answer, as when the next nightly one found no Mac, so
+// a nightly failure stands until a later push passes. A failure told before its mark had the run and the time stands for any run.
+export function untold(news, told) {
+  const known = new Set(told);
+  return news.flatMap((one) => {
+    const { key, run, at } = one, last = one.push && told.findLast((mark) => mark.startsWith(one.push)), failed = Number(last?.split(" ").at(-1));
+    const heard = !last ? known.has(key) || known.has(one.was) : last === key || (run ? last.startsWith(`${key} ${run} `) : failed ? at <= failed : known.has(key));
+    return heard ? [] : [{ ...one, mark: run ? `${key} ${run} ${at}` : key }];
+  });
+}
 
 export class Pipeline {
   constructor(cx, persist, nameOf) {
@@ -290,12 +303,12 @@ export class Pipeline {
     this.telling = true;
     try {
       const told = () => { try { return JSON.parse(localStorage.getItem(TOLD)) ?? []; } catch { return []; } };
-      const known = new Set(told()), news = newsOf(found, asked(this.nameOf), Date.now()).filter(({ key, was }) => !known.has(key) && !known.has(was)), activity = `${userHome()}/.local/bin/activity`;
+      const news = untold(newsOf(found, asked(this.nameOf), Date.now()), told()), activity = `${userHome()}/.local/bin/activity`;
       if (!news.length || (await readTextFile(activity).catch(() => null)) == null) return;
-      for (const { key, folder, args } of news) {
+      for (const { mark, folder, args } of news) {
         const r = await exec("node", [activity, ...args], { cwd: folder, timeout: TELL_MS }).catch((err) => warn("node activity", err));
         // What it calls misuse (64) never gets better. Anything else is told again with the next look.
-        if (r?.code === 0 || r?.code === 64) localStorage.setItem(TOLD, JSON.stringify([...told(), key].slice(-TOLD_MOST)));
+        if (r?.code === 0 || r?.code === 64) localStorage.setItem(TOLD, JSON.stringify([...told(), mark].slice(-TOLD_MOST)));
         if (r?.code) warn("activity", r.stderr.trim().split("\n")[0]);
       }
     } finally { this.telling = false; }

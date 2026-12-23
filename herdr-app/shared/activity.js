@@ -379,23 +379,27 @@ export function pushesIn(given) {
 }
 
 // Pushes to a main branch that CI failed, one entry for each stretch until it passed again. CI can end
-// in another order than the pushes were made in, and only one made after the last that failed fixes it.
+// in another order than the pushes were made in, and only one made after the last that failed fixes it. A run no pass
+// of its push had seen still counts after one, since push-watch doesn't wait for a Mac that hasn't started.
 function failures(lines) {
-  const open = new Map(), passes = new Map(), began = beganIn(lines), all = [];
+  const open = new Map(), passes = new Map(), seen = new Map(), began = beganIn(lines), all = [];
   for (const push of lines.filter((line) => line.push)) {
     if (push.push === "unknown") continue;
     const where = `${push.repo} ${push.branch}`, run = open.get(where), since = began.get(pushOf(push)); // Watching it again isn't another push.
     if (push.push === "passed") {
+      seen.set(pushOf(push), [...(seen.get(pushOf(push)) ?? []), ...(push.links ?? [])]);
       passes.set(where, Math.max(passes.get(where) ?? 0, since));
       if (run && since >= run.since) { run.passed = push.at; open.delete(where); }
-    } else if (since <= passes.get(where)) continue; // Fixed already.
+    } else if (since <= passes.get(where) && !(since === passes.get(where) && seen.has(pushOf(push)) && push.links?.some((link) => !seen.get(pushOf(push)).includes(link)))) continue; // Fixed already.
     else if (run) Object.assign(run, { at: push.at, since: Math.max(run.since, since), pushes: [...run.pushes, push] });
     else { const begun = { at: push.at, since, pushes: [push] }; open.set(where, begun); all.push(begun); }
   }
+  const ids = new Map(); // One push can start two stretches, when a run its pass hadn't seen fails after.
   return all.map(({ at, pushes, passed }) => {
-    const [first] = pushes, names = [...new Set(pushes.map((push) => push.title).filter(Boolean))], count = new Set(pushes.map((push) => push.id)).size;
+    const [first] = pushes, own = pushOf(first), nth = (ids.get(own) ?? 0) + 1, names = [...new Set(pushes.map((push) => push.title).filter(Boolean))], count = new Set(pushes.map((push) => push.id)).size;
+    ids.set(own, nth);
     return {
-      id: `failed-${[first.repo, first.branch, first.id].filter(Boolean).join("-")}`, at, kind: "wrong", repo: first.repo, by: pushes.at(-1).by, links: [...new Set(pushes.flatMap((push) => push.links ?? []))],
+      id: `failed-${[first.repo, first.branch, first.id, nth > 1 && nth].filter(Boolean).join("-")}`, at, kind: "wrong", repo: first.repo, by: pushes.at(-1).by, links: [...new Set(pushes.flatMap((push) => push.links ?? []))],
       title: `CI failed on ${count === 1 ? "a push" : `${count} pushes`} to ${first.branch || "main"}${first.repo ? ` in ${first.repo}` : ""}`,
       ...(passed && { fixed: passed }),
       more: [...names, passed ? `Passed again ${daysAgo(at, passed) ? `on ${longDay(passed)} ` : ""}at ${clock(passed)}.` : "It hasn't passed since."].join("\n"),

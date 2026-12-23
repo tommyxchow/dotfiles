@@ -11,7 +11,7 @@ const made = (...shas) => shas.map((sha) => [sha, (NOW - HOUR) / 1000]);
 const push = (sha, state, minutes, more = {}) => ({ sha, branch: "main", title: `feat(app): add ${sha}`, state, from: "github.com/me/app", url: `https://ci/${sha}`, pushed: NOW - minutes * MIN, at: NOW - minutes * MIN, ...more });
 const pr = (number, review, more = {}) => ({ number, title: `Title ${number}`, branch: `pr-${number}`, review, ci: "passed", url: `https://pr/${number}`, at: NOW - number * MIN, ...more });
 
-const { STATES, newsOf, pipelineRows, stepsFor, wordsOf } = await loadMod("tc-side/pipeline.js");
+const { STATES, newsOf, pipelineRows, stepsFor, untold, wordsOf } = await loadMod("tc-side/pipeline.js");
 // Each row as "whose: words", or by what it is when it's no session's. With no folders given, one session sits in the repo with nothing to show.
 const told = ({ folders = { "/code/idle": folder("/code/idle") }, sessions = Object.keys(folders).map((f) => session(f.split("/").at(-1), f)), pushes = [], prs = [], repos = { [REPO]: { pushes, prs } } }) =>
   pipelineRows({ folders, repos }, sessions, NOW);
@@ -115,6 +115,19 @@ test("the activity log hears of each push CI is done with and each merged pull r
   assert.deepEqual(news.map(({ args }) => [args[0], said(args, "--by"), said(args, "--branch")]), [["merged", "menu", "menu"], ["pushed", "", "main"], ["pushed", "nav", "main"]]);
   assert.deepEqual(news[2].args.slice(0, 2), ["pushed", "failed"]);
   assert.deepEqual([news[0].args[1], said(news[0].args, "--more"), said(news[0].args, "--title"), said(news[0].args, "--at"), news[0].folder], ["https://pr/9", "It opens.", "feat: the menu", String(NOW - 90 * MIN), "/code/nav"]);
+});
+
+test("a push is told again when a run fails after it passed, and when that one passes later", () => {
+  const folders = { "/code/nav": folder("/code/nav") }, told = [];
+  // Twice each time, since the sidebar looks every minute.
+  const look = (state, ago, more) => untold(newsOf({ folders, repos: { [REPO]: { pushes: [push("a", state, 90, { at: NOW - ago * MIN, ...more })] } } }, [session("nav")], NOW), told).map((one) => { told.push(one.mark); return `${one.args[1]} ${(NOW - Number(one.args[one.args.indexOf("--at") + 1])) / MIN}`; });
+  const tell = (...seen) => [...look(...seen), ...look(...seen)], mac = { url: "https://ci/mac" }, night = { url: "https://ci/night" };
+  assert.deepEqual([tell("failed", 80), tell("passed", 70), tell("failed", 60, mac), tell("passed", 50)], [["failed 80"], ["passed 70"], ["failed 60"], ["passed 50"]], "each at the time CI ended");
+  assert.deepEqual([tell("failed", 40, night), tell("passed", 50), tell("failed", 40, night)], [["failed 40"], [], []], "a failed run GitHub's answer left out hasn't passed");
+  told.splice(0, told.length, "github.com/me/app a main passed", "github.com/me/app a main failed");
+  assert.deepEqual([tell("failed", 60, mac), tell("passed", 50)], [[], []], "told before the run was kept");
+  told.splice(0, told.length, "a passed");
+  assert.deepEqual(tell("passed", 50), [], "told before the repo was");
 });
 
 const claude = { name: "Claude Code", key: "claude", agent: true };
