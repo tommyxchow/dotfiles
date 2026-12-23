@@ -97,7 +97,7 @@ import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { iconButton, solidButton, textButton, toggleButton, switcher } from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
 import { field } from "./shared/field.js";
-import { cheer } from "./shared/cheer.js";
+import { BLANK, cheer, seeing } from "./shared/cheer.js";
 import { selectable } from "./shared/select.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { HoverCards } from "./shared/hover-card.js";
@@ -289,6 +289,7 @@ export default class Docs extends View {
     cx.spawn((cx) => this.activity.gists.watch(cx));
     cx.timer.every(TICK, (cx) => { if (playing()) return; saveNext(); namePanes(); dropHandles(); this.nameOwnTab(cx); this.activity.find(cx); this.comeBack(); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.wasTyping) this.typeOn(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc) || this.answers.heard(doc)) cx.notify(); } this.freeKeys(); });
     cx.timer.every(1000, (cx) => { if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active); });
+    cx.timer.every(1000, (cx) => { if (this.cheers && this.looking() && seeing()) cx.notify(); });
     cx.timer.every(1000, (cx) => this.loadAgain(cx));
     cx.spawn(async (cx) => {
       for (;;) {
@@ -1540,6 +1541,11 @@ export default class Docs extends View {
 
   group(view) { this.view = view; localStorage.setItem("view", view); }
 
+  // The line under an all clear, the same on Home and here. `cheers` is whether it's on the page as drawn.
+  // Until the tab knows itself there's only its room, or the page would drop a line as it comes.
+  cheer() { this.cheers = true; return !this.at ? BLANK : cheer(() => this.home.facts(this.here() === HOME), { looking: this.looking() }); }
+  looking() { return this.onScreen() && window()?.active !== false; }
+
   // A list left open overnight still has yesterday's docs under Today, and its tabs grow old.
   newDay(cx) {
     const today = new Date().toDateString(), turned = this.today && this.today !== today;
@@ -1820,7 +1826,7 @@ export default class Docs extends View {
     const title = this.error ? "Couldn't read your docs" : !this.docs ? "" : !this.docs.length ? "No docs yet"
       : all.needs.length ? count(all.needs.length, "doc needs you", "docs need you") : olds ? count(olds, "older doc is waiting", "older docs are waiting") : "Nothing needs you";
     const says = this.error ?? (!this.docs ? "" : !this.docs.length ? "Plans and reports your agents write show up here."
-      : all.needs.length || olds ? "" : cheer() || (all.updated.length ? "" : "You're all caught up.")); // The bar or Worth reading's heading has the count.
+      : all.needs.length || olds ? "" : this.cheer() || (all.updated.length ? "" : "You're all caught up.")); // The bar or Worth reading's heading has the count.
     // Green once nothing needs you. While something does, its card has the red, and that's enough.
     const asked = all.needs.length + olds, known = !this.error && this.docs?.length > 0, big = column < 560 || short ? 24 : 30, { clear } = lookOf(dress(t)), tick = Math.round(big * clear.of);
     // The search box sits beside the title while both fit, and under it in a pane too narrow for that.
@@ -2574,7 +2580,7 @@ export default class Docs extends View {
     return el;
   }
   draw(cx) {
-    this.drew = true;
+    this.drew = true; this.cheers = false;
     const t = dress(this.motion.on(theme(), cx));
     if (this.sender) return this.sender.render(t);
     if (this.row) return this.sidebarRow(t, cx);
@@ -2610,7 +2616,7 @@ export default class Docs extends View {
       // Heard wherever it's let go of, over another pane too.
       .child(div().id("press").absolute().size(0).on_window_mouse_up("left", () => { this.sweeping = null; }))
       .children(this.wasTyping ? [keeps.stand(this.wasTyping, cx, () => { this.wasTyping = null; })] : [])
-      .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height, top: this.top(), motion: this.motion, docs: this.docs, chip: (t, doc) => this.chip(t, doc), show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); }, follow: (link, cx) => this.openLink(link, NOWHERE)(cx) }, cx))))
+      .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height, top: this.top(), motion: this.motion, docs: this.docs, chip: (t, doc) => this.chip(t, doc), show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); }, follow: (link, cx) => this.openLink(link, NOWHERE)(cx), cheer: () => this.cheer() }, cx))))
       .when(this.width > 0 && ![HOME, AGENTS].includes(this.here()), (e) => e.child(doc ? (covered ? div() : this.page(t, doc, cx)) : this.comes(div()).flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx))))
       .child(this.code.ruler(cx))
       .children(doc ? this.contentsMenu(t, doc) : [])

@@ -2,6 +2,7 @@
 // It asks only while a page is on screen, and keeps the last answer so the next page draws whole at once.
 
 import { appHome, exec, home, setShared, shared, spaces, terminals } from "herdr";
+import { dayOf } from "./shared/activity.js";
 import { firstMonday } from "./home-grid.js";
 import { dayIndex, mondayOf, readWindows, windowsNow } from "./home-usage.js";
 
@@ -34,6 +35,8 @@ export class HomeData {
   isCurrent(name) { return this.kept[name]?.monday === mondayOf(Date.now()); }
   // Last week's still fill the weeks before, so the grid is there on a Monday too, but they can't say what this week adds up to.
   get commits() { const it = this.kept.commits; return it ? { ...it, current: this.isCurrent("commits") } : null; }
+  // The same for a line that says today's number (shared/cheer.js), or null once that's older than the next count would be.
+  counted(now) { this.reload(); const { commits } = this.kept, at = read("commits-at"); return commits && at <= now && now - at < COMMITS_MS + COMMITS_LIMIT && dayOf(at) === dayOf(now) ? { days: commits.days, since: firstMonday(now) } : null; }
   get spent() { return this.isCurrent("spend") ? this.kept.spend.dollars : null; }
   get budget() { return shared(BUDGET) ?? null; }
 
@@ -57,6 +60,7 @@ export class HomeData {
     const now = Date.now(), folders = new Set([...terminals().filter((k) => k.cwd && local(k)).map((k) => k.cwd), ...spaces().filter((s) => s.folder && !s.machine).map((s) => s.folder)]);
     const found = await this.ask("commits", [`${appHome()}/mods/tc-docs/commits.mjs`, String(firstMonday(now)), ...folders], COMMITS_LIMIT);
     keep("commits-next", Date.now() + COMMITS_MS);
+    if (found) keep("commits-at", now);
     if (found) this.keepNew("commits", { monday: mondayOf(now), ...found }, cx);
   }
 

@@ -518,6 +518,21 @@ test("with nothing to show a section isn't there at all", async () => {
   assert.match(text(page.at("section-needs")), /Nothing needs you1 agent idle/);
 });
 
+test("the line under an all clear waits a moment for today's commits, and Docs then says the same", async () => {
+  const started = Date.now(), page = await mod({ ...shared(CLEAR, work([agent("one", "idle")])), execs: { "commits.mjs": { repos: 1, days: { [dayOf(started)]: { app: 41 } } } } }), random = Math.random;
+  Math.random = () => 0.99;
+  try {
+    assert.equal(text(page.at("cheer")), "\u00a0"); assert.equal(style(page.at("cheer"), "opacity"), 0);
+    page.tick(); await page.settle();
+    const says = text(page.at("cheer")); assert.match(says, /\d+/); assert.equal(style(page.at("cheer"), "opacity"), 1);
+    localStorage.setItem("commits", JSON.stringify({ monday: mondayOf(started), days: { [dayOf(started)]: { app: 52 } } }));
+    assert.equal(page.it.data.counted(Date.now()).days[dayOf(started)].app, 52, "what another tab counted since");
+    page.docs.docs = [{ ...doc(1), key: "a", kind: "report" }];
+    assert.equal(page.docs.cheer(), says);
+    page.show("docs"); assert.equal(page.docs.cheer(), says);
+  } finally { Math.random = random; }
+});
+
 test("the usage bars come from the sessions' labels, and with none from the week's dollars once there's a budget", async () => {
   const live = (labels) => ({ address: "k1", state: "live", cwd: "/code", labels }), soon = Math.floor(Date.now() / 1000) + 9000;
   const both = await mod({ ...shared(CLEAR, work()), terminals: [live({ limits: `5h:81:${soon} 7d:12:${soon}` })] });

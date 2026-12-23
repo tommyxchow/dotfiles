@@ -3399,11 +3399,12 @@ test("a right click on a doc offers what its hover does, and takes back one mark
   press("plain.md"); assert.deepEqual(labels(), ["Mark as unread", "Copy link"], "just opened, so it's read");
 });
 
-test("once nothing needs you the list has the line for the time of day, but not while an agent's work has gone wrong", async () => {
+test("once nothing needs you the list has its line about the day, but not while an agent's work has gone wrong", async () => {
   const { docs, draw } = await waiting({ "old.md": "# Old\n\nVerdict: needs you: pick one.\n" });
   docs.markHere(docs.docs[0], true);
-  const { LINES } = await loadMod("../shared/cheer.js");
-  assert.ok(Object.values(LINES).flat().some((line) => says(draw(), line)));
+  docs.at = "t1";
+  localStorage.setItem("cheer", JSON.stringify({ id: "typed", says: "41 commits today. You typed none of them.", seen: Date.now() }));
+  assert.ok(says(draw(), "41 commits today. You typed none of them."));
   host.state.shared["tc.marks"] = { t1: "wrong" };
   assert.ok(says(draw(), "You're all caught up."));
 });

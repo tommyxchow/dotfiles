@@ -24,6 +24,7 @@ import { loose, steps } from "./home-steps.js";
 import { commits, today, usage } from "./home-side.js";
 import { LEAD, SECTION, SECTION_SHORT, WASH, layoutOf } from "./home-style.js";
 import { switchPx, switcher } from "./shared/buttons.js";
+import { factsOf } from "./shared/day-facts.js";
 import { NEEDS, STALE_MS, WORK } from "./shared/home-data.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
@@ -69,6 +70,8 @@ const VIEW = "agents.view", viewOf = (id) => VIEWS.find((view) => view.id === id
 // How long the sidebar gets to share after the page comes on screen, which it does within a second, before what it
 // last said counts as old.
 const AWAKE_MS = 3000;
+// How old what the sidebar shared can be for a line to count its agents. It shares again each minute.
+const SAID_MS = 70_000;
 // The longest the reviews stay as they were under a pointer that keeps moving. The sidebar's rows have the same limit.
 const HOLD_MOST = 30_000;
 
@@ -115,6 +118,13 @@ export class HomePage {
     const it = shared(key) ?? null;
     return (it && now - it.at < STALE_MS) || now - this.awake < AWAKE_MS ? it : { stale: true, items: [], agents: [], loose: [], reviews: [] };
   }
+  // What the line under an all clear can be about (shared/day-facts.js), or null while a page that just came up reads the rest
+  // of it. Only here is anything read, so `reads` is false on the other pages, which go by what there is.
+  facts(reads, now = Date.now()) {
+    const commits = this.data.counted(now), work = shared(WORK), agents = work && now - work.at < SAID_MS ? work.agents : null;
+    if (!this.log.ready || (reads && !(commits && agents) && now - this.awake < AWAKE_MS)) return null;
+    return factsOf({ commits, agents, entries: this.log.entries, windows: this.data.windows(now) }, now);
+  }
   isStale() { return [NEEDS, WORK].some((key) => this.fresh(key)?.stale); }
 
   home(t, view, cx) {
@@ -146,15 +156,15 @@ export class HomePage {
   }
 
   // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, docs, chip, show(id), actionOn(path), follow(link) }, where `top` is
-  // how far under the bar a page starts and `docs` every doc, or null until they've been read, and `chip(t, doc)` says what kind one is.
+  // how far under the bar a page starts and `docs` every doc, or null until they've been read, `cheer()` the line under an all clear, and `chip(t, doc)` says what kind one is.
   draw(t, id, page, cx) { return this.views.drawing(cx, () => this.whole(t, id, page, cx)); }
-  whole(t, id, { width, height, top, motion, docs, chip, show, actionOn, follow }, cx) {
+  whole(t, id, { width, height, top, motion, docs, chip, show, actionOn, follow, cheer }, cx) {
     if (window()?.visible) this.look();
     this.staleDrawn = this.isStale();
     const at = layoutOf(width, height), now = Date.now(), { data } = this, scroll = this.scrolls.get(id);
     this.looks.want([]); this.looks.cx = cx; this.pictures.want([]); // For this draw only.
     const work = this.fresh(WORK, now), reviews = work && !work.stale ? this.heldReviews.asks ?? work.reviews ?? [] : [];
-    const view = { at, motion, looks: this.looks, pictures: this.pictures, needs: this.fresh(NEEDS, now), work, reviews, log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, looked: this.looked, held: this.held, rests: () => this.movedAt + AIMS - Date.now(), allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
+    const view = { at, motion, looks: this.looks, pictures: this.pictures, needs: this.fresh(NEEDS, now), work, reviews, log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, cheer, looked: this.looked, held: this.held, rests: () => this.movedAt + AIMS - Date.now(), allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
     const said = headlineOf(view.needs), tinted = id === HOME && said.clear;
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) motion.forget(LEAVING);

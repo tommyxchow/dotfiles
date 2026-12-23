@@ -7,13 +7,13 @@ import { run, shared } from "herdr";
 import { glow, edgeRed } from "./glow.js";
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { textButton } from "./shared/buttons.js";
-import { cheer } from "./shared/cheer.js";
+import { BLANK } from "./shared/cheer.js";
 import { openList } from "./shared/docs-open.js";
 import { NAME_GAP, named as naming } from "./shared/session-line.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
 import { textPx, twoLines } from "./shared/lines.js";
-import { PICK, checkOver, lifted, lit } from "./shared/motion.js";
+import { DRIFT, PICK, checkOver, lifted, lit } from "./shared/motion.js";
 import { askIn, besideAsk, cardsIn } from "./shared/red-card.js";
 import { tipOn } from "./shared/tip.js";
 import { count, day } from "./shared/format.js";
@@ -176,7 +176,7 @@ export function needs(t, view, cx) {
           .when(Boolean(said.lead), (e) => e.child(div().flex_none().child(said.lead))).child(div().min_w(0).child(said.says)))
         .when(beside && Boolean(line), (e) => e.child(line)))
       .when(!beside && Boolean(line), (e) => e.child(line))
-      .children([said.clear && cheer()].filter(Boolean).map((line) => div().text_size(ASK).text_color(t.muted).child(line)))
+      .children([said.clear && view.cheer()].filter(Boolean).map((line) => div().id("cheer").opacity(line === BLANK ? 0 : 1).transition("opacity", DRIFT).text_size(ASK).text_color(t.muted).child(line)))
       .when(Boolean(said.older), (e) => e.child(h_flex().pt(6).child(textButton("older-docs", "Open Docs", t, () => openList())))))
     .child(motion.room(LEAVING, short ? 6 : 10))
     .children(cards.flatMap(({ item, open, done }) => motion.folded(`needs-${item.key}`, open, () => [card(t, item, room, short, done, !at.tall && !at.two && cards.length > 1, view.actionOn, asksOf.get(item.id), item.key === shown[0]?.key, ends, marked, lean)], 8)))

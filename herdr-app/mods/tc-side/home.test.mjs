@@ -70,7 +70,7 @@ test("nothing is shared again while it's the same, or before Herdr knows every a
 });
 
 test("the friendly line keeps quiet once a worker of HQ's went wrong, with no tab of its own and no Home on screen", async () => {
-  const says = async (state) => { const { tick } = await part("agents", { workers: [worker("nav")], pushes: [push("nav", state)] }); host.state.focused = { tab: "t1" }; tick(); return cheer(); };
+  const says = async (state) => { const { tick } = await part("agents", { workers: [worker("nav")], pushes: [push("nav", state)] }); host.state.focused = { tab: "t1" }; tick(); return cheer(() => ({ commits: 41 }), { random: () => 0.99 }); };
   assert.ok(await says("passed")); assert.equal(await says("failed"), "");
 });
 
