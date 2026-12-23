@@ -198,6 +198,18 @@ expect "and one with no copy kept for the report, as another session of the name
 mv "$closes/nav-flicker.md" "$closes/seen/"; stop "CI passed again."
 expect "a note after a close hq has read stands alone" nav-flicker "CI passed again."
 
+# HQ moves a close it has read into seen/, where the next one takes its place.
+reset; rm -rf "$HOME/.local/state/hq/closes-archive"; stop "$close_plain"; mv "$closes/nav-flicker.md" "$closes/seen/"; touch -t 202612010900 "$closes/seen/nav-flicker.md"; stop "$second"; stop "CI passed."
+[ -n "$(find "$HOME/.local/state/hq/closes-archive" -name '*_earlier.md' ! -newer "$closes/seen/nav-flicker.md")" ] && pass "a kept close keeps its time" || fail "a kept close got today's time"
+if [ "$(cat "$HOME/.local/state/hq/closes-archive"/nav-flicker-*_earlier.md 2>/dev/null)" = "$close_plain" ] && [ "$(cat "$closes/seen/nav-flicker.md")" = "$close_plain" ]; then
+  pass "a close that was read is kept once when the worker closes again"
+else
+  fail "the read close wasn't kept once: $(ls "$HOME/.local/state/hq/closes-archive" 2>&1)"
+fi
+
+rm -rf "$HOME/.local/state/hq/closes-archive" "$closes/nav-flicker.md"; ended "$rate_limit"
+[ "$(cat "$HOME/.local/state/hq/closes-archive"/nav-flicker-*_earlier.md 2>/dev/null)" = "$close_plain" ] && pass "and when a stop comes after it" || fail "a stop after a read close lost it"
+
 # A close jq can't read, like one cut inside an emoji, can't be saved, and Claude Code shows a hook that fails.
 reset; started nav-flicker
 printf '%s' '{"hook_event_name": "Stop", "last_assistant_message": "Done \ud83d' | bash "$here/save-close.sh" >/dev/null 2>&1

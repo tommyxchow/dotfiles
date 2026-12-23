@@ -11,7 +11,7 @@
 // as activity-said.sh does. One typed while a turn runs starts no turn of its
 // own, so it is read when the next turn starts.
 import { execFile } from "node:child_process";
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rename, stat, utimes, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -192,7 +192,19 @@ async function saveClose(terminal, sessionID, text) {
   // Written beside the close and renamed over it, so hq never reads half of one.
   const tmp = join(dir, `.${name}.${process.pid}-${sessionID}.tmp`);
   await writeFile(tmp, !unread ? text : NOTICE.test(text) ? `${text}${BEFORE}${unread}` : `${unread}\n\n## After that\n\n${text}`);
+  await keepRead(name).catch(() => {});
   await rename(tmp, join(dir, `${name}.md`));
+}
+
+// As keep_read in save-close.sh: hq moves a close it has read into seen/, over the one before, so that one is copied to the
+// archive before the next is saved, with its time.
+async function keepRead(name) {
+  if ((await stat(join(HQ_STATE, "closes", `${name}.md`)).catch(() => null))?.size) return;
+  const read = join(HQ_STATE, "closes", "seen", `${name}.md`), { atime, mtime } = await stat(read), now = new Date(), two = (n) => String(n).padStart(2, "0");
+  const when = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`, kept = join(HQ_STATE, "closes-archive", `${name}-${when}_earlier.md`);
+  await mkdir(join(HQ_STATE, "closes-archive"), { recursive: true });
+  await copyFile(read, kept);
+  await utimes(kept, atime, mtime);
 }
 
 // docs-history prints nothing and never fails the turn; with no node, or before

@@ -18,7 +18,7 @@ A Claude worker whose background shells still run, like the CI watch after its p
 
 ## A finished worker
 
-A Stop hook saves a Claude worker's whole last message to `~/.local/state/hq/closes/<name>.md`, and the `tc-context` plugin does it for an OpenCode worker. A file directly in `closes/` is one you haven't relayed. A worker's message after one you haven't read, like "CI passed", is saved below it under `## After that`, so read the file to its end. One finish takes three calls:
+A Stop hook saves a Claude worker's whole last message to `~/.local/state/hq/closes/<name>.md`, and the `tc-context` plugin does it for an OpenCode worker. A file directly in `closes/` is one you haven't relayed. A worker's message after one you haven't read, like "CI passed", is saved below it under `## After that`, so read the file to its end. A close you had read is kept in `closes-archive/`, as `<name>-<when>_earlier.md`, once the worker closes again. One finish takes three calls:
 
 1. **Read the close file.** With no file, or for a blocked worker, read the screen with `hc read <t> --lines 120`. Never read a worker's whole transcript.
 2. **Move it and end the worker** in one command: `mv ~/.local/state/hq/closes/<name>.md ~/.local/state/hq/closes/seen/ && tail -n 5 ~/.local/state/hq/closes/seen/<name>.md && bash <this skill's folder>/finished-workers.sh --apply`. The `tail` shows a message the worker added after you read the file, like a red CI run: when it ends on something new, relay that too, from `closes-archive/` if the worker was ended. `--apply` ends each worker whose job is over and prints why it kept any other; `finishing.md` covers those. Leave the move out when you can't relay the close in this same turn.

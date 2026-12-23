@@ -3,7 +3,8 @@
 # message to ~/.local/state/hq/closes/<name>.md, so hq reads the whole close
 # instead of a screen that cuts long ones off. A full one, with its Checks: line,
 # is also kept in closes/reports/. One hq hasn't read yet is never replaced: what
-# comes after it, like "CI passed", goes below it. On a turn that an API error or
+# comes after it, like "CI passed", goes below it.
+# One hq has read is copied to closes-archive/ when the worker closes again. On a turn that an API error or
 # an interrupt ends, it saves a one-line notice instead. settings.json runs it
 # on Stop, StopFailure, and Interrupt; it must stay portable to Git Bash on
 # Windows and bash 3.2 on macOS.
@@ -34,6 +35,11 @@ name=${name%$'\r'} event=${event%$'\r'}
 # A session started only to try something is named test-<what it tries>, and
 # its last message is nobody's close.
 case "$name" in test-*) exit 0 ;; esac
+
+# keep_read: hq moves a close it has read into seen/, over the one before, so that
+# one is copied to the archive right before the next one is saved. It keeps its time, which the retro finds its day by.
+keep() { mkdir -p "$dir/closes-archive" && cp -p "$1" "$dir/closes-archive/$name-$(date +%Y-%m-%d-%H%M%S)_earlier.md"; }
+keep_read() { [ -s "$dir/closes/$name.md" ] || [ ! -s "$dir/closes/seen/$name.md" ] || keep "$dir/closes/seen/$name.md"; }
 
 # A turn that ends on an API error, like a usage limit, runs StopFailure
 # instead of Stop, and one an interrupt ends runs Interrupt, so neither leaves
@@ -85,6 +91,7 @@ if [ "$event" = StopFailure ] || [ "$event" = Interrupt ]; then
     printf '%s\n' "$notice"
     if [ -n "$earlier" ]; then printf '\nThe close before it, still unread:\n%s\n' "$earlier"; fi
   } >"$tmp" || exit 1
+  keep_read
   mv -f "$tmp" "$file" || exit 1
   exit 0
 fi
@@ -120,4 +127,5 @@ if [ -s "$file" ]; then
   [ -z "$unread" ] || printf '%s\n\n## After that\n\n%s' "$unread" "$message" >"$tmp" || exit 1
 fi
 
+keep_read
 mv -f "$tmp" "$file" || exit 1

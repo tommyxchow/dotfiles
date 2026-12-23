@@ -168,6 +168,8 @@ function records(t, steps, ...args) {
   const result = spawnSync(process.execPath, ["--input-type=module", "--eval", drive, new URL("./tc-context/tui.js", import.meta.url).href, ...args], { cwd: home, env, encoding: "utf8", timeout: 60_000 });
   assert.equal(result.status, 0, result.stderr);
   if (seen) for (const file of ["nav.md", "reports/nav-t1.md"]) if (fs.existsSync(path.join(closes, file))) seen[file] = fs.readFileSync(path.join(closes, file), "utf8");
+  const archive = path.join(closes, "../closes-archive");
+  if (seen && fs.existsSync(archive)) seen.kept = fs.readdirSync(archive).map((file) => [file.replace(/\d/g, "0"), fs.readFileSync(path.join(archive, file), "utf8")]);
   const lines = (file) => (fs.existsSync(path.join(home, file)) ? fs.readFileSync(path.join(home, file), "utf8").split("\n").filter(Boolean) : []);
   return { docs: lines("docs-history.txt").sort(), log: lines("activity.txt").sort(), close: lines(".local/state/hq/closes/nav.md")[0] };
 }
@@ -203,7 +205,10 @@ test("a message after a close HQ hasn't read goes below it, and one after a read
   assert.equal(saved({ "nav.md": full })["nav.md"], unread);
   assert.equal(saved({ "nav.md": unread })["nav.md"], `${unread}\n\n## After that\n\nCI passed.`, "and an earlier note stays");
   assert.equal(saved({ "nav.md": "Red or blue?" })["nav.md"], "Red or blue?\n\n## After that\n\nCI passed.", "also when that one had no Checks: line");
-  assert.equal(saved({ "seen/nav.md": full, "reports/nav-t1.md": full })["nav.md"], "CI passed.");
+  const { kept, ...now } = saved({ "seen/nav.md": full, "reports/nav-t1.md": full });
+  assert.equal(now["nav.md"], "CI passed.");
+  assert.deepEqual(kept, [["nav-0000-00-00-000000_earlier.md", full]], "and the read one is kept, since the next takes its place");
+  assert.equal(saved({ "nav.md": "Red or blue?", "seen/nav.md": full }).kept, undefined, "once, not at each message");
   const seen = {};
   records(t, [["a", started, "a"], ["a", succeeded, "a"]], { seen });
   assert.equal(seen["reports/nav-t1.md"], "a is done.\n\nChecks: ran.", "a full one is kept for the report");
