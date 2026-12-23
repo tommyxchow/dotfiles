@@ -1,7 +1,7 @@
 // What a doc is for and what it's about, read from the doc itself so nobody has to tag one: its
 // kind, one plain line, and the first points of its summary. No host calls, so Node tests it directly.
 
-import { brief, gist, isGuide, isReport } from "./docs.js";
+import { brief, gist, isGuide, isReport, withoutLead } from "./docs.js";
 import { pointsIn } from "./tldr.js";
 import { plain } from "./shared/markdown.js";
 
@@ -39,7 +39,7 @@ function sorted(doc) {
 }
 
 const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
-const asText = (source) => plain(source.replace(/\s+/g, " ").trim());
+const asText = (source) => withoutLead(plain(source.replace(/\s+/g, " ").trim()));
 
 // A doc's TL;DR as plain words: its opening sentence, if it has one, and its items, whole.
 function summary({ blocks, tldr }) {

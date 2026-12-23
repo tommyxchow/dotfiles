@@ -75,3 +75,23 @@ test("searching finds docs by their kind", () => {
   const docs = [doc("docs/stars/plan.md", "# What the stars say\n\nText."), doc("docs/nav/plan.md", "# Menu\n\nText.")];
   assert.deepEqual(searchDocs(docs, "research", { since: 0, seen: {}, opened: {}, done: {} }).map((hit) => hit.doc.task), ["stars"]);
 });
+
+test("a line about a doc leaves out the emoji it starts with, which would be the largest thing in its row", () => {
+  assert.equal(line("# Review\n\n❌ 2 issues, worst first.\n"), "2 issues, worst first.");
+  assert.equal(line("# Review\n\n⚠️ couldn't run it.\n"), "Couldn't run it.");
+  assert.equal(line("# Review\n\nVerdict: ✅ 🎉 No findings.\n"), "No findings.", "a verdict too, and more than one");
+  assert.equal(line("# Review\n\n**TL;DR**\n\n- 👩🏽‍💻 Built it.\n- 🇫🇷 In French.\n"), "Built it.");
+  assert.deepEqual(aboutOf(doc("docs/a/plan.md", "# Review\n\n**TL;DR**\n\n- ✅ One.\n- ❌ Two.\n")).points, ["One.", "Two."]);
+  // Only what starts it, and nothing that says something itself.
+  for (const kept of ["It passed ✅ twice.", "2 issues.", "#42 is fixed.", "© 2026, all of it.", "™ is a sign.", "→ Next.", "“Quoted” first."]) assert.equal(line(`# Review\n\n${kept}\n`), kept);
+});
+
+test("what a doc asks, as the Inbox says it, leaves out a leading emoji too", async () => {
+  const { askOf } = await loadMod("tc-docs/questions.js");
+  const asks = (words) => askOf(doc("docs/a/plan.md", `# Plan\n\nVerdict: needs you: ${words}\n`));
+  assert.equal(asks("⚠️ which color?"), "Which color?");
+  assert.equal(asks("**⚠️ which color?** Or none."), "**Which color?** Or none.", "in bold, which stays");
+  assert.equal(asks("**⚠️** which color?"), "Which color?");
+  assert.equal(asks("⚠️ — which color?"), "Which color?");
+  assert.equal(asks("**Which** color? ⚠️"), "**Which** color? ⚠️");
+});

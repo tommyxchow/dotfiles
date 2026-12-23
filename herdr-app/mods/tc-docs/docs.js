@@ -483,6 +483,16 @@ export function numbered(text) {
 // that turns it, like "nothing for you; but CI is red", says more and keeps its words.
 const saysNothing = (phrase) => new RegExp(`(^|[.!?] )nothing (?:${phrase})(?: now| here)?\\s*(?:[.:;]+(?!\\s*(?:until|till|unless|but|except|other than|apart from|if|though|although|once|when|after|before|only|yet|however|as long as|pending)\\b)\\s*|$)(.?)`, "gi"), FOR_YOU = "(?:is )?(?:left )?for you", ALONE = saysNothing(FOR_YOU);
 const TWICE = saysNothing(`needs you|${FOR_YOU}`); // Under "Nothing needs you", either says it again.
+// Words for a row, without the emoji they start with, like a review's ❌: Windows draws one wider than any letter, in colors
+// of its own, and the words after it say the same. The doc itself keeps it. Signs that are text, like ©, stay.
+const LEADS = /^(?:(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|[⚠✔✖ℹ])[\uFE0F\u200D]*(?:[\s:]|[-–—](?=\s))*)+/u;
+// Text that's still Markdown can open with the marks of bold or code. They stay, unless they were around the emoji alone.
+export function withoutLead(text) {
+  const marks = /^[*_`]*/.exec(text)[0], rest = text.slice(marks.length), bare = rest.replace(LEADS, "");
+  if (bare === rest) return text;
+  const alone = marks && bare.startsWith(marks), says = alone ? bare.slice(marks.length).replace(/^[\s:]+/, "") : bare;
+  return `${alone ? "" : marks}${says.charAt(0).toUpperCase()}${says.slice(1)}`;
+}
 // Kept for each doc, since the list draws often and a doc saved again is a new one.
 const gists = new WeakMap();
 export function gist(doc) {
@@ -491,7 +501,7 @@ export function gist(doc) {
 }
 function says({ verdict }) {
   if (!verdict) return "";
-  const text = plain(verdict.text), good = verdict.kind === "good" || (verdict.kind !== "needs" && asksNothing({ kind: "other", text }));
+  const text = withoutLead(plain(verdict.text)), good = verdict.kind === "good" || (verdict.kind !== "needs" && asksNothing({ kind: "other", text }));
   return good ? text.replace(ALONE, (_, before, next) => before + next.toUpperCase()).trim() : text || verdict.label;
 }
 

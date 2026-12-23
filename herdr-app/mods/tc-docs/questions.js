@@ -3,7 +3,7 @@
 
 import { plain } from "./shared/markdown.js";
 import { questionsIn } from "./shared/questions.js";
-import { BARE_ASK, numbered } from "./docs.js";
+import { BARE_ASK, numbered, withoutLead } from "./docs.js";
 
 export { isAnswered, answerText } from "./shared/answer-text.js";
 export { questionsIn, missedSome } from "./shared/questions.js";
@@ -36,7 +36,7 @@ export function breaksIn(doc) {
 // What a doc asks, for a list that shows it away from the doc: its verdict's words, or where those are only numbers, as in
 // "needs you: 41 and 42" or "answer question 41", the questions themselves.
 export function askOf(doc) {
-  const words = doc.verdict.text, said = plain(words);
+  const words = withoutLead(doc.verdict.text), said = plain(words);
   if (!BARE_ASK.test(said)) return words;
   const asked = questionsIn(doc), spelled = ({ id, title }) => `${id}. ${title}${/[.?!…:][)"”’]*$/.test(title) ? "" : "."}`;
   // One the doc doesn't have, like one only on HQ's board, keeps its number. Between a range's two ends only the doc's own count.
