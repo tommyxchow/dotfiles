@@ -6,7 +6,7 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { home, machines, settings } from "herdr";
 import { figures } from "./shared/figures.js";
 import { railWidth } from "./sidebar.js";
-import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, lookOf } from "./shared/look.js";
+import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, lookOf, raised } from "./shared/look.js";
 import { textPx } from "./shared/lines.js";
 import { afterScroll, foldArrow, lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
@@ -78,7 +78,7 @@ export const railCell = (t, id, tip, child) => h_flex().id(id).w(RAIL_W).h(RAIL_
 // What opens beside the folded sidebar, a gap past its edge: how wide it is, and its padding. It hangs
 // under what opened it, `high` px tall, and moves back up by that, so its top holds still as what's in it comes and goes. The kit leaves 4px of the gap itself.
 export const CARD_W = 372, CARD_PAD = 4;
-export const besideCard = (t, el, high) => el.w(CARD_W).mt(-high).ml((railWidth() + RAIL_W + GAP) / 2).px(CARD_PAD).pt(CARD_PAD).pb(FLOAT_CLEAR).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).shadow_lg().text_size(TEXT).text_color(t.foreground).on_scroll_wheel((_e, cx) => cx.stop_propagation());
+export const besideCard = (t, el, high) => el.w(CARD_W).mt(-high).ml((railWidth() + RAIL_W + GAP) / 2).px(CARD_PAD).pt(CARD_PAD).pb(FLOAT_CLEAR).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).map(raised.menu).text_size(TEXT).text_color(t.foreground).on_scroll_wheel((_e, cx) => cx.stop_propagation());
 // Its rows, which scroll past `room`, like the sidebar's own. They run on to the card's end, with the last of its padding under them.
 export class CardRows {
   constructor() { this.scroll = ScrollHandle.new(); }
