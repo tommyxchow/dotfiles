@@ -8,6 +8,7 @@
 import { clock, daysAgo, longDay } from "./format.js";
 import { tookOf } from "./ship-times.js";
 import { bare } from "./titles.js";
+import { isStatus, newsIn } from "./gist.js";
 
 // `color` is a role in look.js. Red is only for what needs you, so what went wrong has its own.
 export const KINDS = [
@@ -184,7 +185,9 @@ export function entriesOf(given) {
     // A message says all of it again, so nothing of the last one is left but what was named for it. Once the work is live, it's
     // only the last step of it.
     const now = went ? { ...went, commits: together(went, was?.live) } : was?.live, whole = was?.merged && was.last ? was : now && sumOf(now);
-    entries.set(id, { ...(was?.kind && { kind: was.kind }), ...(was?.merged && { merged: was.merged }), ...said, id, live: now, ...(whole && { title: whole.title, more: whole.more, last: said.title }) });
+    // One that only says how it went, like "CI passed, so nothing is left to do", moves when this was and leaves what it was.
+    const told = was?.closed && !was.merged && !whole && saysLess(said, was.title, now?.change) && { title: was.title, more: was.more, report: was.report };
+    entries.set(id, { ...(was?.kind && { kind: was.kind }), ...(was?.merged && { merged: was.merged }), ...said, id, live: now, ...told, ...(whole && { title: whole.title, more: whole.more, last: said.title }) });
   }
   return [...entries.values(), ...failures(lines)]
     .map((entry) => ({ ...entry, at: Math.max(entry.at, entry.live?.at ?? 0), links: [...new Set([entry.merged, ...entry.links ?? [], entry.live?.commit].filter(Boolean))], kind: entry.kind ?? (entry.live ? "shipped" : entry.doc?.is ? "read" : "") }))
@@ -192,6 +195,14 @@ export function entriesOf(given) {
     // `live` is how it got there, where that's known: a push that "passed" CI, or a pull request "merged", which says nothing of CI.
     // `change` is the subject of the commit that push ended on, and `fixed` when CI passed again after one that went wrong.
     .map(({ id, at, kind, title, more = "", by = "", repo = "", links, report = "", last, live, answers, fixed }) => ({ id, at, kind, title, more, by, repo, links, report, ...(last && { last }), ...(answers?.length && { answers }), ...(live && { live: live.at ? "passed" : "merged" }), ...(live?.change && { change: live.change }), ...(live?.took && { took: live.took }), ...(fixed && { fixed }) }));
+}
+
+// Whether `title` has less to tell than what its session said `before` it. Where a commit is known, its subject says more than that
+// some work is done, so then only what changed is worth keeping.
+function saysLess({ title, more }, before, change) {
+  if (!isStatus(title, more)) return false;
+  const news = newsIn(title);
+  return change ? !news && newsIn(before) > 1 : news < 2 && newsIn(before) > news;
 }
 
 // What some pushed work was, as { title, more }: its newest feature, else its newest commit, and the rest by name. With no

@@ -14,7 +14,7 @@ const POINTS = 3, SENTENCES = 2;
 const POINT = 92, SENTENCE = 140;
 
 // How the work got there rather than what it is: commits, pushes, CI, installs, branches, and where a picture or plan is.
-const HOW = /\bCI\b|\bcommit(?:s|ted)?\b|\bpush(?:ed|es|ing)?\b|\binstall(?:s|ed|er)?\b|\bbranch(?:es)?\b|\brebased?\b|\bworktree\b|\bmerged?\b|\b(?:on|to|into|with|from|of) main\b|\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b|[A-Za-z]:[\\/]|(?:^|\s)~?\/[\w.-]+\/|\bgit \w|\b(?:no|any) (?:mod )?(?:errors|warnings)\b|\bred run\b|\bgoes? red\b|\b(?:passed|passes|ran|green) on (?:both )?(?:macOS|Windows|the Mac)\b|\bWindows had already\b|\bmy (?:last|full|earlier) (?:close|report)\b|\b(?:your|HQ's) go\b|\bfor HQ\b|\bHQ (?:to|reads|brings|has)\b|^(?:it's|they're|both are|all of it is) (?:now )?live\b|^look (?:at|first)\b|^the (?:best )?(?:picture|doc|plan)\b/i;
+const HOW = /\bCI\b|\bcommit(?:s|ted)?\b|\bpush(?:ed|es|ing)?\b|\binstall(?:s|ed|er)?\b|\bbranch(?:es)?\b|\brebased?\b|\bworktree\b|\bmerged?\b|\b(?:on|to|into|with|from|of) main\b|\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b|[A-Za-z]:[\\/]|(?:^|\s)~?\/[\w.-]+\/|\bgit \w|\b(?:no|any) (?:mod )?(?:errors|warnings)\b|\bred run\b|\bmain is (?:green|red)\b|\bnothing(?:'s| is| was)? (?:else )?left to\b|\breverting\b|\bgoes? red\b|\b(?:passed|passes|ran|green) on (?:both )?(?:macOS|Windows|the Mac)\b|\bWindows had already\b|\bmy (?:last|full|earlier) (?:close|report)\b|\b(?:your|HQ's) go\b|\bfor HQ\b|\bHQ (?:to|reads|brings|has)\b|^(?:it's|they're|both are|all of it is) (?:now )?live\b|^look (?:at|first)\b|^the (?:best )?(?:picture|doc|plan)\b/i;
 export const isHow = (words) => HOW.test(words);
 // What a builder adds for whoever checks the work: what was tried and what wasn't, and which calls can still be turned down.
 const CHECKED = /^(?:I|I'm|I've|I'll|Nobody|My|No test)\b|\bprivate window\b|\bveto\b|\breal (?:mouse|window)\b|\buntried\b|\b(?:on|for) a (?:real )?Mac\b|\bis live\b/i;
@@ -30,7 +30,7 @@ const sentences = (words) => words.split(/(?<=[.!?]["'”’)\]]?)(?<!(?:^|[\s"�
 const bare = (words) => words.replace(/(?<![.:;,])[.:;,]+$/, "");
 
 // The parts of a long first sentence that each say something: "The arrows turn with what they open, and it's live".
-const JOINTS = /(?:[:;]\s+|,\s+(?=(?:and|so|but|while|with|where|which|in|as|since|because|pushed|installed)\s))/;
+const JOINTS = /(?:[:;]\s+|,\s+(?=(?:and|so|but|while|with|where|which|in|as|since|because|pushed|installed|rebased)\s))/;
 const parts = (sentence) => {
   const out = [];
   for (const part of sentence.split(JOINTS)) if (out.length && out[0].length < PART) out[0] += `, ${part}`; else out.push(part);
@@ -47,7 +47,35 @@ export const subject = (change) => { const words = capital(change.replace(/^[a-z
 const PATH = /(?<![\w:/\\.-])(?:[A-Za-z]:|~)?[\\/](?:[^\s\\/]+[\\/])+(?=[^\s\\/]+[\\/][^\s\\/]+)/g, hasPath = (words) => words.search(PATH) >= 0;
 
 // A part that only points back, or that lost its end with a path, is no headline.
-const POINTS_BACK = /^(?:it|they|this|that|nothing|i haven't)\b/i, says = (part) => part.split(" ").length > 2 && !/(?<!\bwh\w+ (?:they|it|you) )\b(?:is|are|in|at|to)$/i.test(part);
+const POINTS_BACK = /^(?:so (?:is|are)|it|they|this|that|nothing|i haven't)\b/i, says = (part) => part.split(" ").length > 2 && !/(?<!\bwh\w+ (?:they|it|you) )\b(?:is|are|in|at|to)$/i.test(part);
+// How much news a closing message leads with: 2 for what changed, 1 for only that some work is done, committed or live, and 0 for
+// how CI went or that nothing is left. A session's last message is often one of those, and what it built is in the one before.
+const WORK = /^(?:and |so )?(?:(?:the|this|that|my|your|both|all|of) )*(?:[\w-]+ ){0,2}[\w-]+(?: \([^)]*\))? (?:is|are|were) (?:done|finished|built|ready|complete|fixed)\b|^(?:(?:the|my|your|both|all|of|this) )*(?:\w+ )?(?:fix(?:es)?|changes?|edits?|picks?|commits?|rules?|pieces?|findings?|items?|\d+)(?: \w+)?(?: \([^)]*\))? (?:is|are|were)\b|^(?:installed|live|tested|pushed|rebased)\b/i;
+const NEWS_KEPT = 1000, news = new Map(); // The log is read again at each change, and says the same.
+// An opening with nothing in it at all, like "I haven't pushed" or "I'm reverting nothing".
+const EMPTY = /^(?:I (?:haven't|didn't)|I'm (?:not |\w+ing nothing))\b/i;
+export function newsIn(title) {
+  if (!news.has(title)) { if (news.size >= NEWS_KEPT) news.clear(); news.set(title, weigh(title)); }
+  return news.get(title);
+}
+function weigh(title) {
+  const [first = ""] = sentences(said(title));
+  if (/^(?:CI|main|nothing)\b/i.test(first)) return 0;
+  return parts(bare(first)).map(short).some((part) => !isHow(part) && !WORK.test(part) && !POINTS_BACK.test(joined(part))) ? 2 : 1;
+}
+// Whether a message only says how work already told of went: its CI, which has a row of its own where it failed, or that it's
+// done, pushed or live. Anything that's wrong or still open is news, and so is what `more` it says of the work, so every
+// sentence has to be only that. In doubt it's news: a dull row costs less than one that hides something.
+const WENT = /\b(?:committed|pushed|installed|rebased|live|green|(?:on|to) (?:\w+ )?main)\b|^nothing (?:(?:is|was|else|more) )*(?:left|to do|to run|running)\b/i, WRONG = /\b(?:fail\w*|broken?|red|wrong|blank|missing|crash\w*|stuck|slow\w*|flaky|los[et]\w*|errors?|timed out|never|but|though|however|need\w*|not|can't|cannot|key|except|only|until|unless|revert(?:ed|ing|s)?\b(?! nothing)|rolled back|undone|wait\w*|open|blocked|untested|half|partly|skipped|\w+n't)\b/i;
+const TROUBLE = /\b(?:fail\w*|broken?|crash\w*|stuck|slow|never|timed out|(?:is|are) needed|needs?|(?:is|are|do|does)n't work\w*|(?:open|waiting|waits?) (?:for|on) you\w*|revert(?:ed|ing|s)?\b(?! nothing)|rolled back)\b/i;
+// What work can be said to be with nothing left to tell, and where. Any other end of "the fix is ..." is news.
+const OVER = /\b(?:is|are|were)\b(?!(?: (?:now|all|both|already|also))* (?:done|finished|built|written|ready|complete|fixed|live|green|committed|pushed|installed|rebased|merged|on main|in (?:place|the worktree)|left)\b)/i;
+export function isStatus(title, more = "") {
+  const [first = "", ...rest] = sentences(said(title)), isDone = (part) => WORK.test(part) && !OVER.test(part), isOnly = (part) => !OVER.test(part) && (WORK.test(part) || WENT.test(part) || POINTS_BACK.test(joined(part)));
+  // One about its CI goes on to tell the whole close again, so only what it says first can be news, or what it adds to that.
+  if (/^CI (?:is (?:still )?(?:green|running)|has passed|passed|came|went)\b/.test(first)) return !WRONG.test(title) && !TROUBLE.test(sentences(said(more))[0] ?? "") && bare(first).split(/,? (?:and|so) (?=(?:the|a|an|this|that|it|\w+s) (?:[\w-]+ ){0,3}(?:is|are) )/i).slice(1).every((part) => !OVER.test(part));
+  return !WRONG.test(`${title} ${more}`) && parts(bare(first)).map(short).every(isOnly) && [...rest, more].filter(Boolean).every((one) => parts(bare(one)).every((part) => isHow(part) || isDone(part)));
+}
 // The headline and what's left of its sentence, as a sentence of its own. The first part that says what happened leads, since "CI passed for 1a2b3c4,
 // so the speed work is finished" is about the speed work. Where none does, the commit says it, as on Home.
 export function headline(sentence, change = "") {
@@ -144,8 +172,9 @@ export function gistOf(entry, report = null) {
   const [opening = title, ...after] = sentences(said(first));
   // A paragraph under a heading, or that starts with a name of its own, is about one part of it.
   const plainly = all.slice(at + 1).filter((block) => block.text && !block.under && !/^\*\*/.test(block.text)).flatMap((block) => sentences(said(block.text)));
-  // One that only says where a file is leaves the news to the next that says something.
+  // One that only says where a file is, or what wasn't done, leaves the news to the next that says something.
   let lead = opening, { title: news, rest } = headline(lead, change);
+  if (!change && !hasPath(news) && newsIn(opening) < 2 && EMPTY.test(opening)) { lead = [...after, ...plainly].find((words) => newsIn(words) > 1 && !isAside(words) && !words.endsWith(":") && !quoting(words)) ?? opening; ({ title: news, rest } = headline(lead)); }
   if (hasPath(news)) { lead = [...after, ...plainly].find((words) => !isAside(words) && !words.endsWith(":") && !quoting(words)) ?? opening; ({ title: news, rest } = headline(lead)); news = news.replace(PATH, ""); }
   const lists = all.filter((block) => block.items && !ASIDE.test(block.under)).map(({ items }) => items.map(point).filter(Boolean)), found = lists.find((list) => list.length > 1) ?? [];
   const says = [...new Set(rest || found.length ? [rest] : [...after, ...plainly])].filter((words) => words && !isAside(words) && !words.endsWith(":") && words !== lead && bare(words) !== news);

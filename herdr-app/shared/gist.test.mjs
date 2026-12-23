@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../test/fake-host.mjs";
 
-const { gistOf } = await loadMod("../shared/gist.js");
+const { gistOf, isStatus, newsIn } = await loadMod("../shared/gist.js");
 const of = (report, entry = {}) => gistOf({ kind: "shipped", title: "Logged", more: "", report: "a.md", ...entry }, report);
 const said = ({ title, says }) => [title, ...says];
 
@@ -57,6 +57,18 @@ test("words that run past a card end at a whole thought, and one with nowhere to
   const tail = "and it goes on about the many other places this has an effect on for a good while longer than fits";
   assert.equal(of(`It's done now.\n\n- **Rows** keep their place under the pointer, ${tail}.\n- **B** is short.`).points[0].words, "keep their place under the pointer");
   assert.ok(of(`It's done now.\n\n- **Rows** when something is under the pointer, ${tail}.\n- **B** is short.`).points[0].words.endsWith("fits"), "\"when it's so\" alone says nothing");
+});
+
+test("a message has more news when it says what changed than when it says only that it's done, or how CI went", () => {
+  const rated = (...titles) => titles.map((title) => newsIn(title));
+  assert.deepEqual(rated("The nav holds still while you scroll", "The menu opens at once, and it's live"), [2, 2]);
+  assert.deepEqual(rated("The report-copy change is done and committed as 3f7a06df, rebased on main", "All three fixes are live", "Pushed and installed"), [1, 1, 1]);
+  assert.deepEqual(rated("CI passed for 1a2b3c4, so nothing is left to do", "main is green again", "Nothing is left to do"), [0, 0, 0]);
+});
+
+test("an opening that only says what wasn't done gives its place to the next sentence that says something", () => {
+  assert.equal(of("I haven't pushed. CI is still running. The menu opens at once now.").title, "The menu opens at once now");
+  assert.equal(of("I haven't pushed. CI is still running.").title, "I haven't pushed", "with nothing better it stands");
 });
 
 test("what went wrong is each change that did, once, and whether it still is", () => {
@@ -146,4 +158,10 @@ test("a log of any length keeps the headlines of all it has, and lets go of the 
   const week = made(6900, 300);
   await ready(week, cx); forget(week);
   assert.deepEqual([week.every(isReady), isReady(long[0])], [true, false]);
+});
+
+test("a message that only says how work went gives way to the news before it, and one with something wrong or open in it never does", () => {
+  for (const said of [["CI passed for 1a2b3c4, so nothing is left to do", "The rest of my close stands. Still slow: the first open of a long doc."], ["The fix is live"], ["Pushed"], ["I'm reverting nothing. main is green again"], ["CI passed on macOS and Windows for c0df6fff, so the speed work is finished: all twelve commits are on main"]]) assert.equal(isStatus(...said), true, said[0]);
+  for (const said of [["CI passed, but the page is slow on phones"], ["CI passed", "The deploy never finished."], ["It's live, but sign-in doesn't work on Safari"], ["Pushed, and the rollback needs your yes"], ["It's live. Sign-in now takes one click"], ["The change is that sign-in now remembers you"], ["Main is green, but the deploy timed out"], ["The fix is reverted"], ["Both picks are waiting for you"], ["3 findings are still open"],
+    ["The fix is live except on Windows"], ["Pushed, and it waits for your yes"], ["CI passed", "Two questions are open for you."], ["CI passed, and the page is blurry on phones"], ["Nothing is saved when you press Back"]]) assert.equal(isStatus(...said), false, said[0]);
 });

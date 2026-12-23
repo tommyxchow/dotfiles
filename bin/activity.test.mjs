@@ -222,6 +222,16 @@ test("a closing message counts as shipped once a push of its session passed, whi
   assert.equal(entry.at, at(19, 9, 10), "its time is when it went live");
 });
 
+test("a last message that says only how it went leaves what the one before it said was built, at its own time", () => {
+  const built = closed("a", 9, 0, { title: "The nav holds still while you scroll", more: "It waits for the session." }), pass = push("1", "passed", 9, 10, { title: "" });
+  const [entry] = only(built, pass, closed("a", 9, 12, { title: "I'm reverting nothing. main is green again", more: "" }));
+  assert.deepEqual([entry.title, entry.more, entry.at], ["The nav holds still while you scroll", "It waits for the session.", at(19, 9, 12)]);
+  assert.equal(only(built, pass, closed("a", 9, 12, { title: "The menu opens at once" }))[0].title, "The menu opens at once", "one with news of its own leads");
+  assert.equal(only(closed("a", 9, 0, { title: "All of it is done" }), pass, closed("a", 9, 12, { title: "CI passed" }))[0].title, "All of it is done");
+  for (const [title, more] of [["main is broken: the sign-in page is blank", ""], ["The menu search is finished", "It ranks what you open most first."], ["The installer now warns when a theme is missing", ""]])
+    assert.equal(only(built, pass, closed("a", 9, 12, { title, more }))[0].title, title, "and so does one with anything wrong, or more to say");
+});
+
 test("a push speaks for no other work", () => {
   const pass = push("1", "passed", 9, 10);
   assert.deepEqual(told(pass, closed("a", 9, 20), closed("b", 11, 0)), ["shipped: Work a"], "work it closes later");
