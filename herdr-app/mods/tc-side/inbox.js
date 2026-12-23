@@ -490,7 +490,7 @@ export class Inbox {
     else {
       const now = this.answers();
       // What you decided is what it's opened for with nothing waiting.
-      Object.assign(card, { open, up: false, held: false, look: !now.open });
+      Object.assign(card, { open, up: false, held: false, without: 0, look: !now.open });
       cx.timer.after(NEXT, (cx) => { card.up = true; cx.notify(); });
       // The first question left is open from the start, since answering it is what the card is for.
       const { groups } = this.answers(), left = new Map(groups.flatMap((group) => group.asks.filter((ask) => opens(ask) && !answering.answer(ask).sent).map((ask) => [idOf(group, ask), rowOf(group, ask)])));
@@ -515,8 +515,11 @@ export class Inbox {
     if (this.asking && (this.asking.from !== tabNow() || this.cards.unused)) this.cardDone(cx);
     const { card } = this;
     if (!card.open) return;
-    if (card.handle.is_focused() || this.own.focused) card.held = true;
-    else if (card.held) this.showCard(false, cx);
+    // Going to another window takes the keyboard from it too, and that's no reason to close what you're writing in. Herdr says
+    // it's gone just before the window is behind, and back just after it's in front, so one look without it isn't enough.
+    if (card.handle.is_focused() || this.own.focused) { card.held = true; card.without = 0; }
+    else if (window()?.active === false) card.without = 0;
+    else if (card.held && ++card.without > 1) this.showCard(false, cx);
   }
   // Goes to what a row is about, which its card or the folded sidebar's would cover.
   leave(cx, go) { this.cards.hide(cx); go(); if (this.card.open) this.showCard(false, cx); }

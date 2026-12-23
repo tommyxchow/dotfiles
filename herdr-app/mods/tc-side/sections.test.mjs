@@ -752,9 +752,29 @@ test("the folded sidebar's card has the same box, and typing in it keeps the car
   type("Two lists", cx, side.inbox); tick(); tick();
   assert.ok(up() && find(draw(), "own-10"));
   assert.equal(ownBox(side.inbox).value(), "Two lists");
-  ownBox(side.inbox).listeners.blur({}, cx); tick();
+  ownBox(side.inbox).listeners.blur({}, cx); tick(); tick();
   assert.ok(!up(), "until the keyboard goes elsewhere");
   assert.deepEqual(boardSaid(), [[null, "Two lists", false]]);
+});
+
+test("the folded sidebar's card stays open while you're in another window, and goes if you come back to something else", async () => {
+  const { side, cx, tick, draw } = await sidebar(48, {}, "inbox"), up = () => Boolean(find(draw(), "answer-card-inside")), box = () => ownBox(side.inbox).listeners;
+  side.inbox.card.handle.is_focused = () => false;
+  host.state.window = { visible: true, active: true };
+  find(draw(), "answer-card").handlers.on_open_change(true, cx); side.inbox.write(cx);
+  click(find(draw(), "question-row-10"), cx); side.inbox.write(cx);
+  type("Two lists", cx, side.inbox); tick();
+  // Herdr says the box lost the keyboard as another window comes to the front, and says it's back a moment after this one does.
+  const away = () => { box().blur({}, cx); tick(); host.state.window = { visible: true, active: false }; for (let i = 0; i < 8; i++) tick(); };
+  away(); assert.ok(up(), "you're in another window");
+  host.state.window = { visible: true, active: true }; tick(); box().focus({}, cx); tick(); tick();
+  assert.ok(up(), "back in the box");
+  // Minimized before the next look, so nothing saw this window go behind.
+  box().blur({}, cx); tick(); host.state.window = { visible: false, active: false }; tick(); host.state.window = { visible: true, active: true }; tick(); box().focus({}, cx); tick();
+  assert.ok(up(), "back from minimized");
+  away(); assert.ok(up(), "away again");
+  host.state.window = { visible: true, active: true }; tick(); tick();
+  assert.ok(!up(), "back, but in something else");
 });
 
 // HQ can give a question's number to another one while the doc still asks the first, and an answer to that has to stay there.
@@ -2390,7 +2410,7 @@ test("a card left behind, like by a switch to another tab, closes once it has lo
   find(draw(), "answer-card").handlers.on_open_change(true, cx);
   tick(); assert.ok(up(), "it hasn't had it yet");
   focused = true; tick(); assert.ok(up());
-  focused = false; tick(); assert.ok(!up());
+  focused = false; tick(); tick(); assert.ok(!up());
 });
 
 test("in a card taller than its room, a question opened low down is scrolled to", async () => {
