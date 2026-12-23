@@ -45,12 +45,11 @@ export class Reviews {
     return (this.drawn = all.map((one) => ({ ...one, id: `review-${one.url}`, name: bare(one.title), ci: ciOf(one.ci) })));
   }
 
-  // What the heading has no room for.
+  // What the heading has no room for, which is mostly nothing.
   tip(now = Date.now()) {
     const hosts = Object.values(this.found.hosts ?? {}), total = hosts.reduce((sum, host) => sum + host.total, 0), oldest = Math.min(...hosts.map((host) => host.at));
     const since = daysAgo(oldest, now) > 0 ? day(oldest, { now, time: true, within: true }) : `at ${clock(oldest)}`;
-    return ["Asked of you, then of your teams, the longest wait first. Each opens on GitHub.",
-      total > this.rows.length && `Showing ${this.rows.length} of ${total}.`,
+    return [total > this.rows.length && `Showing ${this.rows.length} of ${total}.`,
       now - oldest > OLD_MS && `GitHub last answered ${since}.`].filter(Boolean).join(" ");
   }
 

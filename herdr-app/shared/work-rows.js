@@ -3,14 +3,13 @@
 
 import { focused } from "herdr";
 
-// In order. `tip` says what the heading has no room for. They never go by "agent", since under that they read as
-// sessions that had closed.
+// In order. They never go by "agent", since under that they read as sessions that had closed.
 const GROUPS = [
-  { id: "prs", name: "Your pull requests", tip: "Open ones in the repos your agents are in. Each opens on GitHub.", has: ({ url, number }) => url && number },
-  { id: "pushes", name: "Failed pushes", tip: "CI failed or was cancelled, in the repos your agents are in. Each opens its run on GitHub.", has: ({ url, number }) => url && !number },
-  { id: "folder", name: "Not pushed yet", tip: "Commits and edits still on this computer. Each opens the session that was there last.", has: ({ url }) => !url },
+  { id: "prs", name: "Your pull requests", has: ({ url, number }) => url && number },
+  { id: "pushes", name: "Failed pushes", has: ({ url, number }) => url && !number },
+  { id: "folder", name: "Not pushed yet", has: ({ url }) => !url },
 ];
-// The groups that have any of `rows`, each { id, name, tip, rows }.
+// The groups that have any of `rows`, each { id, name, rows }.
 export const grouped = (rows) => GROUPS.map(({ has, ...group }) => ({ ...group, rows: rows.filter(has) })).filter((group) => group.rows.length);
 
 // "shared by nav and menu": the sessions in one folder it could be from, since Git can't say which did it, or "by nav".
