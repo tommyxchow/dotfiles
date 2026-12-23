@@ -241,12 +241,12 @@ test("words in the doc can't end the page's data early", async () => {
 });
 
 test("a doc becomes a page, and what's printed says where it goes, before and after there is one", async () => {
-  const docs = path.join(home, "docs"), doc = path.join(docs, "Picks.md"), out = path.join(docs, "phone", "picks.html"), address = path.join(home, "picks-page");
+  const docs = path.join(home, "docs"), doc = path.join(docs, "Picks.md"), folder = path.join(home, "a session's own"), out = path.join(folder, "picks.html"), address = path.join(home, "picks-page");
   fs.mkdirSync(docs, { recursive: true });
   fs.writeFileSync(doc, `# Picks for the trip\n\n${TRIP}`);
-  const made = await phonePicks(doc, { docs, out });
+  const made = await phonePicks(doc, { docs, folder: path.relative(process.cwd(), folder) });
   assert.deepEqual([made.wrong, made.warnings, fs.existsSync(out)], [[], ["left out a picture, not found: maps.svg"], true]);
   assert.match(report(made, address), /^new: no page yet\./m);
   fs.writeFileSync(address, "https://example.com/page\n");
-  assert.equal(report(made, address), `page: ${out}\ntitle: Phone picks\nupdate: https://example.com/page\nlink: **[Answer 3 questions (about a minute)](https://example.com/page)**`);
+  assert.equal(report(made, address), `attach: ${out}\ntitle: Phone picks\nupdate: https://example.com/page\nlink: **[Answer 3 questions (about a minute)](https://example.com/page)**`);
 });

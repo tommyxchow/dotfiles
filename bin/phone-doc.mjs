@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // phone-doc: a Markdown doc as one PDF that reads well on a phone, pictures included.
 //
-//   phone-doc <doc.md>      writes ~/docs/phone/<title>.pdf and prints its path
+//   phone-doc <doc.md> [<folder>]   writes <title>.pdf there, or in ~/docs/phone, and prints its path
 //
 // A session sends that file to a phone, where a .md is only a file card. It's one tall page 432px
 // wide, about a large iPhone, so nothing breaks across pages. A question's options carry its number,
@@ -292,8 +292,8 @@ const shrink = (width) => `(async () => {
   }
 })()`;
 
-// Writes the PDF and returns its path and what to say about it. `out`, `docs`, `chrome` and `most` are for the tests.
-export async function phoneDoc(file, { docs = path.join(os.homedir(), "docs"), out = path.join(os.homedir(), "docs", "phone"), chrome, most = MOST_BYTES } = {}) {
+// Writes the PDF and returns its path and what to say about it. `docs`, `chrome` and `most` are for the tests.
+export async function phoneDoc(file, { docs = path.join(os.homedir(), "docs"), folder = path.join(os.homedir(), "docs", "phone"), chrome, most = MOST_BYTES } = {}) {
   const { title, html, warnings, pictures } = pageFor(path.resolve(file), { docs, fonts: fontCss() });
   const browser = await launchChrome({ width: WIDTH, height: 932 }, chrome);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "phone-doc-"));
@@ -318,8 +318,8 @@ export async function phoneDoc(file, { docs = path.join(os.homedir(), "docs"), o
     }
     if (pdf.length > most) warnings.push(`the file is ${(pdf.length / 1e6).toFixed(1)} MB, over ${most / 1e6} MB, with its pictures already made smaller`);
     cdp.close();
-    fs.mkdirSync(out, { recursive: true });
-    const to = path.join(out, `${fileName(title)}.pdf`);
+    fs.mkdirSync(folder, { recursive: true });
+    const to = path.join(path.resolve(folder), `${fileName(title)}.pdf`);
     fs.writeFileSync(to, pdf);
     return { to, warnings };
   } finally {
@@ -329,13 +329,13 @@ export async function phoneDoc(file, { docs = path.join(os.homedir(), "docs"), o
 }
 
 if (isMain(import.meta.url)) {
-  const [file, ...more] = process.argv.slice(2);
+  const [file, folder, ...more] = process.argv.slice(2);
   if (!file || more.length || !/\.(?:md|markdown)$/i.test(file)) {
-    console.error("usage: phone-doc <doc.md>");
+    console.error("usage: phone-doc <doc.md> [<folder>]");
     process.exit(2);
   }
   try {
-    const { to, warnings } = await phoneDoc(file);
+    const { to, warnings } = await phoneDoc(file, { folder });
     for (const warning of warnings) console.error(`WARN ${warning}`);
     console.log(to);
   } catch (error) {

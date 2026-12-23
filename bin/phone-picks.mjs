@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // phone-picks: the questions in a picks doc as one page to tap through on a phone.
 //
-//   phone-picks <doc.md>      writes ~/docs/phone/picks.html, tries it at phone size, and says how to put it up
+//   phone-picks <doc.md> [<folder>]   writes picks.html there, tries it at phone size, and says how to put it up
+//
+// The folder is ~/docs/phone unless named. A session names its own scratchpad, since Claude Code attaches only files from
+// folders it may read, and ~/docs isn't one.
 //
 // The doc is the only place the questions are written, so the page can't say something else than the PC does. A question
 // is what Docs reads as one (herdr-app/shared/questions.js), and it needs a number. A paragraph that opens with
@@ -220,9 +223,9 @@ async function smaller(browser, data) {
   } finally { cdp.close(); await browser.closePage(id); }
 }
 
-// Makes the page and tries it. `docs`, `out` and `chrome` are for the tests.
-export async function phonePicks(file, { docs = path.join(os.homedir(), "docs"), out = path.join(os.homedir(), "docs", "phone", "picks.html"), chrome } = {}) {
-  const full = path.resolve(file), left = [];
+// Makes the page and tries it. `docs` and `chrome` are for the tests.
+export async function phonePicks(file, { docs = path.join(os.homedir(), "docs"), folder = path.join(os.homedir(), "docs", "phone"), chrome } = {}) {
+  const full = path.resolve(file), out = path.join(path.resolve(folder), "picks.html"), left = [];
   const picks = picksIn(fs.readFileSync(full, "utf8"), (src, alt) => {
     const { data, why } = picture(src, full, docs);
     if (data) return { src: data, alt };
@@ -244,7 +247,7 @@ export function report({ to, questions }, address = ADDRESS) {
   let url = null;
   try { url = fs.readFileSync(address, "utf8").trim() || null; } catch {}
   return [
-    `page: ${to}`,
+    `attach: ${to}`,
     `title: ${TITLE}`,
     url ? `update: ${url}` : `new: no page yet. Publish one with {"db":{}}, then save its address in ${address}`,
     `link: ${linkFor(questions, url ?? "<its address>")}`,
@@ -252,13 +255,13 @@ export function report({ to, questions }, address = ADDRESS) {
 }
 
 if (isMain(import.meta.url)) {
-  const [file, ...more] = process.argv.slice(2);
+  const [file, folder, ...more] = process.argv.slice(2);
   if (!file || more.length || !/\.(?:md|markdown)$/i.test(file)) {
-    console.error("usage: phone-picks <doc.md>");
+    console.error("usage: phone-picks <doc.md> [<folder>]");
     process.exit(2);
   }
   try {
-    const made = await phonePicks(file);
+    const made = await phonePicks(file, { folder });
     for (const warning of made.warnings) console.error(`WARN ${warning}`);
     if (made.wrong.length) throw new Error(`don't send this one:\n  ${[...new Set(made.wrong)].join("\n  ")}`);
     console.log(report(made));

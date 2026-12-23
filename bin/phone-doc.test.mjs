@@ -86,7 +86,7 @@ test("a web picture is only a link, so nothing is fetched", () => {
 // The rest open a real headless Chrome, which both CI runners have.
 test("a table's pictures are in the PDF, whichever row they're in", async () => {
   for (const name of ["a", "b (1)"]) write(`docs/pairs/${name}.bmp`, dots(20));
-  const pictures = async (text) => read((await phoneDoc(write("docs/pairs/plan.md", `# Pairs\n\n${text}`), { docs, out })).to).images;
+  const pictures = async (text) => read((await phoneDoc(write("docs/pairs/plan.md", `# Pairs\n\n${text}`), { docs, folder: out })).to).images;
   const [top, rule, words] = ["| ![Before](a.bmp) | ![After](<b (1).bmp>) |", "|---|---|", "| Old look | New look |"];
   const inRow = await pictures([words, rule, top].join("\n"));
   assert.ok(inRow > 0);
@@ -97,7 +97,7 @@ test("a table's pictures are in the PDF, whichever row they're in", async () => 
 
 test("a doc in a folder with spaces and a comma is one page, picture included", async () => {
   write("docs/a task, two/shot one.bmp", dots(40));
-  const { to, warnings } = await phoneDoc(write("docs/a task, two/plan, final.md", "# Plan: one, two\n\n![A shot](<shot one.bmp>)\n\nWords."), { docs, out });
+  const { to, warnings } = await phoneDoc(write("docs/a task, two/plan, final.md", "# Plan: one, two\n\n![A shot](<shot one.bmp>)\n\nWords."), { docs, folder: out });
   assert.deepEqual([to, warnings], [path.join(out, "Plan one, two.pdf"), []]);
   const { pages, images } = read(to);
   assert.equal(pages.length, 1);
@@ -108,12 +108,12 @@ test("a doc in a folder with spaces and a comma is one page, picture included", 
 test("a very tall doc is cut into pages a PDF can hold", async () => {
   const part = (i) => `## Part ${i}\n\n${"Some words that fill a few lines on a phone. ".repeat(20)}`;
   const long = `\`\`\`\n${"line\n".repeat(1500)}\`\`\``; // One piece taller than a page.
-  const { to } = await phoneDoc(write("docs/tall/plan.md", `# Tall\n\n${Array.from({ length: 70 }, (_, i) => part(i)).join("\n\n")}\n\n## Long\n\n${long}`), { docs, out });
+  const { to } = await phoneDoc(write("docs/tall/plan.md", `# Tall\n\n${Array.from({ length: 70 }, (_, i) => part(i)).join("\n\n")}\n\n## Long\n\n${long}`), { docs, folder: out });
   const { pages } = read(to);
   assert.ok(pages.length > 2 && pages.every(([, height]) => height <= 14400), JSON.stringify(pages));
   assert.ok(pages[0][1] < 14400, "the first page ends at a heading, not where the paper does");
   // What follows a piece taller than a page starts a page of its own size.
-  const after = await phoneDoc(write("docs/tall/long.md", `# Long\n\n${long}\n\n## After\n\nWords.`), { docs, out });
+  const after = await phoneDoc(write("docs/tall/long.md", `# Long\n\n${long}\n\n## After\n\nWords.`), { docs, folder: out });
   assert.ok(read(after.to).pages.at(-1)[1] < 500, JSON.stringify(read(after.to).pages));
 });
 
@@ -121,9 +121,9 @@ test("a file over the limit gets smaller pictures, and one Chrome can't read is 
   write("docs/big/dots.bmp", dots(700));
   for (const name of ["broken", "torn"]) write(`docs/big/${name}.png`, "not a picture");
   const file = write("docs/big/plan.md", "# Big\n\n![Dots](dots.bmp)\n\n![Broken](broken.png)\n\n![Torn](torn.png)");
-  const full = await phoneDoc(file, { docs, out }), whole = read(full.to).bytes;
+  const full = await phoneDoc(file, { docs, folder: out }), whole = read(full.to).bytes;
   assert.match(full.warnings.join(), /read: Broken,.*read: Torn$/);
-  const small = await phoneDoc(file, { docs, out, most: whole * 0.7 });
+  const small = await phoneDoc(file, { docs, folder: out, most: whole * 0.7 });
   assert.ok(read(small.to).bytes <= whole * 0.7);
   assert.equal(small.warnings.length, 2);
 });
