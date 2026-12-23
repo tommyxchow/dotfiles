@@ -61,6 +61,8 @@ I read the first and last sentences and skim the rest, so a message opens with t
 2. **"Built this way, say if not"**, with any "Turned down" entries, when there is something I can veto.
 3. **The Next block**, while any question is open, with every open question.
 
+**Answer a question before any longer work.** When a message asks something, even beside a pick or an approval, write that answer before the posts, dispatches, and board work the rest calls for. When it needs more than a few quick lookups, say what you know and that you're checking the rest.
+
 **When I send several messages before you reply**, quote each one in a few words above its answer, in the order I sent them, so I can see none was skipped. One you already answered gets one line, like "answered at 2:40pm: it's live", and no second lookup.
 
 **The block's doc is one picks doc for your whole session**, `~/docs/picks/Picks <date>.md`, under `Verdict: needs you: <what>`, with each question laid out as `docs.md` says. Copy the worker's options in word for word, since the chat line leaves them out. When that file puts questions whole in chat, skip the doc, unless one needs its picture on my phone. The only other doc you write is a busy day's one overview, as `docs.md` says.
