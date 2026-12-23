@@ -259,6 +259,15 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **The limit:** "for actions like that happen often quickly we want to avoid animation" (12/19).
 - **Source:** 12/20, my words; `motion-pass` has the rest. Live.
 
+### Closing asks only when something would be lost
+
+![Closing a tab whose agent waits on me and a space of idle shells, before and after](design-picks/closing.webp)
+
+- **Won:** 89a, a tab whose agent waits on my answer asks first, in the box that asks for a space. 88a, a space with only idle shells closes at once.
+- **Lost:** a tab like that closing at once, which I had picked before, and a question for every space, whatever was in it.
+- **Why:** a question is worth its press only when it saves something. The agent's own question would have gone with the tab, and an idle shell has nothing to lose. When it can't be told whether one is idle, it asks.
+- **Source:** 12/22, questions 88 and 89. The box itself is from `own-dialogs`.
+
 ## Smaller calls, in my words
 
 - **Not everything is an icon** (12/19): letters drawn as icons looked "kinda unsharp. we don't HAVE to iconify everything btw only when it makes sense".
