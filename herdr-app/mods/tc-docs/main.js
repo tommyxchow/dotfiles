@@ -17,8 +17,8 @@
 // - The session a doc is from ends its row's line and leads its page as a link to it.
 // - A block of code has a button that copies it, one that wraps it when a line is too long, and one
 //   that types it into a session when the line above hands it to one.
-// - The copy button by a doc's title, on its row, by a heading, or over words just selected copies where that
-//   is, its title and path, to paste to a session.
+// - The copy button by a doc's title, on its row, or by a heading copies where that is, its title and
+//   path, to paste to a session. The one by words just selected copies those words and where they are, on one line.
 // - The doc on screen and its section are kept in shared state (HERE in shared/docs-open.js), where a
 //   session looks up what "this doc" means.
 // - Find marks every match in the open doc and scrolls to one, with the Changes panel's keys:
@@ -2129,7 +2129,7 @@ export default class Docs extends View {
   quoteAt(doc) {
     const picked = this.picked, { hash, parts, at, y } = picked ?? {};
     if (hash !== doc.hash || !at || !this.pane) return null;
-    const zoom = settings().zoom ?? 1, copy = this.copies.at(`quote-${doc.key}`, quoteLink(doc.title, [...parts].sort(([a], [b]) => a - b).map(([, words]) => words).join("\n\n"), doc.path, this.sectionOf(doc, Math.min(...parts.keys()) - 1)));
+    const zoom = settings().zoom ?? 1, copy = this.copies.at(`quote-${doc.key}`, quoteLink([...parts].sort(([a], [b]) => a - b).map(([, words]) => words).join(" "), doc.key, this.sectionOf(doc, Math.min(...parts.keys()) - 1)));
     const done = copy.done && picked.copied; // Not when what was copied is the selection before this one.
     if (picked.gone && !(picked.copied ? done : picked.over)) return null;
     const wide = textPx("Copy with path", TEXT_PX) + 2 * ICON_PX + 26, left = (at.x - this.pane.x) / zoom + 6, top = (at.y - this.pane.y) / zoom + 14 - (this.scrolls.get(doc.key).offset().y - y);

@@ -4480,13 +4480,13 @@ test("pressing the button by a selection copies it though the press clears it, a
   find(draw(), "quote").handlers.on_hover(true, cx);
   select(at, null); select(at + 1, null); // As Herdr does on the press.
   click(button(), copy);
-  assert.equal(copied, `Plan, section "Why": ${PLANS}/a.md\n\n> quick\n>\n> It`);
+  assert.equal(copied, `"quick It" (${key("a.md")}, "Why")`);
   assert.equal(text(button()), "Copied");
   wake(); await settle();
   assert.equal(button(), null);
   select(at + 1, "small");
   click(button(), copy);
-  assert.match(copied, /\n\n> small$/, "the next selection starts afresh");
+  assert.match(copied, /^"small" \(/, "the next selection starts afresh");
   select(at + 1, null);
   select(at, "quick"); find(draw(), "quote").handlers.on_hover(true, cx); find(draw(), "quote").handlers.on_hover(false, cx); select(at, null);
   assert.equal(button(), null, "a press elsewhere clears it");
@@ -4495,7 +4495,7 @@ test("pressing the button by a selection copies it though the press clears it, a
 test("the button by a selection knows where the pointer is and which selection was copied", async () => {
   const { docs, draw, cx } = await open({ "a.md": "# Plan\n\nVerdict: good, done.\n\nIt is quick.\n" });
   const wakes = []; let copied = [];
-  const copy = { ...cx, write_to_clipboard: (words) => { copied.push(words.split("> ")[1]); }, sleep: () => new Promise((resolve) => { wakes.push(resolve); }) }, button = () => quoted(draw());
+  const copy = { ...cx, write_to_clipboard: (words) => { copied.push(words.split('"')[1]); }, sleep: () => new Promise((resolve) => { wakes.push(resolve); }) }, button = () => quoted(draw());
   copy.spawn = (fn) => { fn(copy); };
   docs.show(key("a.md"), cx); docs.pane = { x: 0, y: 0 }; docs.height = 900; draw();
   const select = (words, position = { x: 200, y: 300 }) => docs.selects(docs.doc(), 2)(words && { text: words, ...(position && { position }) }, cx);
@@ -4546,7 +4546,7 @@ test("a doc's title, its row on the list and words selected in it each copy wher
   docs.selects(docs.doc(), 3)({ text: "second\nlines", position: { x: 200, y: 300 } }, cx);
   docs.selects(docs.doc(), 1)({ text: "first" }, cx);
   click(find(draw(), "copy-quote"), copy);
-  assert.equal(copied, `${link}\n\n> first\n>\n> second\n> lines`);
+  assert.equal(copied, `"first second lines" (${key("asks.md")})`, "one line, with no section over them");
   docs.selects(docs.doc(), 3)(null, cx); docs.selects(docs.doc(), 1)(null, cx);
   assert.equal(quoted(draw()), null);
 });

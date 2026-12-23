@@ -1,7 +1,7 @@
 // node --test herdr-app/shared/markdown.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codeOf, frontBlock, headless, splitFront, pageOf, pieceLines, sectionAt, splitAt, wordCount } from "./markdown.js";
+import { inShort, quoteLink, codeOf, frontBlock, headless, splitFront, pageOf, pieceLines, sectionAt, splitAt, wordCount } from "./markdown.js";
 
 const pieceAt = (page, line) => pieceLines(page).findLastIndex((start) => start <= line);
 const rows = (yaml) => frontBlock(`---\n${yaml}\n---\n`)[0]?.rows;
@@ -232,4 +232,16 @@ test("a long text is cut and counted the same as a split on the pattern does it"
   assert.equal(wordCount(odd), odd.split(/\s+/).length);
   const nul = "one\0two\n\nthree";
   assert.deepEqual(splitAt(nul, /\n(?:[ \t]*\n)+(?=\S)/g), ["one\0two", "three"]);
+});
+
+test("words copied from a doc are one line that says where they are, and long ones keep how they start and end", () => {
+  assert.equal(quoteLink("It waits\n\n  for the session", "~/docs/nav/plan.md", "Why"), '"It waits for the session" (~/docs/nav/plan.md, "Why")');
+  assert.equal(quoteLink("It waits", "~/docs/nav/plan.md"), '"It waits" (~/docs/nav/plan.md)');
+  // Quote marks in the words or the heading are single ones, so the line's own still show where each ends.
+  assert.equal(quoteLink('He said "go" now', "~/docs/nav/plan.md", 'The "old" way'), `"He said 'go' now" (~/docs/nav/plan.md, "The 'old' way")`);
+  const long = `The bar drew before the session had loaded. ${"Then more was said about it. ".repeat(20)}The sign-in test covers that case.`, short = inShort(long), [starts, ends] = short.split(" … ");
+  assert.ok(short.length <= 140 && starts.length > 40 && ends.length > 20, short);
+  assert.ok(long.startsWith(`${starts} `) && long.endsWith(` ${ends}`), "whole words, as they're written, so they can be searched for");
+  // With no spaces to cut at, as in Chinese or a long address, it's still short, and no emoji is cut in half.
+  for (const words of ["漢字".repeat(200), "😀".repeat(200), `https://example.com/${"a".repeat(300)}`]) assert.ok([...inShort(words)].length <= 140 && inShort(words).isWellFormed());
 });

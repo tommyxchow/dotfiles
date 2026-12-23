@@ -312,11 +312,21 @@ export function pieceLines({ blocks, body, above }) {
   });
 }
 
-// What Copy takes from a doc, a section of it, or words selected in it: enough for a person to know it
-// and for a session to open it.
+// What Copy takes from a doc or a section of it: enough for a person to know it and for a session to open it.
 export const pageLink = (title, path) => `${title}: ${path}`;
 export const sectionLink = (title, section, path) => `${title}, section "${section}": ${path}`;
-export const quoteLink = (title, words, path, section = null) => `${section ? sectionLink(title, section, path) : pageLink(title, path)}\n\n${words.trim().split("\n").map((line) => `> ${line}`.trim()).join("\n")}`;
+// Words selected in a doc, on one line, so they can go in the middle of a sentence. Long ones keep how they start and
+// end, which is enough to find them by. Not a line number: Docs never shows one, and the next save moves it.
+// A quote mark in them is a single one, so the line's own still show where they end.
+const AT_MOST = 140, FROM_START = 80, FROM_END = 40;
+const single = (words) => words.replaceAll('"', "'");
+export function inShort(words) {
+  const all = [...single(words).replace(/\s+/g, " ").trim()];
+  if (all.length <= AT_MOST) return all.join("");
+  const starts = all.slice(0, FROM_START).join("").replace(/(?<=.{40}) \S*$/, ""), ends = all.slice(-FROM_END).join("").replace(/^\S{0,20} /, "");
+  return `${starts.trim()} … ${ends.trim()}`;
+}
+export const quoteLink = (words, path, section = null) => `"${inShort(words)}" (${path}${section ? `, "${single(section)}"` : ""})`;
 
 const IMAGE = /!\[([^[\]]*)\]\((?:<([^<>]*)>|((?:[^()<>]|\([^()<>]*\))+?))(?:\s+"[^"]*")?\)/g;
 
