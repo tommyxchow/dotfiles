@@ -65,6 +65,7 @@ jobs:
   # With no Mac free for 15 minutes, GitHub gives up and calls the whole run failed,
   # and continue-on-error doesn't change that for a job that never started. So this
   # calls the run off at 13, and it ends as cancelled instead.
+  # bin/push-watch knows it by its name, and doesn't wait for a Mac that hasn't started.
   no-mac:
     name: call it off when no Mac is free
     runs-on: ubuntu-latest

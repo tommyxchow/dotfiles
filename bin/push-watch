@@ -6,7 +6,8 @@
 # the verdict, so output cut short by `tail` still tells the truth:
 #   GREEN       exit 0   every run and check finished and passed. A workflow
 #                        that starts after CI, and a GitHub Pages build, aren't
-#                        waited for, so the line names any it saw.
+#                        waited for, so the line names any it saw. Nor is a Mac
+#                        run no machine has started, once another run passed.
 #   NO CI       exit 0   pushed, and the commit has no workflow or check to wait for
 #   RED         exit 1   a run or check failed, was cancelled, or timed out. It's said as soon as one job has failed,
 #                        while the rest still run, so run this again for their results.
@@ -301,6 +302,24 @@ first_red() {
       --jq '[.jobs[] | select(.conclusion == "failure")] | sort_by(.completedAt)[0] // empty | "\(.databaseId) \(env.PW_NAME) / \(.name)\n"' 2>/dev/null
   done <<<"$runs" | grep -m 1 .
 }
+# no_mac_yet: whether every run still going waits only for a Mac, while another has passed. Such a run says so by a
+# job that calls it off when no Mac comes, as mac.yml's does, so its repo already counts it as nothing. It drops
+# them from `runs` and names their jobs in `unmet`. Once a Mac has started, that run can go red and is waited for.
+call_off="call it off when no Mac is free"
+no_mac_yet() {
+  local id status names all=
+  grep -q $'^[^\t]*\tcompleted\tsuccess\t' <<<"$runs" || return
+  while IFS=$'\t' read -r id status _; do
+    [ "$status" != completed ] || continue
+    names=$(PW_OFF=$call_off limited 30 gh run view "$id" -R "$repo" --json jobs --jq '
+      [.jobs[] | select(.name != env.PW_OFF)] as $rest
+      | select(any(.jobs[]; .name == env.PW_OFF) and $rest != [] and all($rest[]; .status == "queued"))
+      | $rest | map(.name) | join(", ")' 2>/dev/null) && [ -n "$names" ] || return
+    all="$all, $names"
+  done <<<"$runs"
+  unmet=${all#, }
+  runs=$(grep $'^[^\t]*\tcompleted\t' <<<"$runs")
+}
 # errors_of <job id>: what the job marked as an error, without GitHub's own last word. Its log would say more, but
 # gh won't print one with colors in it, and a long one takes minutes to read on Windows.
 errors_of() {
@@ -310,14 +329,14 @@ errors_of() {
 
 # `finished` means the last look that worked saw every run done, and `looked`
 # that one did work. At the deadline its answer stands, even if a later look failed.
-SECONDS=0 errors=0 runs= before= finished= looked= stuck=
+SECONDS=0 errors=0 runs= before= finished= looked= stuck= unmet=
 while [ -n "$has_ci" ]; do
   if now=$(list_runs); then
-    errors=0 runs=$now finished= looked=1
+    errors=0 runs=$now finished= looked=1 unmet=
     if [ -n "$runs" ]; then
       # All done, and the same on two looks, in case a second workflow's run
       # shows up a moment after a quick first one.
-      if ! cut -f2 <<<"$runs" | grep -qvx completed; then
+      if ! cut -f2 <<<"$runs" | grep -qvx completed || no_mac_yet; then
         finished=1
         [ "$runs" != "$before" ] || break
       else
@@ -397,6 +416,7 @@ while IFS=$'\t' read -r id _ conclusion run_url _ workflow; do
        fi ;;
   esac
 done <<<"$runs"
+[ -z "$unmet" ] || notes="$notes, no Mac has started $unmet, so the nightly run covers it"
 aside() { [ -z "$notes" ] || echo " (${notes#, })"; }
 
 [ -z "$red" ] || note failed

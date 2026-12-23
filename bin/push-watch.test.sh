@@ -54,6 +54,20 @@ done
 look 1 "[${passed/success/failure}, ${running/1/2}]"; rm "$FAKE/looks/2.json"; jobs 2 "$going"; echo more >>README.md; git commit -qam again
 expect 1 'RED: *check / shell 1 failed*' "but a run that ended red is, while another runs"
 
+# A Mac run no machine has started yet, which calls itself off later, beside one that passed.
+macs='{"databaseId": 2, "status": "queued", "conclusion": "", "workflowName": "mac"}'
+off='{"name": "call it off when no Mac is free", "status": "in_progress", "conclusion": "", "steps": [{}]}'
+queued='{"name": "test (macos)", "status": "queued", "conclusion": "", "steps": []}'
+fresh; look 1 "[$running, $macs]"; look 2 "[$passed, $macs]"; jobs 1 "$win"; jobs 2 "$queued,$off"
+expect 0 'GREEN: CI passed *(no Mac has started test (macos), so the nightly run covers it)*runs/1' "a Mac that never started isn't waited for"
+noted "pushed passed *runs/1"
+fresh; look 1 "[$passed, ${macs/queued/in_progress}]"; jobs 1 "$win"; jobs 2 "${queued/queued/in_progress},$off"
+expect 3 "NO RESULT: *hadn't finished*" "one that runs is" main 1
+jobs 2 "$queued"
+expect 3 "NO RESULT: *hadn't finished*" "and so is one whose run is never called off" main 1
+fresh; look 1 "[${passed/success/skipped}, $macs]"; jobs 1 "$win"; jobs 2 "$queued,$off"
+expect 3 "NO RESULT: *hadn't finished*" "with nothing passed yet the rest is waited for" main 1
+
 for bad in cancelled action_required; do
   fresh; look 1 "[${passed/success/$bad}]"; jobs 1 ''
   expect 1 "RED: *check $bad*" "a run that ended $bad is red"
