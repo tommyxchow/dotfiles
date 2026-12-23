@@ -100,8 +100,8 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
     for (const push of pushes) {
       if (inReview.has(push.branch)) continue;
       const own = made.get(commitIn(repo, push.sha)), mine = own && `${own.checkout.at.checkout} ${push.branch}`;
-      // Once a later push passed, everything in the ones before it did too.
-      const old = now - push.at >= (push.state === "passed" ? PASSED_MS : FAILED_MS), settled = passed.has(push.branch);
+      // Once a later push passed, everything in the ones before it did too, but for what only the nightly run tests.
+      const old = now - push.at >= (push.state === "passed" ? PASSED_MS : FAILED_MS), settled = passed.has(push.branch) && !push.nightly;
       // What a session put on the main branch is still what it shipped after others pushed: with nothing wrong left of it once one of
       // those passed, and with no word of CI where GitHub had no machine or a newer push took its place, which nothing else would say.
       const replaced = push.state === "stopped" && later.has(push.branch), stands = mine && onMain(push) && (settled ? now - push.at < PASSED_MS && push.state !== "running" : (push.state === "unrun" || replaced) && !old);
@@ -112,7 +112,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
       // so a failure there still shows.
       const tells = mine && (push.state === "unrun" || (stands && replaced) ? `${mine} unrun` : mine), said = told.has(mine) || told.has(tells);
       if (tells) told.add(tells);
-      if (over || said) continue;
+      if (over || (said && !push.nightly)) continue;
       rows.push({ id: `push-${repo}-${push.branch}-${push.sha}`, state: stands && settled ? "passed" : stands && replaced ? "replaced" : push.state === "running" && onMain(push) ? "checking" : push.state, where: push.where, checkout: own?.checkout, whose: own?.whose, title: push.title, url: push.url, at: push.at, pushed: push.pushed, main: onMain(push) });
     }
   }

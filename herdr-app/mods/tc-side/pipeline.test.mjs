@@ -45,6 +45,7 @@ test("a passed push shows for an hour and only the newest on its branch; a faile
   assert.deepEqual(rows({ pushes: [push("a", "passed", 60)] }), []);
   assert.deepEqual(rows({ pushes: [push("b", "passed", 5), push("a", "passed", 9)] }), ["Add b: CI passed"]);
   assert.deepEqual(rows({ pushes: [push("b", "passed", 90), push("a", "failed", 95)] }), [], "fixed, though the fix is no longer shown");
+  assert.deepEqual(rows({ pushes: [push("b", "passed", 90), push("a", "failed", 95, { nightly: true })] }), ["Add a: CI failed"], "but a nightly run's failure, since a push may not run what failed there");
   assert.deepEqual(rows({ pushes: [push("b", "running", 1), push("a", "failed", 9)] }), ["Add a: CI failed", "Add b: CI running"]);
   assert.deepEqual(rows({ pushes: [push("b", "passed", 1, { branch: "other" }), push("a", "failed", 9)] }), ["Add a: CI failed", "Add b: CI passed"]);
   assert.deepEqual(rows({ pushes: [push("a", "failed", 7 * DAY / MIN)] }), []);

@@ -284,32 +284,36 @@ async function me(checkout) {
   return (await ask(["config", "get", "user", "-h", server], checkout).catch(() => "")) || ask(["api", "user", "-q", ".login"], checkout);
 }
 
-// A scheduled run, or one for a pull request, isn't a push's.
+// A run for a pull request isn't a push's. The last scheduled one, like a nightly run, counts against the push it tested, and only when it
+// failed and the same workflow hasn't passed on a push since.
 async function pushes(checkout) {
-  const fields = "headSha,headBranch,status,conclusion,displayTitle,createdAt,updatedAt,url";
-  const runs = JSON.parse(await ask(["run", "list", "--user", await me(checkout), "--event", "push", "--limit", String(RUNS), "--json", fields], checkout));
-  return stillThere(checkout, pushesFrom(await excused(checkout, runs)));
+  const fields = "headSha,headBranch,status,conclusion,displayTitle,createdAt,updatedAt,url,workflowName", who = await me(checkout);
+  const list = async (event, limit) => JSON.parse(await ask(["run", "list", "--user", who, "--event", event, "--limit", String(limit), "--json", fields], checkout));
+  const [runs, nights] = await Promise.all([list("push", RUNS), list("schedule", 1).catch(() => [])]), titled = (night) => runs.find((one) => one.headSha === night.headSha)?.displayTitle ?? night.displayTitle;
+  const since = (night) => runs.some((one) => one.workflowName === night.workflowName && one.headBranch === night.headBranch && one.conclusion === "success" && one.createdAt > night.createdAt);
+  const failed = nights.filter((one) => one.conclusion === "failure" && !since(one)).map((one) => ({ ...one, displayTitle: titled(one), nightly: true }));
+  return stillThere(checkout, pushesFrom((await excused(checkout, [...runs, ...failed])).filter((one) => !(one.nightly && one.lost))));
 }
 
 // GitHub calls a run failed when it found no machine for one of its jobs, though nothing in it
-// failed. Such a run is given back as cancelled, which is what its job says, and as `lost`. Only the job's note
-// tells it from one cancelled for another reason, and bin/push-watch goes by the same note. `where` is the
-// systems its bad jobs were on, without the ones cancelled when another failed.
-// Asked only when a run failed, all of them at once, and with no answer they stay failed.
-const NO_RUNNER = "was not acquired by Runner";
+// failed, and the Mac run here calls itself off just before that. Such a run is given back as cancelled, and as
+// `lost`: one of its jobs was cancelled before its first step, and none failed, or was stopped once it ran, by its time limit
+// too, unless the whole run was called off. bin/push-watch goes by the same rule.
+// `where` is the systems its bad jobs were on, without the ones cancelled when another failed.
+// Asked only when a run failed or was cancelled, all of them at once, and with no answer they stay as they were.
 // GitHub charges by how many jobs a query could return, and the sidebar asks every minute. A run
 // with more bad ones than this stays failed.
 const JOBS = 20;
 async function excused(checkout, runs) {
-  const failed = runs.filter((one) => one.conclusion === "failure");
+  const failed = runs.filter((one) => one.conclusion === "failure" || one.conclusion === "cancelled");
   if (!failed.length) return runs;
-  const bad = "conclusions: [ACTION_REQUIRED, CANCELLED, FAILURE, STALE, STARTUP_FAILURE, TIMED_OUT]", jobsOf = `checkRuns(first: ${JOBS}, filterBy: {${bad}}) { totalCount nodes { name conclusion annotations(first: 20) { nodes { message } } } }`;
-  const query = `query(${failed.map((_, i) => `$u${i}: URI!`)}) { ${failed.map((_, i) => `r${i}: resource(url: $u${i}) { ... on WorkflowRun { checkSuite { ${jobsOf} } } }`).join(" ")} }`;
+  const bad = "conclusions: [ACTION_REQUIRED, CANCELLED, FAILURE, STALE, STARTUP_FAILURE, TIMED_OUT]", jobsOf = `checkRuns(first: ${JOBS}, filterBy: {${bad}}) { totalCount nodes { name conclusion steps(first: 1) { totalCount } } }`;
+  const query = `query(${failed.map((_, i) => `$u${i}: URI!`)}) { ${failed.map((_, i) => `r${i}: resource(url: $u${i}) { ... on WorkflowRun { checkSuite { conclusion ${jobsOf} } } }`).join(" ")} }`;
   const answer = await ask(["api", "graphql", "--hostname", placeOf(failed[0].url).split("/")[0], "-f", `query=${query}`, ...failed.flatMap((one, i) => ["-f", `u${i}=${one.url}`])], checkout).then(JSON.parse).catch(() => null);
-  const noMachine = (job) => job.conclusion === "CANCELLED" && job.annotations.nodes.some((note) => note.message.includes(NO_RUNNER));
   const known = new Map(failed.map((one, i) => {
-    const { totalCount, nodes: jobs = [] } = answer?.data?.[`r${i}`]?.checkSuite?.checkRuns ?? {}, lost = totalCount > 0 && totalCount === jobs.length && jobs.every(noMachine);
-    return [one, { ...one, where: systemsOf(jobs.filter((job) => lost || job.conclusion !== "CANCELLED")), ...(lost && { conclusion: "cancelled", lost }) }];
+    const suite = answer?.data?.[`r${i}`]?.checkSuite, { totalCount, nodes: jobs = [] } = suite?.checkRuns ?? {}, off = (suite?.conclusion ?? one.conclusion).toLowerCase() === "cancelled", unmet = (job) => job.steps.totalCount === 0;
+    const lost = totalCount === jobs.length && jobs.some(unmet) && jobs.every((job) => job.conclusion === "CANCELLED" && (unmet(job) || off));
+    return [one, { ...one, where: systemsOf(jobs.filter((job) => (lost ? unmet(job) : job.conclusion !== "CANCELLED"))), ...(lost && { conclusion: "cancelled", lost }) }];
   }));
   return runs.map((one) => known.get(one) ?? one);
 }
@@ -367,7 +371,7 @@ export function pushesFrom(runs) {
     const state = checksState(checks), stopped = checks.find((check) => check.conclusion === "CANCELLED" && !check.lost), lost = checks.find((check) => check.lost);
     // The run to open is the one that says why.
     const shown = { failed: checks.find((check) => FAILED_CHECKS.has(check.conclusion)), running: checks.find((check) => check.status !== "COMPLETED"), stopped, unrun: lost }[state] ?? checks[0];
-    return { sha: shown.headSha, from: runsIn(shown), branch: shown.headBranch, title: shown.displayTitle, state, ...(shown.where?.length && { where: shown.where }), url: shown.url, pushed: Math.min(...all.map((one) => Date.parse(one.createdAt))), at: Math.max(...all.map((one) => Date.parse(one.updatedAt))) };
+    return { sha: shown.headSha, from: runsIn(shown), branch: shown.headBranch, title: shown.displayTitle, state, ...(shown.where?.length && { where: shown.where }), ...(checks.some((check) => check.nightly && check.conclusion === "FAILURE") && { nightly: true }), url: shown.url, pushed: Math.min(...all.map((one) => Date.parse(one.createdAt))), at: Math.max(...all.map((one) => Date.parse(one.updatedAt))) };
   }).sort((a, b) => b.pushed - a.pushed);
 }
 

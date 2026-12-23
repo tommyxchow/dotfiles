@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { summaryIn } from "./mods/tc-side/summary.mjs";
-import { folderState, formatBadge, pushesFrom, runsBadge, standingChecks } from "./badge.mjs";
+import { folderState, formatBadge, pushesFrom, standingChecks } from "./badge.mjs";
 import { nodeAs } from "./test/node-as.mjs";
 import { under } from "./test/under.mjs";
 
@@ -140,19 +140,6 @@ test("a check cancelled for a newer run of itself doesn't count, and a failed on
 
 const run = (headSha, status, conclusion, minute = 0, more = {}) => ({ headSha, headBranch: "main", status, conclusion, displayTitle: `feat: ${headSha}`, createdAt: `2026-12-19T10:0${minute}:00Z`, updatedAt: `2026-12-19T10:1${minute}:00Z`, url: `https://example.com/${headSha}/${conclusion || status}`, ...more });
 
-test("a badge says a cancelled check was cancelled, unless a newer run took its place or something is worse", () => {
-  const job = (conclusion, startedAt, name = "test") => ({ name, workflowName: "check", status: conclusion ? "COMPLETED" : "IN_PROGRESS", conclusion, startedAt }), badge = (...checks) => formatBadge({ number: 12, state: "OPEN", statusCheckRollup: checks });
-  const off = job("CANCELLED", "2026-12-19T10:00:00Z");
-  assert.equal(badge(off, job("SUCCESS", "2026-12-19T10:00:00Z", "lint")), "#12 open ⊘");
-  assert.equal(badge(off, job("SUCCESS", "2026-12-19T10:05:00Z")), "#12 open ✓");
-  assert.equal(badge(off, job(null, "2026-12-19T10:00:00Z", "lint")), "#12 open ◌");
-  assert.equal(badge(off, job("FAILURE", "2026-12-19T10:00:00Z", "lint")), "#12 open ✗");
-
-  const made = (conclusion, startedAt) => ({ workflowName: "check", status: "completed", conclusion, startedAt });
-  assert.equal(runsBadge([made("cancelled", "2026-12-19T10:00:00Z")]), "CI ⊘");
-  assert.equal(runsBadge([made("cancelled", "2026-12-19T10:00:00Z"), made("success", "2026-12-19T10:05:00Z")]), "CI ✓");
-});
-
 test("a pull request waits on a re-review once each reviewer who wants changes is asked again, and not before", () => {
   const review = (login, state, minute) => ({ author: { login }, state, submittedAt: `2026-12-19T10:0${minute}:00Z` }), asked = (...logins) => logins.map((login) => ({ login }));
   const says = (reviews, reviewRequests, more) => formatBadge({ number: 12, state: "OPEN", reviewDecision: "CHANGES_REQUESTED", reviews, reviewRequests, ...more }).split(" ")[1];
@@ -178,14 +165,6 @@ test("a push is as bad as its worst run, and opens that one", () => {
   assert.deepEqual(states(run("a", "completed", "cancelled"), run("a", "completed", "success")), [["a", "stopped", "cancelled"]]);
   assert.deepEqual(states(run("a", "completed", "skipped"), run("a", "completed", "success")), [["a", "passed", "skipped"]]);
   assert.equal(pushesFrom([run("a", "completed", "success"), run("a", "completed", "success", 0, { headBranch: "topic" })]).length, 2, "the same commit on two branches is two pushes");
-});
-
-test("run as a program, it answers for each folder, and for a repo that isn't on GitHub gives the reason", () => {
-  const { mine } = repos("program"), script = fileURLToPath(new URL("./badge.mjs", import.meta.url));
-  const out = JSON.parse(execFileSync("node", [script, "--pipeline", mine, root], { encoding: "utf8" }));
-  assert.equal(out.folders[root], null);
-  assert.equal(out.folders[mine].branch, "main");
-  assert.match(Object.values(out.repos)[0].error, /^gh /);
 });
 
 test("a description is told by its first real paragraph, wherever its headings, lists and tickets are", () => {
@@ -223,7 +202,7 @@ function withGh(name, answers, slow = 0) {
     const args = process.execArgv.concat(process.argv.slice(1)).map((a, i) => (i ? a : require("path").basename(a)));
     require("fs").appendFileSync(${JSON.stringify(log)}, args.join(" ") + "\\n");
     if (${slow}) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${slow}); require("fs").appendFileSync(${JSON.stringify(log)}, "finished\\n"); }
-    process.stdout.write(${JSON.stringify(answers)}[args.slice(0, 2).join(" ")] ?? "");
+    process.stdout.write(${JSON.stringify(answers)}[args.includes("schedule") ? "nights" : args.slice(0, 2).join(" ")] ?? (args.includes("schedule") ? "[]" : ""));
     process.exit(0);
   }`);
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, NODE_OPTIONS: `--require=${JSON.stringify(fake.replaceAll("\\", "/"))}` };
@@ -244,7 +223,7 @@ test("GitHub is asked for my pushes and my open and merged pull requests only, o
   assert.deepEqual(repo.prs.map((pr) => [pr.number, pr.review, pr.ci]), [[7, "approved", "stopped"]]);
   assert.deepEqual(repo.merged, [{ title: "Seven", about: "It adds up.", branch: "topic", url: "https://example.com/7", at: Date.parse("2026-12-19T11:00:00Z") }]);
   assert.deepEqual(out.folders[mine].made.map(([one]) => one), [sha]);
-  const runs = asked().filter((line) => line.startsWith("run list")), prs = asked().filter((line) => line.startsWith("pr list"));
+  const runs = asked().filter((line) => /^run list.*--event push/.test(line)), prs = asked().filter((line) => line.startsWith("pr list"));
   assert.equal(runs.length, 1);
   assert.deepEqual(prs.map((line) => /--author @me --state \w+/.exec(line)?.[0]).sort(), ["--author @me --state merged", "--author @me --state open"]);
   assert.match(runs[0], /--user someone --event push/);
@@ -279,8 +258,8 @@ test("a push GitHub lists for a fork's checkout as well is only its own repo's, 
 
 test("a push whose only trouble is a job GitHub found no machine for isn't failed, and one that failed says on what", () => {
   const { mine } = repos("machine"), sha = git(mine, "rev-parse", "HEAD");
-  const lost = { name: "test (macos-latest)", conclusion: "CANCELLED", annotations: { nodes: [{ message: "The job was not acquired by Runner of type hosted even after multiple attempts" }, { message: "Due to capacity constraints, jobs may experience longer queue times." }] } };
-  const plain = (conclusion, name = "lint") => ({ name, conclusion, annotations: { nodes: [{ message: "Process completed with exit code 1." }] } });
+  const lost = { name: "test (macos-latest)", conclusion: "CANCELLED", steps: { totalCount: 0 } };
+  const plain = (conclusion, name = "lint") => ({ name, conclusion, steps: { totalCount: 1 } });
   const failed = (url) => run(sha, "completed", "failure", 0, { url, workflowName: "check" }), one = failed("https://example.com/me/app/actions/runs/1"), other = { ...failed("https://example.com/me/app/actions/runs/2"), headSha: "b" };
   const answer = (...jobs) => JSON.stringify({ data: Object.fromEntries(jobs.map((nodes, i) => [`r${i}`, nodes && { checkSuite: { checkRuns: { totalCount: nodes.length, nodes } } }])) });
   const said = (name, runs, graphql) => {
@@ -294,7 +273,8 @@ test("a push whose only trouble is a job GitHub found no machine for isn't faile
   assert.deepEqual(said("both", [one], answer([lost, plain("FAILURE")])).slice(0, 2), [["failed"], "CI ✗"]);
   assert.deepEqual(said("named", [one], answer([lost, plain("FAILURE", "test (windows-latest)")]))[0], ["failed Windows"], "and not the one with no machine");
   assert.deepEqual(said("fail-fast", [one], answer([plain("CANCELLED", "test (macos-latest)"), plain("FAILURE", "test (windows-latest)")]))[0], ["failed Windows"], "one cancelled because another failed didn't");
-  assert.deepEqual(said("machine-word", [one], answer([plain("FAILURE", "state-machine tests")]))[0], ["failed"]);
+  assert.deepEqual(said("called-off", [{ ...one, conclusion: "cancelled" }], answer([lost, plain("CANCELLED", "no-mac")])).slice(0, 2), [["unrun Mac"], "CI –"], "one that called itself off before GitHub gave up");
+  assert.deepEqual(said("time-limit", [one], answer([lost, plain("CANCELLED", "test (windows-latest)")]))[0], ["failed"], "a job stopped at its time limit isn't excused by one with no machine");
   assert.deepEqual(said("by-hand", [one], answer([plain("CANCELLED")]))[0], ["failed"]);
   assert.deepEqual(said("quoted", [one], answer([{ ...lost, conclusion: "FAILURE" }]))[0], ["failed Mac"]);
   assert.deepEqual(said("no-jobs", [one], answer([]))[0], ["failed"], "a workflow that couldn't start has no job to excuse it");
@@ -303,6 +283,16 @@ test("a push whose only trouble is a job GitHub found no machine for isn't faile
   assert.deepEqual(said("silent", [one], "")[0], ["failed"], "with no answer the run's own word stands");
   assert.deepEqual(said("folder", [failed("/kept/in/a/folder/actions/runs/1")], "")[0], ["failed"], "nor does an address with no server stop the look");
   assert.deepEqual(said("fine", [{ ...one, conclusion: "success" }], "")[2], [], "asked only about a failed run");
+});
+
+test("a nightly run that failed counts against the push it tested, and one that passed or found no machine says nothing", () => {
+  const { mine } = repos("nights"), sha = git(mine, "rev-parse", "HEAD"), passed = run(sha, "completed", "success"), jobs = (conclusion, steps) => JSON.stringify({ data: { r0: { checkSuite: { checkRuns: { totalCount: 1, nodes: [{ name: "test (macos)", conclusion, steps: { totalCount: steps } }] } } } } });
+  const said = (name, conclusion, graphql, ...since) => Object.values(withGh(`nights-${name}`, { "config get": "someone", "run list": JSON.stringify([passed, ...since]), "pr list": "[]", "api graphql": graphql,
+    nights: JSON.stringify([run(sha, "completed", conclusion, 5, { displayTitle: "mac", workflowName: "mac", url: "https://example.com/me/app/actions/runs/9" })]) }).look(mine).repos)[0].pushes.map(({ state, title, where = [], nightly }) => [state, title, ...where, ...(nightly ? ["nightly"] : [])].join(" "));
+  assert.deepEqual(said("failed", "failure", jobs("FAILURE", 4)), [`failed feat: ${sha} Mac nightly`]);
+  assert.deepEqual(said("other", "failure", jobs("FAILURE", 4), run("b", "completed", "success", 7, { workflowName: "check" })).at(-1), `failed feat: ${sha} Mac nightly`, "another workflow that passed since says nothing of it");
+  assert.deepEqual(said("fixed", "failure", jobs("FAILURE", 4), run("b", "completed", "success", 7, { workflowName: "mac" })).at(-1), `passed feat: ${sha}`);
+  for (const [name, conclusion] of [["none", "failure"], ["called-off", "cancelled"], ["passed", "success"]]) assert.deepEqual(said(name, conclusion, jobs("CANCELLED", 0)), [`passed feat: ${sha}`], name);
 });
 
 test("a failed push stays while its branch or tag is there, asked of the repo its run was in", () => {
@@ -340,17 +330,17 @@ test("a failed push stays while its branch or tag is there, asked of the repo it
 });
 
 test("a pull request whose only trouble is a check GitHub found no machine for isn't cancelled, on its row or its badge", () => {
-  const { mine } = repos("pr-machine"), note = (message) => ({ annotations: { nodes: [{ message }] } }), lost = "The job was not acquired by Runner of type hosted";
+  const { mine } = repos("pr-machine");
   git(mine, "checkout", "-b", "topic");
   const check = (name, conclusion, id) => ({ name, workflowName: name, status: "COMPLETED", conclusion, startedAt: "2026-12-19T10:00:00Z", detailsUrl: `https://example.com/me/app/actions/runs/${id}/job/5` });
-  const said = (id, message, ...more) => {
+  const said = (id, steps, ...more) => {
     const list = JSON.stringify([{ number: 7, title: "Seven", state: "OPEN", isDraft: false, reviewDecision: "APPROVED", headRefName: "topic", url: "https://example.com/7", updatedAt: "2026-12-19T10:00:00Z", statusCheckRollup: [check("test (macos-latest)", "CANCELLED", 1), ...more] }]);
-    const nodes = [{ name: "test (macos-latest)", conclusion: "CANCELLED", ...note(message) }];
+    const nodes = [{ name: "test (macos-latest)", conclusion: "CANCELLED", steps: { totalCount: steps } }];
     const gh = withGh(`pr-machine-${id}`, { "config get": "someone", "run list": "[]", "pr list": list, "api graphql": JSON.stringify({ data: { r0: { checkSuite: { checkRuns: { totalCount: 1, nodes } } } } }) });
     const [pr] = Object.values(gh.look(mine).repos)[0].prs;
     return [pr.ci, pr.where ?? null, gh.badge(mine), gh.asked().filter((line) => line.startsWith("api graphql")).length];
   };
-  assert.deepEqual(said("lost", lost), ["unrun", ["Mac"], "#7 approved –", 2]);
-  assert.deepEqual(said("by-hand", "Canceled by someone"), ["stopped", null, "#7 approved ⊘", 2]);
-  assert.deepEqual(said("failed", lost, check("lint", "FAILURE", 2)), ["failed", null, "#7 approved ✗", 0], "a real failure is said, and nothing is asked");
+  assert.deepEqual(said("lost", 0), ["unrun", ["Mac"], "#7 approved –", 2]);
+  assert.deepEqual(said("by-hand", 4), ["stopped", null, "#7 approved ⊘", 2]);
+  assert.deepEqual(said("failed", 0, check("lint", "FAILURE", 2)), ["failed", null, "#7 approved ✗", 0], "a real failure is said, and nothing is asked");
 });

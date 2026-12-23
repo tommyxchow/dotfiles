@@ -16,33 +16,29 @@ substitutes for the review step in `.claude/CLAUDE.md`.
 
 ## CI
 
-`.github/workflows/check.yml` runs the Node tests and every `*.test.sh`
-suite on a macOS and a Windows runner on each push to `main`, and on demand
-from the Actions tab. It is where a change first meets bash 3.2 and zsh, so
-it stands in for my work Mac. It doesn't run the installer, so the check
-above still gates a change. A push here is watched like any other, as the
-global push rule says. A job takes about eight minutes on
-macOS and 13 on Windows (measured 2026-12-21). Windows takes about 25
-when the push changes `plugins/tc/skills/hq/`, the sidebar's `finish.mjs`,
-`joined.mjs`, `let-finish.mjs` or `asks.js`, `check.yml`, or `shell-words.jq`, since only
-then do four slow `hq` suites, `finished-workers`, `hq-wait`, `save-close`, and
-`hooks`, run there. `push-watch main` pushes and watches in one go. Its default
-25-minute deadline is too short for those pushes, so give them
-`push-watch main 3300`. CI runs only
-on `main`, so a push to any other branch here ends in `NO RESULT`. A run started
-by hand runs everything on both.
+`.github/workflows/check.yml` runs every test on Windows on each push to
+`main`, the Node tests and the `*.test.sh` suites side by side. A push here is
+watched like any other, as the global push rule says, and `push-watch main`
+pushes and watches in one go. Neither workflow runs the installer, so the check
+above still gates a change. CI runs only on `main`, so a push to any other
+branch here ends in `NO RESULT`.
+
+`mac.yml` runs the same tests on a Mac once a night, and on a push that
+changes a shell script, the installer, or a file of Herdr's that has a Mac case,
+which its `paths` list. It's where a change first meets bash 3.2 and zsh, so it
+stands in for my work Mac. Anything else is taken to work there, so don't start
+a Mac run for it. Add one of Herdr's files to `paths` when it gains a Mac case. When GitHub
+has no Mac free, the run calls itself off and counts as nothing: never rerun it
+or wait for it.
 
 Before a push, run the Node tests and shell suites that cover the changed files;
 a session landing several branches runs every Node test once. Hold the push
-while `main`'s last finished run is red, unless the push fixes it. A run that
-failed only because GitHub had no machine free doesn't count as red.
+while `main`'s last finished run is red, unless the push fixes it.
 
 A suite that fails on one runner only is a platform bug, not a flake, so fix
-it. A Node test that can't be fixed yet is marked `todo` with its reason, as
-`invariants.test.mjs` does. The shell suites have no such marker, so a shell
-case is fixed rather than wrapped in a platform check, and a suite never
-skips on one runner to hide a failure. The four `hq` suites above skip on
-Windows only because nothing they read changed.
+it. A Node test that can't be fixed yet is marked `todo` with its reason. The
+shell suites have no such marker, so a shell case is fixed rather than wrapped
+in a platform check, and a suite never skips on one runner to hide a failure.
 
 ## Personal first, work compatible
 

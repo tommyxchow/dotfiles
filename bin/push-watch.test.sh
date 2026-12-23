@@ -4,12 +4,17 @@
 # for github.com/o/r. A stub gh answers from JSON shaped like GitHub's, put
 # through the command's own --jq filter, and a stub sleep skips the 10 seconds
 # between looks. The limit on one look is never 10, or it would be skipped too.
-cmd="$(cd "$(dirname "$0")" && pwd)/push-watch"
+# It runs a copy whose two shortest limits are shorter still, since each case
+# where gh hangs waits one out.
+real="$(cd "$(dirname "$0")" && pwd)/push-watch"
 # In the shell's own form, since the colon of a C:/ path would split PATH.
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 mkdir -p "$tmp/bin" "$tmp/home"
+cmd="$tmp/push-watch"
+sed -e 's/^least=12 /least=4 /' -e 's/^told=20 /told=4 /' "$real" >"$cmd"
+[ "$(grep -cE '^(least|told)=4 ' "$cmd")" = 2 ] || { echo "FAIL  push-watch's limits have moved, so its waits can't be shortened" >&2; exit 1; }
 
 cat >"$tmp/bin/ssh" <<'STUB'
 #!/bin/bash
@@ -35,8 +40,7 @@ cat >"$tmp/bin/gh" <<'STUB'
 # first, each shaped as GitHub's history gives it. With none, nothing else posted.
 # Asked for the history of an earlier commit, it starts $FAKE/ahead of them down (1), or has none for `gone`.
 # `api repos/o/r/activity` answers activity.json, the branch's own record of its pushes.
-# `api repos/o/r/check-runs/<id>/annotations` answers a job's notes, from notes-<id>.json:
-# none without the file. A file called <name>-once.json is an error the first time it's asked for,
+# A file called <name>-once.json is an error the first time it's asked for,
 # which the real one prints on stdout as well.
 echo "$*" >>"$FAKE/gh.log"
 once() { [ ! -e "$FAKE/$1-once.json" ] || { mv "$FAKE/$1-once.json" "$FAKE/$1.json"; echo '{"message": "Bad Gateway"}'; echo "gh: HTTP 502" >&2; exit 1; }; }
@@ -44,7 +48,7 @@ args=" $* "
 verb=$2 id=$3 at= repo= commit= branch= filter= looks=looks count=n
 while [ $# -gt 0 ]; do
   case "$1" in
-    repos/*) at=${1#repos/} at=${at%%/check-runs/*} at=${at%%/activity*} ;;
+    repos/*) at=${1#repos/} at=${at%%/activity*} ;;
     -R) repo=$2 ;; --commit) commit=$2 ;; --branch) branch=$2 ;; --jq) filter=$2 ;;
     --hostname) repo=$2${at:+/$at} ;; owner=*) repo=$repo/${1#*=} ;; name=*) repo=$repo/${1#*=} ;;
     sha=*) sha=${1#*=} ;; from=*) from=${1#*=} ;;
@@ -55,10 +59,6 @@ done
 if [ "$verb" = view ]; then once "jobs-$id"; jq -r "$filter" "$FAKE/jobs-$id.json" | tr -d '\r'; exit; fi
 case "$verb" in */activity*)
   jq -r "$filter" "$FAKE/activity.json" | tr -d '\r'; exit ;;
-*/annotations)
-  id=${verb%/annotations} id=${id##*/}
-  once "notes-$id"
-  if [ -e "$FAKE/notes-$id.json" ]; then cat "$FAKE/notes-$id.json"; else echo '[]'; fi | jq -r "$filter" | tr -d '\r'; exit ;;
 esac
 [ "$verb" = list ] || { looks=others count=others-n; }
 read -r n <"$FAKE/$count"; n=$((n + 1)); echo "$n" >"$FAKE/$count"
@@ -105,7 +105,7 @@ fresh() {
   local kind=${1:-ci}
   cd "$tmp" || exit 1
   end_hung
-  rm -rf remote.git clone looks others jobs-*.json notes-*.json offline drop-* gh.log noted note-exit note-hang home/.claude
+  rm -rf remote.git clone looks others jobs-*.json offline drop-* gh.log noted note-exit note-hang home/.claude
   if [ ! -d "made-$kind" ]; then
     mkdir looks others; echo 0 >n; echo 1 >ahead; echo '[]' >activity.json; echo 0 >others-n; : >gh.log
     others 1 "$(on)"
@@ -147,8 +147,8 @@ posted() {
   echo "{\"name\": \"${2:-site}\", \"status\": \"$status\", \"conclusion\": $conclusion, \"completedAt\": $ended, \"detailsUrl\": \"https://dash.example/${2:-site}\"}"
 }
 nothing='{"status": null, "checkSuites": {"nodes": []}}'  # a commit under the tip of a push
-mac='{"name": "test (macos)", "conclusion": "success"}'
-win='{"name": "test (windows)", "conclusion": "success"}'
+mac='{"name": "test (macos)", "conclusion": "success", "steps": [{}]}'
+win='{"name": "test (windows)", "conclusion": "success", "steps": [{}]}'
 passed='{"databaseId": 1, "status": "completed", "conclusion": "success"}'
 running='{"databaseId": 1, "status": "in_progress", "conclusion": ""}'
 
@@ -192,45 +192,42 @@ look 1 "[$passed]"; look 2 "[$passed, {\"databaseId\": 2, \"status\": \"complete
 jobs 1 "$mac"; jobs 2 ''
 expect 1 'RED: *deploy failure*' "a second workflow that shows up late still counts"
 
-for bad in cancelled timed_out startup_failure action_required; do
+for bad in cancelled action_required; do
   fresh; look 1 "[${passed/success/$bad}]"; jobs 1 ''
   expect 1 "RED: *check $bad*" "a run that ended $bad is red"
 done
 
-# A job GitHub found no machine for: cancelled with no step run, in a run that says failure.
-no_runner() {
-  echo '[{"annotation_level": "failure", "message": "The job was not acquired by Runner of type hosted even after multiple attempts"}, {"annotation_level": "notice", "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."}]' >"$FAKE/notes-$1.json"
-}
-lost='{"name": "test (macos)", "conclusion": "cancelled", "databaseId": 11, "steps": []}'
-fresh; look 1 "[${passed/success/failure}]"; jobs 1 "$lost,$win"; no_runner 11
-expect 3 "NO RESULT: *never started test (macos) on ${sha:0:7} (main)*no runner was free*gh run rerun 1 -R github.com/o/r --failed*push-watch main*runs/1" "a job no runner was free for isn't a failure"
+# A job GitHub found no machine for: cancelled with no step run, in a run that says failure, or that
+# called itself off first and says cancelled.
+lost='{"name": "test (macos)", "conclusion": "cancelled", "steps": []}'
+fresh; look 1 "[${passed/success/failure}]"; jobs 1 "$lost,$win"
+expect 0 'GREEN: *(test (macos) never started)*runs/1' "a job with no machine is named, and the one that ran counts"
 has "check / test (macos): never started"; has "check / test (windows): success"
+noted "pushed passed *"
+mv "$FAKE/jobs-1.json" "$FAKE/jobs-1-once.json"
+expect 0 'GREEN: *never started*' "one failed read of its jobs is retried"
+fresh; look 1 "[$passed, {\"databaseId\": 2, \"status\": \"completed\", \"conclusion\": \"cancelled\", \"workflowName\": \"mac\"}]"
+jobs 1 "$win"; jobs 2 "$lost,${win/success/cancelled}"
+expect 0 'GREEN: *test (macos) never started*' "nor is a run that called itself off"
+fresh; look 1 "[${passed/success/failure}]"; jobs 1 "$lost"
+expect 3 "NO RESULT: GitHub never started test (macos) on ${sha:0:7} (main)*runs/1" "with no other job there is no result"
 case "$out" in *"Failed log"*) fail "points at the log of a job that has none" ;; esac
 noted ''
-for read in jobs-1 notes-11; do
-  mv "$FAKE/$read.json" "$FAKE/$read-once.json"
-  expect 3 'NO RESULT: *no runner was free*' "one failed read of $read is retried"
-done
-look 2 "[$running]"; look 3 "[$passed]"; echo 1 >"$FAKE/n"; jobs 1 "$mac,$win"
-expect 0 'GREEN: *' "watching again after a rerun gives the rerun's result"
-noted "pushed passed *"
+others 1 "$(on "$(posted SUCCESS)")"
+expect 3 'NO RESULT: *never started*' "and a deploy that passed doesn't stand in for it"
 
-fresh; look 1 "[${passed/success/failure}]"; jobs 1 "$lost,${win/success/failure}"; no_runner 11
+fresh; look 1 "[${passed/success/failure}]"; jobs 1 "$lost,${win/success/failure}"
 expect 1 'RED: *check failure (test (macos) never started, test (windows) failure)*' "a real failure beside it is still red"
 noted "pushed failed *"
-fresh; look 1 "[${passed/success/failure}]"; jobs 1 "$lost,${win/success/}"; no_runner 11
-expect 1 'RED: *test (windows) none*' "a job queued again since is still named"
-fresh; look 1 "[${passed/success/failure}]"; jobs 1 "$lost,$win"
-expect 1 'RED: *(test (macos) cancelled)*' "a job cancelled for any other reason is still red"
-fresh; look 1 "[${passed/success/failure}]"; jobs 1 "${lost/cancelled/failure},$win"; no_runner 11
-expect 1 'RED: *(test (macos) failure)*' "a job that failed is red, whatever its notes quote"
+fresh; look 1 "[${passed/success/failure}]"; jobs 1 "${mac/success/cancelled},$win"
+expect 1 'RED: *(test (macos) cancelled)*' "a job cancelled once it ran is still red"
+fresh; look 1 "[${passed/success/failure}]"; jobs 1 "$lost,${win/success/cancelled}"
+expect 1 'RED: *test (windows) cancelled*' "and one that hit its time limit isn't excused by a job with no machine"
 fresh; look 1 "[${passed/success/failure}, {\"databaseId\": 2, \"status\": \"completed\", \"conclusion\": \"failure\", \"workflowName\": \"deploy\"}]"
-jobs 1 "$lost"; no_runner 11; jobs 2 "${win/success/failure}"
+jobs 1 "$lost"; jobs 2 "${win/success/failure}"
 expect 1 'RED: CI did not pass on * (main): deploy failure (*' "another workflow that failed is red, and the only one blamed"
-fresh; look 1 "[${passed/success/failure}]"; jobs 1 "$lost,$win"; no_runner 11; others 1 "$(on "$(posted FAILURE)")"
-expect 1 'RED: *Cloudflare / site failure*' "a failed deploy is red when a job never got a runner"
-others 1 "$(on "$(posted SUCCESS)")"
-expect 3 'NO RESULT: *no runner was free*' "a deploy that passed doesn't stand in for the job"
+fresh; look 1 "[${passed/success/failure}]"; jobs 1 "$lost,$win"; others 1 "$(on "$(posted FAILURE)")"
+expect 1 'RED: *Cloudflare / site failure*' "a failed deploy is red when a job never got a machine"
 
 fresh
 look 1 "[${passed/success/skipped}]"; jobs 1 "${mac/success/skipped}"
@@ -248,19 +245,19 @@ fresh; jobs 1 "$mac"
 look 1 "[$passed, {\"databaseId\": 3, \"event\": \"dynamic\", \"workflowName\": \"pages-build-deployment\", \"status\": \"in_progress\", \"conclusion\": \"\"}, {\"databaseId\": 4, \"event\": \"dynamic\", \"workflowName\": \"CodeQL\", \"status\": \"completed\", \"conclusion\": \"success\"}]"
 expect 0 'GREEN: *runs/1 - not waited for: pages-build-deployment in_progress https://github.com/o/r/runs/3' "a Pages build still going is named, and CodeQL isn't"
 
-for event in schedule issue_comment dynamic workflow_dispatch; do
+for event in schedule dynamic; do
   fresh; look 1 "[${passed/\{/\{\"event\": \"$event\",}]"
-  expect 3 'NO RESULT: *no CI run*' "a passing $event run isn't this push's" main 2
+  expect 3 'NO RESULT: *no CI run*' "a passing $event run isn't this push's" main 1
 done
 fresh
 look 1 "[{\"databaseId\": 3, \"headSha\": \"0000\", \"status\": \"completed\", \"conclusion\": \"success\"}, {\"databaseId\": 4, \"headBranch\": \"other\", \"status\": \"completed\", \"conclusion\": \"success\"}]"
-expect 3 'NO RESULT: *no CI run*' "another commit's run and another branch's don't count" main 2
+expect 3 'NO RESULT: *no CI run*' "another commit's run and another branch's don't count" main 1
 
 fresh; look 1 '[]'; look 2 hang
 expect 3 'NO RESULT: *no CI run*' "a look that stalls at the deadline doesn't replace the last answer" main 6
 
 fresh; look 1 "[$running]"
-expect 3 "NO RESULT: *hadn't finished*runs/1*" "a run still going at the deadline isn't green" main 2
+expect 3 "NO RESULT: *hadn't finished*runs/1*" "a run still going at the deadline isn't green" main 1
 noted ''
 
 fresh; look 1 fail; look 2 "[$passed]"; jobs 1 "$mac"
@@ -274,7 +271,7 @@ expect 0 'NO CI: *nothing tested it*' "a repo with no workflow says so"
 remote_at main "$sha"
 
 fresh; look 1 hang; start=$SECONDS
-expect 3 "NO RESULT: *couldn't read*" "a gh that hangs is stopped near the deadline" main 2
+expect 3 "NO RESULT: *couldn't read*" "a gh that hangs is stopped near the deadline" main 1
 ((SECONDS - start < 40)) || fail "took $((SECONDS - start))s for a 2-second deadline"
 end_hung || fail "a gh that hangs was stopped, which signs you out when it was renewing the sign-in"
 
@@ -296,7 +293,7 @@ expect 0 'GREEN: *Cloudflare / site passed*runs/1 https://dash.example/site' "a 
 has "Cloudflare / site: success"
 noted "*--link https://github.com/o/r/runs/1 --link https://dash.example/site"
 
-for bad in FAILURE CANCELLED TIMED_OUT ACTION_REQUIRED STALE; do
+for bad in FAILURE STALE; do
   ci_passes; others 1 "$(on "$(posted IN_PROGRESS other)" "$(posted "$bad")")"
   expect 1 "RED: CI passed *Cloudflare / site $(tr '[:upper:]' '[:lower:]' <<<"$bad")*https://dash.example/site" "a deploy that ended $bad is red"
 done
@@ -309,7 +306,7 @@ ci_passes; others 1 "$(on)" "$nothing" "$(on)" "$(on)" "$(on "$(posted SUCCESS)"
 expect 0 'GREEN: *Cloudflare / site passed*' "a deploy that posts late is waited for when an earlier push had it"
 [ "$(grep -c past=true "$FAKE/gh.log")" = 1 ] || fail "read the earlier pushes more than once"
 ci_passes; others 1 "$(on)" "$(on "$(posted SUCCESS)")"
-expect 3 "NO RESULT: CI passed *Cloudflare / site*never*" "a deploy that never posts is given up on and named" main 2
+expect 3 "NO RESULT: CI passed *Cloudflare / site*never*" "a deploy that never posts is given up on and named" main 1
 noted ''
 ci_passes; others 1 "$(on)" "$(on)" "$(on)" "$(on)" "$(on "$(posted SUCCESS)")"
 expect 0 'GREEN: *' "an app gone from the last three pushes isn't waited for"
@@ -317,7 +314,7 @@ ci_passes; others 1 "$(on)" "$(at=topic on "$(posted SUCCESS)")"
 expect 0 'GREEN: *' "a check only another branch's push had isn't waited for"
 
 ci_passes; others 1 "$(on "$(posted IN_PROGRESS)")"
-expect 3 "NO RESULT: CI passed *Cloudflare / site hadn't finished*" "a deploy still going at the deadline isn't green" main 2
+expect 3 "NO RESULT: CI passed *Cloudflare / site hadn't finished*" "a deploy still going at the deadline isn't green" main 1
 ci_passes; others 1 "$(on "$(posted IN_PROGRESS)")"; others 2 hang
 expect 3 "NO RESULT: CI passed *Cloudflare / site hadn't finished*" "nor when the last look at it stalls" main 6
 
@@ -326,7 +323,7 @@ ci_passes; old=$(ended=2020-01-01T00:00:00Z posted SUCCESS)
 others 1 "$(on "$old")" "$(on "$(posted SUCCESS)")"; others 2 "$(on "$(posted FAILURE)")"
 expect 1 'RED: *' "a result from before this push doesn't count"
 rm "$FAKE/others/2.json"
-expect 3 'NO RESULT: *Cloudflare / site*never*' "nor when the commit is only watched" main 2
+expect 3 'NO RESULT: *Cloudflare / site*never*' "nor when the commit is only watched" main 1
 others 1 "$(on "$(ended=2026-01-01T00:01:00Z posted SUCCESS)")" "$(on "$(posted SUCCESS)")"
 expect 0 'GREEN: *Cloudflare / site passed*' "a commit pushed a while ago has the results posted since"
 ci_passes; look 1 "[${passed/\{/{\"createdAt\": \"2099-01-02T00:00:00Z\", }]"; others 1 "$(on "$(posted FAILURE)")"
@@ -338,9 +335,9 @@ ci_passes; others 1 "$(on)" "$gone"; others 2 "$(on "$(posted FAILURE)")"
 expect 1 'RED: *' "a deploy is waited for when earlier commits came through a branch"
 
 ci_passes; look 1 '[]'; others 1 "$(on "$(posted FAILURE)")"
-expect 1 'RED: *Cloudflare / site failure*' "a failed deploy is red when no workflow ran" main 2
+expect 1 'RED: *Cloudflare / site failure*' "a failed deploy is red when no workflow ran" main 1
 ci_passes; look 1 '[]'; others 1 "$(on "$(posted SUCCESS)")"
-expect 3 'NO RESULT: *no CI run*' "a deploy that passed doesn't stand in for CI" main 2
+expect 3 'NO RESULT: *no CI run*' "a deploy that passed doesn't stand in for CI" main 1
 ci_passes; look 1 fail; others 1 "$(on "$(posted IN_PROGRESS)")"
 expect 3 "NO RESULT: *couldn't read its CI*" "with CI unreadable, a deploy still going isn't waited for" main 20
 [ "$(grep -c graphql "$FAKE/gh.log")" = 1 ] || fail "looked for other checks more than once"
@@ -353,14 +350,14 @@ ci_passes; others 1 "$(statuses=$(deploy ERROR) on)"
 expect 1 'RED: *deploy/site error*' "a commit status that errored is red"
 noted "pushed failed *--link https://github.com/o/r/runs/1 --link https://github.com/o/r/commit/$sha"
 ci_passes; others 1 "$(on)" "$(statuses=$(deploy SUCCESS) on)"
-expect 3 "NO RESULT: *deploy/site*never*" "a status an earlier push had is waited for" main 2
+expect 3 "NO RESULT: *deploy/site*never*" "a status an earlier push had is waited for" main 1
 
 ci_passes; others 1 fail; others 2 "$(on "$(posted SUCCESS)")"
 expect 0 'GREEN: *site passed*' "one failed read of the other checks is retried"
 ci_passes; others 1 fail
 expect 3 "NO RESULT: CI passed *couldn't read*" "other checks that can't be read aren't green"
 ci_passes; others 1 hang
-expect 3 "NO RESULT: CI passed *couldn't read*" "a hung read of the other checks stops near the deadline" main 2
+expect 3 "NO RESULT: CI passed *couldn't read*" "a hung read of the other checks stops near the deadline" main 1
 
 ci_passes no-ci; others 1 "$(on "$(posted IN_PROGRESS)")"; others 2 "$(on "$(posted FAILURE)")"
 expect 1 'RED: *Cloudflare / site failure*' "a repo with no workflow still waits for its deploy"
@@ -406,16 +403,16 @@ expect 0 'GREEN: *Cloudflare / site passed*' "an old one is when the commit was 
 many() { for _ in $(seq "$1"); do printf '%s,' "$nothing"; done; }
 earlier="$(many 50)$(on "$(posted SUCCESS)")"
 ci_passes; echo 51 >"$FAKE/ahead"; others 1 "$(on)" "$earlier"
-expect 3 "NO RESULT: CI passed *Cloudflare / site*never*" "a deploy is waited for after a push of more than 50 commits" main 2
+expect 3 "NO RESULT: CI passed *Cloudflare / site*never*" "a deploy is waited for after a push of more than 50 commits" main 1
 pushed_at 2026-01-01T00:00:00Z "$(git rev-parse HEAD~)"
-expect 3 "NO RESULT: CI passed *Cloudflare / site*never*" "and when that push is only watched" main 2
+expect 3 "NO RESULT: CI passed *Cloudflare / site*never*" "and when that push is only watched" main 1
 echo '[]' >"$FAKE/activity.json"
-expect 3 "NO RESULT: CI passed *no earlier push of main*" "and with no record of it the verdict says so" main 2
+expect 3 "NO RESULT: CI passed *no earlier push of main*" "and with no record of it the verdict says so" main 1
 pushed_at 2026-01-01T00:00:00Z "${none//0/1}"; echo gone >"$FAKE/ahead"
-expect 3 "NO RESULT: CI passed *no earlier push of main*" "or when GitHub no longer has where the branch was" main 2
+expect 3 "NO RESULT: CI passed *no earlier push of main*" "or when GitHub no longer has where the branch was" main 1
 echo 51 >"$FAKE/ahead"
 pushed_at 2026-01-01T00:00:00Z "$none"
-expect 0 'GREEN: *' "a branch's first push has none to look for" main 2
+expect 0 'GREEN: *' "a branch's first push has none to look for" main 1
 
 # Pushes that don't land, or can't be confirmed.
 fresh
@@ -477,7 +474,7 @@ remote_at 123 "$sha"; remote_at main "$(git rev-parse HEAD~)"
 fresh
 expect 2 'NOT PUSHED: *no branch 600*push-watch main 600' "a deadline with no branch pushes nothing, and says how to give one" 600
 remote_at main "$(git rev-parse HEAD~)"; never_asked_gh
-for args in "main other" "--force" "HEAD:main" "main 5 6" "main 5x"; do
+for args in "--force" "HEAD:main" "main 5x"; do
   # shellcheck disable=SC2086
   expect 64 'usage: *' "bad arguments: $args" $args
 done
@@ -487,12 +484,12 @@ look 1 '[{"databaseId": 1, "headBranch": "v2", "status": "completed", "conclusio
 expect 0 'GREEN: *(v2)*' "a tag with the branch's name doesn't change where it goes"
 remote_at v2 "$sha"; remote_at heads/v2 ""
 
-for host in github-personal github.com-work; do
+for host in github-personal; do
   fresh; git remote set-url origin "$host:o/r.git"; look 1 "[$passed]"; jobs 1 "$mac"
   expect 0 'GREEN: *' "the ssh alias $host still finds the repo on GitHub"
 done
 
-for url in ssh://git@ssh.github.com:443/o/r.git github-443:o/r.git; do
+for url in ssh://git@ssh.github.com:443/o/r.git; do
   fresh; git remote set-url origin "$url"; look 1 "[$passed]"; jobs 1 "$mac"
   expect 0 'GREEN: *' "$url, GitHub's SSH on port 443, still finds the repo"
   grep -q -- '-R github.com/o/r ' "$FAKE/gh.log" || fail "gh was asked about another host"

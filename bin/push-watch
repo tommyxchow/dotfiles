@@ -12,8 +12,8 @@
 #   NOT PUSHED  exit 2   origin doesn't have the commit
 #   NO RESULT   exit 3   a run or check wasn't found, finished, or readable in time,
 #                        origin couldn't be asked whether it has the commit, or
-#                        GitHub had no machine free for a job, so it never started.
-#                        That line gives the command that runs the job again.
+#                        no job ran, since GitHub had no machine free for any.
+# A job GitHub had no machine for, when others ran, is only named in the line.
 # 64 is a usage error and 69 means gh is missing, both before any push. A
 # commit origin already has is only watched, so running it again picks the
 # watch back up. It never forces: force a rebased branch by hand, then run this.
@@ -24,6 +24,8 @@ poll=10     # seconds between looks
 appear=120  # how long GitHub gets to create a run
 late=300    # how long another app gets to post a check it posted on earlier
             # pushes. Some post only once a build of several minutes is over.
+least=12    # what a look at GitHub gets even at the deadline
+told=20     # how long the activity log gets
 # With nobody at the keyboard, fail rather than wait on a sign-in prompt, and
 # give up on a connection that has gone quiet.
 [ -t 0 ] || export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
@@ -66,7 +68,7 @@ note() {
   for link in $urls; do args+=(--link "$link"); done
   # Sent to /dev/null inside a subshell: said after `limited`, bash would keep this script's own output
   # open beside it, and an activity that hangs would hold that.
-  (exec >/dev/null 2>&1; limited 20 activity pushed "${args[@]}")
+  (exec >/dev/null 2>&1; limited "$told" activity pushed "${args[@]}")
 }
 
 # landed: 0 when origin's branch has the commit, at its tip or under a later
@@ -118,15 +120,6 @@ twice() {
   local said
   said=$(limited 30 "$@" </dev/null) || said=$(limited 30 "$@" </dev/null) || return
   echo "$said"
-}
-
-# no_runner <job id>: true when GitHub gave up finding a machine for a cancelled
-# job. The run is then marked failed, though nothing in it was, and only this note
-# on the job tells it from one cancelled for another reason. badge.mjs, which the
-# sidebar runs, goes by the same note.
-no_runner() {
-  [ "$(twice gh api "repos/${repo#*/}/check-runs/$1/annotations" --hostname "${repo%%/*}" \
-    --jq 'any(.[]; .message | contains("was not acquired by Runner"))')" = true ]
 }
 
 has_ci=
@@ -223,7 +216,7 @@ fi
 # commit. CodeQL's default setup counts as one of those, so it isn't read.
 list_runs() {
   local left=$((deadline - SECONDS))
-  limited $((left > 30 ? 30 : left < 12 ? 12 : left)) gh run list -R "$repo" --commit "$sha" --branch "$branch" --limit 100 \
+  limited $((left > 30 ? 30 : left < least ? least : left)) gh run list -R "$repo" --commit "$sha" --branch "$branch" --limit 100 \
     --json databaseId,status,conclusion,event,url,workflowName,createdAt \
     --jq '.[] | select(.event | IN("push", "pull_request", "pull_request_target"))
       | [.databaseId, .status, (if .conclusion == "" then "none" else .conclusion end), .url,
@@ -254,7 +247,7 @@ list_others() {
   local left=$((deadline - SECONDS)) path=${repo#*/} from=$sha
   case "$prior" in '' | none) ;; *) from=$prior ;; esac
   # shellcheck disable=SC2016
-  PW_BRANCH=$branch PW_SINCE=$since PW_SHA=$sha PW_FROM=$from PW_PRIOR=$prior limited $((left > 30 ? 30 : left < 12 ? 12 : left)) \
+  PW_BRANCH=$branch PW_SINCE=$since PW_SHA=$sha PW_FROM=$from PW_PRIOR=$prior limited $((left > 30 ? 30 : left < least ? least : left)) \
     gh api graphql --hostname "${repo%%/*}" -f owner="${path%%/*}" -f name="${path#*/}" -f sha="$sha" -f from="$from" -F past="$1" -f query='
       query($owner: String!, $name: String!, $sha: GitObjectID!, $from: GitObjectID!, $past: Boolean!) {
         repository(owner: $owner, name: $name) { object(oid: $sha) { ... on Commit {
@@ -330,29 +323,35 @@ started=$(cut -f5 <<<"$runs" | grep '^[0-9]' | sort -n | head -n 1)
 [ -z "$started" ] || ((since && since < started - 5)) || since=$((started - 5))
 [ -z "$stuck" ] || runs=
 
-red= green= notes= urls= lost= rerun=
+red= green= notes= urls= lost=
 while IFS=$'\t' read -r id _ conclusion run_url _ workflow; do
   [ -n "$id" ] || continue
   urls="$urls $run_url"
-  jobs=$(twice gh run view "$id" -R "$repo" --json jobs --jq '.jobs[] | [(if .conclusion == "" then "none" else .conclusion end), .name, .databaseId] | @tsv') ||
+  # One cancelled before its first step never got a machine. GitHub marks its run failed, though nothing in it
+  # was, and a workflow can call that off itself. One cancelled later was stopped, by its time limit too, which
+  # is no excuse unless the whole run was called off. badge.mjs, which the sidebar runs, goes by the same rule.
+  jobs=$(twice gh run view "$id" -R "$repo" --json jobs --jq '.jobs[] | [(if .conclusion == "cancelled" and .steps == [] then "never started" elif .conclusion == "" then "none" else .conclusion end), .name] | @tsv') ||
     echo "$workflow: $conclusion (its jobs couldn't be read)"
-  waiting= broke=  # its jobs that never got a machine, and whether any went wrong otherwise
-  while IFS=$'\t' read -r result job job_id; do
+  waiting= broke= passed= stopped=  # its jobs that never got a machine, and whether any went wrong, passed, or was stopped
+  while IFS=$'\t' read -r result job; do
     [ -n "$job" ] || continue
-    if [ "$result" = cancelled ] && no_runner "$job_id"; then
-      waiting="$waiting, $job" result="never started"
-      echo "$workflow / $job: never started, since no runner was free"
-    else
-      echo "$workflow / $job: $result"
-    fi
-    case "$result" in success | skipped | neutral | "never started") ;; *) broke=1 ;; esac
+    echo "$workflow / $job: $result"
+    case "$result" in
+      "never started") waiting="$waiting, $job" ;;
+      success) passed=1 ;;
+      skipped | neutral) ;;
+      cancelled) stopped=1; [ "$conclusion" = cancelled ] || broke=1 ;;
+      *) broke=1 ;;
+    esac
     [ "$result" = success ] || notes="$notes, $job $result"
   done <<<"$jobs"
   case "$conclusion" in
     success) green=1 ;;
     skipped | neutral) ;;
     *) if [ -n "$waiting" ] && [ -z "$broke" ]; then
-         lost="$lost$waiting" rerun="$rerun, then gh run rerun $id -R $repo --failed"
+         lost="$lost$waiting"
+         # The ones that passed still count.
+         [ -z "$passed" ] || [ -n "$stopped" ] || green=1
        else
          red="$red, $workflow $conclusion"
          echo "Failed log: gh run view $id -R $repo --log-failed"
@@ -364,10 +363,10 @@ aside() { [ -z "$notes" ] || echo " (${notes#, })"; }
 [ -z "$red" ] || note failed
 [ -z "$red" ] || finish 1 "RED: CI did not pass on $short ($branch): ${red#, }$(aside)$urls"
 
-# A job that never started tested nothing, so there is no result from CI, and the
-# activity log hears nothing until a rerun has one.
-[ -z "$lost" ] ||
-  stuck="GitHub never started ${lost#, } on $short ($branch), since no runner was free. No other CI job failed. To rerun: ${rerun#, then }, then push-watch $branch.$urls"
+# A job that never started tested nothing, so with none that passed there is no result
+# from CI, and the activity log hears nothing.
+[ -z "$lost" ] || [ -n "$green" ] ||
+  stuck="GitHub never started ${lost#, } on $short ($branch), since it had no machine free, and no other job ran.$urls"
 
 # Now the other apps' checks, until all are in or one has failed. With no result
 # from CI one look is enough, since only a failed check changes that verdict.

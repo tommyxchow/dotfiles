@@ -1,0 +1,85 @@
+name: mac
+
+# The Mac, once a night and on a push that changes something that has broken only
+# there, or that Herdr does differently there: shell scripts, which meet bash 3.2
+# and zsh, the installer, and the menus, keys, tabs and window buttons in Herdr's
+# guide. Anything else is taken to work on both.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**.sh'
+      - '**.jq'
+      - 'git/hooks/**'
+      - 'bin/push-watch'
+      - 'bin/wait-for'
+      - 'herdr-app/set-keys.mjs'
+      - 'herdr-app/mods/tc-menu/**'
+      - 'herdr-app/mods/tc-tabs/**'
+      - 'herdr-app/mods/tc-docs/look.mjs'
+      - 'herdr-app/mods/tc-docs/pictures.js'
+      - 'herdr-app/mods/tc-side/let-finish.mjs'
+      - 'herdr-app/mods/tc-side/top.js'
+      - 'herdr-app/mods/tc-search/commands.js'
+      - 'herdr-app/shared/idle-shells.js'
+      - 'herdr-app/shared/motion.js'
+      - 'herdr-app/shared/page-buttons.js'
+      - 'herdr-app/shared/shortcut.js'
+      - 'herdr-app/shared/sidebar.js'
+      - 'herdr-app/try-safe/guard.js'
+      - '.github/workflows/mac.yml'
+  schedule:
+    - cron: '23 11 * * *' # 3:23am in California, 4:23am in summer
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (macos)
+    runs-on: macos-latest
+    # The tests' own limits come first: a step that runs out of time fails the run, and a job that does only cancels it.
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - run: .github/run-tests.sh node
+        timeout-minutes: 12
+
+      - run: .github/run-tests.sh shell
+        # After a Node failure too, so one run shows both.
+        if: ${{ !cancelled() }}
+        timeout-minutes: 18
+
+  # With no Mac free for 15 minutes, GitHub gives up and calls the whole run failed,
+  # and continue-on-error doesn't change that for a job that never started. So this
+  # calls the run off at 13, and it ends as cancelled instead.
+  no-mac:
+    name: call it off when no Mac is free
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          end=$((SECONDS + 13 * 60))
+          while :; do
+            state=$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '.jobs[] | select(.name == "test (macos)") | .status') || state=unknown
+            case "$state" in in_progress | completed) exit 0 ;; esac
+            [ "$SECONDS" -lt "$end" ] || break
+            sleep 20
+          done
+          # Only on a clear answer, so a Mac that did start is never stopped.
+          [ "$state" = queued ] || { echo "::warning::Couldn't tell whether a Mac started (${state:-no answer})."; exit 0; }
+          echo "::notice::GitHub had no Mac free for 13 minutes, so nothing ran on one."
+          gh run cancel "$GITHUB_RUN_ID"

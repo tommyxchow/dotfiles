@@ -1,5 +1,6 @@
 name: check
 
+# Windows, on every push to main. The Mac has a run of its own, mac.yml.
 on:
   push:
     branches: [main]
@@ -10,17 +11,18 @@ permissions:
 
 jobs:
   test:
+    name: ${{ matrix.tests }} tests (windows)
     strategy:
-      # Let the other runner finish, so one push shows every platform's failures.
+      # Let the other half finish, so one push shows every failure.
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    # A Windows run with the four slow hq suites takes about 25, and over 35 on a slow machine.
-    timeout-minutes: 50
+        tests: [node, shell]
+    runs-on: windows-latest
+    # The tests' own limit comes first: a step that runs out of time fails the run, and a job that does only cancels it.
+    timeout-minutes: 30
     defaults:
       run:
-        # Git Bash on Windows, the shell every machine runs these suites in.
+        # Git Bash, the shell every machine runs these suites in.
         shell: bash
     steps:
       # git/.gitconfig sets this on every machine. Without it the Windows
@@ -31,51 +33,10 @@ jobs:
         with:
           # Nothing here pushes, so the token doesn't stay in .git/config.
           persist-credentials: false
-          # The Windows filter below compares with the commit before the push,
-          # which the default one-commit checkout doesn't have.
-          fetch-depth: 0
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
-      - name: Node tests
-        id: node
-        run: node --test $(git ls-files '*.test.mjs')
-
-      - name: Shell tests
-        # Runs after a Node failure too, so one push shows both.
-        if: ${{ success() || steps.node.outcome == 'failure' }}
-        env:
-          # Empty on a run started by hand, which always runs everything.
-          BEFORE: ${{ github.event.before }}
-        run: |
-          # These four take about 12 of Windows's 25 minutes, so there they run
-          # only when a push changes what they read: the hq folder, or the
-          # sidebar's finish.mjs, which quit.sh reads an input with, and the two
-          # files it loads. Or its asks.js, which wait-guard.sh reads the
-          # board with. Or this file, which could break them, or
-          # shell-words.jq, the parser the guard hooks share, as a precaution.
-          # Any error in the diff, like a BEFORE that a force push dropped, runs
-          # them too.
-          skip=""
-          if [ "$RUNNER_OS" = Windows ] && [ -n "$BEFORE" ] &&
-            git diff --quiet "$BEFORE" HEAD -- plugins/tc/skills/hq herdr-app/mods/tc-side/{finish,joined,let-finish}.mjs herdr-app/mods/tc-side/asks.js .github/workflows/check.yml .claude/hooks/shell-words.jq; then
-            hq=plugins/tc/skills/hq
-            skip=" $hq/finished-workers.test.sh $hq/hooks.test.sh $hq/hq-wait.test.sh $hq/save-close.test.sh "
-            echo "::notice::Skipped on Windows, since this push doesn't change what they read or this workflow:$skip"
-          fi
-
-          failed=""
-          for suite in $(git ls-files '*.test.sh'); do
-            case "$skip" in *" $suite "*) continue ;; esac
-            echo "::group::$suite"
-            start=$SECONDS
-            bash "$suite" || failed="$failed $suite"
-            echo "::endgroup::"
-            echo "$suite took $((SECONDS - start))s"
-          done
-          if [ -n "$failed" ]; then
-            for suite in $failed; do echo "::error::$suite failed"; done
-            exit 1
-          fi
+      - run: .github/run-tests.sh ${{ matrix.tests }}
+        timeout-minutes: 22
