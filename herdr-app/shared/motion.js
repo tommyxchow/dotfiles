@@ -15,10 +15,10 @@ export const LIT = { duration: 90, easing: "ease-out" }, UNLIT = { duration: 160
 const POP = { duration: 150, easing: "ease-out" }, GONE = { duration: 100, easing: "ease-out" };
 // A pick filling in, quick enough to feel like the press itself.
 export const PICK = { duration: 120, easing: "ease-out" };
-// A section that opens in place. Its room opens and then what's in it fades in, and as it shuts that fades before the room
-// closes, so nobody sees the edge that cuts it off on the way.
-const FOLD = { duration: 200, easing: "ease-out" }, FILL = { duration: 140, delay: 120, easing: "ease-out" };
-const SHUT = { duration: 140, delay: 60, easing: "ease-out" }, EMPTY = { duration: 80, easing: "ease-out" };
+// A section that opens in place. All of its room is there before what's in it fades in, and as it shuts that has faded before
+// the room closes. The two never overlap, since the room's edge would cut off what shows, and a box would lack its bottom line.
+const FOLD = { duration: 160, easing: "ease-out" }, FILL = { duration: 100, delay: FOLD.duration, easing: "ease-out" };
+const EMPTY = { duration: 80, easing: "ease-out" }, SHUT = { duration: 120, delay: EMPTY.duration, easing: "ease-out" };
 const OPENS_MS = FILL.delay + FILL.duration, SHUTS_MS = SHUT.delay + SHUT.duration;
 // A check drawn from left to right, the small reward for something that worked. Slow enough to see.
 const DRAW = { duration: 260, easing: "ease-out" };

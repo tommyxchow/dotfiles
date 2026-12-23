@@ -42,16 +42,16 @@ test("a section opens to the height its rows measure, and its rows stay until it
   m.next(); assert.equal(text(draw(false)), "");
 });
 
-test("the edge that cuts a section off as it moves is never seen: its rows fade in once most of the room is there, and out before it closes", () => {
+test("the edge that cuts a section off as it moves is never seen: its rows show only while all of the room is there", () => {
   const m = moving(), draw = (open) => { m.on(); return div().children(m.motion.folded("s", open, () => ["row"])); };
   const moves = (open) => { const el = draw(open), of = (id, what) => find(el, id).calls.find(([name, [on]]) => name === "transition" && on === what)[1][1]; return { room: of("s-fold", "height"), rows: of("s-folded", "opacity") }; };
   // How much of the way an ease-out has gone, as a cubic.
   const gone = ({ duration, delay = 0 }, at) => 1 - (1 - Math.max(0, Math.min(1, (at - delay) / duration))) ** 3;
   const worst = ({ room, rows }, open) => Math.max(...Array.from({ length: 60 }, (_, i) => { const at = i * 5, cut = open ? 1 - gone(room, at) : gone(room, at), seen = open ? gone(rows, at) : 1 - gone(rows, at); return cut * seen; }));
   m.motion.fold("s", true, m.cx); find(draw(true), "s-folded").handlers.on_size_change({ height: 80 }, m.cx);
-  assert.ok(worst(moves(true), true) < 0.03, `as it opens, ${worst(moves(true), true)}`);
+  assert.equal(worst(moves(true), true), 0, "as it opens");
   m.next(); m.next(); m.motion.fold("s", false, m.cx); m.next();
-  assert.ok(worst(moves(false), false) < 0.03, `as it shuts, ${worst(moves(false), false)}`);
+  assert.equal(worst(moves(false), false), 0, "as it shuts");
 });
 
 test("the rows of a list that scrolls to one are its own children, and in a fold only while they move", () => {
@@ -90,13 +90,13 @@ test("an arrow turns through every angle in step with its section, and back from
   // One hides as the next shows, each later than the one before, the last while the section still has a little to go.
   const at = delays(opening), shows = at.slice(1).map(([from]) => from), hides = at.slice(0, -1).map(([, until]) => until);
   assert.deepEqual(shows, hides);
-  assert.ok(shows.every((ms, i) => ms > (shows[i - 1] ?? 0) && ms < 200), String(shows));
-  assert.equal(shows[10], 100, "ten and a half of the twelve steps at half the time, as a cubic is 7/8 of the way there");
+  assert.ok(shows.every((ms, i) => ms > (shows[i - 1] ?? 0) && ms < 160), String(shows));
+  assert.equal(shows[10], 80, "ten and a half of the twelve steps at half the time, as a cubic is 7/8 of the way there");
 
-  t.mock.timers.tick(90);
+  t.mock.timers.tick(72);
   const back = delays(draw(false)).slice(1).map(([from]) => from);
   assert.deepEqual([back[11], back[10]], [0, 0], "what it hadn't got to stays as it is");
-  assert.ok(back[9] < back[0] && back[0] < 140 * 0.84, String(back));
+  assert.ok(back[9] < back[0] && back[0] < 120 * 0.84, String(back));
   t.mock.timers.tick(400);
   assert.equal(kids(draw(false)).length, 1);
 });
@@ -128,7 +128,7 @@ test("an arrow that moves to another list as its section opens goes on turning t
   t.mock.timers.enable({ apis: ["Date"], now: 1000 });
   const m = moving(), draw = (open, place) => foldArrow(m.on(), "arrow", open, { place });
   draw(false, null); draw(true, null); draw(true, null);
-  t.mock.timers.tick(90);
+  t.mock.timers.tick(72);
   assert.deepEqual(drawings(draw(true, "moving")), ["chevron-turn-10.svg"], "from where it was");
   assert.deepEqual(drawings(draw(true, "moving")), ["chevron-down.svg"]);
   t.mock.timers.tick(400);
