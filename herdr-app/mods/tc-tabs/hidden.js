@@ -4,7 +4,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeOverlay, panes, props, run, spaces } from "herdr";
-import { TEXT, ROW, ICON, FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, lookOf } from "./shared/look.js";
+import { TEXT, ROW, ICON, FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, lookOf, nested } from "./shared/look.js";
 import { shaded } from "./shared/open-menu.js";
 import { NO_FILL, lights } from "./shared/motion.js";
 import { closeTab } from "./shared/close-tab.js";
@@ -38,7 +38,7 @@ export class HiddenTabs {
     this.at = Math.max(0, Math.min(this.at, tabs.length - 1)); // The one it was on can have closed.
     const pick = (tab) => { close(); run("tab.select", { id: tab.id }); };
     // The shape of the menus our panels open (shared/menu.js), its rows' corners level with its own.
-    const { box, line } = lookOf(t), corner = box - FLOAT_PAD - 1;
+    const { box, line } = lookOf(t), corner = nested(box, FLOAT_PAD + 1);
     return shaded(v_flex().id("hidden-tabs").track_focus(this.focus).w_full().min_h(0).px(FLOAT_PAD).py(FLOAT_CLEAR).rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT)
       .when(long, (el) => el.h(hiddenHeight(tabs.length)))
       .on_key_down((e, cx) => {

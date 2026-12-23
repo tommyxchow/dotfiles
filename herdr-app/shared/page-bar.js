@@ -10,7 +10,7 @@ import { PLACES, canOpen, closeHalf, onHalf, shownPlace } from "./docs-open.js";
 import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
 import { textPx } from "./lines.js";
-import { ICON, ROW, TEXT, UI_FONT, lookOf } from "./look.js";
+import { ICON, ROW, TEXT, UI_FONT, lookOf, nested } from "./look.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, lit } from "./motion.js";
 import { pageIn, pageOf, stillOpen } from "./pages.js";
@@ -164,7 +164,7 @@ export class PageBar {
           // Its end is one size: the dot, or else its ×. The open one's dot gives way to the × under the pointer, and a closed one's
           // doesn't, so a press meant to open what needs you never closes it, nor does the second press of two there.
           .child(doc.asks && !(doc.on && over) ? h_flex().size(20).flex_none().items_center().justify_center().child(rowMark(t, "blocked"))
-            : lit(t, `close-${doc.key}`, div(), { radius: lookOf(t).corner - 4 }).size(20).flex_none().flex().items_center().justify_center().text_color(t.dim).when(!over && !boxed, (e) => e.opacity(0))
+            : lit(t, `close-${doc.key}`, div(), { radius: nested(lookOf(t).corner, 4) }).size(20).flex_none().flex().items_center().justify_center().text_color(t.dim).when(!over && !boxed, (e) => e.opacity(0))
               .hover((s) => s.text_color(t.foreground)).on_mouse_down("left", (e) => { this.twice = e?.click_count > 1 && this.lastTab === doc.key; })
               .on_click((_e, cx) => { cx.stop_propagation(); if (!this.twice) go("close", doc); }).child(svg(`${OWN}/x.svg`).size(12)))
           .when(doc.on && lists(doc), (e) => e.child(svg(`${OWN}/chevron-down.svg`).size(ICON).ml(2).flex_none().text_color(t.muted))));

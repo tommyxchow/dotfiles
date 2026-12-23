@@ -6,7 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { figures, figuresPx } from "./figures.js";
 import { thousands } from "./format.js";
 import { textPx } from "./lines.js";
-import { FLOAT_PAD, ROW, TEXT, lookOf, raised } from "./look.js";
+import { FLOAT_PAD, ROW, TEXT, lookOf, nested, raised } from "./look.js";
 import { tipRoom } from "./tip.js";
 
 // How far it is over the page's end, and how tall it is with one row in it.
@@ -18,7 +18,7 @@ export const FLOAT_WORDS = 8;
 export const FLOAT_GAP = FLOAT_PAD;
 export const floatRow = () => h_flex().flex_none().gap(FLOAT_GAP).items_center();
 // The corner of a button in it, whose curve runs level with the bar's own: its padding and its line in from the edge.
-export const floatCorner = (t) => lookOf(t).box - FLOAT_PAD - 1;
+export const floatCorner = (t) => nested(lookOf(t).box, FLOAT_PAD + 1);
 // The line between two things in one row, or between two rows.
 export const floatRule = (t, flat = false) => (flat ? div().h(1).my(FLOAT_PAD) : div().w(1).h(16).mx(4).flex_none()).bg(lookOf(t).line);
 

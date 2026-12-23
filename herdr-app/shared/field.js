@@ -3,7 +3,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, Input } from "gpui-base";
-import { TEXT, ROW, ICON, lookOf } from "./look.js";
+import { TEXT, ROW, ICON, lookOf, nested } from "./look.js";
 import { figures } from "./figures.js";
 import { lit } from "./motion.js";
 import { tipOn } from "./tip.js";
@@ -29,6 +29,6 @@ export function field(t, id, input, focused, { note = "", clear, search = true }
       .when(search, (e) => e.child(glass(focused ? t.foreground : faint)))
       .child(div().flex_1().min_w(0).h_full().child(Input.new(input).h_full().w_full().text_size(TEXT).text_color(t.foreground)))
       .when(Boolean(note), (e) => e.child(div().id(`${id}-note`).flex_none().text_size(TEXT).text_color(faint).child(figures(note, TEXT))))
-      .when(Boolean(clear), (e) => e.child(lit(t, `${id}-clear`, div(), { radius: corner - 4 }).size(20).flex_none().flex().items_center().justify_center().cursor_pointer().text_color(faint).hover((s) => s.text_color(t.foreground)).map(tipOn(t, `${id}-clear`, "Clear"))
+      .when(Boolean(clear), (e) => e.child(lit(t, `${id}-clear`, div(), { radius: nested(corner, 4) }).size(20).flex_none().flex().items_center().justify_center().cursor_pointer().text_color(faint).hover((s) => s.text_color(t.foreground)).map(tipOn(t, `${id}-clear`, "Clear"))
         .on_click((_e, cx) => { cx.stop_propagation(); clear(cx); input.focus(); cx.notify(); }).child(svg("mods/tc-docs/x.svg").size(12)))));
 }
