@@ -20,8 +20,8 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   belong to their repo. Don't name my GitHub account there as trusted source
   control, since on a work machine that would clear pushes of company code to a
   personal repo; the built-ins already trust the repo a session starts in. Turn
-  down `/auto-mode-setup` and its "Teach auto mode" offer: it rewrites
-  `environment` without `"$defaults"`, which replaces that entry and freezes
+  down `/auto-mode-setup` and its "Teach auto mode" offer: it has little to
+  add, and choosing "replace" when it asks drops `"$defaults"`, which freezes
   the built-ins at today's text.
 
 - **The `Read` rules in `permissions.deny` keep agents out of my personal
