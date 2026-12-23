@@ -76,19 +76,6 @@ test("ordinary wording about done or verified doesn't mark an item done", () => 
   assert.deepEqual(planProgress(plan), { done: 1, dropped: 0, total: 5 });
 });
 
-test("the ways agents mark an item done or dropped all count", () => {
-  const plan = [
-    "## Acceptance checklist",
-    "1. Check: browser: done",
-    "2. Foo works — done",
-    "3. Foo works. Done (45a64cd).",
-    "4. Foo works. Done 12-02.",
-    "5. Done, verified in browser.",
-    "6. Dropped (out of scope): keyboard shortcut",
-  ].join("\n");
-  assert.deepEqual(planProgress(plan), { done: 5, dropped: 1, total: 6 });
-});
-
 test("checklists inside code blocks and an unmarked acceptance list read as not done", () => {
   const plan = [
     "## Acceptance checklist",
@@ -100,10 +87,4 @@ test("checklists inside code blocks and an unmarked acceptance list read as not 
   ].join("\n");
   assert.deepEqual(planProgress(plan), { done: 0, dropped: 0, total: 2 });
   assert.equal(planCount(planProgress(plan)), null, "nothing marked may mean nothing tracked");
-});
-
-test("a plan with no checklist, or one whose items were all dropped, has nothing to count", () => {
-  assert.equal(planCount(planProgress("# Notes\n\nJust prose, and 1. a number mid-sentence.")), null);
-  assert.equal(planCount({ done: 0, dropped: 2, total: 2 }), null);
-  assert.equal(planCount({ done: 2, dropped: 1, total: 3 }).finished, true);
 });

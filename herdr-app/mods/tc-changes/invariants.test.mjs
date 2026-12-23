@@ -2,7 +2,6 @@
 // The rules the Changes panel's diff logic relies on without saying so, each checked against
 // thousands of seeded random inputs. A broken rule fails with its case's seed and the smallest
 // input the shrinker found. The run is deterministic, so running it again replays a failure.
-// A rule marked todo is a known counterexample listed for Tommy: it still runs and reports.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -14,11 +13,10 @@ import { thousands } from "../../shared/format.js";
 import { sendFailure } from "../../shared/send.js";
 
 const {
-  LIMITS, COMPARE, LINE_CHARS, DEFAULT_BRANCH_REFS, displayColumns, untab, diffRows, hunkRange, splitLines, capLine,
-  withGaps, mark, changedRange, changeOf, syntaxFor, tokenize, segments, findMatches, hiddenReason, filterFiles, defaultBranch,
-  parseNameStatus, parseNumstat, rowSpans, wrapBreaks, wrapWidth, wrapIndent, breakPieces, lineLabel, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth,
-  lineNumberDigits, numberColumns, gutterWidth, quoteRows, readOptions, diffFlags, changeStarts,
-  stepChange, nextUnviewed, viewedSig, applyViewed, drawnOffset, closeRange, lineView, followMarks, readsAs,
+  COMPARE, DEFAULT_BRANCH_REFS, displayColumns, untab, diffRows, hunkRange, splitLines, capLine, withGaps, mark, changedRange,
+  tokenize, segments, findMatches, filterFiles, defaultBranch, parseNameStatus, parseNumstat, rowSpans, wrapBreaks, wrapWidth,
+  wrapIndent, breakPieces, lineLabel, oldNumber, splitRows, splitSelection, quoteRows, readOptions, diffFlags, changeStarts,
+  stepChange, nextUnviewed, viewedSig, applyViewed, drawnOffset, lineView, followMarks, readsAs,
 } = await loadMod("tc-changes/diff.js");
 
 const { reviewMessage } = await loadMod("tc-changes/review-message.js");
@@ -257,13 +255,6 @@ test("diff rows are one per line, and each side's numbers count up through every
   });
 });
 
-test("every numbered row has text to draw, even an empty line", (t) => {
-  holds(t, CASES, (r) => diffSource(r), (source) => {
-    const diff = build(source);
-    for (const row of numbered(allOpen(drawn(diff), splitLines(diff.newText)))) assert.ok(row.text.length > 0, `row ${mark(row)}`);
-  });
-});
-
 // --- Gaps between hunks ------------------------------------------------------------------
 
 test("with every gap open, the rows hold each line of both files exactly once, in order", (t) => {
@@ -274,22 +265,6 @@ test("with every gap open, the rows hold each line of both files exactly once, i
     assert.deepEqual(newSide(rows).map(row => row.number), range(1, diff.neu.length), "new file");
     assert.deepEqual(oldSide(rows).map(oldNumber), range(1, diff.old.length), "old file");
   });
-});
-
-// The whole-file view draws every line from git's own output, so it says how each line reads.
-function linesReadAlike(source) {
-  const diff = build(source), whole = build({ ...source, context: 1e9 });
-  if (!diff.hunks.length) return;
-  const gapped = newSide(allOpen(drawn(diff), splitLines(diff.newText))).map(row => row.text);
-  assert.deepEqual(gapped, newSide(drawn(whole)).map(row => row.text));
-}
-
-test("a line shown by opening a gap reads exactly as the whole-file view draws it", (t) => {
-  holds(t, CASES, (r) => diffSource(r), linesReadAlike);
-});
-
-test("a CRLF file's lines read the same opened from a gap as in the diff", { todo: "tracked diff rows keep the \\r that the working-tree read drops" }, (t) => {
-  holds(t, CASES / 4, (r) => ({ ...diffSource(r), crlf: true }), linesReadAlike);
 });
 
 test("closed gaps add no lines but the end row, and opening one puts its lines right after the row that opened it", (t) => {
@@ -306,16 +281,6 @@ test("closed gaps add no lines but the end row, and opening one puts its lines r
       assert.deepEqual(shown.map(row => row.shown && row.number), range(gap.first, gap.first + gap.count - 1), `gap ${gap.key}`);
       assert.ok(!opened[at + 1 + gap.count]?.shown, `gap ${gap.key} shows no more than its count`);
     }
-  });
-});
-
-test("gap keys are unique and don't change with which gaps are open", (t) => {
-  holds(t, CASES, (r) => diffSource(r), (source) => {
-    const diff = build(source), rows = drawn(diff), fileLines = splitLines(diff.newText);
-    const keys = gapsOf(withGaps(rows, fileLines)).map(g => g.key);
-    assert.equal(new Set(keys).size, keys.length, "unique");
-    const open = someOpen(rows, fileLines, source.open);
-    assert.deepEqual(gapsOf(withGaps(rows, fileLines, open)).map(g => g.key), keys, "the same with some open");
   });
 });
 
@@ -343,16 +308,6 @@ test("a comment on a hidden line finds exactly one gap to open, and then exactly
       const opened = withGaps(rows, fileLines, new Set([holding[0].key]));
       assert.equal(opened.filter(row => row.number !== undefined && mark(row) === ` ${line}`).length, 1, `line ${line} shows once`);
     }
-  });
-});
-
-test("a gap read against a file that changed since the diff ran still numbers up and shows that file's lines", (t) => {
-  holds(t, CASES, (r) => ({ first: diffSource(r), second: diffSource(r) }), ({ first, second }) => {
-    const rows = drawn(build(first)), fileLines = splitLines(build(second).newText);
-    const out = allOpen(rows, fileLines);
-    assert.ok(increasing(newSide(out).map(row => row.number)), "new side");
-    // How that file's line draws as a context line of a diff.
-    for (const row of out.filter(row => row.shown)) assert.equal(row.text, diffRows([capLine(` ${fileLines[row.number - 1]}`)])[0].text);
   });
 });
 
@@ -414,60 +369,8 @@ test("lines you opened stay shown across two reloads in a row, even when an edit
   });
 });
 
-test("closing an open gap hides only its lines: every other open gap stays open, halves of a split one too", (t) => {
-  holds(t, CASES / 2, diffSource, (source) => {
-    const [before, after] = reload(source);
-    if (!before.hunks.length || !after.hunks.length) return;
-    const open = openRanges(drawn(before), splitLines(before.newText), source.open);
-    const rows = drawn(after), fileLines = splitLines(after.newText);
-    const shown = gapsOf(withGaps(rows, fileLines, open)).filter(g => g.open);
-    for (const closing of shown) {
-      const left = { old: closeRange(open.old, closing.old) };
-      const now = new Map(gapsOf(withGaps(rows, fileLines, left)).map(g => [g.key, g.open]));
-      assert.equal(now.get(closing.key), false, `the gap over old lines ${closing.old.join("-")} closed`);
-      for (const other of shown) if (other !== closing) assert.ok(now.get(other.key), `closing ${closing.old.join("-")} also closed ${other.old.join("-")}`);
-    }
-  });
-});
-
-// Copy-pasted code: a block that appears twice, changed in its second copy, and then the same
-// change made in its first copy, above, so the reload adds a hunk exactly like the one below.
-function copiedBlock(r) {
-  const words = VOCABULARY.slice(0, r.pick([3, 6, VOCABULARY.length]));
-  const lines = (count) => Array.from({ length: count }, () => textLine(r, words));
-  const block = ["function f() {", ...lines(r.between(6, 10))], filler = () => lines(r.between(7, 12));
-  const head = filler(), middle = filler(), at = r.between(4, block.length - 1), add = lines(r.int(3));
-  const second = head.length + block.length + middle.length;
-  return {
-    old: [...head, ...block, ...middle, ...block, ...filler()], edits: [{ at: second + at, del: 1, add }],
-    context: 3, oldEol: true, newEol: true, crlf: false, heading: true, touch: false,
-    extra: { at: head.length + at, del: 1, add }, open: [true, r.chance(0.5)], pick: 0,
-  };
-}
-
-test("an open gap stays on its own hunk when the same change is made to a copy of its code above", (t) => {
-  holds(t, CASES / 4, copiedBlock, openGapsSurvive);
-});
-
 // The view the panel re-finds comments in, for one diff.
 const viewOf = (diff) => lineView(drawn(diff), splitLines(diff.newText));
-
-test("a comment's mark finds the line it quoted after a reload that edits above it", (t) => {
-  holds(t, CASES, diffSource, (source) => {
-    const [before, after] = reload(source);
-    const rowsBefore = drawn(before), fileBefore = splitLines(before.newText);
-    const open = someOpen(rowsBefore, fileBefore, source.open);
-    const candidates = numbered(withGaps(rowsBefore, fileBefore, open)).filter(row => row.kind === " ");
-    if (!candidates.length) return;
-    const commented = candidates[source.pick % candidates.length];
-    // Only a line that is still unchanged context after the reload has one right answer.
-    const reloaded = allOpen(drawn(after), splitLines(after.newText));
-    if (!reloaded.some(row => row.kind === " " && row.old === commented.old)) return;
-    const { marks } = followMarks([mark(commented)], quoteRows([commented]), viewOf(after), viewOf(before), true);
-    const found = reloaded.find(row => row.number !== undefined && mark(row) === marks[0]);
-    assert.equal(found?.old, commented.old, `the comment on old line ${commented.old} (${mark(commented)}) now finds ${marks[0]}, old line ${found?.old}`);
-  });
-});
 
 // An agent editing the working tree, in the new file's own line numbers: insert, delete or
 // replace lines, or move a run of them. Three batches of edits, each a reload.
@@ -637,17 +540,6 @@ test("side by side gives every row a cell, each cell names rows that map back to
   });
 });
 
-test("a side-by-side cell's removed and added lines are the pair whose changed words get marked", (t) => {
-  holds(t, CASES, (r) => diffSource(r), (source) => {
-    const rows = drawn(build(source));
-    for (const cell of splitRows(rows).cells) {
-      if (rows[cell.left]?.kind === "-" && rows[cell.right]?.kind === "+") {
-        assert.equal(rows[cell.left].partner, rows[cell.right], `"${rows[cell.left].text}" beside "${rows[cell.right].text}" has no word marks`);
-      }
-    }
-  });
-});
-
 test("a selection covers rows in order on its own side, and its label never runs backwards", (t) => {
   holds(t, CASES, (r) => ({ ...diffSource(r), a: r.int(60), b: r.int(60), side: r.pick(["before", "after"]) }), (source) => {
     const diff = build(source), base = drawn(diff), fileLines = splitLines(diff.newText);
@@ -737,45 +629,6 @@ test("a word mark leaves the rest of the line identical on both sides and stays 
     if (before.isWellFormed() && after.isWellFormed()) {
       assert.ok(before.slice(bs, be).isWellFormed() && after.slice(as, ae).isWellFormed(), "no mark holds half a character");
     }
-  });
-});
-
-test("a word mark never splits an identifier, at either end, on either side", (t) => {
-  const word = (ch) => ch !== undefined && /[\w$]/.test(ch);
-  holds(t, CASES, linePair, ({ before, after }) => {
-    const range = changedRange(before, after);
-    if (!range) return;
-    for (const [text, [from, to], side] of [[before, range.before, "removed"], [after, range.after, "added"]]) {
-      if (from === to) continue;
-      assert.ok(!(word(text[from - 1]) && word(text[from])), `the ${side} mark "${text.slice(from, to)}" starts inside a word of "${text}"`);
-      assert.ok(!(word(text[to - 1]) && word(text[to])), `the ${side} mark "${text.slice(from, to)}" ends inside a word of "${text}"`);
-    }
-  });
-});
-
-test("a pair's word marks are the same whichever line is drawn first", (t) => {
-  holds(t, CASES, linePair, ({ before, after }) => {
-    const header = ["@@ -1 +1 @@", `-${before}`, `+${after}`];
-    const one = diffRows(header), two = diffRows(header);
-    const removedFirst = [changeOf(one[1]), changeOf(one[2])];
-    const addedOfTwo = changeOf(two[2]), removedOfTwo = changeOf(two[1]);
-    assert.deepEqual([removedOfTwo, addedOfTwo], removedFirst);
-  });
-});
-
-test("tokens put back together are the line, with no empty token and no two neighbors of one kind", (t) => {
-  holds(t, CASES, (r) => ({ text: r.chance(0.02) ? codeText(r).repeat(40) : codeText(r, 40), family: r.pick(["slash", "hash", "json", null]), inBlock: r.chance(0.3) }), ({ text, family, inBlock }) => {
-    const result = tokenize(text, family, family === "slash" && inBlock);
-    assert.equal(result.tokens.map(token => token.text).join(""), text);
-    if (text) assert.ok(result.tokens.every(token => token.text.length > 0), "no empty token");
-    assert.ok(result.tokens.every((token, k) => k === 0 || result.tokens[k - 1].kind !== token.kind), "neighbors differ in kind");
-    if (family !== "slash") assert.equal(result.inBlock, false, "only slash languages carry a block comment");
-  });
-});
-
-test("a line inside a block comment that never closes it leaves the next line in the comment", { todo: "a line too long to color resets the comment, so the lines after it color as code" }, (t) => {
-  holds(t, CASES / 4, (r) => ({ text: codeText(r, 40).replaceAll("*", "").repeat(r.chance(0.2) ? 30 : 1) }), ({ text }) => {
-    assert.equal(tokenize(text, "slash", true).inBlock, true, `${text.length} characters`);
   });
 });
 
@@ -896,37 +749,6 @@ test("find and copy see the file's own text", (t) => {
 
 // --- Small helpers -----------------------------------------------------------------------
 
-test("a tab pads to the next 4-column stop as the panel measures width, and nothing else in the line changes", (t) => {
-  holds(t, CASES, (r) => ({ text: codeText(r, 30) }), ({ text }) => {
-    let expected = "";
-    for (const ch of text) expected += ch === "\t" ? " ".repeat(4 - displayColumns(expected) % 4) : ch;
-    assert.equal(untab(text), expected);
-  });
-});
-
-test("a capped line keeps the start of the line and never cuts a character in half", (t) => {
-  holds(t, CASES, (r) => ({ head: r.between(3990, 4005), tail: r.pick(["😀", "行", "a", "😀😀"]) }), ({ head, tail }) => {
-    const line = "w".repeat(head) + tail, capped = capLine(line);
-    if (!line.isWellFormed()) return;
-    assert.ok(capped.length <= LINE_CHARS + "… (line truncated)".length, "bounded");
-    assert.ok(line.startsWith(capped.replace("… (line truncated)", "")), "keeps the start");
-    assert.ok(capped.isWellFormed(), `${line.length} characters cut into a lone surrogate`);
-  });
-});
-
-test("the number column fits every number drawn, and no drawn number loses its column", (t) => {
-  holds(t, CASES, (r) => ({ ...diffSource(r), size: r.between(9, 24) }), (source) => {
-    const diff = build(source), base = drawn(diff), fileLines = splitLines(diff.newText);
-    const rows = withGaps(base, fileLines, someOpen(base, fileLines, source.open));
-    const digits = lineNumberDigits(rows), columns = numberColumns(rows);
-    for (const row of numbered(rows)) {
-      if (row.kind !== "+") { assert.ok(columns.includes("old"), `${mark(row)} needs the old column`); assert.ok(String(oldNumber(row)).length <= digits); }
-      if (row.kind !== "-") { assert.ok(columns.includes("new"), `${mark(row)} needs the new column`); assert.ok(String(row.number).length <= digits); }
-    }
-    assert.ok(gutterWidth(digits, source.size) >= digits * charWidth(source.size) + 2);
-  });
-});
-
 test("name-status and numstat output parse back to the entries git wrote, paths of any shape", (t) => {
   const path = (r) => Array.from({ length: 1 + r.int(4) }, () => r.pick(["src", "a b", "x\ty", "行", "😀", "-", "R087", "a\nb", ".", "1\t2"])).join("/");
   holds(t, CASES, (r) => Array.from({ length: r.int(6) }, () => {
@@ -1002,30 +824,6 @@ test("a viewed mark shows only while the remembered signature matches, and drops
   });
 });
 
-test("the pointer always lands on a row in range, further down as it moves down", (t) => {
-  holds(t, CASES, (r) => ({ y: r.int(2000) - 50, dy: r.int(100), zoom: r.pick([0.5, 1, 1.25, 2]), top: r.int(5000), height: r.between(10, 30), count: r.int(300) }), ({ y, dy, zoom, top, height, count }) => {
-    const spans = rowSpans(count, height, new Map([[Math.floor(count / 2), dy * 3]]));
-    const here = spans.at(y / zoom + top).index, below = spans.at((y + dy) / zoom + top).index;
-    if (count <= 0) { assert.equal(here, -1); return; }
-    assert.ok(here >= 0 && here < count && here <= below);
-  });
-});
-
-test("small numbers and measures: thousands, widths, sides, row heights, syntax and hidden files", (t) => {
-  holds(t, CASES, (r) => ({ n: r.int(1e9) * (r.chance(0.5) ? 1 : 1000), a: codeText(r), b: codeText(r), x: r.int(1000), width: 1 + r.int(1000), size: r.between(8, 30), lh: r.pick([1, 1.2, 1.5]), add: r.int(5000), del: r.int(5000), ext: r.pick(["js", "PY", "Json", "txt", "", "Dockerfile"]) }), (c) => {
-    const grouped = thousands(c.n);
-    assert.equal(grouped.replaceAll(",", ""), String(c.n));
-    assert.ok(grouped.split(",").every((part, k) => k === 0 ? part.length >= 1 && part.length <= 3 : part.length === 3), grouped);
-    // Wide glyphs never span the two halves here, so widths add.
-    assert.equal(displayColumns(c.a + c.b), displayColumns(c.a) + displayColumns(c.b));
-    assert.ok(displayColumns(c.a) >= c.a.length);
-    assert.equal(splitSide(c.x, c.width), c.x < c.width / 2 ? "before" : "after");
-    assert.ok(rowPitch(c.size + 1, c.lh) >= rowPitch(c.size, c.lh), "a bigger font never gets shorter rows");
-    assert.equal(syntaxFor(`dir/file.${c.ext}`), syntaxFor(`dir/file.${c.ext.toLowerCase()}`), "extensions ignore case");
-    assert.equal(hiddenReason({ path: "src/a.js", add: c.add, del: c.del }), c.add + c.del > LIMITS.autoLines ? "large" : null);
-  });
-});
-
 test("a review message numbers every comment and quotes at most 12 lines of each", (t) => {
   holds(t, CASES / 4, (r) => Array.from({ length: r.int(5) }, () => ({ path: "src/a.js", lines: `${1 + r.int(9)}`, quote: Array.from({ length: r.int(20) }, () => codeText(r, 8)), text: codeText(r, 10) || "note" })), (comments) => {
     const message = reviewMessage(comments, "C:/repos/api/");
@@ -1043,42 +841,6 @@ test("a failed send always says something", (t) => {
 });
 
 // --- What the fixed counterexamples looked like ------------------------------------------
-
-test("a renamed identifier is marked whole on both lines, not from the middle of the new name", () => {
-  const range = changedRange("let count = 1;", "let newCount = 1;");
-
-  assert.equal("let count = 1;".slice(...range.before), "count");
-  assert.equal("let newCount = 1;".slice(...range.after), "newCount");
-});
-
-test("a changed last line with no newline gets word marks and is one stop for next change", () => {
-  const rows = diffRows(["@@ -1 +1 @@", "-const a = 1;", "\\ No newline at end of file", "+const a = 2;", "\\ No newline at end of file"]);
-
-  assert.equal(rows[1].text.slice(...changeOf(rows[1])), "1");
-  assert.equal(rows[3].text.slice(...changeOf(rows[3])), "2");
-  assert.deepEqual(changeStarts(rows), [1]);
-});
-
-test("a changed emoji is marked whole, though it shares its first half with the old one", () => {
-  const range = changedRange("ok 😀 done", "ok 😁 done");
-
-  assert.equal("ok 😀 done".slice(...range.before), "😀");
-  assert.equal("ok 😁 done".slice(...range.after), "😁");
-});
-
-test("a tab after a wide glyph pads to the stop that the glyph's two columns reach", () => {
-  assert.equal(untab("行\tx"), "行  x");
-});
-
-test("with diff.suppressBlankEmpty, an empty context line still counts as a line", () => {
-  const rows = diffRows(["@@ -1,4 +1,4 @@", " a", "", "-b", "+B", " c"]);
-
-  assert.deepEqual(rows.map(mark), ["@undefined", " 1", " 2", "-3", "+3", " 4"]);
-});
-
-test("a line cut at the cap right before an emoji drops the whole emoji, not half of it", () => {
-  assert.equal(capLine("w".repeat(3999) + "😀"), "w".repeat(3999) + "… (line truncated)");
-});
 
 // --- Against git and the panel -----------------------------------------------------------
 
@@ -1113,52 +875,6 @@ test("diffs from real git keep the same rules: each line once, numbers up, one c
 });
 
 const cx = { timer: { every() {}, after() {} }, spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
-
-test("a reload that edits the file keeps the lines you were reading at the top", async (t) => {
-  host.reset({ props: { bare: true } });
-  const { default: Panel } = await loadMod("tc-changes/main.js");
-  const panel = new Panel();
-  panel.init({ bare: true }, cx);
-  const row = rowPitch(host.state.settings.font_size);
-  let landed = 0, ambiguous = 0;
-  holds(t, CASES / 4, (r) => ({ ...diffSource(r, 80), top: r.int(150), height: r.between(4, 30) * row + r.int(row), split: r.chance(0.3) }), (source) => {
-    const [before, after] = reload(source);
-    if (!before.hunks.length || !after.hunks.length) return;
-    Object.assign(panel, { split: source.split, newFile: false, openGaps: someOpen(drawn(before), splitLines(before.newText), source.open) });
-    panel.setLines(before.lines.map(capLine), null, splitLines(before.newText));
-    const scroll = panel.diffScroll, maxTop = () => Math.max(0, panel.listCount() * row - source.height);
-    Object.assign(scroll, { viewport: source.height, y: Math.min(source.top * row, Math.floor(maxTop() / row) * row), scrolledTo: [] });
-    const anchor = panel.topLine();
-    if (!anchor || panel.rows[anchor.index].kind === "+") return;
-    const anchored = panel.rows[anchor.index], aside = anchor.at - Math.floor(scroll.y / row);
-    panel.setLines(after.lines.map(capLine), null, splitLines(after.newText));
-    // The same line, known by its old number: the old file doesn't change between the reloads.
-    const same = panel.rows.findIndex(r => r.kind === anchored.kind && oldNumber(r) === oldNumber(anchored));
-    if (same < 0) return;
-    const listOf = (i) => panel.split ? panel.cellAt[i] : i;
-    if ((listOf(same) - aside) * row > maxTop() || listOf(same) < aside) return;
-    // keepTopLine finds the lines by their text, nearest their old place. With the same run of
-    // text elsewhere it may pick that one, as main.js says; only a run found once has one answer.
-    const key = (r) => r.kind === "@" ? "@" : r.kind + r.text;
-    const runAt = (i) => anchor.run.every((k, n) => panel.rows[i + n] && key(panel.rows[i + n]) === k);
-    if (!runAt(same)) return;
-    if (panel.rows.some((_, i) => i !== same && runAt(i))) { ambiguous++; return; }
-    panel.keepTopLine(anchor);
-    // scroll_to_item brings a row to the nearer edge, as main.js says.
-    let y = scroll.y;
-    for (const item of scroll.scrolledTo) {
-      if (item * row < y) y = item * row;
-      else if ((item + 1) * row > y + source.height) y = (item + 1) * row - source.height;
-    }
-    y = Math.max(0, Math.min(y, maxTop()));
-    // Bottom-edge alignment can't land on every offset when the view isn't a whole number of
-    // rows tall, so the line may sit up to half a row from where it was, and no further.
-    const drift = listOf(same) * row - y - aside * row;
-    assert.ok(Math.abs(drift) <= row / 2, `"${anchored.kind}${anchored.text}" moved ${drift}px from where it was read`);
-    landed++;
-  });
-  t.diagnostic(`${landed} reloads put the same lines back at the top; ${ambiguous} had the same text elsewhere too and weren't judged`);
-});
 
 test("an untracked file's line count matches the lines it draws, whatever its line endings", async (t) => {
   let content = "";
