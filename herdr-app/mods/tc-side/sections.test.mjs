@@ -3870,3 +3870,8 @@ test("a question with no number, or choices with no words, opens and shows whole
   await until(() => host.ran.length);
   assert.deepEqual(host.ran, [[`tc-docs.read=${doc}#k1`, undefined]]);
 });
+
+test("a session with no name yet doesn't take the Inbox down", async () => {
+  const { row } = await answerHQ({ terminals: [hq, { address: "t8", state: "live", title: "\u2733 Claude Code", program: claude }] });
+  assert.ok(row("question-10"));
+});

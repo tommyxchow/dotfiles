@@ -532,3 +532,8 @@ test("the marks for the tabs are shared once a second at most, and only when one
   assert.equal(reads, 4);
   assert.deepEqual(heard, [{ a: "wrong" }, {}], "and an unknown one leaves the last there");
 });
+
+test("work whose session has no name yet says whose else it is, or nothing", async () => {
+  const { byline } = await loadMod("../shared/work-rows.js");
+  assert.deepEqual([byline([null]), byline([null, "nav"]), byline(["nav", "hq"])], [null, "by nav", "shared by nav and HQ"]);
+});

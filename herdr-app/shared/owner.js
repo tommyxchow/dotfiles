@@ -10,6 +10,6 @@ export function ownerOf(path, who, address, live, home) {
   const same = (label) => path && label?.replaceAll("\\", "/").toLowerCase() === path.toLowerCase();
   const said = address && live.find((k) => k.address === address);
   const plan = !who && live.find((k) => !k.address.includes("/") && same(labelPath(k.labels?.[PLAN_LABEL], home)));
-  const name = who || (plan ? nameOf(plan) : "") || (path ? taskOf(path, home) : "") || "", its = said || plan || live.find((k) => name && nameOf(k).toLowerCase() === name.toLowerCase());
+  const name = who || (plan ? nameOf(plan) : "") || (path ? taskOf(path, home) : "") || "", its = said || plan || live.find((k) => name && nameOf(k)?.toLowerCase() === name.toLowerCase());
   return { name, address: its?.address ?? null, app: its?.program ?? null };
 }

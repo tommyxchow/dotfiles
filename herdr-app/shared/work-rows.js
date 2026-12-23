@@ -17,7 +17,7 @@ export const grouped = (rows) => GROUPS.map(({ has, ...group }) => ({ ...group, 
 // Null for one that's no session's here.
 const NAMED = 3;
 export function byline(names = []) {
-  const by = names.map((name) => called(name));
+  const by = names.filter(Boolean).map((name) => called(name)); // One that has just started has no name yet.
   if (by.length < 2) return by.length ? `by ${by[0]}` : null;
   const more = by.length - NAMED, shown = more > 0 ? [...by.slice(0, NAMED - 1), `${more + 1} more`] : by;
   return `shared by ${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
