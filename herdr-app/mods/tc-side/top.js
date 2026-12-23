@@ -1,11 +1,12 @@
 // The sidebar's top row: the four pages (shared/page-buttons.js), search, which opens our search (tc-search), and the button
-// that folds the sidebar. Search is an icon beside that button at every width, so those two never move or change as the
-// sidebar is dragged. On macOS the window's own buttons are on the row too, at its left, so it starts after them.
+// that folds the sidebar. The pages fill the row up to search, which is an icon beside that button at every width, so those
+// two never move or change as the sidebar is dragged. What's left to move the window by is the strip over them, and the room
+// kept beside the tabs (tc-tabs). On macOS the window's own buttons are on the row too, at its left, so it starts after them.
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { run } from "herdr";
-import { EDGE, ENDS, buttonPx, pageRow, pagesPlace, rowStart } from "./shared/page-buttons.js";
+import { EDGE, ENDS, TALL, buttonPx, pageRow, pagesPlace, rowStart } from "./shared/page-buttons.js";
 import { lightsRoom, sidebarMode, toggleSidebar } from "./sidebar.js";
 import { iconButton } from "./shared/buttons.js";
 import { ROW } from "./shared/look.js";
@@ -30,5 +31,5 @@ export function topRow(t, { narrow, width }) {
   // Zoomed far out beside macOS's buttons there's no room for both, and search would slide under them.
   const ends = top || width - rowStart() - EDGE >= ENDS * ROW ? [find(), toggle] : [toggle];
   // pt(11): the row's middle meets the tab labels' (46 - 35/2), one line across the top.
-  return h_flex().size_full().pt(11).pl(rowStart()).pr(EDGE).items_center().child(top ? pageRow(t, width) : div().flex_1()).children(ends.map((el) => el.w(button)));
+  return h_flex().size_full().pt(11).pl(rowStart()).pr(EDGE).items_center().child(top ? pageRow(t, width) : div().flex_1()).children(ends.map((el) => el.w(button).h(TALL)));
 }

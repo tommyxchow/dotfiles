@@ -498,13 +498,23 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   and Docs has its unread number. It replaces 57a, picked the day before: four
   icons with a wide search box after them, which looked odd in the middle of
   the buttons. A row of their own had taken 36 pixels off the lists under it,
-  so they stay on this one. All four names need 397 pixels, and a sidebar
-  comes out 399 wide. Under that, and beside macOS's own buttons under about
-  470, all four are icons with a dot for unread docs, sharing the room evenly,
+  so they stay on this one. All four names need 384 pixels, and mine is
+  392 wide. Under that, and beside macOS's own buttons under about
+  455, all four are icons with a dot for unread docs, sharing the room evenly,
   and search stays the icon it is. The box used to come back there, which made
   it pop in and out as the sidebar was dragged. In the narrowest sidebar all
   six buttons get a little narrower. Only beside macOS's own buttons, under
-  227, do the four get a line of their own.
+  230, do the four get a line of their own.
+
+- **The four fill the row (2026-12-22, my words: "use fat buttons or
+  something. Fill the space").** Each is a filled button, 32 tall, and
+  together they take all the room up to search, so the row is one bar at every
+  width. Before, the free room sat between them and search, and where the names
+  didn't fit it sat between bare icons. Docs always keeps room for a two-digit
+  number, so a count moves nothing. Search on a row of its own (Attio, Vercel)
+  takes 38 pixels off the lists, and the pages as a list (Linear, ChatGPT,
+  Cursor, Devin) 122. The window is moved by the strip over the buttons and
+  the room kept beside the tabs.
 
 - **A doc that asks doesn't open a tab of its own (2026-12-21, part of 1a).**
   Each one used to (12a), named after the doc, and with several asking at once

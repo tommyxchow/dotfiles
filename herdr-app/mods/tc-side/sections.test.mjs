@@ -1462,7 +1462,7 @@ test("the four pages have their names, how many docs are unread, and search as a
   assert.deepEqual(says(await at(0)), ["Home", "Agents", "Docs", "Activity"]);
   // All four or none, and never by how many are unread, up to 99.
   let least = 430; while (says(await at(0, least - 1))[0]) least--;
-  assert.ok(least <= 399, `from ${least}, and a sidebar comes out 399 wide`);
+  assert.ok(least <= 392, `from ${least}, and mine is 392 wide`);
   for (const unread of [0, 5, 99]) assert.deepEqual([says(await at(unread, least))[1], says(await at(unread, least - 1)).join("")], ["Agents", ""], `${unread} unread`);
   const cx = { stop_propagation() {}, notify() {} };
   host.ran = []; click(find(top, "page-agents"), cx);
@@ -1478,7 +1478,8 @@ test("with no room for their names the four pages are icons, with their names in
   const shown = { panes: [{ pane: "p2", mod: "tc-docs", tab: "t2" }], focused: { tab: "t2", pane: "p2" } }, at = (unread) => partAt("top", 380, WINDOWS, 1, { ...shown, shared: { "tc.docs.shows": { t2: "home" }, "tc.docs.unread": unread } });
   const top = await at(3), cx = { stop_propagation() {}, notify() {} };
   assert.deepEqual(PAGE_BUTTONS.map((id) => find(top, id).tip ?? find(top, id).accessibilityLabel), ["Home", "Agents", "Docs, 3 unread docs", "Activity"]);
-  assert.deepEqual(PAGE_BUTTONS.map((id) => style(find(top, id), "bg") !== undefined), [true, false, false, false]);
+  const fills = PAGE_BUTTONS.map((id) => style(find(top, id), "bg"));
+  assert.ok(fills.every(Boolean) && fills[0] !== fills[1] && new Set(fills.slice(1)).size === 1, `each is filled, and the one you're on in its own: ${fills}`);
   assert.deepEqual([style(find(top, "page-docs-dot"), "opacity"), find(await at(0), "page-docs-dot")], [1, null]);
   host.ran = []; click(find(top, "page-agents"), cx);
   assert.equal(host.state.shared["tc.docs.open"].page, "agents");
@@ -1488,22 +1489,36 @@ test("with no room for their names the four pages are icons, with their names in
 });
 
 // Every width a drag of the sidebar's edge passes, one px at a time.
-test("dragged to any width, search is the same icon in the same place and no page jumps, beside macOS's own buttons too", async () => {
-  for (const [name, on, from] of [["Windows", WINDOWS, 160], ["macOS", MAC, 227]]) {
+const drawnRow = (top, width) => {
+  const start = style(top, "pl"), end = width - style(top, "pr") - style(find(top, "sheet-search"), "w") - style(find(top, "sheet-sidebar-toggle"), "w"), pages = PAGE_BUTTONS.map((id) => find(top, id));
+  const left = pages.map((el) => start + style(el, "left")), wide = pages.map((el) => style(el, "w"));
+  return { start, end, left, wide, right: left.map((x, i) => x + wide[i]), icon: PAGE_BUTTONS.map((id, i) => left[i] + style(find(top, `${id}-face`), "left")), names: pages.filter((el) => text(el)).length };
+};
+test("dragged to any width, the four pages fill the row up to search, and nothing on it jumps, beside macOS's own buttons too", async () => {
+  for (const [name, on, from] of [["Windows", WINDOWS, 160], ["macOS", MAC, 230]]) {
     let before = null, turns = 0;
     for (let width = 480; width >= from; width--) {
-      const top = await partAt("top", width, on), search = find(top, "sheet-search"), says = `${name} at ${width}`, start = style(top, "pl"), end = width - style(top, "pr") - style(search, "w") - style(find(top, "sheet-sidebar-toggle"), "w");
-      assert.equal(text(search), "", says);
-      const pages = PAGE_BUTTONS.map((id) => find(top, id)), left = pages.map((el) => start + style(el, "left")), icon = pages.map((el, i) => left[i] + style(el, "pl")), names = pages.filter((el) => text(el)).length;
-      assert.ok(names === 0 || names === 4, says);
-      assert.ok(pages.every((el, i) => left[i] + style(el, "w") <= (left[i + 1] ?? end - 4)), `${says}, none lies over the next`);
-      if (!names) assert.equal(new Set(icon.slice(1).map((x, i) => x - icon[i])).size, 1, `${says}, all as far apart`);
-      // Past where the names go, an icon moves by more than the drag does only as the ones before it draw together too.
-      if (before) for (const [i, x] of icon.entries()) assert.ok(Math.abs(x - before.icon[i]) <= (names === before.names ? 5 : 12), `${says}, ${PAGE_BUTTONS[i]} from ${before.icon[i]} to ${x}`);
-      if (before && before.names !== names) turns++;
-      before = { icon, names };
+      const top = await partAt("top", width, on), row = drawnRow(top, width), says = `${name} at ${width}`;
+      assert.equal(text(find(top, "sheet-search")), "", says);
+      assert.ok(row.names === 0 || row.names === 4, says);
+      assert.deepEqual([row.left[0], ...row.left.slice(1).map((x, i) => x - row.right[i]), row.end - row.right[3]], [row.start, 2, 2, 2, 4], `${says}, with no hole`);
+      assert.ok(Math.min(...row.wide) >= 22, says);
+      if (!row.names) assert.ok(Math.max(...row.wide) - Math.min(...row.wide) <= 1, `${says}, all as wide`);
+      // Where the names go the icons slide to the middle of their buttons. Everywhere else they move no more than the drag does, give or take what rounding adds.
+      if (before && row.names === before.names) for (const [i, x] of row.icon.entries()) assert.ok(Math.abs(x - before.icon[i]) <= 3, `${says}, ${PAGE_BUTTONS[i]} from ${before.icon[i]} to ${x}`);
+      if (before && before.names !== row.names) turns++;
+      before = row;
     }
     assert.equal(turns, 1, `${name}: the names go once and stay gone`);
+  }
+});
+
+test("how many docs are unread moves nothing on the row, and every name and number has room", async () => {
+  for (const width of [384, 392, 430, 480]) {
+    const at = async (unread) => drawnRow(await partAt("top", width, WINDOWS, 1, { shared: { "tc.docs.unread": unread } }), width), none = await at(0);
+    for (const unread of [1, 12, 99]) assert.deepEqual(await at(unread), none, `${unread} at ${width}`);
+    const { textPx } = await loadMod("../shared/lines.js"), { figuresPx } = await loadMod("../shared/figures.js");
+    for (const [i, name] of ["Home", "Agents", "Docs", "Activity"].entries()) assert.ok(none.icon[i] + 14 + 5 + textPx(name, 13) + (name === "Docs" ? 5 + figuresPx(99, 13) : 0) + 5 <= none.right[i], `${name} at ${width}`);
   }
 });
 
@@ -1524,6 +1539,25 @@ test("the names fade as they go, and only then are they gone", async () => {
   assert.equal(name(), 0, "still there, on its way out");
   side.motion.asides.get("page-names").until = 0;
   assert.equal(name(), null);
+});
+
+test("where the names come or go the icons slide, everywhere else they follow the drag at once, and with less motion nothing slides or lingers", async () => {
+  const at = (px) => ({ id: "root", children: [{ id: "sidebar", size: { px } }] }), { setStill } = await import("../../shared/motion.js");
+  host.reset({ props: { part: "top" }, window: WINDOWS, settings: { font_size: 14, zoom: 1 }, layout: at(430) });
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), cx = { new: (View, props) => nested(View, props, cx), focus_handle, timer: { every() {}, after() {} }, notify() {}, spawn() {} };
+  side.init(null, cx);
+  // How long an icon takes to its place at a width, or null where it's put there.
+  const slides = (px) => { host.state.layout = at(px); return find(side.render(cx), "page-agents-face").calls.find(([name, [side] = []]) => name === "transition" && side === "left")?.[1][1].duration ?? null; };
+  const rests = () => { side.motion.asides.get("page-names").since = 0; };
+  assert.deepEqual([slides(430), slides(390)], [1, 1]);
+  assert.deepEqual([slides(380), slides(378)], [200, 200], "as they go, and while the drag goes on");
+  rests(); assert.equal(slides(376), 1);
+  assert.equal(slides(390), 200, "as they come back");
+  rests(); setStill(true);
+  try {
+    assert.equal(slides(380), null);
+    assert.equal(find(side.render(cx), "page-agents-name"), null, "gone at once, or it would lie over the next button");
+  } finally { setStill(false); }
 });
 
 test("folded under macOS's own buttons, the fold button forgets the pointer that was on it", async () => {
@@ -1549,10 +1583,10 @@ test("a sidebar folded at an older width on macOS gets the one its window button
   }
 });
 
-test("Home's icon, the first on the top row, is in line with the rows' under it", async () => {
+test("Home's button, the first on the top row, starts where a lit row under it does", async () => {
   for (const width of [430, 362, 200, 160]) {
     const top = await partAt("top", width, WINDOWS), home = find(top, "page-home");
-    assert.equal(style(top, "pl") + style(home, "left") + style(home, "pl"), 16, `at ${width}`);
+    assert.equal(style(top, "pl") + style(home, "left"), 9, `at ${width}`);
   }
 });
 

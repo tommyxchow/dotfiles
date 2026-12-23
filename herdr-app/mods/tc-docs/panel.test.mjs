@@ -1010,7 +1010,7 @@ test("the part under the top row holds the buttons only where that row can't, an
   const fits = () => { host.ran = []; draw(); cx.soon(cx); return host.ran.map(([, { px }]) => px); };
   assert.deepEqual(fits(), []);
   host.state.window.fullscreen = false;
-  assert.deepEqual(fits(), [36], "asked for as they come back, not a second later");
+  assert.deepEqual(fits(), [40], "asked for as they come back, not a second later");
   host.state.window = { platform: "macos", visible: true };
   assert.deepEqual([sized(160, 36), sized(159, 4)], [[false, [4]], [true, [120]]], "without them all six fit at every width it has, and under that it's folded");
 });

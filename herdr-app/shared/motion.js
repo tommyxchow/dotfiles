@@ -222,12 +222,16 @@ export class Motion {
     const was = this.asides.get(id), now = Date.now();
     if (!was || was.at !== at) { this.asides.set(id, { at, on, up: on, until: 0 }); return on ? (el) => how(el, true) : null; }
     if (was.on !== on) {
-      was.on = on; was.until = on ? 0 : now + AWAY.duration + NEXT;
+      was.on = on; was.since = now; was.until = on ? 0 : now + AWAY.duration + NEXT;
       this.cx?.timer.after(on ? (was.up ? 0 : NEXT) : AWAY.duration + NEXT, (cx) => { if (was.on === on) { was.up = on; cx.notify(); } });
     }
     if (!on && now >= was.until) { was.up = false; return null; }
     return (el) => how(el, on && was.up);
   }
+
+  // How what makes room for it moves, while one of those comes or goes, and null once it's still. Herdr moves only what had
+  // a policy before, so give it one of 1ms the rest of the time.
+  asideMoves(id) { const was = this.asides.get(id); return was?.since !== undefined && Date.now() - was.since < ASIDE.duration ? ASIDE : null; }
 
   // Another draw for icons that are ready to turn, asked for once this one is finished: one that's cut off has its own
   // next try, less and less often. The rows of a virtual list are drawn after that, so theirs ask by themselves.

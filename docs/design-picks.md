@@ -205,7 +205,18 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Lost:** 57a, the four as icons with a wide search box after them, picked a few hours before.
 - **Why:** the box sat between two sets of buttons and took the most room for the thing its shortcut opens anyway. The names fill that room with something useful, and the pages are easier to find. What it gives up is the box, whose shortcut is in a tooltip now, and a calmer row.
 - **Where the names don't all fit**, all four are icons, never a mix and never a cut-off name, and search is the same icon in the same place as at every other width. The icons share the room evenly, so each stays about where it was as its name goes. Until 12/22 the search box came back there, and it popped in and out as the sidebar was dragged. Closing the icons up at the left lost because three of them jumped as the names went, and keeping only the open page's name lost because the others moved with each page.
-- **Source:** 12/22, `side-scroll`.
+- **Source:** 12/22, `side-scroll`. The room between them went the same day, below.
+
+### The page buttons fill their row
+
+![The filled buttons that won, over search on its own row, the pages as a list, and headings that open their page](design-picks/top-row-filled.webp)
+
+> I see a big empty space and the icons are so spread out, it's so strange. Fat Buttons, man, use fat buttons or something. Fill the space
+
+- **Won:** a, a builder's pick I can still veto. The four pages share all the room up to search, each filled and 32 tall. Notion has its pages in a row like this one.
+- **Lost:** b, search as a field on its own row, like Attio and Vercel: 38 pixels less for the lists, for what a shortcut opens. c, the pages as a list, like Linear, ChatGPT, Cursor and Devin: 122 pixels less. d, the bold one, where the lists' own headings open the pages: they move as the lists grow.
+- **Why:** a gap inside a filled button reads as its padding, and the same gap between bare icons reads as a hole.
+- **Source:** 12/22, `top-row`.
 
 ### A doc's questions are under its tab
 
