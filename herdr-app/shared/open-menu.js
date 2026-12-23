@@ -4,7 +4,8 @@
 import { div } from "gpui-kit";
 import { openOverlay, props, settings } from "herdr";
 import { FLOAT_PAD, ROW } from "./look.js";
-import { placed, unzoomed, windowRoom } from "./place.js";
+import { Motion, pop } from "./motion.js";
+import { placed, slideFrom, unzoomed, windowRoom } from "./place.js";
 
 export const SHADE = 12;
 // The height of `rows` rows with one divider among them.
@@ -33,9 +34,10 @@ export function openMenu(at, { width, height }, given, mod = "tc-menu", { gap = 
 }
 
 // A press in the room around `menu` closes it, as one beside it does. One that opened up keeps its foot where it was asked
-// for, since it can come out shorter than it was said to be.
-export function shaded(menu, close) {
+// for, since it can come out shorter than it was said to be. With `t` it fades in, out of what was pressed, as a panel's own
+// menus do; without, whatever holds it does that.
+export function shaded(menu, close, t = null) {
   const { left = SHADE, top = SHADE, right = SHADE, bottom = SHADE, tall, up } = props()?.shade ?? {}, inside = (_e, cx) => cx.stop_propagation();
   return div().id("menu-shade").size_full().pl(left).pt(top).pr(right).pb(bottom).when(Boolean(up), (el) => el.flex().flex_col().justify_end()).on_mouse_down("left", close).on_mouse_down("right", close)
-    .child(menu.when(Boolean(tall), (el) => el.max_h(tall)).shadow_md().on_mouse_down("left", inside).on_mouse_down("right", inside));
+    .child(menu.when(Boolean(tall), (el) => el.max_h(tall)).when(t?.motion instanceof Motion, (el) => pop(el, t.motion.here("shaded"), slideFrom(up ? "above" : "below", 4))).shadow_md().on_mouse_down("left", inside).on_mouse_down("right", inside));
 }

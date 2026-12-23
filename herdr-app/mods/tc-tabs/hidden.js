@@ -65,6 +65,6 @@ export class HiddenTabs {
           // In words, as a check here is finished work.
           .when(tab.active, (el) => el.child(div().flex_none().text_color(lookOf(t).faint).child("Current")))
           .child(h_flex().w(ICON).flex_none().justify_center().children([tabMark(t, face)].filter(Boolean))));
-      }))).children(long ? scrollBar(t, "hidden-rows", this.scroll, { right: -FLOAT_PAD }) : [])), close);
+      }))).children(long ? scrollBar(t, "hidden-rows", this.scroll, { right: -FLOAT_PAD }) : [])), close, t);
   }
 }

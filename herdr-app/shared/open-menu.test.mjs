@@ -50,3 +50,13 @@ test("a menu near the window's bottom or right opens up or to the left, off what
   assert.deepEqual(opens({ ...button, x: 300, y: 10 }, { gap: 4 }), [300, 42, false]);
   assert.deepEqual(opens({ x: 300, y: 480 }, { spot: true }), [300, 480, false]);
 });
+
+test("a menu fades in out of what was pressed, whichever side it opens on", async () => {
+  const { Motion } = await import("./motion.js"), waits = [], cx = { notify() {}, spawn() {}, timer: { after: (_ms, then) => waits.push(then) } };
+  for (const [up, from] of [[false, -4], [true, 4]]) {
+    host.reset(); host.state.props = { shade: { up } };
+    const motion = new Motion(), draw = () => { let el; motion.drawing(cx, () => { const t = motion.on({}, cx); el = find(shaded(div().id("menu"), () => {}, t), "menu"); return el; }); return [style(el, "opacity"), style(el, "top")]; };
+    assert.deepEqual(draw(), [0, from]); waits.splice(0).forEach((then) => then(cx)); assert.deepEqual(draw(), [1, 0]);
+  }
+  assert.equal(style(find(shaded(div().id("menu"), () => {}), "menu"), "opacity"), undefined, "what holds it fades it");
+});
