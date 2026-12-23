@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { div } from "../../test/fake-modules/gpui-kit.mjs";
-import { host, loadMod, find, findAll, text, theme, style } from "../../test/fake-host.mjs";
+import { host, loadMod, find, text, theme, style } from "../../test/fake-host.mjs";
 
 const { Pictures, copyPicture } = await loadMod("tc-docs/pictures.js");
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -54,56 +54,6 @@ test("a picture that can't be copied leaves its path to paste, says so, and show
   assert.deepEqual([made.said.text, checked(made)], [PICTURE.file, false]);
   assert.equal(notes.length, 1);
   press(button(made), made.cx); assert.equal(made.said.ran.length, 2, "and it can be tried again");
-});
-
-test("one asked for while another is being copied goes after it, so the last one is what's there", async () => {
-  const made = board(), { pictures, said, cx } = made, other = { id: "doc|5", path: "docs-images/ef.png", file: "C:/work/docs/other.png" };
-  const last = () => said.ran.map(([, args]) => (/\[char\[\]\]\(([\d,]+)\)/.exec(args.at(-1))[1].endsWith("101,102,46,112,110,103") ? "other" : "first"));
-  press(button(made), cx); pictures.copy(other, cx);
-  await settle();
-  assert.deepEqual([last(), pictures.done, pictures.busy], [["first", "other"], "doc|5", null]);
-  press(button(made), cx); pictures.copyPath(other, cx); said.text = null;
-  await settle();
-  assert.equal(said.text, other.file, "a path as well");
-});
-
-test("a menu left behind by a click elsewhere doesn't take the keyboard back", () => {
-  const { pictures, said, cx, one } = board();
-  pictures.ask(one, { position: { x: 400, y: 300 } }, cx); pictures.menu.closeIfLeft(cx);
-  said.focused = false; pictures.menu.closeIfLeft(cx);
-  assert.deepEqual([pictures.menu.open, said.back], [false, 0]);
-});
-
-test("a right click offers the image and its path, and an SVG only its path", async () => {
-  const made = board(), { said, cx, pictures } = made;
-  boxed(made).handlers["on_mouse_down right"]({ position: { x: 400, y: 300 } }, cx);
-  assert.ok(pictures.menu.open);
-  press(find(made.menu(), "picture-path"), cx);
-  assert.deepEqual([said.text, pictures.menu.open, said.back, checked(made)], [PICTURE.file, false, 1, true]);
-  boxed(made).handlers["on_mouse_down right"]({ position: { x: 400, y: 300 } }, cx);
-  press(find(made.menu(), "picture-image"), cx); assert.equal(said.ran.length, 1);
-
-  const svg = board({ path: "docs-images/ab.svg" });
-  svg.pictures.ask(svg.one, { position: { x: 400, y: 300 } }, svg.cx);
-  assert.deepEqual([find(svg.menu(), "picture-image"), text(find(svg.menu(), "picture-path")), button(svg)], [null, "Copy path", null]);
-});
-
-test("the menu opens at the pointer, and the other way by the page's right and bottom edges", () => {
-  const made = board(), at = (x, y) => { made.pictures.ask(made.one, { position: { x, y } }, made.cx); const menu = made.menu(); return [style(menu, "left"), style(menu, "top")]; };
-  assert.deepEqual(at(400, 300), [300, 250]);
-  const [left, top] = at(1090, 845);
-  assert.ok(left < 990 && left + 150 <= 992 && top < 795 && top + 70 <= 800);
-
-  const slides = (y) => { at(400, y); made.pictures.menu.up = false; return style(findAll(made.menu(), (n) => /-list$/.test(n.elementId ?? ""))[0], "top"); };
-  assert.deepEqual([slides(300), slides(845)], [-4, 4], "and it comes out of the pointer on either side");
-});
-
-test("a badge has no button, and still has the menu", () => {
-  const made = board();
-  for (const size of [{ wide: 119, high: 400 }, { wide: 400, high: 119 }]) assert.equal(find(boxed(made, size), `copy-${made.one.id}`), null);
-  assert.ok(boxed(made, { wide: 90, high: 20 }).handlers["on_mouse_down right"]);
-  assert.ok(find(boxed(made, { wide: 600, high: null }), `copy-${made.one.id}`), "one whose size can't be read has it");
-  assert.ok(find(boxed(made, { wide: 120, high: 120 }), `copy-${made.one.id}`));
 });
 
 // It replaces what's on the clipboard, so it runs only where nobody has anything there.

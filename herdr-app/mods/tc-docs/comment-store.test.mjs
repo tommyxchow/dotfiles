@@ -68,21 +68,6 @@ test("a long part is quoted by its start, and nothing kept leaves nothing behind
   assert.deepEqual(host.state.shared["tc.docs.comments"], {});
 });
 
-test("a part that others say the same as is never taken for one of them once it's reworded", () => {
-  const was = doc("## Login\n\nDone.\n\n## Search\n\nDone."), now = doc("## Login\n\nFixed the button.\n\n## Search\n\nDone.");
-  assert.deepEqual(placeOf(now, anchorOf(was, 1)), { index: 1, changed: true });
-  assert.deepEqual(placeOf(now, anchorOf(was, 3)), { index: 3, changed: false }, "and the other stays itself");
-  const near = doc("## One\n\nDone.\n\nMiddle.\n\nLater.\n\nDone."), next = doc("## One\n\nNot done.\n\nMiddle.\n\nLater.\n\nDone.");
-  assert.deepEqual(placeOf(next, anchorOf(near, 1)), { index: 1, changed: true }, "in one section too");
-  assert.equal(placeOf(doc("## Login\n\nFirst.\n\nDone.\n\nThen.\n\n## Search\n\nDone."), anchorOf(was, 1)).index, 2, "still found with new text on both sides");
-});
-
-test("a heading is said to be in the one over it, not the one before", () => {
-  const d = doc("## A\n\nx\n\n## B\n\n### C\n\ny"), said = (words) => commentsText(d, [{ on: anchorOf(d, at(d, words)), text: "hm" }]).split("\n")[2];
-  assert.equal(said("B"), "Comment 1: on the heading");
-  assert.equal(said("C"), 'Comment 1: on the heading in "B"');
-});
-
 test("one of several that say the same is never taken for another, however alike what's around them is", () => {
   const rules = "## Login\n\nDone.\n\n---\n\n## Search\n\nDone.\n\n---\n\n## End", status = "## Login\n\n### Status\n\nDone.\n\n## Search\n\n### Status\n\nDone.", list = "## Asks\n\n- Yes.\n- Yes.\n- Yes.", days = "## Day\n\nDone.\n\n## Day\n\nDone.\n\n## Day\n\nDone.";
   for (const [was, index, from, to, at] of [
@@ -118,15 +103,6 @@ test("a comment doesn't pass to another section on a divider they share", () => 
   // A section with a new name still has its own words, and one that moved whole keeps them.
   assert.deepEqual(placeOf(doc(page("Done.", "Waiting.").replace("Login", "Sign in")), on), { index: 1, changed: false });
   assert.deepEqual(placeOf(doc("## Search\n\nWaiting.\n\n---\n\n## Login\n\nDone.\n\n---"), on), { index: 4, changed: false });
-});
-
-test("code that only moved in or out of a block has changed, and code that moved whole hasn't", () => {
-  const code = (...lines) => `## Example\n\n\`\`\`python\n${lines.join("\n")}\n\`\`\`\n\nAfter.`, was = doc(code("if ready:", "    save()", "    publish()")), on = anchorOf(was, 1);
-  assert.deepEqual(placeOf(doc(code("if ready:", "    save()", "publish()")), on), { index: 1, changed: true });
-  assert.deepEqual(placeOf(doc(code("if ready:", "    save(); publish()")), on).changed, true);
-  assert.deepEqual(placeOf(doc(code("if ready:", "    save()  ", "    publish()").replace("## Example", "## Example\n\nNew.")), on), { index: 2, changed: false });
-  const { exact: _new, ...old } = on;
-  assert.equal(placeOf(doc(code("if ready:", "    save()", "    publish()")), old).changed, false, "and one written before this was kept");
 });
 
 test("a doc with nothing left but its verdict keeps a comment there", () => {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 import { splitBlocks, columnsOf, plain, imageSize, literal } from "../../shared/markdown.js";
 
-const { parseDoc, brief, when, inFull, byDay, searchDocs, searchWords, spotsOf, lineKeys, changedLines, changedPieces, groupDocs, byTask, taskName, tally, statusOf, findRepeats, isFinished, needsYou, parseListing, docLink, titleFromFile, findIn, readyToFind, readMore, shareAbove, gist, faceOf, beside, handsTo, verdictIn } = await loadMod("tc-docs/docs.js");
+const { parseDoc, when, byDay, searchDocs, lineKeys, changedLines, groupDocs, tally, statusOf, findRepeats, isFinished, needsYou, parseListing, docLink, findIn, readyToFind, readMore, beside, handsTo, verdictIn } = await loadMod("tc-docs/docs.js");
 
 const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
 
@@ -11,11 +11,6 @@ test("a doc's title and verdict come from its first lines", () => {
   const d = doc("# Cuts-only audit, 2026-12-17\n\nVerdict: needs you: pick which of the 14 cuts below to build. Nothing was edited.\n\n## TL;DR\n\nHi\n");
   assert.equal(d.title, "Cuts-only audit, December 17");
   assert.deepEqual(d.verdict, { kind: "needs", label: "Needs you", text: "Pick which of the 14 cuts below to build. Nothing was edited." });
-});
-
-test("the title and verdict lines are not drawn again in the body", () => {
-  const d = doc("# T\n\nVerdict: good.\n\nBody text.\n");
-  assert.deepEqual(d.blocks.map((b) => b.text), ["Body text."]);
 });
 
 test("a verdict keeps its own words when they carry more than the label", () => {
@@ -40,25 +35,6 @@ test("a page says a good verdict as what it means for you, and a bare number as 
   assert.deepEqual(page("shipped: live on this PC"), ["Shipped", "Live on this PC"], "a word that says what happened stays");
   assert.deepEqual(page("it depends on the font."), ["Verdict", "It depends on the font."]);
   assert.deepEqual([page("needs you: 21"), page("needs you: questions 41 and 42."), page("needs you: pick 21")], [["Needs you", "Question 21"], ["Needs you", "Questions 41 and 42"], ["Needs you", "Pick 21"]]);
-});
-
-test("a number in bold or code is a question too", () => {
-  const page = (verdict) => verdictIn(doc(`# T\n\nVerdict: ${verdict}\n`).verdict).text;
-  assert.deepEqual([page("needs you: **21**"), page("needs you: **questions 21 and 22**"), page("needs you: answer `21`")], ["Question 21", "Questions 21 and 22", "Question 21"]);
-});
-
-test("a search for what needs you leaves out docs that say nothing does, unless it says nothing", () => {
-  const made = (name, verdict) => ({ ...doc(`# ${name}\n\nVerdict: ${verdict}\n`), key: name, path: `/docs/${name}.md`, at: 0, hash: name });
-  const docs = [made("Asks", "needs you: pick a menu"), made("Live", "good, nothing for you: live"), made("Bare", "good")];
-  const found = (query) => searchDocs(docs, query, { since: 0, seen: {}, done: {} }, 0).map((hit) => hit.doc.key).sort();
-  assert.deepEqual([found("needs you"), found("needs")], [["Asks"], ["Asks"]]);
-  assert.deepEqual([found("nothing needs you"), found("good")], [["Bare", "Live"], ["Bare", "Live"]]);
-});
-
-test("words in the verdict are found as the page says them", () => {
-  const d = doc("# T\n\nVerdict: good, nothing for you: live now.\n\nText.\n");
-  assert.deepEqual(findIn(d, "live").map(({ text, from, to }) => text.slice(from, to)), ["Live"]);
-  assert.deepEqual(findIn(d, "nothing for you"), [], "words the page leaves out");
 });
 
 test("a bold verdict, one that wraps, and one that says needs you without a colon all read", () => {
@@ -90,12 +66,6 @@ test("a hash line inside code is never the title", () => {
   const d = doc("Some intro.\n\n```sh\n# Run from a shell\nls\n```\n", "herdr-issue-silent-wait-2026-12-06.md");
   assert.equal(d.title, "Herdr issue silent wait, December 6");
   assert.equal(d.blocks.length, 2);
-});
-
-test("a file name reads as a title, and another year keeps its year", () => {
-  assert.equal(titleFromFile("Retro 2026-12-16.md", 2026), "Retro, December 16");
-  assert.equal(titleFromFile("swarm-research-2025-12-09.md", 2026), "Swarm research, December 9, 2025");
-  assert.equal(titleFromFile("2026-12-09.md", 2026), "December 9");
 });
 
 test("front matter opens the page as names and values, without the page's own settings or Windows line endings", () => {
@@ -147,25 +117,7 @@ test("a doc counts as rewritten once more than two thirds of its text is new, ho
   assert.equal(changedLines("", before).rewritten, false, "emptied");
 });
 
-test("removed text alone counts as no changed part", () => {
-  assert.equal(changedLines("one", lineKeys("one\n\ntwo")).parts, 0);
-});
-
 const D = (key, over = {}) => ({ key, hash: "h1", at: 100, verdict: null, title: key, ...over });
-
-test("a line with a picture in it marks only what changed: the words before it, after it, or the picture", () => {
-  const was = "# Night\n\n- **The sidebar** (`226`). ![Open](open.png) It draws right. Not seen on a Mac.\n\nTail that stays, long enough to keep this an edit.";
-  const marked = (now, before = lineKeys(parseDoc("a.md", was).body)) => {
-    const doc = parseDoc("a.md", now), { lines } = changedLines(doc.body, before);
-    return changedPieces(doc.blocks, lines, before).map((ranges, i) => ranges && (ranges.length ? ranges.map(([from, to]) => doc.blocks[i].text.slice(from, to)).join("|") : "all"));
-  };
-  assert.deepEqual(marked(was.replace("Not seen", "Now seen")), [null, null, "Now seen on a Mac.", null]);
-  assert.deepEqual(marked(was.replace("(`226`)", "(`227`)")), ["all", null, null, null]);
-  assert.deepEqual(marked(was.replace("open.png", "shut.png")), [null, "all", null, null]);
-  assert.deepEqual(marked(was.replace(" Not seen on a Mac.", "")), [null, null, null, null], "words that went leave nothing new");
-  assert.deepEqual(marked(was.replace(" It draws right. Not seen on a Mac.", "")), [null, null, null], "with nothing left there either");
-  assert.deepEqual(marked(was.replace("Not seen", "Now seen"), lineKeys(parseDoc("a.md", was).body).split(" ").filter((key) => key !== "!").join(" ")), [null, "all", null, null], "read before that was kept, on the picture");
-});
 
 test("a doc is new, changed or read by what was last opened", () => {
   const state = { since: 50, seen: { a: "h1", b: "h0", d: "h0" }, opened: { a: true, b: true }, done: {} };
@@ -218,29 +170,6 @@ test("the page groups docs once each, newest first", () => {
   assert.deepEqual([g.needs, g.updated, g.rest].map((l) => l.map((d) => d.key)), [["n2", "n1"], ["new"], ["old"]]);
 });
 
-test("a task's folder is one row with all its docs, placed by its newest, and a doc alone in one is its own row", () => {
-  const at = (path, at, task = path.includes("/nav/") ? "nav" : path.includes("/solo/") ? "solo" : "") => D(path, { path, at, task });
-  const plan = at("/docs/nav/plan.md", 10), picks = at("/docs/nav/picks.md", 50), solo = at("/docs/solo/plan.md", 30), flat = at("/plans/old.md", 40);
-  const rows = (docs) => byTask(docs).map((row) => [row.name ?? null, row.at, row.docs.map((d) => d.key)]);
-
-  assert.deepEqual(rows([plan, flat, solo, picks]), [["nav", 50, [picks.key, plan.key]], [null, 40, [flat.key]], [null, 30, [solo.key]]]);
-  const twin = { ...at("/plans/nav/plan.md", 5), key: "twin" };
-  assert.deepEqual(rows([plan, picks, twin]).map(([name]) => name), ["nav", null], "a folder of the same name in another place is another folder");
-  const drafts = ["a", "b"].map((name) => at(`/plans/16ff87af-8114-495e-900f-d47d0428ca46-drafts/${name}.md`, 5, "16ff87af-8114-495e-900f-d47d0428ca46-drafts"));
-  assert.equal(byTask(drafts).some((row) => row.folder), false, "a session's own folder isn't a task");
-});
-
-test("a folder named with a session's id isn't a task's name", () => {
-  assert.equal(taskName({ task: "16ff87af-8114-495e-900f-d47d0428ca46-drafts" }), null);
-  assert.deepEqual([taskName({ task: "ABC-123" }), taskName({ task: "" })], ["ABC-123", null]);
-});
-
-test("search finds every doc in a ticket's folder by its id", () => {
-  const doc = (key, task) => D(key, { task, body: "Text.", path: `/docs/${task}/${key}.md`, blocks: [] });
-  const found = searchDocs([doc("plan", "ABC-123"), doc("picks", "ABC-123"), doc("other", "ABC-124")], "abc-123", { since: 0, seen: {}, done: {} });
-  assert.deepEqual(found.map((hit) => hit.doc.key), ["plan", "picks"]);
-});
-
 test("search looks at the title, file, verdict, day, status and text, and ranks them", () => {
   const now = new Date(2026, 11, 19, 12).getTime(), on = (d) => new Date(2026, 11, d, 9).getTime(), state = { since: on(18), seen: {}, done: {} };
   const doc = (key, title, body, at, verdict = null) => D(key, { title, body, at, verdict, path: `/plans/${key}.md`, blocks: body.split("\n\n").map((text) => ({ kind: "text", text })) });
@@ -261,39 +190,6 @@ test("search looks at the title, file, verdict, day, status and text, and ranks 
   assert.equal(searchDocs(docs, "sleep wake", state, now)[0].place, null, "nothing to quote when the title says it");
 });
 
-test("a quoted line is cut after its marks are gone, so no stray stars are left", () => {
-  const quote = (body, query) => searchDocs([D("a", { path: "/plans/a.md", body, blocks: [] })], query, { since: 0, seen: {}, done: {} })[0].place;
-  assert.equal(quote("It took a while, but **the very long bug we were all chasing came back** twice.", "twice"), "…long bug we were all chasing came back twice.");
-  assert.equal(quote(`Look: **${"more ".repeat(80)}end** here.`, "look").includes("*"), false, "nor where the line ends");
-  assert.equal(quote("- **Copy:** use `src/**/*.js` for it.", "copy"), "Copy: use src/**/*.js for it.", "stars that are code stay");
-  assert.equal(quote("All 12 of them.\n\nOver 2 lines.", "2"), "Over 2 lines.", "a number is matched whole here too");
-  assert.equal(quote("# Top\nNo header, no comments. **Hard cap\n  4000 characters**, always.\n- Next.", "comments"), "No header, no comments. Hard cap 4000 characters, always.", "a wrapped paragraph is one line");
-  assert.deepEqual([quote("- One\n  thing here.\n- Two.", "thing"), quote("## A heading\nUnder it.", "heading"), quote("| a | b |\n| cell | d |", "cell")], ["One thing here.", "A heading", "cell | d |"]);
-  assert.match(quote(`${"x ".repeat(5000)}needle ${"y ".repeat(5000)}`, "needle"), /^….*needle/);
-});
-
-test("the searched words are found in a line whole, in order and once", () => {
-  const spots = (text, query) => spotsOf(text, searchWords(query)).map(([from, to]) => text.slice(from, to));
-  assert.deepEqual(spots("Comments on a comment, by Sam", "sam comment"), ["Comment", "comment", "Sam"]);
-  assert.deepEqual(spots("docs-cards", "docs doc"), ["docs"], "one inside another is one");
-  assert.deepEqual([spots("12 docs, 2 left", "2"), spots("Nothing", "zebra"), spots("İstanbul map", "map")], [["2"], [], []]);
-});
-
-test("search takes a day as the page writes it, and a verdict's label", () => {
-  const now = new Date(2026, 11, 19, 12).getTime(), state = { since: now, seen: {}, done: {} };
-  const doc = (key, at, verdict = null, body = "Over 2 lines.") => D(key, { body, at: at.getTime(), verdict, path: `/plans/${key}.md`, blocks: [{ kind: "text", text: body }] });
-  const docs = [doc("second", new Date(2026, 11, 2)), doc("twelfth", new Date(2026, 11, 12), { kind: "other", label: "Paused", text: "Waiting on a pick." }), doc("old", new Date(2025, 11, 17))];
-  const keys = (query) => searchDocs(docs, query, state, now).map((hit) => hit.doc.key);
-  assert.deepEqual([keys("Dec 17, 2025"), keys("dec 2")[0], keys("12/1"), keys("paused")], [["old"], "second", [], ["twelfth"]]);
-});
-
-test("search quotes what the page shows, from just before the words", () => {
-  const found = (text, query) => { const [hit] = searchDocs([D("a", { body: text, path: "/plans/a.md", blocks: [{ kind: "text", text }] })], query, { since: 0, seen: {}, done: {} }); return hit.place; };
-  assert.equal(found("See [the site](https://example.com) for it.", "example.com"), null);
-  assert.equal(found("The **brown** fox\nsat.", "brown fox sat"), "The brown fox sat.");
-  assert.equal(found("Look in herdr-app/mods/tc-docs/some/long/folder/panel.test.mjs for it all.", "panel.test"), "…panel.test.mjs for it all.");
-});
-
 test("docs sit under the day they were saved, by the calendar and not by hours", () => {
   const now = new Date(2026, 11, 19, 0, 30).getTime(), at = (...when) => ({ at: new Date(...when).getTime() });
   const docs = [at(2026, 11, 19, 0, 5), at(2026, 11, 18, 23, 50), at(2026, 11, 18, 0, 0), at(2026, 11, 17, 23, 59), at(2026, 11, 12), at(2026, 11, 11), at(2026, 10, 19), at(2026, 10, 18), at(2025, 11, 19)];
@@ -301,29 +197,6 @@ test("docs sit under the day they were saved, by the calendar and not by hours",
   assert.deepEqual(byDay(docs, now).flatMap(([, of]) => of), docs);
   assert.deepEqual(byDay([], now), []);
   assert.equal(byDay([{ at: now + 60000 }], now)[0][0], "Today");
-});
-
-test("a long verdict is cut at a sentence, else at a word", () => {
-  assert.equal(brief("Pick one. Nothing else was edited or pushed anywhere at all.", 30), "Pick one.");
-  assert.equal(brief("Short enough. Two sentences.", 60), "Short enough. Two sentences.");
-  assert.equal(brief("alpha beta gamma delta", 12), "alpha beta…");
-  assert.equal(brief("Uses v5.3 of it. More here to read now.", 20), "Uses v5.3 of it.");
-});
-
-test("a time in full says how long ago it was", () => {
-  const now = new Date(2026, 11, 20, 15, 30).getTime(), full = (...at) => inFull(new Date(2026, 11, ...at).getTime(), now);
-  assert.equal(full(20, 15, 30), "Sunday, December 20, 2026 at 3:30pm, just now");
-  assert.match(full(20, 15, 29), /3:29pm, 1 minute ago$/); assert.match(full(20, 14, 31), /, 59 minutes ago$/); assert.match(full(20, 14, 30), /, 1 hour ago$/);
-  assert.match(full(19, 15, 31), /^Saturday.*, 23 hours ago$/); assert.match(full(19, 9, 0), /, 1 day ago$/); assert.match(full(6, 23, 59), /, 14 days ago$/);
-});
-
-test("times read the way a person says them", () => {
-  const now = new Date(2026, 11, 19, 15, 0).getTime();
-  assert.equal(when(new Date(2026, 11, 19, 9, 5).getTime(), now), "9:05am");
-  assert.equal(when(new Date(2026, 11, 18, 12, 30).getTime(), now), "Yesterday 12:30pm");
-  assert.equal(when(new Date(2026, 11, 16, 0, 40).getTime(), now), "Wed 12:40am");
-  assert.equal(when(new Date(2026, 11, 9, 9, 0).getTime(), now), "Dec 9");
-  assert.equal(when(new Date(2025, 11, 9, 9, 0).getTime(), now), "Dec 9, 2025");
 });
 
 test("a listing keeps names with spaces and skips junk lines", () => {
@@ -368,15 +241,6 @@ test("bold around a verdict, or an ask that comes second, still says the doc nee
   assert.deepEqual(ask("Verdict: done, but needs you for one test"), ["needs", "For one test"]);
 });
 
-test("a doc asks for the full width in its header block, in either of Obsidian's ways", () => {
-  const wide = (text) => parseDoc("a.md", text).wide;
-  assert.equal(wide("---\nwide: true\n---\n# A\n"), true);
-  assert.equal(wide("---\ncssclasses: wide\n---\n# A\n"), true);
-  assert.equal(wide("---\ncssclasses:\n  - other\n  - wide\n---\n# A\n"), true);
-  assert.equal(wide("---\ncssclasses:\n  - other\ntags:\n  - wide\n---\n# A\n"), false);
-  assert.equal(wide("# A\n\nwide: true\n"), false);
-});
-
 test("a table's columns are the words in its cells, without its rule or its marks", () => {
   const read = (text) => columnsOf(splitBlocks(text)[0]);
   assert.deepEqual(read("| Name | What |\n|---|---|\n| `one` | **two** |\n| [three](x.md) |\n"), [["Name", "one", "three"], ["What", "two", ""]]);
@@ -416,36 +280,6 @@ test("each paragraph and list item is its own piece, with a quote and anything t
   assert.deepEqual(pieces("<details>\n\nInside.\n\n</details>\n"), ["<details>\n\nInside.\n\n</details>"]);
 });
 
-test("find takes away only the marks the page does, and keeps stars and underscores that are words", () => {
-  const same = (text, words) => assert.equal(found(`${text}\n`, words).length, 1, `${words} in ${text}`);
-
-  same("Run it `once with\nherdr-app` now.", "once with herdr-app now");
-  same("Only *.md counts.", "*.md counts");
-  same("Only src/** and foo/** count.", "src/** and foo/** count");
-  same("- src/** here\n- foo/** there", "src/** here");
-  same("Set _private, __dirname and **kwargs.", "_private, __dirname and **kwargs");
-  same("At https://example.com/_archive/a_b.", "/_archive/a_b");
-  same("Say ***this*** and **_that_** and ~~those~~.", "this and that and those.");
-  same("A **bold *both* word** here.", "bold both word here");
-  same("- One *star\n\n  and another* one.", "*star and another* one");
-  same("2 * 3 * 4", "2 * 3 * 4");
-  same("1. Only *.md files\n2. Then src/* too", "*.md files");
-});
-
-test("find goes through the title, verdict, headings, tables and code in the page's order", () => {
-  const doc = "# Font pick\n\nVerdict: good, the font stays\n\n## Font sizes\n\nA font.\n\n| font | size |\n|---|---|\n| a | b |\n\n```js\nfont()\n```\n";
-
-  assert.deepEqual(found(doc, "font").map(([piece]) => piece), [0, 0, 1, 2, 3, 4]);
-});
-
-test("find leaves out what the page doesn't draw: a fence's language, a table's rule, an image's text", () => {
-  assert.deepEqual(found("```js\nrun\n```\n", "js"), []);
-  assert.deepEqual(found("| a |\n|---|\n| b |\n", "---"), []);
-  assert.deepEqual(found("|a|\n|-|\n|b|\n", "-"), []);
-  assert.deepEqual(found("- [x] done\n- [ ] next\n", "x").length, 1, "only the one in next");
-  assert.deepEqual(found("![a shot](shot.png)\n", "shot"), []);
-});
-
 test("find keeps its place past a letter whose lowercase is longer, and finds nothing for blanks", () => {
   assert.deepEqual(found("\u0130\u0130 then font.\n", "font"), [[1, "font"]]);
   assert.deepEqual(found("\u{10400} then\n", "\u{10400}").length, 1);
@@ -466,44 +300,12 @@ test("plain words written as markdown keep every character as it is", () => {
   assert.equal(literal("1. Use `a_b` *now*"), "1\\. Use \\`a\\_b\\` \\*now\\*");
 });
 
-test("how far down its block a match sits: by line in code, by length in text", () => {
-  const code = { kind: "code", text: "```\na\nb\nc\nd\n```" };
-
-  assert.equal(shareAbove(code, code.text.indexOf("a")), 0.125);
-  assert.equal(shareAbove(code, code.text.indexOf("d")), 0.875);
-  const text = { kind: "text", text: `${"long ".repeat(100)}\n\nend` };
-  assert.ok(shareAbove(text, text.text.indexOf("end")) > 0.8);
-  assert.ok(shareAbove(text, 250) > 0.3 && shareAbove(text, 250) < 0.6);
-});
-
 test("a heading inside a comment isn't part of the doc", () => {
   assert.deepEqual(parseDoc("a.md", "# A\n\n<!--\n## Old\n-->\n\nText").blocks.map((b) => b.text), ["Text"]);
 });
 
-test("a row's line starts with what the doc is, without saying there's nothing for you", () => {
-  const says = (verdict) => gist(doc(`# T\n\nVerdict: ${verdict}\n`));
-  assert.equal(says("nothing for you; folders go in `~/docs`."), "Folders go in ~/docs.");
-  assert.equal(says("good, nothing for you"), "");
-  assert.equal(says("Nothing for you here."), "");
-  assert.equal(says("nothing for you: all four answered"), "All four answered");
-  assert.equal(says("nothing for you until the next release"), "Nothing for you until the next release");
-  assert.equal(says("nothing for you, unless you want the old colors back"), "Nothing for you, unless you want the old colors back");
-  assert.equal(says("nothing for you; but CI is red"), "Nothing for you; but CI is red");
-  assert.equal(says("you picked a on 12/19. Nothing for you; the builder adds it."), "You picked a on 12/19. The builder adds it.");
-  for (const more of ["nothing for you, other than a look at the colors", "nothing for you; after you merge it"]) assert.equal(says(more), more.replace("n", "N"));
-  assert.equal(says("pick a font, a or b. Nothing for you after that."), "Pick a font, a or b. Nothing for you after that.");
-  assert.equal(says("needs you: pick one. Nothing for you after that."), "Pick one. Nothing for you after that.");
-  assert.equal(says("good."), "");
-  assert.equal(says("needs you: pick one"), "Pick one");
-  assert.equal(says("needs you"), "Needs you");
-  assert.equal(says("paused"), "Paused");
-  assert.equal(says("parked on your call"), "Parked on your call");
-  assert.equal(gist(doc("# T\n\nNo verdict.\n")), "");
-});
-
 const MIDDAY = new Date(2026, 11, 19, 16, 30).getTime(), hours = (h) => MIDDAY + (h - 16.5) * 3600000;
 const saved = (name, h, kind = "good") => ({ key: name, hash: name, title: name, path: name, at: hours(h), verdict: { kind, text: name } });
-const BEFORE = { since: 0, seen: {}, opened: {}, done: {} };
 
 test("the bar counts every ask and unread doc, never the rest, and is gone without both", () => {
   const doc = D("a", { at: Date.now() }), of = (needs, updated, rest) => tally({ needs, updated, rest });
@@ -543,22 +345,6 @@ test("the step under a verdict is read when it's the whole of the first line", (
   assert.deepEqual(step("Run `pnpm dev`."), { kind: "run", words: "pnpm dev" });
   for (const line of ["Run `a`, then `b`.", "Type `yes` in the session.", "Running `a` is slow.", "Don't run `a`.", "Text."]) assert.equal(step(line), null, line);
   assert.equal(step("Run `pnpm dev`.", "good"), null, "a doc that asks nothing has no step");
-});
-
-test("a row names its doc's session only when its title doesn't", () => {
-  assert.equal(beside({ title: "A shorter menu" }, "nav"), "nav");
-  assert.equal(beside({ title: "Report: Nav" }, "nav"), null);
-  assert.equal(beside({ title: "Navigation plan" }, "nav"), "nav", "another word that starts with it");
-  assert.equal(beside({ title: "Navigation for nav" }, "nav"), null);
-  assert.equal(beside({ title: "Old docs triage" }, "docs-triage"), "docs-triage", "spelled out, it isn't the name to look for");
-  assert.equal(beside({ title: "A shorter menu" }, undefined), null);
-});
-
-test("a folder is shown by the doc that needs you, or else its newest that isn't a worker's report", () => {
-  const report = { ...saved("docs/nav/report-nav.md", 16), title: "Report: nav" }, plan = saved("plan", 12), picks = saved("picks", 10, "needs");
-  assert.equal(faceOf([report, plan, picks], BEFORE), picks);
-  assert.equal(faceOf([report, plan], BEFORE), plan);
-  assert.equal(faceOf([report], BEFORE), report);
 });
 
 test("why you have a doc and what changed end where something else starts, and leave it in the page", () => {

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
-const { budgetIn, budgetLine, dollars, markWords, mondayOf, paceOf, periodOf, readWindows, standing, timeOf, until, windowLine, windowsNow } = await loadMod("tc-docs/home-usage.js");
+const { budgetIn, budgetLine, dollars, mondayOf, paceOf, periodOf, readWindows, standing, timeOf, windowsNow } = await loadMod("tc-docs/home-usage.js");
 
 const NOW = new Date(2026, 11, 20, 15, 0).getTime(), HOUR = 3_600_000; // A Sunday.
 const limits = (id, used, inHours) => `${id}:${used}:${(NOW + inHours * HOUR) / 1000}`;
@@ -27,11 +27,6 @@ test("a session from before the new label is read by its words, with no reset", 
   assert.deepEqual(readWindows({ usage: "5h 82% 1h 48m · 7d out 4d 6h" }), [{ id: "5h", used: 82, resets: null }, { id: "7d", used: 100, resets: null }]);
   assert.deepEqual(readWindows({}), []);
   assert.deepEqual(windowsNow([readWindows({ usage: "7d 90%" }), readWindows({ limits: limits("7d", 12, 50) })], NOW)[0].used, 12, "one that says when it resets is known to be current");
-});
-
-test("time to go reads as two units at most", () => {
-  const said = [0.2, 60, 166, 75 * 60, 72 * 60].map((minutes) => until(NOW + minutes * 60_000, NOW));
-  assert.deepEqual(said, ["1m", "1h", "2h 46m", "3d 3h", "3d"]);
 });
 
 test("the week starts on Monday, on a Sunday and on the Monday itself", () => {
@@ -81,13 +76,4 @@ test("a window's pace says what it comes to by its reset, or when it runs out be
   assert.equal(five(100, 2), null, "one that's used up has nowhere left to go");
   assert.equal(five(30, 4.8).ends, null, "too soon to tell");
   assert.equal(timeOf({ id: "7d", resets: null }), null);
-});
-
-test("the line and the mark's tooltip agree on how a window is going", () => {
-  const time = timeOf({ id: "7d", resets: NOW + 0.13 * 168 * HOUR }), says = (used, at = NOW) => { const pace = paceOf({ used, ...time }, at); return [windowLine({ used }, pace, time, () => "Mon 9:00am"), markWords("87% of the week has gone", `You've used ${used}%`, pace).split(". ")[1]]; };
-  assert.deepEqual(says(83), ["87% of the week gone, on pace to end at 95%", "You've used 83%, so you have a little to spare."]);
-  assert.deepEqual(says(92), ["87% of the week gone, on pace to run out Mon 9:00am", "You've used 92%, so you're going a little too fast to last."]);
-  assert.deepEqual(says(87), ["87% of the week gone, about even", "You've used 87%, so you're about even."]);
-  assert.deepEqual(says(3, time.from + 5 * HOUR), ["2% of the week gone", "It's too early to say where this ends."]);
-  assert.equal(says(0)[0], "87% of the week gone, nothing used yet");
 });

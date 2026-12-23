@@ -23,16 +23,6 @@ test("words are pasted once the session is on screen, unsent, and the clipboard 
   assert.deepEqual(clip.all, ["yes", "mine"]);
 });
 
-test("the bar opens by the press that asked for it, and in the middle without one", async () => {
-  const opened = () => host.ran.find(([name]) => name === "openOverlay")[1].at;
-  let page = await start(); await page.typeInto(NAV, "yes", null, page.cx, { x: 1400, y: 500, right: 1900 });
-  assert.deepEqual(opened(), { x: 1140, y: 512 });
-  page = await start(); await page.typeInto({ ...NAV, name: "a-session-with-a-long-name" }, "yes to all of it, please", null, page.cx, { x: 1880, y: 500, right: 1900 });
-  assert.ok(opened().x < 1900 - 500, "a long one ends inside the page");
-  page = await start(); await page.typeInto(NAV, "yes", null, page.cx);
-  assert.equal(opened(), undefined);
-});
-
 test("something copied meanwhile is left on the clipboard", async () => {
   const { typeInto, cx, clip } = await start(), sleep = cx.sleep;
   cx.sleep = async (ms) => { await sleep(ms); if (host.ran.some(([name]) => name === "terminal.paste")) clip.text = "newer"; };

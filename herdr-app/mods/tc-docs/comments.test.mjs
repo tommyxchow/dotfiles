@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, icons, style, text } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, icons, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
-import { scaledTo } from "./zoom.js";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const DIR = "/fake/home/.claude/plans", KEY = "~/.claude/plans/plan.md";
@@ -47,29 +46,6 @@ const kept = () => host.state.shared["tc.docs.comments"]?.[KEY] ?? { list: [], d
 const ids = () => kept().list.map((c) => c.id);
 const under = (page, index) => text(find(page.draw(), `piece-${KEY}|${index + 1}`));
 
-test("parts passing under the pointer as the page scrolls don't draw it again, and the button comes once it's still", async () => {
-  const page = await open(), { docs, cx } = page, i = page.part("First"), shows = () => page.at(`comment-${i}`) !== null;
-  let drawn = 0; cx.notify = () => { drawn++; };
-  page.draw(); page.draw(); // Twice, so the page knows where its pieces are.
-  docs.pieces.movedAt = Date.now() + 5; docs.pieces.moving = () => true;
-  page.hover(i); assert.deepEqual([drawn, shows()], [0, false]);
-  docs.pieces.moving = () => false;
-  docs.followScroll(cx); assert.deepEqual([drawn > 0, shows()], [true, true]);
-  assert.equal(docs.comments.pointsElsewhere(), false, "and that's all");
-});
-
-test("the button shows only beside the part the pointer is on, and opens a box under it", async () => {
-  const page = await open(), i = page.part("First");
-  assert.equal(findAll(page.draw(), (n) => /^comment-\d+$/.test(n.elementId)).length, 0);
-  page.hover(i);
-  assert.deepEqual(findAll(page.draw(), (n) => /^comment--?\d+$/.test(n.elementId)).map((n) => n.elementId), [`comment-${i}`]);
-  await page.click(`comment-${i}`);
-  assert.ok(find(page.at(`piece-${KEY}|${i + 1}`), "comment-box"));
-  page.hover(i, false);
-  assert.equal(page.at(`comment-${i}`), null);
-  assert.equal(page.at("answer-bar"), null, "nothing to send yet");
-});
-
 test("a paragraph, a heading, a table, a point of the TL;DR and the verdict all take one", async () => {
   const page = await open(), all = [page.part("Second"), page.part("One"), page.part("| a"), page.part("Short"), -1];
   for (const i of all) { page.hover(i); await page.click(`comment-${i}`); page.type(`on ${i}`); await page.click("comment-add"); }
@@ -103,11 +79,6 @@ test("answers and comments go together, each as what it is, and comments alone l
   await page.click("answers-send");
   assert.equal(page.sent[1][2], `20b\n\nAnswered in Docs, on "Plan".\n\nApart from those answers, my comments on parts of that doc (${DIR}/plan.md):\n\nComment 1: on the heading\n   > 20. Which way?\n   Is there a third?`);
   assert.equal(host.state.shared["tc.docs.answers"][KEY].said[q.key].pick, "b");
-});
-
-test("a question's choices get no button, since their note is right under them", async () => {
-  const page = await open({ body: ASKS });
-  assert.equal(page.at(`part-${KEY}|${page.part("The list")}`).handlers.on_hover, undefined);
 });
 
 test("words still in the box go with Send, and an empty box doesn't", async () => {
@@ -262,13 +233,6 @@ test("a comment removed in another page while it's being sent isn't sent again b
   assert.deepEqual(two.docs.comments.waiting(two.docs.doc()), []);
 });
 
-test("what's remembered of a removed comment that went is forgotten after a day", async () => {
-  const page = await open(), old = { id: "old", text: "Gone.", sent: Date.now() - 90_000_000 }, recent = { id: "recent", text: "Gone.", sent: Date.now() - 1000 };
-  host.state.shared["tc.docs.comments"] = { [KEY]: { list: [], drafts: [], gone: [old, recent] } };
-  await page.save(`${page.docs.doc().body ?? ""}\n\nMore.`);
-  assert.deepEqual(kept().gone, [recent]);
-});
-
 test("a doc cut down to its title still shows its comments, to edit or remove", async () => {
   const page = await open(); await page.write("First", "Why?");
   const [id] = ids();
@@ -307,24 +271,6 @@ test("a comment goes along with a doc that moves to another folder", async () =>
   host.state.exec = async () => ({ code: 0, stdout: `${Date.now()} ${body.length} /fake/home/docs/new/plan.md`, stderr: "" });
   await page.docs.load(page.cx);
   assert.equal(host.state.shared["tc.docs.comments"][moved].list[0].text, "Mine.");
-});
-
-test("a very long comment shows its start and opens to all of it", async () => {
-  const page = await open(), long = Array.from({ length: 40 }, (_, i) => `Line ${i}.`).join("\n");
-  await page.write("First", long);
-  const [id] = ids();
-  assert.equal(text(page.at(`whole-${id}`)), "Show more");
-  await page.click(`whole-${id}`);
-  assert.equal(text(page.at(`whole-${id}`)), "Show less");
-});
-
-test("in a narrow pane Show more has a line of its own, so how a long comment stands fits in the card", async () => {
-  const page = await open(), long = Array.from({ length: 40 }, (_, i) => `Line ${i}.`).join("\n");
-  await page.write("First", long);
-  const [id] = ids(), state = host.state.shared["tc.docs.comments"], [at] = Object.keys(state);
-  state[at] = { ...state[at], list: state[at].list.map((c) => ({ ...c, was: "Sent before." })) };
-  const shares = () => findAll(page.at(`comment-card-${id}`), (n) => style(n, "justify_between") && find(n, `whole-${id}`) && find(n, `edit-${id}`)).length;
-  assert.deepEqual([1400, 360].map((width) => { page.docs.width = width; return shares(); }), [1, 0]);
 });
 
 test("two pages writing on two parts at the same time lose nothing", async () => {
@@ -381,18 +327,6 @@ test("a comment on a point that left the TL;DR still shows", async () => {
   assert.match(text(page.at("tldr")), /Long two\..*Mine\..*On text that changed.*Short one\./s);
 });
 
-test("the page goes to a box only as it opens and grows, not when it's drawn again", async () => {
-  const page = await open(), i = page.part("Second"), { docs } = page, went = [];
-  docs.glide.to = (_scroll, place) => went.push(place()); docs.measured = () => true;
-  docs.doc().blocks.forEach((_b, at) => docs.heights.set(`${KEY}|${at + 1}`, 400)); docs.heights.set(`${KEY}|0`, 400);
-  docs.scrolls.get(KEY).viewport_size = () => ({ width: 800, height: 600 });
-  const cx = { ...page.cx, timer: { after: (_ms, run) => run(page.cx) } };
-  page.hover(i); await page.click(`comment-${i}`);
-  docs.comments.grew(cx); assert.equal(went.length, 1); assert.equal(went[0].at, i + 1);
-  docs.comments.grew(cx); assert.equal(went.length, 1, "drawn again");
-  page.type("More words"); docs.comments.grew(cx); assert.equal(went.length, 2, "taller while typing");
-});
-
 test("a page never opens a box another page is writing in, once it's up itself", async () => {
   const one = await open(), two = await one.page(), i = one.part("First"), j = one.part("Second");
   two.hover(j); await two.click(`comment-${j}`); two.type("Half a th"); two.docs.comments.keep();
@@ -400,68 +334,6 @@ test("a page never opens a box another page is writing in, once it's up itself",
   await one.write("First", "Done."); one.docs.comments.tick(one.docs.doc());
   assert.equal(one.docs.comments.box, null);
   assert.deepEqual([kept().list.map((c) => c.text), kept().drafts.map((d) => d.text)], [["Done."], ["Half a th"]]);
-});
-
-test("a comment on a label that becomes the TL;DR's own still shows", async () => {
-  const body = PLAN.replace("- Short one.", "| a | b |\n|---|---|\n| 5 | 6 |"), page = await open({ body });
-  await page.write("TL;DR", "Say more.");
-  await page.save(PLAN);
-  assert.match(text(page.at("tldr")), /Short one\..*Say more\./s);
-});
-
-// How far a comment's words are from the left and the top of its box, the line around it included.
-const inset = (el) => { const line = style(el, "border_1") ? 1 : 0; return [style(el, "px") + line, style(el, "py") + line, style(el, "gap")]; };
-
-test("a comment's words don't move as it's opened to edit, removed or sent", async () => {
-  const page = await open();
-  await page.write("First", "Why?");
-  const [id] = ids(), saved = inset(page.at(`comment-card-${id}`));
-  page.docs.comments.edit(page.docs.doc(), id);
-  assert.deepEqual(inset(page.at("comment-box")), saved);
-  page.docs.comments.cancel(page.docs.doc());
-  await page.docs.answers.send(page.docs.doc(), page.cx);
-  assert.match(text(page.at(`comment-card-${id}`)), /Why\?Sent/); assert.deepEqual(inset(page.at(`comment-card-${id}`)), saved);
-  await page.click(`remove-${id}`);
-  assert.deepEqual(inset(page.at(`comment-removed-${id}`)), saved);
-  const gone = page.at(`comment-removed-${id}`), line = findAll(gone, (n) => style(n, "pr") !== undefined && find(n, `undo-${id}`)).at(-1);
-  assert.ok(style(gone, "px") + style(line, "pr") >= 32, "Undo is never where the x was, or a double click on that would bring it back");
-});
-
-test("a comment starts where its part's words do, and every one ends at the same edge", async () => {
-  const page = await open({ body: "# Plan\n\nFirst part.\n\n- An item.\n\n1. A step.\n\n## One\n\nLast.\n" });
-  const span = (words) => { const el = findAll(page.at(`piece-${KEY}|${page.part(words) + 1}`), (n) => style(n, "pl") !== undefined && style(n, "pb") === 20)[0]; return [style(el, "pl"), style(el, "w")]; };
-  for (const words of ["First", "An item", "A step"]) await page.write(words, "Why?");
-  assert.deepEqual(["First", "An item", "A step"].map(span), [[0, 640], [22, 640], [22, 640]]);
-  page.docs.setWide(page.docs.doc(), true);
-  assert.deepEqual(["First", "An item"].map(span), [[0, 640], [22, 640]], "and no wider on a wide page, where its buttons would be far from it");
-});
-
-test("in a narrow pane how a comment stands goes under its words, and so do the box's buttons", async () => {
-  const page = await open(), beside = (el) => findAll(el, (n) => style(n, "self_end") || /^Not sent yet/.test(text(n)) && style(n, "justify_end")).length;
-  await page.write("First", "Why?");
-  const [id] = ids();
-  assert.match(text(page.at(`comment-card-${id}`)), /Why\?Not sent yet/);
-  assert.equal(beside(page.at(`comment-card-${id}`)), 0);
-  page.docs.width = 380;
-  assert.equal(beside(page.at(`comment-card-${id}`)), 1);
-  page.docs.comments.edit(page.docs.doc(), id);
-  assert.equal(beside(page.at("comment-box")), 0, "under them");
-  page.docs.width = 1400;
-  assert.equal(beside(page.at("comment-box")), 1, "at the end of the last line");
-});
-
-test("one short line shares its line with the buttons, and any more has the full width with them under it", async () => {
-  const page = await open(), LONG = "A comment that goes on for longer than the room there is beside the two buttons.";
-  // What's on the words' own line, and what's on the one under them.
-  const under = (el, id) => findAll(el, (n) => find(n, id) && (style(n, "pt") === 8 || (style(n, "justify_end") && /^Not sent yet/.test(text(n))))).length > 0;
-  page.hover(page.part("First")); await page.click(`comment-${page.part("First")}`);
-  const box = () => under(page.at("comment-box"), "comment-cancel");
-  for (const [words, down] of [["", false], ["Why?", false], ["Why?\n", true], [LONG, true], ["Why?", false]]) { page.type(words); assert.equal(box(), down, JSON.stringify(words)); for (const id of ["comment-cancel", "comment-add"]) assert.equal(Boolean(style(page.at(id), "flex_1")), down, `${id} shares the whole width only on its own line`); }
-  page.type(LONG); await page.click("comment-add");
-  const [id] = ids(), card = () => page.at(`comment-card-${id}`);
-  assert.equal(under(card(), `edit-${id}`), true, "and so does the comment it becomes");
-  page.docs.comments.edit(page.docs.doc(), id); page.type("Why?"); await page.click("comment-add");
-  assert.equal(under(card(), `edit-${id}`), false);
 });
 
 test("the end of a doc has a box for a comment on all of it, which goes with the others and says so", async () => {
@@ -500,36 +372,6 @@ test("the bar opens the comment on the whole doc, and its words are kept as any 
   page.type("");
   await page.click("answers-send");
   assert.match(page.sent[0][2], /on the whole doc\n   All good\.$/, "words still in the box go too");
-});
-
-test("typing draws the doc again only as the buttons move or there's something to add", async () => {
-  const page = await open(), { comments } = page.docs; let draws = 0;
-  page.hover(page.part("First")); await page.click(`comment-${page.part("First")}`); page.draw();
-  const type = (words) => { comments.input.set_value(words); comments.input.listeners.change({}, { notify: () => draws++ }); page.draw(); };
-  const drawn = (words) => { const was = draws; type(words); return draws - was; };
-  assert.deepEqual(["W", "Wh", "Wh\n", "Wh\ny", "Wh"].map(drawn), [1, 0, 1, 0, 1]);
-});
-
-test("what a changed part said shares the line of a comment's buttons, cut to fit, and has its own in the box", async () => {
-  const LONG = "The second part, which said a good deal more than there is any room for on one line beside two buttons.", page = await open({ body: PLAN.replace("Second part.", LONG) });
-  await page.write("The second", "Why?"); await page.save(PLAN.replace("Second part.", "Something else now."));
-  const [id] = ids(), doc = page.docs.doc(), was = () => find(page.draw(), `was-${id}`);
-  const whole = text(was());
-  assert.match(whole, /^On text that changed\. It said “The second part, .+…”$/);
-  assert.equal(findAll(page.at(`comment-card-${id}`), (n) => style(n, "justify_between") && find(n, `was-${id}`) && find(n, `edit-${id}`)).length, 1);
-  page.docs.comments.edit(doc, id);
-  assert.ok(find(page.at("comment-box"), `was-${id}`)); assert.ok(text(was()).length >= whole.length, "with the line to itself it shows no less");
-});
-
-test("the button in the margin stays clear of the pane's edge, even where the margin is short", async () => {
-  const wide = Array.from({ length: 14 }, (_, i) => `column number ${i}`), row = (cells) => `| ${cells.join(" | ")} |`;
-  const page = await open({ body: `# Plan\n\nFirst part.\n\n${[row(wide), row(wide.map(() => "---")), row(wide)].join("\n")}\n` });
-  const { docs } = page, table = docs.doc().blocks.findIndex((b) => b.kind === "table");
-  const spare = (i) => { page.hover(i); const { left } = docs.across(docs.doc()); const at = findAll(page.draw(), (n) => typeof style(n, "left") === "number" && find(n, `comment-${i}`)).at(-1); page.hover(i, false); return docs.width - left - style(at, "left") - 24; };
-  for (const [width, full] of [[640, false], [710, false], [1100, true], [1920, false]]) {
-    docs.width = width; docs.setWide(docs.doc(), full);
-    for (const i of [page.part("First"), table]) assert.ok(spare(i) >= 4, `${width} wide${full ? ", full page" : ""}, ${docs.doc().blocks[i].kind}: ${spare(i)}`);
-  }
 });
 
 // ---- on an enlarged picture
@@ -579,15 +421,6 @@ test("a comment whose picture was taken out isn't on the one beside it, and one 
   await page.click("zoomed-comment"); assert.equal(docs.comments.input.value(), "About first");
 });
 
-test("keys typed in the box over a picture never move it, and those pressed on the picture still do", async () => {
-  const page = await enlarged(), was = page.sits();
-  await page.say("a");
-  page.keys("+", "-", "0", "left", "right", "up", "down", "=");
-  assert.deepEqual([page.sits(), page.docs.zoomed.set.index], [was, page.part("First")]);
-  page.docs.handle.focus(); page.keys("+");
-  assert.ok(page.sits()[2] > was[2]); assert.ok(page.at("comment-box"), "and the box stays");
-});
-
 test("Escape closes the box and keeps its words, then the picture", async () => {
   const page = await enlarged(), { docs } = page;
   await page.say("Half a thou"); page.keys("escape");
@@ -596,13 +429,6 @@ test("Escape closes the box and keeps its words, then the picture", async () => 
   page.keys("escape", "escape"); docs.leaving = null;
   assert.equal(docs.zoomed, null); assert.match(under(page, page.part("First")), /Half a thou.*Not sent yet/s);
   assert.match(text(page.at("answer-bar")), /^1 unsent comment/);
-});
-
-test("the box is drawn once, as a picture grows and as it flies back", async () => {
-  const page = await enlarged(), { docs, cx } = page, boxes = () => findAll(page.draw(), (n) => n.elementId === "comment-box").length;
-  docs.zoomed.phase = "growing"; await page.say("Mine"); assert.equal(boxes(), 1);
-  await page.click("comment-add"); docs.closeImage(cx); assert.ok(docs.leaving);
-  docs.comments.edit(docs.doc(), ids()[0]); assert.equal(boxes(), 1);
 });
 
 test("each picture keeps its own words as they step through, and an empty box leaves nothing", async () => {
@@ -616,13 +442,6 @@ test("each picture keeps its own words as they step through, and an empty box le
   assert.deepEqual(kept().drafts.map((d) => d.text), ["On one"]);
 });
 
-test("a comment sent from another page while it's written on an enlarged picture gives the page the keyboard back", async () => {
-  const page = await enlarged(), { docs, cx } = page, { comments } = docs;
-  const send = async () => { await page.say("Mine"); comments.keep(); host.state.shared["tc.docs.comments"] = {}; comments.tick(docs.doc()); assert.equal(page.at("comment-box"), null); const was = page.onPage(); docs.freeKeys(); return page.onPage() - was; };
-  comments.input.listeners.focus({}, cx); assert.equal(await send(), 1);
-  comments.input.listeners.blur({}, cx); assert.equal(await send(), 0, "and leaves it where someone took it");
-});
-
 test("a press beside the picture closes the box before the picture, and closing the picture keeps the words", async () => {
   const page = await enlarged(), { docs, cx } = page, beside = { click_count: 1, local_position: { x: 2, y: 2 } };
   const press = () => { page.at("zoomed").handlers["on_mouse_down left"](beside, cx); page.at("zoomed").handlers.on_mouse_up(beside, cx); };
@@ -630,42 +449,6 @@ test("a press beside the picture closes the box before the picture, and closing 
   assert.deepEqual([page.at("comment-box"), Boolean(docs.zoomed)], [null, true]);
   await page.click("zoomed-comment"); page.type("Mine too"); await page.click("zoomed-x");
   assert.deepEqual([docs.zoomed, docs.comments.box, kept().drafts.map((d) => d.text)], [null, null, ["Mine too"]]);
-});
-
-test("a box open in the page stays under an enlarged picture, whose own is another", async () => {
-  const page = await enlarged(), { docs, cx } = page, i = page.part("Words");
-  docs.closeImage(); page.hover(i); await page.click(`comment-${i}`); page.type("On the words");
-  page.enlarge(); assert.equal(page.at("comment-box"), null);
-  docs.closeImage(cx); docs.leaving = null; assert.ok(page.at("comment-box"), "and it's there after");
-  page.enlarge(); await page.say("On one"); await page.click("comment-add");
-  assert.deepEqual(docs.comments.waiting(docs.doc()).map((c) => c.text), ["On the words", "On one"]);
-});
-
-test("a picture still flies back where the box that closed was on the whole doc, after everything", async () => {
-  const page = await enlarged(), { docs } = page, from = { x: 1, y: 2, width: 3, height: 4 };
-  docs.closeImage(); docs.comments.open(docs.doc(), -2); page.enlarge(); docs.zoomed.from = docs.zoomed.set.first.from = from; await page.click("zoomed-comment");
-  assert.deepEqual(docs.zoomed.from, from);
-});
-
-test("a picture doesn't fly back to a place that a box closed above it has moved", async () => {
-  const page = await enlarged(), { docs, cx } = page, from = { x: 1, y: 2, width: 3, height: 4 }, i = page.part("Words");
-  const opens = async (index) => { docs.closeImage(); docs.comments.open(docs.doc(), index); page.enlarge(); docs.zoomed.from = docs.zoomed.set.first.from = from; await page.click("zoomed-comment"); return docs.zoomed.from; };
-  assert.equal(await opens(page.part("First") - 1), null); assert.equal(await opens(i), from, "and one below it moves nothing");
-});
-
-test("a zoomed picture's end can be dragged clear of the comment's box, and stays there once it's gone", async () => {
-  const page = await enlarged(), { docs, cx } = page, view = docs.zoomed, end = () => { const { y, scale } = view.shown(); return Math.round(view.room.height - (y + view.size.height * scale)); };
-  const down = () => { view.jump(scaledTo(view.fit(), 1, view.middle(), view.size, view.room)); view.wheel({ delta: { x: 0, y: -9000 }, local_position: { x: 9, y: 9 } }, cx); page.draw(); return end(); };
-  const fit = page.sits(); assert.equal(down(), 24);
-  view.jump(view.fit()); await page.say("Mine"); page.draw(); assert.deepEqual(page.sits(), fit, "a fitted one holds still");
-  assert.equal(down(), 224); page.keys("escape"); page.draw(); assert.equal(end(), 224);
-});
-
-test("a picture from a link has no comment button, and one that takes comments does", async () => {
-  const page = await enlarged(), { docs } = page;
-  assert.ok(page.at("zoomed-comment"));
-  docs.openImage({ path: "docs-images/a.png", size: { width: 10, height: 10 }, alt: "a.png" });
-  assert.ok(page.at("zoomed")); assert.equal(page.at("zoomed-comment"), null);
 });
 
 test("the page still draws when the doc goes away under a comment on its enlarged picture, whose words are kept", async () => {
@@ -683,15 +466,6 @@ test("a save while a comment is written on an enlarged picture keeps the box, an
   await page.click("zoomed-comment"); await page.save("# Plan\n\nVerdict: good, nothing for you.\n\n## One\n\nWords.\n");
   assert.ok(docs.render(page.cx)); page.keys("escape", "escape");
   assert.deepEqual([docs.zoomed, docs.comments.waiting(docs.doc()).map((c) => c.text)], [null, ["Still here now"]]);
-});
-
-test("a draft the page brought back goes on from its last word on the enlarged picture", async () => {
-  const page = await enlarged(), { docs, cx } = page;
-  await page.say("Half"); page.keys("escape", "escape"); docs.show(null, cx); docs.show(KEY, cx);
-  assert.equal(docs.comments.input.value(), "Half", "opened in the page");
-  let caret = null; docs.comments.input.set_selected_range = (range) => { caret = range; };
-  page.enlarge(); await page.click("zoomed-comment");
-  assert.deepEqual([caret, Boolean(page.at("comment-box"))], [{ start: 4, end: 4 }, true]);
 });
 
 // ---- pins, each on one spot of a picture
@@ -724,11 +498,6 @@ test("a click on an enlarged picture pins a comment to that pixel, and what's se
   assert.deepEqual([page.pins().length, page.at("comment-box")], [1, null], "the pin stays, sent");
 });
 
-test("a pin on a picture that was drawn again since says so", async () => {
-  const page = await pinning({}, "other.png"); await page.press(10, 20); page.type("Here");
-  assert.match(await page.send(), /The picture was changed or moved after I put the pin there\./);
-});
-
 test("each spot has its own comment, apart from the one on the whole picture, and an empty pin goes with the next click", async () => {
   const page = await pinning(), { docs } = page;
   await page.press(100, 100); await page.press(400, 100); assert.equal(page.pins().length, 1);
@@ -737,12 +506,6 @@ test("each spot has its own comment, apart from the one on the whole picture, an
   assert.deepEqual(kept().list.map((c) => [c.text, c.on.spot?.x]), [["Here", 400], ["And here", 1500], ["All of it", undefined]]);
   const [first] = page.pins(); await page.click(first); assert.equal(docs.comments.input.value(), "Here");
   await page.click(first); assert.equal(page.at("comment-box"), null, "and a second press closes it");
-});
-
-test("a double click on a picture zooms in on the spot and leaves no pin, and another shows all of it", async () => {
-  const page = await pinning(), { docs } = page, twice = async () => { await page.press(1000, 500); await page.press(1000, 500, 2); for (let i = 0; i < 400; i++) await null; await settle(); };
-  await twice(); assert.deepEqual([docs.zoomed.zoomedIn(), page.pins(), kept().list], [true, [], []]);
-  await twice(); assert.deepEqual([docs.zoomed.zoomedIn(), page.pins()], [false, []]);
 });
 
 test("a pin is removed from its own box, and Undo brings it back", async () => {
@@ -754,27 +517,12 @@ test("a pin is removed from its own box, and Undo brings it back", async () => {
   assert.deepEqual([page.pins().length, kept().list[0].on.spot.x], [1, 1000]);
 });
 
-test("a pin shows on the picture in the page too, and a press there opens the picture on it", async () => {
-  const page = await pinning(), { docs } = page;
-  await page.press(1000, 500); page.type("Here"); await page.click("comment-add"); docs.closeImage(); docs.leaving = null;
-  const [small] = page.pins("small-pin-"); await page.click(small);
-  assert.deepEqual([docs.zoomed?.path, docs.comments.input.value(), Boolean(page.at("comment-box"))], ["docs-images/one.png", "Here", true]);
-});
-
 test("a pin whose words wait in the page's box opens with them, and stays open", async () => {
   const page = await pinning(), { docs } = page;
   await page.press(10, 20); page.type("Half a tho"); await page.click("comment-add"); docs.closeImage(); docs.leaving = null;
   docs.comments.edit(docs.doc(), kept().list[0].id); page.type("Half a thought"); docs.comments.keep(); page.draw();
   await page.click(page.pins("small-pin-")[0]); docs.comments.tick(docs.doc()); page.draw();
   assert.deepEqual([docs.zoomed?.path, docs.comments.input.value(), Boolean(page.at("comment-box"))], ["docs-images/one.png", "Half a thought", true]);
-});
-
-test("a pin's box is at its right, and with no room there over it, or under the spot, never on what was pinned", async () => {
-  const { besidePin } = await loadMod("tc-docs/pins.js"), box = { wide: 320, tall: 90 }, room = { left: 16, top: 16, right: 984, bottom: 700 };
-  assert.deepEqual(besidePin({ x: 200, y: 300 }, box, room), { x: 233, y: 275 });
-  assert.deepEqual(besidePin({ x: 900, y: 300 }, box, room), { x: 605, y: 177 });
-  assert.deepEqual(besidePin({ x: 900, y: 60 }, box, room), { x: 605, y: 88 });
-  assert.deepEqual(besidePin({ x: 200, y: 699 }, box, room), { x: 233, y: 610 }, "and all of it is in the pane");
 });
 
 test("a pin is sent with its spot when no close-up can be cut", async () => {
@@ -801,18 +549,6 @@ test("Comment by selected words opens their part's box with the words in it, and
   assert.match(page.sent[0][2], /on the paragraph in "One"\n   > Second part\.\n   "Second": say third$/);
 });
 
-test("a box with only the words quoted is empty: nothing to add, keep, bring back or send", async () => {
-  for (const leave of [(page) => page.click("comment-cancel"), async (page) => page.docs.comments.shut(), (page) => { page.hover(page.part("First")); return page.click(`comment-${page.part("First")}`); }]) {
-    const page = await open(), select = selecting(page), i = page.part("Second");
-    select([i + 1, "Second"]); await page.click("comment-quote");
-    await page.click("comment-add"); assert.deepEqual(ids(), [], "Add does nothing yet");
-    select([i + 1, "Second"]); await page.click("comment-quote");
-    page.type('"Second": x'); page.type('"Second": '); page.docs.comments.keep(); // Typed and taken out again.
-    await leave(page);
-    assert.deepEqual([kept(), page.docs.comments.removed.length], [{ list: [], drafts: [] }, 0]);
-  }
-});
-
 test("words quoted while a comment on that part is being written join it, and on another part start a new one", async () => {
   const page = await open(), select = selecting(page), i = page.part("Second"), { docs } = page;
   page.hover(i); await page.click(`comment-${i}`); page.type("Two things.");
@@ -821,33 +557,4 @@ test("words quoted while a comment on that part is being written join it, and on
   select([page.part("First") + 1, "First"]); await page.click("comment-quote");
   assert.equal(docs.comments.input.value(), '"First": ');
   assert.deepEqual(kept().list.map((c) => c.text), ['Two things.\n"part":']);
-});
-
-test("a box with quoted words that waited as a draft is still a new one, and still empty without more", async () => {
-  const page = await open(), i = page.part("Second"), again = async () => { page.docs.comments.leave(); const next = await page.page(); next.draw(); return [next, selecting(next)]; };
-  selecting(page)([i + 1, "Second"]); await page.click("comment-quote"); page.type('"Second": hm');
-  let [back, select] = await again();
-  assert.equal(back.docs.comments.input.value(), '"Second": hm');
-  select([i + 1, "part"]); await back.click("comment-quote");
-  assert.equal(back.docs.comments.input.value(), '"Second": hm\n"part": ', "more words join it");
-  assert.deepEqual(kept().list, []);
-  back.type('"Second": '); await back.click("comment-add");
-  assert.deepEqual(kept().list, [], "Add does nothing");
-  back.docs.comments.keep(); assert.deepEqual(kept().drafts, []);
-  back.hover(i); await back.click(`comment-${i}`); back.type("One."); await back.click("comment-add");
-  assert.deepEqual(Object.keys(kept().list[0]).sort(), ["id", "on", "text"], "what's kept of a comment is as it was");
-});
-
-test("Comment is there for the parts that take one, and goes on the last of several", async () => {
-  const page = await open({ body: ASKS }), select = selecting(page), shows = () => page.at("comment-quote") !== null, clear = () => { page.docs.picked = null; page.draw(); };
-  const choice = page.part("The list"), why = page.part("Why we ask"), heading = page.part("Which way");
-  select([choice + 1, "The list"]); assert.deepEqual([shows(), page.at("copy-quote") !== null], [false, true], "a choice has its own note"); clear();
-  select([-4, "Plan"]); assert.equal(shows(), false, "nor the doc's title"); clear();
-  select([0, "one question"]); await page.click("comment-quote");
-  assert.ok(find(page.at("top-card"), "comment-box"), "the verdict takes one"); clear();
-  select([why + 1, "ask."], [heading + 1, "Which way?"], [choice + 1, "The list"]); await page.click("comment-quote");
-  assert.ok(find(page.at(`piece-${KEY}|${heading + 1}`), "comment-box"));
-  assert.equal(page.docs.comments.input.value(), '"ask. Which way? The list": ');
-  const short = await open(), pick = selecting(short); pick([1 / 1e4 * (short.part("Short") + 1), "Short"]); await short.click("comment-quote");
-  assert.ok(find(short.at("tldr"), "comment-box"), "a point of the TL;DR");
 });

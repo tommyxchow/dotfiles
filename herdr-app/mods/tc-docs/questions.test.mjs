@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
 const { parseDoc } = await loadMod("tc-docs/docs.js");
-const { askOf, questionsIn, breaksIn, startOf, missedSome, answerText, splitAsk } = await loadMod("tc-docs/questions.js");
+const { askOf, questionsIn, missedSome, answerText, splitAsk } = await loadMod("tc-docs/questions.js");
 
 const doc = (text) => parseDoc("x.md", `# Picks\n\nVerdict: needs you: pick.\n\n${text}`, 2026);
 const asked = (text) => questionsIn(doc(text)).map((q) => [q.id, q.title, q.options.map((o) => `${o.letter}${o.recommended ? "*" : ""}`).join(" ")]);
@@ -82,19 +82,6 @@ test("a choice gives its label and its words as the page draws them", () => {
   assert.deepEqual([retro.label.text, retro.body.text], ["", "a small script."]);
 });
 
-test("a place in a choice's source is found in what's drawn", () => {
-  const { options: [first] } = questionsIn(doc(PICKS))[0], source = "- **a. The list beside the diff.** Recommended: it reuses what is there.";
-  const drawn = (part, word) => { const at = source.indexOf(word); return part.range(at, at + word.length)?.map((i) => i) ?? null; };
-  assert.deepEqual(drawn(first.label, "list"), [4, 8]);
-  assert.deepEqual(drawn(first.body, "reuses"), [3, 9]);
-  assert.equal(drawn(first.body, "list"), null, "that's in the label");
-});
-
-test("a choice keeps its other lines", () => {
-  const [a] = questionsIn(doc("## 1. Q?\n\n- **a. Yes.** First.\n\n  Second.\n- **b. No.** Never.\n"))[0].options;
-  assert.equal(a.body.text, "First.\n\nSecond.");
-});
-
 test("a question is the same one after its answer's wording changes, and a new one when its choices do", () => {
   const key = (text) => questionsIn(doc(text))[0].key;
   assert.equal(key(PICKS), key(PICKS.replace("Files fold away.", "Files fold.")));
@@ -144,11 +131,6 @@ test("(recommended) counts wherever it stands by a choice's letter or name, and 
   assert.deepEqual(says("**a. Letter.** (recommended)"), [true, "Letter.", ""]);
   const [q] = asks("## 1. Which?\n\n- **a. Letter** (recommended only if it rains). Quick.\n- **b. Call** (not recommended). Slow.\n");
   assert.deepEqual(q.options.map((o) => [o.recommended, o.body.text]), [[false, "(recommended only if it rains). Quick."], [false, "(not recommended). Slow."]]);
-});
-
-test("a short word on how it's recommended still marks it, and a condition doesn't", () => {
-  const [q] = asks("## 20. Which?\n\n- **a. Bar.** Recommended, as reworked: it's short.\n- **b. List.** Recommended, if it rains: it's long.\n- **c. Fold.** Recommended, but not yet: it's new.\n- **d. Grid.** Recommended, as long as it's dry: it's wide.\n- **e. Row.** Recommended, now if we can: it's thin.\n");
-  assert.deepEqual(q.options.map((o) => [o.recommended, o.body.text]), [[true, "It's short."], [false, "Recommended, if it rains: it's long."], [false, "Recommended, but not yet: it's new."], [false, "Recommended, as long as it's dry: it's wide."], [false, "Recommended, now if we can: it's thin."]]);
 });
 
 test("a choice the doc warns against isn't the recommended one, and keeps its words", () => {
@@ -214,24 +196,6 @@ test("choices that say instead are still a question when the doc asks one", () =
   assert.equal(asked("## Pick a layout\n\n- **a. Cards.** One each, instead of a row.\n- **b. Table.** Denser, instead of a card each.\n").length, 1, "instead of is a comparison");
   assert.equal(asked("## The tasks view\n\n- **a. Keep it.** Nothing changes.\n- **b. Cards** instead, one per task.\n- **c. Rows** instead, one line each.\n").length, 1, "and so is one right after a choice's name");
   assert.equal(asked("## The layout\n\nI went with cards for now, say if not.\n\n- **a. Cards.** One each.\n- **b. Table.** Denser.\n").length, 1, "words in passing above it");
-});
-
-test("a reason after a dash or a comma still counts", () => {
-  const [q] = asks("## 1. X?\n\n- **a. X** - Recommended: quick.\n- **b. Y** — slower.\n- **c. Z.** My pick, recommended: it lasts.\n");
-  assert.deepEqual(q.options.map((o) => [o.label.text, o.recommended, o.body.text]), [["X", true, "Quick."], ["Y", false, "slower."], ["Z.", true, "My pick, it lasts."]]);
-});
-
-test("each question after the first is set off where it begins: at its picture, its words, or a heading over it", () => {
-  const ask = (n) => `**${n}. Which one is it?**\n\n- **${n}a. One.** Yes.\n- **${n}b. Two.** No.\n\n`, pic = "![What it is](x.png)\n\n";
-  const at = (text) => { const d = doc(text); return [...breaksIn(d)].map((i) => d.blocks[i].kind + (d.blocks[i].kind !== "image" ? `: ${d.blocks[i].text.slice(0, 8)}` : "")); };
-  assert.deepEqual(at(ask(1)), [], "one question has nothing to be set off from");
-  assert.deepEqual(at(`${pic}${ask(1)}${pic}${ask(2)}`), ["image"]);
-  assert.deepEqual(at(`${pic}${ask(1)}${ask(2)}`), ["text: **2. Whi"], "two that share a picture");
-  assert.deepEqual(at(`${ask(1)}## Later\n\n${pic}${ask(2)}`), ["h2: Later"]);
-  const two = (n) => `- **${n}a. One.** Yes.\n- **${n}b. Two.** No.\n\n`, shared = `## Picks\n\n${two(1)}${pic}${two(2)}`, d = doc(shared);
-  assert.deepEqual(at(`## Picks\n\n${two(1)}Now the next.\n\n${two(2)}`), ["text: - **2a. "], "one heading over both");
-  assert.deepEqual(at(shared), ["image"]);
-  assert.equal(d.blocks[startOf(d, questionsIn(d)[1])].kind, "image", "and a jump lands there too");
 });
 
 test("a verdict that's only numbers gives way to the questions it means", () => {

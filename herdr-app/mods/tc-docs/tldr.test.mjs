@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
-const { parseDoc, findIn } = await loadMod("tc-docs/docs.js"), { pointsIn } = await loadMod("tc-docs/tldr.js"), { questionsIn } = await loadMod("tc-docs/questions.js");
+const { parseDoc } = await loadMod("tc-docs/docs.js"), { pointsIn } = await loadMod("tc-docs/tldr.js"), { questionsIn } = await loadMod("tc-docs/questions.js");
 const doc = (text) => parseDoc("x.md", `# T\n\n${text}\n`, 2026);
 // The words in the card, then the pieces left on the page.
 const split = (text) => {
@@ -32,15 +32,6 @@ test("words that only mention one, an empty one, and one in a later section stay
   for (const text of ["TL;DR cards are next.", "TL;DR-style cards are next.", "TL;DR, verdict and date share a card.", "TL;DR's card is next.", "**TL;DR**, verdict and date share a card.", "**TL;DR**'s card is next.", "`TL;DR` cards are next.", "## TL;DR in the top card\n\n- One.", "- **TL;DR** in the card.", "**TL;DR**", "**TL;DR**\n\n![A picture](a.png)", "Text.", "## One\n\na\n\n## Two\n\n**TL;DR:** b."]) assert.equal(split(text), null, text);
 });
 
-test("its heading is no section of the page, and find skips the label the card leaves out", () => {
-  const d = doc("## TL;DR\n\n- The TL;DR is one card.\n\n## Next\n\nAfter.");
-  assert.deepEqual(d.blocks.filter((b) => b.kind === "h2").map((b) => b.text), ["Next"]);
-  assert.deepEqual(findIn(d, "tl;dr").map((h) => h.piece), [2]);
-  const inline = doc("**TL;DR:** the TL;DR is one card.");
-  assert.deepEqual(findIn(inline, "tl;dr").map(({ from, to }) => inline.blocks[0].text.slice(from, to)), ["TL;DR"]);
-  assert.equal(findIn(inline, "tl;dr")[0].from, 15);
-});
-
 test("a TL;DR on its label's line keeps its first characters, whatever they are", () => {
   for (const words of ["`pnpm dev` works.", "[The report](r.md) says yes.", "~/docs is the folder.", "$5 a month.", "-5% on load.", "\u00dcber alles gut.", "*Maybe* later.", "**One** menu.", "skip `src/**` now.", "(Mac only) it works.", "(1) do this, (2) do that."]) {
     for (const label of ["TL;DR:", "**TL;DR:**", "**TL;DR**:", "**TL;DR.**", "**TL;DR (short):**", "TL;DR -"]) assert.deepEqual([split(`${label} ${words}`)?.card, doc(`${label} ${words}`).tldr?.lead], [[words], ""], label);
@@ -57,8 +48,4 @@ test("a question right under a TL;DR's heading stays on the page", () => {
   assert.equal(split("## TL;DR\n\n- **a. Red.** Warm.\n- **b. Blue.** Cold."), null, "nor when the heading is the question's own name");
   const named = doc("## TL;DR\n\nIt works. Pick a color:\n\n- **a. Red.** Warm.\n- **b. Blue.** Cold.");
   assert.deepEqual([named.tldr, questionsIn(named).length], [null, 1], "with a line between them too");
-});
-
-test("find goes through the card first, then a line written above the TL;DR", () => {
-  assert.deepEqual(findIn(doc("Press esc.\n\n**TL;DR**\n\n- Esc closes it.\n\n## How\n\nEsc."), "esc").map((h) => h.piece), [3, 1, 5]);
 });

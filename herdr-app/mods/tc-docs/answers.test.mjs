@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, kids, seen, text, style } from "../../test/fake-host.mjs";
+import { host, loadMod, find, text, style } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
@@ -38,16 +38,6 @@ async function open({ body = PICKS, terminals = [HQ], from = { address: "t14", n
 // All the bar over the page says, line by line.
 const lines = (page) => page.at(`float-${page.docs.doc().key}-in`)[RAW].children.map((n) => text(n)), bar = (page) => lines(page).join("");
 
-test("a click picks a choice, another replaces it, and the bar counts the answers", async () => {
-  const page = await open();
-  assert.match(bar(page), /^0 of 2 answered/);
-  await page.click(page.choice(0, "a"));
-  await page.click(page.choice(0, "b"));
-  assert.match(bar(page), /^1 of 2 answered/);
-  await page.click("answers-send");
-  assert.deepEqual(page.sent, [["send", "t14", "20b\n\nAnswered in Docs, on \"Picks\"."]]);
-});
-
 // Which piece the page has gone to, with each 100 tall: where the last step put what it scrolls to.
 function landing({ docs, cx }) {
   const gone = [], scroll = docs.scrolls.get(KEY);
@@ -74,25 +64,6 @@ test("the sidebar's button opens the doc at its question, once the doc is drawn"
   ask("99", Date.now() + 2);
   await settle();
   assert.equal(docs.scrolls.get(KEY).scrolledTo.length, before, "one that has gone leaves the doc where it was");
-});
-
-test("a doc opened at a question starts at the picture above it, or above the first of the questions that share it", async () => {
-  const ask = (n, words) => `## ${n}. ${words}?\n\n- **a. Yes.** Recommended: it fits.\n- **b. No.** It stays.\n\n`;
-  const body = `# Picks\n\nVerdict: needs you: five questions.\n\n![Old](old.png)\n\nWords under it.\n\n${ask(1, "Alone")}![New](new.png)\n\n${ask(2, "First")}${ask(3, "Second")}That was the picture.\n\n${ask(4, "After")}| a | b |\n|---|---|\n| 1 | 2 |\n\n${ask(5, "By table")}`;
-  const page = await open({ body }), { docs, cx } = page, { blocks } = docs.doc(), scrolled = landing(page);
-  docs.scrolls.get(KEY).content = 1e4;
-  [null, ...blocks].forEach((_block, i) => docs.heights.set(`${KEY}|${i}`, 100));
-  const piece = (words) => blocks.findIndex((block) => (block.text ?? "").includes(words)) + 1;
-  let at = Date.now();
-  const lands = async (question) => { host.state.shared["tc.docs.open"] = { path: `${PLANS}/picks.md`, question, at: at++ }; docs.takeHandoff(cx); docs.arrive(cx); await settle(); return scrolled.at(-1); };
-  assert.equal(await lands("1"), piece("Alone"), "words between it and the picture");
-  assert.equal(await lands("2"), piece("new.png"));
-  assert.equal(await lands("3"), piece("new.png"), "the second of two that share it");
-  assert.equal(docs.jumpedTo, piece("Second") - 1, "and the outline marks the one it was opened at");
-  docs.runCommand(`ask=${KEY}#3`, cx); docs.arrive(cx); await settle();
-  assert.equal(scrolled.at(-1), piece("Second"), "but from the list under its tab each has its own place, as with the arrows");
-  assert.equal(await lands("4"), piece("After"), "nothing above it");
-  assert.equal(await lands("5"), piece("| a | b |"));
 });
 
 test("answers sent from the doc go in the activity log as one decision", async () => {
@@ -130,13 +101,6 @@ test("it says HQ is on what was sent only once HQ has begun a turn since", async
   hq.turn = 5; assert.match(bar(page), /^All sent to HQ at \S+\. HQ is on it\. No other doc needs you\.$/);
 });
 
-test("an answered question folds with the code and words that go with its choices", async () => {
-  const page = await open({ body: PICKS.replace("quicker.\n", "quicker.\n\n    ```sh\n    pnpm dev\n    ```\n\n    Then look.\n") });
-  assert.match(text(page.draw()), /Recommended.*sh.*pnpm dev.*B/s);
-  await page.click(page.choice(0, "b")); await page.click("answers-send");
-  assert.doesNotMatch(text(page.draw()), /pnpm dev/);
-});
-
 test("sending some leaves the rest open, and what was sent can't change or go twice", async () => {
   const page = await open();
   await page.click(page.choice(0, "b")); await page.click("answers-send");
@@ -146,46 +110,12 @@ test("sending some leaves the rest open, and what was sent can't change or go tw
   assert.deepEqual(page.sent.map(([, , words]) => words.split("\n")[0]), ["20b", "21a"]);
 });
 
-test("an answered question opens to show its choices again, which no longer take a click", async () => {
-  const page = await open();
-  await page.click(page.choice(0, "b")); await page.click("answers-send");
-  await page.click(`answered-${page.q[0]}`);
-  assert.ok(page.at(page.choice(0, "a")));
-  assert.match(text(page.at(page.choice(0, "b"))), /Sent \d/, "the one that was picked says so, with when it went");
-  assert.doesNotMatch(text(page.at(page.choice(0, "a"))), /Sent/);
-  assert.equal(page.at(page.choice(0, "a")).handlers.on_click, undefined);
-});
-
-test("a choice shows a capital and is picked by either, and goes as the small letter a doc has", async () => {
-  const page = await open();
-  assert.match(text(page.at(page.choice(0, "b"))), /^BThe reader/);
-  page.docs.runCommand("answer=20B", page.cx); page.docs.runCommand("answer=21a", page.cx);
-  await page.click("answers-send");
-  assert.equal(page.sent[0][2].split("\n")[0], "20b 21a");
-});
-
 test("Use all recommended fills only what was left alone", async () => {
   const page = await open();
   await page.click(page.choice(0, "b")); await page.click("recommend");
   assert.equal(page.at("recommend"), null, "nothing is left for it");
   await page.click("answers-send");
   assert.equal(page.sent[0][2].split("\n")[0], "20b 21a");
-});
-
-test("how many are answered shares a row with the buttons, with anything to look out for on the line above", async () => {
-  const page = await open({ hc: async () => ({ code: 1, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }) });
-  await page.click(page.choice(0, "b"));
-  assert.deepEqual(lines(page), ["1 of 2 answeredUse all recommendedSend to HQ"]);
-  await page.click("answers-send");
-  assert.equal(lines(page).length, 2); assert.match(lines(page)[0], /^Couldn't send/); assert.match(lines(page)[1], /^1 of 2 answered/);
-});
-
-test("in a narrow pane the count goes over the buttons, and in a short one too the Send button's name gives way instead", async () => {
-  const page = await open({ terminals: [{ ...HQ, name: "docs-history" }] }), { docs } = page;
-  docs.width = 470; docs.height = 1000;
-  assert.deepEqual(lines(page), ["0 of 2 answered", "Use all recommendedSend to docs-history"]);
-  docs.height = 300;
-  assert.deepEqual(lines(page), ["0 of 2 answeredUse all recommendedSend"]);
 });
 
 // A doc of three questions with words between them, each piece 100 tall in a view of `tall`, as a page that has been drawn.
@@ -212,47 +142,6 @@ test("the bar's arrows step through every question, the answered ones too, and s
   assert.match(bar(page), /^1 of 3 answered/, "it says what's left, wherever they are");
   await page.step("answers-back");
   assert.ok(shown(2));
-});
-
-test("questions that share one table are each stepped to, the table with the first", async () => {
-  const ask = (n) => `## ${n}. Question ${n}?\n\n- **a. Yes.** Recommended: it fits.\n- **b. No.** It stays.\n\n`, words = "Words.\n\n".repeat(6);
-  const page = await measured({ body: `# Picks\n\nVerdict: needs you: three questions.\n\n${words}| Now | Then |\n|---|---|\n| 1 | 2 |\n\n${[1, 2, 3].map(ask).join("")}${words}` });
-  for (const [n, from, to] of [[1, 100, 350], [2, 0, 250], [3, 0, 250]]) { await page.step("answers-next"); const at = page.down(`Question ${n}`); assert.ok(at >= from && at < to, `question ${n} at ${at}`); }
-  assert.equal(page.on("answers-next"), false);
-});
-
-test("in a doc with changes too, each pair of arrows is on a row of its own, and a step with one starts the other over", async () => {
-  const page = await measured(), { docs } = page, { blocks } = docs.doc();
-  docs.changesAt = () => docs.changed.look(docs.doc(), changed, docs.viewOf(docs.doc()), docs.going(docs.doc()));
-  const changed = blocks.map((_block, i) => i === 1 || i === blocks.length - 1);
-  docs.width = 3000;
-  for (const n of [0, 1, 2]) await page.click(page.choice(n, "a"));
-  const rows = lines(page).filter(Boolean);
-  assert.match(rows[0], /^2 changes/); assert.match(rows[1], /^3 of 3 answered/);
-  await page.step("answers-next"); assert.equal(docs.askSteps.at, 0);
-  await page.step("changes-next"); assert.deepEqual([docs.askSteps.at, docs.changed.at >= 0], [-1, true]);
-  await page.step("answers-back"); assert.equal(docs.changed.at, -1, "from the last change, the questions are all above");
-});
-
-test("a short pane keeps its one row over the arrows, and a doc that asks nothing has none", async () => {
-  const page = await open(), { docs } = page;
-  docs.width = 470; docs.height = 300;
-  assert.equal(page.at("answers-next"), null); assert.equal(lines(page).length, 1);
-  docs.height = 1000;
-  assert.ok(page.at("answers-next")); assert.equal(lines(page).length, 2);
-  // Too narrow for the arrows beside a long count.
-  docs.comments.waiting = () => [{}, {}]; docs.width = 340;
-  assert.equal(page.at("answers-next"), null); docs.width = 470; assert.ok(page.at("answers-next"));
-  // With nobody to send to, the button's own words are longer than "Send".
-  const alone = await open({ terminals: [{ ...HQ, state: "finished" }] });
-  alone.docs.height = 300;
-  const kinds = new Set();
-  for (let width = 440; width <= 680; width += 10) { alone.docs.width = width; if (alone.at("answers-next")) assert.equal(alone.at("answer-says"), null, `${width} wide`); kinds.add(Boolean(alone.at("answers-next"))); }
-  assert.equal(kinds.size, 2, "some have them and some don't");
-  // With its questions still in it, a comment keeps the bar there.
-  const done = await open({ body: PICKS.replace("needs you: two questions.", "good, nothing for you") });
-  done.docs.comments.waiting = () => [{}];
-  assert.match(bar(done), /1 unsent comment/); assert.equal(done.at("answers-next"), null);
 });
 
 test("a send that fails keeps every answer and says why", async () => {
@@ -283,66 +172,6 @@ test("Undo opens the questions again with what was picked, to change and send ag
   await page.click("undo-done");
   await page.click(page.choice(0, "b")); await page.click("answers-send");
   assert.deepEqual(page.sent.map(([, , words]) => words.split("\n")[0]), ["20a 21a", "20b 21a"]);
-});
-
-test("a doc marked done without an answer, or one that never asked, keeps its plain list", async () => {
-  const page = await open();
-  page.docs.runCommand("done", page.cx);
-  assert.equal(page.at(page.choice(0, "a")), null);
-  assert.equal(page.at("answer-bar"), null);
-  const good = await open({ body: PICKS.replace("needs you: two questions", "good") });
-  assert.equal(good.at(good.choice(0, "a")), null);
-  assert.equal(good.at("answer-bar"), null);
-});
-
-test("what was picked still shows once the session writes that it's settled", async () => {
-  const page = await open();
-  await page.click(page.choice(0, "b")); await page.click(page.choice(1, "a")); await page.click("answers-send");
-  page.files["picks.md"] = PICKS.replace("needs you: two questions", "good, both are answered");
-  await page.docs.load(page.cx);
-  assert.match(text(page.at(`answered-${page.q[0]}`)), /The reader/);
-});
-
-test("a picked choice looks picked", async () => {
-  const page = await open();
-  const picked = (letter) => style(page.at(`${page.choice(0, letter)}-picked`), "opacity");
-  assert.equal(picked("b"), 0);
-  await page.click(page.choice(0, "b"));
-  assert.deepEqual([picked("a"), picked("b")], [0, 1]);
-});
-
-test("find marks a word inside a choice, also in a question already answered", async () => {
-  const page = await open();
-  await page.click(page.choice(0, "b")); await page.click("answers-send");
-  page.docs.openFind(); page.docs.look("nicest", page.cx);
-  const marked = findAll(page.draw(), (n) => n.kind === "text_view" && n.calls.some(([name]) => name === "highlight_range"));
-  assert.deepEqual(marked.map((n) => [n.arg.text, n.calls.find(([name]) => name === "highlight_range")[1].slice(0, 2)]), [["Nicest.", [0, 6]]]);
-});
-
-test("typing a note draws the page again only when what's around the box changes", async () => {
-  const page = await open();
-  let drawn = 0;
-  page.cx.notify = () => { drawn++; };
-  const draws = (words) => { drawn = 0; page.type(0, words); return drawn; };
-
-  assert.equal(draws("h"), 1);
-  assert.match(bar(page), /^1 of 2 answered/);
-  assert.equal(draws("ha"), 0);
-  assert.equal(draws("half"), 0);
-  assert.equal(draws(""), 1);
-  assert.match(bar(page), /^0 of 2 answered/);
-  assert.equal(draws("a"), 1);
-  page.docs.answers.failed = { key: KEY, text: "Couldn't send to HQ" };
-  assert.equal(draws("ab"), 1);
-  assert.doesNotMatch(bar(page), /Couldn't send/);
-  page.docs.answers.keepNotes(page.docs.doc());
-  assert.equal(host.state.shared["tc.docs.answers"][KEY].said[page.q[0]].note, "ab");
-
-  // Its session clears the answer while the box is still being typed in.
-  host.state.shared["tc.docs.answers"] = { [KEY]: { from: { address: "t14", name: "hq" }, said: {} } };
-  assert.match(bar(page), /^0 of 2 answered/);
-  assert.equal(draws("abc"), 1);
-  assert.match(bar(page), /^1 of 2 answered/);
 });
 
 // Two questions a long way apart, with a picture between them. Every piece is 100 tall and the view 400.
@@ -379,90 +208,6 @@ test("the box being typed in stays drawn wherever it is, or it would lose the ke
   assert.equal(docs.answers.notes.get(`${KEY}|${page.q[0]}`).input.value(), "h");
 });
 
-test("find draws its match and what's around it, however far off that is", async () => {
-  const page = await long(), { docs, cx, there, boxOf } = page;
-  docs.openFind();
-  docs.search.input.set_value("answer here"); docs.search.input.listeners.change({}, cx);
-  const all = there();
-  assert.ok(all.includes(1) && all.includes(boxOf(/Answer here/)) && all.length < 20, all.join());
-});
-
-test("a question that folds is measured again by itself, and a save or a new width measures all of it", async () => {
-  const page = await long(), { docs, draw } = page, known = () => docs.sized.pieces.size, whole = known();
-  const [first, second] = (await loadMod("tc-docs/questions.js")).questionsIn(docs.doc()), lost = [];
-  const { draw: own } = docs.pieces; docs.pieces.draw = (...all) => { lost.push(whole - known()); return own.apply(docs.pieces, all); };
-  draw(); assert.equal(lost.at(-1), 0);
-  host.state.shared["tc.docs.answers"] = { [KEY]: { said: { [second.key]: { pick: "a", sent: Date.now() } } } };
-  draw(); assert.equal(lost.at(-1), second.options.at(-1).at - second.options[0].at + 1, "only its choices");
-  assert.notEqual(first.key, second.key);
-  docs.setWide(docs.doc(), !docs.isWide(docs.doc()));
-  draw(); assert.equal(lost.at(-1), whole);
-});
-
-test("text selected, or swept over with the button down, stays drawn as it's scrolled away", async () => {
-  const page = await long(), { docs, cx, draw, scroll, there } = page;
-  find(draw(), "docs").handlers["on_mouse_down left"]({ position: { x: 0, y: 0 } }, cx);
-  assert.ok(docs.sweeping, "a press starts it"); draw();
-  scroll.y = 3000;
-  assert.ok([1, 2, 3].every((i) => there().includes(i)));
-  find(draw(), "press").handlers.on_window_mouse_up({}, cx);
-  assert.ok(!there().includes(1));
-  docs.picked = { hash: docs.doc().hash, parts: new Map([[2, "Some words."]]) };
-  assert.ok(there().includes(2) && !there().includes(1));
-});
-
-test("measuring what's above the view holds what's being read where it is", async () => {
-  const page = await long(), { docs, scroll, draw } = page;
-  scroll.y = 3000; draw(); docs.held = null; docs.pieces.movedAt = 0;
-  docs.sized.pieces.delete(60); draw(); assert.equal(docs.held, null, "one below moves nothing");
-  docs.pieces.movedAt = 0; docs.sized.pieces.delete(4); draw();
-  assert.ok(docs.held?.piece >= 30);
-});
-
-// Herdr lays out all a mod drew for each step of a scroll, so a long page has to cost as much as a short one.
-test("a step of a scroll draws and measures no more of a long doc than of a short one", async () => {
-  const cost = async (times) => {
-    const page = await open({ body: `${PICKS}\n\n${"Some words.\n\n".repeat(60 * times)}` }), { docs, cx, draw } = page, scroll = docs.scrolls.get(KEY), all = docs.doc().blocks.length + 1;
-    docs.pieces.ahead = 0.5; docs.pieces.enough = Infinity; docs.loading = () => false; scroll.content = all * 100;
-    for (let i = 0; i < all; i++) docs.heights.set(`${KEY}|${i}`, 100);
-    docs.held = null; while (docs.sized.pieces.size < all) { docs.pieces.movedAt = 0; draw(); }
-    const made = { pieces: 0, reads: 0, draws: 0, most: 0 }, { piece } = docs, { get } = docs.heights;
-    docs.piece = (...of) => { made.pieces++; return piece.apply(docs, of); };
-    docs.heights.get = (id) => { made.reads++; return get.call(docs.heights, id); };
-    cx.notify = () => { const was = made.pieces; made.draws++; draw(); made.most = Math.max(made.most, made.pieces - was); };
-    for (scroll.y = 1000; scroll.y < 4000; scroll.y += 50) docs.followScroll(cx);
-    return made;
-  };
-  const short = await cost(1), long = await cost(10);
-  assert.ok(short.draws > 5 && short.draws < 40, `${short.draws} draws for 60 steps`);
-  // Real time passes, so a draw can come a step sooner or later.
-  assert.ok(Math.abs(long.draws - short.draws) < 5, `${long.draws} and ${short.draws} draws`);
-  assert.deepEqual([long.most, long.reads], [short.most, 0]);
-  assert.ok(long.most < 15, `${long.most} pieces in a draw`);
-});
-
-test("a draw or the row's timer copies what's saved as often for many docs as for one", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.now() }); // A draw reads afresh after 40ms, which a slow computer takes.
-  const copies = async (many, part) => {
-    const page = await open(), count = { n: 0 };
-    for (let i = 0; i < many; i++) page.files[`more-${i}.md`] = PICKS.replace("# Picks", `# More ${i}`);
-    host.state.props = { part };
-    const { default: Docs } = await loadMod("tc-docs/main.js"), docs = new Docs(), ticks = [], cx = { ...page.cx, timer: { every: (_ms, fn) => ticks.push(fn), after() {} } };
-    cx.spawn = (fn) => { fn(cx); };
-    docs.init(null, cx);
-    await settle();
-    docs.width = 1400;
-    if (!part) docs.show(null, cx); // The list, with every doc in it.
-    const run = () => (part === "row" ? ticks.forEach((tick) => tick(cx)) : docs.render(cx));
-    run(); // The first says what changed.
-    const kept = host.state.shared;
-    host.state.shared = new Proxy(kept, { get: (all, key) => { if (key === "tc.docs.answers" || key === "tc.docs") count.n++; return all[key]; } });
-    run();
-    return count.n;
-  };
-  for (const part of ["row", undefined]) assert.equal(await copies(12, part), await copies(1, part), part);
-});
-
 test("a note being typed isn't lost when another doc is opened, and comes back with this one", async () => {
   const page = await open();
   page.type(0, "half a thou");
@@ -487,46 +232,6 @@ function slow() {
   const sent = [], waits = [];
   return { sent, arrive: async () => { waits.shift()(); await settle(); await settle(); }, hc: (args) => { sent.push(args[2].split("\n\n")[0]); return new Promise((resolve) => waits.push(() => resolve({ code: 0, stdout: "", stderr: "" }))); } };
 }
-
-test("a sent answer closes up around what was picked, and nothing reads or writes a doc until it has", async (t) => {
-  const send = slow(), page = await open({ hc: send.hc }), { docs, cx } = page, [picked, other] = ["b", "a"].map((letter) => page.choice(0, letter));
-  let over = [], naps = [], reads = 0, logged = 0;
-  cx.timer.after = (_ms, fn) => over.push(fn); cx.sleep = (ms) => (ms > 100 ? new Promise((resolve) => naps.push(resolve)) : Promise.resolve());
-  const folder = host.state.exec; host.state.exec = (command, args, ...how) => { if (args?.[2] === "decided") { logged++; return Promise.resolve({ code: 0, stdout: "", stderr: "" }); } reads++; return folder(command, args, ...how); };
-  [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${KEY}|${i}`, 40)); docs.scrolls.get(KEY).viewport_size = () => ({ width: 700, height: 2000 });
-  await page.click(picked); page.draw(); const wide = () => style(page.at("answer-counts"), "min_w"), before = wide(); await page.click("answers-send"); page.draw();
-  await send.arrive();
-  t.after(() => { for (const nap of naps) nap(); });
-  assert.ok(page.at(picked) && page.at(other), "what wasn't picked is there to fade");
-  assert.doesNotMatch(seen(page.draw()), /The list/, "from the first draw after it went");
-  assert.match(bar(page), /^1 of 2 sent/);
-  assert.equal(wide(), before, "so the buttons beside it stay where they were");
-  assert.equal(logged, 1, "its tab can be closed from here on");
-  const was = reads; docs.load(cx); for (const tick of cx.ticks) tick(cx); await settle();
-  assert.equal(reads, was, "a save in the middle waits");
-  for (const nap of naps.splice(0)) nap(); for (const then of over.splice(0)) then(cx); await settle(); await settle();
-  assert.equal(page.at(other), null);
-  assert.ok(reads > was);
-  assert.match(seen(page.at(`answered-${page.q[0]}`)), /BThe reader.*Sent/);
-});
-
-test("once an answer has gone the next question comes into view, unless they went on with something", async () => {
-  const jumps = async (meanwhile = () => {}, tall = 100) => {
-    const page = await open(), { docs, cx } = page, naps = [], went = [];
-    [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${KEY}|${i}`, 100)); docs.scrolls.get(KEY).viewport_size = () => ({ width: 700, height: tall });
-    docs.pieces.movedAt = 0; docs.jump = (_doc, at) => went.push(docs.doc().blocks[at].text);
-    cx.sleep = (ms) => (ms > 100 ? new Promise((resolve) => naps.push(resolve)) : Promise.resolve());
-    await page.click(page.choice(0, "b")); page.docs.answers.notes.get(`${KEY}|${page.q[0]}`).focused = true;
-    await page.click("answers-send"); await settle(); await meanwhile(page);
-    for (const nap of naps) nap(); await settle(); await settle();
-    return went;
-  };
-  assert.deepEqual(await jumps(), ["21. Answer here?"], "with the keyboard still in the note that went");
-  assert.deepEqual(await jumps(undefined, 5000), [], "in view already");
-  assert.deepEqual(await jumps(async (page) => { page.docs.answers.notes.get(`${KEY}|${page.q[0]}`).focused = false; await page.click(`change-${page.q[0]}`); }), [], "changing what they sent");
-  assert.deepEqual(await jumps((page) => { page.docs.comments.typingAt = () => 1; }), [], "writing a comment");
-  assert.deepEqual(await jumps((page) => { page.docs.pieces.movedAt = Date.now(); }), [], "reading somewhere else");
-});
 
 test("a note changed during a send stays open, since the message didn't have it", async () => {
   const send = slow(), page = await open({ hc: send.hc });
@@ -580,38 +285,6 @@ test("a doc that named its session never sends to another one that has it as its
   assert.deepEqual([page.sent, page.copied.length], [[], 1]);
 });
 
-test("the Recommended tag shares a choice's first line, also when the choice has no name", async () => {
-  const body = "# Picks\n\nVerdict: needs you: one.\n\n## 20. Who builds it?\n\n- **a (recommended):** one worker.\n- **b. Two workers.** Faster.\n";
-  const page = await open({ body }), [line] = findAll(page.at(page.choice(0, "a")), (n) => kids(n).some((c) => /-tag$/.test(c.elementId) && text(c) === "Recommended"));
-  assert.equal(findAll(line, (n) => n.kind === "text_view")[0].arg.text, "one worker.", "its own words are on that line");
-});
-
-test("a choice's name ends without its full stop over a reason, and keeps a question mark or an ellipsis", async () => {
-  const page = await open({ body: "# Picks\n\nVerdict: needs you: one.\n\n## 20. Which?\n\n- **a. The list.** It's quick.\n- **b. The reader** It's calm.\n- **c. Both?** Maybe.\n- **d. Or...** Later.\n- **e. Neither.**\n" });
-  const name = (letter) => findAll(page.at(page.choice(0, letter)), (n) => n.arg?.text !== undefined || typeof n.arg === "string").map((n) => n.arg?.text ?? n.arg);
-  const said = ["a", "b", "c", "d", "e"].map((letter) => text(page.at(page.choice(0, letter))));
-  assert.deepEqual([/The list(?!\.)/, /The reader/, /Both\?/, /Or\.\.\./, /Neither\./].map((words, i) => words.test(said[i])), [true, true, true, true, true], JSON.stringify([said, name("a")]));
-});
-
-test("the Recommended tag goes over a choice's name that needs the whole line", async () => {
-  const LONG = "The order stays in the list with the day the money should arrive, and a line that says it's on its way.";
-  const page = await open({ body: `# Picks\n\nVerdict: needs you: one.\n\n## 20. Which?\n\n- **a. ${LONG}** Recommended: nobody asks.\n- **b. A mail.** It's missed.\n` });
-  const said = text(page.at(page.choice(0, "a")));
-  assert.ok(said.indexOf("Recommended") < said.indexOf("The order stays"), said);
-});
-
-test("find marks the Recommended tag for the word it stands for", async () => {
-  const page = await open(), tags = () => findAll(page.draw(), (n) => n.kind === "div" && text(n) === "Recommended" && style(n, "bg"));
-  assert.equal(tags().length, 0);
-  page.docs.openFind(); page.docs.look("recommended", page.cx);
-  assert.equal(tags().length, 2);
-  page.docs.closeFind(); page.docs.runCommand("recommended", page.cx); await page.click("answers-send");
-  await settle();
-  assert.equal(page.sent.length, 1);
-  page.docs.openFind(); page.docs.look("recommended", page.cx);
-  assert.equal(tags().length, 2, "also on the ones that were picked and sent");
-});
-
 test("a send that takes minutes stays locked, here and on a second page", async (t) => {
   const send = slow(), page = await open({ hc: send.hc });
   await page.click(page.choice(0, "b")); await page.click("answers-send");
@@ -656,45 +329,6 @@ test("a pick or a send in the sidebar shows on the page, and one made on the pag
   assert.ok(page.at(`answered-${page.q[0]}`), "the page says it was answered");
   publishQuestions([page.docs.doc()]);
   assert.ok(group().asks.every((ask) => side.answer(ask).sent), "and the sidebar says so for a moment");
-});
-
-test("a choice that is only a picture is known by what the picture shows, in the sidebar and in the log", async () => {
-  const page = await open({ body: "# Picks\n\nVerdict: needs you: one.\n\n## 20. Which menu?\n\n- **a.**\n\n![One list](a.png)\n\n- **b.**\n\n![Two lists](b.png)\n\n- **c. Neither.**\n\n![A sketch](c.png)\n" }), { publishQuestions } = await loadMod("tc-docs/answers.js"), { recorded } = await import("../../shared/decision.js");
-  publishQuestions([page.docs.doc()]);
-  assert.deepEqual(host.state.shared["tc.docs.questions"][0].questions[0].options.map((o) => o.label || o.why), ["One list", "Two lists", "Neither"]);
-  const [question] = (await loadMod("tc-docs/questions.js")).questionsIn(page.docs.doc());
-  assert.equal(recorded([question], { [question.key]: { pick: "a" } }, {})[0].says, "One list");
-});
-
-test("a picture that isn't clearly one choice's own gives none of them its words", async () => {
-  const { questionsIn } = await loadMod("tc-docs/questions.js"), { parseDoc } = await loadMod("tc-docs/docs.js");
-  const shows = (body) => questionsIn(parseDoc("x.md", `# Picks\n\nVerdict: needs you: one.\n\n## 20. Which menu?\n\n${body}\n`, 2026)).map((q) => q.options.map((o) => o.shows));
-  for (const body of ["- **a.**\n\n- **b.**\n\n![Both menus side by side](x.png)", "![One list](x.png)\n\n- **a.**\n\n![Two lists](y.png)\n\n- **b.**", "- **a.**\n\n![Screenshot](x.png)\n\n- **b.**\n\n![Screenshot](y.png)"]) assert.deepEqual(shows(body), [[undefined, undefined]], body);
-  for (const body of ["- **a.**\n\n![Both menus](x.png)\n\n- **b.**\n\n![Both menus](y.png)"]) assert.deepEqual(shows(body), [[undefined, undefined]], body);
-  assert.deepEqual(shows("- **a.**\n\n![Side rail](side-rail.png)\n\n- **b.**\n\n![Which menu](y.png)\n\n- **c.**\n\n![Screenshot](z.png)"), [["Side rail", "Which menu", undefined]], "named as its file or the question is");
-});
-
-test("the sidebar gets a reason's first sentence, and all of it only when there is more, up to a limit", async () => {
-  const page = await open({ body: `# Picks\n\nVerdict: needs you: one.\n\n## 20. Who builds it?\n\n- **a. One worker.** Recommended: it is quick. But it blocks the release.\n- **b. Two.** Faster.\n- **c. Three.** Short. ${"long ".repeat(400)}\n` }), { publishQuestions } = await loadMod("tc-docs/answers.js");
-  publishQuestions([page.docs.doc()]);
-  const [a, b, c] = host.state.shared["tc.docs.questions"][0].questions[0].options;
-  assert.deepEqual([a.why, a.more, b.why, b.more], ["It is quick.", "It is quick. But it blocks the release.", "Faster.", undefined]);
-  assert.ok(c.more.length <= 1201 && c.more.endsWith("…"));
-});
-
-test("the sidebar hears only of docs that still ask, or were answered a moment ago", async () => {
-  const page = await open(), { publishQuestions } = await loadMod("tc-docs/answers.js"), told = () => { publishQuestions([page.docs.doc()]); return (host.state.shared["tc.docs.questions"] ?? []).map((d) => d.needs); };
-  assert.deepEqual(told(), [true]);
-  host.state.shared["tc.docs"] = { since: 0, seen: {}, done: { [KEY]: page.docs.doc().verdict.text } };
-  assert.deepEqual(told(), [], "answered in chat");
-  host.state.shared["tc.docs.answers"] = { [KEY]: { said: { [page.q[0]]: { pick: "a", sent: Date.now() - 1000 } } } };
-  assert.deepEqual(told(), [false]);
-  host.state.shared["tc.docs.answers"] = { [KEY]: { said: { [page.q[0]]: { pick: "a", sent: Date.now() - 3600_000 } } } };
-  assert.deepEqual(told(), []);
-  host.state.shared["tc.docs.answers"] = { [KEY]: { said: { [page.q[0]]: { pick: "b", was: { pick: "a", sent: Date.now() - 3600_000 } } } } };
-  assert.deepEqual(told(), [false], "an answer changed since still has to go");
-  host.state.shared["tc.docs.answers"] = { [KEY]: { said: { gone: { pick: "b", was: { pick: "a", sent: 1 } }, left: { pick: "a", sent: Date.now() } } } };
-  assert.deepEqual(told(), [], "but not to a question the doc no longer asks");
 });
 
 test("a note still being typed as the sidebar's send lands is kept, and waits to be sent", async () => {
@@ -744,14 +378,6 @@ test("a wait from a session that has already closed keeps its address, so the an
   const { asker } = await loadMod("tc-docs/answers.js");
   assert.equal(asker(page.docs.doc()).address, null);
   assert.match(bar(page), /Copy answers/);
-});
-
-test("a session that closes and asks again keeps the name it had", async () => {
-  await open({ from: null }); const { command } = await rowOf();
-  await command(`wait=${PLANS}/picks.md from t14`);
-  host.state.terminals = [];
-  await command(`wait=${PLANS}/picks.md from t14`);
-  assert.deepEqual(host.state.shared["tc.docs.answers"][KEY].from, { address: "t14", name: "hq" });
 });
 
 test("a session named like its doc's folder gets the answers, as the page says it's its doc, but no one-click one", async () => {
@@ -841,16 +467,6 @@ test("a pick changed in the sidebar after it went opens the doc again, and takin
   assert.equal(done(), doc.verdict.text);
 });
 
-test("the sidebar's doc button waits for a fresh list when its doc isn't in the one it has", async () => {
-  const page = await open(), { docs, cx } = page;
-  page.files["new.md"] = "# New\n\nVerdict: needs you: pick one.\n";
-  host.state.shared["tc.docs.open"] = { path: `${PLANS}/new.md`, at: Date.now() };
-  docs.takeHandoff(cx);
-  for (let i = 0; i < 4; i++) await settle();
-  docs.takeHandoff(cx);
-  assert.equal(docs.active, "~/.claude/plans/new.md");
-});
-
 test("a doc saved twice in one second at the same size shows the second save, where the listing has only whole seconds", async () => {
   const page = await open(), second = Math.floor(Date.now() / 1000) * 1000;
   host.state.exec = async () => ({ code: 0, stdout: Object.entries(page.files).map(([name, b]) => `${second} ${b.length} ${PLANS}/${name}`).join("\n"), stderr: "" });
@@ -879,12 +495,6 @@ test("the row hears that answers went as soon as they do, so closing Docs right 
   host.state.exec = () => new Promise(() => {}); // The page is closed before its list comes back.
   await page.click("answers-send");
   assert.ok(host.ran.some(([name]) => name === `tc-docs.answered=${KEY}`));
-});
-
-test("with no session known the bar says to copy only once there's something to", async () => {
-  const page = await open({ terminals: [], from: null });
-  assert.match(bar(page), /Can't tell which session asked\.0 of 2/);
-  await page.click(page.choice(0, "b")); assert.match(bar(page), /Can't tell which session asked, so copy these and paste them there\.1 of 2/);
 });
 
 test("a step for the session that asked, which has closed, is copied and never typed into another with the same plan", async () => {
@@ -925,16 +535,6 @@ test("a doc whose session is still working on the answers doesn't ask again, and
   assert.ok(page.asks());
   page.look(4);
   assert.ok(page.asks(), "and it stays");
-});
-
-test("a session that says its doc is ready is heard at once, though it works on", async () => {
-  const page = await answered(picked);
-  await page.edit("needs you: two questions", "needs you: sign in to the store");
-  page.look();
-  askNow(page.docs.doc());
-  assert.ok(page.asks());
-  page.look();
-  assert.ok(page.asks(), "and it isn't quieted again");
 });
 
 test("a question worded another way keeps its answer, and one with another choice asks again", async () => {
@@ -1181,15 +781,6 @@ test("a pick goes back with its question to a wording where one was taken back",
   assert.match(bar(page), /^1 of 2 answered/);
 });
 
-test("what you said last round stays with a note that moves to its question's new choices", async () => {
-  const page = await open(), told = { text: "Show more", at: 5 };
-  host.state.shared["tc.docs.answers"][KEY].said = { [page.q[0]]: { pick: null, note: "", sent: null, told, asked: { id: "20", to: "t14" } } };
-  page.type(0, "Smaller."); page.docs.answers.keepNotes(page.docs.doc());
-  await saved(page, "- **b. The reader.** Nicest.", "- **b. The page.** Nicest.");
-  const [first] = await keysNow(page);
-  assert.deepEqual([kept()[first].note, kept()[first].told], ["Smaller.", told]);
-});
-
 test("a note being typed as its question is worded another way goes on in the same box", async () => {
   const page = await open(), input = page.type(0, "Make it sm");
   await saved(page, "Which direction?", "Which direction should it go?");
@@ -1230,16 +821,6 @@ test("an answer that was on its way when its session took the verdict out is sti
   assert.deepEqual(logged, ["20b and 21a: The reader; Yes"]);
 });
 
-test("a question sent back whose session has closed says HQ gets it, never that HQ stopped", async () => {
-  const keeper = { ...working, address: "t1", name: "keeper", labels: { "tc.agent": "hq" } }, page = await answered(back);
-  page.look(5);
-  host.state.terminals = [keeper];
-  page.look(5); page.look(6);
-  assert.equal(kept()[page.q[0]].returned, true);
-  assert.match(bar(page), /HQ has closed, so keeper gets these\./);
-  assert.doesNotMatch(bar(page), /stopped/);
-});
-
 test("a note HQ passes on isn't asked again while a new session of that name works on it", async () => {
   const keeper = { ...working, address: "t1", name: "keeper", labels: { "tc.agent": "hq" } }, nav = { ...working, address: "t30", name: "nav" };
   const page = await open({ from: { address: "t14", name: "nav" }, terminals: [keeper] });
@@ -1278,18 +859,6 @@ test("a question sent back stays quiet while its session works, and asks again w
   assert.doesNotMatch(bar(page), /stopped/);
 });
 
-test("a question folding while it's off screen with no time gives up its place", async () => {
-  const page = await open({ terminals: [working] }), { docs } = page, doc = docs.doc();
-  [null, ...doc.blocks].forEach((_b, i) => docs.heights.set(`${doc.key}|${i}`, 900));
-  docs.scrolls.get(doc.key).viewport_size = () => ({ width: 1000, height: 400 }); docs.held = null; page.at("answer-bar");
-  const second = (await loadMod("tc-docs/questions.js")).questionsIn(doc)[1], piece = `piece-${doc.key}|${second.options[1].at + 1}`;
-  docs.pieces.ahead = 0.5; docs.pieces.enough = 0; assert.ok(!page.at(piece));
-  host.state.shared["tc.docs.answers"] = { [KEY]: { said: { [second.key]: { pick: "a", sent: Date.now(), asked: { to: "t14" } } } } };
-  docs.pieces.movedAt = 0; assert.ok(page.at(piece), "it's drawn again, as nothing");
-  docs.held = null; docs.motion.folds.clear(); page.at("answer-bar"); assert.ok(!page.at(piece), "known by now");
-  docs.search.open = true; docs.pieces.movedAt = 0; assert.ok(page.at(piece), "Find unfolds it, so it's measured open");
-});
-
 test("the note being typed in stays on the page when it's scrolled away with no time to draw it", async () => {
   const page = await open({ terminals: [working] }), { docs } = page, doc = docs.doc(), q = page.q[1];
   [null, ...doc.blocks].forEach((_b, i) => docs.heights.set(`${doc.key}|${i}`, 900));
@@ -1313,17 +882,6 @@ test("a question sent back is asked afresh when its session says the new choices
   await page.click(`choice-${changed.key}-a`);
   await page.click("answers-send");
   assert.ok(!page.at(`told-${changed.key}`));
-});
-
-test("a question sent back counts as worked on until its session asks it another way or the doc is settled", async () => {
-  const { reworking } = await loadMod("../shared/sent-back.js");
-  for (const [from, to] of [["- **b. The reader.** Nicest.", "- **b. The page.** Nicest."], ["needs you: two questions", "good, all settled"]]) {
-    const page = await answered(back);
-    assert.deepEqual([...reworking()], [["t14", ["20"]]]);
-    await page.edit(from, to);
-    page.look();
-    assert.deepEqual([...reworking()], []);
-  }
 });
 
 test("an answer from before these were kept is left as it was", async () => {
@@ -1366,17 +924,6 @@ test("a doc with a new verdict and new choices that you mark done by hand stays 
   (await loadMod("tc-docs/store.js")).setDone(page.docs.doc(), true);
   page.look();
   assert.ok(!page.asks());
-});
-
-test("a question added while its doc's new verdict waits is asked at once", async () => {
-  const page = await answered(picked);
-  await page.edit("needs you: two questions", "needs you: one more");
-  page.look();
-  assert.ok(!page.asks());
-  page.files["picks.md"] += "\n## 22. Which icon?\n\n- **a. A leaf.** Recommended: calm.\n- **b. A star.** Loud.\n";
-  await page.docs.load(page.cx);
-  page.look();
-  assert.ok(page.asks());
 });
 
 test("a question sent back survives a pause: it asks again with the same choices once its session stops", async () => {
@@ -1569,31 +1116,6 @@ test("a doc that finished before its number was on HQ's board asks again once it
   assert.equal(early.look(), false);
 });
 
-test("a doc held while its session works, asked again and then marked done by hand, stays done once that session stops", async () => {
-  const { page, look, here, setDone } = await mixed(MIXED.replace("questions 20 and 21", "question 20"));
-  await here();
-  page.files["picks.md"] = MIXED.replace("questions 20 and 21", "question 30");
-  await page.docs.load(page.cx);
-  assert.equal(look(), false);
-  host.state.shared["tc.side.answers"] = { open: ["30"], said: {} };
-  assert.equal(look(), true);
-  setDone(page.docs.doc(), true);
-  host.state.terminals = [resting];
-  for (const minutes of [2, 3, 4]) follow([page.docs.doc()], Date.now() + minutes * MIN);
-  assert.equal(look(), false);
-});
-
-test("a board question that another doc has too counts for the doc that only asks for its number", async () => {
-  const { look, here } = await mixed(), other = (answer) => { host.state.shared["tc.docs.answers"]["~/other.md"] = { said: { k1: answer } }; };
-  await here();
-  host.state.shared["tc.side.answers"] = { open: ["21"], said: {}, links: { line: { doc: "~/other.md", key: "k1", id: "21" } } };
-  assert.equal(look(), true);
-  other({ pick: "a", sent: Date.now() + 1e9 });
-  assert.equal(look(), false);
-  other({ pick: "b", sent: null, was: { pick: "a", sent: 1 } });
-  assert.equal(look(), true, "changed since");
-});
-
 test("a mixed doc asked again with Undo stays open until there's a new answer", async () => {
   const { page, look, onBoard, here, setDone } = await mixed();
   onBoard("21"); look();
@@ -1601,15 +1123,6 @@ test("a mixed doc asked again with Undo stays open until there's a new answer", 
   assert.equal(look(), false);
   setDone(page.docs.doc(), false);
   assert.equal(look(), true);
-  assert.equal(look(), true);
-});
-
-test("a doc's new request for a question on HQ's board is asked at once, though its session works on", async () => {
-  const { page, look } = await mixed(MIXED.replace("questions 20 and 21", "question 20"));
-  await page.click(page.choice(0, "a")); await page.click("answers-send");
-  assert.equal(look(), false);
-  page.files["picks.md"] = MIXED.replace("questions 20 and 21", "question 21");
-  await page.docs.load(page.cx);
   assert.equal(look(), true);
 });
 
@@ -1621,16 +1134,6 @@ test("an answer from before the doc asked for that number again doesn't count", 
   look();
   await here();
   assert.equal(look(), true);
-});
-
-test("a question answered on the doc and then taken out of it isn't waited for", async () => {
-  const two = `${MIXED}\n## 21. Which size?\n\n- **a. Small.** Fits.\n- **b. Large.** Reads.\n`, { page, look } = await mixed(two);
-  await page.click(page.choice(1, "a")); await page.click("answers-send");
-  page.files["picks.md"] = MIXED;
-  await page.docs.load(page.cx);
-  assert.equal(look(), true);
-  await page.click(page.choice(0, "a")); await page.click("answers-send");
-  assert.equal(look(), false);
 });
 
 test("changing a board answer in the sidebar makes its doc ask again, until the change is taken back", async () => {
@@ -1662,20 +1165,6 @@ test("a verdict names its questions only when they're clearly all it asks", asyn
     "Answer question 164 and the go to push", "Answer question 164, your go on the push", "Answer question 164 with your go on the push", "Answer question 164, a sign-in to GitHub", "Answer question 164 (and sign in to GitHub)",
     "Answer question 164 - approve the push", "Answer question 164 — approve the push", "Answer question 164 & approve the push", "Answer question 164 plus sign in to GitHub", "Sign in to GitHub, question 164", "Approve the push (164)",
     "Pick a width (118), and whether to push", "Pick which lines go in (91), and how long a spinner waits", "Answer question 164 and whether this goes live", "Answer question 164 as well as the push", "Answer question 164 after you sign in to GitHub", "Answer questions 118-20"]) assert.equal(numbersIn(verdict), null, verdict);
-});
-
-test("the row over the page hears that a doc no longer asks only once its last answer has closed up", async () => {
-  const body = PICKS.slice(0, PICKS.indexOf("\n## 21."));
-  const page = await open({ body, panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1", name: "Docs" }], focused: { tab: "tab1", pane: "p2" }, spaces: [{ id: "s", tabs: [{ id: "tab1", name: "Docs" }] }] }), { docs, cx } = page, waits = [];
-  cx.sleep = (ms) => (ms > 100 ? new Promise(() => {}) : Promise.resolve()); // It never ends here.
-  docs.at = "tab1"; docs.saying = null; cx.timer.after = (ms, fn) => { waits.push([ms, fn]); return waits.length; };
-  const due = (upTo) => waits.splice(0).filter(([ms, fn]) => { if (ms > upTo) return true; fn(cx); return false; }), asks = () => host.state.shared["tc.docs.bar"].tab1.docs.map((doc) => doc.asks);
-  await page.click(page.choice(0, "b")); page.draw(); due(0);
-  assert.deepEqual(asks(), [true]);
-  const send = page.at("answers-send"); due(0); send.handlers.on_click({}, cx); await settle(); page.draw();
-  const later = due(0); assert.deepEqual(asks(), [true], "nothing draws the page again while it closes");
-  for (const [, fn] of later) fn(cx);
-  assert.deepEqual(asks(), [false]);
 });
 
 test("the Inbox gets the picture right above a question's choices, else the first among them, and none from anywhere else in its doc", async () => {

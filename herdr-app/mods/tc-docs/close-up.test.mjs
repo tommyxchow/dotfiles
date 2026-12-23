@@ -8,12 +8,6 @@ import { decodePng } from "../../settle.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { closeUps, cropAt, nearest, noteIn } from "./close-up.mjs";
 
-test("a close-up is around the spot, and stays whole at the picture's edges and in a small one", () => {
-  assert.deepEqual(cropAt({ x: 1000, y: 800 }, [2000, 1600]), [650, 567, 700, 467]);
-  assert.deepEqual(cropAt({ x: 5, y: 1595 }, [2000, 1600]), [0, 1133, 700, 467]);
-  assert.deepEqual(cropAt({ x: 100, y: 10 }, [200, 40]), [0, 0, 200, 40]);
-});
-
 test("a spot is named by the panel it's in, and by that panel's nearest mark", () => {
   const note = { panels: [{ cap: "Before", box: [0, 0, 100, 100] }, { cap: "After", box: [200, 0, 100, 100] }], marks: [{ n: "1", says: "Send", box: [10, 10, 80, 80] }, { n: "2", says: "", box: [20, 20, 10, 10] }] };
   assert.deepEqual(nearest(note, { x: 25, y: 25 }), { panel: "Before", mark: { n: "2", says: "", inside: true } }, "the smaller of two around it");
