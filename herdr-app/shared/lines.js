@@ -34,10 +34,11 @@ export const textPx = (text, size) => Math.ceil(textEm(text) * size);
 // nothing counts as running over.
 export const overflows = (text, room, size) => room > 0 && textPx(text, size) > room;
 // A folder in `room`, without its first parts where it's too long: "…/customers/invoices". Cut at a slash, so what's
-// left is names that exist. Its last part stays however little room there is, for the caller's own ellipsis.
-export function folderIn(folder, room, size) {
+// left is names that exist. Its last part stays however little room there is, for the caller's own ellipsis. `px` says how wide
+// it draws, where that isn't in the UI font.
+export function folderIn(folder, room, size, px = textPx) {
   let said = folder;
-  for (let at = folder.indexOf("/", 1); at > 0 && overflows(said, room, size); at = folder.indexOf("/", at + 1)) said = `…${folder.slice(at)}`;
+  for (let at = folder.indexOf("/", 1); at > 0 && room > 0 && px(said, size) > room; at = folder.indexOf("/", at + 1)) said = `…${folder.slice(at)}`;
   return said;
 }
 // The rounding up makes a sentence measure about 5% long; taking 3% back leaves a little slack.

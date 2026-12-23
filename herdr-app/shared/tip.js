@@ -142,7 +142,7 @@ export class Tips {
   // The part that follows the pointer, laid over what the control draws, taking no room and none of its clicks.
   layer(t, id, words, side) {
     this.drawn.add(id);
-    if (side.cut) this.needs.set(id, textEm(words) * side.cut * DRAWN); else this.needs.delete(id);
+    if (side.cut) this.needs.set(id, side.px ?? textEm(words) * side.cut * DRAWN); else this.needs.delete(id);
     const on = this.on === id || this.hand.last?.id === id, hide = (_e, cx) => this.hide(cx);
     // A page left by a key and come back to says nothing of a pointer that left it meanwhile, nor does a row that moved away.
     const follows = ({ position }, cx) => { const box = this.over.get(id); if (box && !holds(box, position)) this.leave(id, cx); };
@@ -186,11 +186,11 @@ const holds = (box, { x, y }) => x >= box.x && x <= box.x + box.width && y >= bo
 
 // With no `words` the control is drawn the same and nothing opens, so one that comes and goes never moves anything.
 // `below` says which side it opens on where the usual one would cover something. `cut` is for words that are drawn in
-// the control already, as large as it says: they open only where there's no room for all of them. `within` is the id of the row it's
+// the control already, as large as it says: they open only where there's no room for all of them. `px` is how wide they draw, where that isn't in the app's font. `within` is the id of the row it's
 // in, one drawn with `lit`: the part that follows the pointer is there only while the pointer is on that row. Herdr lays every one out
 // on each frame, and three or four to a row were most of what a long list cost it. Every view makes a Motion; only a
 // test's bare theme has none.
-export const tipOn = (t, id, words, { below, within, cut, draws, adds } = {}) => (el) => (!words || (within && t.motion instanceof Motion && !t.motion.has(within)) ? el : t.motion instanceof Motion ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, { below, cut, draws, adds })) : cut ? el : el.tooltip(words));
+export const tipOn = (t, id, words, { below, within, cut, px, draws, adds } = {}) => (el) => (!words || (within && t.motion instanceof Motion && !t.motion.has(within)) ? el : t.motion instanceof Motion ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, { below, cut, px, draws, adds })) : cut ? el : el.tooltip(words));
 
 // `draws` gives what stands on each line in place of its words, and `adds` how much wider that is (session-line.js).
 

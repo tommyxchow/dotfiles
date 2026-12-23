@@ -3,6 +3,7 @@
 // - It's in the look our mods share (shared/look.js), and says how it went with the marks our lists use, so a color never says it alone.
 // - One about an agent has the mark its row has and says what the agent said. Herdr's says its space and tab, and gives a question
 //   the look of an error.
+// - A command to run is in the terminal's font.
 // - A × puts it away. A press anywhere else runs its action, like going to the agent, and Herdr's has no way to only close one.
 
 import { View, div, image, svg } from "gpui-kit";
@@ -10,6 +11,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, panes, props, run, terminals, theme } from "herdr";
 import { appIcon } from "./shared/app-icon.js";
 import { iconButton, textButton } from "./shared/buttons.js";
+import { codeWords } from "./shared/code-font.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { ICON, TEXT, dress } from "./shared/look.js";
 import { Motion, lights } from "./shared/motion.js";
@@ -55,7 +57,7 @@ export default class Notice extends View {
         .child(v_flex().flex_1().min_w(0)
           .child(h_flex().gap(6).children([app, div().flex_1().min_w(0).truncate().font_semibold().child(login ? `${login} needs a login` : title)].filter(Boolean)))
           .when(Boolean(body) && !login, (el) => el.child(v_flex().text_color(t.muted).children(lines.map((line) => div().truncate().child(line)))))
-          .when(Boolean(login), (el) => el.child(h_flex().gap(8).child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(command))
+          .when(Boolean(login), (el) => el.child(h_flex().gap(8).child(div().flex_1().min_w(0).truncate().map(codeWords()).text_color(t.muted).child(command))
             .child(textButton("notice-copy", this.copied ? "Copied" : "Copy", t, (cx) => { cx.write_to_clipboard(command); this.copied = true; cx.notify(); })))))
         .child(h_flex().h(18).flex_none().items_center().mr(-6).child(iconButton("notice-close", "mods/tc-docs/x.svg", true, t, close, "Close"))));
   }

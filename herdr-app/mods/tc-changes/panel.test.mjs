@@ -117,6 +117,19 @@ test("the View menu's switches show what's on, and flipping one keeps the menu o
   assert.equal(panel.options.hideWhitespace, false);
 });
 
+test("a wide header says which branch the change is against, and a path that fits has no tooltip", async () => {
+  const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 2, del: 1 }]);
+  Object.assign(panel, { base: { sha: "abc123", ref: "main", ahead: 3 }, open: "src/a.js", width: 1200 });
+  panel.setOption("compare", "branch", cx);
+  const wide = panel.render(cx);
+
+  assert.equal(text(find(wide, "branch-base")), "vs\u00a0main\u00a0\u00b7 3 commits");
+  assert.ok(!find(wide, "file-path").tip);
+
+  panel.width = 480;
+  assert.ok(!find(panel.render(cx), "branch-base"), "and narrow, it gives way to the buttons");
+});
+
 // The big change from the narrow-panel report: 28 files, one of them 5,000 new lines.
 const bigChange = [{ path: "huge.txt", status: "A", add: 5000, del: 0 },
   ...Array.from({ length: 27 }, (_, i) => ({ path: `src/file-${i}.js`, status: "M", add: 2, del: 4 }))];

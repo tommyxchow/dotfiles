@@ -96,7 +96,7 @@ import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
 import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink, withoutAddresses } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, reading, titleSize, drawPiece, markedWords, topsOf, scrollToTop, Pieces, SectionLinks, CodeButtons } from "./shared/page.js";
-import { codeFont } from "./shared/code-font.js";
+import { codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { floatBar } from "./shared/float-bar.js";
 import { WORDS_TALL, TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, UI_FONT, dress, lookOf, mix } from "./shared/look.js";
@@ -1224,18 +1224,18 @@ export default class Files extends View {
     // Beside the Page and Code switch a narrow panel keeps VS Code's icon alone, since its words left
     // the file's name two letters.
     const iconOnly = pages && this.width > 0 && full < NAME_MIN, room = full + (iconOnly ? EDITOR_WIDTH - ROW : 0);
-    const folder = !this.width || room - textPx(name, TEXT) - textPx(line, TEXT) - FOLDER_GAP >= Math.min(FOLDER_MIN, textPx(path, TEXT)) ? path.replace(/\/$/, "") : "";
+    const folder = !this.width || room - codeWordsPx(name) - codeWordsPx(line) - FOLDER_GAP >= Math.min(FOLDER_MIN, codeWordsPx(path)) ? path.replace(/\/$/, "") : "";
     // Over the whole path a tooltip would only repeat it.
-    const whole = !this.width || textPx(name, TEXT) + textPx(line, TEXT) + (path ? FOLDER_GAP + textPx(path.replace(/\/$/, ""), TEXT) : 0) <= room;
+    const whole = !this.width || codeWordsPx(name) + codeWordsPx(line) + (path ? FOLDER_GAP + codeWordsPx(path.replace(/\/$/, "")) : 0) <= room;
     return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border).text_size(TEXT).line_height(WORDS_TALL)
       .when(goesBack, (e) => e.child(iconButton("file-back", "mods/workspace-chrome/chevron-left.svg", true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.prev ? `Back to ${basename(file.prev.path)}` : file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files")))
       // The folder gives way first; then, at the panel's narrowest, the name cuts rather than
       // drawing over the VS Code button.
-      .child(h_flex().id("file-path").flex_1().min_w(0).px(goesBack ? 6 : 8).overflow_hidden().map(tipOn(t, "file-path", !whole && (file.line > 1 ? `${file.path}:${file.line}` : file.path))).map(offersCopy("Copy path", file.path))
+      .child(h_flex().id("file-path").flex_1().min_w(0).px(goesBack ? 6 : 8).overflow_hidden().map(codeWords(1)).map(tipOn(t, "file-path", !whole && (file.line > 1 ? `${file.path}:${file.line}` : file.path))).map(offersCopy("Copy path", file.path))
         // Beside its folder the name fits whole, and takes no part in the squeeze, as in Changes' rows.
         .child(div().min_w(0).when(Boolean(folder) && this.width > 0, (e) => e.flex_none()).truncate().text_ellipsis_middle().font_medium().child(name))
         .when(Boolean(line), (e) => e.child(div().flex_none().text_color(t.dim).child(line)))
-        .when(Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).ml(FOLDER_GAP).font_medium().text_color(t.dim).truncate().text_ellipsis_start().child(folderIn(folder, this.width ? room - textPx(name, TEXT) - textPx(line, TEXT) - FOLDER_GAP : 0, TEXT)))))
+        .when(Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).ml(FOLDER_GAP).font_medium().text_color(t.dim).truncate().text_ellipsis_start().child(folderIn(folder, this.width ? room - codeWordsPx(name) - codeWordsPx(line) - FOLDER_GAP : 0, TEXT, codeWordsPx)))))
       .when(pages, (e) => e.child(div().flex_none().mr(2).when(Boolean(file.long), (e) => e.opacity(0.5))
         .child(switcher("as", [{ id: "page", label: "Page", tip: file.long ? "Too long to show as a page" : undefined }, { id: "code", label: "Code" }], this.page ? "page" : "code", t, (as, cx) => { this.showAs(as, cx); cx.notify(); }))))
       .child(h_flex().id("open-editor").flex_none().h(ROW).px(iconOnly ? (ROW - ICON) / 2 : 8).gap(6).items_center().rounded(lookOf(t).corner).text_size(TEXT)

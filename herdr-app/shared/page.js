@@ -7,8 +7,8 @@ import { h_flex, v_flex, TextView, Scrollbar } from "gpui-base";
 import { checking, settings, theme } from "herdr";
 import { listOf, columnsOf, headless, literal, cells, codeOf, plain, wordsOf, FILLER } from "./markdown.js";
 import { textButton, toggleButton } from "./buttons.js";
-import { codeFont } from "./code-font.js";
-import { folderIn, overflows, textPx } from "./lines.js";
+import { codeFont, codeWords, codeWordsPx } from "./code-font.js";
+import { folderIn, textPx } from "./lines.js";
 import { readingFont } from "./reading-font.js";
 import { SERIFS } from "./serifs.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
@@ -195,10 +195,10 @@ function codeBox(t, id, block, width, page, { copy = null, wrap = { on: true }, 
     return el.track_scroll(side.handle).child(div().absolute().top(0).h(1).left(left).w(Math.min(longest - 1, CODE_PAD + before + wide + AROUND_MATCH) - left));
   };
   const code = !sideways ? body : div().relative().px(1).child(under().left(0)).child(under().right(0)).child(div().id(`code-${id}`).relative().w_full().overflow_scroll().child(div().ml(-1).w(longest).child(body).child(div().h(SCROLLS).bg(fill))).when(Boolean(side), spot)).child(Scrollbar.horizontal(`code-${id}`).mode("always").absolute().inset_0());
-  const name = file || language || "Text", acts = act ? textPx(act.label, TEXT) + 22 + 4 : 0, room = width - 2 - CODE_PAD - 4 - (copy ? ROW + 4 : 0) - (copy && long ? ROW + 4 : 0) - acts, fits = Math.max(NAME_LEAST, room);
+  const name = file || language || "Text", acts = act ? textPx(act.label, TEXT) + 22 + 4 : 0, room = width - 2 - CODE_PAD - 4 - (copy ? ROW + 4 : 0) - (copy && long ? ROW + 4 : 0) - acts, fits = Math.max(NAME_LEAST, room), namePx = file ? codeWordsPx : textPx;
   const strip = h_flex().map(tipRoom(t, `strip-${id}`, STRIP_IN)).h(STRIP).pl(CODE_PAD).pr(STRIP_IN).gap(4).items_center().bg(fill).text_size(TEXT)
     // A long path loses its first folders, and then its file's name its middle, since that's what tells two apart.
-    .child(div().id(`name-${id}`).flex_1().min_w(Math.min(NAME_LEAST, textPx(name, TEXT))).truncate().text_ellipsis_middle().font_medium().text_color(t.dim).map(tipOn(t, `name-${id}`, overflows(name, fits, TEXT) ? name : null)).child(folderIn(name, fits, TEXT)))
+    .child(div().id(`name-${id}`).flex_1().min_w(Math.min(NAME_LEAST, namePx(name, TEXT))).truncate().text_ellipsis_middle().when(Boolean(file), (e) => e.map(codeWords(1))).font_medium().text_color(t.dim).map(tipOn(t, `name-${id}`, namePx(name, TEXT) > fits ? name : null)).child(folderIn(name, fits, TEXT, namePx)))
     .when(Boolean(act), (e) => e.child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true, STRIP_ROUND).flex_shrink(1).min_w(0).map(tipOn(t, `type-${id}`, act.tip))))
     .when(Boolean(copy) && long, (e) => e.child(toggleButton(`wrap-${id}`, "mods/tc-docs/wrap-text.svg", wrap.on, wrap.on ? "Don't wrap long lines" : "Wrap long lines", t, (cx) => { wrap.click(cx); cx.notify(); }, false, STRIP_ROUND).when(!wrap.on, (b) => b.text_color(t.dim))))
     .when(Boolean(copy), (e) => e.child(copyButton(t, `copy-${id}`, { ...copy, on: true, box: ROW, radius: STRIP_ROUND }, "Copy")));

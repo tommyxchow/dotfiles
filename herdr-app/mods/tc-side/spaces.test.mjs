@@ -43,11 +43,11 @@ async function spaceRow({ width = 268, badge, name = "api" } = {}) {
 
 test("a space row shows its branch, ahead and behind, PR badge and uncommitted lines, each explained on hover", async () => {
   // Wide enough for all of them; narrower, the branch and then the marks give way (tests below).
-  const row = await spaceRow({ width: 400 });
+  const row = await spaceRow({ width: 420 });
 
   assert.equal(text(find(row, "where-s1")), "search-endpoint");
-  assert.equal(style(find(row, "where-s1"), "text_ellipsis_start"), true, "branches sharing a long prefix keep the end that differs");
-  assert.ok(!find(await spaceRow({ width: 420 }), "where-s1").tip, "it's all there already");
+  assert.equal(style(findAll(find(row, "where-s1"), (n) => text(n) === "search-endpoint").at(-1), "text_ellipsis_start"), true, "branches sharing a long prefix keep the end that differs");
+  assert.ok(!find(row, "where-s1").tip, "it's all there already");
   assert.equal(find(await spaceRow({ width: 380 }), "where-s1").tip, "search-endpoint", "and cut, resting on it says it whole");
   assert.equal(find(row, "ahead-s1").tip, "2 commits to push");
   assert.equal(find(row, "behind-s1").tip, "1 commit to pull");
@@ -57,6 +57,16 @@ test("a space row shows its branch, ahead and behind, PR badge and uncommitted l
   assert.equal(find(row, "lines-s1").tip, "Not committed yet");
   const many = await spaceRow({ width: 400, badge: { added: "+12K", removed: "−2", lines: [12345, 2] } });
   assert.equal(find(many, "lines-s1").tip, "Not committed yet: +12,345 −2", "and in full where the row has them short");
+});
+
+test("a space not named for its repo says the repo before the branch, and the branch has the room alone where both don't fit", async () => {
+  const where = (row) => find(row, "where-s1"), wide = await spaceRow({ width: 500, name: "work" }), tight = await spaceRow({ width: 420, name: "work" });
+
+  assert.equal(text(where(wide)), "api \u00b7\u00a0search-endpoint");
+  assert.ok(!where(wide).tip, "it's all there already");
+  assert.equal(text(where(tight)), "search-endpoint");
+  assert.equal(text(where(await spaceRow({ width: 380, name: "work" }))), "\u2026-endpoint", "cut at a dash, never inside a word");
+  assert.equal(where(tight).tip, "api \u00b7 search-endpoint", "resting on it says the repo too");
 });
 
 test("a commit in a repo with twelve spaces runs three badge scripts at a time, and every space still gets its badge", async () => {

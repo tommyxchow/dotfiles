@@ -30,6 +30,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, settings } from "herdr";
 import { badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
 import { centered } from "./shared/centered.js";
+import { codeWords, codeWordsPx } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
@@ -614,7 +615,7 @@ export class SpaceList {
       const guidance = !collapsed && login ? [v_flex().px(8).pb(6).gap(3).flex_none()
         .child(div().text_color(t.needs_words).child("needs a login: run"))
         .child(h_flex().gap(5).items_center()
-          .child(div().flex_1().min_w(0).truncate().id(`machine-login-${m}`).map(tipOn(t, `machine-login-${m}`, login, { cut: TEXT })).text_color(t.muted).child(login))
+          .child(div().flex_1().min_w(0).truncate().id(`machine-login-${m}`).map(tipOn(t, `machine-login-${m}`, login, { cut: TEXT, px: codeWordsPx(login) })).map(codeWords()).text_color(t.muted).child(login))
           .child(div().id(`machine-login-copy-${m}`).flex_none().px(5).py(2).rounded(4)
             .text_color(t.foreground).bg(t.raised).cursor_pointer().map(lights(t, `machine-login-copy-${m}`, { radius: 4 }))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
@@ -645,7 +646,7 @@ export class SpaceList {
     };
     const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
     const repo = tree || same(g.name) ? "" : g.name;
-    const place = [repo, branch].filter(Boolean).join(" \u00b7 ");
+    const place = [repo, branch].filter(Boolean).join(" \u00b7 "), before = repo && branch ? `${repo} \u00b7\u00a0` : repo, placePx = (before ? textPx(before, TEXT) : 0) + (branch ? codeWordsPx(branch) : 0);
     // Under its width thresholds a mark goes; past them, ahead and behind give way and then the
     // line counts, whenever the name would get less than its floor. The badge never goes.
     // 32: the list's and the row's 8px on each side; then the name's gap, and the 5px between
@@ -667,15 +668,21 @@ export class SpaceList {
     // folder does in the panels.
     const nameNeeds = textPx(shown, TEXT) - Math.min(NAME_FLOOR_PX, textPx(shown, TEXT));
     const placeRoom = room - nameNeeds - marksPx(kept());
-    const where = place && placeRoom >= Math.min(NAME_FLOOR_PX, textPx(place, TEXT)) ? place : "";
+    const where = place && placeRoom >= Math.min(NAME_FLOOR_PX, placePx) ? place : "";
+    // A branch says more than its repo, so where both don't fit it has the room alone.
+    const kin = !branch || placePx <= placeRoom ? before : "";
+    // Cut at a dash or a slash, so what's left starts on a whole word: "…-to-the-new-checkout".
+    const ends = [branch, ...[...(branch || "").matchAll(/[/-]/g)].map(({ index }) => `…${branch.slice(index)}`)], end = ends.find((part) => part && codeWordsPx(part) <= placeRoom) ?? branch;
     const hasMarks = (aheadBehind && (g.ahead > 0 || g.behind > 0)) || Boolean(b?.pr) || lines;
     // Two parts beside the name, so the repo and branch truncate first; an empty
     // part is left out, since the row's gap would still space it. mr(-3): the row's
     // 8px gap, less 3, leaves the marks' own 5px after the branch.
     // Cut at the start: branches share a long prefix like tommyxchow/ and differ at the end.
-    const whereText = div().id(`where-${id}`).flex_1().min_w(0).truncate().text_ellipsis_start().text_right().text_color(t.dim)
+    const cut = () => div().min_w(0).truncate().text_ellipsis_start().text_right();
+    const whereText = h_flex().id(`where-${id}`).flex_1().min_w(0).justify_end().items_baseline().text_color(t.dim)
       // Said whole only where it's cut, or near it, since the width of its letters is an estimate.
-      .map(tipOn(t, `where-${id}`, textPx(where, TEXT) > placeRoom - 8 ? where : null)).when(hasMarks, (el) => el.mr(-3)).child(where);
+      .map(tipOn(t, `where-${id}`, placePx > placeRoom - 8 ? where : null)).when(hasMarks, (el) => el.mr(-3))
+      .when(Boolean(kin), (el) => el.child(cut().when(Boolean(branch), (e) => e.flex_none()).child(kin))).when(Boolean(branch), (el) => el.child(cut().map(codeWords()).child(end)));
     const marks = h_flex()
       .flex_none()
       .when(!where, (el) => el.ml_auto())

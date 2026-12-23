@@ -211,7 +211,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
 import { closeTab } from "./shared/close-tab.js";
 import { compact, count, thousands } from "./shared/format.js";
-import { codeFont } from "./shared/code-font.js";
+import { codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { folderIn, textEm, textPx } from "./shared/lines.js";
 import { failed, notice, quoted } from "./shared/notice.js";
 import { iconPx, namedLines, programAt, tipNaming } from "./shared/session-line.js";
@@ -2691,13 +2691,13 @@ export default class Changes extends View {
     return this.names.apart.get(f.path) ?? "";
   }
   // A file's name in `room`, then, dim and where there's some left, where it was before a rename or
-  // its folder. A folder cuts at its start, since its end says the most. One that tells two files of
+  // its folder. Over the diff (`tight`) it's in the terminal's font, and in the list in the app's. A folder cuts at its start, since its end says the most. One that tells two files of
   // the same name apart always shows in the list: the name stays whole while that folder still has
   // FOLDER_MIN, else both cut at their ends. The whole path is a hover away.
   pathParts(f, room, t, tight = false, dim = t.dim) {
-    const px = (text) => textPx(text, TEXT), name = basename(f.path), folder = f.path.slice(0, -name.length - 1);
+    const px = tight ? codeWordsPx : (text) => textPx(text, TEXT), name = basename(f.path), folder = f.path.slice(0, -name.length - 1);
     const left = room - px(name) - FOLDER_GAP, apart = !f.oldPath && (!this.width || px(folder) <= left) ? "" : this.folderApart(f);
-    const after = apart || (f.oldPath ? `from ${folderIn(f.oldPath, this.width ? left - px("from ") : 0, TEXT)}` : folderIn(folder, this.width ? left : 0, TEXT));
+    const after = apart || (f.oldPath ? `from ${folderIn(f.oldPath, this.width ? left - px("from ") : 0, TEXT, px)}` : folderIn(folder, this.width ? left : 0, TEXT, px));
     const shown = Boolean(after) && (!this.width || (Boolean(apart) && !tight) || left >= Math.min(FOLDER_MIN, px(after)));
     const cut = tight && !shown && room < Math.min(NAME_TIGHT, px(name)), beside = left >= FOLDER_MIN ? left : Math.max(left, Math.min(px(after), Math.floor(room * 0.45)));
     // A name that fits takes no part in the squeeze: losing a fraction of a pixel would cut it by letters.
@@ -2775,6 +2775,12 @@ export default class Changes extends View {
     return { shown, room: this.width - besides() };
   }
 
+  // The branch a comparison goes by and how far ahead of it this one is. The branch gives way when there's no room for all of it.
+  baseWords(lead = "") {
+    const { ref, ahead } = this.base;
+    return h_flex().min_w(0).items_baseline().when(Boolean(lead), (e) => e.child(div().flex_none().child(`${lead}\u00a0`))).child(div().min_w(0).truncate().text_ellipsis_middle().map(codeWords(1)).child(ref)).child(div().flex_none().child(`\u00a0· ${count(ahead, "commit", "commits")}`));
+  }
+
   // Everything that changes how a diff is drawn. While the header has no room for the compare
   // choices they head this menu, as the plan ends it once its button goes.
   viewRows(shown, canCompare, baseLabel, canWiden) {
@@ -2783,7 +2789,7 @@ export default class Changes extends View {
     return [
       ...(shown.view ? [] : VIEWS.map(({ id, label }, i) => ({ id: `view-${id}`, label, checked: this.view() === id, title: i ? undefined : "Show as", line: i === VIEWS.length - 1, action: (cx) => this.showView(id, cx) }))),
       ...(canCompare && !shown.compare ? COMPARE.map((value, i) => ({
-        id: `compare-${value}`, label: COMPARE_LABELS[value], checked: o.compare === value, ...(value === "branch" && baseLabel ? { note: baseLabel.slice(3), tip: sinceTip(baseLabel) } : {}), title: i ? undefined : "Compare", line: i === COMPARE.length - 1,
+        id: `compare-${value}`, label: COMPARE_LABELS[value], checked: o.compare === value, ...(value === "branch" && baseLabel ? { note: this.baseWords(), tip: sinceTip(baseLabel) } : {}), title: i ? undefined : "Compare", line: i === COMPARE.length - 1,
         action: (cx) => this.setOption("compare", value, cx),
       })) : []),
       ...(canWiden && !shown.width ? [widthRow(this.wide(), (wide) => this.pickWide(wide))] : []),
@@ -2821,17 +2827,17 @@ export default class Changes extends View {
     const parts = { tools: true, steps: px.steps > 0, word: true };
     // The row's padding, the name's, the two change arrows, the first of the tools, Viewed's box and the gaps between them.
     const room = () => this.diffWidth() - 12 - 2 * (parts.steps ? PATH_PAD : 8) - 4 * ROW - 4 * 2 - FILE_GIVE_WAY.reduce((sum, part) => sum + (parts[part] ? px[part] : 0), 0);
-    const keeps = Math.min(NAME_KEEPS, textPx(basename(file.path), TEXT));
+    const keeps = Math.min(NAME_KEEPS, codeWordsPx(basename(file.path)));
     if (this.width) for (const part of FILE_GIVE_WAY) if (room() < keeps) parts[part] = false;
     // Over the whole path a tooltip would only repeat it. Of a moved file it shows where that was, and not where it is.
-    const whole = !this.width || textPx(basename(file.path), TEXT) + (file.path.includes("/") ? FOLDER_GAP + textPx(dirname(file.path), TEXT) : 0) <= room();
+    const whole = !this.width || codeWordsPx(basename(file.path)) + (file.path.includes("/") ? FOLDER_GAP + codeWordsPx(dirname(file.path)) : 0) <= room();
     const openTip = gone ? "This file was deleted" : "Open in Files";
     return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border).text_size(TEXT).line_height(WORDS_TALL)
       .when(parts.steps, (e) => e.child(h_flex().id("file-steps").flex_none().gap(2).items_center()
         .child(iconButton("file-prev", "mods/workspace-chrome/chevron-left.svg", at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
         .when(counted, (e) => e.child(h_flex().flex_none().min_w(figuresPx(counter, TEXT)).justify_center().text_color(t.dim).child(figures(`${thousands(at + 1)} of ${thousands(shown.length)}`, TEXT))))
         .child(iconButton("file-next", "mods/workspace-chrome/chevron-right.svg", at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file"))))
-      .child(h_flex().id("file-path").flex_1().min_w(0).px(parts.steps ? PATH_PAD : 8).overflow_hidden().font_medium().map(tipOn(t, "file-path", file.oldPath ? `${file.oldPath} → ${file.path}` : !whole && file.path)).map(offersCopy("Copy path", file.path))
+      .child(h_flex().id("file-path").flex_1().min_w(0).px(parts.steps ? PATH_PAD : 8).overflow_hidden().map(codeWords(1)).font_medium().map(tipOn(t, "file-path", file.oldPath ? `${file.oldPath} → ${file.path}` : !whole && file.path)).map(offersCopy("Copy path", file.path))
         .children(this.pathParts(file, room(), t, true)))
       .when(parts.tools, (e) => e
         .child(iconButton("open-files", "mods/workspace-chrome/file-text.svg", !gone, t, () => this.openInFiles(), openTip))
@@ -2960,7 +2966,7 @@ export default class Changes extends View {
     const viewPx = switchPx(VIEWS.map(({ label }) => label));
     const widening = layout.options && !empty && this.canWiden();
     const { shown: parts, room } = this.headerFit({
-      base: baseLabel && layout.options ? textPx(baseLabel, TEXT) : 0,
+      base: baseLabel && layout.options ? textPx(baseLabel.replace(this.base.ref, ""), TEXT) + codeWordsPx(this.base.ref) : 0,
       // Reader's page has both.
       totals: reading ? 0 : figuresPx(addLabel, TEXT) + 8 + figuresPx(delLabel, TEXT), count: reading ? 0 : figuresPx(countLabel, TEXT), width: widening ? ROW : 0,
       view: layout.options ? viewPx : 0, viewWords: layout.options ? viewPx - iconSwitchPx(VIEWS.length) : 0,
@@ -3000,7 +3006,7 @@ export default class Changes extends View {
             onPin: (address, cx) => this.pin(address, cx), countOf: (s) => this.chipCount(s, comments, target),
           }))
           .when(parts.compare, (e) => e.child(switcher("compare", COMPARE.map((value) => ({ id: value, label: COMPARE_LABELS[value], tip: value === "branch" && baseLabel ? sinceTip(baseLabel) : undefined })), this.options.compare, t, (value, cx) => this.setOption("compare", value, cx))))
-          .when(parts.base, (e) => e.child(div().id("branch-base").min_w(0).truncate().text_color(t.dim).child(baseLabel))))
+          .when(parts.base, (e) => e.child(div().id("branch-base").min_w(0).overflow_hidden().text_color(t.dim).child(this.baseWords("vs")))))
         .when(parts.count, (e) => e.child(h_flex().id("file-count").flex_none().text_color(t.dim).when(quiet, (e) => e.opacity(0)).child(figures(countLabel, TEXT))))
         .when(parts.totals, (e) => e.child(h_flex().id("changes-totals").flex_none().gap(8).when(quiet, (e) => e.opacity(0))
           .child(div().flex_none().text_color(t.added_words).child(figures(addLabel, TEXT)))

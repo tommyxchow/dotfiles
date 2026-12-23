@@ -20,6 +20,7 @@ import { iconButton, textButton } from "./shared/buttons.js";
 import { columnOf } from "./shared/width-switch.js";
 import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
+import { codeWords, codeWordsPx } from "./shared/code-font.js";
 import { floatBar, floatCorner, floatSteps } from "./shared/float-bar.js";
 import { TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
 import { foldArrow, gapArrow, lights } from "./shared/motion.js";
@@ -660,14 +661,15 @@ export class Reader {
     const name = this.names.get(path), folder = path.slice(0, path.length - name.length).replace(/\/$/, ""), small = column < 420;
     // A narrow bar keeps the counts, then the word Viewed, while the name still has its room, and its note cuts before its name.
     const sizes = [file.add && `+${thousands(file.add)}`, file.del && `−${thousands(file.del)}`].filter(Boolean), counts = sizes.reduce((sum, text) => sum + 8 + figuresPx(text, TEXT), 0);
-    const spare = column - 110 - textPx(name, TEXT), sized = !small || spare >= counts, labeled = !small || spare >= counts + 56 + (note ? 8 + textPx(note, TEXT) : 0);
+    const spare = column - 110 - codeWordsPx(name), sized = !small || spare >= counts, labeled = !small || spare >= counts + 56 + (note ? 8 + textPx(note, TEXT) : 0);
     const folderRoom = Math.max(1, spare - counts - 64 - (note ? 8 + textPx(note, TEXT) : 0));
-    const whole = folder ? !small && textPx(folder, TEXT) <= folderRoom : spare >= (sized ? counts : 0) + (labeled ? 56 : 0);
+    // Where not even the end of its folder fits, only the name shows, since a folder cut inside a word says nothing.
+    const inCode = codeWords(), said = folderIn(folder, folderRoom, TEXT, codeWordsPx), whole = folder ? !small && codeWordsPx(folder) <= folderRoom : spare >= (sized ? counts : 0) + (labeled ? 56 : 0);
     return div().w(column).pt(gapOver({ close })).pb(alone ? 0 : 4).child(h_flex().map(tipRoom(t, `band-${path}`, BAND_PAD)).h(BAND).pl(12).pr(BAND_PAD).gap(8).items_center().rounded(lookOf(t).box).bg(lookOf(t).card).text_size(TEXT)
       .child(this.letter(file, t))
       .child(h_flex().id(`band-${path}`).flex_1().min_w(0).gap(8).items_center().overflow_hidden().map(tipOn(t, `band-${path}`, file.oldPath ? `${file.oldPath} → ${path}` : !whole && path)).map(offersCopy("Copy path", path))
-        .child(div().min_w(0).truncate().text_ellipsis_middle().font_semibold().child(name))
-        .when(!small && Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_start().text_color(t.dim).child(folderIn(folder, folderRoom, TEXT))))
+        .child(div().min_w(0).truncate().text_ellipsis_middle().map(inCode).font_semibold().child(name))
+        .when(!small && Boolean(folder) && codeWordsPx(said) <= folderRoom, (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_start().map(inCode).text_color(t.dim).child(said)))
         .when(Boolean(note), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_color(t.muted).child(note))))
       .when(sized, (e) => e.child(this.counts(file, t)))
       .child(h_flex().flex_none().gap(2)

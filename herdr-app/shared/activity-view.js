@@ -13,6 +13,7 @@ import { gistLines } from "./gist-view.js";
 import { answersStory } from "./decided-view.js";
 import { goToSession } from "./doc-session.js";
 import { called } from "./hq.js";
+import { codeWords } from "./code-font.js";
 import { inDocs } from "./docs-open.js";
 import { appsIn } from "./harness.js";
 import { ICON, lookOf } from "./look.js";
@@ -145,7 +146,7 @@ const proofOf = ({ kind, links }) => { const runs = links.filter(isRun), commits
 // `address` is the session it came from, for as long as that one runs, and `leaving` is done before going there.
 export function linksOf(t, id, entry, address = null, leaving = () => {}) {
   const proof = proofOf(entry), links = [...entry.links.filter((link) => !isCommit(link) && !isRun(link)).slice(0, LINKS - proof.length), ...proof];
-  const drawn = links.map((link, i) => linkTo(t, `${id}-link-${i}`, linkName(link), /^https?:/i.test(link) || inDocs(link) ? link : `Copy ${link}`, (cx) => follow(link, cx), entry.kind !== "wrong" && proof.includes(link)).max_w(160).text_ellipsis_middle());
+  const inCode = codeWords(), drawn = links.map((link, i) => linkTo(t, `${id}-link-${i}`, linkName(link), /^https?:/i.test(link) || inDocs(link) ? link : `Copy ${link}`, (cx) => follow(link, cx), entry.kind !== "wrong" && proof.includes(link)).when(isCommit(link), (el) => el.map(inCode)).max_w(160).text_ellipsis_middle());
   // The faint proof stays last.
   if (address) drawn.splice(entry.kind === "wrong" ? drawn.length : drawn.length - proof.length, 0, linkTo(t, `${id}-session`, "Go to session", null, (cx) => { leaving(cx); goToSession(address); }).flex_none());
   return drawn;

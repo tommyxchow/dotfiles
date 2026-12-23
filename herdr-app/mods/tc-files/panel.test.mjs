@@ -190,6 +190,15 @@ test("the preview wraps long lines by default, and the View menu turns it off fo
   assert.equal(panel.code.options.soft_wrap, false, "the open preview stops wrapping on the draw a shared change brings");
 });
 
+test("the path over a file has a tooltip only where it's cut", async () => {
+  const panel = await previewPanel();
+
+  assert.ok(!find(panel.render(cx), "file-path").tip);
+
+  panel.width = 200;
+  assert.equal(find(panel.render(cx), "file-path").tip, "src/app.min.js");
+});
+
 // ---- a Markdown file as a page
 
 const README = ["# Api", "", "Start here, or see [the guide](docs/guide.md).", "", "## Install", "", "Run `pnpm i`.", "", "## Deploy", "", "Push to main."].join("\n");

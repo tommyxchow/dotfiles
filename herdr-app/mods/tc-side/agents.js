@@ -58,6 +58,7 @@ import { beingRedone } from "./answering.js";
 import { Finished, closePx } from "./finished.js";
 import { GROUP_H, GROUP_TOP, HELD, HOLDING, SIDES_PX, YOU, isHq, nameOf, spoken } from "./parts.js";
 import { ownTitle } from "./shared/titles.js";
+import { codeWords } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ICON, lookOf } from "./shared/look.js";
@@ -403,7 +404,7 @@ export class AgentList {
     const counts = [g.added && div().flex_none().text_color(t.added_words).child(figures(g.added, TEXT)), g.removed && div().flex_none().text_color(t.removed).child(figures(g.removed, TEXT))].filter(Boolean);
     // The line counts follow the branch as they do on a space row; a tab or space after them takes a dot.
     // A branch cuts at the start: they share a long prefix like tommyxchow/ and differ at the end.
-    const git = [g.branch && div().min_w(0).truncate().text_ellipsis_start().child(g.branch), counts.length && h_flex().id(`lines-${id}`).flex_none().gap(4).children(counts)].filter(Boolean);
+    const git = [g.branch && div().min_w(0).truncate().text_ellipsis_start().map(codeWords()).child(g.branch), counts.length && h_flex().id(`lines-${id}`).flex_none().gap(4).children(counts)].filter(Boolean);
     const place = [...git, where && git.length && div().flex_none().child("·"), where && div().min_w(0).truncate().child(where)].filter(Boolean);
     const says = this.says(k, status), model = !says && !place.length ? modelLine(k) : null;
     // On a narrow sidebar what needs you or went wrong is said whole before anything is drawn beside it, `px` wide.

@@ -11,7 +11,7 @@ import { namedLines } from "./session-line.js";
 import { kindIcon } from "./activity-view.js";
 import { appIcon } from "./app-icon.js";
 import { lineCounts } from "./figures.js";
-import { codeFont } from "./code-font.js";
+import { CODE_TEXT, codeWords } from "./code-font.js";
 import { CARD_ROOM } from "./hover-card.js";
 import { ICON, TEXT } from "./look.js";
 import { copyMark, selectable } from "./select.js";
@@ -58,14 +58,13 @@ const DOING = { blocked: "", working: "Now", waiting: "Now" };
 export const cardWords = (t, id, title, words, { color = t.foreground, copies = false } = {}) => v_flex().when(Boolean(title), (el) => el.child(h_flex().justify_between().child(label(t, title)).children(copies ? copyMark(t, `${id}-copy`, words) : [])))
   .child(selectable(id, words, color));
 
-// A branch is copied and typed letter for letter, so it's in the terminal's font, a pixel smaller since that font's letters run bigger.
-// Each part up to a slash or a dash is its own, so a long one goes on to the next line there. 1.45 is the card's own line height
+// Each part of a branch up to a slash or a dash is its own, so a long one goes on to the next line there. 1.45 is the card's own line height
 // (hover-card.js), kept at the smaller size so the line stays as tall as the others.
 function withCode({ says, code }) {
   if (!code || !says.endsWith(code)) return says;
-  const inCode = codeFont();
+  const inCode = codeWords();
   return h_flex().flex_wrap().items_baseline().child(div().flex_none().child(`${says.slice(0, -code.length).trimEnd()}\u00a0`))
-    .children(code.match(/[^/-]*[/-]?/g).filter(Boolean).map((part) => div().max_w("100%").map(inCode).text_size(TEXT - 1).line_height((1.45 * TEXT) / (TEXT - 1)).child(part)));
+    .children(code.match(/[^/-]*[/-]?/g).filter(Boolean).map((part) => div().max_w("100%").map(inCode).line_height((1.45 * TEXT) / CODE_TEXT).child(part)));
 }
 
 export function agentCard(t, facts) {

@@ -6,12 +6,14 @@
 // - How its session is doing has the mark it has everywhere else (shared/work-states.js), a check once it finished and a
 //   red dot while it needs you, with the words in the strip's own color and size. Herdr's are a blue dot and a red chip.
 //   It's the mark its tab has too (shared/tab.js), so one that only waits doesn't spin.
+// - Its folder and branch are in the terminal's font, like the prompt under them.
 // - Your home folder is ~ on Windows as well, and each button says what it does.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home } from "herdr";
 import { closePane } from "./shared/close-tab.js";
+import { codeWords } from "./shared/code-font.js";
 import { dress } from "./shared/look.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
 import { liveTerminals, markOf, stripName } from "./shared/tab.js";
@@ -101,7 +103,7 @@ export default class Pane extends View {
         .on_click((_e, cx) => { cx.stop_propagation(); run("pane.zoom", { pane }); })
         .child(svg("mods/pane/unzoom.svg").size(12))
         .child(`Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`)))
-      .child(div().flex_1().truncate().text_color(t.dim).child(p.branch ? `${folder(p.cwd)} · ${p.branch}` : folder(p.cwd)))
+      .child(div().flex_1().truncate().map(codeWords(1)).text_color(t.dim).child(p.branch ? `${folder(p.cwd)} · ${p.branch}` : folder(p.cwd)))
       .when(Boolean(st) && st !== "blocked", el => el.child(stateMark(t, st)))
       .when(st === "blocked", el => el.child(h_flex().flex_none().gap(6).items_center().font_medium().text_color(t.foreground).child(stateMark(t, st)).child(stateName(st))))
       .when(this.hovered, el => el

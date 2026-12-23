@@ -1,7 +1,10 @@
-// The font code is drawn in: the terminal's, so a line of code looks the same on a page as in a session.
+// The font code is drawn in: the terminal's, so a line of code looks the same on a page as in a session. A few words of it in a
+// line of the app's own font are `codeWords`.
 
 import { checking, settings, theme } from "herdr";
 import { set_theme } from "gpui-base";
+import { textPx } from "./lines.js";
+import { TEXT } from "./look.js";
 
 // Puts the terminal's family and weight on an element. Read once and passed to `.map()`, since Herdr
 // copies its settings each time they're asked for, and a diff has many rows. Herdr has no way for a mod to
@@ -10,6 +13,27 @@ export function codeFont() {
   const { font_family: family = "JetBrains Mono", font_weight: weight } = settings();
   return (el) => el.font_family(family).when(Boolean(weight), (e) => e.font_weight(weight));
 }
+
+// What gets typed or copied letter for letter, where it stands in a line of the app's own font: a branch, a commit's id, a
+// command, the path over a file's own code, and the folder over a terminal. That's what GitHub, GitLab and Vercel set this way. A list of files keeps the app's
+// font, as on GitHub, since its names are read and picked, and so do titles, sentences, buttons and labels. `false` puts all of them back.
+const CODE_WORDS = true;
+// A pixel under the words beside it, since every letter of this font is as wide as the widest, and it reads larger at one size.
+export const CODE_TEXT = CODE_WORDS ? TEXT - 1 : TEXT;
+// Read once a draw and passed to `.map()`, as codeFont is. A weight goes on after it, or the terminal's own takes its place.
+// `down` is a pixel in a bar whose line is set taller than this font's own, where it would stand that much higher than the words beside it.
+export function codeWords(down = 0) {
+  if (!CODE_WORDS) return (el) => el;
+  const font = codeFont();
+  return (el) => el.map(font).text_size(CODE_TEXT).when(down > 0, (e) => e.relative().top(down));
+}
+// How wide they draw, a little over. A letter is 0.6em in nearly every such font, and one it hasn't got is another font's.
+const LETTER_EM = 0.61;
+export const codeWordsPx = (text) => {
+  if (!CODE_WORDS) return textPx(text, TEXT);
+  const others = text.replace(/[ -~…·]/g, "");
+  return Math.ceil((text.length - others.length) * LETTER_EM * CODE_TEXT) + (others ? textPx(others, CODE_TEXT) + others.length : 0);
+};
 
 // Code in Markdown text takes no font from around it, only the window's code font, which Herdr leaves at the
 // system's, like Consolas. So the first draw that finds another one there than the terminal's sets it, for the whole
