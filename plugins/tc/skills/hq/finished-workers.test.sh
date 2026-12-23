@@ -190,7 +190,7 @@ worktree landed;    worker t950 landed   "$tmp/wt/landed"    claude-code done
 close landed "The menu stays open now."
 echo x >"$tmp/wt/landed/menu.txt" && git -C "$tmp/wt/landed" add menu.txt 2>/dev/null && git -C "$tmp/wt/landed" commit -q -m "menu"
 git -C "$tmp/main" update-ref refs/remotes/origin/landed landed
-git -C "$tmp/main" worktree add -q -b looked "$tmp/wt/looked" main 2>/dev/null
+git -C "$tmp/main" worktree add -q -b looked "$tmp/wt/looked" 2>/dev/null
 worker t951 looked "$tmp/wt/looked" claude-code done
 close looked "The report is saved."
 worktree not-yet;   worker t952 not-yet  "$tmp/wt/not-yet"   claude-code done
