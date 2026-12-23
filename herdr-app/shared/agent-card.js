@@ -13,6 +13,7 @@ import { lineCounts } from "./figures.js";
 import { duration } from "./format.js";
 import { CARD_ROOM } from "./hover-card.js";
 import { ICON, TEXT } from "./look.js";
+import { copyMark, selectable } from "./select.js";
 import { namedSteps } from "./steps-view.js";
 import { stateColor, stateMark, stateName, stateWords, stepState } from "./work-states.js";
 
@@ -31,13 +32,14 @@ const label = (t, words) => div().text_color(t.dim).child(words);
 // What it's for leads where that's known, with whose it is small above it, since that's what tells one agent from the
 // next to someone who doesn't follow them. Without it the name leads.
 export const goalOf = ({ task, name }) => (task && task.trim().toLowerCase() !== name.trim().toLowerCase() ? task : null);
-export function cardHead(t, { id, name, icon, state, says, age, task, note }) {
-  const goal = goalOf({ task, name });
+// In a card that opens, `picks` lets the words be selected. A card on the page is one button, which that would take the press from.
+export function cardHead(t, { id, name, icon, state, says, age, task, note }, picks = false) {
+  const goal = goalOf({ task, name }), words = (what, said, color) => (picks ? selectable(`card-${what}-${id}`, said, color) : said);
   return v_flex().id(`card-head-${id}`).gap(2)
-    .child(h_flex().gap(GAP).items_center().when(Boolean(icon), (el) => el.child(icon)).child(div().flex_1().min_w(0).when(Boolean(goal), (el) => el.text_color(t.muted)).when(!goal, (el) => el.font_semibold()).child(name))
+    .child(h_flex().gap(GAP).items_center().when(Boolean(icon), (el) => el.child(icon)).child(div().flex_1().min_w(0).when(Boolean(goal), (el) => el.text_color(t.muted)).when(!goal, (el) => el.font_semibold()).child(words("name", name, goal ? t.muted : null)))
       .when(Boolean(says), (el) => el.child(h_flex().flex_none().gap(6).items_center().text_color(stateWords(t, state, t.muted)).children([stateMark(t, state), div().child(age ? `${says}, ${age}` : says)].filter(Boolean)))))
-    .when(Boolean(goal), (el) => el.child(div().text_size(LEAD).font_semibold().child(goal)))
-    .when(Boolean(note), (el) => el.child(div().text_color(t.muted).child(note)));
+    .when(Boolean(goal), (el) => el.child(div().text_size(LEAD).font_semibold().child(words("goal", goal))))
+    .when(Boolean(note), (el) => el.child(div().text_color(t.muted).child(words("note", note, t.muted))));
 }
 
 // How full an agent is, as a bar.
@@ -51,16 +53,18 @@ export const cardMeter = (t, { id, context, model }) => h_flex().id(`card-meter-
 
 // What its one line is, by its state. The head says that one needs you, so what it asks stands on its own.
 const DOING = { blocked: "", working: "Now", waiting: "Now" };
-export const cardWords = (t, title, words, color = t.foreground) => v_flex().when(Boolean(title), (el) => el.child(label(t, title))).child(div().text_color(color).child(words));
+// `id` is its own within the card, and with `copies` a button beside the title copies them all.
+export const cardWords = (t, id, title, words, { color = t.foreground, copies = false } = {}) => v_flex().when(Boolean(title), (el) => el.child(h_flex().justify_between().child(label(t, title)).children(copies ? copyMark(t, `${id}-copy`, words) : [])))
+  .child(selectable(id, words, color));
 
 export function agentCard(t, facts) {
   const { id, state, steps, now, work = [], doing, said, model, context, did = [], shows, room = CARD_ROOM } = facts;
   return v_flex().gap(10).children([
-    cardHead(t, facts),
-    doing && cardWords(t, DOING[state] ?? "Status", doing),
+    cardHead(t, facts, true),
+    doing && cardWords(t, `card-doing-${id}`, DOING[state] ?? "Status", doing),
     steps && namedSteps(t, id, steps, now, room),
     work.length > 0 && v_flex().gap(2).children(work.map((one, i) => h_flex().id(`fact-${id}-${i}`).gap(GAP).items_center().when(Boolean(one.url), (el) => el.cursor_pointer().hover((s) => s.underline()).on_click((_e, cx) => cx.open_url(one.url))).child(svg(one.icon).size(ICON).flex_none().text_color(one.color)).when(Boolean(one.counts), (el) => el.child(lineCounts(t, one.counts, TEXT))).child(div().flex_1().min_w(0).when(Boolean(one.counts), (el) => el.text_color(t.muted)).child(one.says)))),
-    said && said !== doing && cardWords(t, "Last said", said),
+    said && said !== doing && cardWords(t, `card-said-${id}`, "Last said", said, { copies: true }),
     did.length > 0 && v_flex().gap(2).child(label(t, "Lately")).children(did.map((one) => h_flex().id(`did-${id}-${one.id}`).gap(GAP).items_center().child(one.icon).child(div().flex_1().min_w(0).truncate().child(one.title)).child(div().flex_none().text_color(t.dim).child(one.at)))),
     shows,
     (context || model) && cardMeter(t, facts),

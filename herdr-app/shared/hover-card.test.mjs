@@ -301,3 +301,55 @@ test("a row stays lit while its card is up, so it's clear whose card that is", (
   cards.up = true; cards.card("a", motion.on(t, null), "row", "about a", { lights: "row-a" });
   assert.deepEqual([lit(), style(motion.on(t, null).motion.layer("row-a", { color: "#222" }), "opacity")], [0, 1], "one whose highlight has a name of its own");
 });
+
+test("selecting words in a card, the pointer can run off it and over other rows, and it goes once the button is up", () => {
+  const cards = new HoverCards(), waits = []; let now = 0;
+  const cx = { notify() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } }, pass = (ms) => { now += ms; for (const due of waits.filter((w) => w.at <= now)) { waits.splice(waits.indexOf(due), 1); due.fn(cx); } };
+  const draw = (id) => cards.card(id, t, "row", () => `about ${id}`), inside = (id) => findAll(draw(id), (n) => n.elementId === `${id}-inside`)[0], box = { x: 0, y: 0, width: 300, height: 200 };
+  const to = (x, pressed_button) => cards.moved("a", { position: { x, y: 100 }, bounds: box, pressed_button }, cx);
+  draw("a").handlers.on_hover(true, cx); pass(600); inside("a").handlers.on_hover(true, cx); draw("a").handlers.on_hover(false, cx);
+  inside("a").handlers["on_mouse_down left"]?.({}, cx); to(200, "left"); to(400, "left");
+  inside("a").handlers.on_hover(false, cx); draw("b").handlers.on_hover(true, cx); pass(2000);
+  assert.ok(inside("a") && !inside("b"), "still up");
+  draw("b").handlers.on_hover(false, cx); to(420); pass(400);
+  assert.equal(inside("a"), undefined);
+  assert.equal(inside("b"), undefined);
+});
+
+test("a button in a card that takes it down leaves the next row's card free to open", () => {
+  const cards = new HoverCards(), waits = []; let now = 0;
+  const cx = { notify() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } }, pass = (ms) => { now += ms; for (const due of waits.filter((w) => w.at <= now)) { waits.splice(waits.indexOf(due), 1); due.fn(cx); } };
+  const draw = (id) => cards.card(id, t, "row", () => `about ${id}`), inside = (id) => findAll(draw(id), (n) => n.elementId === `${id}-inside`)[0];
+  draw("a").handlers.on_hover(true, cx); pass(600); inside("a").handlers.on_hover(true, cx); draw("a").handlers.on_hover(false, cx);
+  inside("a").handlers["on_mouse_down left"]?.({}, cx); cards.hide(cx); pass(400);
+  draw("b").handlers.on_hover(true, cx); pass(600);
+  assert.ok(inside("b"));
+});
+
+// Two rows whose own button has a tooltip, with a press in the first one's card.
+async function pressedCard() {
+  const cards = new HoverCards(), motion = new Motion(), waits = [], gone = new Set(), box = { x: 0, y: 0, width: 300, height: 200 }; let now = 0;
+  const cx = { notify() {}, spawn() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } };
+  const pass = (ms) => { const until = now + ms; for (;;) { const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; waits.splice(waits.indexOf(due), 1); now = due.at; due.fn(cx); } now = until; };
+  const get = (id) => findAll(motion.drawing(cx, () => { const drawn = motion.on(t, cx); return div().children(["a", "b"].filter((one) => !gone.has(one)).map((one) => cards.card(one, drawn, div().id(`btn-${one}`).map(tipOn(drawn, `btn-${one}`, "Close")), () => `about ${one}`))); }), (n) => n.elementId === id)[0];
+  const row = (id) => get(`row-${id}`).handlers, inside = (id) => get(`${id}-inside`), to = (x, y, pressed_button) => inside("a") && cards.moved("a", { position: { x, y }, bounds: box, pressed_button }, cx);
+  row("a").on_hover(true, cx); pass(700); inside("a").handlers.on_hover(true, cx); row("a").on_hover(false, cx); inside("a").handlers["on_mouse_down left"]?.({}, cx);
+  return { cx, pass, row, inside, to, gone, tips: () => motion.tips };
+}
+
+test("selecting words, a stop on a button of the card's own row keeps the card, and the next row's opens once let go", async () => {
+  const { cx, pass, row, inside, to, tips } = await pressedCard();
+  to(100, 100, "left"); to(100, 215, "left"); inside("a").handlers.on_hover(false, cx); row("a").on_hover(true, cx);
+  tips().move("btn-a", { position: { x: 100, y: 215 }, bounds: { x: 90, y: 205, width: 28, height: 28 } }, cx); pass(2000);
+  assert.ok(inside("a"), "still up");
+  to(200, 260); tips().leave("btn-a", cx); row("a").on_hover(false, cx); pass(1000);
+  row("b").on_hover(true, cx); pass(1000);
+  assert.ok(inside("b"));
+});
+
+test("a press in a card whose row then goes away leaves the next row's card free to open", async () => {
+  const { cx, pass, row, inside, gone } = await pressedCard();
+  gone.add("a"); pass(1000);
+  row("b").on_hover(true, cx); row("b").on_mouse_move({ bounds: { x: 0, y: 40, width: 300, height: 30 } }, cx); pass(1000);
+  assert.ok(inside("b"));
+});

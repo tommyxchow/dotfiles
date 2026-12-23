@@ -11,6 +11,7 @@ import { choiceRows, idBesideIcons } from "./decided-view.js";
 import { capital } from "./decision.js";
 import { textPx, twoLines } from "./lines.js";
 import { ICON, TEXT, lookOf } from "./look.js";
+import { selectable } from "./select.js";
 
 export const COLUMN = ICON + 8;
 const GAP = 8, LINE = 19, DOC = "mods/tc-docs/file-text.svg", CHECK = "mods/tc-docs/check.svg", MINUS = "mods/tc-docs/minus.svg";
@@ -40,12 +41,12 @@ function from(t, { name, address, app }, { doc, when } = {}, room = ROOM - COLUM
 }
 
 // The same with what the session is for under it, in plain words, where the caller knows.
-const forWhat = (t, task, its) => (task ? v_flex().children(its ? [its] : []).child(div().text_color(t.muted).child(task)) : its);
+const forWhat = (t, task, its) => (task ? v_flex().children(its ? [its] : []).child(selectable("card-task", task, t.muted)) : its);
 
 // The two lines at the top of a card. `lead` stands in the column before the title, `column` wide, which is where the
 // rest of the card's words start too.
 export const cardTop = (t, lead, title, under, column = COLUMN) => h_flex().items_start().child(div().w(column).flex_none().child(lead))
-  .child(v_flex().flex_1().min_w(0).child(div().font_semibold().child(title)).children(under ? [under] : []));
+  .child(v_flex().flex_1().min_w(0).child(div().font_semibold().child(typeof title === "string" ? selectable("card-title", title) : title)).children(under ? [under] : []));
 // An icon in that column, level with the first line.
 export const cardIcon = (icon) => h_flex().h(LINE).items_center().child(icon);
 
@@ -56,19 +57,20 @@ export const columnOf = (id) => idBesideIcons(id) + 6;
 const checked = (t, el, high = LINE) => [el.min_w(0), h_flex().h(high).flex_none().items_center().child(svg(CHECK).size(ICON).relative().top(1).text_color(t.finished))];
 
 // What a choice says beside its letter, on a card and where you pick it (inbox.js): its name with what it is at the end,
-// its reason, and what it gives up. `on` is the one that counts, your pick or else the recommended one, `room` how
+// its reason, and what it gives up. An `id` lets the words be selected. `on` is the one that counts, your pick or else the recommended one, `room` how
 // wide its words can be and `high` how tall a line of them is.
-export function choiceWords(t, { label, why: whole, recommended }, { on, picked, sent, note = "", room, high = LINE }) {
+export function choiceWords(t, { label, why: whole, recommended }, { on, picked, sent, note = "", room, high = LINE, id = null }) {
   const { faint } = lookOf(t), { why, drops } = label ? reasonOf(whole) : { why: whole, drops: "" }, tag = picked ? (sent ? "" : "Your pick") : recommended ? "Recommended" : "", name = capital(label || why);
+  const words = (part, said, color) => (id ? selectable(`${id}-${part}`, said, color) : said);
   // Beside a name of more than one line the tag would squeeze every line, so it goes over it.
-  const named = div().text_color(on || !sent ? t.foreground : faint).when(on, (el) => el.font_medium()).child(name), over = Boolean(tag) && Boolean(twoLines(name, TEXT, room - TAG).rest), tagged = () => div().flex_none().text_color(faint).child(tag);
+  const named = div().text_color(on || !sent ? t.foreground : faint).when(on, (el) => el.font_medium()).child(sent && on ? name : words("name", name, on || !sent ? t.foreground : faint)), over = Boolean(tag) && Boolean(twoLines(name, TEXT, room - TAG).rest), tagged = () => div().flex_none().text_color(faint).child(tag);
   return v_flex().flex_1().min_w(0).children(over ? [tagged()] : [])
     .child(h_flex().gap(GAP).items_start().children(sent && on ? checked(t, named, high) : [named.flex_1().min_w(0)])
       .when(Boolean(tag) && !over, (el) => el.child(tagged())))
-    .when(Boolean(label && why), (el) => el.child(div().text_color(sent && !on ? faint : t.muted).child(why)))
-    .when(Boolean(drops), (el) => el.child(h_flex().gap(5).items_start().text_color(faint).child(h_flex().h(high).flex_none().items_center().child(svg(MINUS).size(ICON))).child(div().flex_1().min_w(0).child(`Drops ${drops}`))))
+    .when(Boolean(label && why), (el) => el.child(div().text_color(sent && !on ? faint : t.muted).child(words("why", why, sent && !on ? faint : t.muted))))
+    .when(Boolean(drops), (el) => el.child(h_flex().gap(5).items_start().text_color(faint).child(h_flex().h(high).flex_none().items_center().child(svg(MINUS).size(ICON))).child(div().flex_1().min_w(0).child(words("drops", `Drops ${drops}`, faint)))))
     // With what it came with.
-    .when(on && picked && Boolean(note?.trim()), (el) => el.child(div().mt(4).text_color(t.foreground).child(`Your note: ${note.trim()}`)));
+    .when(on && picked && Boolean(note?.trim()), (el) => el.child(div().mt(4).text_color(t.foreground).child(words("note", `Your note: ${note.trim()}`, t.foreground))));
 }
 
 // A question: `ask` as { id, title, options }, `answer` as { pick, note, sent, own }, `last` a note that went with the
@@ -82,7 +84,7 @@ export function questionCard(t, { ask, answer = {}, owner = {}, doc = "", when =
     const { letter } = option, on = letter === counts;
     return surface(h_flex(), on).id(`card-choice-${letter}`).items_start()
       .child(div().w(column).flex_none().text_color(on ? t.foreground : faint).when(on, (el) => el.font_medium()).child(letter))
-      .child(choiceWords(t, { ...option, why: option.more ?? option.why }, { on, picked: answer.pick === letter, sent, note, room: ROOM - column }));
+      .child(choiceWords(t, { ...option, why: option.more ?? option.why }, { on, picked: answer.pick === letter, sent, note, room: ROOM - column, id: `card-choice-${letter}` }));
   };
   return v_flex().gap(8).child(cardTop(t, div().whitespace_nowrap().font_semibold().text_color(sent ? faint : t.foreground).child(ask.id ? String(ask.id) : "?"), ask.title, under ?? forWhat(t, task, from(t, owner, { doc, when }, ROOM - column)), column))
     .children(ask.options.map(row))
@@ -109,12 +111,12 @@ export function docCard(t, { title, owner = {}, task = "", when, why, ask, quest
   const line = (lead, column, words) => h_flex().items_start().child(div().w(column).flex_none().child(lead)).child(v_flex().flex_1().min_w(0).children(words)), inset = (el) => div().pl(COLUMN).child(el);
   const shown = questions.slice(0, ASKED), column = Math.max(COLUMN, ...shown.map(({ id }) => columnOf(id))); // Their titles start in one line.
   return v_flex().gap(10).child(cardTop(t, cardIcon(svg(DOC).size(ICON).text_color(t.muted)), title, forWhat(t, task, from(t, owner, { when }))))
-    .when(Boolean(why), (el) => el.child(inset(cardWords(t, "Why you have this", why, t.muted))))
+    .when(Boolean(why), (el) => el.child(inset(cardWords(t, "card-why", "Why you have this", why, { color: t.muted }))))
     // Not when that's only its questions, which say it again with what each recommends.
-    .when(saysMore(ask, questions), (el) => el.child(inset(cardWords(t, "Needs you", ask))))
-    .when(questions.length > 0, (el) => el.child(v_flex().gap(6).children(shown.map(({ id, title: words, options }) => {
+    .when(saysMore(ask, questions), (el) => el.child(inset(cardWords(t, "card-ask", "Needs you", ask))))
+    .when(questions.length > 0, (el) => el.child(v_flex().gap(6).children(shown.map(({ id, title: words, options }, i) => {
       const pick = options.find((option) => option.recommended), number = id && div().whitespace_nowrap().font_semibold().text_color(t.foreground).child(String(id));
-      return line(number || dot(), column, [div().child(words), pick?.label && div().text_color(t.muted).child(`Recommended ${pick.letter}: ${pick.label}`)].filter(Boolean));
+      return line(number || dot(), column, [selectable(`card-question-${i}`, words), pick?.label && selectable(`card-pick-${i}`, `Recommended ${pick.letter}: ${pick.label}`, t.muted)].filter(Boolean));
     })).when(more > 0, (list) => list.child(inset(div().text_color(faint).child(`and ${more} more`))))))
-    .when(!questions.length && points.length > 0, (el) => el.child(v_flex().gap(5).child(inset(div().text_color(t.dim).child("In short"))).children(points.map((point) => line(dot(), COLUMN, [div().child(point)])))));
+    .when(!questions.length && points.length > 0, (el) => el.child(v_flex().gap(5).child(inset(div().text_color(t.dim).child("In short"))).children(points.map((point) => line(dot(), COLUMN, [selectable(`card-point-${points.indexOf(point)}`, point)])))));
 }
