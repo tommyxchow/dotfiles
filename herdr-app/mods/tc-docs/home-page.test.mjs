@@ -557,7 +557,7 @@ test("the usage bars come from the sessions' labels, and with none from the week
 
   const budget = await mod({ ...shared(CLEAR, work(), { "tc.home.budget": 250 }), terminals: [live({ model: "Opus" })], execs: { "token-spend": { dollars: 200 } } });
   budget.tick(); await budget.settle();
-  assert.match(text(budget.at("section-usage")), /This week80%\$200 of \$250/);
+  assert.match(text(budget.at("section-usage")), /This week80%about \$200 of \$250/);
 });
 
 test("the older label counts only where a session still runs, and where none has the newer one", async () => {

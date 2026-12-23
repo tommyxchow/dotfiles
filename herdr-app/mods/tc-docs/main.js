@@ -36,7 +36,7 @@
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
 //   agents=<cards or steps>; move=<below, beside or tab> for where the page on screen goes, this time only.
 //   `page=<home, agents, docs or activity>` opens one of the four, and `budget=<dollars>` sets the week's on a plan with no
-//   windows, for the usage bars.
+//   windows, for the usage bars. `budget=300 month` is a month's, `budget=300 500 month` one with a limit past what you aim for, and `budget=0` takes it away.
 //   `wait=<path> from <terminal>` is how a session says a doc is finished, and its answers go to that terminal's session.
 //   It opens nothing: one that needs you joins those that do, and any other is unread in the list.
 //   `read=<path>` opens a doc right away where Settings > Look says,
@@ -325,9 +325,9 @@ export default class Docs extends View {
     if (command.startsWith("read=")) { const [, path, question] = /^(.+\.md)#(.+)$/i.exec(command.slice(5)) ?? [null, command.slice(5)]; openDoc(path, question); return; }
     const [, view, entry] = /^(activity|report)(?:=(.+))?$/.exec(command) ?? [];
     if (view) { openActivity(entry, view === "report"); return; }
-    const [, page] = /^page=(.+)$/.exec(command) ?? [], [, week] = /^budget=(.*)$/.exec(command) ?? [];
+    const [, page] = /^page=(.+)$/.exec(command) ?? [], [, typed] = /^budget=(.*)$/.exec(command) ?? [];
     if (PAGES.some(({ id }) => id === page)) { openPage(page); return; }
-    if (week !== undefined) { const dollars = budgetIn(week); if (dollars !== null) setBudget(dollars); else console.log(`tc-docs: a week's budget is a number of dollars, like budget=250, and not "${week}"`); return; }
+    if (typed !== undefined) { const budget = budgetIn(typed); if (budget !== null) setBudget(budget); else console.log(`tc-docs: a budget is dollars for a week or a month, like budget=250 or budget=300 500 month, and not "${typed}"`); return; }
     // The sidebar sent answers to a doc's questions.
     if (command.startsWith("answered=")) { const path = command.slice(9); cx.spawn((cx) => this.settleLater(path, cx)); return; }
     // An answer that went was changed in the sidebar, or the change was taken back.

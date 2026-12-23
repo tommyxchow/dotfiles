@@ -36,8 +36,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   writes from a `card` line in its list. They work out no agent or Inbox facts themselves: `tc-side` shares what its lists show under the two keys in
   `shared/home-data.js`, so Home and the sidebar can't disagree. The usage bars read each
   session's `limits` label. On a plan with no such windows,
-  `herdr-app do "tc-docs.budget=250"` sets the week's dollars, `tc-docs.budget=0` clears it,
-  and the spending comes from `token-spend --json`.
+  `herdr-app do "tc-docs.budget=300 month"` sets a month's dollars, `tc-docs.budget=300 500 month` what you aim for and the
+  limit past it, `tc-docs.budget=250` a week's, and `tc-docs.budget=0` clears it. The spending comes from `token-spend --json`,
+  so it's this computer's Claude Code at list prices, and its pace counts Monday to Friday. `home-usage.js` works out how each
+  bar stands and what it says, and `home-side.js` only draws it.
 - **A row in Activity has its card's headline**, out of the log alone (`atFirst` in `shared/gist.js`), so it's there at once.
 - **What an Activity entry says at a glance is picked by `shared/gist.js` and drawn by `shared/gist-view.js`**, for the sidebar's card and
   the Activity page alike: a short headline, then one sentence or up to three points.

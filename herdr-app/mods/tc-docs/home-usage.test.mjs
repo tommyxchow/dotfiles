@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
-const { budgetIn, dollars, markWords, mondayOf, paceOf, readWindows, timeOf, until, windowLine, windowsNow } = await loadMod("tc-docs/home-usage.js");
+const { budgetIn, budgetLine, dollars, markWords, mondayOf, paceOf, periodOf, readWindows, standing, timeOf, until, windowLine, windowsNow } = await loadMod("tc-docs/home-usage.js");
 
 const NOW = new Date(2026, 11, 20, 15, 0).getTime(), HOUR = 3_600_000; // A Sunday.
 const limits = (id, used, inHours) => `${id}:${used}:${(NOW + inHours * HOUR) / 1000}`;
@@ -39,8 +39,32 @@ test("the week starts on Monday, on a Sunday and on the Monday itself", () => {
   assert.deepEqual([mondayOf(NOW), mondayOf(monday), mondayOf(monday - 1)], [monday, monday, new Date(2026, 11, 7).getTime()]);
 });
 
-test("a budget is a plain number of dollars", () => {
-  assert.deepEqual(["250", "$1,250.50", "0", "", "lots", "-5"].map(budgetIn), [250, 1250.5, 0, null, null, null]);
+test("a budget is one or two amounts, for a week unless it says a month", () => {
+  assert.deepEqual(["250", "$1,250.50 month", "300 500 month", "500 300 week"].map(budgetIn), [{ aim: 250, limit: null, every: "week" }, { aim: 1250.5, limit: null, every: "month" }, { aim: 300, limit: 500, every: "month" }, { aim: 300, limit: 500, every: "week" }]);
+  assert.deepEqual(["0", "", "lots", "-5", ",", "0 500 month", "300 year"].map(budgetIn), [0, null, null, null, null, null, null]);
+});
+
+test("a month's line, by its weekdays, from its first day to its last", () => {
+  const two = { aim: 300, limit: 500, every: "month" }, one = { ...two, limit: null };
+  const line = (budget, spent, ...at) => { const now = new Date(...at).getTime(); return budgetLine(budget, spent, standing(budget, spent, now), now); };
+  assert.equal(line(two, 0, 2026, 11, 16, 12), "50% of weekdays gone, nothing spent yet");
+  assert.equal(line(two, 120, 2026, 11, 16, 12), "50% of weekdays gone, on pace for about $240");
+  assert.equal(line(two, 200, 2026, 11, 16, 12), "50% of weekdays gone, on pace to reach $300 on Dec 24");
+  assert.equal(line(two, 340, 2026, 11, 28, 12), "About $40 past your $300, on pace for about $401");
+  assert.equal(line(two, 540, 2026, 11, 28, 12), "About $40 over your $500 limit. Starts again Jan 1.");
+  assert.equal(line(one, 340, 2026, 11, 28, 12), "About $40 over your $300. Starts again Jan 1.");
+  assert.equal(line(one, 300.3, 2026, 11, 28, 12), "Right at your $300. Starts again Jan 1.");
+  assert.equal(line(two, 5, 2026, 11, 1, 9), "1% of weekdays gone");
+  assert.equal(line(two, 290, 2026, 11, 31, 23, 59), "99% of weekdays gone, on pace for about $290");
+  assert.equal(line(two, 150, 2026, 1, 14, 12), "50% of weekdays gone, on pace for about $300", "28 days, on a Saturday");
+});
+
+test("a month runs from midnight to midnight, through a clock change too", () => {
+  for (const [month, days] of [[1, 28], [2, 31], [10, 30], [11, 31]]) {
+    const { from, to } = periodOf("month", new Date(2026, month, 15).getTime());
+    assert.deepEqual([from, to], [new Date(2026, month, 1).getTime(), new Date(2026, month, days + 1).getTime()]);
+    assert.ok(Math.abs(standing({ aim: 1, limit: null, every: "month" }, 0, to - 1).pace.gone - 100) < 0.01);
+  }
 });
 
 test("dollars read in whole ones with commas, without Intl, which Herdr's engine doesn't have", () => {

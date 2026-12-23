@@ -15,7 +15,7 @@ import { WEEKS, cardOf, countOf, strengths, weeksOf } from "./home-grid.js";
 import { weekIn } from "./home-repos.js";
 import { heading, rows, section } from "./home-parts.js";
 import { DOT, LIMIT, MONTH, SMALL, STACK, STACKS, STACKS_MOST, ahead, dayFill, gridOf, limitFill, limitText } from "./home-style.js";
-import { dayIndex, dollars, markWords, paceOf, timeOf, until, windowLine } from "./home-usage.js";
+import { budgetLine, dayIndex, dollars, markWords, paceOf, shortDay, standing, timeOf, until, windowLine } from "./home-usage.js";
 
 // What went wrong and has all passed again since says so, or the count would worry you over nothing.
 const WORDS = { shipped: () => "shipped", decided: () => "decided", wrong: (all) => (all.every((entry) => entry.fixed) ? "failed, fixed" : "went wrong"), read: (all) => (all.length === 1 ? "doc" : "docs") };
@@ -101,16 +101,23 @@ export function commits(t, view) {
 const whenSoon = (at) => { const now = Date.now(); return daysAgo(at, now) >= 0 ? clock(at) : `${longDay(at).slice(0, 3)} ${clock(at)}`; };
 
 // One bar: how much is used, with a mark at now, where an even pace would be. So a bar short of the mark has room to spare.
-// `line` says both under it, in amber where it `warns`, and `why` is the mark's tooltip.
-function limit(t, room, { id, name, used, says, pace = null, line = null, warns = false, why = null }) {
+// `line` says both under it, in amber where it `warns`, and `why` is the mark's tooltip, as `from` is the one of what `says`.
+// With a limit past what you aim for, the bar has a gap where the aim is: `aim` is its share, and `beyond` how full the rest is.
+// `used` is null until it's known.
+function limit(t, room, { id, name, used, says, pace = null, line = null, warns = false, why = null, from = null, aim = 1, beyond = 0 }) {
+  const first = aim < 1 ? Math.round((room - GAP) * aim) : room;
   return v_flex().id(`limit-${id}`).gap(6)
     .child(h_flex().gap(8).items_center().child(div().flex_none().text_color(t.muted).child(name)).child(div().flex_1())
-      .child(div().flex_none().font_semibold().text_color(limitText(t, used)).child(figures(`${used}%`, TEXT))).when(Boolean(says), (e) => e.child(div().flex_none().text_color(t.dim).child(says))))
+      .when(used !== null, (e) => e.child(div().flex_none().font_semibold().text_color(limitText(t, used)).child(figures(`${used}%`, TEXT)))).when(Boolean(says), (e) => e.child(div().id(`limit-${id}-says`).flex_none().text_color(t.dim).child(says).map(tipOn(t, `limit-${id}-says`, from)))))
     .child(v_flex().id(`limit-${id}-pace`).gap(6).map(tipOn(t, `limit-${id}-pace`, why))
-      .child(div().relative().h(LIMIT).w(room).rounded(LIMIT / 2).bg(lookOf(t).rule).child(div().id(`limit-${id}-bar`).h(LIMIT).rounded(LIMIT / 2).bg(limitFill(t, used)).w(used > 0 ? Math.max(LIMIT, Math.round((room * Math.min(used, 100)) / 100)) : 0).when(!isStill(), (e) => e.transition("width", DRIFT)))
-        .when(Boolean(pace), (e) => e.child(div().id(`limit-${id}-even`).absolute().top(-3).left(Math.min(room - 2, Math.round((room * pace.gone) / 100))).w(2).h(LIMIT + 6).rounded(1).bg(t.muted))))
+      .child(h_flex().relative().h(LIMIT).w(room).gap(GAP).child(track(t, `limit-${id}-bar`, first, used, Math.min(used, 100) / 100)).when(aim < 1, (e) => e.child(track(t, `limit-${id}-beyond`, room - GAP - first, used, beyond)))
+        .when(Boolean(pace), (e) => e.child(div().id(`limit-${id}-even`).absolute().top(-3).left(Math.min(first - 2, Math.round((first * pace.gone) / 100))).w(2).h(LIMIT + 6).rounded(1).bg(t.muted))))
       .when(Boolean(line), (e) => e.child(div().w(room).text_size(SMALL).text_color(warns ? limitText(t, 100) : t.dim).child(line))));
 }
+
+// The gap where the aim is, wide enough to show at any scale.
+const GAP = 3;
+const track = (t, id, wide, used, share) => div().h(LIMIT).w(wide).flex_none().rounded(LIMIT / 2).bg(lookOf(t).rule).child(div().id(id).h(LIMIT).rounded(LIMIT / 2).bg(limitFill(t, used)).w(share > 0 ? Math.max(LIMIT, Math.round(wide * share)) : 0).when(!isStill(), (e) => e.transition("width", DRIFT)));
 
 // A plan's window as its bar.
 function windowBar({ id, name, used, resets }, now) {
@@ -118,9 +125,20 @@ function windowBar({ id, name, used, resets }, now) {
   return pace ? { ...bar, pace, line: windowLine({ used }, pace, time, whenSoon), warns: pace.out !== null, why: markWords(`${Math.floor(pace.gone)}% of ${time.whole} ${time.whole.endsWith("s") ? "have" : "has"} gone`, `You've used ${used}%`, pace) } : bar;
 }
 
+// A budget as its bar, or with nothing counted yet, its name alone.
+const FROM = "Claude Code on this computer, at list prices. The bill can differ.";
+function budgetBar(budget, counted, now) {
+  const { aim, limit, every } = budget, bar = { id: every, name: `This ${every}`, aim: limit ? aim / limit : 1 };
+  if (!counted) return { ...bar, used: null, says: "not counted yet", from: FROM };
+  const { dollars: spent, at } = counted, it = standing(budget, spent, now), { pace } = it, used = Math.floor(it.used + 1e-9), sum = { ...bar, used, says: `about ${dollars(spent)} of ${dollars(aim)}`, from: FROM, beyond: it.beyond };
+  // One from another day says so and gives no pace, which would set old dollars against today.
+  if (dayOf(at) !== dayOf(now)) return { ...sum, line: `Last counted ${shortDay(at)}` };
+  const why = pace && markWords(`${Math.floor(pace.gone)}% of the ${every}'s weekdays have gone`, it.over === null && `You've spent about ${dollars(spent)} of ${dollars(aim)}`, pace);
+  return { ...sum, pace, line: budgetLine(budget, spent, it, now), warns: it.over !== null || Boolean(pace?.out), why: [why, limit && `The bar past the gap goes up to your ${dollars(limit)} limit.`].filter(Boolean).join("\n") || null };
+}
+
 export function usage(t, view) {
   const { windows, budget, spent } = view, { side: room } = view.at, now = Date.now();
-  const limits = windows.length ? windows.map((one) => windowBar(one, now))
-    : budget && spent !== null ? [{ id: "week", name: "This week", used: Math.round((spent / budget) * 100), says: `${dollars(spent)} of ${dollars(budget)}` }] : [];
+  const limits = windows.length ? windows.map((one) => windowBar(one, now)) : budget ? [budgetBar(budget, spent, now)] : [];
   return limits.length ? section("usage", heading(t, "usage", "Usage"), rows(0).gap(12).text_size(TEXT).children(limits.map((row) => limit(t, room, row)))) : null;
 }
