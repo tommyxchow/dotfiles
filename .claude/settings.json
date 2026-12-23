@@ -167,7 +167,8 @@
     "typescript-lsp@claude-plugins-official": true,
     "frontend-design@claude-plugins-official": true,
     "emil@emilkowalski": true,
-    "interfaces@interfaces": true
+    "interfaces@interfaces": true,
+    "cc-plugin-plan@builtin": false
   },
   "extraKnownMarketplaces": {
     "chow": {
