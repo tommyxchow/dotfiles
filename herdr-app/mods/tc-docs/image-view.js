@@ -166,7 +166,7 @@ export class ImageView {
     const word = (id, label, tip, onClick, on = Boolean(size)) => (!on ? div().id(id).text_color(`${t.dim}80`) : lit(t, id, div()).text_color(t.muted)).h(ROW).px(8).flex().items_center().justify_center().text_size(TEXT).font_medium().when(on, (e) => e.cursor_pointer().map(tipOn(t, id, tip))
       .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); })).child(label);
     // With more pictures, one that can't be copied keeps the button's place, dimmed, or the arrows would move under the pointer.
-    const copies = copy ?? (among && button("zoomed-copy", "copy", "This image can't be copied", () => {}, false));
+    const copies = copy ?? (among && button("zoomed-copy", "copy", "This image can't be copied", () => {}, false, comment ? iconButton : endButton));
     const place = home && this.from ? this.from : size && { x: view.x, y: view.y, width: size.width * view.scale, height: size.height * view.scale };
     const faded = (el, out) => el.opacity(out ? 0 : 1).transition("opacity", ms), shade = (el) => faded(el, home), moving = (el) => ["left", "top", "width", "height"].reduce((e, side) => e.transition(side, ms), el);
     // On its way back the page under it takes the clicks again.

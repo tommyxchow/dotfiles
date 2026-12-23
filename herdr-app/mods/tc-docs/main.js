@@ -2323,7 +2323,7 @@ export default class Docs extends View {
   enlarged(t, view) {
     const picture = this.enlargedOf(view);
     return { back: (cx) => this.backOut(cx), comment: this.commentButton(t, view), box: this.writesOn(view) ? this.boxOver(t) : null,
-      ...(picture && { copy: this.pictures.button(t, picture, 7), ask: view.phase === "back" ? null : (e, cx) => this.pictures.ask(picture, e, cx) }) };
+      ...(picture && { copy: this.pictures.button(t, picture, 7, !this.commentedAt(view)), ask: view.phase === "back" ? null : (e, cx) => this.pictures.ask(picture, e, cx) }) };
   }
 
   // Where a comment on an enlarged picture goes, as { doc, index }. It's null for one that takes none: from a link or a
@@ -2339,7 +2339,7 @@ export default class Docs extends View {
   commentButton(t, view) {
     const at = this.commentedAt(view), last = at && this.comments.lastOn(at.doc, at.index), open = this.writesOn(view);
     if (!at) return null;
-    return toggleButton("zoomed-comment", swap(t, `zoomed-bubble-${at.index}`, last, BUBBLE, svg(FILLED).size(ICON_PX).text_color(last?.sent ? t.muted : t.foreground)), open, open ? "Close the comment" : last ? (last.sent ? "Edit this comment" : "Edit this comment, not sent yet") : "Comment on this", t, (cx) => { cx.stop_propagation(); this.commentOver(); cx.notify(); }, false, 7);
+    return toggleButton("zoomed-comment", swap(t, `zoomed-bubble-${at.index}`, last, BUBBLE, svg(FILLED).size(ICON_PX).text_color(last?.sent ? t.muted : t.foreground)), open, open ? "Close the comment" : last ? (last.sent ? "Edit this comment" : "Edit this comment, not sent yet") : "Comment on this", t, (cx) => { cx.stop_propagation(); this.commentOver(); cx.notify(); }, false, 7, true);
   }
   // Opens the comment on the enlarged picture, or a new one, and closes it when it's open.
   commentOver() {
