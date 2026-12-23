@@ -1276,6 +1276,53 @@ test("what didn't go shows with the list folded, and Inbox isn't all clear besid
   page.press("dismiss-0"); assert.deepEqual(missed(page), []); assert.ok(page.row("inbox-quiet"));
 });
 
+const docQ = (key, id, title, more = {}) => ({ ...asking().questions[0], key, id, title, ...more }), docsHas = (...docs) => { host.state.shared["tc.docs.questions"] = docs; };
+const hears = (one) => latest.answering.hear([one], latest.inbox.answers().groups);
+test("an answer typed in chat is never said not to have gone, whatever its own send did", async () => {
+  const doc = asking({ questions: [docQ("k1", "1", "Where to?"), docQ("k2", "2", "And then?")] }), chat = (id) => hears({ id, key: `k${id}`, title: id === "1" ? "Where to?" : "And then?", pick: "a", says: "One list", note: "", doc: PICKS, to: "t5", typed: "t5", at: Date.now() });
+  const waits = await slowly("## Needs you\n", [doc]); waits.press("recommend-all", `send-${PICKS}-k1`, `send-${PICKS}-k2`);
+  chat("2"); docsHas({ ...doc, questions: [doc.questions[0]] }); await waits.lands(); assert.deepEqual([waits.went, missed(waits)], [["1a"], []], "it waited");
+  const goes = await slowly("## Needs you\n", [doc]); goes.press("recommend-all", `send-${PICKS}-k1`);
+  chat("1"); docsHas({ ...doc, questions: [doc.questions[1]] }); await goes.lands(1); assert.deepEqual(missed(goes), [], "it was on its way");
+  const board = await slowly(); board.press("recommend-all", "send-9", "send-10");
+  hears(typedAt(Date.now(), { pick: "a", says: "three sections" })); hears(typedAt(Date.now(), { id: "9", key: "board-9", title: "Save the rule", pick: "a", says: "yes" }));
+  await board.board(boardOf("- 8. hq: rename it (pick a: yes).")); await board.lands(1); assert.deepEqual(missed(board), [], "on HQ's board, both");
+});
+
+test("what didn't go follows its doc to another folder, and ends once it went from there", async () => {
+  const doc = asking({ questions: [docQ("k1", "1", "Where to?")] }), to = { ...doc, key: "/moved/picks.md", path: "/moved/picks.md" }, page = await slowly("## Needs you\n", [doc]);
+  const move = (...docs) => { const { [doc.key]: kept, ...rest } = host.state.shared["tc.docs.answers"]; host.state.shared["tc.docs.answers"] = { ...rest, [to.key]: kept }; docsHas(...docs); };
+  page.press("recommend-all", `send-${PICKS}-k1`); await page.lands(1); move(to);
+  assert.deepEqual([missed(page), text(page.row("send-failed-/moved/picks.md-k1"))], [[], "Couldn't send to fix-sign-in: down. Your answer is still here."]);
+  page.press("send-/moved/picks.md-k1"); await page.lands(); assert.deepEqual([page.went, missed(page)], [["1a", "1a"], []]);
+
+  const { say } = await import("../../shared/doc-answers.js"), inDocsToo = await slowly("## Needs you\n", [doc]);
+  inDocsToo.press("recommend-all", `send-${PICKS}-k1`); await inDocsToo.lands(1); docsHas(); assert.equal(missed(inDocsToo).length, 1);
+  say(doc, doc.questions[0], { sent: Date.now() }); assert.deepEqual(missed(inDocsToo), [], "sent from Docs"); move(); assert.deepEqual(missed(inDocsToo), [], "and still once the doc moves");
+});
+
+test("each answer that was lost has a line with its own question, and a double click dismisses one", async () => {
+  const page = await slowly(); page.press("recommend-all", "send-all"); await page.lands(1);
+  await page.board(boardOf("- 9. hq: buy the domain (pick a: yes / b: no).", "- 10. hq: delete the backups (pick a: yes / b: no)."));
+  assert.deepEqual(missed(page).map((says) => says.match(/\u201c(.*)\u201d/)[1]), ["Rename it", "Save the rule", "Menu look"]);
+  for (const click_count of [1, 2]) page.row("dismiss-0").handlers.on_click({ click_count }, page.cx);
+  assert.equal(missed(page).length, 2);
+});
+
+test("a pick taken back in Docs isn't said to be lost, with a note in its place or its session closed", async () => {
+  const { say, answersTo } = await import("../../shared/doc-answers.js"), back = (doc, note = "") => { const [q] = doc.questions; say(doc, q, { pick: null, note, asked: { ...answersTo(doc).said[q.key].asked } }); };
+  const noted = await slowly(boardOf(LINE_9, MENU)); menuIn(); noted.press("recommend-all"); noted.tick(); noted.press("send-10"); await noted.lands(1);
+  back(host.state.shared["tc.docs.questions"][0], "neither, ask me tomorrow"); assert.deepEqual(missed(noted), []);
+  const doc = asking({ questions: [docQ("k1", "1", "Where to?")] }), closed = await slowly("## Needs you\n", [doc]); closed.press("recommend-all", `send-${PICKS}-k1`); await closed.lands(1);
+  docsHas({ ...doc, to: { address: null, name: "fix-sign-in" } }); assert.equal(missed(closed).length, 1); back(doc); assert.deepEqual(missed(closed), []);
+});
+
+test("an unnumbered question asked again with other choices drops the old line once it's answered", async () => {
+  const doc = asking({ questions: [docQ("k1", null, "Where to?")] }), page = await slowly("## Needs you\n", [doc]); page.press("recommend-all", `send-${PICKS}-k1`); await page.lands(1);
+  docsHas({ ...doc, questions: [docQ("k2", null, "Where to?", { options: LONGER })] }); assert.equal(missed(page).length, 1);
+  page.press("recommend-all", `send-${PICKS}-k2`); await page.lands(); assert.deepEqual(missed(page), []);
+});
+
 test("a pick taken back while it waited isn't said to be lost", async () => {
   const page = await slowly(); page.press("recommend-all", "send-9", "send-10");
   const { inbox } = latest, ask = inbox.answers().groups[0].asks[2]; inbox.answering.keep(ask, { ...inbox.answering.answer(ask), pick: null }); await page.lands(); // As another window would.
@@ -1287,7 +1334,7 @@ test("answers to a doc whose session closed on them say so over the list", async
   const page = await slowly("## Needs you\n", [doc]); host.state.terminals = host.state.terminals.filter((k) => k.address !== hq.address);
   page.press("recommend-all", `send-${PICKS}-k1`, `send-${PICKS}-k2`);
   host.state.shared["tc.docs.questions"] = [{ ...doc, to: { address: null, name: "fix-sign-in" } }]; host.state.shared["tc.docs.needs"] = needs; await page.lands(1);
-  assert.deepEqual([page.went, missed(page)], [["1a"], ["Your 1A and 2A didn't go to fix-sign-in: down. They're still in the doc."]]);
+  assert.deepEqual([page.went, missed(page)], [["1a"], ["Your 1A for \u201cWhere to?\u201d didn't go to fix-sign-in: down. It's still in the doc.", "Your 2A for \u201cAnd then?\u201d didn't go to fix-sign-in: down. It's still in the doc."]]);
 });
 
 test("one that waits its turn never goes to another session than its Send named", async () => {

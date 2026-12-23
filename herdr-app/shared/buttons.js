@@ -19,7 +19,7 @@ const glyph = (icon) => (typeof icon === "string" && icon.endsWith(".svg") ? svg
 export function iconButton(id, icon, enabled, t, onClick, tip, radius = lookOf(t).corner) {
   return square(t, id, tip, enabled ? lit(t, id, div(), { radius }) : div().id(id).rounded(radius)).text_color(enabled ? t.muted : t.dim + "80")
     .when(enabled, (e) => e.relative().cursor_pointer().hover((s) => s.text_color(t.foreground)))
-    .on_click((_e, cx) => { if (enabled) onClick(cx); }).child(glyph(icon));
+    .on_click((e, cx) => { if (enabled) onClick(cx, e); }).child(glyph(icon));
 }
 
 // An icon that stays highlighted while its option is on. Faded, it still works: it only

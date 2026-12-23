@@ -5,12 +5,12 @@
 
 import { hc, run, setShared, shared } from "herdr";
 import { alike, answerText, inDoc, isAnswered, sameChoice, sameQuestion, says } from "./shared/answer-text.js";
-import { BOARD_ANSWERS as OWN, answersTo, correctsAt, isChanged, keepAnswers, landed, leaveEarly, merged, say, sendUnderWay, sentAs, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
+import { ANSWERS, BOARD_ANSWERS as OWN, answersTo, correctsAt, isChanged, keepAnswers, landed, leaveEarly, merged, say, sendUnderWay, sentAs, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
 import { asksStill, DOC_QUESTIONS } from "./shared/docs-page.js";
 import { keyOf, slash } from "./shared/docs-open.js";
 import { logDecision } from "./shared/decided.js";
 import { called } from "./shared/hq.js";
-import { capital, listOf, shownLetter } from "./shared/decision.js";
+import { capital, shownLetter } from "./shared/decision.js";
 import { askedAgain, cameBack, hasBegun, hasStopped, isOut, isReworded, isUnsent, knownBy, reworking, lastSaidOf, sameAs, went as sentNow } from "./shared/sent-back.js";
 import { sendFailure } from "./shared/send.js";
 
@@ -220,6 +220,9 @@ export class Answering {
       const heard = { words: null, ...sentNow(asAsked(ask), onBoard && ask.doc ? inDoc(said, ask.board, ask.options) : said, { at, to: to || typed, who: ask.boardKey ? ask.who : null, via: ask.boardKey ? true : Boolean(to) && to !== typed }) };
       // A note written meanwhile still has to go.
       this.keep(ask, merged(this.answer(ask), heard));
+      // Nothing says it didn't go, should the same answer's own send fail or find its question gone.
+      for (const was of [...this.outgoing.values()].flatMap(({ asks }) => asks).concat([...this.queued.values()].flat().map((one) => one.ask))) if (isOne(was, ask)) was.typed = true;
+      this.unfail([ask]);
       if (ask.doc && ask.path) told.add(ask.path);
     }
     const latest = Math.max(...fresh.map((one) => one.at));
@@ -272,45 +275,48 @@ export class Answering {
   // Why a send didn't go, under the first of its questions that still has that answer to send, with how many do.
   failure(group, ask) {
     for (const { to, asks, why } of this.failed) {
-      const left = this.waiting(group).filter((one) => asks.some((was) => isOne(was, one) && (was.picked ?? null) === (this.answer(one).pick ?? null)));
+      const left = this.waiting(group).filter((one) => asks.some((was) => isOne(whereNow(was), one) && (was.picked ?? null) === (this.answer(one).pick ?? null)));
       if (left[0] && isOne(left[0], ask)) return `Couldn't send to ${to}: ${why}. Your ${left.length > 1 ? "answers are" : "answer is"} still here.`;
     }
     return null;
   }
-  // The rest of them, whose answer no question in `groups` has now: { says, asks }, one for each reason. Each says which question it
-  // was for, so it's never told of under another, and stays until that one is answered or it's dismissed.
+  // The rest of them, whose answer no question in `groups` has now: { says, ask } for each. It says which question it was for, so
+  // it's never told of under another, and stays until that one is answered or it's dismissed.
   missed(groups) {
-    const asked = groups.flatMap((group) => group.asks), now = (was) => asked.find((one) => isOne(was, one)), inDoc = (was) => was.doc && answersTo(was.doc).said[was.key], lost = new Map();
-    for (const { to, asks, why, at } of this.failed) for (const was of asks) {
-      const ask = now(was), answer = ask ? this.answer(ask) : inDoc(was);
-      if (ask ? answer.sent || (was.picked ? answer.pick : isAnswered(answer)) || this.isTakenBack(was, ask) : answer?.sent > at || (answer?.pick && answer.pick !== was.picked)) continue;
-      const says = `didn't go to ${to}: ${why}.`; lost.set(says, [...lost.get(says) ?? [], was]);
-    }
-    return [...lost].map(([says, asks]) => {
-      const isMany = asks.length > 1, kept = asks.every((was) => !now(was) && isUnsent(inDoc(was) || undefined));
-      const names = asks.map(({ id, picked }) => (picked ? `${id ?? ""}${shownLetter(picked)}` : id ? `note on ${id}` : "note"));
-      return { asks, says: `Your ${listOf(names)}${isMany ? "" : ` for \u201c${capital(titleOf(asks[0]))}\u201d`} ${says}${kept ? ` ${isMany ? "They're" : "It's"} still in the doc.` : ""}` };
-    });
+    const asked = groups.flatMap((group) => group.asks);
+    return this.failed.flatMap(({ to, asks, why }) => asks.map(whereNow).flatMap((was) => {
+      const ask = asked.find((one) => isOne(was, one)), kept = was.doc && answersTo(was.doc).said[was.key], answer = ask ? this.answer(ask) : kept;
+      // Sent another way since the press, like in Docs or in chat, or it has another answer now.
+      if (ask ? answer.sent || (was.picked ? answer.pick : isAnswered(answer)) : answer?.sent >= was.at || (was.picked && answer?.pick && answer.pick !== was.picked)) return [];
+      if (this.isTakenBack(was, ask)) return [];
+      const name = was.picked ? `${was.id ?? ""}${shownLetter(was.picked)}` : was.id ? `note on ${was.id}` : "note";
+      return [{ ask: was, says: `Your ${name} for \u201c${capital(titleOf(was))}\u201d didn't go to ${to}: ${why}.${!ask && isUnsent(kept || undefined) ? " It's still in the doc." : ""}` }];
+    }));
   }
-  // Whether its pick was taken back, in Docs or another window, rather than lost with its question: that leaves an answer with none.
+  // Whether its pick was taken back, in Docs or another window, rather than lost with its question: that leaves an answer without
+  // it. `ask` is what asks it now, if anything does.
   isTakenBack(was, ask) {
-    const now = this.early(ask, (early) => early) ?? (ask.doc ? answersTo(ask.doc) : own()).said[ask.key];
-    return Boolean(now?.asked?.of) && !isAnswered(now) && alike(says(was.options, was.picked)) === alike(says(ask.options, was.picked));
+    const now = ask ? this.early(ask, (early) => early) ?? (ask.doc ? answersTo(ask.doc) : own()).said[ask.key] : was.doc && answersTo(was.doc).said[was.key];
+    return Boolean(now?.asked?.of) && !(was.picked ? now.pick : isAnswered(now)) && (!ask || alike(says(was.options, was.picked)) === alike(says(ask.options, was.picked)));
   }
-  fail(group, asks, why) { this.unfail(asks); this.failed.push({ to: called(group.to.name, group.to.address), asks, why, at: Date.now() }); }
+  fail(group, asks, why) {
+    this.unfail(asks);
+    const left = asks.filter((ask) => !ask.typed);
+    if (left.length) this.failed.push({ to: called(group.to.name, group.to.address), asks: left, why });
+  }
   // Nor is it said of one asked again with other choices, once that is answered.
-  unfail(asks) { this.failed = this.failed.map((one) => ({ ...one, asks: one.asks.filter((was) => !asks.some((ask) => isOne(was, ask) || (was.id && was.id === ask.id && sameQuestion(titleOf(was), titleOf(ask)) && isTheirs(was, ask)))) })).filter((one) => one.asks.length); }
+  unfail(asks) { this.failed = this.failed.map((one) => ({ ...one, asks: one.asks.filter((old) => { const was = whereNow(old); return !asks.some((ask) => isOne(was, ask) || isAskedAgain(was, ask)); }) })).filter((one) => one.asks.length); }
 
   // Sends the answers named in `ids` (`idOf`), or all that wait. One sent while another to the same session is on its way
   // goes right after it, since they're kept in the same places, and only if it's still asked by the same session and answered as it was then.
   async send(group, cx, ids = this.waiting(group).map((ask) => idOf(group, ask))) {
     if (this.outgoing.has(group.id)) {
-      const more = group.asks.filter((ask) => ids.includes(idOf(group, ask)) && !this.holds(group, ask)).map((ask) => ({ ask: { ...ask, picked: this.answer(ask).pick }, meant: this.meant(ask), to: group.to.address }));
+      const more = group.asks.filter((ask) => ids.includes(idOf(group, ask)) && !this.holds(group, ask)).map((ask) => ({ ask: { ...ask, picked: this.answer(ask).pick, at: Date.now() }, meant: this.meant(ask), to: group.to.address }));
       this.unfail(more.map(({ ask }) => ask));
       if (more.length) { this.queued.set(group.id, [...this.queued.get(group.id) ?? [], ...more]); cx.notify(); }
       return;
     }
-    const list = this.waiting(group).filter((ask) => ids.includes(idOf(group, ask))), began = Date.now();
+    const list = this.waiting(group).filter((ask) => ids.includes(idOf(group, ask))).map((ask) => ({ ...ask })), began = Date.now();
     if (!list.length || this.sending(group)) return;
     const went = Object.fromEntries(list.map((ask) => [ask.key, this.answer(ask)])), going = { group, id: `side-${Date.now()}-${Math.random()}`, asks: list };
     this.unfail(list);
@@ -345,7 +351,7 @@ export class Answering {
       for (const path of new Set(group.asks.filter((ask) => ask.doc).flatMap((ask) => sentAs(ask.doc, idIn(going.id, ask.doc)).map(({ key }) => (key === ask.doc.key ? ask.path : key))))) tellDocs(`answered=${path}`);
     } catch (e) {
       why = e?.message ?? String(e);
-      this.fail(group, list.map((ask) => ({ ...ask, picked: went[ask.key].pick })), why);
+      this.fail(group, list.map((ask) => ({ ...ask, picked: went[ask.key].pick, at: began })), why);
     }
     const next = this.queued.get(group.id);
     this.outgoing.delete(group.id); this.queued.delete(group.id);
@@ -376,6 +382,14 @@ export const idOf = (group, ask) => `${group.id}|${ask.boardKey ?? ask.key}`;
 const isOne = (a, b) => (a.boardKey && b.boardKey ? a.boardKey === b.boardKey || isSameInDoc(a, b) || (isReworded(knownBy({ ...a, options: a.board }), { ...b, options: b.board }) && isTheirs(a, b))
   : isSameInDoc(a, b) || (Boolean(a.doc && b.doc) && a.doc.key === b.doc.key && isReworded(knownBy(asAsked(a)), asAsked(b))));
 const isSameInDoc = (a, b) => Boolean(a.doc && b.doc) && a.doc.key === b.doc.key && a.key === b.key;
+// Whether it's the same question with other choices.
+const isAskedAgain = (a, b) => (a.id ?? null) === (b.id ?? null) && sameQuestion(titleOf(a), titleOf(b)) && (a.doc && b.doc ? a.doc.key === b.doc.key : isTheirs(a, b));
+// One whose doc moved, in the doc its answer went along to.
+const whereNow = (ask) => {
+  if (!ask.doc || answersTo(ask.doc).said[ask.key]) return ask;
+  const [key, more] = Object.entries(shared(ANSWERS) ?? {}).filter(([, { said } = {}]) => isReworded(said?.[ask.key]?.asked, asAsked(ask))).map(([key]) => key);
+  return key && !more ? { ...ask, doc: { ...ask.doc, key }, path: null } : ask;
+};
 // When a link's answer went, or 0.
 const sentIn = (link) => answersTo({ key: link.doc }).said[link.key]?.sent || 0;
 // A question as its answer is kept with it: where a doc asks it too, in the doc's words, since Docs looks for it by them.

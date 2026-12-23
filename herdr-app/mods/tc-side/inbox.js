@@ -844,9 +844,9 @@ export class Inbox {
   }
   // One whose question is gone or changed has no row to say it on, so it's over them all until it's dismissed.
   missed(t) {
-    return this.answering.missed(this.answers().groups).map(({ asks, says }, i) => this.lay(`missed-${i}`, h_flex().id(`send-missed-${i}`).pl(8).py(6).gap(GAP).flex_none().items_start()
+    return this.answering.missed(this.answers().groups).map(({ ask, says }, i) => this.lay(`missed-${i}`, h_flex().id(`send-missed-${i}`).pl(8).py(6).gap(GAP).flex_none().items_start()
       .child(div().flex_1().min_w(0).text_color(t.error_words).line_height(`${LINE_PX}px`).child(says))
-      .child(h_flex().h(LINE_PX).flex_none().items_center().child(iconButton(`dismiss-${i}`, "mods/tc-docs/x.svg", true, t, (cx) => { this.answering.unfail(asks); cx.notify(); }, "Dismiss")))));
+      .child(h_flex().h(LINE_PX).flex_none().items_center().child(iconButton(`dismiss-${i}`, "mods/tc-docs/x.svg", true, t, (cx, e) => { if (isTwice(e)) return; this.answering.unfail([ask]); cx.notify(); }, "Dismiss")))));
   }
 
   doc(t, doc, now, apart, room, done = false) {
