@@ -633,9 +633,10 @@ export class Reader {
       .children(listed.map((file) => {
         // A name keeps its whole self while its note does too, and past that at least 45% of the line.
         const note = sections.get(file.path)?.note ?? oneLine(file) ?? "", path = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
-        // The path only where the row doesn't have all of it: most show the name alone.
+        // The path only where the row doesn't have all of it, since most show the name alone, and the note where it's cut.
         const name = this.names.get(file.path), nameMost = narrow ? column : Math.max(Math.round(column * 0.45), column - slots.add - slots.del - (file.viewed ? 90 : 64) - textPx(note, TEXT));
-        const tip = [(name !== path || textPx(name, TEXT) > nameMost) && path, note].filter(Boolean).join("\n");
+        const noteRoom = narrow ? 0 : column - slots.add - slots.del - (file.viewed ? 90 : 64) - Math.min(textPx(name, TEXT), nameMost), noted = narrow ? fits(file, note) : textPx(note, TEXT) <= noteRoom;
+        const tip = [(name !== path || textPx(name, TEXT) > nameMost) && path, !noted && note].filter(Boolean).join("\n");
         return h_flex().id(`line-${file.path}`).ml(-8).mr(-8).h(32).px(8).gap(10).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `line-${file.path}`))
           .map(tipOn(t, `line-${file.path}`, tip)).when(Boolean(file.viewed), (e) => e.opacity(0.7))
           .on_click((_e, cx) => { if (onPage.has(file.path)) this.goTo(file.path); else this.panel.toList(file.path, null, cx); cx.notify(); })

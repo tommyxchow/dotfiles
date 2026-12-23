@@ -869,7 +869,7 @@ test("a huge file's counts are shortened in its row, so they don't take the name
   const panel = await panelOnRepo(files), rows = files.map((file) => panel.fileRow(file, theme(), panel.countSlots(files)));
 
   assert.deepEqual(rows.map((row) => kids(row).slice(-2).map(text)), [["+999", "−1K"], ["+1.3K", "−9.9K"], ["+10K", "−15K"]]);
-  assert.equal(rows[2].tip, "2.js\n+9,950 −15,000");
+  assert.equal(rows[2].tip, "+9,950 −15,000");
 });
 
 test("the comment count shows only on the row of the session a send would reach", async () => {
@@ -1865,14 +1865,21 @@ test("the current find match draws its text in the theme's darkest color, readab
   assert.equal(style(current[0], "text_color"), theme().ansi0);
 });
 
+test("a file whose folder is cut says its path on hover, however little room there is", async () => {
+  const files = [{ path: "src/components/customers/invoices/table/row.tsx", status: "M", add: 1, del: 1 }, { path: "a.js", status: "M", add: 1, del: 1 }], panel = await panelOnRepo(files);
+  const tips = (width) => { panel.width = width; return files.map((file) => panel.fileRow(file, theme(), panel.countSlots(files)).tip); };
+  for (const width of [200, 320, 420]) assert.deepEqual(tips(width), [files[0].path, undefined], `${width}px`);
+  assert.deepEqual(tips(700), [undefined, undefined]);
+});
+
 test("a file git rm --cached left on disk says so on its row, and still opens in Files", async () => {
   const panel = await panelOnRepo([{ path: "notes.txt", status: "D", add: 0, del: 1, fresh: false, onDisk: true }, { path: "gone.txt", status: "D", add: 0, del: 1, fresh: false }]);
   panel.open = "notes.txt";
 
   const root = panel.render(cx);
 
-  assert.equal(find(root, "file-notes.txt").tip, "notes.txt\nRemoved from git, still on disk");
-  assert.equal(find(root, "file-gone.txt").tip, "gone.txt", "a plain deletion needs no more said");
+  assert.equal(find(root, "file-notes.txt").tip, "Removed from git, still on disk");
+  assert.equal(find(root, "file-gone.txt").tip, undefined, "a plain deletion needs no more said");
   assert.equal(find(root, "open-files").tip, "Open in Files");
 });
 

@@ -2723,15 +2723,21 @@ export default class Changes extends View {
     return this.listWidth() - besides - Number(this.columned()); // The column's own line.
   }
 
+  // What a file's row leaves out: its path where that isn't all there, and lines too many to write in full.
+  rowTip(f, room) {
+    const name = basename(f.path), folder = f.path.slice(0, -name.length - 1), whole = !f.oldPath && (!this.width || textPx(name, TEXT) + (folder && FOLDER_GAP + textPx(folder, TEXT)) <= room);
+    return [!whole && `${f.oldPath ? `${f.oldPath} → ` : ""}${f.path}`, f.onDisk && "Removed from git, still on disk", Math.max(f.add, f.del) >= 1000 && `+${thousands(f.add)} −${thousands(f.del)}`].filter(Boolean).join("\n");
+  }
+
   // One already viewed steps back, with a check in place of its letter.
   fileRow(f, t, slots) {
-    const open = this.open === f.path, viewed = Boolean(f.viewed), dim = open ? lookOf(t).faint : t.dim;
+    const open = this.open === f.path, viewed = Boolean(f.viewed), dim = open ? lookOf(t).faint : t.dim, room = this.pathRoom(slots, f), tip = this.rowTip(f, room);
     const cell = (text, width, color) => h_flex().flex_none().min_w(width).justify_end().text_color(color).when(viewed, (e) => e.opacity(0.7)).when(Boolean(text), (e) => e.child(figures(text, TEXT)));
     return listRow(t, open).id(`file-${f.path}`).gap(8)
-      .text_size(TEXT).tooltip(`${f.oldPath ? `${f.oldPath} → ` : ""}${f.path}${f.onDisk ? "\nRemoved from git, still on disk" : ""}${Math.max(f.add, f.del) >= 1000 ? `\n+${thousands(f.add)} −${thousands(f.del)}` : ""}`)
+      .text_size(TEXT).when(Boolean(tip), (e) => e.tooltip(tip))
       // The open row's stronger fill leaves the plain amber too faint in light, so its M takes the deeper one.
       .child(h_flex().w(ICON).flex_none().text_color(viewed ? dim : open && f.status === "M" ? t.changed_words : statusColor(f.status, t)).child(swap(t, `seen-${f.path}`, viewed, div().child(f.status), svg("mods/workspace-chrome/check.svg").size(ICON))))
-      .child(h_flex().flex_1().min_w(0).overflow_hidden().text_color(!viewed ? t.foreground : open ? t.muted : t.dim).children(this.pathParts(f, this.pathRoom(slots, f), t, false, dim)))
+      .child(h_flex().flex_1().min_w(0).overflow_hidden().text_color(!viewed ? t.foreground : open ? t.muted : t.dim).children(this.pathParts(f, room, t, false, dim)))
       .when(f.add > 0, (e) => e.child(cell(`+${compact(f.add)}`, slots.add, t.added_words)))
       .when(slots.del > 0 && (f.add > 0 || f.del > 0), (e) => e.child(cell(f.del > 0 && `−${compact(f.del)}`, slots.del, t.removed)));
   }
