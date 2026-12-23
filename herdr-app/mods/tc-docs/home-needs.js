@@ -12,7 +12,7 @@ import { openList } from "./shared/docs-open.js";
 import { NAME_GAP } from "./shared/activity-view.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
-import { textPx } from "./shared/lines.js";
+import { textPx, twoLines } from "./shared/lines.js";
 import { PICK, checkOver, lifted, lit } from "./shared/motion.js";
 import { askIn, besideAsk, cardsIn } from "./shared/red-card.js";
 import { tipOn } from "./shared/tip.js";
@@ -102,14 +102,17 @@ function asksTable(t, name, item, { list, most }, room, done) {
 
 // How wide "Mark as done" is.
 const MARK = textPx("Mark as done", TEXT) + 26;
+// Under this much room the line under a question has what's recommended and when, and not its doc's name too.
+const LEAN = 780;
 
 // How wide what a card is from is: its doc or its session, and when.
 const fromPx = (item) => [item.doc ?? item.from, item.kind === "question" && item.doc ? item.from : null, item.at && day(item.at)].filter(Boolean).reduce((sum, fact) => sum + textPx(fact, TEXT) + 10 + (item.app && fact === item.from ? ICON + NAME_GAP : 0), -8);
 
 // `one` keeps several questions to one line, the rest on hover, so what's under the cards stays in sight. `still` is what a
 // doc still asks and how many of those to list, { list, most }, and `ends` how wide what a card is from can be. Only the
-// `first` card has the solid button, so there's one place to start and not a column of equal ones. `marked` is whether any card has a Mark as done.
-function card(t, item, room, tight, done, one, actionOn, still, first, ends, marked) {
+// `first` card has the solid button, so there's one place to start and not a column of equal ones. `marked` is whether any card has a Mark as done,
+// and `lean` leaves out the doc's name on a line too narrow for that and what's recommended.
+function card(t, item, room, tight, done, one, actionOn, still, first, ends, marked, lean) {
   const { go: act, action } = actOf(item, actionOn), go = done ? () => {} : act, name = `needs-${item.id}`, listed = still?.most > 0;
   // Words that only spell out the questions give way to the doc's name where those are listed under it.
   const spelled = listed && item.doc && SEVERAL.test(item.title), asks = spelled ? item.doc : item.number ? `${item.number}. ${item.title}` : item.title;
@@ -117,20 +120,22 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
   const best = item.pick ? item : still, under = room < BESIDE_AT, pick = best?.pick && !(under && tight) && `${advised(best)}: ${[best.pick, best.why].filter(Boolean).join(/[.!?]$/.test(best.pick) ? " " : ". ")}`, led = pick && !under;
   // What the button does says the pick too, so it's only here without one, and then it names the session, and in a narrow pane has the time's room.
   const does = pick ? null : action.does;
-  const facts = [spelled ? null : item.doc ?? (item.kind === "agent" && item.title !== `${item.from} needs you` ? item.from : null), item.kind === "question" && !does ? item.from : null, item.at && !(under && does) && day(item.at)].filter(Boolean), icon = item.from ? harnessIcon(t, name, item.app, item.runs) : [];
+  const slim = Boolean(lean && led && item.doc), facts = [spelled || slim ? null : item.doc ?? (item.kind === "agent" && item.title !== `${item.from} needs you` ? item.from : null), item.kind === "question" && !does ? item.from : null, item.at && !(under && does) && day(item.at)].filter(Boolean), icon = item.from ? harnessIcon(t, name, item.app, item.runs) : [];
   const over = t.motion?.has(`${name}-lift`), mark = item.kind === "doc" && textButton(`${name}-done`, "Mark as done", t, (cx) => { if (!over) go(cx); else if (!done) run(`tc-docs.asked-done=${JSON.stringify({ path: item.path, ask: item.title })}`); }, null, true).opacity(over ? 1 : 0).transition("opacity", PICK); // Under the pointer only, as in Docs, and until then a tap there is one on the card.
   const buttons = (row) => row.id(`${name}-acts`).flex_none().gap(6).items_center().opacity(done ? 0 : 1).transition("opacity", PICK);
   const besides = ACTION_WIDTH + (marked ? 14 + MARK : 0); // The buttons' room, Mark as done's own on every card once one of them has it, so words end at one edge.
-  const words = room - 28 - 8 - 12 - (under ? 0 : besides + 12);
+  const apart = room - 28 - 8 - 12 - (under ? 0 : besides + 12), whole = apart + besides - ACTION_WIDTH;
+  // One that fits on its line without that room gets it, and then Mark as done comes up on the line under it.
+  const runs = !under && marked && textPx(asks, ASK) <= whole && twoLines(asks, ASK, apart).rest, words = runs ? whole : apart;
   const most = Math.round(words * 0.4); // Of its line, for a doc's title beside what the button does.
   const { lines, tip } = askIn(t, asks, words, one && item.kind === "doc" && SEVERAL.test(asks));
   const { box } = lookOf(t), red = (part) => mix(t.background, t.needs, part), button = () => actionButton(t, `${name}-go`, action.kind, (cx) => { if (!done) action.press(cx); cx.notify(); }, { ...action, quiet: !first });
   // What it's from. After what's recommended it ends the line, and gives Mark as done its place under the pointer.
   const from = () => h_flex().min_w(0).gap(10).items_center().when(Boolean(led), (e) => e.id(`${name}-from`).w(ends).flex_none().justify_end().opacity(mark && over && !done ? 0 : 1).transition("opacity", PICK))
     .children(facts.map((fact, i) => { const words = i && fact !== item.from ? div().flex_none() : (!does ? div().min_w(0) : div().flex_none().max_w(most)).truncate().when(!led, (e) => e.text_color(t.muted)); return fact === item.from && icon.length ? h_flex().min_w(0).gap(NAME_GAP).items_center().children(icon).child(words.child(fact)) : words.child(fact); }));
-  const clear = (el) => el.when(!under && marked, (e) => e.pr(MARK + 6)); // Of Mark as done, which sits over the end of these lines.
+  const clear = (el) => el.when(!under && marked && !runs, (e) => e.pr(MARK + 6)); // Of Mark as done, which sits over the end of these lines.
   return lifted(t, name, lit(t, `${name}-card`, h_flex().bg(t.background), { radius: box - 1, color: red(0.06), press: red(0.1), layer: name }).w_full().px(CARD_X).py(tight ? CARD_Y_SHORT : CARD_Y).gap(12).items_start().rounded(box).border_1().border_color(edgeRed(t)).cursor_pointer()
-    .map(tipOn(t, `${name}-card`, tip)).on_click((_e, cx) => { go(cx); cx.notify(); })
+    .map(tipOn(t, `${name}-card`, tip ?? (slim ? item.doc : null))).on_click((_e, cx) => { go(cx); cx.notify(); })
     .child(glow(t, box - 1))
     .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `${name}-mark`, div().size(8).rounded_full().bg(t.needs), done, CHECK).mx(-3)))
     .child(v_flex().flex_1().min_w(0)
@@ -140,7 +145,7 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
         .when(Boolean(does), (row) => row.child(div().min_w(0).truncate().text_color(t.muted).child(does)))))
       .when(listed, (e) => e.child(asksTable(t, name, item, still, words, done)))
       .when(under, (e) => e.child(buttons(h_flex()).pt(8).child(button()).when(Boolean(mark) && words >= besides, (row) => row.child(mark)))))
-    .when(!under, (e) => e.child(besideAsk(buttons(h_flex()), !led && !does && !facts.length).relative().when(Boolean(mark), (row) => row.child(div().absolute().top(0).right(ACTION_WIDTH + 6).child(mark))).child(button()))), (cx) => { go(cx); cx.notify(); });
+    .when(!under, (e) => e.child(besideAsk(buttons(h_flex()), !led && !does && !facts.length).relative().when(Boolean(mark), (row) => row.child(div().absolute().top(runs ? 14 : 0).right(ACTION_WIDTH + 6).child(mark))).child(button()))), (cx) => { go(cx); cx.notify(); });
 }
 
 export function needs(t, view, cx) {
@@ -156,7 +161,7 @@ export function needs(t, view, cx) {
   const told = asked.map((list, i) => list.length === 1 && worded(shown[i].title).includes(worded(list[0].title))), shares = shareOf(asked.map((list, i) => (told[i] ? 0 : list.length)), at.rows.asks);
   const asksOf = new Map(shown.map((item, i) => [item.id, told[i] ? { ...asked[i][0], ...(short && { pick: "" }), most: 0 } : { list: asked[i], most: shares[i] }]));
   // Where a card's line ends on what it's from, that has one width on all of them, so what's recommended runs as far on each.
-  const ends = Math.min(Math.round(room * 0.3), Math.max(MARK, ...shown.filter((item) => item.pick || asksOf.get(item.id).pick).map(fromPx)));
+  const lean = room < LEAN, ends = Math.min(Math.round(room * 0.3), Math.max(MARK, ...shown.filter((item) => item.pick || asksOf.get(item.id).pick).map((item) => fromPx(lean ? { ...item, doc: null } : item))));
   const marked = cards.some(({ item }) => item.kind === "doc");
   const words = [said.lead, said.says].filter(Boolean).join(" "), beside = textPx(words, headline) + 24 + textPx(stands, LEAD) + (said.clear ? headline : 0) <= room;
   // The check hangs in the page's edge where that has the room, so the words keep the column's line.
@@ -173,6 +178,6 @@ export function needs(t, view, cx) {
       .children([said.clear && cheer()].filter(Boolean).map((line) => div().text_size(ASK).text_color(t.muted).child(line)))
       .when(Boolean(said.older), (e) => e.child(h_flex().pt(6).child(textButton("older-docs", "Open Docs", t, () => openList())))))
     .child(motion.room(LEAVING, short ? 6 : 10))
-    .children(cards.flatMap(({ item, open, done }) => motion.folded(`needs-${item.key}`, open, () => [card(t, item, room, short, done, !at.tall && !at.two && cards.length > 1, view.actionOn, asksOf.get(item.id), item.key === shown[0]?.key, ends, marked)], 8)))
+    .children(cards.flatMap(({ item, open, done }) => motion.folded(`needs-${item.key}`, open, () => [card(t, item, room, short, done, !at.tall && !at.two && cards.length > 1, view.actionOn, asksOf.get(item.id), item.key === shown[0]?.key, ends, marked, lean)], 8)))
     .when(Boolean(more), (e) => e.child(h_flex().pt(8).child(textButton("needs-more", more, t, () => view.showAll(!view.allNeeds), null, true).ml(-10).mb(-4))));
 }

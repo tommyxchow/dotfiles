@@ -120,7 +120,14 @@ export class HomePage {
   home(t, view, cx) {
     const { at } = view, draw = (sections) => sections.map((part) => part(t, view, cx)).filter(Boolean);
     const column = (parts, width) => v_flex().w(width).flex_none().gap(at.short ? SECTION_SHORT : SECTION).children(parts);
-    const main = draw(SECTIONS.main), more = draw(SECTIONS.more), side = (at.abreast ? SECTIONS.halves : [SECTIONS.side]).map(draw).filter((parts) => parts.length).map((parts) => column(parts, at.side));
+    const main = draw(SECTIONS.main), more = draw(SECTIONS.more), sides = (at.abreast ? SECTIONS.halves : [SECTIONS.side]).map(draw).filter((parts) => parts.length);
+    // With nothing for the other half, what there is takes both, so no half stands empty beside cut words.
+    if (at.abreast && sides.length === 1) {
+      const [all] = sides, half = Math.ceil(all.length / 2);
+      if (all.length > 1) sides.splice(0, 1, all.slice(0, half), all.slice(half));
+      else return column([...main, ...SECTIONS.halves.flat().map((part) => part(t, { ...view, at: { ...at, side: at.main } }, cx)).filter(Boolean), ...more], at.main);
+    }
+    const side = sides.map((parts) => column(parts, at.side));
     if (at.two) return h_flex().items_start().gap(at.gap).child(column([...main, ...more], at.main)).children(side.map((one) => one.pt(4)));
     return column([...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(side)] : []), ...more], at.main);
   }

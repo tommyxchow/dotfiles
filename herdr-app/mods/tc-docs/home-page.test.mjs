@@ -175,6 +175,24 @@ test("what a card is from ends its line, and gives way to Mark done under the po
   assert.deepEqual(said().at(-1), [`tc-docs.asked-done=${JSON.stringify({ path: "/docs/1.md", ask: "1. Which one is 1.1?" })}`]);
 });
 
+test("a question that fits beside its button isn't wrapped for Mark as done, which comes up under its line instead", async () => {
+  const card = async (title, width) => {
+    const page = await mod({ ...shared(asks([{ ...doc(1), title }]), work()), width });
+    page.docs.docs = [asking(1, 1)];
+    const at = page.at("needs-doc 1-card"), acts = find(at, "needs-doc 1-acts");
+    return { lines: findAll(at, (n) => style(n, "line_height") === "22px").length, top: style(kids(acts)[0], "top") };
+  };
+  assert.deepEqual(await card("1. What shows while it waits for the nav?", 660), { lines: 1, top: 14 });
+  assert.deepEqual(await card("1. What shows while it waits?", 1500), { lines: 1, top: 0 }, "beside it, both fit");
+  assert.equal((await card("1. What shows while the nav waits for the session, and for how long does it stay?", 660)).lines, 2);
+});
+
+test("a narrow card says what's recommended and when, with its doc's name on hover", async () => {
+  const from = async (width) => { const page = await mod({ ...shared(asks([{ ...doc(1), title: "1. Which one is 1.1?" }]), work()), width }); page.docs.docs = [asking(1, 1)]; const card = page.at("needs-doc 1-card"); return [/Doc 1/.test(text(find(card, "needs-doc 1-from"))), card.tip ?? find(card, "needs-doc 1-card")?.tip ?? null]; };
+  assert.deepEqual(await from(660), [false, "Doc 1"]);
+  assert.deepEqual(await from(1500), [true, null]);
+});
+
 test("a question with a card of its own isn't listed in its doc's too", async () => {
   const own = { id: "question 1", kind: "question", number: "1", title: "Which one is 1.1?", from: null, doc: "Doc 1", path: doc(1).path, question: "1", letter: "b", pick: "Drop 1", why: "It goes.", address: null };
   const page = await mod(shared(asks([own, { ...doc(1), title: "3 choices" }]), work()));
@@ -568,6 +586,17 @@ test("on a half the lists are two abreast, with the grid at the end", async () =
   page.it.data.windows = () => [{ id: "5h", name: "5 hours", used: 20 }];
   const order = findAll(page.draw(), (n) => /^section-(today|usage|commits)$/.test(n.elementId ?? "")).map((n) => n.elementId);
   assert.deepEqual(order.slice(-2), ["section-usage", "section-commits"]);
+});
+
+test("with nothing for the other half, a lone list takes the whole width and more of them share it", async () => {
+  const wide = async (id, used) => {
+    const page = await mod({ ...shared(CLEAR, work()), width: 740 }); page.docs.docs = [written("new", "# Something new\n\nWords.\n")]; page.it.data.windows = () => used;
+    const has = (n) => n === id || kids(n).some((kid) => kid?.elementId === id), columns = findAll(page.draw(), (n) => typeof style(n, "w") === "number" && has(n));
+    return style(columns.at(-1), "w");
+  };
+  const used = [{ id: "5h", name: "5 hours", used: 20 }], [docs, usage, alone] = [await wide("section-docs", used), await wide("section-usage", used), await wide("section-docs", [])];
+  assert.equal(docs, usage);
+  assert.ok(alone > docs * 2, `${alone} beside ${docs}`);
 });
 
 test("resting on a day says what was made in it, by repo", async () => {

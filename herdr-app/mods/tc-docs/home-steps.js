@@ -69,7 +69,7 @@ export function loose(t, { work, at, clicks }) {
     // Sessions' names can be whole phrases, so those are cut first, then what isn't pushed. A pull request's
     // few words stay whole, and a name keeps a dozen letters.
     return pressable(t, `loose-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo)).h(ROW).gap(8).items_center()
-      .child(icon(row.icon, hueIn(t, row.hue) ?? t.dim)).child(h_flex().min_w(0).gap(8).items_baseline().child(div().id(`loose-name-${row.id}`).min_w(Math.min(NAME_LEAST, Math.ceil(textPx(row.name, LEAD)))).truncate().text_ellipsis_middle().map(tipOn(t, `loose-name-${row.id}`, row.name, { cut: LEAD })).text_size(LEAD).font_medium().text_color(t.foreground).child(row.name))
+      .child(icon(row.icon, hueIn(t, row.hue) ?? t.dim)).child(h_flex().flex_1().min_w(0).gap(8).items_baseline().child(div().id(`loose-name-${row.id}`).min_w(Math.min(NAME_LEAST, Math.ceil(textPx(row.name, LEAD)))).truncate().text_ellipsis_middle().map(tipOn(t, `loose-name-${row.id}`, row.name, { cut: LEAD })).text_size(LEAD).font_medium().text_color(t.foreground).child(row.name))
       .when(Boolean(counts), (e) => e.child(lineCounts(t, counts, TEXT).mr(-3))) // As far from its words as from each other.
       .child(div().id(`loose-stands-${row.id}`).map((e) => (row.url && !row.by?.length ? e.flex_none() : e.min_w(0).truncate())).map(tipOn(t, `loose-stands-${row.id}`, stands, { cut: TEXT })).text_color(hue).child(stands))).child(row.url ? leaves(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12));
   };
