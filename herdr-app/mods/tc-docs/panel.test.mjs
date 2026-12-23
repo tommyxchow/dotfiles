@@ -830,6 +830,22 @@ test("a changed paragraph keeps its text plain but for the sentences that are ne
   assert.deepEqual(fills(), [[true, false], [false, true]], "two in a row are one block");
 });
 
+test("the blue of what's new ends round on each side of an answered question, shut or opened again", async () => {
+  const name = "asked.md", old = Array.from({ length: 12 }, (_, i) => `Paragraph ${i} stays as it was in every save.`).join("\n\n"), files = { [name]: `# Asked\n\nVerdict: needs you: pick.\n\n## 1. Which?\n\n${old}\n` };
+  const page = await open(files, here), { docs, draw, cx } = page;
+  docs.show(key(name), cx); pass(31, page);
+  files[name] = files[name].replace("## 1. Which?\n", "## 1. Which?\n\nNew over it.\n\n- **a. Blue.** Recommended: it matches.\n- **b. Gray.** Quieter.\n\nNew under it.\n"); await docs.load(cx);
+  // What each new part says, with whether its blue is round at the top and at the bottom.
+  const fills = () => docs.doc().blocks.flatMap((block, i) => findAll(find(draw(), `piece-${key(name)}|${i + 1}`), isFill).filter((n) => style(n, "rounded_t") !== undefined).map((n) => [block.text.slice(0, 9), style(n, "rounded_t") > 0, style(n, "rounded_b") > 0]));
+  const choices = [["- **a. Bl", false, false], ["- **b. Gr", false, false]];
+  assert.deepEqual(fills(), [["New over ", true, false], ...choices, ["New under", false, true]], "one block while it asks");
+  const [q] = (await loadMod("tc-docs/questions.js")).questionsIn(docs.doc()); hurry(cx);
+  host.state.shared["tc.docs.answers"] = { [key(name)]: { from: null, said: { [q.key]: { pick: "a", sent: Date.now() } } } }; over(draw);
+  assert.deepEqual(fills(), [["New over ", true, true], ["New under", true, true]], "the line it shut to isn't blue");
+  click(find(draw(), `answered-${q.key}`), cx); over(draw);
+  assert.deepEqual(fills(), [["New over ", true, true], ["- **a. Bl", true, false], ["- **b. Gr", false, false], ["New under", false, true]], "nor is the line over the choices");
+});
+
 test("a paragraph that only lost a sentence has nothing new in it, and one read before sentences were kept is marked whole", async () => {
   const name = "shorter.md", files = { [name]: "# Shorter\n\nStays. Goes.\n\nThe same.\n" }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key(name), cx); pass(31, page);

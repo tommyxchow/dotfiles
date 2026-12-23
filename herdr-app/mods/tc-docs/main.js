@@ -2068,11 +2068,19 @@ export default class Docs extends View {
   saysNew(doc, index) { return !marks(doc).rewritten && isNewSection(doc.blocks, index, (i) => this.isNew(i)); }
   // Whether a new choice says so: only among old ones, since a question that's all new needs no word on each.
   newInOld(doc, q) { return !marks(doc).rewritten && q.options.some(({ at }) => !this.isNew(at)); }
+  // Whether an answered question's line, which isn't blue, is between a piece and the one before it: over the choices, or
+  // in place of them once they have shut. While they shut for the first time the blue closes up with them.
+  lineBetween(doc, index) {
+    const q = this.asks.find(({ options }) => index >= options[0].at && index <= options.at(-1).at + 1);
+    if (!q || !this.answers.said(doc)[q.key]?.sent) return false;
+    const moving = this.motion.folds.has(choicesOf(doc, q));
+    return (index === q.options[0].at && !(moving && this.answers.justSent.has(q.key))) || (!moving && !this.search.open && this.answers.folded(doc, q));
+  }
   piece(t, doc, block, index, across, cx) {
     const inCard = (i) => i >= doc.tldr?.at && i < doc.tldr.to;
     if (inCard(index)) return div(); // At the top, with the verdict.
     const id = `${doc.key}|${index + 1}`, width = across.column, parts = this.tinted[index];
-    const runs = (i) => this.isNew(i - 1) && !inCard(i - 1) && this.isNew(i) && !inCard(i) && !breaksIn(doc).has(i), fresh = this.isNew(index) ? { above: runs(index), below: runs(index + 1), lit: this.comments.marks(t, index) } : null;
+    const runs = (i) => this.isNew(i - 1) && !inCard(i - 1) && this.isNew(i) && !inCard(i) && !breaksIn(doc).has(i) && !this.lineBetween(doc, i), fresh = this.isNew(index) ? { above: runs(index), below: runs(index + 1), lit: this.comments.marks(t, index) } : null;
     const changed = (parts ?? []).map(([from, to]) => [from, to, lookOf(t).fresh]);
     const found = this.found(t, doc, index + 1), onLink = (url, cx) => this.openLink(url, doc)(cx);
     const asked = this.answers.at(doc, index, this.asks), within = asked ? null : this.asks.find((q) => index > q.options[0].at && index < q.options.at(-1).at);
