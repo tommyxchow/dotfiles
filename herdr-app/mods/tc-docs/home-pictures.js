@@ -2,7 +2,8 @@
 // (plugins/tc/skills/uat/picture.mjs): the one spot worth a glance, with what's around it for the card at rest and whole for the one that
 // opens. It's in card/ in a folder of the agent's own. Most agents have none, and their cards are words.
 
-import { home } from "herdr";
+import { appHome, checking, home } from "herdr";
+import * as fs from "fs/promises";
 import { image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { imageCopier } from "./shared/doc-images.js";
@@ -14,9 +15,15 @@ import { PICTURE } from "./home-style.js";
 // A picture is saved a few times a day, and asking is one small file read for each folder.
 const EVERY_MS = 30_000;
 
-// Shared by every Home, so one opened later draws whole at once: address -> { from, dark, light }, each { small, big } of { image, width, height }.
+// Shared by every Home, so one opened later draws whole at once: address -> { from, born, dark, light }, each { small, big } of { image, width, height }.
+// Kept for the next load too, or every card would lose its picture for a moment each time a file of ours is saved. Those are `unsure` until
+// their copy is found, and nobody else's: after a restart another agent can have the address, but not have begun at the same moment.
+const KEPT = "home.pictures";
 const known = new Map();
-const copy = imageCopier("card-images");
+try { for (const [address, it] of JSON.parse(localStorage.getItem(KEPT)) ?? []) known.set(address, { ...it, unsure: true }); } catch { /* None kept, or not ours. */ }
+const copiesOf = ({ dark, light }) => [dark, light].filter(Boolean).flatMap(({ small, big }) => [small.image, big.image]);
+const COPIES = "card-images", copy = imageCopier(COPIES, () => [...known.values()].flatMap(copiesOf));
+const there = async (it) => { const all = await fs.readdir(`${appHome()}/${COPIES}`).catch(() => []); return copiesOf(it).every((path) => all.includes(path.split("/").at(-1))); };
 
 // One whose small picture isn't the shape a card draws is none.
 const saved = async (folder) => { const it = await savedIn(folder); return it?.small[0] === 2 * PICTURE.wide && it.small[1] === 2 * PICTURE.high ? it : null; };
@@ -28,7 +35,7 @@ export class Pictures {
   want(agents, cx = null) { this.wanted = agents.filter(({ address }) => !address.includes("/")); if (cx) this.tick(cx); }
 
   // One agent's picture in this theme, { image, width, height } in the pixels it's drawn at, or null. One saved in the dark theme only is that in both.
-  of({ address }, size, dark) { return inTheme(known.get(address), size, dark); }
+  of({ address, born }, size, dark) { const it = known.get(address); return it?.unsure && it.born !== born ? null : inTheme(it, size, dark); }
 
   // One agent's big picture whole across the top of a card `wide` px wide, { el, high }, or null with none. The room is as tall as the picture,
   // between `least` and `most`. `corner` is how round the card's top is. A picture with its own corners that near is as round, since a card
@@ -46,8 +53,11 @@ export class Pictures {
     if (!who || (who === this.asked && now - this.at < EVERY_MS)) return;
     this.asked = who; this.at = now;
     const wanted = this.wanted;
-    cx.spawn(async (cx) => { if ((await Promise.all(wanted.map((agent) => this.find(agent, cx)))).some(Boolean)) cx.notify(); });
+    cx.spawn(async (cx) => { if ((await Promise.all(wanted.map((agent) => this.find(agent, cx)))).some(Boolean)) { this.keep(); cx.notify(); } });
   }
+
+  // The last hundred, far more than run in a day.
+  keep() { if (!checking()) localStorage.setItem(KEPT, JSON.stringify([...known].slice(-100).map(([address, { unsure, ...it }]) => [address, it]))); }
 
   // True when what its card shows changed.
   async find(agent, cx) {
@@ -56,9 +66,9 @@ export class Pictures {
     const it = all.filter(({ at }) => at >= (agent.born ?? 0)).sort((a, b) => b.at - a.at)[0];
     if (!it) return known.delete(agent.address);
     const from = `${it.folder} ${it.at}`;
-    if (was?.from === from) return false;
+    if (was?.from === from && (!was.unsure || (was.born === agent.born && await there(was)))) { delete was.unsure; return false; }
     const drawn = await drawnFrom(it, copy, (ms) => cx.sleep(ms));
-    if (drawn) known.set(agent.address, { from, ...drawn });
+    if (drawn) known.set(agent.address, { from, born: agent.born, ...drawn });
     return Boolean(drawn);
   }
 }

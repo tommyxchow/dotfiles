@@ -117,6 +117,18 @@ test("beside a picture one that ended has its time by its state, once, and on a 
   assert.match(says(narrow, "pic-shipped"), /The menu is live12:05am/);
   assert.equal(says(narrow, "pic-shipped").split("12:05am").length, 2);
 });
+test("a load after this one draws the picture it had at once, and never on another agent that has its address now, and a lost copy is made again", async () => {
+  save("pic-kept");
+  const page = await home([agent("pic-kept")]);
+  await page.looked(40_000);
+  const had = page.pictures.of(agent("pic-kept"), "small", true).image, { Pictures } = await loadMod("tc-docs/home-pictures.js"), next = new Pictures();
+  assert.equal(next.of(agent("pic-kept"), "small", true)?.image, had);
+  assert.equal(next.of(agent("pic-kept", { born: 2000 }), "small", true), null);
+  rmSync(join(base, "app", had));
+  await next.find(agent("pic-kept"), { sleep: () => new Promise(() => {}) });
+  assert.ok(existsSync(join(base, "app", next.of(agent("pic-kept"), "small", true).image)), "a copy that's gone is made again");
+});
+
 test("each theme has its own picture where there's one, and the dark one does for both where there isn't", async () => {
   save("pic-both", { light: true }); save("pic-dark");
   const page = await home([agent("pic-both"), agent("pic-dark")]), of = (name, dark) => page.pictures.of(agent(name), "small", dark)?.image;

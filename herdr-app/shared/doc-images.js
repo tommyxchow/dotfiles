@@ -20,12 +20,14 @@ export async function once(jobs, name, work, sleep) {
 export const pictureKind = (path) => /\.(?:png|jpe?g|gif|webp|svg|bmp)$/i.exec(path ?? "")?.[0].toLowerCase() ?? null;
 
 // Copies go to `name` in Herdr's folder, which each mod has one of, since it starts empty each
-// time Herdr does. Copies made since stay, because another open page may still be drawing one.
-export function imageCopier(name) {
+// time Herdr does. Copies made since stay, because another open page may still be drawing one, and so do those `keeps` names,
+// for a page that draws what it had before a reload.
+export function imageCopier(name, keeps = () => []) {
   const dir = () => `${appHome().replace(/\\/g, "/")}/${name}`, jobs = new Map();
   const empty = async () => {
     await fs.mkdir(dir(), { recursive: true });
-    for (const old of await fs.readdir(dir())) if (!jobs.has(old)) await fs.unlink(`${dir()}/${old}`).catch(() => {});
+    const kept = new Set(keeps().map((path) => path.split("/").at(-1)));
+    for (const old of await fs.readdir(dir())) if (!jobs.has(old) && !kept.has(old)) await fs.unlink(`${dir()}/${old}`).catch(() => {});
   };
   // The name carries a sample of the file, so a redrawn picture gets a new name.
   return async (src, from, sleep) => {
