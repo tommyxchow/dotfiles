@@ -45,7 +45,7 @@ import { goalOf } from "./work.js";
 import { TEXT, ROW, ICON, lookOf, nested } from "./shared/look.js";
 import { Motion, NEXT, NO_FILL, PICK, SEEN_IN_A_ROW, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
-import { needsHue, wash } from "./shared/wash.js";
+import { lamp, needsHue } from "./shared/lamp.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
 const TITLE = "Inbox", FOLDED = "answer.folded";
@@ -63,14 +63,13 @@ const CLEAR = "Nothing needs you";
 // The heading with the line over it, and the room under the last row, or under the heading alone, with
 // the line that ends it.
 const HEAD_PX = 1 + HEADING_TOP + ROW + HEADING_BOTTOM, END_PX = 8 + 1;
-// The tint fades out where an Inbox with nothing in it ends, so it never reaches Spaces. Over rows it
-// ends with the heading, where the list's edge would cut it off.
-const TINT = HEAD_PX + END_PX;
+// How tall an Inbox with nothing in it is.
+const LEAST_PX = HEAD_PX + END_PX;
+// Where its lamp stands, over the word Inbox, and how far it lights to each side: over rows, and with only the heading to light.
+const LAMP_X = 40, LAMP_WIDE = 210, LAMP_LOW = 100;
 // Decided closed: the same heading and room, which ends on the part's own line. It's the Inbox's last row, with no line over it, so
 // what waits ends right on it.
 const PAST_PX = HEAD_PX + END_PX - 2;
-// 18%: at the 8% the Docs homepage has over 170px, green over these 48 was lost on a dark sidebar.
-const TINT_STRENGTH = "2e";
 // Bolder than the icons around it, since it's the one that says you're done.
 const CHECK = "mods/tc-side/check-bold.svg", PENCIL = "mods/tc-side/pencil.svg";
 // A choice's letter, in a column as wide as an icon so its words start where a row's would, and
@@ -137,6 +136,7 @@ export class Inbox {
     this.laid = []; // What the last draw put in the list, in order: { id, margin }.
     this.heights = this.sizes = new Map(); // A row's id -> how tall it was laid out.
     this.scroll = ScrollHandle.new();
+    this.turned = () => {}; // Told once its lamp has changed, which main.js sets.
     this.look = null; // Where you were just after you opened Decided, "" until that's known, or null while it's closed, as it always starts.
     this.on = new Set(); // What of this the pointer is on: its list, or the card you answer in over it.
     this.cardAt = 0; // When it came onto that card.
@@ -309,7 +309,7 @@ export class Inbox {
     // What was dealt with, so Home can tell one of those from one that was taken back.
     const { groups } = answers, needing = new Set([only, ...stopped].filter(Boolean).map(({ address }) => address)), went = [...this.sessions.filter(({ address }) => !needing.has(address)).map(({ address }) => `agent ${address}`), ...groups.flatMap((group) => group.asks).filter((ask) => !waiting.includes(ask)).map(homeId)];
     return {
-      open, older, went, quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says } : null,
+      open, older, went, light: this.light(answers), quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says } : null,
       items: [
         ...[only, ...stopped].filter(Boolean).map(({ address, name, says, app }) => ({ id: `agent ${address}`, kind: "agent", title: says || `${name} needs you`, from: name, address, ...this.ran({ app, address }) })),
         ...waiting.map((ask) => ({ id: homeId(ask), kind: "question", number: ask.id ?? null, title: ask.title, from: called(ask.who) || null, ...this.ran(this.owner(ask.path, ask.who)), doc: titles.get(ask.path) ?? null, path: ask.path ?? null, question: ask.path ? String(ask.id ?? ask.key) : null, address: hqTerminal()?.address ?? null, onBoard: Boolean(ask.boardKey), asks: ask.key ?? null, ...recommends(ask) })),
@@ -436,7 +436,7 @@ export class Inbox {
     const most = this.most(); // How the two divide it.
     this.needs(cx);
     this.fits = JSON.stringify(most);
-    return part.min_h(TINT).border_b(1).border_color(t.border).child(this.rule(t)).children(this.thrown(t, width, past)).child(this.heading(t, width))
+    return part.min_h(LEAST_PX).border_b(1).border_color(t.border).child(this.rule(t, cx)).children(this.thrown(t, width, past)).child(this.heading(t, width))
       .child(v_flex().id("inbox-room").w_full().min_h(0).max_h(most.own - HEAD_PX - 1)
         .child(v_flex().relative().w_full().min_h(0)
           .child(v_flex().id("inbox-list").w_full().min_h(0).px(8).pb(past ? 0 : END_PX - 1).overflow_y_scroll().track_scroll(this.scroll).children([...this.top, ...(motionOf(t)?.spread(ALL, !this.folded(), () => rows) ?? rows)]))
@@ -630,21 +630,30 @@ export class Inbox {
     if (!(this.over || this.split.still.held || this.cards.warm || this.look === place())) { this.look = null; this.motion?.fold(PAST, false, cx); cx.notify(); }
   }
 
-  // The line over it carries a tint down behind its heading, so it stands apart from the parts
-  // under it: red while something needs you, green when all is clear, and none while neither is known. `under` is how far down.
-  rule(t, under = this.laid.length ? HEAD_PX : TINT) {
-    const answers = this.answers(), kind = this.quiet(answers)?.kind, needs = answers.open > 0 || answers.missed.length > 0;
-    const line = div().id("rule-answer").flex_none().h(1).bg(t.border);
-    return needs || kind === "clear" ? line.relative().child(wash(needsHue(t, needs), under, TINT_STRENGTH)) : line;
+  // The line over it carries the lamp (lamp.js), so it stands apart from the parts under it. It's wider over rows than over the heading alone,
+  // where a taller light would be cut off. The red goes as you press Send, and the green comes once every answer has really gone, which is when
+  // the confetti is thrown (confetti.js), so the two are one moment.
+  rule(t, cx) {
+    const { hue, waiting } = this.light(this.answers());
+    if (hue !== this.hue) { this.hue = hue; cx?.timer.after(0, () => this.turned()); } // Home's turns with it.
+    return div().id("rule-answer").flex_none().h(1).bg(t.border).relative().child(lamp(t, "lamp-inbox", { hue, waiting, x: LAMP_X, reach: this.laid.length ? LAMP_WIDE : LAMP_LOW, calm: LAMP_LOW, flares: true }));
   }
 
+  // What the lamp says, Home's too: `hue` as lamp.js takes it, and how many wait on you. One you've sent no longer does, and does again
+  // if it didn't go. There's no light while the last of them are only on their way or still in the list.
+  light(answers) {
+    const { groups, waiting, open, missed } = answers, sent = groups.flatMap((group) => group.asks.filter((ask) => waiting.includes(ask) && this.answering.holds(group, ask))), left = open - sent.length + missed.length;
+    return { hue: left > 0 ? "needs" : this.allGone(answers) && !this.answering.onWay() ? "clear" : null, waiting: left };
+  }
+  // Nothing asks for you, and the last that did has left the list.
+  allGone(answers) { return this.quiet(answers)?.kind === "clear" && !this.leaves.length && (this.narrow || !this.laid.length); }
   // Confetti once a day, as the last of several things that need you has left the list and its answer has really gone (confetti.js).
   celebrate(cx) {
     if (!this.persist) return;
     const answers = this.answers(), needs = answers.open > 0 || answers.missed.length > 0;
     const items = [...[answers.only, ...answers.stopped].filter(Boolean).map((agent) => ({ key: `stopped ${agent.address}`, agent })), ...answers.groups.flatMap((group) => group.asks.filter((ask) => answers.waiting.includes(ask)).map((ask) => ({ key: rowOf(group, ask), path: ask.path, ask }))), ...answers.docs.map((doc) => ({ key: `doc ${doc.path}`, path: doc.path, doc }))];
     if (this.narrow) this.sessions = this.agents(); // Folded, the list that keeps them isn't drawn, and nor is what's in it.
-    this.confetti.look({ items, isDealtWith: (item) => this.isSettled(item), isSame: ({ ask }, one) => Boolean(ask && one.ask) && isAskedOn(ask, one.ask), going: this.answering.onWay(), needs, clear: this.quiet(answers)?.kind === "clear" && !this.leaves.length && (this.narrow || !this.laid.length), shows: !this.narrow }, cx);
+    this.confetti.look({ items, isDealtWith: (item) => this.isSettled(item), isSame: ({ ask }, one) => Boolean(ask && one.ask) && isAskedOn(ask, one.ask), going: this.answering.onWay(), needs, clear: this.allGone(answers), shows: !this.narrow }, cx);
   }
   thrown(t, width, past) {
     return this.confetti.draw(t, { width, high: HEAD_PX + (past ? PAST_PX : END_PX) - 1, x: SIDES_PX / 2 + textPx(TITLE, TEXT) + GAP + ICON / 2, y: 1 + HEADING_TOP + ROW / 2 });

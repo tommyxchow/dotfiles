@@ -1177,17 +1177,17 @@ async function waiting(files = { "old.md": "# Old\n\nVerdict: needs you: pick on
 
 test("the title and the bar count only what was asked today or yesterday, and older asks alone are said in Home's words", async () => {
   const files = { "old.md": "# Old\n\nVerdict: needs you: pick one.\n", "older.md": "# Older\n\nVerdict: needs you: pick two.\n", "new.md": "# New\n\nVerdict: needs you: pick now.\n", "read.md": "# Read\n" };
-  const { docs, draw, cx } = await waiting(files), green = () => style(find(draw(), "tint-green"), "opacity");
+  const { docs, draw, cx } = await waiting(files), green = () => style(find(draw(), "lamp-docs-clear"), "opacity") > 0, red = () => style(find(draw(), "lamp-docs-needs"), "opacity") > 0;
   docs.doc(key("new.md")).at = docs.doc(key("read.md")).at = Date.now(); askedThen(docs);
-  assert.ok(says(draw(), "1 doc needs you"));
+  assert.ok(says(draw(), "1 doc needs you")); assert.deepEqual([red(), green()], [true, false]);
   assert.ok(find(draw(), "day-needs"));
   hurry(cx); markDone(draw, key("new.md"), cx); over(draw);
-  assert.ok(says(draw(), "2 older docs are waiting")); assert.equal(green(), 0);
+  assert.ok(says(draw(), "2 older docs are waiting")); assert.deepEqual([red(), green()], [false, false]);
   const box = () => style(find(draw(), "find-box"), "w"), at = (width) => { docs.width = width; return box(); };
   assert.deepEqual([1400, 640, 500].map(at), [210, 168, undefined], "the search goes under a title that long sooner");
   docs.width = 1400;
   for (const name of ["old.md", "older.md"]) docs.docs = docs.docs.filter((doc) => doc.key !== key(name));
-  assert.ok(says(draw(), "Nothing needs you")); assert.equal(green(), 1);
+  assert.ok(says(draw(), "Nothing needs you")); assert.deepEqual([red(), green()], [false, true]);
 });
 
 test("Mark all as done clears what still waits into one line, whose Undo brings back just those", async () => {

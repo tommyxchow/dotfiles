@@ -41,7 +41,7 @@ import { STATUS_PX, namedSteps, stepLine } from "./shared/steps-view.js";
 import { stepsOf } from "./shared/steps.js";
 import { picture } from "./shared/tab.js";
 import { Tips, tipOn } from "./shared/tip.js";
-import { needsHue, wash } from "./shared/wash.js";
+import { lamp } from "./shared/lamp.js";
 import { widthButton } from "./shared/width-switch.js";
 import { WORK_STATES, stateMark, stepState } from "./shared/work-states.js";
 
@@ -195,7 +195,7 @@ export default class Parts extends View {
     const said = (text) => div().line_height("19px").child(text), at = { wide: 16, high: 19, gap: 6 }, pick = { letter: "a", words: "The day it was first sent", won: true }, lost = { letter: "b", words: "The day it was sent again", won: false };
     const entry = { title: "Stop the nav flicker on sign-in", more: "20. What shows while it waits? Picked a, the nav's own shape. Over b, an empty bar; c, the old links.", answers: [{ id: "20", key: "20", title: "What shows while it waits?", pick: "a", says: "the nav's own shape", note: "" }] };
     const ask = (words) => v_flex().w(340).children(askIn(t, words, 340).lines);
-    const tint = (hue) => div().relative().w(200).h(60).child(wash(hue, 60)).child(div().p(8).child("Words on it")), color = (fill) => div().w(120).h(40).rounded(lookOf(t).box).bg(fill);
+    const light = (id, hue, waiting) => div().relative().w(200).h(60).overflow_hidden().child(lamp(t, id, { hue, waiting, x: 40, reach: 100 })).child(div().p(8).child("Words on it")), color = (fill) => div().w(120).h(40).rounded(lookOf(t).box).bg(fill);
     return [
       this.part(t, "Card about an agent", [["Everything known", surface(agentCard(t, facts))], ["Only a name", surface(agentCard(t, bare))], ["At work", surface(agentCard(t, { id: "work", name: "nav-flicker", state: "working", says: "Working", doing: "Running the tests", context: { percent: 12, says: "Context 12% full" } }))]]),
       this.part(t, "Card about a review", [["Asked of you", surface(reviewCard(t, REVIEW))], ["Of a team, with no CI", surface(reviewCard(t, { ...REVIEW, id: "team", removed: 0, files: 1, ci: null, mine: false, team: "Payments" }))]]),
@@ -207,7 +207,7 @@ export default class Parts extends View {
       this.part(t, "Its gist", [["What shipped", v_flex().w(308).gap(8).children(gistLines(t, "gist", GIST, { room: 308 }))], ["What went wrong", v_flex().w(308).gap(8).children(gistLines(t, "wrong", WRONG, { room: 308 }))]]),
       this.part(t, "How long it took", [["What shipped", v_flex().children(tookLine(t, "took", { took: TOOK }))]]),
       this.part(t, "Comment", [["One you wrote", commentRow(h_flex(), FILLED, t.focus).w(340).child(div().flex_1().min_w(0).text_color(t.foreground).child(SENTENCE))], ["Removed", commentRow(h_flex(), BUBBLE, t.dim).w(340).child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(removedWords(SENTENCE)))]]),
-      this.part(t, "Tint", [["Needs you", tint(needsHue(t, true))], ["Nothing does", tint(needsHue(t, false))]]),
+      this.part(t, "The light over a page", [["One waits", light("lamp-one", "needs", 1)], ["Five wait", light("lamp-five", "needs", 5)], ["Nothing does", light("lamp-none", "clear")]]),
     ];
   }
 

@@ -1,0 +1,50 @@
+// The shapes a real-feel piece is made of: a box with round corners, whole or as an edge with its middle left out, and a
+// light on one that falls off to both sides of where it stands. Sizes are px, since a corner in percent stretches.
+
+import { Background, PathBuilder } from "gpui-kit";
+
+// How far a curve's handle is from its corner for a quarter of a circle.
+const ROUND = 0.5523;
+const made = new Map();
+const kept = (key, make) => { let it = made.get(key); if (!it) { if (made.size > 400) made.clear(); made.set(key, it = make()); } return it; };
+
+// One box as part of a path, from `x0` to `x1` of it. A side that was cut is straight.
+function boxed(path, { x, y, w, h, r }, x0 = x, x1 = x + w) {
+  const left = x0 <= x ? r : 0, right = x1 >= x + w ? r : 0, k = 1 - ROUND, b = y + h;
+  path.move_to(x0 + left, y).line_to(x1 - right, y);
+  if (right) path.cubic_bezier_to(x1, y + r, x1 - r * k, y, x1, y + r * k);
+  path.line_to(x1, b - right);
+  if (right) path.cubic_bezier_to(x1 - r, b, x1, b - r * k, x1 - r * k, b);
+  path.line_to(x0 + left, b);
+  if (left) path.cubic_bezier_to(x0, b - r, x0 + r * k, b, x0, b - r * k);
+  path.line_to(x0, y + left);
+  if (left) path.cubic_bezier_to(x0 + r, y, x0, y + r * k, x0 + r * k, y);
+  return path.close();
+}
+const inner = ({ x, y, w, h, r }, by) => ({ x: x + by, y: y + by, w: w - 2 * by, h: h - 2 * by, r: Math.max(0, r - by) });
+const paint = (path, fill) => globalThis.window.paint_path(path, fill).absolute().inset_0().size_full();
+
+export const box = (x, y, w, h, r) => ({ x, y, w, h, r: Math.min(r, w / 2, h / 2) });
+// From one color at the top to another at the bottom, or from left to right.
+export const down = (from, to) => Background.linear_gradient(180, Background.stop(from, 0), Background.stop(to, 1));
+export const across = (from, to, start = 0, end = 1) => Background.linear_gradient(90, Background.stop(from, start), Background.stop(to, end));
+// A color at `part` of its strength.
+export const at = (color, part) => `${color.slice(0, 7)}${Math.round(Math.max(0, Math.min(1, part)) * 255).toString(16).padStart(2, "0")}`;
+
+// `edge` leaves only that much of it, all the way around.
+export const solid = (it, fill, edge = 0) => paint(kept(JSON.stringify([it, edge]), () => { const path = boxed(PathBuilder.fill(), it); return (edge ? boxed(path, inner(it, edge)) : path).build(); }), fill);
+
+// Light that stands at `x` on the box and is gone `reach` px to each side, as two halves, since a gradient has two colors.
+export function lit(it, x, reach, color, peak, edge = 0) {
+  const c = Math.max(it.x + it.r + 1, Math.min(it.x + it.w - it.r - 1, x)), end = it.x + it.w;
+  const half = (from, to, fill) => paint(kept(JSON.stringify([it, edge, Math.round(from * 2), Math.round(to * 2)]), () => {
+    const path = boxed(PathBuilder.fill(), it, from, to), hole = inner(it, edge);
+    return (edge ? boxed(path, hole, Math.max(from, hole.x), Math.min(to, hole.x + hole.w)) : path).build();
+  }), fill);
+  // What's left of it at the box's own end, where that comes first.
+  const left = (far) => Math.max(0, 1 - far / reach) * peak, share = (far) => Math.min(1, reach / far);
+  return [
+    half(it.x, c, across(at(color, left(c - it.x)), at(color, peak), 1 - share(c - it.x), 1)),
+    half(c, end, across(at(color, peak), at(color, left(end - c)), 0, share(end - c))),
+  ];
+}

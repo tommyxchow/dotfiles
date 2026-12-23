@@ -92,6 +92,7 @@ export default class SheetSide extends View {
     if (this.part === "inbox") {
       this.inbox = new Inbox(cx, persist, this.split, this.told);
       const home = new HomeShare(NEEDS, () => this.inbox.forHome());
+      if (persist) this.inbox.turned = () => home.tick(Date.now(), true);
       if (persist) cx.timer.every(250, (cx) => { if (hushed()) return; if (window()?.visible) { this.split.still.tick(cx); this.inbox.tick(cx); this.inbox.closeIfLeft(cx); home.tick(); } else this.inbox.card.without = 0; });
     }
     if (this.part === "spaces") { this.spaces = new SpaceList(cx, persist); this.rowHeights = new Map(); this.rowKeys = []; }

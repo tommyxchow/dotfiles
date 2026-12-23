@@ -3,12 +3,10 @@
 // are. Sizes are pixels at zoom 1.
 
 import { STEPS } from "./shared/steps.js";
-import { mix } from "./shared/wash.js";
+import { mix } from "./shared/look.js";
 
 // The page's text sizes over the shared 13: the headline, and what a card asks. `SMALL` is under a chart.
 export const HEADLINE = 30, HEADLINE_SMALL = 24, ASK = 16, LEAD = 14, SMALL = 12;
-// How far down the page the tint behind the headline runs, as in Docs.
-export const WASH = 170;
 // The widest the page's words run: the two columns and the gap between them.
 const MAIN_MOST = 884, SIDE_MOST = 360, SIDE_LEAST = 280;
 // From this much page on there are two columns. Under it the charts come after the rest, two abreast while

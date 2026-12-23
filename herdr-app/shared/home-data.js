@@ -26,8 +26,9 @@ export const STOPPED = "tc.side.stopped";
 export const TAB_ASKS = "tc.tabs.asks";
 export const TAB_AGENTS = "tc.side.tab-agents";
 
-// { at, open, older, went, quiet, items }: what waits on the person, as the Inbox lists it. `older` is how many docs have
-// waited since before yesterday, and `quiet` is { kind, says } when nothing does (Inbox's own words). `went` has the
+// { at, open, older, went, light, quiet, items }: what waits on the person, as the Inbox lists it. `older` is how many docs have
+// waited since before yesterday, and `quiet` is { kind, says } when nothing does (Inbox's own words), and
+// `light` is what its lamp shows, { hue, waiting }. `went` has the
 // ids of the questions and agents that were dealt with, since one that only left `items` may have been taken back. Each item is
 // { id, kind, title, from, doc, at, path, question, pick, why, address }, with `kind` one of agent, question and doc, `pick`
 // the choice a question recommends and `why` its reason.

@@ -862,18 +862,35 @@ test("a question that's taken back, or a send that fails, never shows a check", 
   assert.equal(row("question-row-9"), null, "and it doesn't wait");
 });
 
-test("the last of two answers throws the confetti once both have gone and left the list, and one alone doesn't", async (t) => {
+test("the lamp's red goes on the press and is back if the answer didn't go, and Home has the same light", async (t) => {
+  const ends = [], files = { [BOARD]: board.replace(/- 9.*\n/, ""), [PICKS]: "# Picks" }, page = await moving(t, { files, readTextFile: async (path) => files[path] ?? null, shared: { "tc.docs.needs": [] }, hc: () => new Promise((resolve) => ends.push(resolve)) }), { row, press, side, cx } = page;
+  const lit = () => { const drawn = ["needs", "clear"].filter((hue) => style(find(row("rule-answer"), `lamp-inbox-${hue}`), "opacity") > 0)[0] ?? null; assert.equal(side.inbox.forHome().light.hue, drawn); return drawn; };
+  press("question-row-10", "choice-10-b"); assert.equal(lit(), "needs", "picked isn't sent");
+  press("send-10"); await settle(); assert.equal(lit(), null);
+  files[BOARD] = "## Needs you\n"; await side.inbox.load(cx);
+  ends.forEach((end) => end({ code: 1, stdout: "", stderr: "no" })); await settle(); await settle();
+  assert.equal(lit(), "needs", "HQ dropped the question, and what you said never got there");
+});
+
+test("one Send stands out: a row's own is flat beside the heading's, which sends them all", async (t) => {
+  const { row, press } = await moving(t, { files: { [BOARD]: board, [PICKS]: "# Picks" }, shared: { "tc.docs.needs": [] } }), steel = (id) => Boolean(find(row("inbox-list"), `${id}-key`) ?? find(row(id), `${id}-key`));
+  press("question-row-10", "choice-10-b"); assert.deepEqual([steel("send-10"), row("send-all")], [true, null]);
+  press("recommend-all"); assert.deepEqual([steel("send-10"), steel("send-all")], [false, true]);
+  press("send-10"); assert.deepEqual([steel("send-10"), steel("send-9")], [false, false], "nor does either change under the pointer as one goes");
+});
+
+test("the last of two answers throws the confetti once both have gone and left the list, as the lamp turns green, and one alone only turns it green", async (t) => {
   for (const [asked, lies] of [[board, true], [board.replace(/- 9.*\n/, ""), false]]) {
     for (const key of ["confetti", "confetti-dealt"]) localStorage.removeItem(key);
     const ends = [], files = { [BOARD]: asked, [PICKS]: "# Picks" }, page = await moving(t, { files, readTextFile: async (path) => files[path] ?? null, shared: { "tc.docs.needs": [] }, hc: () => new Promise((resolve) => ends.push(resolve)) }), { row, press, later } = page;
-    const there = () => Boolean(JSON.parse(localStorage.getItem("confetti") ?? "null"));
+    const there = () => [Boolean(JSON.parse(localStorage.getItem("confetti") ?? "null")), style(find(row("rule-answer"), "lamp-inbox-clear"), "opacity") > 0];
     row("inbox-list"); if (lies) press("recommend-all"); else press("question-row-10", "choice-10-b");
     press(lies ? "send-all" : "send-10"); await settle(); row("inbox-list");
-    assert.equal(there(), false, "it's only on its way");
+    assert.deepEqual(there(), [false, false], "it's only on its way");
     ends.forEach((end) => end({ code: 0, stdout: "", stderr: "" })); await settle(); await settle(); row("inbox-list");
-    assert.equal(there(), false, "they're still in the list with their checks");
+    assert.deepEqual(there(), [false, false], "they're still in the list with their checks");
     for (let i = 0; i < 6; i++) { later(1000); row("inbox-list"); }
-    assert.equal(row("question-row-10"), null); assert.equal(there(), lies);
+    assert.equal(row("question-row-10"), null); assert.deepEqual(there(), [lies, true]);
     t.mock.timers.reset();
   }
 });
@@ -1549,11 +1566,11 @@ test("with nothing to answer, one line says so, in green only when nothing anywh
 test("with nothing to answer and an agent stopped on you, Inbox says which, beside a red dot, and a click goes to it", async () => {
   const agent = (address, name) => ({ address, name, status: "blocked", program: claude, state: "live", pane: `p-${address}` });
   const at = (...agents) => open({ terminals: agents, agents, shared: {}, files: {} });
-  const hue = (page) => findAll(page.row("rule-answer"), (n) => n.kind === "paint_path").map((n) => n.arg.stops[0].color.slice(0, -2));
+  const lit = (page) => ["needs", "clear"].filter((hue) => style(find(page.row("rule-answer"), `lamp-inbox-${hue}`), "opacity") > 0);
   const dots = (el) => findAll(el, (n) => style(n, "bg") === theme().needs && style(n, "size") === 8).length;
   const one = await at(agent("t9", "nav-menu"));
   assert.equal(text(one.row("section-answer")), "Inboxnav-menu needs you");
-  assert.deepEqual([hue(one), dots(one.row("section-answer"))], [[theme().needs], 1]);
+  assert.deepEqual([lit(one), dots(one.row("section-answer"))], [["needs"], 1]);
   click(one.row("section-answer"), one.cx);
   assert.deepEqual(host.ran.at(-1), ["pane.focus", { pane: "p-t9" }]);
 

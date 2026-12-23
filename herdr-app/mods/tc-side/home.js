@@ -1,6 +1,6 @@
 // What the tab bar needs of the sidebar, at the end, and before it what the Home and Agents pages show of it, put in
-// Herdr's shared state for them (shared/home-data.js) while either is on screen. Once a second at most, and only when something in it changed or a minute has gone by, since each
-// change there redraws every mod.
+// Herdr's shared state for them (shared/home-data.js) while either is on screen. Once a second, sooner as the Inbox's lamp
+// turns, and only when something in it changed or a minute has gone by, since each change there redraws every mod.
 
 import { setShared, shared } from "herdr";
 import { shownPage } from "./shared/pages.js";
@@ -14,8 +14,9 @@ const homeShown = () => ["home", "agents"].includes(shownPage());
 export class HomeShare {
   // `read` gives what `key` holds, or null while that can't be told, which leaves the last of it there.
   constructor(key, read) { this.key = key; this.read = read; this.looked = 0; this.shared = 0; }
-  tick(now = Date.now()) {
-    if (now - this.looked < EVERY_MS || !homeShown()) return;
+  // `soon` for what can't wait for its second.
+  tick(now = Date.now(), soon = false) {
+    if ((!soon && now - this.looked < EVERY_MS) || !homeShown()) return;
     this.looked = now;
     const value = this.read(), said = JSON.stringify(value);
     if (value === null || (said === this.said && now - this.shared < AGAIN_MS)) return;

@@ -70,10 +70,17 @@ test("with nothing open Home gets Inbox's own words, which don't call an HQ it c
   const clear = await part("inbox", { files: { "board.md": "## Needs you\n\n## Workers\n" } });
   clear.tick();
   const { at: _at, went: _went, ...says } = host.state.shared[NEEDS];
-  assert.deepEqual(says, { open: 0, older: 0, quiet: { kind: "clear", says: "Nothing needs you" }, items: [] });
+  assert.deepEqual(says, { open: 0, older: 0, light: { hue: "clear", waiting: 0 }, quiet: { kind: "clear", says: "Nothing needs you" }, items: [] });
   const none = await part("inbox");
   none.tick();
   assert.equal(host.state.shared[NEEDS].quiet.kind, "unknown");
+});
+
+test("Home hears of the Inbox's lamp turning at once, not at its next second", async () => {
+  const { side, tick } = await part("inbox", { files: { "board.md": "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no)\n" } });
+  tick(); const before = host.state.shared[NEEDS]; assert.equal(before.open, 1);
+  side.inbox.forHome = () => ({ open: 0, quiet: { kind: "clear" }, items: [] });
+  side.inbox.turned(); assert.equal(host.state.shared[NEEDS].open, 0);
 });
 
 test("a question's picture is under it in the Inbox, opens big beside the sidebar with the question open, and goes once that's answered", async () => {

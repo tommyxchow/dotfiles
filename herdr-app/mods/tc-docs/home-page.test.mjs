@@ -38,6 +38,14 @@ test("the headline counts what waits by its kind, and says so when nothing can b
   assert.equal(headlineOf(null).says, "");
 });
 
+test("Home's lamp is the Inbox's, and dark for what Home has no line for", async () => {
+  const lit = (page) => ["needs", "clear"].filter((hue) => style(page.at(`lamp-home-${hue}`), "opacity") > 0), light = (hue, waiting = 0) => ({ light: { hue, waiting } });
+  assert.deepEqual(lit(await mod(shared(asks([doc(1)], light("needs", 1)), work()))), ["needs"]);
+  assert.deepEqual(lit(await mod(shared({ ...CLEAR, ...light("clear") }, work()))), ["clear"]);
+  assert.deepEqual(lit(await mod(shared({ ...CLEAR, ...light("needs", 1) }, work()))), [], "a send that failed, which only the Inbox shows");
+  assert.deepEqual(lit(await mod(shared(asks([doc(1)], light(null)), work()))), [], "all of it is on its way");
+});
+
 test("a sidebar that stopped is said to be hidden, soon after, and its last facts are gone", async () => {
   const old = { at: Date.now() - 10 * 60_000 };
   for (const facts of [shared({ ...asks([doc(1)]), ...old }, { ...work([agent("docs", "working")]), ...old }), { shared: {} }]) {

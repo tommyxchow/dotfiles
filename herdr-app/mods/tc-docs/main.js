@@ -65,6 +65,7 @@ import { choose } from "./setting.js";
 import { SERIFS } from "./shared/serifs.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { AGENTS, HOME, HomePage } from "./home-page.js";
+import { asksIn } from "./home-needs.js";
 import { TALL } from "./home-style.js";
 import { signIcon } from "./home-parts.js";
 import { setBudget } from "./home-facts.js";
@@ -113,7 +114,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
 import { clock, count, datesOf, day, daysAgo, thousands } from "./shared/format.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
-import { wash, mix } from "./shared/wash.js";
+import { lamp, overWords } from "./shared/lamp.js";
 import { quoted } from "./shared/notice.js";
 import { glow, edgeRed } from "./glow.js";
 import { isNewSection, outlineOf, readingAt } from "./outline.js";
@@ -121,7 +122,7 @@ import { headingOver, sectionsLeft, ChangesBar, Stepper, counted, landing, place
 import { keeps } from "./keeps.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
 import { FLOAT_TALL, FLOAT_UP, findSteps, floatBar, floatRow, floatRule } from "./shared/float-bar.js";
-import { TEXT as TEXT_PX, ROW, FLOAT_PAD, ICON as ICON_PX, UI_FONT, WORDS_TALL, dress, lookOf, raised } from "./shared/look.js";
+import { TEXT as TEXT_PX, ROW, FLOAT_PAD, ICON as ICON_PX, UI_FONT, WORDS_TALL, dress, lookOf, mix, raised } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
@@ -188,9 +189,6 @@ const HOLD = 1000; // How long a resize's new heights have to come in.
 // A handoff still waiting after this is from before a restart.
 const HANDOFF_MS = 10000, SOON = 1000; // How long what was asked for is waited for, and how long its tab takes to come to the front.
 const NEXT_MOST = 340; // The most the button after the last answer takes, with its doc's title in it.
-
-// How far the verdict's color runs behind a page's title. It ends above the reading text.
-const WASH = 170;
 
 const TINT = 0.11; // How much of a verdict's color is behind it. It's mixed into the page, since over the card's gray red turns brown.
 
@@ -1917,7 +1915,7 @@ export default class Docs extends View {
         .when(!searching, (e) => e.child(this.motion.room("needs", 12))).when(cards.length > 0, (e) => e.child(v_flex().when(this.tight(), (e) => e.mr(pad - 14)).children(cards.flatMap(({ item, open, done }) => this.motion.folded(`needs-${item.key}`, open, () => [this.needsCard(t, item, done)], 8)))))
         .when(!searching && folds !== null, (e) => e.child(h_flex().pl(edge - 10).pt(8).opacity(folds ? 1 : 0).child(this.button(t, "needs-more", folds || "Show more", () => { if (!folds) return; this.allNeeds = !this.allNeeds; this.motion.forget("needs"); }, null, true))))
         .when(searching && !matched.length, (e) => e.child(div().pl(edge).pt(36).child(div().text_size(16).text_color(t.muted).child(`No docs match ${quoted(this.query)}`)).child(h_flex().pt(12).child(this.button(t, "none-found", "Clear the search", (cx) => this.clearSearch(cx)))))),
-      known ? [wash(t.finished, WASH - TOP + this.top()).id("tint-green").opacity(asked > 0 ? 0 : 1).transition("opacity", DRIFT)] : []))
+      known ? [lamp(t, "lamp-docs", { hue: all.needs.length ? "needs" : olds ? null : "clear", waiting: all.needs.length, ...overWords(left) })] : []))
       .children(parts.map(({ body }, i) => part(i + 1, body)))
       .child(div().h(64).flex_none())
       .children([this.glide.anchor(this.scrolls.get("list"))].filter(Boolean).map(scrollAnchor)))
@@ -2392,7 +2390,7 @@ export default class Docs extends View {
     if (!put) this.unrolled = null; // Back, it's as it should be from the start.
     this.tinted = this.tintedIn(doc); this.asks = this.answers.shown(doc); this.foldAnswers(doc, cx); this.comments.look(doc, this.tight()); // Asked once a draw, not for every piece.
     // An ask marked done has nothing left to say, so its color goes, slowly: both are there, and one fades as the other comes.
-    const needs = needsYou(doc, state()), hues = doc.verdict ? [["red", t.needs, needs], ["green", t.finished, !needs && doc.verdict.kind === "good"]] : [];
+    const needs = needsYou(doc, state()), hue = !doc.verdict ? null : needs ? "needs" : doc.verdict.kind === "good" ? "clear" : null;
     const child = (i, el, behind = []) => slid(div().id(`piece-${doc.key}|${i}`), !this.entering, this.entering?.way).pl(left).w_full().flex_none()
       .on_size_change((size, cx) => {
         this.heights.set(`${doc.key}|${i}`, size.height / zoom);
@@ -2405,7 +2403,7 @@ export default class Docs extends View {
     const under = new Set(questionsIn(doc).map((q) => q.at).filter((i) => heads(i) && doc.blocks[i - 1]?.kind === "image" && !breaks.has(i)));
     const apart = (i, el) => (!breaks.has(i) && !breaks.has(i + 1) && !under.has(i) ? el
       : v_flex().when(breaks.has(i), (e) => e.pt(heads(i) ? 12 : 36)).child(under.has(i) ? div().mt(-20).child(el) : el).when(breaks.has(i + 1), (e) => e.child(div().w(column).pt(40).border_b(1).border_color(t.border))));
-    const header = () => child(0, div().w(column).pt(this.top()).child(this.header(t, doc, column)), hues.map(([id, hue, on]) => wash(hue, WASH - TOP + this.top()).id(`tint-${id}-${doc.key}`).left(-STEP_IN).right(-STEP_IN).opacity(on ? 1 : 0).transition("opacity", DRIFT))); // Past the pane by as far as a piece slides, so it never bares an edge.
+    const header = () => child(0, div().w(column).pt(this.top()).child(this.header(t, doc, column)), [lamp(t, `lamp-${doc.key}`, { hue, waiting: needs ? asksIn(doc).length : 1, over: STEP_IN, ...overWords(left) })]); // Past the pane by as far as a piece slides, so it never bares an edge.
     const pieces = this.inTime(doc, cx, (i) => (i ? child(i, apart(i - 1, this.commented(t, doc, i - 1, across, this.piece(t, doc, doc.blocks[i - 1], i - 1, across, cx)))) : header())), [anchor] = this.anchors(doc);
     return this.comes(v_flex(), (el, id, ...how) => fadedIn(el, `${id}|${LOADED}`, ...how)).flex_1().min_h(0).w_full()
       .when(Boolean(put), (e) => e.child(put(this.outline(t, doc, this.listAt ?? across.list, shows))))
