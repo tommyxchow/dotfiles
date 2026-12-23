@@ -76,7 +76,10 @@ import { pictureKind } from "./shared/doc-images.js";
 import { Answers, choiceAt, choicesOf, askNow, holdsWords, askedBy, asker, follow, sendsTo, publishPlans, publishQuestions, playing, settle, settleNamed } from "./answers.js";
 import { capital, named, shownLetter } from "./shared/decision.js";
 import { answersTo, askedAt, isChanged } from "./shared/doc-answers.js";
+import { Widths } from "./shared/widths.js";
 import { oneRead } from "./shared/one-read.js";
+import { SLIDES, hush, hushed } from "./shared/quiet.js";
+import { pagesPlace } from "./shared/page-buttons.js";
 import { askIn, besideAsk, cardsIn, tipFor } from "./shared/red-card.js";
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, startsIn, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
@@ -229,6 +232,7 @@ export default class Docs extends View {
     this.row = props()?.part === "row";
     if (!checking()) takeOverFont();
     this.motion = new Motion();
+    this.widening = new Widths(); // Its width, while an edge beside it is dragged.
     this.pieces = new Pieces(); this.pieces.strayed = () => { if (this.glide.goal === null) this.letGo(); }; this.sizes = new Map(); this.sized = { pieces: new Set(), drawn: [] }; // Which pieces are measured, for each doc as it lay last, and for the one up.
     this.motion.scrolling = () => (this.here() === ACTIVITY ? this.activity.pieces : this.pieces).moving();
     if (props()?.part === "send") { if (!checking()) this.sender = new SendBar(cx); return; }
@@ -1399,7 +1403,7 @@ export default class Docs extends View {
     // After the draw, since both draw again. macOS's own buttons come and go with full screen, which changes no size here.
     this.saying ??= cx.timer.after(0, () => { this.saying = null; fitPages(); sayUnread(this.unread); });
     this.motion.tipsWithin = this.width;
-    return div().id("pages-part").size_full().on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); fitPages(); cx.notify(); })
+    return div().id("pages-part").size_full().on_size_change((size, cx) => { const was = this.width; this.width = size.width / (settings().zoom ?? 1); fitPages(); if (!was || pagesPlace() !== "top") cx.notify(); })
       .when(this.width > 0, (e) => e.child(pagesRow(t)));
   }
 
@@ -2580,7 +2584,7 @@ export default class Docs extends View {
     return el;
   }
   draw(cx) {
-    this.drew = true; this.cheers = false;
+    this.drew = true; this.cheers = false; this.widening.now();
     const t = dress(this.motion.on(theme(), cx));
     if (this.sender) return this.sender.render(t);
     if (this.row) return this.sidebarRow(t, cx);
@@ -2603,8 +2607,8 @@ export default class Docs extends View {
       this.pane = e.bounds ?? null; this.press = e.bounds && { ...e.position, right: e.bounds.x + e.bounds.width }; })
       .on_size_change((size, cx) => {
         const zoom = settings().zoom ?? 1;
-        this.holdPlace(); this.width = size.width / zoom; this.height = size.height / zoom;
-        cx.notify();
+        const take = () => { this.holdPlace(); this.width = size.width / zoom; this.height = size.height / zoom; }, draw = (cx, drawn) => { if (!drawn) cx.notify(); };
+        if (this.width > 0 && size.height / zoom === this.height) this.widening.change(cx, take, draw); else { this.widening.next = null; take(); draw(cx); }
       })
       // On a picture or a row it opened a menu, which is put where the press was, and Herdr has nothing to add.
       .on_mouse_down("right", (e, cx) => { if (menu()) { this.pane = e.bounds ?? this.pane; cx.stop_propagation(); } })

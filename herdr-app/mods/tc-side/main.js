@@ -177,7 +177,7 @@ export default class SheetSide extends View {
   column(agents) {
     const [inbox, spaces] = this.over;
     return v_flex().id("sheet-lists").size_full().min_h(0).overflow_hidden()
-      .on_size_change((size, cx) => { this.split.total = size.height / (settings().zoom ?? 1); cx.notify(); })
+      .on_size_change((size, cx) => { const tall = size.height / (settings().zoom ?? 1); if (tall === this.split.total) return; this.split.total = tall; cx.notify(); }) // Not for its width, which each step of a drag changes.
       .child(div().w_full().flex_none().child(inbox)).child(div().w_full().flex_none().child(spaces)).child(v_flex().w_full().flex_1().min_h(0).child(agents));
   }
 
@@ -256,7 +256,9 @@ export default class SheetSide extends View {
       .child(v_flex().relative().w_full().min_h(0)
         .child(v_flex().id("sheet-spaces").w_full().min_h(0).px(narrow ? 0 : 8)
           .overflow_y_scroll().track_scroll(this.scroll)
-          .on_size_change((_size, cx) => {
+          .on_size_change((size, cx) => {
+            if (size.height === this.spacesRoom) return;
+            this.spacesRoom = size.height;
             if (this.spaces.activeAt < 0 || this.motion.folds.size || this.pressedMachine) return;
             this.revealSpace();
             cx.notify();

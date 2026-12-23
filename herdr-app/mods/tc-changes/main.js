@@ -236,6 +236,7 @@ import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessio
 import { CHANGES_SENDING as SENDING, changesSending, nameTabPane, openedOn } from "./shared/panel-tab.js";
 import { findKey } from "./shared/shortcut.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
+import { Widths } from "./shared/widths.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
 // No gap open, in a file's diff (or none yet).
@@ -523,7 +524,7 @@ export default class Changes extends View {
     this.filter = ""; this.revealed = new Set(); this.whole = new Set(); this.commentLines = new Map(); this.gaps = closedGaps(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.options = readOptions(localStorage.getItem("options"));
     this.plan = null; this.reader = new Reader(this); this.wantLine = null;
-    this.width = shared(this.widthKey()) ?? 0;
+    this.width = shared(this.widthKey()) ?? 0; this.widening = new Widths(); this.wasColumned = this.columned();
     this.frameWidth = 0; this.splitOverride = null; this.split = false; this.diffX = 0; this.diffXPath = null; this.thumbDrag = null; this.cells = []; this.cellAt = [];
     // A tab copy shares the sidebar's storage only with null props, so the session and file come through shared state.
     const handoff = shared(HANDOFF);
@@ -2888,6 +2889,7 @@ export default class Changes extends View {
 
   render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
   draw(cx) {
+    this.widening.now();
     if (shared(BACK_HANDOFF)) this.takeBack(cx);
     if (this.wasTyping) cx.timer.after(0, (cx) => this.typeOn(cx));
     if (this.key() !== this.context?.key) this.refresh(cx);
@@ -2970,14 +2972,16 @@ export default class Changes extends View {
       .children(this.wasTyping ? [keeps.stand(this.wasTyping, cx, () => { this.wasTyping = null; })] : [])
       .on_size_change((size, cx) => {
         const width = size.width / (settings().zoom ?? 1);
-        if (width === this.width) return;
-        const besideBefore = this.columned();
-        this.width = width;
-        // Over the diff the list is five rows again, so the open file can be past its end.
-        if (this.columned() !== besideBefore && this.open) this.revealOpen();
-        // Shared state is saved to disk, so a window drag writes it only when the layout changes.
-        if (layoutAt(width) !== layoutAt(shared(this.widthKey()) ?? 0)) setShared(this.widthKey(), width);
-        cx.notify();
+        if (width === this.width && !this.widening.next) return;
+        this.widening.change(cx, () => { this.width = width; }, (cx, drawn) => {
+          // Over the diff the list is five rows again, so the open file can be past its end.
+          const revealed = this.columned() !== this.wasColumned && this.open;
+          this.wasColumned = this.columned();
+          if (revealed) this.revealOpen();
+          // Shared state is saved to disk, so a window drag writes it only when the layout changes.
+          if (layoutAt(this.width) !== layoutAt(shared(this.widthKey()) ?? 0)) setShared(this.widthKey(), this.width);
+          if (!drawn || revealed) cx.notify();
+        });
       })
       .on_key_down((e, cx) => {
         if ((e.keystroke === "ctrl-c" || e.keystroke === "cmd-c") && !this.commenting && !this.filtering && !this.finding && selRows.length) { this.copySelection(cx); cx.stop_propagation(); return; }

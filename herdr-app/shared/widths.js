@@ -1,0 +1,27 @@
+// The width of a page whose draw is long. The first change counts at once, like a fold of the sidebar. In a drag, where one
+// comes right after another, the page keeps the width it was drawn for and moves along with the edge, and takes the last one
+// once the edge holds still, or with any draw it makes anyway, like the one Herdr asks for as the edge is let go.
+const STILL = 200;
+export class Widths {
+  constructor() { this.at = 0; this.next = this.draw = null; this.waits = false; }
+  // `take()` notes the new width, and `draw(cx, drawn)` asks for the draw that shows it, and does what no draw may. `drawn` is
+  // when one came by itself meanwhile.
+  change(cx, take, draw) {
+    const follows = Date.now() - this.at < STILL;
+    this.at = Date.now();
+    if (!follows) { this.next = null; take(); draw(cx); return; }
+    this.next = take; this.draw = draw;
+    if (this.waits) return;
+    this.waits = true;
+    const look = (cx) => {
+      const left = this.at + STILL - Date.now();
+      if (this.next && left > 0 && left <= STILL) { cx.timer.after(left, look); return; }
+      this.waits = false;
+      const drawn = !this.next;
+      this.now(); this.draw(cx, drawn);
+    };
+    cx.timer.after(STILL, look);
+  }
+  // For the start of each draw.
+  now() { const take = this.next; this.next = null; take?.(); }
+}

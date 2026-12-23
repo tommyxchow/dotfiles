@@ -959,11 +959,24 @@ test("while a file is open the file list is five and a half rows tall, so more b
 
 test("narrowing the panel until the list goes back over the diff scrolls to the open file again", async () => {
   const panel = await panelOnRepo(manyFiles);
-  panel.width = 830;
+  panel.width = 830; panel.wasColumned = true; panel.widening.at = 0;
   panel.pick("src/file-9.js", cx);
 
   find(panel.render(cx), "changes").handlers.on_size_change({ width: 400 }, cx);
 
+  assert.deepEqual([panel.width, panel.fileScroll.scrolledTo], [400, [9, 9]]);
+});
+
+test("a draw that comes by itself in a drag takes the width, and the list still scrolls to the open file after it", async () => {
+  const panel = await panelOnRepo(manyFiles);
+  panel.width = 830; panel.wasColumned = true; panel.widening.at = Date.now();
+  panel.pick("src/file-9.js", cx);
+
+  const waits = [], edge = { ...cx, timer: { after: (_ms, fn) => waits.push(fn) } };
+  find(panel.render(cx), "changes").handlers.on_size_change({ width: 400 }, edge);
+  panel.render(cx);
+  assert.deepEqual([panel.width, panel.fileScroll.scrolledTo], [400, [9]]);
+  panel.widening.at = 0; waits.splice(0).forEach((fn) => fn(edge));
   assert.deepEqual(panel.fileScroll.scrolledTo, [9, 9]);
 });
 
@@ -1108,7 +1121,7 @@ test("beside the column the side-by-side toggle flips what the diff's own width 
 
 test("a Changes tab saves its width only when it crosses into another layout, not on every resize", async () => {
   const panel = await panelOnRepo(manyFiles, { props: {} });
-  const resize = (width) => find(panel.render(cx), "changes").handlers.on_size_change({ width }, cx);
+  const resize = (width) => { panel.widening.at = 0; find(panel.render(cx), "changes").handlers.on_size_change({ width }, cx); }; // Each from an edge at rest.
 
   resize(1000);
   assert.equal(host.state.shared["tc-changes.tabWidth"], 1000, "the first width is saved");

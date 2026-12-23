@@ -114,7 +114,13 @@ export class HomePage {
     else if (now - this.holdFrom < HOLD_MOST) held.hold(held.asks, now);
     else this.freeReviews(cx);
   }
-  freeReviews(cx) { if (this.heldReviews.asks) { this.heldReviews.drop(); cx.notify(); } }
+  freeReviews(cx) {
+    const held = this.heldReviews.asks;
+    if (!held) return;
+    this.heldReviews.drop();
+    // Drawn again only for what changed meanwhile, since the pointer goes on and off the page all through a drag of its edge.
+    if (JSON.stringify(held) !== JSON.stringify(this.fresh(WORK)?.reviews ?? [])) cx.notify();
+  }
   pick(id) { localStorage.setItem(VIEW, id); this.cards.reset(); this.scrolls.get(AGENTS).scroll_to_item(0); }
 
   // Notes that the page is on screen, and since when: nothing asks for it while it isn't, and it can be drawn meanwhile.

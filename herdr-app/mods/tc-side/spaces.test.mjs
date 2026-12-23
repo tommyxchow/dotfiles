@@ -438,11 +438,13 @@ test("a machine's heading folds its spaces, from the height they have, and turns
   lay(); press();
   assert.equal(style(find(draw(), "machine-under-local-fold"), "h"), 60, "turned around halfway, still as tall as they are");
   // Its end moves by the space under a list that isn't cut, which it is again once the fold is over.
-  const resized = () => find(draw(), "sheet-spaces").handlers.on_size_change({ width: 252, height: 1 }, cx);
+  let tall = 0; const resized = () => find(draw(), "sheet-spaces").handlers.on_size_change({ width: 252, height: ++tall }, cx);
   for (let i = 0; i < 2; i++) { press(); over(); resized(); over(); }
   assert.deepEqual(scrolled, [], "nobody asked to go to the active space");
   resized();
   assert.equal(scrolled.length, 1, "a window that got shorter does");
+  find(draw(), "sheet-spaces").handlers.on_size_change({ width: 300, height: tall }, cx);
+  assert.equal(scrolled.length, 1, "and one that only got wider, as at each step of a drag of its edge, doesn't");
   scrolled.length = 0;
   setStill(true);
   try { press(); assert.equal(find(draw(), "machine-under-local-fold"), null); resized(); press(); resized(); } finally { setStill(false); }

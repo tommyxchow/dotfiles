@@ -106,6 +106,7 @@ import { KeepTyping } from "./shared/keep-typing.js";
 import { Motion, NEXT, foldArrow, folderIcon, lights, pop } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
+import { Widths } from "./shared/widths.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { nameTabPane, openedOn } from "./shared/panel-tab.js";
 
@@ -267,7 +268,7 @@ export default class Files extends View {
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {}; this.ignored = new Set();
     this.view = localStorage.getItem("view") === "search" ? "search" : "files";
     this.hideIgnored = localStorage.getItem("hideIgnored") === "true";
-    this.width = props()?.bare === true ? shared(SIDE_WIDTH) ?? 0 : 0; this.treeScroll = VirtualListScrollHandle.new(); this.searchScroll = VirtualListScrollHandle.new(); this.quick = ""; this.quickAt = 0; this.list = null; this.matchScroll = VirtualListScrollHandle.new();
+    this.width = props()?.bare === true ? shared(SIDE_WIDTH) ?? 0 : 0; this.widening = new Widths(); this.wasColumned = this.columned(); this.treeScroll = VirtualListScrollHandle.new(); this.searchScroll = VirtualListScrollHandle.new(); this.quick = ""; this.quickAt = 0; this.list = null; this.matchScroll = VirtualListScrollHandle.new();
     this.query = ""; this.results = null;
     this.page = null; this.pagesOpened = 0; this.asCode = new Set();
     this.links = new SectionLinks((block) => sectionLink(this.page?.title ?? basename(this.file.path), block.text, this.file.abs));
@@ -1343,6 +1344,7 @@ export default class Files extends View {
     return el;
   }
   draw(cx) {
+    this.widening.now();
     if (shared(HANDOFF)) this.takeHandoff(cx);
     if (this.wasTyping && !this.wasTyping.to) cx.timer.after(0, (cx) => this.typeOn(cx));
     if (this.key() !== this.context?.key) this.refresh(cx);
@@ -1358,12 +1360,16 @@ export default class Files extends View {
       // Go to file splits a long name for its cut from this width; 0 until the first layout.
       .on_size_change((size, cx) => {
         const zoom = settings().zoom ?? 1, width = size.width / zoom, height = size.height / zoom;
-        // Saved to disk, so only when the layout changes rather than on every step of a drag.
-        if (bare && layoutAt(width) !== layoutAt(shared(SIDE_WIDTH) ?? 0)) setShared(SIDE_WIDTH, width);
-        if (width !== this.width || (this.page && height !== this.height)) cx.notify();
-        const besideBefore = this.columned();
-        Object.assign(this, { width, height });
-        if (this.columned() && !besideBefore) { if (this.file) this.reveal(this.file, cx); else this.fillBeside(cx); }
+        if (height !== this.height) { this.height = height; if (this.page) cx.notify(); }
+        if (width === this.width && !this.widening.next) return;
+        this.widening.change(cx, () => { this.width = width; }, (cx, drawn) => {
+          // Saved to disk, so only when the layout changes rather than on every step of a drag.
+          if (bare && layoutAt(this.width) !== layoutAt(shared(SIDE_WIDTH) ?? 0)) setShared(SIDE_WIDTH, this.width);
+          if (!drawn) cx.notify();
+          const comes = this.columned() && !this.wasColumned;
+          this.wasColumned = this.columned();
+          if (comes) { if (this.file) this.reveal(this.file, cx); else this.fillBeside(cx); }
+        });
       })
       .on_mouse_down("left", () => this.handle.focus())
       .on_key_down((e, cx) => {
