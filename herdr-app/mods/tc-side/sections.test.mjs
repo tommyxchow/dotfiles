@@ -46,7 +46,7 @@ async function panel(cx, persist) {
   const [{ Inbox }, { Sections }] = [await loadMod("tc-side/inbox.js"), await loadMod("tc-side/sections.js")], inbox = new Inbox(cx, persist), sections = new Sections(cx, persist);
   return {
     inbox, under: sections, answering: inbox.answering, load: async (cx) => { await inbox.load(cx); await sections.log.load(cx); },
-    rows: (t, width) => { const rows = inbox.rows(t, width); return [inbox.rule(t), inbox.heading(t, width), ...rows, ...sections.rows(t, width)]; },
+    rows: (t, width) => { const rows = inbox.rows(t, width); return [inbox.rule(t), inbox.heading(t, width), ...inbox.top, ...rows, ...sections.rows(t, width)]; },
   };
 }
 // Inbox's line and heading, which are there with nothing under them too.
@@ -500,6 +500,13 @@ test("a card offers no Send for a question its doc has dropped", async () => {
   asks(two); card(a);
   assert.match(text(row(`says-${a}`)), /No longer asked/);
   assert.deepEqual([row(`send-${PICKS}-k1-card`), row(`choice-${a}-b`).handlers.on_click ?? null], [null, null]);
+});
+
+test("a pick taken back in its card leaves the note's Send on its row", async () => {
+  const { row, card, to, onto, press } = await overRow(), { inbox } = latest;
+  inbox.answering.keep(inbox.answers().groups[0].asks.find((ask) => ask.id === "10"), { pick: "b", note: "but smaller", sent: null });
+  to("10"); card("10"); onto("10"); press("choice-10-b");
+  assert.ok(row("send-10"));
 });
 
 test("a card has the note you wrote in its doc, which goes with the pick", async () => {
@@ -1120,6 +1127,234 @@ test("a second answer sent while the first is on its way goes right after it, on
     waits.shift()(); await settle();
     assert.equal(went.length, 2);
   }
+});
+
+test("one that waited its turn doesn't go once its line on the board is another question", async () => {
+  const waits = [], went = [], files = { [BOARD]: `## Needs you\n- 9. hq: save the rule (pick a: yes).\n${MENU}\n`, [PICKS]: "# Picks" };
+  const { row, cx, sections } = await open({ files, hc: (args) => { went.push(args[2]); return new Promise((resolve) => waits.push(() => resolve({ code: 0, stdout: "", stderr: "" }))); } });
+  menuIn();
+  for (const id of ["recommend-all", "send-9", "send-10"]) click(row(id), cx);
+  files[BOARD] = `## Needs you\n- 9. hq: save the rule (pick a: yes).\n${FONT}\n`; await sections.load(cx);
+  assert.match(text(row("question-row-10")), /which font/i);
+  waits.shift()(); await settle(); await settle();
+  assert.equal(went.length, 1); assert.match(went[0], /^9a\n/);
+});
+
+const THREE = "## Needs you\n- 8. hq: rename it (pick a: yes).\n- 9. hq: save the rule (pick a: yes).\n- 10. nav-menu: menu look (a, pick: three sections / b: one list).\n";
+// The Inbox with sends that wait for `lands(code)`, the oldest first, and `board` to change what HQ's board says.
+async function slowly(words = THREE, questions = null) {
+  const waits = [], went = [], files = { [BOARD]: words, [PICKS]: "# Picks" }, page = await open({ files, ...(questions && { shared: { "tc.docs.needs": [], "tc.docs.questions": questions } }), hc: (args) => { went.push(args[2].split("\n")[0]); return new Promise((resolve) => waits.push((code) => resolve({ code, stdout: "", stderr: "down" }))); } });
+  return { ...page, went, press: (...ids) => ids.forEach((id) => page.row(id)?.handlers.on_click?.({}, page.cx)), lands: async (code = 0) => { waits.shift()(code); await settle(); await settle(); }, board: async (words) => { files[BOARD] = words; await page.sections.load(page.cx); }, failed: () => ["8", "9", "10"].filter((id) => page.row(`send-failed-${id}`)), why: (id) => text(page.row(`send-failed-${id}`)) };
+}
+test("a question HQ words another way while its answer is on the way isn't sent twice, and counts as sent", async () => {
+  const { press, went: sent, lands, board, row } = await slowly();
+  press("recommend-all", "send-10"); await board(THREE.replace("menu look (", "the menu look ("));
+  assert.equal(style(row("send-10"), "opacity"), 0.6); press("send-10");
+  await lands(); assert.deepEqual(sent, ["10a"]); assert.match(went("10"), /Sent 10A/);
+});
+
+test("one that waits its turn still goes when HQ words its question another way", async () => {
+  const { press, went: sent, lands, board } = await slowly();
+  press("recommend-all", "send-9", "send-10"); await board(THREE.replace("menu look (", "the menu look ("));
+  await lands(); await lands(); assert.deepEqual(sent, ["9a", "10a"]); assert.match(went("10"), /Sent/);
+});
+
+test("every answer that didn't go is told of, whatever became of the first", async () => {
+  const each = await slowly();
+  each.press("recommend-all", "send-8", "send-9", "send-10"); await each.lands(1);
+  assert.deepEqual(each.failed(), ["8", "9", "10"], "three presses");
+  const all = await slowly();
+  all.press("recommend-all", "send-all"); await all.board(THREE.replace(/- 8.*\n/, "")); await all.lands(1);
+  assert.deepEqual(all.failed(), ["9"], "one press, so once, under the first that's still asked");
+  assert.match(text(all.row("send-failed-9")), /Your answers are still here/);
+});
+
+test("an answer counts as sent when HQ adds the doc to its line, or Docs reads it, while it's on the way or waits", async () => {
+  const bare = "- 10. nav-menu: menu look (a, pick: three sections / b: one list).", one = await slowly(`## Needs you\n${bare}\n`);
+  one.press("recommend-all", "send-10"); menuIn(); await one.board(`## Needs you\n${MENU}\n`); await one.lands();
+  assert.match(went("10"), /Sent 10A/); one.press("send-10"); await settle(); assert.deepEqual(one.went, ["10a"]);
+  const two = await slowly(`## Needs you\n- 9. hq: save the rule (pick a: yes).\n${MENU}\n`);
+  two.press("recommend-all", "send-9", "send-10"); menuIn(); await two.lands(); await two.lands();
+  assert.deepEqual(two.went, ["9a", "10a"], "its choices are only capitalized there");
+});
+
+test("one that waits its turn and can't go says why", async () => {
+  const gone = await slowly(); gone.press("recommend-all", "send-9", "send-10");
+  host.state.terminals = []; await gone.lands(); host.state.terminals = [{ ...hq, address: "t2" }]; await gone.sections.load(gone.cx);
+  assert.deepEqual([gone.went, gone.why("10")], [["9a"], "Couldn't send to HQ: it wasn't there when this one's turn came. Your answer is still here."]);
+
+  const q = (key, id, title) => ({ key, id, title, options: [{ letter: "a", label: "Three sections", why: "", recommended: true }, { letter: "b", label: "One list", why: "" }] });
+  const taken = await slowly("## Needs you\n", [asking({ questions: [q("k1", "1", "Where to?"), q("k10", "10", "Menu look")] })]);
+  taken.press("recommend-all", `send-${PICKS}-k1`, `send-${PICKS}-k10`); await taken.board(`## Needs you\n${MENU}\n`); await taken.lands();
+  assert.deepEqual([taken.went, taken.why("10")], [["1a"], "Couldn't send to fix-sign-in: HQ asks this now. Your answer is still here."]);
+
+  const busy = await slowly(); busy.press("recommend-all", "send-9", "send-10");
+  host.state.shared["tc.docs.answers"] = { "~/.claude/plans/picks.md": { said: {}, sending: Date.now(), sendId: "page-1" } };
+  await busy.board(`${THREE}- 11. x: which font? (a, pick: Inter / b: Geist). In ~/.claude/plans/picks.md.\n`); await busy.lands();
+  assert.deepEqual([busy.went, busy.why("10")], [["9a"], "Couldn't send to HQ: another answer was on its way. Your answer is still here."]);
+
+  const other = await slowly(); other.press("recommend-all", "send-9", "send-10");
+  const { inbox } = latest, ask = () => inbox.answers().groups[0].asks[2];
+  inbox.answering.keep(ask(), { ...inbox.answering.answer(ask()), pick: "b" }); await other.lands(); // As another window would.
+  assert.deepEqual([other.went, other.why("10")], [["9a"], "Couldn't send to HQ: it changed while it waited. Your answer is still here."]);
+});
+
+// The menu question's doc with its choices in longer words than the board's.
+const LONGER = [{ letter: "a", label: "Three sections, one per kind of thing", why: "", recommended: true }, { letter: "b", label: "One list of everything", why: "" }];
+const longerIn = (more = {}) => { host.state.shared["tc.docs.questions"] = [asking({ questions: [{ key: "k10", id: "10", title: "Menu look", options: LONGER }], ...more })]; };
+test("an answer counts as sent when HQ adds a doc that words its choices another way while it's on its way", async () => {
+  const bare = "- 10. nav-menu: menu look (a, pick: three sections / b: one list).", page = await slowly(`## Needs you\n${bare}\n`);
+  page.press("recommend-all", "send-10"); longerIn(); await page.board(`## Needs you\n${MENU}\n`); await page.lands();
+  const [doc] = host.state.shared["tc.docs.questions"], { answersTo } = await import("../../shared/doc-answers.js"), { sent, pick, words } = answersTo(doc).said.k10;
+  assert.deepEqual([Boolean(sent), pick, words], [true, null, "three sections"], "in HQ's words, since the doc's A says something else");
+  assert.equal(page.row("recommend-all"), null); page.press("send-10"); await settle(); assert.deepEqual(page.went, ["10a"]);
+});
+
+// What's said over the list, of answers whose question is gone or changed.
+const missed = (page) => { page.rows(); return [0, 1, 2].map((i) => page.row(`send-missed-${i}`)).filter(Boolean).map(text); };
+const LINE_9 = "- 9. hq: save the rule (pick a: yes).", LINE_10 = "- 10. nav-menu: menu look (a, pick: three sections / b: one list).", boardOf = (...lines) => `## Needs you\n${lines.join("\n")}\n`;
+const CHANGED = "Your 10A for \u201cMenu look\u201d didn't go to HQ: the question changed or went away while it waited.";
+test("an answer that waited and lost its pick says so over the list, with the question it was for", async () => {
+  const now = (page) => [page.went, page.failed(), missed(page)];
+  const read = await slowly(boardOf(LINE_9, MENU));
+  read.press("recommend-all", "send-9", "send-10"); longerIn(); await read.lands();
+  assert.deepEqual(now(read), [["9a"], [], [CHANGED]], "Docs read its doc, which has other words for its choices");
+  read.press("question-row-10", "choice-10-b"); assert.deepEqual(missed(read), [], "gone once there's a new pick");
+
+  const board = await slowly(); board.press("recommend-all", "send-9", "send-10");
+  await board.board(THREE.replace("b: one list", "b: a single list")); await board.lands();
+  assert.deepEqual(now(board), [["9a"], [], [CHANGED]], "HQ wrote a choice another way");
+  board.press("dismiss-0"); assert.deepEqual(missed(board), []);
+
+  const failed = await slowly(); failed.press("recommend-all", "send-10");
+  await failed.board(THREE.replace("b: one list", "b: a single list")); await failed.lands(1);
+  assert.deepEqual(now(failed), [["10a"], [], ["Your 10A for \u201cMenu look\u201d didn't go to HQ: down."]], "so does one that failed on its way");
+});
+
+test("an answer whose question leaves the board and comes back is never dropped without a word", async () => {
+  const waits = await slowly(); waits.press("recommend-all", "send-9", "send-10");
+  await waits.board(boardOf(LINE_9)); await waits.board(THREE); await waits.lands();
+  assert.deepEqual([waits.went, missed(waits)], [["9a"], [CHANGED]], "it waited");
+  const going = await slowly(); going.press("recommend-all", "send-10");
+  await going.board(boardOf(LINE_9)); await going.board(THREE); await going.lands(1);
+  assert.equal(missed(going).length, 1, "it was on its way");
+  const later = await slowly(); later.press("recommend-all", "send-9", "send-10");
+  await later.board(boardOf(LINE_9)); await later.lands(); assert.deepEqual(missed(later), [CHANGED], "while it's gone");
+  await later.board(THREE); assert.deepEqual(missed(later), [CHANGED], "and once it's back");
+});
+
+test("HQ rewording the line of a question its doc has too doesn't lose the answer on its way", async () => {
+  const start = async () => { const page = await slowly(boardOf(LINE_9, MENU)); menuIn(); page.press("recommend-all"); page.tick(); return page; }, more = boardOf(LINE_9, MENU.replace("one list", "one list / c: neither"));
+  const waits = await start(); waits.press("send-9", "send-10"); await waits.board(more); await waits.lands(); await waits.lands();
+  assert.deepEqual(waits.went, ["9a", "10a"], "it still goes at its turn");
+  const fails = await start(); fails.press("send-10"); await fails.board(more); await fails.lands(1);
+  assert.equal(fails.why("10"), "Couldn't send to HQ: down. Your answer is still here.");
+  const twice = await start(); twice.press("send-10"); await twice.board(more); twice.row("send-10"); twice.press("send-10"); await twice.lands(); await settle();
+  assert.deepEqual([twice.went, twice.failed(), missed(twice)], [["10a"], [], []], "a second press while it goes sends nothing, and it isn't said to have failed");
+});
+
+test("a lost answer is never told of under another question with its number", async () => {
+  const page = await slowly(); page.press("recommend-all", "send-9"); await page.lands(1); await page.board(boardOf(LINE_10));
+  await page.board(boardOf("- 9. hq: buy the domain (pick a: yes / b: no).", LINE_10));
+  assert.deepEqual([page.failed(), missed(page)], [[], ["Your 9A for \u201cSave the rule\u201d didn't go to HQ: down."]]);
+});
+
+test("a doc's question its session rewrote while the answer waited says so too, numbered or not", async () => {
+  const q = (key, id, title) => ({ ...asking().questions[0], key, id, title });
+  for (const [id, name] of [["2", "2A"], [null, "A"]]) {
+    const doc = asking({ questions: [q("k1", id && "1", "Where to?"), q("k2", id, "And then?")] }), page = await slowly("## Needs you\n", [doc]);
+    page.press("recommend-all", `send-${PICKS}-k1`, `send-${PICKS}-k2`);
+    host.state.shared["tc.docs.questions"] = [{ ...doc, questions: [doc.questions[0], q("k3", id && "3", "Who pays for it?")] }]; await page.lands();
+    assert.equal(page.went.length, 1); assert.equal(missed(page).length, 1); assert.match(missed(page)[0], new RegExp(`^Your ${name} for \u201cAnd then\\?\u201d didn't go to fix-sign-in: `));
+  }
+});
+
+test("what didn't go shows with the list folded, and Inbox isn't all clear beside it", async () => {
+  const page = await slowly(boardOf(LINE_9), []); page.press("recommend-all", "send-9"); await page.lands(1); await page.board(boardOf());
+  assert.equal(missed(page).length, 1); assert.equal(page.row("inbox-quiet"), null);
+  localStorage.setItem("answer.folded", "true"); assert.equal(missed(page).length, 1); localStorage.removeItem("answer.folded");
+  page.press("dismiss-0"); assert.deepEqual(missed(page), []); assert.ok(page.row("inbox-quiet"));
+});
+
+test("a pick taken back while it waited isn't said to be lost", async () => {
+  const page = await slowly(); page.press("recommend-all", "send-9", "send-10");
+  const { inbox } = latest, ask = inbox.answers().groups[0].asks[2]; inbox.answering.keep(ask, { ...inbox.answering.answer(ask), pick: null }); await page.lands(); // As another window would.
+  assert.deepEqual([page.went, page.failed()], [["9a"], []]);
+});
+
+test("answers to a doc whose session closed on them say so over the list", async () => {
+  const needs = [{ key: asking().key, path: PICKS, title: "Picks", ask: "Two picks.", at: Date.now() }], q = (key, id, title) => ({ ...asking().questions[0], key, id, title }), doc = asking({ questions: [q("k1", "1", "Where to?"), q("k2", "2", "And then?")] });
+  const page = await slowly("## Needs you\n", [doc]); host.state.terminals = host.state.terminals.filter((k) => k.address !== hq.address);
+  page.press("recommend-all", `send-${PICKS}-k1`, `send-${PICKS}-k2`);
+  host.state.shared["tc.docs.questions"] = [{ ...doc, to: { address: null, name: "fix-sign-in" } }]; host.state.shared["tc.docs.needs"] = needs; await page.lands(1);
+  assert.deepEqual([page.went, missed(page)], [["1a"], ["Your 1A and 2A didn't go to fix-sign-in: down. They're still in the doc."]]);
+});
+
+test("one that waits its turn never goes to another session than its Send named", async () => {
+  const q = (key, id, title) => ({ ...asking().questions[0], key, id, title }), doc = asking({ questions: [q("k1", "1", "Where to?"), q("k2", "2", "And then?")] });
+  const page = await slowly("## Needs you\n", [doc]); page.press("recommend-all", `send-${PICKS}-k1`, `send-${PICKS}-k2`);
+  host.state.shared["tc.docs.questions"] = [{ ...doc, to: { address: hq.address, name: "hq" } }]; await page.lands();
+  assert.deepEqual([page.went, text(page.row(`send-failed-${PICKS}-k2`))], [["1a"], "Couldn't send to fix-sign-in: HQ asks this now. Your answer is still here."]);
+  page.press(`send-${PICKS}-k2`); await page.lands(); assert.deepEqual(page.went, ["1a", "2a"], "and goes there on a new press");
+
+  const again = await slowly(); again.press("recommend-all", "send-9", "send-10");
+  host.state.terminals = host.state.terminals.map((k) => (k.address === hq.address ? { ...k, address: "t99" } : k)); await again.lands();
+  assert.deepEqual([again.went, again.why("10")], [["9a"], "Couldn't send to HQ: it started again while this one waited. Your answer is still here."]);
+});
+
+test("a doc's question that waits its turn still goes once its session words it another way", async () => {
+  const opts = [{ letter: "a", label: "Three sections", why: "", recommended: true }, { letter: "b", label: "One list", why: "" }], doc = (key, title) => asking({ questions: [{ key: "k1", id: "1", title: "Where to?", options: opts }, { key, id: "10", title, options: opts }] });
+  const page = await slowly("## Needs you\n", [doc("k10", "Menu look")]), { say, answersTo } = await import("../../shared/doc-answers.js"), after = doc("k11", "The menu look");
+  page.press("recommend-all", `send-${PICKS}-k1`, `send-${PICKS}-k10`);
+  host.state.shared["tc.docs.questions"] = [after]; say(after, { key: "k11" }, answersTo(after).said.k10); // As Docs does.
+  await page.lands(); await page.lands(); assert.deepEqual(page.went, ["1a", "10a"]);
+});
+
+test("a failed send's words go once it's pressed again, though it waits its turn", async () => {
+  const { press, lands, failed } = await slowly();
+  press("recommend-all", "send-9"); await lands(1); assert.deepEqual(failed(), ["9"]);
+  press("send-10", "send-9"); assert.deepEqual(failed(), []);
+});
+
+test("why an answer didn't go is gone once it went another way", async () => {
+  const { row, cx } = await open({ hc: async () => ({ code: 1, stdout: "", stderr: "down" }) }), { say } = await import("../../shared/doc-answers.js"); menuIn();
+  for (const id of ["question-row-10", "choice-10-b", "send-10"]) click(row(id), cx);
+  await settle(); await settle(); assert.ok(row("send-failed-10"));
+  const [doc] = host.state.shared["tc.docs.questions"]; say(doc, doc.questions[0], { pick: "b", note: "", sent: Date.now(), asked: { id: "10" } });
+  reopen("10", cx); assert.equal(row("send-failed-10"), null);
+  latest.answering.settle(latest.inbox.answers().groups); // As each draw does.
+  say(doc, doc.questions[0], { pick: "a", note: "", sent: null, asked: { id: "10" } }); assert.equal(row("send-failed-10"), null, "nor is it back once that's changed");
+});
+
+const OTHER = () => asking({ key: "~/other.md", path: "/other.md", to: { address: "t7", name: "other" } }), OTHERS = "/other.md-k1";
+test("each send that fails says so under its own question, until that one is answered or sent again", async () => {
+  const { row, cx } = await open({ shared: { "tc.docs.needs": [], "tc.docs.questions": [OTHER()] }, hc: async () => ({ code: 1, stdout: "", stderr: "down" }) }), failed = () => ["9", OTHERS].map((id) => Boolean(row(`send-failed-${id}`)));
+  click(row("recommend-all"), cx); click(row("send-all"), cx); await settle(); await settle();
+  assert.deepEqual(failed(), [true, true]);
+  for (const id of ["question-row-9", "choice-9-a"]) click(row(id), cx);
+  assert.deepEqual(failed(), [false, true]);
+});
+
+test("another session's failed send doesn't hold back the one waiting for HQ", async () => {
+  const waits = [], went = [], { row, cx } = await open({ shared: { "tc.docs.needs": [], "tc.docs.questions": [OTHER()] }, hc: (args) => { went.push(args[1]); return new Promise((resolve) => waits.push((code) => resolve({ code, stdout: "", stderr: "" }))); } });
+  click(row("recommend-all"), cx);
+  for (const id of ["send-10", "send-9", `send-${OTHERS}`]) click(row(id), cx);
+  assert.equal(went.length, 2);
+  waits[1](1); await settle(); waits[0](0); await settle(); await settle();
+  assert.deepEqual(went.map((to) => to === "t7"), [false, true, false], "HQ's second goes after its first");
+});
+
+test("what Send all says it sends leaves out one that's on its way", async () => {
+  const { row, cx } = await open({ shared: { "tc.docs.needs": [], "tc.docs.questions": [OTHER()] }, hc: () => new Promise(() => {}) });
+  click(row("recommend-all"), cx); click(row("send-10"), cx);
+  assert.equal(text(row("send-all")), "Send 2"); assert.doesNotMatch(row("send-all").tip, /10/);
+});
+
+test("two questions under one number each go by their own Send", async () => {
+  const { row, rows, cx, sections: { inbox } } = await answerHQ({ files: { [BOARD]: "## Needs you\n- 10. hq: save the rule (pick a: yes / b: no).\n- 10. nav-menu: menu look (a, pick: three sections / b: one list).\n" } });
+  click(row("recommend-all"), cx);
+  click(findAll({ children: rows() }, (el) => el.elementId === "send-10")[0], cx); await settle();
+  assert.deepEqual(inbox.answers().groups[0].asks.map((ask) => Boolean(inbox.answering.answer(ask).sent)), [true, false]);
 });
 
 test("a note with no pick has its Send beside it", async () => {
@@ -2296,7 +2531,7 @@ test("an answer sent before Docs had read the doc stays on HQ's row when the doc
       const answer = sections.answering.answer(sections.inbox.answers().groups[0].asks[1]);
       assert.deepEqual([answer.pick, Boolean(answer.sent)], ["a", sends], "and what you said stays where you said it");
       if (sends) assert.equal(ids().includes(`row-needs-${PICKS}`), !moves, "with the doc's question in a row of its own");
-      assert.equal(sections.answering.failed, null);
+      assert.deepEqual(sections.answering.failed, []);
     }
   }
 });
@@ -2373,7 +2608,7 @@ test("answers that went aren't called unsent when Docs can't be told", async () 
   for (const id of ["question-row-10", "choice-10-b"]) click(row(id), cx);
   host.ran = { push([name]) { if (name.startsWith("tc-docs.")) throw new Error("no page listening"); } };
   try { click(row("send-10"), cx); await settle(); } finally { host.ran = ran; }
-  assert.equal(sections.answering.failed, null);
+  assert.deepEqual(sections.answering.failed, []);
   assert.ok(docsAnswer().sent);
 });
 

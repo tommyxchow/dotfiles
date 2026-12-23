@@ -20,7 +20,7 @@ import { asksStill, isDealtWith, taskOf, DOC_LIST, DOC_QUESTIONS, NEEDS_DOCS } f
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { LogReader, NAME_GAP } from "./shared/activity-view.js";
 import { answersOf, dayOf } from "./shared/activity.js";
-import { says as wordsBy, sameQuestion } from "./shared/answer-text.js";
+import { sameQuestion } from "./shared/answer-text.js";
 import { count, day, moment } from "./shared/format.js";
 import { STOPPED } from "./shared/home-data.js";
 import { harnessIcon } from "./shared/app-icon.js";
@@ -29,6 +29,7 @@ import { SMALL_LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { choiceRows, idBesideIcons, letterPx } from "./shared/decided-view.js";
 import { answersTo, stillAsked } from "./shared/doc-answers.js";
 import { figures } from "./shared/figures.js";
+import { iconButton } from "./shared/buttons.js";
 import { appsIn } from "./shared/harness.js";
 import { called } from "./shared/hq.js";
 import { textPx, twoLines } from "./shared/lines.js";
@@ -122,8 +123,8 @@ export class Inbox {
     this.on = new Set(); // What of this the pointer is on: its list, or the card you answer in over it.
     this.moving = 0; // When it last moved there.
     this.cardAt = 0; // When it came onto that card.
-    this.answering = new Answering();
-    this.saysIt = new Map(); // What each Send was drawn for, by its id (`saysOf`).
+    this.answering = new Answering(() => this.answers().groups);
+    this.saysIt = new Map(); // What each Send was drawn for (`saysOf`), by its question, or null for the one that sends all.
     this.asking = null; // The card over a row you're answering in, once you've pressed something in it: { name, from }, `from` being where you were.
     this.cards.keeps = () => this.keepsCard();
     // The card the folded sidebar's count opens, to answer from: whether it's open, whether it has come all the way in, and its keyboard.
@@ -223,10 +224,10 @@ export class Inbox {
     const waiting = groups.flatMap((group) => group.asks).filter((ask) => !this.answering.answer(ask).sent);
     const all = loading() ? [] : terminals(), needing = new Set(needingYou(listedAgents(all), all));
     const stopped = all.filter((k) => needing.has(k.address)).map((k) => ({ address: k.address, app: k.program, name: called(nameOf(k), k.address) || "An agent", says: sayOf(k)?.replace(/\s+/g, " ") }));
-    const open = stopped.length + waiting.length + docs.length, only = open === 1 ? stopped[0] : undefined;
+    const open = stopped.length + waiting.length + docs.length, missed = this.answering.missed(groups).map(({ says }) => says), only = open === 1 && !missed.length ? stopped[0] : undefined;
     // One that's answered has left the list, unless it's opened again to change what was sent.
     const shown = groups.map((group) => ({ ...group, whole: group, asks: group.asks.filter((ask) => !this.answering.answer(ask).sent || this.answering.opened === idOf(group, ask)) })).filter((group) => group.asks.length);
-    return { stopped: only ? [] : stopped, only, groups, shown, docs, older, waiting, open };
+    return { stopped: only ? [] : stopped, only, groups, shown, docs, older, waiting, open, missed };
   }
 
   // Its doc can have gone since the log was read. One asked in no doc that's still asked opens in the list again, where what
@@ -252,9 +253,9 @@ export class Inbox {
   //   unknown   a board this sidebar can't read may be asking, so it isn't called clear
   // Null while Herdr starts, and with older docs, which have a line of their own. A machine that's
   // offline doesn't count, or one that stays off would hide the answer for good.
-  quiet({ open, older, only }) {
+  quiet({ open, older, only, missed = [] }) {
     if (only) return { kind: "agent", app: only.app, says: only.says ? `${only.name}: ${only.says}` : `${only.name} needs you`, or: [`${only.name} needs you`, "1 needs you"], go: only.address };
-    if (open > 0 || loading()) return null;
+    if (open > 0 || missed.length || loading()) return null;
     const all = terminals();
     if (older > 0 || this.board === undefined || machines().some((m) => m.layout === "loading")) return null;
     const hq = hqTerminal(), asked = this.questions.length;
@@ -268,7 +269,7 @@ export class Inbox {
     if (loading() || this.board === undefined) return null;
     this.sessions = this.agents(); // Home can ask before this has drawn.
     const answers = this.answers(), { stopped, only, waiting, docs, open, older } = answers, titles = new Map([...(shared(DOC_QUESTIONS) ?? []), ...(shared(NEEDS_DOCS) ?? [])].map((doc) => [doc.path, doc.title]));
-    const quiet = this.quiet(answers);
+    const quiet = this.quiet({ ...answers, missed: [] }); // Home has no line for those.
     // What was dealt with, so Home can tell one of those from one that was taken back.
     const { groups } = answers, needing = new Set([only, ...stopped].filter(Boolean).map(({ address }) => address)), went = [...this.sessions.filter(({ address }) => !needing.has(address)).map(({ address }) => `agent ${address}`), ...groups.flatMap((group) => group.asks).filter((ask) => !waiting.includes(ask)).map(homeId)];
     return {
@@ -381,7 +382,7 @@ export class Inbox {
     return part.min_h(TINT).border_b(1).border_color(t.border).child(this.rule(t)).child(this.heading(t, width))
       .child(v_flex().id("inbox-room").w_full().min_h(0).max_h(most.own - HEAD_PX - 1)
         .child(v_flex().relative().w_full().min_h(0)
-          .child(v_flex().id("inbox-list").w_full().min_h(0).px(8).pb(END_PX - 1).overflow_y_scroll().track_scroll(this.scroll).children(motionOf(t)?.spread(ALL, !this.folded(), () => rows) ?? rows))
+          .child(v_flex().id("inbox-list").w_full().min_h(0).px(8).pb(END_PX - 1).overflow_y_scroll().track_scroll(this.scroll).children([...this.top, ...(motionOf(t)?.spread(ALL, !this.folded(), () => rows) ?? rows)]))
           .children(scrollBar(t, "inbox-list", this.scroll))))
       .when(Boolean(past), (el) => el.child(v_flex().id("decided-part").w_full().max_h(most.past).when(!this.split.own, (e) => e.flex_none()).min_h(PAST_PX).overflow_hidden().child(this.pastRule(t)).child(this.pastHeading(t, width).mx(8).mt(HEADING_TOP).mb(HEADING_BOTTOM))
         .child(v_flex().relative().w_full().min_h(0)
@@ -409,7 +410,7 @@ export class Inbox {
   // The folded sidebar's: how many wait on you, which opens them beside it to answer there, or a check once nothing
   // does, which opens what you decided lately, or with none of that unfolds the sidebar.
   rail(t, cx) {
-    const answers = this.answers(), names = [...[answers.only, ...answers.stopped].filter(Boolean).map((k) => `${k.name} needs you`), ...answers.waiting.map((ask) => ask.title), ...answers.docs.map((doc) => doc.title)];
+    const answers = this.answers(), names = [...answers.missed, ...[answers.only, ...answers.stopped].filter(Boolean).map((k) => `${k.name} needs you`), ...answers.waiting.map((ask) => ask.title), ...answers.docs.map((doc) => doc.title)];
     const { card } = this, clear = this.quiet(answers)?.kind === "clear", lately = this.decided(answers).length > 0, big = (n) => div().text_size(16).font_semibold().text_color(t.needs_count).child(figures(n, 16));
     motionOf(t)?.forget(LIST);
     // It stays until the last one has shown its check and gone, and while the pointer holds one that was taken back.
@@ -476,7 +477,8 @@ export class Inbox {
     // This computer's first, then the newest, so a name two sessions share goes to the likelier one.
     this.sessions = this.agents();
     const list = all ? CARD_LIST : LIST, motion = motionOf(t);
-    const answers = this.answers();
+    const answers = this.answers(), missed = this.missed(t);
+    this.top = missed; // The list has them over its fold, so they show while that's closed.
     if (!all && this.folded() && !motion?.folds.has(ALL)) { this.leaves = []; motion?.forget(list); this.lead = ICON + 2; this.keepPast(answers, this.looking()); this.split.still.drew("inbox", null); this.inSight = new Set(); return []; }
     const { stopped: many, only, shown, docs, older } = answers, stopped = all && only ? [only] : many; // The card's heading has no words of its own to press.
     const items = this.asHeld([...stopped.map((agent) => ({ key: `stopped ${agent.address}`, agent })), ...shown.flatMap((group) => group.asks.map((ask) => ({ key: rowOf(group, ask), group, ask }))), ...docs.map((doc) => ({ key: `doc ${doc.path}`, doc }))]);
@@ -497,6 +499,7 @@ export class Inbox {
     // In a fold of its own, so it's one thing from before it leaves until it has. Its measured height has the space above it then.
     const folds = (id, open, draw, more = {}) => (motion ? motion.folded(`${list}-${id}`, open, () => [draw()]).map((el) => this.lay(id, el, { ...more, margin: 0 })) : [row(id, draw(), more)]);
     return [
+      ...(all ? missed : []),
       ...drawn.flatMap(({ item, open, done }, i) => {
         const { agent, group, ask, doc } = item, apart = i === firstDoc && i > 0;
         return folds(item.key, open, () => (agent ? this.stoppedRow(t, agent, done) : ask ? this.question(t, group, ask, room, done && item.answer, item.gone) : this.doc(t, doc, now, apart, room - this.lead + ICON + 2, done)), { margin: apart ? APART : 0 });
@@ -545,7 +548,7 @@ export class Inbox {
   // The line over it carries a tint down behind its heading, so it stands apart from the parts
   // under it: red while something needs you, green when all is clear, and none while neither is known. `under` is how far down.
   rule(t, under = this.laid.length ? HEAD_PX : TINT) {
-    const answers = this.answers(), kind = this.quiet(answers)?.kind, needs = answers.open > 0;
+    const answers = this.answers(), kind = this.quiet(answers)?.kind, needs = answers.open > 0 || answers.missed.length > 0;
     const line = div().id("rule-answer").flex_none().h(1).bg(t.border);
     return needs || kind === "clear" ? line.relative().child(wash(needsHue(t, needs), under, TINT_STRENGTH)) : line;
   }
@@ -553,7 +556,7 @@ export class Inbox {
   // In the card it only names it, with no fold.
   heading(t, width, inCard = false) {
     const answers = this.answers(), { groups, open } = answers, quiet = inCard && answers.only ? null : this.quiet(answers), closed = !inCard && this.folded();
-    const dot = quiet ? quiet.kind === "agent" : open > 0, room = width - SIDES_PX - (dot ? DOT_PX : 0);
+    const dot = quiet ? quiet.kind === "agent" : open > 0 || answers.missed.length > 0, room = width - SIDES_PX - (dot ? DOT_PX : 0);
     const fold = listed(answers) ? (cx) => { localStorage.setItem(FOLDED, String(!closed)); motionOf(t)?.fold(ALL, closed, cx, this.tall()); cx.notify(); } : null;
     // A step darker than the others, since its tint takes the quiet gray under 4.5:1 in light. The tint and the one dot say
     // that something needs you, so the rows under it are in ordinary colors.
@@ -601,7 +604,7 @@ export class Inbox {
   sendAll(t) {
     const waits = this.takes(null, true), ready = this.takes(null), many = (parts) => parts.reduce((sum, [, asks]) => sum + asks.length, 0), n = many(ready) || many(waits);
     if (n < 2) return null;
-    const label = `${SEND} ${n}`, says = waits.map(([group, asks]) => `${asks.map((ask) => `${ask.id ?? ""}${shownLetter(this.answering.answer(ask).pick)}`).join(" ")} to ${called(group.to.name, group.to.address)}`).join(", ");
+    const label = `${SEND} ${n}`, says = (ready.length ? ready : waits).map(([group, asks]) => `${asks.map((ask) => `${ask.id ?? ""}${shownLetter(this.answering.answer(ask).pick)}`).join(" ")} to ${called(group.to.name, group.to.address)}`).join(", ");
     return { px: textPx(label, TEXT) + 18, el: this.sendButton(t, "send-all", null, { label, sending: !ready.length, tip: `Sends ${says}` }) };
   }
   // What "g" is in chat: it picks the recommended choice wherever there's no answer yet, and each then has its Send.
@@ -703,21 +706,21 @@ export class Inbox {
             .when(Boolean(ask.path), (el) => el.child(this.docButton(t, `question-open-${name}`, "Open its doc at this question", () => openDoc(ask.path, ask))))
             .when(can, (el) => el.child(h_flex().h(LINE_PX).flex_none().items_center().opacity(gone && !open ? 0 : 1).text_color(lookOf(t).faint).child(foldArrow(t, `question-arrow-${name}`, open))))).when(Boolean(rest), (el) => el.child(open ? div().line_height(`${LINE_PX}px`).child(rest) : line(rest))) // All of it on the one you're answering.
           .child(this.says(t, name, owner, says, room, { color: state && !gone && (done || answer.sent) ? t.foreground : t.muted,
-            // Not while its card has it, or there'd be two of them side by side.
-            end: waits && !open && answering.carded !== id ? this.sendButton(t, `send-${name}`, id, { sending }) : null })));
+            // Not while its card has it, on the one you picked, or there'd be two of them side by side.
+            end: waits && !open && !(answering.carded === id && answer.pick) ? this.sendButton(t, `send-${name}`, id, { sending }) : null })));
     const body = () => [this.choices(t, group, ask, name, answer, room, gone)];
     const about = { ask, answer, owner, task: owner.goal, doc: this.docTitle(ask.path), last: this.lastNote(ask, answer) ?? "" };
     const card = () => (can ? this.askCard(t, group, about, name, gone || Boolean(went), row) : this.cards.card(`question-${name}`, t, row, () => questionCard(t, about), { beside: true, lights: `question-row-${name}` }));
     return v_flex().id(`question-${name}`).flex_none().child(open || this.card.open ? row : card())
       .children((moves?.folded(folds, open, body) ?? (open ? body() : [])))
-      .children(answering.carded === id ? [] : this.failure(t, id, name).map((el) => el.pl(8 + this.lead + 6).pr(8).pb(8)));
+      .children(answering.carded === id ? [] : this.failure(t, group, ask, name).map((el) => el.pl(8 + this.lead + 6).pr(8).pb(8)));
   }
 
   // The card over a question's row, where it can be answered as in the open row: the same choices, and the same Send on the one
   // you pick. It only shows them until you press one.
   askCard(t, group, about, name, off, row) {
     const { ask, answer } = about, id = `question-${name}`, column = columnOf(ask.id);
-    const choices = [...this.docAsks(t, ask, name), v_flex().mx(-CARD_REACH).gap(2).opacity(off && !answer.sent ? 0.5 : 1).children(ask.options.map((option) => this.choice(t, group, ask, { ...option, why: option.more ?? option.why, more: null }, name, answer.pick === option.letter, CARD_ROOM - column, answer, off, { column, name: id }))), ...(off ? [] : this.failure(t, idOf(group, ask), `${name}-card`))];
+    const choices = [...this.docAsks(t, ask, name), v_flex().mx(-CARD_REACH).gap(2).opacity(off && !answer.sent ? 0.5 : 1).children(ask.options.map((option) => this.choice(t, group, ask, { ...option, why: option.more ?? option.why, more: null }, name, answer.pick === option.letter, CARD_ROOM - column, answer, off, { column, name: id }))), ...(off ? [] : this.failure(t, group, ask, `${name}-card`))];
     return this.cards.card(id, t, row, () => questionCard(t, { ...about, choices }), { beside: true, lights: `question-row-${name}`, hovers: (on, cx) => this.pointed(on, cx, "card"), outside: (cx) => this.cardDone(cx) });
   }
   // The first press on something to answer with: from here the card stays until you're done with it.
@@ -815,12 +818,12 @@ export class Inbox {
     return this.answers().groups.map((group) => [group, this.answering.waiting(group).filter((ask) => (held || !this.answering.holds(group, ask)) && (of ? idOf(group, ask) === of : this.inSight.has(rowOf(group, ask))))]).filter(([, asks]) => asks.length);
   }
   // That in words, with those of each pick, since a doc can put others by a letter.
-  saysOf(parts) { return JSON.stringify(parts.map(([group, asks]) => [group.to.address, ...asks.map((ask) => { const { pick, note } = this.answering.answer(ask); return [idOf(group, ask), pick ?? null, wordsBy(ask.options, pick), note?.trim() ?? ""]; })])); }
+  saysOf(parts) { return JSON.stringify(parts.map(([group, asks]) => [group.to.address, ...asks.flatMap((ask) => [idOf(group, ask), this.answering.meant(ask)])])); }
   // Only what's on screen goes. Anything that changed since the last draw, like an answer picked in another window, is shown
   // first, and the next press sends it. `card` is the question's card it was pressed in.
-  async send(id, of, cx, card = null) {
+  async send(of, cx, card = null) {
     const parts = this.takes(of);
-    if (!parts.length || this.saysOf(parts) !== this.saysIt.get(id)) { cx.notify(); return; }
+    if (!parts.length || this.saysOf(parts) !== this.saysIt.get(of)) { cx.notify(); return; }
     if (card) this.answersIn(of, card, cx);
     await Promise.all(parts.map(([group, asks]) => this.answering.send(group, cx, asks.map((ask) => idOf(group, ask)))));
   }
@@ -828,16 +831,22 @@ export class Inbox {
   // nothing moves. A board's question goes to HQ whoever asked it, which its tooltip says.
   sendButton(t, id, of, { label = SEND, sending = false, card = null, tip = null } = {}) {
     const { corner, solidOver, solidPress } = lookOf(t), radius = corner - 2, parts = this.takes(of);
-    if (parts.length) this.saysIt.set(id, this.saysOf(parts));
+    if (parts.length) this.saysIt.set(of, this.saysOf(parts));
     return h_flex().id(id).h(SEND_PX).my((LINE_PX - SEND_PX) / 2).px(9).flex_none().items_center().rounded(radius).font_medium().bg(t.solid).text_color(t.solid_foreground)
       .when(sending, (el) => el.opacity(0.6).on_click((_e, cx) => cx.stop_propagation()))
-      .when(!sending, (el) => el.cursor_pointer().map(tipOn(t, id, tip ?? (parts.length ? `To ${called(parts[0][0].to.name, parts[0][0].to.address)}` : null))).map(lights(t, id, { radius, color: solidOver, press: solidPress })).on_click((e, cx) => { cx.stop_propagation(); if (!isTwice(e)) cx.spawn((cx) => this.send(id, of, cx, card)); }))
+      .when(!sending, (el) => el.cursor_pointer().map(tipOn(t, id, tip ?? (parts.length ? `To ${called(parts[0][0].to.name, parts[0][0].to.address)}` : null))).map(lights(t, id, { radius, color: solidOver, press: solidPress })).on_click((e, cx) => { cx.stop_propagation(); if (!isTwice(e)) cx.spawn((cx) => this.send(of, cx, card)); }))
       .child(label);
   }
   // Why one didn't go, under the question it was for.
-  failure(t, id, name) {
-    const { failed } = this.answering;
-    return failed?.id === id ? [div().id(`send-failed-${name}`).text_color(t.error_words).line_height(`${LINE_PX}px`).child(failed.text)] : [];
+  failure(t, group, ask, name) {
+    const why = this.answering.failure(group, ask);
+    return why ? [div().id(`send-failed-${name}`).text_color(t.error_words).line_height(`${LINE_PX}px`).child(why)] : [];
+  }
+  // One whose question is gone or changed has no row to say it on, so it's over them all until it's dismissed.
+  missed(t) {
+    return this.answering.missed(this.answers().groups).map(({ asks, says }, i) => this.lay(`missed-${i}`, h_flex().id(`send-missed-${i}`).pl(8).py(6).gap(GAP).flex_none().items_start()
+      .child(div().flex_1().min_w(0).text_color(t.error_words).line_height(`${LINE_PX}px`).child(says))
+      .child(h_flex().h(LINE_PX).flex_none().items_center().child(iconButton(`dismiss-${i}`, "mods/tc-docs/x.svg", true, t, (cx) => { this.answering.unfail(asks); cx.notify(); }, "Dismiss")))));
   }
 
   doc(t, doc, now, apart, room, done = false) {
