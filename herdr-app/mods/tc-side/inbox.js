@@ -11,7 +11,7 @@ import { heldOn, questionsOn, unreadable } from "./asks.js";
 import { Answering, idOf } from "./answering.js";
 import { listedAgents, needingYou } from "./agents.js";
 import { OwnWords, keeps, opens } from "./own-words.js";
-import { ARROW_PX, CARD_AS, CARD_PAD, DOT_PX, GAP, HEADING_BOTTOM, HEADING_TOP, HELD, HOLDING, INDENT_PX, LINE_PX, RETRY_MS, SIDES_PX, TICK_MS, YOU, CardRows, dayHeading, firstFew, goTo, grown, grownCard, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
+import { ARROW_PX, CARD_AS, CARD_PAD, DOT_PX, GAP, HEADING_BOTTOM, HEADING_TOP, HELD, HOLDING, INDENT_PX, LINE_PX, RETRY_MS, SIDES_PX, TICK_MS, YOU, CardRows, dayHeading, firstFew, goTo, grown, grownCard, heading, hqDir, isHq, line, loading, nameOf, needsDot, railCell, sayOf, userHome } from "./parts.js";
 import { answeredCard, choiceWords, columnOf, docCard, questionCard } from "./shared/inbox-cards.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
 import { CELL, GLYPH, GROUP } from "./shared/folded.js";
@@ -471,17 +471,18 @@ export class Inbox {
     return dayHeading(t, "decided", DECIDED, { today: this.answered.filter(({ at }) => dayOf(at) === today).length, width, closed: !open, onClick: flip, all: (cx) => this.leave(cx, () => run("tc-docs.activity=decided")) });
   }
 
-  // The folded sidebar's: how many wait on you, which opens them beside it to answer there, or a check once nothing
-  // does, which opens what you decided lately, or with none of that unfolds the sidebar.
+  // The folded sidebar's: how many wait on you, as its heading and Home count them, or the heading's dot when only an answer that
+  // was never sent is left. It opens them beside it to answer there. Once nothing waits it's a check, which opens what you
+  // decided lately, or with none of that unfolds the sidebar.
   rail(t, cx) {
     const answers = this.answers(), names = [...answers.missed, ...[answers.only, ...answers.stopped].filter(Boolean).map((k) => `${k.name} needs you`), ...answers.waiting.map((ask) => ask.title), ...answers.docs.map((doc) => doc.title)];
-    const { card } = this, clear = this.quiet(answers)?.kind === "clear", lately = this.decided(answers).length > 0, big = (n) => div().text_size(16).font_semibold().text_color(t.needs_count).child(figures(n, 16));
+    const { card } = this, clear = this.quiet(answers)?.kind === "clear", lately = this.decided(answers).length > 0, count = answers.open ? div().text_size(16).font_semibold().text_color(t.needs_count).child(figures(answers.open, 16)) : needsDot(t);
     motionOf(t)?.forget(LIST);
     // It stays until the last one has shown its check and gone, and while the pointer holds one that was taken back.
     let rows = card.open ? this.rows(t, CARD_AS, true, cx) : null;
     if (card.open && !names.length && !(card.look && lately) && !this.leaves.length && !this.split.still.of("inbox")?.length) this.shut();
     if (!card.open) { this.reveal = rows = null; this.leaves = []; motionOf(t)?.forget(CARD_LIST); this.split.still.drew("inbox", null); }
-    const cell = names.length ? railCell(t, "answer-count", card.open ? "" : `${TITLE}: ${firstFew(names)}`, big(names.length), card.open && grown(t)).when(!card.open, (el) => el.bg(`${needsHue(t, true)}2e`))
+    const cell = names.length ? railCell(t, "answer-count", card.open ? "" : `${TITLE}: ${firstFew(names)}`, count, card.open && grown(t)).when(!card.open, (el) => el.bg(`${needsHue(t, true)}2e`))
       : clear || card.open ? railCell(t, "answer-clear", card.open ? "" : "Inbox: nothing needs you", svg(CHECK).size(GLYPH).text_color(clear ? t.finished : t.muted), card.open && grown(t)).when(!card.open && !lately, (el) => el.on_click(() => unfold())) : null;
     // Null with nothing to say, like while it's all still being read, and then its group isn't there.
     return cell && (names.length || lately || card.open)

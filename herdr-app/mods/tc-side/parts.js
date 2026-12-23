@@ -58,6 +58,7 @@ const BESIDE = 6, APART = 14;
 export const ARROW_PX = APART + ICON;
 // The red dot in a heading, and what it takes of the line with the gap beside it.
 const DOT = 8;
+export const needsDot = (t) => div().size(DOT).flex_none().rounded_full().bg(t.needs);
 export const DOT_PX = DOT + 6;
 
 // A heading like the Agents one. `title` takes `label`, `count` takes `color` and has a red `dot` before it while something needs you, `extra` follows it, and `end` sits at its end.
@@ -66,7 +67,7 @@ export const DOT_PX = DOT + 6;
 export function heading(t, id, title, { count = 0, label = t.dim, color = t.dim, closed = null, onClick = null, extra = null, end = [], apart = APART, copy = "", dot = false } = {}) {
   return h_flex().id(`section-${id}`).h(ROW).px(8).gap(BESIDE).flex_none().items_center().rounded(lookOf(t).corner).font_medium().text_color(t.dim)
     .when(Boolean(onClick), (el) => el.map(lights(t, `section-${id}${copy}`)).cursor_pointer().on_click((_e, cx) => onClick(cx)))
-    .child(div().min_w(0).truncate().text_color(label).child(title)).when(dot, (el) => el.child(div().size(DOT).flex_none().rounded_full().bg(t.needs))).when(count > 0, (el) => el.child(div().flex_none().text_color(color).child(figures(count, TEXT))))
+    .child(div().min_w(0).truncate().text_color(label).child(title)).when(dot, (el) => el.child(needsDot(t))).when(count > 0, (el) => el.child(div().flex_none().text_color(color).child(figures(count, TEXT))))
     .when(Boolean(extra), (el) => el.child(extra)).child(div().flex_1()).children(end.filter(Boolean))
     .when(closed !== null, (el) => el.child(foldArrow(t, `arrow-${id}${copy}`, !closed).ml(end.some(Boolean) ? apart - BESIDE : 0)));
 }

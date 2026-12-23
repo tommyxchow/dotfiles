@@ -2539,6 +2539,18 @@ test("folded, Inbox takes its cell and the gap under it, and no room at all whil
   assert.deepEqual(await at({ machines: [{ name: null, layout: "loading" }], terminals: [], agents: [], shared: {}, files: {} }), [0, undefined, 0]);
 });
 
+test("folded, an answer that was never sent isn't in the red number, as it isn't in the card's heading, and shows as the heading's dot once it's all there is", async () => {
+  const { side, cx, draw } = await sidebar(48, {}, "inbox"), { inbox } = side, answers = inbox.answers.bind(inbox), cell = () => find(draw(), "answer-count");
+  const now = (more) => { inbox.answers = () => ({ ...answers(), missed: ["Your 9A didn't go"], ...more }); };
+  now();
+  assert.equal(text(cell()), "3");
+  find(draw(), "answer-card").handlers.on_open_change(true, cx);
+  assert.match(text(find(draw(), "section-answer")), /^Inbox3/, "the same as in the card");
+  find(draw(), "answer-card").handlers.on_open_change(false, cx);
+  now({ open: 0, stopped: [], only: undefined, waiting: [], docs: [], groups: [] });
+  assert.deepEqual([text(cell()), findAll(cell(), (n) => style(n, "bg") === theme().needs).length, cell().tip], ["", 1, "Inbox: Your 9A didn't go"]);
+});
+
 test("folding and opening again asks for the blocks that are another height along with the width, and the first draw has all three lists that way", async () => {
   const at = (px, pages, foot) => ({ id: "root", children: [{ id: "sidebar", size: { px }, children: [{ id: "pages", size: { px: pages } }, { id: "sidebar-footer", size: { px: foot } }] }] });
   const { side, draw } = await sidebar(362, {}, "lists"), { toggleSidebar } = await loadMod("tc-side/sidebar.js");
