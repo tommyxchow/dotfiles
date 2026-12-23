@@ -678,10 +678,10 @@ export class Inbox {
   stoppedRow(t, { address, name, says, app }, done = false) {
     const goal = goalOf(this.sessions.find((k) => k.address === address));
     const row = h_flex().id(`stopped-${address}`).px(8).py(6).gap(6).flex_none().items_start().rounded(lookOf(t).corner).cursor_pointer()
-      .map(lights(t, `stopped-${address}`)).when(this.card.open, (el) => el.map(tipOn(t, `stopped-${address}`, `${says ? `${says} ` : ""}Go to ${name}`))).on_click((_e, cx) => this.leave(cx, () => goTo(address)))
+      .map(lights(t, `stopped-${address}`)).on_click((_e, cx) => this.leave(cx, () => goTo(address)))
       .child(this.start(t, `stopped-${address}`, svg("mods/tc-docs/message-square.svg").size(ICON).text_color(t.muted), done))
-      .child(v_flex().flex_1().min_w(0).child(h_flex().gap(NAME_GAP).items_center().children(harnessIcon(t, `stopped-${address}`, app, true)).child(line(name).min_w(0))
-          .when(Boolean(goal), (el) => el.child(line(`· ${goal}`).flex_1().min_w(0).text_color(lookOf(t).faint)))).child(line(says ?? "Needs you").mt(2).text_color(t.muted)));
+      .child(v_flex().flex_1().min_w(0).child(h_flex().gap(NAME_GAP).items_center().children(harnessIcon(t, `stopped-${address}`, app, true)).child(line(name).id(`stopped-name-${address}`).map(this.whole(t, `stopped-name-${address}`, name)).min_w(0))
+          .when(Boolean(goal), (el) => el.child(line(`· ${goal}`).flex_1().min_w(0).text_color(lookOf(t).faint)))).child(line(says ?? "Needs you").id(`stopped-says-${address}`).map(this.whole(t, `stopped-says-${address}`, says)).mt(2).text_color(t.muted)));
     // The agents list knows its work (home.js), and until it has said so its card has what Herdr says of it.
     const facts = () => ({ address, name, app, state: "blocked", ...shared(STOPPED)?.find((one) => one.address === address), says });
     return this.card.open ? row : this.cards.card(`stopped-${address}`, t, row, () => agentCard(t, cardFacts(t, facts())), { beside: true });
@@ -703,12 +703,14 @@ export class Inbox {
   says(t, id, { name, address, app }, words, room, { color = t.muted } = {}) {
     const icon = name ? harnessIcon(t, `owner-${id}`, app, Boolean(address)) : [];
     const most = Math.round(Math.max(room / 2, room - (icon.length ? ICON + NAME_GAP : 0) - textPx(`${words ?? ""}\u00a0· `, TEXT) - 4));
-    const label = name && div().id(`owner-${id}`).min_w(0).truncate().when(Boolean(words), (el) => el.max_w(most)).text_color(lookOf(t).faint).child(name).map(tipOn(t, `owner-${id}`, address ? `Go to ${name}` : name))
+    const label = name && div().id(`owner-${id}`).min_w(0).truncate().when(Boolean(words), (el) => el.max_w(most)).text_color(lookOf(t).faint).child(name).map(tipOn(t, `owner-${id}`, name, { cut: TEXT }))
       .when(Boolean(address), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.leave(cx, () => goTo(address)); }));
     return h_flex().id(`says-${id}`).mt(2).h(LINE_PX).line_height(`${LINE_PX}px`).text_color(color).children(icon.map((el) => el.mr(NAME_GAP))).when(Boolean(label), (el) => el.child(label))
       .when(Boolean(label && words), (el) => el.child(div().flex_none().whitespace_nowrap().text_color(lookOf(t).faint).child("\u00a0· ")))
-      .when(Boolean(words), (el) => el.child(div().flex_1().min_w(0).truncate().child(words)));
+      .when(Boolean(words), (el) => el.child(div().id(`said-${id}`).flex_1().min_w(0).truncate().map(this.whole(t, `said-${id}`, words)).child(words)));
   }
+  // All of a line that's cut, in the folded sidebar's card, where no card opens over a row to say it.
+  whole(t, id, words) { return this.card.open ? tipOn(t, id, words, { cut: TEXT }) : (el) => el; }
 
   // `went` is the answer of one on its way out. One that's `gone` was taken back and only keeps its place, so nothing in it answers.
   question(t, group, ask, wide, went = null, gone = false) {
@@ -731,7 +733,7 @@ export class Inbox {
     // One line, always as tall: what you said or what became of it, else what the task is for, and what's recommended only
     // where nothing says that. Its choices and its card have the reasons.
     const state = answer.sent ? (open ? `Sent ${day(answer.sent, { within: true })}${!answer.pick && answer.words ? `: ${answer.words}` : ""}` : `Sent ${answer.pick || answer.words ? `${words}${note ? `. ${note}` : ""}` : `your note: ${note}`}`) : open ? "" : answer.returned ? "Stopped with the same choices" : again ? `Asked again after you picked ${again.id}${shownLetter(again.pick)}${again.says ? `: ${again.says}` : ""}` : answer.pick ? `${picked} ${named}${note ? `. ${note}` : ""}` : note ? `Your note: ${note}` : "";
-    const says = gone ? "No longer asked" : state || task || (open || !chosen ? "" : `${advised} ${named}`), long = textPx(`${owner.name ? `${owner.name} · ` : ""}${says}`, TEXT) > room - (owner.name && owner.app?.icon ? APP_PX : 0);
+    const says = gone ? "No longer asked" : state || task || (open || !chosen ? "" : `${advised} ${named}`);
     // A press of your own closes a Send line at once, with no room left for it.
     const click = (cx) => {
       if (gone && can && !open) return;
@@ -739,7 +741,7 @@ export class Inbox {
       this.leave(cx, () => (ask.path ? openDoc(ask.path, ask) : goTo(group.to.address)));
     };
     const row = h_flex().id(`question-row-${name}`).px(8).pt(6).pb(open ? 4 : 6).gap(6).items_start().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `question-row-${name}`))
-        .when(!can && this.card.open, (el) => el.map(tipOn(t, `question-row-${name}`, `${cut ? `${ask.title}. ` : ""}${long ? `${says} ` : ""}${ask.path ? "Open its doc" : "Go to HQ"}`)))
+        .when(cut && !open && this.card.open, (el) => el.map(tipOn(t, `question-row-${name}`, ask.title)))
         .on_click((_e, cx) => click(cx))
         .child(this.start(t, name, number(t, ask.id ?? "?", done || gone ? lookOf(t).faint : t.muted), Boolean(answer.sent)))
         // Once answered its question is quiet, so what's left to answer stands out.
@@ -907,7 +909,7 @@ export class Inbox {
     const { corner, solidOver, solidPress } = lookOf(t), lit = `send-${group.id}${as}`;
     if (!went) this.saysIt.set(group.id, this.goes(group.whole ?? group));
     return h_flex().id(card ? lit : `send-${group.id}`).h(ROW).px(11).max_w_full().items_center().rounded(corner).font_medium().bg(t.solid).text_color(t.solid_foreground)
-      .when(sending || hides, (b) => b.opacity(hides ? 0 : 0.6)).when(!sending && !went && !hides, (b) => b.cursor_pointer().map(tipOn(t, lit, whole)).map(lights(t, lit, { color: solidOver, press: solidPress })).on_click((_e, cx) => { cx.spawn((cx) => this.send(group, cx, card)); }))
+      .when(sending || hides, (b) => b.opacity(hides ? 0 : 0.6)).when(!sending && !went && !hides, (b) => b.cursor_pointer().map(tipOn(t, lit, whole === words ? null : whole)).map(lights(t, lit, { color: solidOver, press: solidPress })).on_click((_e, cx) => { cx.spawn((cx) => this.send(group, cx, card)); }))
       .child(div().min_w(0).truncate().child(sending ? "Sending…" : went ? "Sent" : words));
   }
   notYet(t, id, words) { return div().id(id).flex_none().text_color(lookOf(t).faint).child(words); }
@@ -942,10 +944,10 @@ export class Inbox {
     // them go in the line under the title, or this title would start further in than the others, except where its own words have them.
     const words = ids.length > 1 && !back.length && !doc.ask.startsWith(`${ids[0]}. `) ? `${numbersOf(ids)}: ${ask}` : ask;
     const row = h_flex().id(`needs-${doc.path}`).px(8).py(6).gap(6).flex_none().items_start().rounded(lookOf(t).corner).cursor_pointer()
-      .map(lights(t, `needs-${doc.path}`)).when(this.card.open, (el) => el.map(tipOn(t, `needs-${doc.path}`, `${owner.name ? `${owner.name}: ` : ""}${doc.title}. ${ask}`))).on_click((_e, cx) => this.leave(cx, () => openDoc(doc.path)))
+      .map(lights(t, `needs-${doc.path}`)).on_click((_e, cx) => this.leave(cx, () => openDoc(doc.path)))
       .child(this.start(t, doc.path, ids.length ? number(t, ids[0]) : docMark(t), done))
       .child(v_flex().flex_1().min_w(0).when(done, (el) => el.text_color(t.muted))
-        .child(h_flex().gap(GAP).child(line(doc.title).flex_1().min_w(0)).child(line(day(doc.at, { now })).id(`saved-${doc.path}`).when(this.card.open, (el) => el.map(tipOn(t, `saved-${doc.path}`, `Updated ${moment(doc.at)}`))).flex_none().text_color(lookOf(t).faint)).child(this.docButton(t, `needs-open-${doc.path}`, "Open it", () => openDoc(doc.path))))
+        .child(h_flex().gap(GAP).child(line(doc.title).id(`doc-title-${doc.path}`).map(this.whole(t, `doc-title-${doc.path}`, doc.title)).flex_1().min_w(0)).child(line(day(doc.at, { now })).id(`saved-${doc.path}`).when(this.card.open, (el) => el.map(tipOn(t, `saved-${doc.path}`, `Updated ${moment(doc.at)}`))).flex_none().text_color(lookOf(t).faint)).child(this.docButton(t, `needs-open-${doc.path}`, "Open it", () => openDoc(doc.path))))
         .child(this.says(t, doc.path, owner, words, room)));
     const el = this.card.open ? row : this.cards.card(`needs-${doc.path}`, t, row, () => docCard(t, { title: doc.title, owner, task: owner.goal, when: `Updated ${day(doc.at, { now, within: true, time: true })}`, why: doc.why, ask, questions: stillAsked(asked), points: doc.points }), { beside: true });
     return el.when(apart, (el) => el.mt(APART));
@@ -953,11 +955,11 @@ export class Inbox {
 
   // Docs that asked before yesterday, in one quiet line the red count leaves out: a reminder, and
   // the way to them.
-  older(t, count) { return this.quietRow(t, "older-docs", `${count} older waiting`, "Docs that asked you something before yesterday", () => openList()); }
+  older(t, count) { return this.quietRow(t, "older-docs", `${count} older waiting`, () => openList()); }
   // A way on under the rows, its words in line with theirs.
-  quietRow(t, id, words, tip, go) {
+  quietRow(t, id, words, go) {
     return h_flex().id(id).h(ROW).px(8).gap(6).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().text_color(lookOf(t).faint)
-      .map(lights(t, id)).map(tipOn(t, id, tip)).on_click((_e, cx) => this.leave(cx, go))
+      .map(lights(t, id)).on_click((_e, cx) => this.leave(cx, go))
       .child(div().w(this.lead).flex_none()).child(words);
   }
 }

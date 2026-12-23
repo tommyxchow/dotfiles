@@ -756,6 +756,7 @@ test("Use all recommended leaves out a question that waits out of sight", async 
 test("the folded sidebar's card opens with what's asked now, not with what it last held", async (t) => {
   const { row, cx, write, over, later } = await pointed(t, 48), card = (on) => row("answer-card").handlers.on_open_change(on, cx);
   card(true); later(100); assert.match(text(row("answer-card-inside")), /Menu look/);
+  assert.deepEqual(findAll(row("answer-card-inside"), (n) => n.tip && /^(question-row|needs|stopped)-(?!open)/.test(n.elementId)), [], "no tooltip over a whole row");
   over(true); card(false); row("answer-card"); later(3_600_000);
   await write("- 11. hq: a new one (a, pick: yes / b: no)", "- 12. hq: another (a, pick: yes / b: no)");
   row("answer-card"); over(true); card(true); later(100);
@@ -1024,7 +1025,7 @@ test("a row says whose it is, and a click on the name goes to that session while
   const { row, cx } = await open({ terminals: [hq, menu], agents: [{ address: "t2", pane: "p2" }], shared: { "tc.docs.needs": [doc] } });
   click(row("owner-10"), cx);
   assert.deepEqual(host.ran.at(-1), ["pane.focus", { pane: "p2" }]);
-  assert.equal(row("owner-10").tip, "Go to nav-menu");
+  assert.equal(row("owner-10").tip, undefined, "it isn't cut, so there's nothing to add");
   // Its session has closed, so its task's folder names it, with nowhere to go.
   assert.equal(text(row(`says-${doc.path}`))  , "builtins-audit · One line in the builtins-audit session.");
   assert.equal(row(`owner-${doc.path}`).handlers.on_click, undefined);
@@ -1053,7 +1054,6 @@ test("a name two sessions share goes to this computer's newest, and another mach
   click(row("owner-10"), cx);
   assert.deepEqual(host.ran.at(-1), ["terminal.peek", { terminal: "t4" }]);
   assert.equal(text(row(`owner-${doc.path}`)), "ABC-1");
-  assert.equal(row(`owner-${doc.path}`).tip, "ABC-1", "with nowhere to go, a cut name is still there to read");
 
   const planned = (address, created_ms, name) => ({ ...at(address, created_ms), name, labels: { "tc.plan": doc.path } });
   const two = await open({ terminals: [hq, planned("t2", 1, "old"), planned("t4", 5, "new")], shared: { "tc.docs.needs": [doc] } });
