@@ -29,6 +29,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, settings } from "herdr";
 import { badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
+import { centered } from "./shared/centered.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
@@ -123,11 +124,10 @@ const luminance = hex => {
     .map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-const letterMark = (name, fill, size, text) => h_flex().size(size).flex_none().rounded(5).bg(fill)
-  .items_center().justify_center().text_size(text).font_bold()
+const letterMark = (name, fill, size, text) => div().relative().size(size).flex_none().rounded(5).bg(fill).font_bold()
   // White on the strong colors; on a custom color, whichever of white or near-black reads better.
   .text_color(/^#[0-9a-f]{6}$/i.test(fill) && !Object.values(STRONG).includes(fill) && luminance(fill) > 0.18 ? "#1b1b1b" : "#ffffff")
-  .child(EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?"));
+  .child(centered(EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?"), size, text));
 
 // Keep the whole leading emoji in the avatar (same rule in spaces and picker).
 // Newer pictographs such as 🖥 may be drawn as emoji without VS16. A trailing
