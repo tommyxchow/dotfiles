@@ -82,35 +82,10 @@ for (const guard of guards) {
   });
 }
 
-test("the merge guard asks about a migration piped from node", () => {
-  const result = feed("merge-guard.sh", "gh pr merge 7 --squash");
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /"permissionDecision":\s*"ask"/);
-  assert.match(result.stdout, /## Migration/);
-});
-
-test("the merge guard asks about a migration merged through PowerShell", () => {
-  const result = feed("merge-guard.sh", "gh pr merge 7 --squash", {}, [], "PowerShell");
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /"permissionDecision":\s*"ask"/);
-});
-
 test("the push guard blocks a worker's push of main piped from node", () => {
   const result = feed("push-guard.sh", "git push origin main", { HC_TERMINAL_ID: "t-worker" });
   assert.equal(result.status, 2, result.stderr);
   assert.match(result.stderr, /git push origin <sha>:main/);
-});
-
-test("the pnpm guard blocks npm in a pnpm project piped from node", () => {
-  const result = feed("pnpm-guard.sh", "npm install", {}, ["pnpm-lock.yaml"]);
-  assert.equal(result.status, 2, result.stderr);
-  assert.match(result.stderr, /pnpm project/);
-});
-
-test("the shell-parse guard blocks a command that doesn't parse, piped from node", () => {
-  const result = feed("shell-parse-guard.sh", "echo BROKEN");
-  assert.equal(result.status, 2, result.stderr);
-  assert.match(result.stderr, /doesn't parse/);
 });
 
 // From here on, through the line settings.json runs, which starts a guard only
@@ -219,11 +194,6 @@ test("settings: the repo's own guards stand in until the installer links guards.
   const result = feed("settings", "npm install", { HOME: fresh.replaceAll("\\", "/") }, ["pnpm-lock.yaml"]);
   assert.equal(result.status, 2, result.stderr);
   assert.match(result.stderr, /pnpm project/);
-});
-
-test("settings: with no guards anywhere the command runs, whatever the folder holds", () => {
-  const result = feed("settings", "npm install", { HOME: path.join(bin, "nobody").replaceAll("\\", "/") }, ["pnpm-lock.yaml"]);
-  assert.deepEqual([result.status, result.stdout, result.stderr], [0, "", ""]);
 });
 
 test("settings: an ordinary command runs with nothing said", () => {

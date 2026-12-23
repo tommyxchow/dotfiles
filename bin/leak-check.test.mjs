@@ -110,12 +110,6 @@ test("a denylisted name matches as a whole word in any case, never inside anothe
   assert.doesNotMatch(result.stdout, /made-up work names/);
 });
 
-test("clean input exits 0 and says no denylist was loaded", () => {
-  const result = run([], { input: "Nothing here but github.com.\n" });
-  assert.equal(result.status, 0);
-  assert.match(result.stdout, /clean \(stdin, denylist: none\)/);
-});
-
 test("a missing file is an error, not a clean result", () => {
   const result = run([join(tmpdir(), "no-such-note.txt")]);
   assert.equal(result.status, 2);

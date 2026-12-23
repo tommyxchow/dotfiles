@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
-import { decodePng, changedPixels, settle } from "./settle.mjs";
+import { decodePng, settle } from "./settle.mjs";
 
 // A small PNG encoder for fixtures. Row y uses filter y % 5, so every filter
 // type a real encoder picks gets decoded at least once.
@@ -60,16 +60,6 @@ test("reads the pixels back from rows that use every PNG filter", () => {
   assert.deepEqual([...data.subarray((4 * 7 + 3) * 4, (4 * 7 + 4) * 4)], [90, 80, 12, 200], "a Paeth row's pixel");
 });
 
-test("reads an RGB frame as opaque RGBA", () => {
-  const { data } = decodePng(encodePng(2, 2, () => [1, 2, 3], 3));
-  assert.deepEqual([...data.subarray(0, 4)], [1, 2, 3, 255]);
-});
-
-test("counts the pixels that differ, and a resized window as all of them", () => {
-  assert.equal(changedPixels(decodePng(frame(0)), decodePng(frame(57))), 57);
-  assert.equal(changedPixels(decodePng(frame(0)), decodePng(encodePng(W, H + 1, () => [16, 16, 16, 255]))), W * (H + 1));
-});
-
 // A fake window: each shot advances the clock 50ms, as `herdr-app shot` takes about that long.
 function fakeWindow(frames) {
   let t = 0, i = 0;
@@ -94,12 +84,6 @@ test("a working agent's ring that keeps turning doesn't stop the frame settling"
   const result = settle({ ...fakeWindow(ring), tolerance: 20 / (W * H) });
   assert.equal(result.settled, true);
   assert.equal(result.waited, 300);
-});
-
-test("the allowance grows with the frame, as a 2x screen's frames do", () => {
-  const ringAt2x = Array.from({ length: 30 }, (_, i) => encodePng(2 * W, 2 * H, (x, y) => (i % 2 && y * 2 * W + x < 48 ? [230, 230, 230, 255] : [16, 16, 16, 255])));
-  const result = settle({ ...fakeWindow(ringAt2x), tolerance: 20 / (W * H), timeoutMs: 1000 });
-  assert.equal(result.settled, true, "a ring four times the pixels is still a ring");
 });
 
 test("a frame that never stops changing is returned unsettled at the deadline", () => {

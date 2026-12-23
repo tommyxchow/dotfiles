@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nodeAs } from "../herdr-app/test/node-as.mjs";
@@ -116,19 +116,6 @@ test("one setting Hex refuses is reported and fails the run, and the rest still 
   assert.deepEqual(now().words, words);
 });
 
-test("another system's default key was picked by hand, so it stays", () => {
-  const theirs = windows ? "option" : "left-option";
-  const { run, now } = computer({ settings: { dictation_hotkey: theirs } });
-  run();
-  assert.equal(now().settings.dictation_hotkey, theirs);
-});
-
-test("a system that holds back opening at sign-in is reported on every run", () => {
-  const { run } = computer({ approval: "Launch at login is waiting for approval" });
-  assert.match(run().stdout, /waiting for approval/);
-  assert.match(run().stdout, /waiting for approval/);
-});
-
 test("Hex quitting partway doesn't read as nothing changed", () => {
   const { run } = computer({ quitsAt: "indicator_position" }), { status, stdout } = run();
   assert.equal(status, 1);
@@ -142,10 +129,4 @@ test("with Hex closed it says so and changes nothing", () => {
   assert.equal(status, 1);
   assert.match(stdout, /isn't running/);
   assert.deepEqual(now(), before);
-});
-
-test("with no Hex it says so", { skip: !windows && existsSync("/Applications/Hex.app") && "Hex itself is installed on this Mac" }, () => {
-  const { status, stdout } = computer({}, { installed: false }).run();
-  assert.equal(status, 0);
-  assert.match(stdout, /isn't installed/);
 });

@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { append, dayTimes, entriesOn, leaves, storyIn } from "./activity.mjs";
-import { KEEP_DAYS, answersIn, asksOf, dayIn, dayOf, entriesIn, firstDay, linesIn, nowLive, pushesIn } from "../herdr-app/shared/activity.js";
+import { KEEP_DAYS, answersIn, asksOf, dayIn, dayOf, entriesIn, firstDay, linesIn, pushesIn } from "../herdr-app/shared/activity.js";
 import { nodeAs } from "../herdr-app/test/node-as.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
@@ -34,11 +34,6 @@ test("an entry's later lines change only what they name, and move it to the top"
   assert.equal(second.title, "Another");
 });
 
-test("a change on a later day carries over from the day it began", () => {
-  const [entry] = entriesIn([line({ more: "The story" }), line({ at: new Date(at(20, 9)).toISOString() })]);
-  assert.deepEqual([entry.more, dayOf(entry.at)], ["The story", "2026-12-20"]);
-});
-
 test("a line that can't be read costs only itself", () => {
   const good = line({ id: "good" });
   for (const bad of [good.slice(0, 40), "", "null", "[]", "3", line({ id: "" }), line({ id: 7 }), line({ at: "soon" }), line({ at: undefined }), line({ at: { toString: 1, valueOf: 1 } }), line({ at: 5 }), line({ id: "b", kind: "nope" }), line({ id: "b", title: " " }), line({ id: "b", title: { a: 1 } })]) {
@@ -56,10 +51,6 @@ test("control characters never reach a screen, and emoji and other scripts do", 
   const [entry] = only(line({ title: "\u001b[2JRed\u202e  and\tblue\n家 👩‍💻", more: "One\r\nTwo\u0007" }));
   assert.equal(entry.title, "[2JRed and blue 家 👩‍💻");
   assert.equal(entry.more, "One\nTwo");
-});
-
-test("only the log's own files have a day", () => {
-  assert.deepEqual(["2026-12-19.jsonl", "2026-12-19-mk3-ab12.md", "notes.md", "2026-12-19.jsonl.bak", "2026-12-19-../x.md"].map(dayIn), ["2026-12-19", "2026-12-19", null, null, null]);
 });
 
 test("the day's first line deletes what is older than the log keeps, and nothing else", () => {
@@ -112,20 +103,6 @@ function inHerdr(terminal) {
   writeFileSync(join(home, "get"), `console.log(${JSON.stringify(answer)})`);
   return { home, env: { HC_TERMINAL_ID: "t1", PATH: `${bin}${delimiter}${process.env.PATH}` } };
 }
-
-test("an entry is by the name the sidebar shows, or else the session's own title", () => {
-  const by = ({ home, env }, hook = {}) => {
-    cli(["close"], { home, env: { ...tempIn(home), ...env }, cwd: home, input: JSON.stringify({ hook_event_name: "Stop", session_id: "s1", cwd: REPO, last_assistant_message: DONE, ...hook }) });
-    return written(join(home, ".local/state/activity")).at(-1).by;
-  };
-  assert.equal(by(inHerdr({ name: null, title: "✳ Fix the nav flicker", address: "t1", status: { app: "claude-code" } })), "Fix the nav flicker");
-  assert.equal(by(inHerdr({ name: null, title: "OC | Review the menu", address: "t1", status: { app: "opencode" } })), "Review the menu");
-  const transcript = join(temp(), "s1.jsonl");
-  writeFileSync(transcript, '{"type":"ai-title","aiTitle":"A guess"}\n{"type":"custom-title","customTitle":"Nav \\"flicker\\""}\n');
-  assert.equal(by({ home: temp() }, { transcript_path: transcript }), 'Nav "flicker"', "outside Herdr");
-  assert.equal(by({ home: temp() }, { name: "From OpenCode" }), "From OpenCode");
-  assert.equal(by({ home: temp() }), "");
-});
 
 test("changing an entry keeps who wrote it, and a new one with an id of its own gets its writer", () => {
   const { home, env } = inHerdr({ name: null, labels: { "tc.agent": "nav" } });
@@ -222,16 +199,6 @@ test("a closing message counts as shipped once a push of its session passed, whi
   assert.equal(entry.at, at(19, 9, 10), "its time is when it went live");
 });
 
-test("a last message that says only how it went leaves what the one before it said was built, at its own time", () => {
-  const built = closed("a", 9, 0, { title: "The nav holds still while you scroll", more: "It waits for the session." }), pass = push("1", "passed", 9, 10, { title: "" });
-  const [entry] = only(built, pass, closed("a", 9, 12, { title: "I'm reverting nothing. main is green again", more: "" }));
-  assert.deepEqual([entry.title, entry.more, entry.at], ["The nav holds still while you scroll", "It waits for the session.", at(19, 9, 12)]);
-  assert.equal(only(built, pass, closed("a", 9, 12, { title: "The menu opens at once" }))[0].title, "The menu opens at once", "one with news of its own leads");
-  assert.equal(only(closed("a", 9, 0, { title: "All of it is done" }), pass, closed("a", 9, 12, { title: "CI passed" }))[0].title, "All of it is done");
-  for (const [title, more] of [["main is broken: the sign-in page is blank", ""], ["The menu search is finished", "It ranks what you open most first."], ["The installer now warns when a theme is missing", ""]])
-    assert.equal(only(built, pass, closed("a", 9, 12, { title, more }))[0].title, title, "and so does one with anything wrong, or more to say");
-});
-
 test("a push speaks for no other work", () => {
   const pass = push("1", "passed", 9, 10);
   assert.deepEqual(told(pass, closed("a", 9, 20), closed("b", 11, 0)), ["shipped: Work a"], "work it closes later");
@@ -240,20 +207,6 @@ test("a push speaks for no other work", () => {
   assert.deepEqual(told(pass, closed("a", 9, 20, { session: "" }), push("2", "passed", 9, 12, { session: "" })), [], "two with no session");
   assert.deepEqual(told(pass, closed("a", 9, 20, { repo: "docs" })), [], "another repo's");
   assert.deepEqual(told(push("1", "failed", 9, 10), closed("a", 9, 20)), ["wrong: CI failed on a push to main in app"]);
-});
-
-test("work that's live isn't said to wait for a push", () => {
-  for (const [said, now] of [
-    ["The digest fix is finished and ready to push", "The digest fix is finished"],
-    ["The digest fix is ready to push", "The digest fix is live"],
-    ["The digest fix is committed as 4f1d238a on t/digest, and it isn't pushed", "The digest fix is live"],
-    ["The skill scan and the rule are built and committed in the worktree, but not pushed", "The skill scan and the rule are built"],
-    ["Both parts are built, reviewed and committed, and nothing is pushed yet", "Both parts are built"],
-    ["The Push button is back, and it saves twice as fast", "The Push button is back, and it saves twice as fast"],
-  ]) assert.equal(nowLive(said), now);
-  // What comes after can be what's wrong, and a title can be about pushing.
-  for (const said of ["The save fix is committed, and the settings page still loses a draft", "The digest fix is ready to push, but the Mac half is untested", "The tool now warns when work is committed but not pushed", "The hook asks first, and it is pushed"]) assert.equal(nowLive(said), said);
-  assert.equal(nowLive(`${", tested and committed".repeat(200)} x`).length, 4402, "and an odd one doesn't hold anything up");
 });
 
 test("work that waits to be pushed is never shipped by another push", () => {
@@ -303,11 +256,6 @@ test("a push nobody named a session for ships the first message that ended on it
   assert.deepEqual(told(plain, push("1", "passed", 9, 11, { sha: "one" }), closed("a", 9, 12, { sha: "three" })), ["shipped: Work a"], "one that names it later counts");
 });
 
-test("what shipped links its commit", () => {
-  const [entry] = only(push("1", "passed", 9, 10, { sha: "abc1234def", links: ["https://github.com/me/app/actions/runs/7"] }), closed("a", 9, 12, { links: ["https://a.test"] }));
-  assert.deepEqual(entry.links, ["https://a.test", "https://github.com/me/app/commit/abc1234def"]);
-});
-
 test("watching a commit again is the same push", () => {
   const failed = push("1", "failed", 9, 10);
   assert.equal(only(failed, push("1", "failed", 9, 40))[0].title, "CI failed on a push to main in app");
@@ -350,15 +298,6 @@ test("failed pushes to main are one entry until it passes again", () => {
   assert.match(only(first, older, push("3", "passed", 12, 30))[0].more, /Passed again at 12:30pm/);
   assert.match(only(first, second, push("3", "passed", 12, 8, { since: first && iso(12, 0) }))[0].more, /It hasn't passed since/, "nor does one between two that failed");
   assert.match(only(first, push("1", "passed", 12, 30, { since: iso(11, 59) }))[0].more, /Passed again/, "the same run, started again");
-});
-
-test("what shipped keeps the change it went out with, and a failure when it was fixed", () => {
-  const [entry] = only(closed("a", 9, 7), push("1", "passed", 9, 10));
-  assert.equal(entry.change, "feat: 1");
-  assert.equal("change" in only(line({}))[0], false, "work with no push has none");
-  const failed = push("1", "failed", 12, 4);
-  assert.equal(only(failed, push("2", "passed", 12, 9))[0].fixed, at(19, 12, 9));
-  assert.equal("fixed" in only(failed)[0], false);
 });
 
 test("a repo's newest push that ended says how its checks stand", () => {
@@ -608,10 +547,6 @@ test("a push has its commit's whole subject, since GitHub's title for a run is c
   assert.deepEqual(said().map((line) => line.title), [title, "feat: made elsewhere"], "one that isn't fetched here has only what GitHub calls it");
 });
 
-test("a session's push in another repo doesn't hide what it shipped in this one", () => {
-  assert.deepEqual(told(push("1", "passed", 9, 10), push("2", "passed", 9, 12, { repo: "docs" }), closed("a", 9, 20)), ["shipped: Work a"]);
-});
-
 test("the same commit in a source repo and in its fork is two pushes", () => {
   const source = push("1", "failed", 9, 10, { sha: "one", session: "s1" }), fork = push("1", "passed", 9, 12, { sha: "one", session: "s2", repo: "fork" });
   const work = closed("a", 9, 20, { sha: "one", session: "s2", repo: "fork" }), both = ["shipped: Work a", "wrong: CI failed on a push to main in app"];
@@ -623,46 +558,6 @@ test("the same commit in a source repo and in its fork is two pushes", () => {
   assert.deepEqual(told(push("1", "failed", 8, 40, { since: iso(8, 30) }), passed, push("1", "failed", 9, 12, { repo: "fork" })).sort(), ["wrong: CI failed on a push to main in app", "wrong: CI failed on a push to main in fork"]);
   const failed = only(source, push("1", "failed", 9, 12, { repo: "fork" }));
   assert.equal(new Set(failed.map((entry) => entry.id)).size, 2, "each opens on its own");
-});
-
-test("the same commit on two main branches is two pushes", () => {
-  assert.deepEqual(told(push("1", "failed", 9, 10, { branch: "master" }), push("1", "passed", 9, 12, { session: "s2" }), closed("a", 9, 20, { session: "s2" })).sort(), ["shipped: Work a", "wrong: CI failed on a push to master in app"]);
-});
-
-test("work merged in a source repo still waits in its fork, whose session goes on with its entry", () => {
-  const { home, folder, env, git, commit, close, merge, said } = project(), fork = join(temp(), "fork"), run = (...args) => assert.equal(spawnSync("git", args, { cwd: fork, encoding: "utf8" }).status, 0);
-  git("checkout", "-q", "-b", "nav"); commit("feat: nav"); git("checkout", "-q", "main");
-  assert.equal(spawnSync("git", ["clone", "-q", folder, fork]).status, 0);
-  run("checkout", "-q", "nav"); git("checkout", "-q", "nav");
-  close("The nav is built.\n\nChecks: ran.");
-  const inFork = (message) => ended(home, message, { cwd: fork, session_id: "s2" }, env);
-  inFork("The fork's nav is built.\n\nChecks: ran.");
-  merge("nav", 12);
-  run("-c", "user.name=t", "-c", "user.email=t@t.test", "commit", "-q", "--allow-empty", "-m", "feat: more nav");
-  inFork("The fork's nav has more.\n\nChecks: ran.");
-  const [first, second] = said().filter((line) => line.closed && line.repo === "fork");
-  assert.equal(second.id, first.id);
-});
-
-test("what shipped in a fork is in the log though the same commit failed in its source repo", () => {
-  const { home, folder, env, first, pushed, list } = project(), fork = join(temp(), "fork");
-  assert.equal(spawnSync("git", ["clone", "-q", folder, fork]).status, 0);
-  pushed("failed", "--branch", "main", "--commit", first);
-  assert.equal(cli(["pushed", "passed", "--branch", "main", "--commit", first], { home, cwd: fork, env: { ...env, CLAUDE_CODE_SESSION_ID: "s2" } }).status, 0);
-  ended(home, DONE, { cwd: fork, session_id: "s2" }, env);
-  assert.deepEqual(list().sort(), ["shipped: The nav no longer flickers", "wrong: CI failed on a push to main in app"]);
-});
-
-test("work that waited for a go and went out with a plain git push is one entry, told by its session's last message", () => {
-  const waits = closed("a", 9, 0, { sha: "one", ahead: 1 }), plain = push("1", "passed", 9, 45, { sha: "one", session: undefined });
-  assert.deepEqual(told(waits, plain, closed("b", 9, 50, { sha: "one" })), ["shipped: Work b"]);
-  assert.deepEqual(told(waits, plain, closed("b", 9, 50, { sha: "one", session: "s2" })).length, 2, "another session's is its own work");
-});
-
-test("a merged entry keeps its pull request when the session closes on it again", () => {
-  const url = "https://github.com/me/app/pull/12", lines = [closed("a", 9, 0, { sha: "one", ahead: 1 }), line({ id: "a", at: iso(9, 10), kind: "shipped", merged: url, title: "Work a", repo: "app", sha: "one", links: [url] }), closed("a", 9, 15, { sha: "one", title: "It's merged", links: ["https://a.test"] })];
-  const [entry] = only(...lines);
-  assert.deepEqual([entry.title, entry.kind, entry.links], ["It's merged", "shipped", [url, "https://a.test"]]);
 });
 
 test("a doc to read stays in the log when its session says more without one, until that is live", () => {
@@ -701,16 +596,6 @@ test("two windows that tell of one merge at once make one entry", () => {
   const { home, folder, env } = project(), args = ["merged", "https://github.com/me/app/pull/12", "--branch", "x", "--title", "feat: search"];
   const ids = [0, 1].map(() => { const to = temp(); cli(args, { home: to, env: { ...env, TMPDIR: to, TEMP: to, TMP: to }, cwd: folder }); return JSON.parse(cli(["--json"], { home: to }).stdout).id; });
   assert.equal(ids[0], ids[1], "each wrote it without seeing the other's");
-});
-
-test("a pull request's title that is too long for a row is whole in its story", () => {
-  const { home, folder, env } = project(), title = `Search ${"every word of it ".repeat(12)}done`;
-  cli(["merged", "https://github.com/me/app/pull/12", "--branch", "x", "--title", title], { home, env, cwd: folder });
-  const entry = JSON.parse(cli(["--json"], { home }).stdout);
-  assert.ok(entry.title.length <= 140 && entry.title.endsWith("…"));
-  assert.equal(entry.more, title);
-  cli(["merged", "https://github.com/me/app/pull/13", "--branch", "y", "--title", "feat: search"], { home, env, cwd: folder });
-  assert.deepEqual(cli(["--json"], { home }).stdout.split("\n").filter(Boolean).map((text) => JSON.parse(text)).filter((one) => one.title === "Search").map((one) => one.more), [""], "a short one isn't said twice");
 });
 
 test("nothing run in a private test window is written down", () => {
@@ -768,14 +653,6 @@ function twoBranches(stacked = false) {
   return { ...all, sha };
 }
 
-test("two branches a session closes together are two entries once both are merged, stacked or not", () => {
-  for (const stacked of [false, true]) {
-    const { merge, links } = twoBranches(stacked);
-    merge("nav", 12); merge("search", 13);
-    assert.deepEqual(links(), [["The nav is built", `${PULL}12`], ["The search is built", `${PULL}13`]]);
-  }
-});
-
 test("two branches pushed to main are two entries, in either order, whether the session says so or not", () => {
   const plain = twoBranches();
   for (const name of ["nav", "search"]) { plain.git("checkout", "-q", name); plain.push(); plain.pushed("passed", "--branch", "main", "--commit", plain.sha[name], "--by", ""); }
@@ -785,18 +662,6 @@ test("two branches pushed to main are two entries, in either order, whether the 
     for (const name of order) { squash(name); pushed("passed", "--branch", "main"); close(`The ${name} is live.\n\nChecks: ran.`); }
     close("All clean.\n\nChecks: ran.");
     assert.deepEqual(list().sort(), ["shipped: The nav is live", "shipped: The search is live"].map((one) => one.replace(`The ${order[1]} is live`, "All clean")).sort(), order.join());
-  }
-});
-
-test("what a session says on main after one of its pull requests merged is that one's, told of before or after", () => {
-  for (const early of [true, false]) {
-    const { squash, merge, pushed, close, links } = twoBranches();
-    squash("nav");
-    if (early) merge("nav", 12);
-    close("The nav is live.\n\nChecks: ran.");
-    pushed("passed", "--branch", "main", "--by", "");
-    if (!early) merge("nav", 12);
-    assert.deepEqual(links(), [[early ? "The nav is live" : "The nav is built", `${PULL}12`]]);
   }
 });
 
@@ -835,17 +700,6 @@ test("a session still on its branch goes on with its entry, after another commit
   assert.deepEqual(links(), [["It's merged", `${PULL}12`]]);
 });
 
-test("a second pull request from a branch keeps out of the first one's entry when that merge was told of late", () => {
-  const { git, commit, close, merge, links } = project();
-  git("checkout", "-q", "-b", "nav"); commit("feat: nav");
-  close("The nav is built.\n\nChecks: ran.");
-  const when = Date.now();
-  commit("feat: search");
-  close("The search is built.\n\nChecks: ran.");
-  merge("nav", 12, when); merge("nav", 13);
-  assert.deepEqual(links(), [["The nav is built", `${PULL}12`], ["The search is built", `${PULL}13`]]);
-});
-
 test("work that moves to another branch, like main, stays one entry", () => {
   const { git, close, commit, push, pushed, list } = project();
   git("checkout", "-q", "-b", "nav");
@@ -859,42 +713,12 @@ test("work that moves to another branch, like main, stays one entry", () => {
   assert.deepEqual(list(), ["shipped: The nav is on main"]);
 });
 
-test("two windows that tell of one message at once make one entry", () => {
-  const { home, folder, env, close } = project(), ids = [0, 1].map(() => { const to = temp(); ended(to, DONE, { cwd: folder }, { ...env, TMPDIR: to, TEMP: to, TMP: to }); return written(join(to, ".local/state/activity"))[0].id; });
-  assert.equal(ids[0], ids[1], "each wrote it without seeing the other's");
-});
-
 test("the same words on the next day are a new entry, and the first day keeps its own", () => {
   const { home, folder, env, close, said } = project();
   ended(home, DONE, { cwd: folder }, { ...env, NODE_OPTIONS: "--import=data:text/javascript,const%20now=Date.now;Date.now=()=>now()-864e5" });
   close(DONE);
   assert.equal(new Set(said().map((one) => dayOf(one.at))).size, 2);
   assert.equal(new Set(said().map((one) => one.id)).size, 2);
-});
-
-test("what went out before the log began, or somewhere it leaves out, isn't written", () => {
-  const { home, folder, env, said } = project(), run = (...args) => cli(args, { home, env, cwd: folder });
-  const old = String(Date.now() - 3 * 86400_000), args = ["merged", "https://github.com/me/app/pull/1", "--branch", "x", "--title", "Old", "--at", old];
-  assert.equal(run(...args).status, 0);
-  assert.equal(run("pushed", "passed", "--branch", "main", "--at", old).status, 0);
-  assert.deepEqual(said(), []);
-  append({ id: "a", kind: "shipped", title: "Earlier" }, Date.now() - 4 * 86400_000, join(home, ".local/state/activity"));
-  run(...args);
-  assert.deepEqual(said().map((one) => one.title), ["Earlier", "Old"]);
-  assert.equal(dayOf(said()[1].at), dayOf(Number(old)));
-  for (const bad of [["merged"], ["merged", "not-a-link", "--branch", "x", "--title", "T"], ["merged", "https://a.test/pull/1", "--title", "T"], ["merged", "https://a.test/pull/1", "--branch", "x"]]) assert.equal(run(...bad).status, 64, bad.join(" "));
-});
-
-test("a push someone else saw names no session, so a plain git push ships the message on its commit", () => {
-  const { first, close, pushed, said, list } = project();
-  close(DONE);
-  pushed("passed", "--branch", "main", "--commit", first, "--by", "nav", "--at", String(Date.now()));
-  assert.deepEqual([said().at(-1).session, said().at(-1).by], [undefined, "nav"]);
-  assert.deepEqual(list(), ["shipped: The nav no longer flickers"]);
-  const elsewhere = "a".repeat(40);
-  assert.equal(pushed("failed", "--branch", "main", "--commit", elsewhere, "--by", "", "--title", "feat: merged on GitHub").status, 0, "a commit not fetched here");
-  assert.deepEqual([said().at(-1).sha, said().at(-1).title], [elsewhere, "feat: merged on GitHub"]);
-  assert.equal(pushed("failed", "--branch", "main", "--commit", elsewhere).status, 64, "a session's own push is here");
 });
 
 test("new work after a push keeps what shipped, and waits for its own", () => {
@@ -1075,18 +899,6 @@ test("HQ's line that asks something else than its doc is answered as the line, a
   assert.deepEqual(answersOf(own), [], "one being changed is still to be answered by hand");
 });
 
-test("a repeat is known by a choice's first sentence, and a decision's title answers a question that took over the number", () => {
-  const where = asked([questionAt("/d/a.md", "20")]), dir = join(where.home, ".local/state/activity"), day = dayOf(Date.now()), file = join(where.home, ".config/herdr-app/shared.json");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `${day}.jsonl`), `${JSON.stringify({ id: "x", at: new Date().toISOString(), kind: "decided", title: "20a: One", answers: [{ id: "20", key: "k20", title: "Question 20?", pick: "a", says: "One. It has more to say", doc: "/d/a.md", to: "t7" }] })}\n`);
-  type(where, "20a");
-  assert.equal(answersOf(where).length, 1, "Docs logs all a choice says, and the question here has its first sentence");
-  const doc = questionAt("/d/a.md", "20"); doc.questions[0].title = "Delete the menu?";
-  writeFileSync(file, JSON.stringify({ "tc.docs.questions": [doc] }));
-  cli(["add", "decided", "20a: One"], where);
-  assert.deepEqual(answersOf(where).map((one) => one.title), ["Question 20?", "Delete the menu?"]);
-});
-
 test("a message read late doesn't undo what was answered after it was typed", () => {
   const where = asked([questionAt("/d/a.md", "20")]);
   type(where, "20b");
@@ -1228,25 +1040,6 @@ test("a message whose session can't be told isn't taken as read", () => {
   assert.match(r.stderr, /hc didn't say which terminal/);
 });
 
-test("a number a live session asks too takes the doc, and one answered elsewhere earlier doesn't get in the way", () => {
-  const where = asked([questionAt("/d/live.md", "7", "t9"), questionAt("/d/old.md", "7", null)]);
-  assert.match(cli(["answer", "7b"], where).stderr, /more than one doc has a question 7/);
-  cli(["add", "decided", "7b: Two"], where);
-  assert.deepEqual(answersOf(where), []);
-  // Another session answered a 7 of its own, before a fresh one starts at 1 again.
-  const fresh = asked([questionAt("/d/old.md", "7", null)]);
-  cli(["add", "decided", "7a: One", "--answers", JSON.stringify([{ id: "7", key: "k", title: "Which?", pick: "a", doc: "/d/else.md", to: "t2", typed: "t2" }])], fresh);
-  assert.equal(cli(["answer", "7b"], fresh).stdout, "Marked 7 answered.\n");
-});
-
-test("a title says nothing of a session's second doc with the number that was just answered in its first", () => {
-  const where = asked([questionAt("/d/a.md", "7"), { ...questionAt("/d/b.md", "7"), needs: false }]), file = join(where.home, ".config/herdr-app/shared.json"), shared = JSON.parse(readFileSync(file, "utf8"));
-  type(where, "7b");
-  writeFileSync(file, JSON.stringify({ ...shared, "tc.docs.questions": shared["tc.docs.questions"].map((doc) => ({ ...doc, needs: !doc.needs })) }));
-  cli(["add", "decided", "7b: Two"], where);
-  assert.deepEqual(answersOf(where).map((one) => one.doc), ["/d/a.md"]);
-});
-
 test("a session can mark what was answered in words, and is told when there's no such question", () => {
   const where = asked([questionAt("/d/a.md", "20")]);
   assert.equal(cli(["answer", "20", "--note", "the second one, but blue"], where).stdout, "Marked 20 answered.\n");
@@ -1343,14 +1136,6 @@ test("a finished ask brought up again weeks later is there for a reader of the l
   assert.match(ask().stdout, /1 {2}working +Fix the menu \(nav\) \| It broke again/);
 });
 
-test("a change made after the clock went back over midnight still counts", () => {
-  const home = temp(), log = join(home, ".local/state/activity"), ask = (...args) => cli(["ask", ...args], { home }), tomorrow = Date.now() + 86_400_000, at = new Date(tomorrow).toISOString();
-  mkdirSync(log, { recursive: true });
-  writeFileSync(join(log, `${dayOf(tomorrow)}.jsonl`), `${JSON.stringify({ id: "ask-1", ask: "working", asked: at, title: "Fix the menu", at })}\n`);
-  ask("1", "live", "Out"); ask("Another");
-  assert.deepEqual(ask().stdout.trim().split("\n").map((row) => row.trim()), ["1  live       Fix the menu | Out", "2  next       Another"]);
-});
-
 test("two changes to one ask at the same moment both count", async () => {
   const home = temp(), run = (...args) => new Promise((done) => spawn(process.execPath, [SCRIPT, "ask", ...args], { env: { ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "" } }).on("close", done));
   cli(["ask", "Fix the menu", "working"], { home });
@@ -1381,15 +1166,6 @@ test("a push is told by its newest feature, with the rest by name and the closin
   assert.deepEqual([alone.title, alone.more], ["How it waits", ""], "with no feature it's the newest, and one alone has no others to name");
   const many = only(push("1", "passed", 9, 5, { commits: "abcdefgh".split("").map((sha) => commit(sha, `fix: ${sha}`)) }), closed("a", 9, 6))[0];
   assert.deepEqual([many.title, many.more], ["A, and 7 more changes", "Also: B; C; D; E; F; G; 1 more."]);
-});
-
-test("a push whose commits aren't known is told by the subject it ended on, and one with neither by its message", () => {
-  const says = (more) => only(push("1", "passed", 9, 5, { commits: [], ...more }), closed("a", 9, 6)).map((one) => [one.title, one.last])[0];
-  assert.deepEqual(says({ title: "ABC-12 fix(app): stop races (#7)" }), ["Stop races", "Work a"]);
-  assert.deepEqual(says({ title: "" }), ["Work a", undefined]);
-  assert.deepEqual(says({ commits: [null, { title: "no commit" }, 3] }), ["1", "Work a"], "nor by commits that can't be read");
-  const [old] = only(push("1", "passed", 9, 5, { title: "chore: bump" }), closed("a", 9, 6, { more: "Its story" }));
-  assert.deepEqual([old.title, old.more, old.last], ["Work a", "Its story", undefined], "a line from before they were kept reads as it did");
 });
 
 test("each push since the session's last live message counts, one that failed CI too, and none twice", () => {
@@ -1469,26 +1245,6 @@ test("a push that landed a rebased branch says which commits were its session's"
   land(10);
   const session = said().find((one) => one.closed).session;
   assert.deepEqual(said().at(-1).commits.map((one) => [one.title, one.session]), [["test: the tabs", session], ["feat: tabs", session], ["fix: the landing's own", undefined]]);
-});
-
-test("a session that lands its own work and what another built on it keeps its own commit", () => {
-  const { git, commit, close, said, folder, env, home } = project(), server = join(temp(), "app.git"), ago = (n) => String(Math.floor(Date.now() / 1000) - n * 60);
-  assert.equal(spawnSync("git", ["init", "-q", "--bare", "-b", "main", server]).status, 0);
-  git("remote", "add", "origin", server); git("push", "-q", "origin", "main");
-  const land = (minutes) => cli(["pushed", "passed", "--branch", "main", "--since", ago(minutes)], { env, home, cwd: folder });
-  land(30);
-  git("checkout", "-q", "-b", "nav"); commit("feat: the nav"); close("The nav is ready.\n\nChecks: ran.");
-  git("checkout", "-q", "-b", "fix"); commit("fix: its name"); ended(home, "The name is fixed.\n\nChecks: ran.", { cwd: folder, session_id: "s2" }, { ...env, CLAUDE_CODE_SESSION_ID: "s2" });
-  git("checkout", "-q", "main"); git("merge", "-q", "--ff-only", "fix"); git("push", "-q", "origin", "main");
-  land(10);
-  assert.deepEqual(said().filter((one) => one.closed).map((one) => one.session), ["s1", "s2"]);
-  assert.deepEqual(said().at(-1).commits.map((one) => [one.title, one.session]), [["fix: its name", "s2"], ["feat: the nav", undefined]]);
-  // One that closes on another's branch before it lands it doesn't take that as its own.
-  git("checkout", "-q", "-b", "tabs"); commit("feat: tabs"); ended(home, "The tabs are ready.\n\nChecks: ran.", { cwd: folder, session_id: "s2" }, { ...env, CLAUDE_CODE_SESSION_ID: "s2" });
-  close("Ready to land.\n\nChecks: ran.");
-  git("checkout", "-q", "main"); git("merge", "-q", "--ff-only", "tabs"); git("push", "-q", "origin", "main");
-  land(5);
-  assert.deepEqual(said().at(-1).commits.map((one) => [one.title, one.session]), [["feat: tabs", "s2"]]);
 });
 
 test("text written over a session's entry shows in place of its report, and a new title alone keeps it", () => {

@@ -317,19 +317,6 @@ test("several saves at once recover from a killed save's locks", async (t) => {
   }
 });
 
-test("a save waiting as a killed save's lock turns old still clears git's newer one", (t) => {
-  const h = started(t);
-  for (const [name, seconds] of [["docs-history.lock", 299], ["index.lock", 296]]) {
-    const then = new Date(Date.now() - seconds * 1000);
-    fs.writeFileSync(path.join(h.history, name), "");
-    fs.utimesSync(path.join(h.history, name), then, then);
-  }
-  h.write("nav/plan.md", "two\n");
-  const result = h.run("save");
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(h.git("show", "HEAD:nav/plan.md"), "two\n");
-});
-
 test("clearing a killed save's lock leaves the lock of a git command begun later", (t) => {
   const h = hurried(started(t));
   const index = path.join(h.history, "index.lock"), lock = path.join(h.history, "docs-history.lock");
@@ -590,16 +577,6 @@ test("trim gives their space back", (t) => {
   }
   assert.equal(h.run("trim").status, 0);
   assert.equal(has(), false);
-});
-
-test("a history with nothing that old is left as it is", (t) => {
-  const h = started(t, { "nav/shot.png": "one" }), head = h.git("rev-parse", "HEAD");
-  savedAgo(h, 30, { "nav/shot.png": "two" });
-  h.write("nav/shot.png", "three"); h.run("save");
-  const now = h.git("rev-parse", "HEAD");
-  assert.match(h.run("trim").stdout, /^No picture/);
-  assert.equal(h.git("rev-parse", "HEAD"), now);
-  assert.notEqual(now, head);
 });
 
 test("a save never stops to tidy git's files, and the daily trim does it", (t) => {

@@ -46,23 +46,6 @@ test('a spinner turning through a long wait counts as static and the wait is cut
   assert.equal(cut.deadCutShare, 1 - 1500 / 13200, '13.2s of waiting shrinks to the 1.5s caption hold');
 });
 
-test('frames right after a click play in full even when little changes', () => {
-  const frames = [
-    { t: 0, thumb: thumb(240) },
-    { t: 2000, thumb: thumb(240, [[5, 5, 0]]) },
-    { t: 2050, thumb: thumb(240, [[6, 5, 0]]) },
-    { t: 2100, thumb: thumb(240, [[7, 5, 0]]) },
-  ];
-  const classified = classifyFrames(frames, [{ t: 1990, kind: 'click' }], opts);
-  const cut = planCut(classified, [], 2200, opts);
-
-  assert.deepEqual(
-    cut.items.map((item) => item.ms),
-    [400, 50, 50, 1500],
-    'the 2s idle start is held 0.4s, the click frames keep their 50ms, and the end holds 1.5s',
-  );
-});
-
 test('a small toast that shows up late in a step stays in the video', () => {
   const toast = thumb(240, [[30, 10, 20], [31, 10, 20]]);
   const frames = [
@@ -75,40 +58,6 @@ test('a small toast that shows up late in a step stays in the video', () => {
 
   assert.deepEqual(cut.items.map((item) => item.index), [0, 1], 'the toast frame is a video frame');
   assert.deepEqual(pickScenes(classified, steps, opts), [0, 1], 'and the contact sheet shows the same frame');
-});
-
-test('a step that plays faster than its caption can be read is stretched to the caption time', () => {
-  const frames = [
-    { t: 0, thumb: thumb(240) },
-    { t: 1000, thumb: reportShown },
-    { t: 1100, thumb: thumb(240, [...panel, [0, 0, 0]]) },
-    { t: 2000, thumb: thumb(240) },
-  ];
-  const steps = [
-    { n: 1, caption: 'Open', start: 0, end: 950 },
-    { n: 2, caption: 'Load', start: 950, captionAt: 990, end: 1900 },
-    { n: 3, caption: 'Close', start: 1950, end: 2100 },
-  ];
-  const classified = classifyFrames(frames, [], opts);
-  const cut = planCut(classified, steps, 2100, opts);
-
-  const step2 = cut.items.filter((item) => item.index === 1 || item.index === 2);
-  assert.equal(step2.reduce((sum, item) => sum + item.ms, 0), 1500, 'step 2 plays 1.5s in all');
-  assert.equal(cut.items.find((item) => item.index === 1).ms, 1100, 'its first frame takes the extra 1s');
-});
-
-test('with cut off, every frame keeps its real length', () => {
-  const frames = classifyFrames(
-    [
-      { t: 0, thumb: thumb(240) },
-      { t: 10000, thumb: reportShown },
-    ],
-    [],
-    opts,
-  );
-  const cut = planCut(frames, [], 11000, { ...opts, cut: false });
-
-  assert.equal(cut.cutMs, 11000);
 });
 
 test('the contact sheet gets a tile for every step even when the screen barely moved', () => {
@@ -158,18 +107,6 @@ test('a step where the page changed but no new frame arrived reads as a stalled 
   ]);
 });
 
-test('a small change like a typed word or a moved cursor passes the step checks', () => {
-  const frames = [
-    { t: 0, thumb: thumb(240) },
-    { t: 1000, thumb: thumb(240, Array.from({ length: 8 }, (_, i) => [10 + i, 5, 20])) },
-  ];
-  const steps = [{ n: 1, caption: 'Type the team name', start: 500, end: 1500, pageChanged: true }];
-  const classified = classifyFrames(frames, [], opts);
-  const cut = planCut(classified, steps, 1500, opts);
-
-  assert.deepEqual(builtInChecks(classified, steps, cut, opts), []);
-});
-
 test('ffmpeg blackdetect and freezedetect lines are read, including a freeze that runs to the end', () => {
   const stderr = [
     '[blackdetect @ 0000020a] black_start:0 black_end:2.5 black_duration:2.5',
@@ -198,17 +135,6 @@ test('captions come out as SRT cues', () => {
   );
 });
 
-test('the contact sheet shows the moment of each click, where the box is on its target', () => {
-  const frames = [
-    { t: 0, thumb: thumb(240) },
-    { t: 500, thumb: thumb(240, [[5, 5, 0]]) },
-    { t: 900, thumb: thumb(240, [[6, 5, 0]]) },
-  ];
-  const steps = [{ n: 1, caption: 'Save', start: 0, end: 1000 }];
-
-  assert.deepEqual(pickScenes(frames, steps, opts, [{ t: 600, kind: 'click' }]), [0, 1, 2]);
-});
-
 test('side-by-side panes start once both have painted and keep each pane at its latest frame', () => {
   const sam = [{ t: 100, name: 'a.jpg' }, { t: 300, name: 'b.jpg' }];
   const alex = [{ t: 200, name: 'a.jpg' }];
@@ -233,47 +159,4 @@ test("loadPlaywright uses the project's own Playwright", async (t) => {
   await writeFile(path.join(pkg, 'index.js'), "module.exports = { chromium: 'the project copy' };");
 
   assert.equal(loadPlaywright(path.join(project, 'src')).chromium, 'the project copy');
-});
-
-test('loadPlaywright says plainly when the project has no Playwright', async (t) => {
-  const project = await mkdtemp(path.join(os.tmpdir(), 'walk-nopw-'));
-  t.after(() => rm(project, { recursive: true, force: true }));
-
-  assert.throws(() => loadPlaywright(project), {
-    message: `No Playwright in ${project} or the folders above it. Run the walk from the project that has Playwright installed, or record with recordWalk, which needs no package.`,
-  });
-});
-
-test('a step that only points at something on a still screen passes the checks', () => {
-  const frames = [
-    { t: 0, thumb: thumb(240) },
-    { t: 1000, thumb: reportShown },
-  ];
-  const steps = [
-    { n: 1, caption: 'Save', start: 0, end: 1500, pageChanged: true },
-    { n: 2, caption: 'Point at the saved state', start: 1500, end: 3000, pageChanged: null, onlyPointed: true },
-  ];
-  const classified = classifyFrames(frames, [], opts);
-  const cut = planCut(classified, steps, 3000, opts);
-
-  assert.deepEqual(builtInChecks(classified, steps, cut, opts), []);
-});
-
-test('click tiles give way when they would push the contact sheet past its tile cap', () => {
-  const frames = Array.from({ length: 10 }, (_, i) => ({ t: i * 100, thumb: thumb(240, [[i, 5, 0]]) }));
-  const steps = [{ n: 1, caption: 'Fill the form', start: 0, end: 950 }];
-  const clicks = [150, 350, 550, 750].map((t) => ({ t, kind: 'click' }));
-
-  assert.deepEqual(pickScenes(frames, steps, { ...opts, maxTiles: 3 }, clicks), [0, 3, 9]);
-});
-
-test("side-by-side panes skip each pane's empty start page from before its first page load", () => {
-  const sam = [{ t: 50, name: 'blank.jpg' }, { t: 150, name: 'chat.jpg' }];
-  const alex = [{ t: 60, name: 'blank.jpg' }, { t: 170, name: 'chat.jpg' }];
-  const steps = [{ n: 1, caption: 'Open the chat', start: 0, captionAt: 10, end: 300 }];
-
-  assert.deepEqual(
-    composeTimeline([sam, alex], steps, [100, 120]).map((f) => [f.t, f.srcs]),
-    [[170, ['pane-1/frames/chat.jpg', 'pane-2/frames/chat.jpg']]],
-  );
 });

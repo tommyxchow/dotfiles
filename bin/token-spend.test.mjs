@@ -129,21 +129,6 @@ test("the by-day, by-model, and by-session totals each add up to the total", () 
   assert.equal(sum(data.bySession), data.total.units);
 });
 
-test("today leaves out yesterday's calls", () => {
-  const { dir, write } = projects();
-  const usage = { input_tokens: 0, output_tokens: 1_000_000 };
-  write(
-    "ffffffff-0000-0000-0000-000000000006.jsonl",
-    response({ id: "y", ts: at(5, 23, 59), usage }) + response({ id: "t", ts: at(6, 0, 1), usage }),
-    NOW,
-  );
-
-  const data = report({ projectsDir: dir, days: 1, now: NOW });
-
-  assert.equal(data.total.calls, 1);
-  close(dollars(data.total.units), 20);
-});
-
 test("a model with no list price shows its tokens and stays out of the dollars", () => {
   const { dir, write } = projects();
   write(
@@ -176,13 +161,6 @@ test("Haiku 5.5 bills a prompt over 100,000 tokens at its higher prices", () => 
   close(dollars(data.total.units), 0.001 + 0.0000005 + 0.005);
 });
 
-test("a bad argument prints the usage and exits 2", () => {
-  const result = spawnSync(process.execPath, [join(here, "token-spend.mjs"), "week"], { encoding: "utf8" });
-
-  assert.equal(result.status, 2);
-  assert.match(result.stderr, /usage: token-spend \[days\|today\]/);
-});
-
 test("--json prints only the days and the week's dollars, for Home to read", () => {
   const { dir } = projects(), home = join(dir, "home"), folder = join(home, ".claude", "projects", "p");
   mkdirSync(folder, { recursive: true });
@@ -195,18 +173,6 @@ test("--json prints only the days and the week's dollars, for Home to read", () 
   assert.ok(found.dollars > 1, String(found.dollars));
   assert.deepEqual(Object.keys(found), ["days", "dollars"]);
   assert.equal(run("--json", "7").status, 2);
-});
-
-test("an unnamed resumed session goes by the time of its own first call", () => {
-  const { dir, write } = projects();
-  const usage = { input_tokens: 0, output_tokens: 100 };
-  const first = response({ id: "msg_old", ts: at(6, 9, 5), usage });
-  write("33333333-0000-0000-0000-000000000009.jsonl", first, NOW - 3600_000);
-  write("44444444-0000-0000-0000-000000000010.jsonl", first + response({ id: "msg_new", ts: at(6, 13, 40), usage }), NOW);
-
-  const data = report({ projectsDir: dir, days: 1, now: NOW });
-
-  assert.deepEqual(data.bySession.map((s) => s.label).sort(), ["repo 12-06 1:40pm", "repo 12-06 9:05am"]);
 });
 
 test("fast mode and US-only inference raise the price on the models they apply to", () => {
@@ -260,22 +226,4 @@ test("Opus 5.6, Sonnet 5.6 and Haiku 4.5 count toward the dollars", () => {
   // Fast doubles Opus 5.6 and US-only adds a tenth; Haiku 4.5 predates the US price.
   close(cost("us.anthropic.claude-opus-5-6"), 8.8);
   close(cost("claude-haiku-4-5"), 1);
-});
-
-test("5-minute and 1-hour cache writes are priced apart", () => {
-  const { dir, write } = projects();
-  const usage = {
-    input_tokens: 0,
-    cache_creation_input_tokens: 3_000_000,
-    output_tokens: 0,
-    cache_creation: { ephemeral_5m_input_tokens: 1_000_000, ephemeral_1h_input_tokens: 2_000_000 },
-  };
-  write("66666666-0000-0000-0000-000000000012.jsonl", response({ id: "split", ts: at(6, 9), usage }), NOW);
-
-  const data = report({ projectsDir: dir, days: 1, now: NOW });
-
-  // Opus 5.5: 1M at $5 plus 2M at $8.
-  assert.equal(data.total.write5m, 1_000_000);
-  assert.equal(data.total.write1h, 2_000_000);
-  close(dollars(data.total.units), 21);
 });

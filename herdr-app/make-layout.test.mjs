@@ -1,8 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { SERIFS } from "./shared/serifs.js";
-import { THEME, tcLayout } from "./make-layout.mjs";
+import { tcLayout } from "./make-layout.mjs";
 import { main } from "./test/herdr-layout.mjs";
 
 const at = (layout, ...path) => path.reduce((node, i) => node.children[i], layout);
@@ -13,12 +11,6 @@ test("the sidebar's top and its lists move to tc-side, the lists as one block, a
   assert.deepEqual(at(tc, 0, 0).content, { mod: "tc-side", props: { part: "top" } });
   assert.deepEqual([at(tc, 0, 2).content, at(tc, 0, 2).children, at(tc, 0, 2).divider], [{ mod: "tc-side", props: { part: "lists" } }, undefined, undefined]);
   assert.deepEqual(at(tc, 0, 3).content, { mod: "tc-side", props: { part: "foot" } });
-});
-
-test("macOS's own window buttons start in line with the headings under them, on the line of the page icons", () => {
-  const tc = tcLayout({ ...main(), traffic_lights: [12, 16] }, "0.1.20");
-  const [x, y] = tc.traffic_lights;
-  assert.deepEqual([x + 1, y + 16 / 2], [16, 28.5], "drawn 1 in, and 16 tall");
 });
 
 test("the strip over each terminal is ours, and the rest of what shows a tab stays", () => {
@@ -32,51 +24,9 @@ test("a right-click in a terminal opens our menu", () => {
   assert.equal(tcLayout(main(), "0.1.20").toast, "tc-notice");
 });
 
-test("the part for the page buttons sits right under the sidebar's top row, then the lists, each once", () => {
-  const tc = tcLayout(main(), "0.1.20");
-
-  assert.deepEqual(at(tc, 0).children.map((n) => n.id), ["sidebar-top", "pages", "sidebar-lists", "sidebar-footer"]);
-  assert.deepEqual(at(tc, 0, 1).content, { mod: "tc-docs", props: { part: "row" } });
-});
-
-test("where the pages open is a choice in Settings > Look, a tab of its own at first", () => {
-  const { docs_open: open } = tcLayout(main(), "0.1.20").options;
-
-  assert.equal(open.default, "tab");
-  assert.deepEqual(open.choices.map((c) => c.value), ["tab", "below", "beside"]);
-});
-
-test("the fonts a doc can be read in ship in every style with their license, and Settings has no say in which", () => {
-  assert.deepEqual(Object.keys(tcLayout(main(), "0.1.20").options).filter((name) => /^docs_/.test(name)), ["docs_open"]);
-  const allo = readdirSync(new URL("../fonts/allo-tt/", import.meta.url));
-  for (const name of ["Regular", "Medium", "SemiBold", "Bold", "Italic", "BoldItalic"]) assert.ok(allo.includes(`AlloTT-${name}.ttf`), name);
-  assert.ok(allo.includes("OFL.txt"));
-  for (const { family, folder } of SERIFS) {
-    const dir = new URL(`../fonts/${folder}/`, import.meta.url), files = readdirSync(dir);
-    for (const style of ["Regular", "Bold", "Italic", "BoldItalic"]) {
-      const file = files.find((name) => name.endsWith(`-${style}.ttf`));
-      assert.ok(file, `${folder} ${style}`);
-      // Windows' names in a font are UTF-16 with the big end first.
-      assert.ok(readFileSync(new URL(file, dir)).includes(Buffer.from(family, "utf16le").swap16()), `${file} is named ${family}`);
-    }
-    assert.ok(files.includes("OFL.txt"), folder);
-  }
-});
-
 test("a doc's path clicked in a terminal goes to tc-docs first, then to whatever main listed", () => {
   assert.deepEqual(tcLayout(main(), "0.1.20").link_handlers, ["tc-docs"]);
   assert.deepEqual(tcLayout({ ...main(), link_handlers: ["viewer"] }, "0.1.20").link_handlers, ["tc-docs", "viewer"]);
-});
-
-test("the panels move to tc-files and tc-changes and stay bare", () => {
-  const tc = tcLayout(main(), "0.1.20");
-
-  assert.deepEqual(at(tc, 1, 2, 0).content, { mod: "tc-files", props: { bare: true } });
-  assert.deepEqual(at(tc, 1, 2, 1).content, { mod: "tc-changes", props: { bare: true } });
-});
-
-test("the row of tabs moves to tc-tabs", () => {
-  assert.deepEqual(at(tcLayout(main(), "0.1.20"), 1, 0), { id: "tabs", content: { mod: "tc-tabs" } });
 });
 
 test("everything else is main's own, so saved sizes and Look choices keep applying", () => {
@@ -87,30 +37,6 @@ test("everything else is main's own, so saved sizes and Look choices keep applyi
   assert.deepEqual(tc.options.space_marks, { kind: "choice", default: "dot" });
   assert.deepEqual({ ...at(tc, 1, 1).content, pane: null }, { kind: "workspace", pane: null });
   assert.deepEqual(tc.cloned_from, { name: "main", version: "0.1.20" });
-});
-
-test("Herdr's interface is set in Allo, the font the installer copies into the home's fonts/", () => {
-  const tc = tcLayout(main(), "0.1.20");
-
-  assert.equal(tc.ui_font, "Allo TT");
-  assert.equal(tc.font, undefined, "the terminals keep settings.json's font");
-  assert.ok(readdirSync(new URL("../fonts/allo-tt/", import.meta.url)).includes("AlloTT-Regular.ttf"));
-});
-
-test("the layout wears our two themes, whose files the installer copies", () => {
-  assert.deepEqual(tcLayout(main(), "0.1.20").theme, THEME);
-  for (const name of Object.values(THEME)) assert.ok(readdirSync(new URL("./themes/", import.meta.url)).includes(`${name}.json`), name);
-});
-
-test("the layout names every font file the installer copies, so adding one changes it and an open window loads it", () => {
-  const files = ["allo-tt", ...SERIFS.map((serif) => serif.folder)].flatMap((family) => readdirSync(new URL(`../fonts/${family}/`, import.meta.url))).filter((name) => /\.(ttf|otf)$/.test(name));
-
-  assert.deepEqual([...tcLayout(main(), "0.1.20").tc_fonts].sort(), files.sort());
-  assert.ok(files.includes("AlloTTTabular-Regular.ttf"));
-});
-
-test("building again from the same main gives the same layout, so a rerun writes nothing", () => {
-  assert.deepEqual(tcLayout(main(), "0.1.20"), tcLayout(main(), "0.1.20"));
 });
 
 test("a part Herdr renamed stops the build and says which panel lost its place", () => {

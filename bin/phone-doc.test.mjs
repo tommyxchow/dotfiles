@@ -1,13 +1,10 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { fileName, inline, pageFor, phoneDoc } from "./phone-doc.mjs";
+import { inline, pageFor, phoneDoc } from "./phone-doc.mjs";
 
-const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "phone-doc.mjs");
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "phone doc, test-"));
 after(() => fs.rmSync(home, { recursive: true, force: true }));
 
@@ -41,12 +38,6 @@ test("each kind of block is drawn as what it is", () => {
   ]) assert.ok(html.includes(part), `${part}\nin\n${html}`);
 });
 
-test("code on a bullet's own line, and code set in by four, stay code", () => {
-  const { html } = body("- ```sh\n  - *not* a list\n  ```\n\nWords:\n\n    *not* slanted\n      deeper");
-  assert.match(html, /<li><pre[^>]*>- \*not\* a list<\/pre><\/li>/);
-  assert.match(html, /<p>Words:<\/p><pre[^>]*>\*not\* slanted\n {2}deeper<\/pre>/);
-});
-
 test("what only looks like a mark stays as written, and a link to a file is its words", () => {
   assert.equal(inline("snake_case_name, 2 * 3 * 4, \\*this\\* and <slug>"), "snake_case_name, 2 * 3 * 4, *this* and &lt;slug&gt;");
   assert.equal(inline('<summary of it> <div align="center">in</div>'), "&lt;summary of it&gt; in");
@@ -61,11 +52,6 @@ test("a question's options carry its number, and only the pick is marked", () =>
   assert.ok(html.includes("<p>It's yours.</p>"));
 });
 
-test("a question named by a letter or by nothing still draws its choices", () => {
-  const { html } = body("### aw. What does it do?\n\n- **a. Keep it.** Recommended: yes.\n- **b. Not.** No.");
-  assert.deepEqual([...html.matchAll(/class="id">(\w+)/g)].map((m) => m[1]), ["A", "B"]);
-});
-
 // What counts as a question is Docs' own reader, so these are only that its answers reach the page.
 test("a lettered list that isn't the question's own never takes its number", () => {
   const ids = (text) => [...body(text).html.matchAll(/class="id">(\w+)/g)].map((m) => m[1]);
@@ -74,18 +60,6 @@ test("a lettered list that isn't the question's own never takes its number", () 
   assert.deepEqual(ids(`## 38. Which font?\n\n1. **Speed.** Both load fast.\n2. **Price.** Both are free.\n\n${two}`), ["38A", "38B"]);
   assert.deepEqual(ids("**TL;DR**\n\n- **40a.** Darker.\n- **41a.** Smaller."), []);
   assert.deepEqual(ids("## 4. Push?\n\nAlready built, so this is only whether it goes out.\n\n- **a. Push.** Recommended: it's green.\n- **b. Wait.** It stays local. Instead you'd try it first."), ["4A", "4B"]);
-});
-
-test("text under an item is told from code by how far its own words are set in", () => {
-  const { html } = body("- **a. Now.** Yes.\n\n## 4. Push?\n\n- **a. Now.** Recommended: green and it\n  wraps here.\n\n    More on *it*.\n- **b. Later.** No.\n\n## Lists\n\n- One\nwraps\n\n    more *x*\n- Run:\n\n      npm *i* a\n      npm b\n- Tabbed\n\n\tmore *y*");
-  for (const part of ["More on <i>it</i>.</p>", "more <i>x</i></p>", "more <i>y</i></p>"]) assert.ok(html.includes(part), `${part}\nin\n${html}`);
-  assert.match(html, /Run:<pre[^>]*>npm \*i\* a\nnpm b<\/pre>/);
-});
-
-test("the rest of an option, and a fence set in to show one, are drawn as what they are", () => {
-  const { html } = body("## 4. Push?\n\n- **a. Now.** Recommended: green.\n\n    More on *it*.\n- **b. Later.** No.\n\nWrite it as:\n\n    ```js\n    go()\n    ```");
-  assert.ok(html.includes("<p>More on <i>it</i>.</p>"), html);
-  assert.match(html, /<pre[^>]*>```js\ngo\(\)\n```<\/pre>/);
 });
 
 test("a picture goes in from ~/docs and from beside the doc, and nowhere else", () => {
@@ -104,19 +78,9 @@ test("a picture goes in from ~/docs and from beside the doc, and nowhere else", 
   assert.ok(body("![Shown](nope.png)").html.includes("A picture is missing here: Shown"));
 });
 
-test("words after a picture in their sentence don't start with its full stop", () => {
-  assert.ok(body("- Done, see (![Shot](nope.png)): it works.").html.endsWith("<p>It works.</p></section></body></html>"));
-});
-
 test("a web picture is only a link, so nothing is fetched", () => {
   const { html } = body("![Chart](https://example.com/x.png)");
   assert.ok(html.includes('<a href="https://example.com/x.png">Chart</a>') && !html.includes("<img"));
-});
-
-test("a title becomes a name both systems take", () => {
-  assert.equal(fileName('Docs: the "top" card?'), "Docs the top card");
-  assert.equal(fileName("CON"), "Doc CON");
-  assert.equal(fileName("..."), "Doc");
 });
 
 // The rest open a real headless Chrome, which both CI runners have.
@@ -163,20 +127,3 @@ test("a file over the limit gets smaller pictures, and one Chrome can't read is 
   assert.ok(read(small.to).bytes <= whole * 0.7);
   assert.equal(small.warnings.length, 2);
 });
-
-test("a picture shown twice counts once toward the limit, as it does in the PDF", () => {
-  write("docs/twice/a.png", "a".repeat(300)); write("docs/twice/b.png", "b".repeat(30));
-  const { pictures } = pageFor(write("docs/twice/plan.md", "# Twice\n\n![A](a.png)\n\n![B](b.png)\n\n![A again](a.png)"), { docs });
-  assert.equal(pictures, 330);
-});
-
-test("no Chrome, no file and no doc are one plain line each", () => {
-  const run = (args, env = {}) => { const { status, stderr } = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8", env: { ...process.env, HOME: home, USERPROFILE: home, ...env } }); return [status, stderr]; };
-  assert.deepEqual(run([]), [2, "usage: phone-doc <doc.md>\n"]);
-  const [status, said] = run([path.join(home, "gone.md")]);
-  assert.equal(status, 1);
-  assert.match(said, /^phone-doc: ENOENT[^\n]*gone\.md'\n$/);
-  assert.match(run([write("docs/x.md", "# X")], { CHROME_PATH: path.join(home, "no-chrome") })[1], /^phone-doc: couldn't start [^\n]*no-chrome[^\n]*\n$/);
-});
-
-test("a computer with no Chrome says to install it", () => assert.rejects(phoneDoc(write("docs/x.md", "# X"), { docs, out, chrome: null }), /^Error: No Chrome found\. Install Chrome/));

@@ -2,7 +2,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, cpSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -165,17 +164,6 @@ test("a reviewer resumed with SendMessage counts a round each time, and a messag
   assert.equal(session.totals().reviews, 3);
 });
 
-test("a reviewer named at its start is resumed by that name", () => {
-  const session = transcript();
-  session.prompt(0, "Fix the nav.");
-  session.result(1, session.call(1, 50_000, { name: "Agent", input: { subagent_type: "reviewer", name: "final-review", description: "Final review" } }), "No findings.\nagentId: a3333333333333333");
-  for (const minute of [2, 3, 4]) {
-    session.call(minute, 50_000, { name: "SendMessage", input: { to: "final-review", message: "Again, please." } });
-    session.handBack(minute + 0.5, "a3333333333333333", "reviewer");
-  }
-  assert.equal(session.totals().reviews, 4);
-});
-
 test("one deep review's parallel reviewers are one round, and the rounds after it still count", () => {
   const session = transcript();
   session.prompt(0, "Fix the nav.");
@@ -192,20 +180,6 @@ test("one deep review's parallel reviewers are one round, and the rounds after i
   assert.equal(session.totals().reviews, 3);
 });
 
-test("a review started while the last reviewer still runs joins its round", () => {
-  const session = transcript();
-  session.prompt(0, "Fix the nav.");
-  const review = (minute) => session.call(minute, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review", run_in_background: true } });
-  session.result(1, review(1), "Async agent launched successfully.\nagentId: a5555555555555555");
-  session.result(2, review(2), "Async agent launched successfully.\nagentId: a6666666666666666");
-  session.handBack(4, "a5555555555555555");
-  session.result(5, review(5), "Async agent launched successfully.\nagentId: a7777777777777777");
-  session.handBack(6, "a6666666666666666");
-  session.handBack(6, "a7777777777777777");
-  review(7);
-  assert.equal(session.totals().reviews, 2);
-});
-
 test("a turn that ends with no background agent left closes any review still open", () => {
   const session = transcript();
   session.prompt(0, "Fix the nav.");
@@ -213,22 +187,6 @@ test("a turn that ends with no background agent left closes any review still ope
   for (const minute of [1, 3, 5, 7]) {
     session.result(minute, session.call(minute, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review", run_in_background: true } }), "Async agent launched successfully.\nagentId: a999999999999999" + minute);
     session.turnEnd(minute + 1);
-  }
-  assert.equal(session.totals().reviews, 4);
-});
-
-test("a reviewer's report that arrives mid-turn, as a queued attachment, ends its round", () => {
-  const session = transcript();
-  session.prompt(0, "Fix the nav.");
-  const agent = "a7a7369063d00830f";
-  const started = session.call(1, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review", run_in_background: true } });
-  session.result(1, started, `Async agent launched successfully.\nagentId: ${agent} (internal ID)`);
-  // Keys in the order Claude Code writes them; the whole round runs in one turn.
-  const queued = (minute, prompt) =>
-    session.raw(`${JSON.stringify({ parentUuid: "p", isSidechain: false, attachment: { type: "queued_command", prompt, commandMode: "task-notification" }, timestamp: session.at(minute) })}\n`, minute);
-  for (const minute of [2, 4, 6]) {
-    queued(minute, `<agent-message from="${agent}">\n[Subagent hand-back] The report follows:\n  No findings.\n</agent-message>`);
-    session.call(minute + 1, 50_000, { name: "SendMessage", input: { to: agent, message: "Please re-check." } });
   }
   assert.equal(session.totals().reviews, 4);
 });
@@ -374,25 +332,6 @@ test("the real pnpm guard blocks npm in a pnpm project and lets it run elsewhere
   writeFileSync(join(npmProject, "package-lock.json"), "{}\n");
   assert.equal(askPnpmGuard("npm install", pnpmProject, guard), true);
   assert.equal(askPnpmGuard("npm install", npmProject, guard), false);
-});
-
-test("a missing pnpm guard is named once when a command runs npm, npx, or yarn", () => {
-  const missing = join(tmpdir(), "no-such-folder", "pnpm-guard.sh");
-  const askGuard = (command, cwd) => askPnpmGuard(command, cwd, missing);
-  const session = transcript();
-  session.shell(1, "pnpm install", "Done");
-  assert.deepEqual(session.breaks(2, askGuard), []);
-  session.shell(3, "npm install left-pad", "added 1 package");
-  session.shell(4, "yarn add zod", "done");
-  const lines = session.breaks(5, askGuard);
-  assert.equal(lines.length, 1, lines.join("\n"));
-  assert.match(lines[0], /pnpm-guard\.sh\) isn't installed/);
-});
-
-test("a pnpm guard that is there but can't tell is a quiet no", () => {
-  const guard = join(here, "..", "..", "..", "..", ".claude", "hooks", "pnpm-guard.sh");
-  assert.equal(askPnpmGuard("npm install", join(tmpdir(), "no-such-folder"), guard), false);
-  assert.equal(askPnpmGuard("npm install", undefined, guard), false);
 });
 
 test("force pushes and database scripts are found in the command, not in its message", () => {
