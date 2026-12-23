@@ -32,9 +32,10 @@ then do four slow `hq` suites, `finished-workers`, `hq-wait`, `save-close`, and
 on `main`, so a push to any other branch here ends in `NO RESULT`. A run started
 by hand runs everything on both.
 
-Before a push, run every Node test, not only the ones near the change, and hold
-the push while `main`'s last finished run is red, unless the push fixes it. A
-run that failed only because GitHub had no machine free doesn't count as red.
+Before a push, run the Node tests and shell suites that cover the changed files;
+a session landing several branches runs every Node test once. Hold the push
+while `main`'s last finished run is red, unless the push fixes it. A run that
+failed only because GitHub had no machine free doesn't count as red.
 
 A suite that fails on one runner only is a platform bug, not a flake, so fix
 it. A Node test that can't be fixed yet is marked `todo` with its reason, as
