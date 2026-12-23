@@ -7,12 +7,13 @@
 // - Closing a pane, a tab or a space asks first while an agent in it is working, and so does removing a worktree (shared/close-tab.js).
 // - A space's menu is told by the sidebar whether it's a worktree, so its rows don't come in after it opens.
 //
-// props: { tab: "pane" | "tab" | "space" | "new", target }, as Herdr gives a terminal's.
+// props: { tab: "pane" | "tab" | "space" | "new" | "copy", target }, as Herdr gives a terminal's. "copy" is ours, for what a
+// tooltip can only show (offersCopy in shared/open-menu.js).
 
 import { View, div, svg } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { closeOverlay, knownAgents, props, setShared, shared, spaces, theme } from "herdr";
-import { checkoutOf, newRows, paneRows, spaceRows, tabRows } from "./items.js";
+import { checkoutOf, copyRows, newRows, paneRows, spaceRows, tabRows } from "./items.js";
 import { FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf } from "./shared/look.js";
 import { Motion, NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { shaded } from "./shared/open-menu.js";
@@ -25,7 +26,7 @@ const KNOWN = "new-menu.agents";
 const MOST = 640; // How tall before it scrolls.
 const SWATCH = 26;
 const HERDRS = 9; // The corners of the frame Herdr puts around a terminal's menu, which a layout's own can't leave off.
-const chrome = (name) => svg(`mods/workspace-chrome/${name}.svg`).size(ICON).flex_none();
+const chrome = (name) => svg(name.includes("/") ? name : `mods/workspace-chrome/${name}.svg`).size(ICON).flex_none();
 
 export default class Menu extends View {
   init(_props, cx) {
@@ -47,14 +48,15 @@ export default class Menu extends View {
 
   rows(t) {
     const { tab, target = {} } = props() ?? {};
-    return tab === "new" ? newRows(t, this.agents, this.failed) : tab === "tab" ? tabRows(target) : tab === "space" ? spaceRows(target, this.git) : paneRows(target);
+    return tab === "new" ? newRows(t, this.agents, this.failed) : tab === "tab" ? tabRows(target) : tab === "copy" ? copyRows(target) : tab === "space" ? spaceRows(target, this.git) : paneRows(target);
   }
 
   choose(row, cx) {
     if (!row || row.off) return;
     if (row.colors) { this.showColors(!this.colors, cx); return; }
+    if (row.copies) cx.write_to_clipboard(row.copies);
     closeOverlay(props().overlay);
-    row.go();
+    row.go?.();
   }
   paint(color) {
     const id = props().target.id;
@@ -93,7 +95,7 @@ export default class Menu extends View {
 
   render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
   draw(cx) {
-    const t = dress(this.motion.on(theme(), cx)), rows = this.rows(t), { box, line, faint } = lookOf(t), framed = !["tab", "space", "new"].includes(props()?.tab);
+    const t = dress(this.motion.on(theme(), cx)), rows = this.rows(t), { box, line, faint } = lookOf(t), framed = !["tab", "space", "new", "copy"].includes(props()?.tab);
     const corner = (framed ? HERDRS : box) - FLOAT_PAD - 1; // Its padding and the line around it in from the edge.
     const menu = v_flex().id("tc-menu").track_focus(this.handle).w_full().min_h(0).max_h(MOST).px(FLOAT_PAD).py(FLOAT_CLEAR).when(!framed, (el) => el.rounded(box).border_1().border_color(line)).bg(t.popover).text_size(TEXT).text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, rows, cx))

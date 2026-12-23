@@ -223,6 +223,7 @@ import { findSteps } from "./shared/float-bar.js";
 import { KeepTyping, OVERDUE_MS } from "./shared/keep-typing.js";
 import { isWide, setWide, widens, widthButton, widthRow } from "./shared/width-switch.js";
 import { Motion, PICK, foldArrow, gapArrow, lights, swap } from "./shared/motion.js";
+import { offersCopy } from "./shared/open-menu.js";
 import { reviewMessage } from "./review-message.js";
 import { BUBBLE, CLOSE, FILLED, LINE, PAD, PENCIL, SIDE, TUCK, WORDS, WORDS_AT, commentBox, commentId, commentRow, removedWords } from "./shared/comments.js";
 import { sendFailure } from "./shared/send.js";
@@ -2820,7 +2821,7 @@ export default class Changes extends View {
         .child(iconButton("file-prev", "mods/workspace-chrome/chevron-left.svg", at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
         .when(counted, (e) => e.child(h_flex().flex_none().min_w(figuresPx(counter, TEXT)).justify_center().text_color(t.dim).child(figures(`${thousands(at + 1)} of ${thousands(shown.length)}`, TEXT))))
         .child(iconButton("file-next", "mods/workspace-chrome/chevron-right.svg", at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file"))))
-      .child(h_flex().id("file-path").flex_1().min_w(0).px(parts.steps ? PATH_PAD : 8).overflow_hidden().font_medium().map(tipOn(t, "file-path", file.oldPath ? `${file.oldPath} → ${file.path}` : !whole && file.path))
+      .child(h_flex().id("file-path").flex_1().min_w(0).px(parts.steps ? PATH_PAD : 8).overflow_hidden().font_medium().map(tipOn(t, "file-path", file.oldPath ? `${file.oldPath} → ${file.path}` : !whole && file.path)).map(offersCopy("Copy path", file.path))
         .children(this.pathParts(file, room(), t, true)))
       .when(parts.tools, (e) => e
         .child(iconButton("open-files", "mods/workspace-chrome/file-text.svg", !gone, t, () => this.openInFiles(), openTip))

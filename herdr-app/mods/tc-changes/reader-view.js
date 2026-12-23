@@ -23,6 +23,7 @@ import { sessionName } from "./shared/sessions.js";
 import { floatBar, floatCorner, floatSteps } from "./shared/float-bar.js";
 import { TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
 import { foldArrow, gapArrow, lights } from "./shared/motion.js";
+import { offersCopy } from "./shared/open-menu.js";
 import { tipOn } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
@@ -663,7 +664,7 @@ export class Reader {
     const whole = folder ? !small && textPx(folder, TEXT) <= folderRoom : spare >= (sized ? counts : 0) + (labeled ? 56 : 0);
     return div().w(column).pt(gapOver({ close })).pb(alone ? 0 : 4).child(h_flex().h(BAND).pl(12).pr(BAND_PAD).gap(8).items_center().rounded(lookOf(t).box).bg(lookOf(t).card).text_size(TEXT)
       .child(this.letter(file, t))
-      .child(h_flex().id(`band-${path}`).flex_1().min_w(0).gap(8).items_center().overflow_hidden().map(tipOn(t, `band-${path}`, file.oldPath ? `${file.oldPath} → ${path}` : !whole && path))
+      .child(h_flex().id(`band-${path}`).flex_1().min_w(0).gap(8).items_center().overflow_hidden().map(tipOn(t, `band-${path}`, file.oldPath ? `${file.oldPath} → ${path}` : !whole && path)).map(offersCopy("Copy path", path))
         .child(div().min_w(0).truncate().text_ellipsis_middle().font_semibold().child(name))
         .when(!small && Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_start().text_color(t.dim).child(folderIn(folder, folderRoom, TEXT))))
         .when(Boolean(note), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_color(t.muted).child(note))))

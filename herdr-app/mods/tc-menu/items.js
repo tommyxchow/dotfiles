@@ -1,6 +1,7 @@
 // What each menu lists, as data. A row is { id, label, icon, go } and any of: `hint` (dim words at its end), `line` (a
 // divider over it), `title` (a small heading over it), `off` (there to be read, not picked), and `digit` (the number
-// key that picks it). `icon` is a workspace-chrome icon's name or a drawn one.
+// key that picks it). `icon` is a workspace-chrome icon's name, an icon's path or a drawn one. `copies` are words it copies
+// instead of doing anything.
 
 import { image, svg } from "gpui-kit";
 import { exec, openOverlay, panes, run, spaces, terminals } from "herdr";
@@ -38,6 +39,10 @@ export const tabRows = ({ id, space }) => [
   command("New tab", "plus", "tab.new", { space }),
   command("Close tab", "x", "tab.close", { id }, { line: true, go: () => closeTab(id) }),
 ];
+
+// For something whose tooltip has words worth having, like a path cut short: a tooltip is gone before you could select them.
+export const copyRows = ({ label, words }) => [copies(label, words)];
+const copies = (label, words) => ({ id: "copy", label, icon: "mods/tc-docs/copy.svg", copies: words });
 
 // `git` is "main" for a repo's own checkout, "linked" for a worktree, null for neither.
 export const spaceRows = ({ id }, git) => [

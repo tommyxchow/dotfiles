@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { find, host, loadMod, style } from "../test/fake-host.mjs";
 import { div } from "../test/fake-modules/gpui-kit.mjs";
 
-const { SHADE, openMenu, shaded } = await loadMod("../shared/open-menu.js");
+const { SHADE, offersCopy, openMenu, shaded } = await loadMod("../shared/open-menu.js");
 // Where the menu itself lands once Herdr has kept the overlay 8px inside the window's left and top.
 function lands(at, zoom = 1) {
   host.reset({ settings: { zoom } });
@@ -59,4 +59,11 @@ test("a menu fades in out of what was pressed, whichever side it opens on", asyn
     assert.deepEqual(draw(), [0, from]); waits.splice(0).forEach((then) => then(cx)); assert.deepEqual(draw(), [1, 0]);
   }
   assert.equal(style(find(shaded(div().id("menu"), () => {}), "menu"), "opacity"), undefined, "what holds it fades it");
+});
+
+test("a right click on what's only in a tooltip offers to copy it, and nothing under it hears the press", () => {
+  host.reset(); let stopped = 0;
+  div().map(offersCopy("Copy path", "a/b.js")).handlers["on_mouse_down right"]({ position: { x: 300, y: 200 } }, { stop_propagation: () => stopped++ });
+  const [, { mod, props }] = host.ran.find(([name]) => name === "openOverlay");
+  assert.deepEqual([stopped, mod, props.tab, props.target], [1, "tc-menu", "copy", { label: "Copy path", words: "a/b.js" }]);
 });

@@ -33,6 +33,12 @@ export function openMenu(at, { width, height }, given, mod = "tc-menu", { gap = 
   openOverlay({ mod, kind: "popup", frame: "none", width: shade.left + width + shade.right, height: shade.top + tall + shade.bottom, ...(corner && { at: corner }), props: { ...given, shade: { ...shade, ...(up && { up }), ...(tall < height && { tall }) } } });
 }
 
+// A right click on something whose tooltip has words worth copying, like a path or a branch: a menu of one row that does.
+export const offersCopy = (label, words) => (el) => el.on_mouse_down("right", (e, cx) => {
+  cx.stop_propagation();
+  openMenu(e.position, { width: 190, height: 2 * (FLOAT_PAD + 1) + ROW }, { tab: "copy", target: { label, words } });
+});
+
 // A press in the room around `menu` closes it, as one beside it does. One that opened up keeps its foot where it was asked
 // for, since it can come out shorter than it was said to be. With `t` it fades in, out of what was pressed, as a panel's own
 // menus do; without, whatever holds it does that.
