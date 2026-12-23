@@ -7,6 +7,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { noteIn } from '../../../../herdr-app/mods/tc-docs/close-up.mjs';
 import { decodePng } from '../../../../herdr-app/settle.mjs';
 import { PAGE, TWO_SCREENS, aroundOf, cardSays, drawPicture, fitRow, fitted, fontCss, pageHtml, spotOf } from './picture.mjs';
 
@@ -315,4 +316,81 @@ test('it says when a mark has nothing in it or no box, and when a photo is too s
   assert.match((await say('small', { rows: [pair] })).join(), /^"Before", "After Whole" are drawn at \d+% of real size/);
   assert.deepEqual(await say('close', { rows: [pair, [{ img: 'far.png', crop: [80, 200, 400, 100] }]] }), []);
   await rm(photo.check);
+});
+
+// How many pixels of the marks' violet are in a box of a saved picture, [x, y, width, height].
+const violetIn = ({ width, height, data }, [left, top, wide, high]) => {
+  let n = 0;
+  for (let y = Math.max(0, top); y < Math.min(height, top + high); y++) for (let x = Math.max(0, left); x < Math.min(width, left + wide); x++) { const i = (y * width + x) * 4; if (data[i] === 0xa2 && data[i + 1] === 0x59 && data[i + 2] === 0xff) n++; }
+  return n;
+};
+// Two blocks with 8px between them, full of stripes so no spot in the panel is blank.
+const striped = '<div style="height:100%;background:linear-gradient(#111,#111) 0 20px/100% 8px no-repeat,repeating-linear-gradient(90deg,#999 0 3px,#333 3px 6px)"></div>';
+const measured = async (name, rows, more = {}) => {
+  const out = path.join(dir, `${name}.png`), { check, warnings } = await drawPicture(await spec(name, { rows, ...more }), out);
+  await rm(check);
+  const png = await readFile(out);
+  return { warnings, note: noteIn(png), picture: decodePng(png) };
+};
+
+test('a size runs from edge to edge, is said in the screen’s own pixels, and is off a panel with no blank spot', async () => {
+  const { warnings, note, picture } = await measured('size', [[box({ html: striped, w: 100, h: 60, dpr: 2, measure: [['down', 50, 20, 8]] })]]);
+  assert.deepEqual(warnings, []);
+  const [{ box: [px, py, pw, ph] }] = note.panels, [{ box: [x, y, w, h], ...said }] = note.marks, scale = ph / 60;
+  assert.deepEqual(said, { n: '', says: '4px' }, 'a photo taken at 2x has two pixels for each of the screen’s');
+  assert.deepEqual([(y - py) / scale, h / scale], [20, 8]);
+  assert.equal(violetIn(picture, [px, py, pw, y - py]) + violetIn(picture, [px, y + h, pw, py + ph - y - h]), 0, 'neither edge is covered, and nor is anything else');
+  assert.ok(violetIn(picture, [px + pw + 2, py, 200, ph]) > 500, 'its number is beside the panel');
+});
+
+test('a number sits beside its line where that is blank, and a pin on either finds it', async () => {
+  const { note: { panels: [{ box: [px, , pw] }], marks: [{ box: [x, , w, h] }] }, picture } = await measured('blank-spot', [[box({ html: '<div style="height:20px;background:#ccc"></div>', w: 200, measure: [['down', 50, 20, 80]] })]]);
+  assert.ok(w > 60 && x + w < px + pw, 'its box holds the number too');
+  assert.equal(violetIn(picture, [px + pw, 0, 400, picture.height]), 0);
+  assert.ok(h >= 160);
+});
+
+test('gaps at every edge of a panel, and a 1px one, stay off the next panel and the page’s margins', async () => {
+  const html = '<div style="position:absolute;inset:4px;background:repeating-linear-gradient(90deg,#999 0 3px,#333 3px 6px)"></div>';
+  const measure = [['down', 150, 0, 4], ['down', 150, 96, 4], ['across', 0, 50, 4], ['across', 296, 50, 4], ['down', 90, 0, 1]];
+  const { warnings, note: { panels, marks }, picture } = await measured('edges', [[box({ html, measure: measure.slice(0, 4) }), box({ html })], [box({ html }), box({ html, measure: measure.slice(1) })]]);
+  assert.deepEqual([warnings, marks.map(({ says }) => says)], [[], ['4px', '4px', '4px', '4px', '4px', '4px', '4px', '1px']]);
+  for (const i of [1, 2]) assert.equal(violetIn(picture, panels[i].box), 0, 'nothing on a panel with no sizes');
+  assert.equal(violetIn(picture, [0, 0, 78, picture.height]) + violetIn(picture, [picture.width - 80, 0, 80, picture.height]), 0);
+  for (const { box: [x, y, w, h] } of marks) assert.ok(panels.some(({ box: [px, py, pw, ph] }) => x >= px && y >= py && x + w <= px + pw && y + h <= py + ph), 'every line is inside its panel');
+});
+
+test('two gaps in line with each other both keep their numbers, across and down', async () => {
+  const busy = '<div style="height:100%;background:repeating-linear-gradient(90deg,#999 0 3px,#333 3px 6px)"></div>';
+  for (const [name, measure] of Object.entries({ down: [['down', 70, 40, 5], ['down', 220, 40, 7]], across: [['across', 60, 28, 5], ['across', 60, 90, 7]] })) {
+    const { warnings, note, picture } = await measured(`line-${name}`, [[box({ html: busy, h: 120, measure })]]), [px, py, pw, ph] = note.panels[0].box;
+    assert.deepEqual([warnings, note.marks.map(({ says }) => says)], [[], ['5px', '7px']]);
+    // One number is beside the panel and the other under it, so neither is on the other.
+    for (const spot of [[px + pw + 4, py - 40, 200, ph + 44], [px, py + ph + 4, pw, 60]]) assert.ok(violetIn(picture, spot) > 1500, name);
+  }
+});
+
+test('a faint edge counts as one, so a number doesn’t cover it', async () => {
+  for (const [name, page, card] of [['dark', '#100f0f', '#1c1b1a'], ['light', '#f2f0e5', '#fffcf0']]) {
+    const html = `<div style="height:100%;background:linear-gradient(${page},${page}) 0 40px/100% 8px no-repeat,${card}"></div>`;
+    const { warnings, note: { panels: [{ box: [px, py, pw, ph] }], marks: [{ box: [, y, , h] }] }, picture } = await measured(`faint-${name}`, [[box({ html, measure: [['down', 150, 40, 8]] })]]);
+    assert.deepEqual(warnings, []);
+    assert.equal(violetIn(picture, [px, py, pw, y - py]) + violetIn(picture, [px, y + h, pw, py + ph - y - h]), 0, name);
+  }
+});
+
+test('a size with nowhere to put its number is left out, and that’s said', async () => {
+  const { warnings, note } = await measured('crossing', [[box({ w: 320, h: 120, html: '<div style="height:100%;background:#222"></div>', measure: [['down', 250, 0, 120], ['across', 148, 60, 172]] })]]);
+  assert.deepEqual([warnings.length, note.marks.map(({ says }) => says)], [1, ['172px']]);
+  assert.match(warnings[0], /^The 120px line has no room for a number, so it isn't drawn/);
+});
+
+test('it says when a size is outside the crop, ends at no edge, or meets a ring, and stops at one it can’t read', async () => {
+  const photo = await measured('block', [[box({ html: '<div style="height:100%;background:#ccc"></div>', w: 40, h: 20 })]]), [x, y, w, h] = photo.note.panels[0].box;
+  const close = async (name, measure, more) => (await measured(name, [[{ img: 'block.png', crop: [x - 20, y - 20, w + 40, h + 40], zoom: 4, measure, ...more }]])).warnings.join();
+  assert.equal(await close('exact', [['down', x + w / 2, y, h]]), '');
+  assert.match(await close('short', [['down', x + w / 2, y, h - 5]]), /^The \d+px line doesn't start and end at an edge/);
+  assert.match(await close('outside', [['down', x + w / 2, 0, 9]]), /^The 9px line runs past the crop/);
+  assert.match(await close('ringed', [['across', x - 10, y + h / 2, 10]], { marks: [[1, x, y, w, h]] }), /runs into a ring/);
+  await assert.rejects(measured('wrong', [[box({ measure: [['left', 0, 0, 4]] })]]), /A size is \['down' or 'across', x, y, how long\]: \["left",0,0,4\]/);
 });

@@ -36,6 +36,10 @@
 // numbers that show count from 1 by themselves. For something taken away, mark it in Before.
 // Crop with some room around the thing, so nothing touches the frame.
 //
+// `measure: [['down', x, y, 5]]` on a panel draws a thin line over a gap or a size with how big it is beside it, like 5px,
+// only when that size is what the picture is about. It starts at x, y, counted as a mark's are, and goes 5 of the photo's
+// pixels 'down' or 'across'. For a photo taken at 2x that isn't at `zoom: 1 / 2`, add `dpr: 2`, so it says the size a user sees.
+//
 // What to give it, by what the picture is about:
 //   a small detail         a tight crop of it before and after, or `zoom: 4` for single pixels
 //   a whole screen         the whole photos in one row, then a row cropped to what changed
@@ -85,6 +89,8 @@ export const PAGE = 1120, PHONE = 560;
 const FIT = { least: 0.7, most: 1.5, across: 5, gap: 40, label: 140 };
 // A mark's number, how far it is from its panel, and the page's margin, which numbers stay out of too.
 const PIN = { size: 24, clear: 8, margin: 40 };
+// A size's label: how tall it is, how far from its line, and the least it keeps from the frame. CAP is how wide a line's ends are.
+const TAG = { tall: 20, off: 4, inset: 4, cap: 8 };
 // A card's picture on Home at double density: the most the opened one takes, and the one size of the one at rest, which
 // herdr-app/mods/tc-docs draws at half of what's saved, so no row of pixels is left out.
 export const CARD = { big: [796, 600], small: [384, 304] };
@@ -132,6 +138,10 @@ h2+.row{margin-top:20px}
 .key{flex:none;width:8px;height:8px;margin-top:8px;border-radius:50%;background:#a259ff}
 .box>.pin{position:absolute}
 .box>.ring{position:absolute;border:2px solid #a259ff;border-radius:6px}
+.box>.size{--v:linear-gradient(#a259ff,#a259ff);position:absolute;background:var(--v) center/2px 100%,var(--v) top/100% 2px,var(--v) bottom/100% 2px;background-repeat:no-repeat}
+.box>.across{background:var(--v) center/100% 2px,var(--v) left/2px 100%,var(--v) right/2px 100%;background-repeat:no-repeat}
+.box>.lead{position:absolute;background:#a259ff}
+.box>.tag{position:absolute;padding:0 6px;border-radius:5px;background:#a259ff;color:#100f0f;font-weight:700;font-size:14px;line-height:${TAG.tall}px;white-space:nowrap}
 .legend{display:grid;gap:8px;align-content:start;margin-top:12px}
 .legend div{display:flex;gap:10px;text-wrap:pretty}
 #page>.beside>.legend{margin-top:0}
@@ -148,17 +158,19 @@ function capHtml(cap, pick) {
   return `<div class="cap"><b${/^before$/i.test(word) ? ' class="before"' : ''}>${escape(word)}${pick ? '<span class="pick">My pick</span>' : ''}</b>${more ? `<span>${escape(upper(more))}</span>` : ''}</div>`;
 }
 
-function panel({ img, crop, html, w, h, zoom = 1, cap = '', pick, theme = '', marks = [] }, from, under, shown) {
+function panel({ img, crop, html, w, h, zoom = 1, cap = '', pick, theme = '', marks = [], measure = [], dpr = zoom < 1 ? 1 / zoom : 1 }, from, under, shown) {
   const [x, y, width, height] = crop ?? [0, 0, w, h];
   // Counted from the panel's own corner, before arrange() sizes it.
   const at = marks.map(([n, a, b, wide, high]) => [n, (a - x) * zoom, (b - y) * zoom, wide * zoom, high * zoom].slice(0, wide && high ? 5 : 3));
+  const sizes = measure.map(([way, a, b, long]) => [way, (a - x) * zoom, (b - y) * zoom, long * zoom, `${Math.round((long / dpr) * 10) / 10}px`]);
+  const data = (value) => escape(JSON.stringify(value)).replace(/"/g, '&quot;');
   // A whole photo's size isn't known until Chrome has read it, so arrange() sets it.
   const size = width === undefined ? '' : `style="width:${width * zoom}px;height:${height * zoom}px"`;
   const inside = img
     ? `<img class="photo" src="${pathToFileURL(path.resolve(from, img)).href}" style="left:${-x * zoom}px;top:${-y * zoom}px;transform:scale(${zoom})${zoom >= 2 ? ';image-rendering:pixelated' : ''}">`
     : html;
   return `<div class="panel">${capHtml(cap, pick)}
-<div class="box${zoom >= 2 ? ' sharp' : ''}" data-zoom="${zoom}" data-marks="${escape(JSON.stringify(at)).replace(/"/g, '&quot;')}" data-shown="${escape(JSON.stringify(marks.map(([n]) => shown(n)))).replace(/"/g, '&quot;')}"><div class="view ${escape(theme)}" ${size}>${inside}</div></div>${notes(under)}</div>`;
+<div class="box${zoom >= 2 ? ' sharp' : ''}" data-zoom="${zoom}" data-marks="${data(at)}" data-shown="${data(marks.map(([n]) => shown(n)))}" data-measure="${data(sizes)}"><div class="view ${escape(theme)}" ${size}>${inside}</div></div>${notes(under)}</div>`;
 }
 
 export function pageHtml({ title, note, rows, legend = [], foot, css = '' }, { from = '.', fonts = '', page = PAGE } = {}) {
@@ -207,8 +219,9 @@ export function fitRow(widths, room, pairs = false) {
 }
 
 // Runs in the page: waits for every photo and the font, sizes each row to the page, and says how big it came out.
-const ARRANGE = `(async () => {
-  const FIT = ${JSON.stringify(FIT)}, PIN = ${JSON.stringify(PIN)}, fitRow = ${fitRow}, broken = [], small = [];
+// `lane` is the room a size's label needs beside its panel, or 0.
+const arrange = (lane) => `(async () => {
+  const FIT = ${JSON.stringify({ ...FIT, gap: Math.max(FIT.gap, lane) })}, TAG_LANE = ${lane}, PIN = ${JSON.stringify(PIN)}, fitRow = ${fitRow}, broken = [], small = [];
   for (const img of document.images) await img.decode().catch(() => broken.push(decodeURI(img.src)));
   await document.fonts.ready;
   if (broken.length) return { broken };
@@ -231,14 +244,17 @@ const ARRANGE = `(async () => {
     return fits;
   };
   let fits = fit();
-  // When a marked panel ends at the page's margin, everything is drawn a bit smaller, so its number has room beside it.
+  // When a marked panel ends at the page's margin, everything is drawn a bit smaller, so its number or its size's has room beside it.
   const lane = PIN.clear + PIN.size, ends = ({ columns, widths, scale, across }, i) => columns.slice(0, i % across).reduce((a, b) => a + b + FIT.gap, 0) + widths[i] * scale;
-  if (fits.some((f) => f.views.some((v, i) => JSON.parse(v.parentElement.dataset.marks).some((m, k) => m.length > 3 && JSON.parse(v.parentElement.dataset.shown)[k] !== '') && ends(f, i) + lane > room))) { room -= lane; fits = fit(); }
+  const needs = ({ marks, shown, measure }) => Math.max(JSON.parse(marks).some((m, k) => m.length > 3 && JSON.parse(shown)[k] !== '') ? lane : 0, JSON.parse(measure).length ? TAG_LANE : 0);
+  const short = Math.max(0, ...fits.flatMap((f) => f.views.map((v, i) => { const need = needs(v.parentElement.dataset); return need && ends(f, i) + need > room ? need : 0; })));
+  if (short) { room -= short; fits = fit(); }
   for (const { row, panels, views, widths, across, scale, columns } of fits) {
     const left = room - columns[0] - FIT.gap - PIN.size;
     // One narrow panel leaves room beside it, so its notes go there, past its numbers.
     const beside = panels.length === 1 && left >= 260 && panels[0].querySelector(':scope>.legend');
     row.style.gridTemplateColumns = columns.concat(beside ? [left + PIN.size] : []).map((c) => c + 'px').join(' ');
+    row.style.columnGap = FIT.gap + 'px';
     if (beside) { row.classList.add('beside'); beside.style.cssText = 'grid-column:2;grid-row:2;padding-left:' + PIN.size + 'px'; row.append(beside); panels[0].style.gridColumn = 1; }
     panels.forEach((p, i) => { if (i >= across) p.classList.add('next'); views[i].style.zoom = scale; views[i].parentElement.dataset.scale = scale; views[i].parentElement.style.width = widths[i] * scale + 'px'; });
     panels.forEach((p, i) => { const img = views[i].querySelector(':scope>.photo'), real = scale * Math.max(1, views[i].parentElement.dataset.zoom); if (img && real < FIT.least) small.push({ src: img.src, say: p.querySelector(':scope>.cap').innerText.replace(/\\s+/g, ' ').trim(), real }); else if (img) small.push({ src: img.src, real }); });
@@ -249,8 +265,9 @@ const ARRANGE = `(async () => {
 
 // Runs in the page, with a photo of it before any mark is on it: rings each marked thing and puts its number in
 // the margin beside it. Gives back the marks with nothing in them, those with no box, those
-// off their panel, and those with no room beside it.
-const MARK = async (shot, { size: SIZE, clear: CLEAR, margin }) => {
+// off their panel, and those with no room beside it. It draws the sizes too, and gives back the same of those: `cut`, `loose` for
+// one that doesn't end at an edge, `crossed` for one a ring runs through, `tight`, and the `lane` their labels need.
+const MARK = async (shot, { size: SIZE, clear: CLEAR, margin }, TAG) => {
   const img = new Image(); img.src = shot; await img.decode();
   const canvas = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }), pen = canvas.getContext('2d', { willReadFrequently: true });
   pen.drawImage(img, 0, 0);
@@ -264,12 +281,20 @@ const MARK = async (shot, { size: SIZE, clear: CLEAR, margin }) => {
     for (let i = 0; i < data.length; i += 4) most = Math.max(most, ...mean.map((m, c) => Math.abs(data[i + c] - m)));
     return most;
   };
+  // Whether a spot is one color, so even a faint edge in it counts.
+  const flat = (x, y, w, h) => {
+    [x, y, w, h] = [x, y, w, h].map(Math.round);
+    const { data } = pen.getImageData(x, y, Math.max(1, w), Math.max(1, h));
+    for (let i = 0; i < data.length; i += 1) if (i % 4 < 3 && Math.abs(data[i] - data[i % 4]) > 4) return false;
+    return true;
+  };
   // AIR is from the thing to the ring's outside, HUG the least of it, and PAST how far a ring may be off its panel.
   const empty = [], points = [], outside = [], crowded = [], taken = [], AIR = 6, HUG = 2, PAST = 3, NEAR = 3;
+  const cut = [], loose = [], crossed = [], tight = [], under = new Map(); let lane = 0, again = false;
   const pin = (box, n, l, t) => { const it = Object.assign(document.createElement('span'), { className: 'n pin', textContent: n }); it.style.cssText = `left:${l}px;top:${t}px`; box.append(it); };
   for (const box of document.querySelectorAll('#page>.row>.panel>.box')) {
     const scale = Number(box.dataset.scale), edge = box.getBoundingClientRect();
-    const rings = [];
+    const rings = [], around = [];
     const shown = JSON.parse(box.dataset.shown);
     for (const [i, [n, a, b, wide, high]] of JSON.parse(box.dataset.marks).entries()) {
       if (!wide) { points.push(n); pin(box, shown[i], a * scale - SIZE / 2, b * scale - SIZE / 2); continue; }
@@ -295,8 +320,88 @@ const MARK = async (shot, { size: SIZE, clear: CLEAR, margin }) => {
       Object.assign(ring.dataset, { n, shown: shown[i] });
       ring.style.cssText = `left:${x}px;top:${y}px;width:${x2 - x}px;height:${y2 - y}px`;
       box.append(ring);
+      around.push([x, y, x2 - x, 2], [x, y2 - 2, x2 - x, 2], [x, y, 2, y2 - y], [x2 - 2, y, 2, y2 - y]);
       if (shown[i] !== '') rings.push({ n, say: shown[i], x, mid: (y + y2) / 2 });
     }
+    // Each size's line goes in first, so no label covers one. It starts and ends on a whole pixel of the picture inside
+    // what it measures, so it never covers either edge. `c` is where it is across its own way, and `from` and `to` along it.
+    const hits = ([l, t, w, h], [l2, t2, w2, h2], air = 0) => l < l2 + w2 + air && l2 < l + w + air && t < t2 + h2 + air && t2 < t + h + air;
+    const add = (kind, [l, t, w, h], text = '') => { const it = Object.assign(document.createElement('span'), { className: kind, textContent: text }); it.style.cssText = `left:${l}px;top:${t}px;${text ? '' : `width:${w}px;height:${h}px`}`; box.append(it); return it; };
+    const lines = [], tags = taken.map(([l, t, w, h]) => [l - edge.x, t - edge.y, w, h]);
+    for (const [way, a, b, long, say] of JSON.parse(box.dataset.measure)) {
+      const down = way === 'down', turn = (c, at, wide, tall) => (down ? [c, at, wide, tall] : [at, c, tall, wide]), [W, L, ox, oy] = down ? [edge.width, edge.height, edge.x, edge.y] : [edge.height, edge.width, edge.y, edge.x];
+      const [cross, start, end] = [(down ? a : b) * scale, (down ? b : a) * scale, ((down ? b : a) + long) * scale];
+      if (cross < -0.5 || cross > W + 0.5 || start < -0.5 || end > L + 0.5) { cut.push(say); continue; }
+      const from = Math.ceil((start + oy) * 2 - 0.01) / 2 - oy, to = Math.max(from + 0.5, Math.floor((end + oy) * 2 + 0.01) / 2 - oy), c = Math.round(Math.min(W - TAG.cap, Math.max(0, cross - TAG.cap / 2)) + ox) - ox;
+      // In a close-up, the photo's pixels on both sides of each end: the same color means there's no edge there. A pixel drawn under 3px is too small to tell.
+      const dot = scale * box.dataset.zoom, color = (at) => { const [x, y] = turn(Math.min(W - 1, cross + dot / 2), at, 0, 0); return pen.getImageData(Math.floor(edge.x + x), Math.floor(edge.y + y), 1, 1).data; };
+      const ends = (at) => at - dot < 0 || at + dot > L || color(at - dot / 2).some((v, i) => Math.abs(v - color(at + dot / 2)[i]) > 2);
+      if (dot >= 3 && !(ends(start) && ends(end))) loose.push(say);
+      const line = { say, down, turn, W, L, c, from, to, box: turn(c, from, TAG.cap, to - from) };
+      if (around.some((it) => hits(it, line.box))) crossed.push(say);
+      line.el = add(`size ${way}`, line.box);
+      line.tag = add('tag', [0, 0], say);
+      lines.push(line);
+    }
+    // Then each label. It goes beside its line when that spot is blank, else straight out to the nearest one that is, in the panel or
+    // off it, with a hairline back to its line. Off the panel is beside it for a line that goes down, and under it for one across.
+    // One that another line is in the way of goes out by the other side of the panel, on a bent hairline.
+    const near = [...document.querySelectorAll('#page>.row>.panel>.box')].filter((other) => other !== box).map((other) => other.getBoundingClientRect()).filter((r) => r.y < edge.bottom && edge.y < r.bottom), notes = box.closest('.row').querySelector(':scope>.legend');
+    const last = Math.min(document.getElementById('page').getBoundingClientRect().right - margin, ...near.filter((r) => r.x > edge.x).map((r) => r.x - 4), ...(notes ? [notes.getBoundingClientRect().x + SIZE - 4] : [])), first = Math.max(margin, ...near.filter((r) => r.x < edge.x).map((r) => r.right + 4));
+    const leads = [], ROW = TAG.tall + 4, FAR = 40;
+    const place = (line, bent) => {
+      const { down, turn, W, L, c, from, to, tag } = line, wide = down ? tag.offsetWidth : TAG.tall, tall = down ? TAG.tall : tag.offsetWidth, mid = (from + to) / 2, others = lines.filter((it) => it !== line).map((it) => it.box);
+      const leadAt = Math.round((mid - 0.5) * 2) / 2, clamp = (at, most) => Math.max(0, Math.min(most, at));
+      let best = null, blocked = Infinity;
+      // Takes a spot if nothing is there and it's nearer than the best so far. One whose hairline runs over something, a ring or another counts as further off.
+      const take = (spot, lead, far, out) => {
+        const [l, t, w, h] = spot, any = (list, it, air) => list.some((one) => hits(one, it, air));
+        if (any(tags, spot, 3) || any(others, spot, 3) || any(leads, spot, 3) || lead.some((it) => any(tags, it, 1) || any(others, it, 1))) return false;
+        if (!out && (any(around, spot, 2) || !flat(edge.x + l - 3, edge.y + t - 3, w + 6, h + 6))) return false;
+        const ringed = lead.some((it) => any(around, it, 0)), over = lead.some(([x, y, w, h]) => { const x1 = clamp(x, edge.width - 1), y1 = clamp(y, edge.height - 1); return !flat(edge.x + x1, edge.y + y1, Math.min(edge.width, x + w) - x1, Math.min(edge.height, y + h) - y1); });
+        far += FAR * (ringed + over + lead.some((it) => any(leads, it, 0)));
+        if (out === 'beside' && (edge.x + l < first || edge.x + l + w > last)) { blocked = Math.min(blocked, far); return true; }
+        if (!best || far < best.far) best = { far, spot, lead, out, ringed };
+        return true;
+      };
+      // Up to where the hairline would still meet the label's side, short of its corner.
+      const shifts = (size) => Array.from({ length: Math.max(1, Math.floor(size) - 9) }, (_, i) => (i % 2 ? 1 : -1) * Math.ceil(i / 2));
+      const straight = (side, d, out) => {
+        const at = side > 0 ? c + TAG.cap + d : c - d - wide, lead = d > TAG.off ? [turn(side > 0 ? c + TAG.cap : at + wide - 3, leadAt, d + 3, 1)] : [];
+        for (const by of shifts(tall)) {
+          const along = mid - tall / 2 + by;
+          if (!out && (along < TAG.inset || along + tall > L - TAG.inset)) continue;
+          // Under a panel it never hangs past it.
+          if (take(turn(at, out === 'under' ? clamp(along, L - tall) : along, wide, tall), lead, d + Math.abs(by), out)) return;
+        }
+      };
+      const corner = (side, end, row) => {
+        const p = side > 0 ? c + TAG.cap + 4 : c - 5, stop = end > 0 ? L + CLEAR + row * ROW : -CLEAR;
+        if (p < 0 || p > W - 1) return;
+        const lead = [turn(side > 0 ? c + TAG.cap : p, leadAt, 5, 1), end > 0 ? turn(p, leadAt, 1, stop + 3 - leadAt) : turn(p, stop - 3, 1, leadAt + 4 - stop)];
+        for (const by of shifts(wide)) if (take(turn(down ? clamp(p - wide / 2 + by, W - wide) : p - wide / 2 + by, end > 0 ? stop : stop - tall, wide, tall), lead, Math.abs(stop - leadAt) + Math.abs(by), down ? 'under' : 'beside')) return;
+      };
+      if (bent) for (const side of [1, -1]) { for (const row of down ? [0, 1, 2] : [0]) corner(side, 1, row); if (!down) corner(side, -1, 0); }
+      else {
+        for (let d = TAG.off; d <= W && (!best || d < best.far); d += 1) for (const side of [1, -1]) if (side > 0 ? c + TAG.cap + d + wide <= W - TAG.inset : c - d - wide >= TAG.inset) straight(side, d);
+        if (down) { straight(1, W + CLEAR - c - TAG.cap, 'beside'); straight(-1, c + CLEAR, 'beside'); }
+        else for (const row of [0, 1, 2]) straight(1, W + CLEAR + row * ROW - c - TAG.cap, 'under');
+      }
+      if (blocked < (best?.far ?? Infinity)) { again = true; lane = Math.max(lane, Math.ceil(tag.offsetWidth) + 2 * CLEAR); }
+      if (!best) return false;
+      const [l, t, w, h] = best.spot;
+      for (const it of best.lead) { leads.push(it); tag.before(add('lead', it)); }
+      if (best.ringed) crossed.push(line.say);
+      tag.style.cssText = `left:${l}px;top:${t}px`;
+      tags.push(best.spot);
+      if (best.out === 'under') under.set(box, Math.max(under.get(box) ?? 0, t + h - edge.height)); else taken.push([edge.x + l, edge.y + t, w, h]);
+      // What a pin on it is near: the line, and its label where that's in the panel too.
+      const [x, y, x2, y2] = best.out ? [line.box[0], line.box[1], line.box[0] + line.box[2], line.box[1] + line.box[3]] : [Math.min(l, line.box[0]), Math.min(t, line.box[1]), Math.max(l + w, line.box[0] + line.box[2]), Math.max(t + h, line.box[1] + line.box[3])], own = line.el.getBoundingClientRect();
+      line.el.dataset.size = JSON.stringify([line.say, edge.x + x - own.x, edge.y + y - own.y, x2 - x, y2 - y]);
+      return true;
+    };
+    // A size with no free spot isn't drawn, since a line with no number, or a number on another's, tells the wrong thing.
+    for (const line of lines.filter((line) => !place(line, false))) if (!place(line, true)) { tight.push(line.say); line.el.remove(); line.tag.remove(); }
     // Every number is on the right of its panel, clear of it and level with its ring, so it covers nothing. When one is there
     // already it goes on the left if a panel is before this one, or a little up or down, beside the cap and
     // the blank over it too when the cap is no wider than the panel. With no room left it goes under the panel's end, and that's said. Level ones start
@@ -304,27 +409,30 @@ const MARK = async (shot, { size: SIZE, clear: CLEAR, margin }) => {
     const cap = box.previousElementSibling.getBoundingClientRect(), low = Math.max(0, edge.height - SIZE);
     for (const { n, say, mid } of rings.sort((a, b) => Math.round(a.mid / 8) - Math.round(b.mid / 8) || b.x - a.x)) {
       const level = mid - SIZE / 2, right = edge.width + CLEAR, left = -CLEAR - SIZE, high = cap.right <= edge.right + CLEAR ? cap.y - edge.y - 12 : Math.min(0, level);
-      const free = (l, t) => taken.every(([tl, tt]) => Math.abs(tl - edge.x - l) >= SIZE + 2 || Math.abs(tt - edge.y - t) >= SIZE + 2);
+      const free = (l, t) => taken.every((it) => !hits([it[0] - edge.x, it[1] - edge.y, it[2], it[3]], [l, t, SIZE, SIZE], 2));
       const fits = (l, t) => edge.x + l >= margin && (t === level || (t >= high && t <= low)) && free(l, t);
       let spot;
       // The left counts as 8px further, so a small step down on the right wins.
       for (let d = 0; !spot && d <= edge.height + cap.height + SIZE; d += 1) spot = [[right, level - d], [right, level + d], [left, level - d + 8], [left, level + d - 8]].find(([l, t], i) => (i < 2 || d >= 8) && fits(l, t));
       if (!spot) { crowded.push(n); let t = level; while (!free(right, t)) t += 1; spot = [right, t]; }
       const [l, t] = spot;
-      taken.push([edge.x + l, edge.y + t]);
+      taken.push([edge.x + l, edge.y + t, SIZE, SIZE]);
       pin(box, say, l, t);
     }
   }
-  return { empty, points, outside, crowded };
+  // Room for the labels under a panel, once nothing is left to place.
+  for (const [box, room] of under) box.style.marginBottom = `${room}px`;
+  return { empty, points, outside, crowded, cut, loose, crossed, tight, lane: again ? lane : 0, height: Math.ceil(document.getElementById('page').getBoundingClientRect().height) };
 };
 
-// Runs in the page once the marks are on it: each panel's words and box, and each ring's number, the one it shows and its box.
+// Runs in the page once the marks are on it: each panel's words and box, and each ring's number, the one it shows and its box, and each size's words and box.
 const PLACES = `(() => {
   const at = (el) => { const { x, y, width, height } = el.getBoundingClientRect(); return [x, y, width, height]; };
   const boxes = [...document.querySelectorAll('#page>.row>.panel>.box')];
   return {
     panels: boxes.map((box) => { const [name, more] = box.parentElement.querySelector(':scope>.cap').children; return { cap: [name.firstChild?.data, more?.textContent].filter(Boolean).join(': '), box: at(box) }; }),
     marks: [...document.querySelectorAll('.box>.ring[data-n]')].map((ring) => ({ ...ring.dataset, box: at(ring) })),
+    sizes: [...document.querySelectorAll('.box>.size')].map((line) => { const [says, l, t, w, h] = JSON.parse(line.dataset.size), { x, y } = line.getBoundingClientRect(); return { n: '', says, box: [x + l, y + t, w, h] }; }),
   };
 })()`;
 
@@ -405,6 +513,8 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
   const missing = [...spec.rows.flat(), ...(card ? [card, { img: card.light }] : [])].filter((p) => p.img && !existsSync(path.resolve(from, p.img)));
   const unsized = spec.rows.flat().find((p) => p.html && !(p.w && p.h));
   if (unsized) throw new Error(`An html panel needs w and h: ${unsized.cap ?? unsized.html.slice(0, 60)}`);
+  const wrong = spec.rows.flat().flatMap((p) => p.measure ?? []).find(([way, a, b, long]) => !/^(down|across)$/.test(way) || ![a, b].every(Number.isFinite) || !(long > 0));
+  if (wrong) throw new Error(`A size is ['down' or 'across', x, y, how long]: ${JSON.stringify(wrong)}`);
   if (missing.length) throw new Error(`No photo at ${missing.map((p) => path.resolve(from, p.img)).join(', ')}`);
 
   const folder = cardFolder(out), before = await savedBefore(folder).catch((error) => { if (card) throw error; return false; });
@@ -420,10 +530,16 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
     await writeFile(file, pageHtml(spec, { from, fonts: face, page }));
     const { cdp } = await browser.newPage();
     await cdp.send('Page.enable');
-    const loaded = cdp.once('Page.loadEventFired');
-    await cdp.send('Page.navigate', { url: pathToFileURL(file).href });
-    await loaded;
-    const { broken, small, width, height } = await cdp.evaluate(ARRANGE);
+    let small, width, height;
+    const lay = async (lane = 0) => {
+      const loaded = cdp.once('Page.loadEventFired');
+      await cdp.send('Page.navigate', { url: pathToFileURL(file).href });
+      await loaded;
+      const laid = await cdp.evaluate(arrange(lane));
+      ({ small, width, height } = laid);
+      return laid;
+    };
+    const { broken } = await lay();
     if (broken.length) throw new Error(`Chrome couldn't read ${broken.join(', ')}`);
     // The card's photos are read before anything is written, so a bad one leaves the picture that was there.
     const photos = card ? Object.entries({ dark: card.img, light: card.light }).filter(([, photo]) => photo).map(([theme, photo]) => ({ theme, file: path.resolve(from, photo) })) : [];
@@ -439,8 +555,19 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
       if (to) await writeFile(to, Buffer.from(data, 'base64'));
       return data;
     };
-    if (spec.rows.flat().some((p) => p.marks?.length)) {
-      const { empty, points, outside, crowded } = await cdp.evaluate(`(${MARK})(${JSON.stringify(`data:image/png;base64,${await shoot(null, 1)}`)}, ${JSON.stringify(PIN)})`, 60000);
+    if (spec.rows.flat().some((p) => p.marks?.length || p.measure?.length)) {
+      const mark = async () => cdp.evaluate(`(${MARK})(${JSON.stringify(`data:image/png;base64,${await shoot(null, 1)}`)}, ${JSON.stringify(PIN)}, ${JSON.stringify(TAG)})`, 60000);
+      let marked = await mark();
+      // A size's label that belongs beside its panel didn't fit there, so it's all laid out again with that room.
+      if (marked.lane) { await lay(marked.lane); marked = await mark(); }
+      const { empty, points, outside, crowded, cut, loose, crossed, tight } = marked;
+      height = marked.height;
+      // "The 4px line runs", or "The 4px, 6px lines run".
+      const sizes = (list, one, many) => { const all = [...new Set(list)]; return `The ${all.join(', ')} line${all.length > 1 ? `s ${many}` : ` ${one}`}`; };
+      if (cut.length) warnings.push(`${sizes(cut, 'runs', 'run')} past the crop, so there's nothing drawn for it. Count from the photo's own corner, and crop wider than the gap.`);
+      if (loose.length) warnings.push(`${sizes(loose, "doesn't", "don't")} start and end at an edge, so the number may be wrong. Zoom in and count the photo's pixels again.`);
+      if (crossed.length) warnings.push(`${sizes(crossed, 'runs', 'run')} into a ring. Take the ring off, since the line already shows where to look.`);
+      if (tight.length) warnings.push(`${sizes(tight, 'has', 'have')} no room for a number, so ${tight.length > 1 ? 'they aren\'t' : 'it isn\'t'} drawn. Measure fewer things in that panel, or split it into two.`);
       const name = (list) => `Mark${list.length > 1 ? 's' : ''} ${[...new Set(list)].join(', ')}`;
       if (empty.length) warnings.push(`${name(empty)} ${empty.length > 1 ? 'are' : 'is'} around blank space. Put the box on the thing the note is about, and mark something taken away in Before.`);
       if (outside.length) warnings.push(`${name(outside)} ${outside.length > 1 ? 'are' : 'is'} outside the crop, so there's no ring. Count from the photo's own corner, not the crop's.`);
@@ -448,8 +575,8 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
       if (points.length) warnings.push(`${name(points)} ${points.length > 1 ? 'have' : 'has'} no box, so it isn't clear what ${points.length > 1 ? 'they point' : 'it points'} at. Give [number, x, y, width, height].`);
     }
     const check = checkCopy(out);
-    const { panels, marks } = await cdp.evaluate(PLACES), sized = ({ box, ...rest }) => ({ ...rest, box: box.map((px) => Math.round(px * 2)) });
-    await writeFile(out, withNote(Buffer.from(await shoot(null, 2), 'base64'), { panels: panels.map(sized), marks: marks.map(({ n, shown, box }) => ({ ...sized({ n: shown, box }), says: spec.legend?.[n - 1] ?? '' })) }));
+    const { panels, marks, sizes } = await cdp.evaluate(PLACES), sized = ({ box, ...rest }) => ({ ...rest, box: box.map((px) => Math.round(px * 2)) });
+    await writeFile(out, withNote(Buffer.from(await shoot(null, 2), 'base64'), { panels: panels.map(sized), marks: marks.map(({ n, shown, box }) => ({ ...sized({ n: shown, box }), says: spec.legend?.[n - 1] ?? '' })).concat(sizes.map(sized)) }));
     await shoot(check, 1);
     if (card) {
       const show = (html) => cdp.evaluate(`document.body.innerHTML = ${JSON.stringify(html)}; document.images[0].decode().then(() => document.images[0].naturalWidth)`);

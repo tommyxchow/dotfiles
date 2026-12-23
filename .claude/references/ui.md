@@ -93,7 +93,7 @@ A picture I pick from or compare, like directions, a before and after, or a work
 
 - **Draw it with `node ~/.claude/skills/uat/picture.mjs <spec> <out.png>`, never a page or a label script of your own**, however small the change. The top of that file shows a spec and what to give it for each kind of picture, and the script picks the layout and sizes. A change to an existing Herdr panel is drawn by the panel itself in a private window, and that photo goes in as a panel.
 - Before and after show the same content at the same crop. Each cap is `Before` or `After` plus at most a few words, like `After, light`, so those two words are read first.
-- Each thing that changed gets a mark whose box goes around the thing itself, with one short note in the legend. A picture of options needs none when their names say it.
+- Each thing that changed gets a mark whose box goes around the thing itself, with one short note in the legend. A picture of options needs none when their names say it. When a gap or a size is what the picture is about, and only then, `measure` draws it with its number, like 4px, so nobody has to count or write it in a cap.
 - A whole screen shows where the change is, and a close-up in the row under it shows what it is.
 - Each question's options sit together in one section under its own heading, in question order, with nothing from another question inside it. Each panel carries its question's number and its letter, like `1a` and `1b`, so a reply like `31b` names question 31's panel labeled b.
 - Fix what it warns about, like words too small to read. A page past two screens is split by screen.
