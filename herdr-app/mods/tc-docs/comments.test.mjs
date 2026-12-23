@@ -380,9 +380,10 @@ const PICTURES = "# Plan\n\nVerdict: good, nothing for you.\n\n## One\n\n![First
 // The page open on a doc with two pictures, the first of them enlarged.
 async function enlarged(body = PICTURES) {
   const page = await open({ body }), { docs, cx } = page, sizes = { one: { width: 2000, height: 1000 }, two: { width: 500, height: 2000 } };
-  docs.height = 900; page.draw(); await settle();
-  // The files aren't there, so the page isn't left to look for them: it could find that out in the middle of a test.
+  // The files aren't there, so the page isn't left to look for them: it could find that out in the middle of a test,
+  // even from its first draw.
   docs.imageOf = ({ src }) => ({ path: `docs-images/${src}`, size: sizes[src.replace(".png", "")] ?? null });
+  docs.height = 900; page.draw(); await settle();
   const enlarge = () => { for (const [name, size] of Object.entries(sizes)) docs.images.set(`${KEY}|${name}.png`, { hash: docs.doc().hash, path: `docs-images/${name}.png`, size }); docs.enlarge(docs.doc()); page.draw(); };
   enlarge();
   let onPage = 0, held = true; // How often the page took the keyboard, and whether it has it.
