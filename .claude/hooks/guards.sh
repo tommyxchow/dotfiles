@@ -37,7 +37,9 @@ case "${CLAUDE_CODE_SHELL:-$SHELL}" in *zsh*) guard shell-parse-guard ;; esac
 # `rm` is in many words, so its gate is a pattern, in a variable since bash 3.2
 # reads a quoted one as plain text. A new line is \n in the input.
 deletes='(^|\\n|\\t|[^A-Za-z0-9_.-])rm(dir)? [^|;&]*[$*]'
-[[ $input =~ $deletes ]] && guard rm-guard
+# Text Claude Code can't read goes to the same guard.
+unreadable='[$][$][{(]'
+[[ $input =~ $deletes || $input =~ $unreadable ]] && guard rm-guard
 case "$input" in *npm* | *npx* | *yarn*) guard pnpm-guard ;; esac
 # A check's name, then a pipe, then something that acts on an exit code.
 checks='(--test|[.]test[.]sh|vitest|jest|pytest|mocha|playwright|tsc|lint|biome|prettier|check|(npm|pnpm|yarn|bun|cargo|go|flutter|dart) [^|]*(test|vet|analyze|clippy))[^|]*[|].*(&&|[|][|]|[$][{]?[?])'

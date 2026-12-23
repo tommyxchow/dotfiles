@@ -6,14 +6,37 @@
 # - a bare *
 # What passes there passes here: $DIR/name, $DIR/*.txt, $DIR/a/$name, and any of
 # the above with each variable guarded, like "${DIR:?}/${name:?}".
+#
+# It prints only $$ when the command holds $${ or $$( where Claude Code can't tell
+# how a shell reads it, and so asks in case it hides a delete. 2.1.357 still needs
+# this (about 130 forms tried on Windows, 2026-12-22). When a newer version runs
+# `echo "a $${HOME}"` in auto mode without asking, take out `unreadable`, its lines
+# in rm-guard.sh and its gate in guards.sh.
 
 include "shell-words";
 
+# Claude Code reads past the text only in single quotes or a quoted heredoc, and
+# only beside plain commands like these, with no backslash, assignment, loop, glob,
+# $? or $(...) anywhere outside the single quotes. Another command it may know is
+# stopped here too, which costs a rewrite and never a prompt. A double-quoted
+# string it can't read past becomes a parenthesis, which stops below.
+def unreadable:
+  test("\\$\\$[{(]") and (
+    gsub("<<-?[ \t]*(?<q>['\"])(?<tag>[A-Za-z_][A-Za-z0-9_]*)\\k<q>(?<rest>[^\n]*)\n([^\n]*\n)*?[ \t]*\\k<tag>(?=\n|$)"; .rest)
+    | gsub("'[^']*'|\"([^\"\\\\`$]|\\$\\{[A-Za-z_][A-Za-z0-9_]*\\}|\\$(?![({$?]))*\"|(?<open>\"([^\"\\\\]|\\\\.)*\")"; if .open then "(" else "Q" end)
+    | gsub("[12]?>&[12]"; "")
+    | test("\\$\\$[{(]|\\$Q|<<|[\\\\`(){}*?\\[]") or
+      any(splits("[;&|\n]+") | select(test("\\S"));
+        test("^\\s*(cat|cd|cp|echo|grep|head|jq|ls|mkdir|node|pwd|python3?|tail|touch|true|wc)(\\s|$)") | not));
+
 select(.tool_name == "Bash")
-| .tool_input.command // "" | join_lines | strip_heredocs
+| .tool_input.command // ""
+| if unreadable then "$$" else
+  join_lines | strip_heredocs
 | commands({cd: "", lost: false, env: [], vars: {}})[]
 | select(.w | command_name | IN("rm", "rmdir"))
 | .w[1:][]
 | select(startswith("-") or startswith("'") | not)
 | select(gsub("\""; "")
     | . == "*" or test("^(\\$[A-Za-z_][A-Za-z0-9_]*|\\$\\{[A-Za-z_][A-Za-z0-9_]*\\})/+($|\\*/*$|\\{|\\$[A-Za-z_{])"))
+  end

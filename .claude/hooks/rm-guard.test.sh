@@ -55,6 +55,60 @@ passes 'D=$(mktemp -d); rm -rf "$D"'
 passes 'cd $S/try && rm -f *.txt'
 passes 'rm -rf /tmp/x/*'
 
+# Claude Code couldn't read each of these, so it stopped them too.
+stops "can't read" 'echo "a $${HOME} b"'
+stops "can't read" 'echo "a $$(printf 1) b"'
+stops "can't read" 'echo "a \$${n} b"'
+stops "can't read" 'echo "$$((1 + 2))"'
+stops "can't read" 'echo a$${n}'
+stops "can't read" "printf 'a \$\${n} b'"
+stops "can't read" "echo 'a \$\${n} b' | sed s/a/c/"
+stops "can't read" "echo 'a \$\${n} b' \"c\\\"d\""
+stops "can't read" "S=x; echo 'a \$\${n} b'"
+stops "can't read" "for f in a b; do echo 'a \$\${n} b'; done"
+stops "can't read" "X=\$(echo 'a \$\${n} b')"
+stops "can't read" "echo 'a \$\${n} b' *.txt"
+stops "can't read" 'echo "it'"'"'s $${HOME}, isn'"'"'t it"'
+stops "can't read" "echo 'a \$\${n} b' \"\$(date)\""
+stops "can't read" "echo 'a \$\${n} b'; echo \"exit=\$?\""
+stops "can't read" "echo 'a \$\${n} b' &> m.txt"
+stops "can't read" "echo \$'a \$\${n} b'"
+stops "can't read" "cat <<<'a \$\${n} b'"
+stops "can't read" "cat <<'EOF' | sed s/a/c/
+a \$\${n} b
+EOF"
+stops "can't read" "cat > m.txt <<'EOF'
+a \$\${n} b
+EOF
+printf 'x\\n'
+cat > k.txt <<'EOF'
+plain
+EOF"
+stops "can't read" 'cat <<EOF
+a $${n} b
+EOF'
+stops "can't read" "cat > m.txt <<'EOF'
+a \$\${n} b
+EOF
+printf 'done\\n'"
+
+# It read these, and ran them.
+passes "echo 'a \$\${n.toFixed(2)} b' > m.txt"
+passes "cd /tmp && echo 'a \$\${n} and \$\$(k)' \"it's; (c) | *\" 2>&1 | wc -l"
+passes "echo 'a \$\${n} b' \"\${HOME}\" >&2 | tail -1"
+passes "node -e 'console.log(\"\$\${n}\")'"
+passes "cat > m.mjs <<'EOF'
+const n = 2; // it's \\n \"odd
+console.log(\`\$\${(n / 3).toFixed(2)} each\`);
+EOF
+node m.mjs"
+passes 'cat > "$HOME/m.txt" <<"EOF"
+a $${n} b
+EOF'
+passes 'echo "pid $$ in ${HOME}"'
+passes 'echo "a \$\${n} b"'
+passes 'echo "a $${HOME} b"' PowerShell
+
 # A delete that is only written about, or another tool's.
 passes 'git commit -m "never rm -rf $S/*"'
 passes "echo 'rm -rf \$S/*'"

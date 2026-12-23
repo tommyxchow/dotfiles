@@ -149,6 +149,14 @@ test("settings: a delete Claude Code would ask about is blocked, at the start of
   assert.match(result.stderr, /permission prompt/);
 });
 
+test("settings: text Claude Code can't read is blocked with no delete in it", () => {
+  for (const text of ["$${HOME}", "$$(printf 1)"]) {
+    const result = feed("settings", `echo "a ${text}"`);
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /can't read/);
+  }
+});
+
 test("settings: a Bash command that doesn't parse is blocked", () => {
   const result = feed("settings", "echo BROKEN");
   assert.equal(result.status, 2, result.stderr);
