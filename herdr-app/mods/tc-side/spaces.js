@@ -44,8 +44,8 @@ import { popupSpot } from "./popup-spot.js";
 // The space menu's height (tc-menu), so a flipped menu ends 4px above its row: its rows, the
 // line over Close (11px), and the padding and border on each side. Its
 // worktree rows follow git as this list's do: none outside a repo, New and Open in one,
-// Remove as well in a linked worktree; before git has answered (`undefined`), the tallest.
-const menuHeight = (g) => menuTall(g === null ? 3 : g === undefined || g.linked ? 6 : 5);
+// Copy branch name as well in a checkout, and Remove in a linked worktree; before git has answered (`undefined`), the tallest.
+const menuHeight = (g) => menuTall(g === null ? 3 : g === undefined || g.linked ? 7 : 6);
 
 // Between a row's icon, its name and what follows, as an agent row's.
 const GAP = 8;

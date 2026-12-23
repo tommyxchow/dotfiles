@@ -43,10 +43,12 @@ export const tabRows = ({ id, space }) => [
 // For something whose tooltip has words worth having, like a path cut short: a tooltip is gone before you could select them.
 export const copyRows = ({ label, words }) => [copies(label, words)];
 const copies = (label, words) => ({ id: "copy", label, icon: "mods/tc-docs/copy.svg", copies: words });
+const branchOf = (id) => { const tabs = new Set((spaces().find((one) => one.id === id)?.tabs ?? []).map((tab) => tab.id)); return panes().find((pane) => tabs.has(pane.tab) && pane.branch)?.branch; };
 
 // `git` is "main" for a repo's own checkout, "linked" for a worktree, null for neither.
-export const spaceRows = ({ id }, git) => [
+export const spaceRows = ({ id }, git, branch = git && branchOf(id)) => [
   command("Rename", "square-pen", "space.rename", { id }, { go: () => rename("space", id) }),
+  branch && copies("Copy branch name", branch),
   git && worktree("New worktree", "new", { space: id }, { width: 440, height: 260 }),
   git && worktree("Open worktree", "open", { space: id }, OPENING),
   git === "linked" && worktree("Remove worktree", "remove", null, null, { go: () => removeWorktree(id) }),

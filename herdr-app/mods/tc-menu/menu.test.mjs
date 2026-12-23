@@ -151,7 +151,9 @@ test("the + menu opens Files and Changes in a tab, on the folder of the terminal
   assert.equal(host.state.shared["tc-changes.tabFrom"], undefined);
 });
 
-test("a tooltip's words are copied as they are, and the menu goes", async () => {
+test("a tooltip's words and a space's branch are copied as they are, and with no branch there's no row for one", async () => {
   const copied = async (props, state) => { const menu = await open(props, state), said = []; menu.menu.choose(menu.menu.rows({}).find((row) => row.copies), { write_to_clipboard: (words) => said.push(words) }); return [menu.names(), said, host.state.closed]; };
   assert.deepEqual(await copied({ tab: "copy", target: { label: "Copy path", words: "a dir/b_c.js" } }), [["Copy path"], ["a dir/b_c.js"], "o1"]);
+  const [names, said] = await copied({ tab: "space", target: { id: "s1", git: "main" } }, { panes: [{ ...PANE, branch: "me/nav_fix" }] });
+  assert.deepEqual([names.slice(0, 2), said], [["Rename", "Copy branch name"], ["me/nav_fix"]]);
 });

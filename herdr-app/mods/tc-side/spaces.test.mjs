@@ -251,14 +251,14 @@ test("a space's menu from a row near the bottom of the Spaces part opens above t
   // would run past that.
   const menu = await rightClickRow({ part: { x: 0, y: 40, width: 268, height: 640 }, row: { x: 8, y: 610, width: 252, height: 30 }, position: { x: 100, y: 620 } });
 
-  assert.deepEqual(menu.at, { x: 44, y: 445 }, "its bottom 4px above the row's top");
+  assert.deepEqual(menu.at, { x: 44, y: 417 }, "its bottom 4px above the row's top");
 });
 
 test("before git has answered for a space, its menu flips by the tallest the menu can be, so it never covers the row", async () => {
-  // The menu asks git itself and may show six rows (189px) while this list knows nothing yet.
+  // The menu asks git itself and may show seven rows (217px) while this list knows nothing yet.
   const menu = await rightClickRow({ gitAnswered: false, part: { x: 0, y: 40, width: 268, height: 640 }, row: { x: 8, y: 610, width: 252, height: 30 }, position: { x: 100, y: 620 } });
 
-  assert.deepEqual(menu.at, { x: 44, y: 417 });
+  assert.deepEqual(menu.at, { x: 44, y: 389 });
 });
 
 test("on the rail, too narrow for it, a space's menu opens beside the rail, level with the cell", async () => {
