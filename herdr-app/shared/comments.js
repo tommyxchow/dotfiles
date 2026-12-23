@@ -3,7 +3,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { ICON, UI_FONT, lookOf } from "./look.js";
+import { ICON, UI_FONT, lookOf, nested } from "./look.js";
 import { NO_FILL } from "./motion.js";
 
 const QUOTE_LINES = 12;
@@ -22,6 +22,9 @@ export const WORDS = 14, LINE = 22; // Its text and how tall a line of it is.
 export const PAD = 9, SIDE = 14, BETWEEN = 12; // Around its words, and from its bubble to them: a question's letter and words are in the same two columns.
 export const WORDS_AT = SIDE + ICON + BETWEEN; // From its left edge to its words.
 export const TUCK = 6; // From the box's buttons to its edge.
+export const MARK_IN = 8; // From a comment's own two, Edit and remove, to its edge.
+// A comment and its box hold buttons, so they have the corners of what holds them (look.js), and the buttons ones that run level inside those.
+export const tuckCorner = (t) => nested(lookOf(t).box, TUCK), markCorner = (t) => nested(lookOf(t).box, MARK_IN);
 export const BUBBLE = "mods/tc-docs/message-square.svg", FILLED = "mods/tc-docs/message-square-fill.svg", PENCIL = "mods/tc-changes/pencil.svg", CLOSE = "mods/tc-docs/x.svg";
 
 // What a comment, its box and a removed one share, so its words stay where they are from one to the next: its bubble at the left, then

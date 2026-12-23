@@ -7,7 +7,7 @@ import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
 import { whenIn } from "./docs.js";
 import { WHOLE, anchorOf, commentsOn, followParts, followed, keepComments, placeOf, saidOf } from "./comment-store.js";
 import { keyNow } from "./store.js";
-import { BETWEEN, BUBBLE, CLOSE, FILLED, LINE, PAD, PENCIL, SIDE, TUCK, WORDS, WORDS_AT, commentBox, commentId, commentRow, removedWords } from "./shared/comments.js";
+import { BETWEEN, BUBBLE, CLOSE, FILLED, LINE, PAD, PENCIL, SIDE, MARK_IN, TUCK, WORDS, WORDS_AT, commentBox, commentId, commentRow, removedWords, markCorner, tuckCorner } from "./shared/comments.js";
 import { solidButton, textButton } from "./shared/buttons.js";
 import { tipOn } from "./shared/tip.js";
 import { ICON, TEXT, lookOf } from "./shared/look.js";
@@ -264,8 +264,8 @@ export class Comments {
   // What's on all of the doc, after its last part: those comments, and where to write one. The box looks the same before
   // it's pressed and after, so nothing moves.
   atEnd(t, doc, width) {
-    const under = this.now.get(WHOLE) ?? [], room = Math.min(WIDEST, width), { corner } = lookOf(t);
-    const starts = () => commentRow(commentBox(lit(t, "comment-whole", h_flex(), { radius: corner - 1 }).relative().cursor_text(), t, false, false, corner), BUBBLE, t.muted, 1).id("comment-whole").text_color(t.muted).on_click((_e, cx) => { this.open(doc, WHOLE); cx.notify(); }).child(ON_ALL);
+    const under = this.now.get(WHOLE) ?? [], room = Math.min(WIDEST, width), { box } = lookOf(t);
+    const starts = () => commentRow(commentBox(lit(t, "comment-whole", h_flex(), { radius: box - 1 }).relative().cursor_text(), t, false, false, box), BUBBLE, t.muted, 1).id("comment-whole").text_color(t.muted).on_click((_e, cx) => { this.open(doc, WHOLE); cx.notify(); }).child(ON_ALL);
     return v_flex().id(`whole-${doc.key}`).w(room).pt(28).gap(8).children(under.map((entry) => (entry.box ? this.writer(t, doc, entry, room, false) : entry.removed ? this.gone(t, doc, entry.c) : this.card(t, doc, entry, room))))
       .children(under.some((entry) => entry.box || (entry.c && !entry.removed && !entry.c.sent)) ? [] : [starts()]);
   }
@@ -285,9 +285,9 @@ export class Comments {
   }
   // Whether the button is on another part than the one the pointer came to rest on.
   pointsElsewhere() { return this.over !== this.pointed && !this.scrolling(); }
-  square(t, id, icon, says, onClick, filled = false, thin = false) {
-    const { box, card } = lookOf(t);
-    return lit(t, id, div().when(filled && !thin, (e) => e.bg(card)), { radius: box - 5 }).size(BUTTON).when(thin, (e) => e.w(THIN)).flex_none().flex().items_center().justify_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground)).accessibility_label(says)
+  square(t, id, icon, says, onClick, filled = false, thin = false, radius = lookOf(t).corner) {
+    const { card } = lookOf(t);
+    return lit(t, id, div().when(filled && !thin, (e) => e.bg(card)), { radius }).size(BUTTON).when(thin, (e) => e.w(THIN)).flex_none().flex().items_center().justify_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground)).accessibility_label(says)
       // Behind it can be a picture that opens.
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).map(tipOn(t, id, says)).child(svg(icon).size(thin ? THIN : ICON));
   }
@@ -304,7 +304,7 @@ export class Comments {
     return div().id(`was-${id}`).min_w(0).text_size(TEXT).line_height("20px").text_color(t.muted).when(most < said.length, (e) => e.map(tipOn(t, `was-${id}`, said))).when(room !== null, (e) => e.whitespace_nowrap()).child(says(most));
   }
   card(t, doc, { c, changed }, width) {
-    const { corner, over } = lookOf(t), sent = Boolean(c.sent), how = c.sent ? `${c.copied ? "Copied" : "Sent"} ${whenIn(c.sent)}` : c.was ? "Edited, not sent again" : "Not sent yet";
+    const { box, over } = lookOf(t), sent = Boolean(c.sent), how = c.sent ? `${c.copied ? "Copied" : "Sent"} ${whenIn(c.sent)}` : c.was ? "Edited, not sent again" : "Not sent yet";
     const status = c.on.kind === "doc" ? `${how} · whole doc` : how; // Else it could be on the last part, right over it.
     const inside = width - WORDS_AT - SIDE, ends = textPx(status, TEXT) + (sent ? ICON + 5 : 0) + 2 * BUTTON + 2;
     // How it stands shares a line with words that fit there. More of them run the full width, with that on a line of its
@@ -318,8 +318,8 @@ export class Comments {
     // What it says comes first, and how it stands is a detail at the end of its line, or under it.
     const stands = h_flex().h(LINE).flex_none().gap(8).items_center().text_size(TEXT).text_color(t.muted)
       .child(h_flex().gap(5).items_center().when(sent, (e) => e.child(svg(CHECK).size(ICON).flex_none().text_color(t.finished))).child(status))
-      .child(h_flex().mr(-6).flex_none().child(this.square(t, `edit-${c.id}`, PENCIL, "Edit this comment", () => this.edit(doc, c.id))).child(this.square(t, `remove-${c.id}`, CLOSE, "Remove this comment", () => this.remove(doc, c.id))));
-    return commentRow(h_flex(), sent ? BUBBLE : FILLED, sent ? t.muted : t.foreground).id(`comment-card-${c.id}`).rounded(corner).bg(over)
+      .child(h_flex().mr(MARK_IN - SIDE).flex_none().child(this.square(t, `edit-${c.id}`, PENCIL, "Edit this comment", () => this.edit(doc, c.id), false, false, markCorner(t))).child(this.square(t, `remove-${c.id}`, CLOSE, "Remove this comment", () => this.remove(doc, c.id), false, false, markCorner(t))));
+    return commentRow(h_flex(), sent ? BUBBLE : FILLED, sent ? t.muted : t.foreground).id(`comment-card-${c.id}`).rounded(box).bg(over)
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().gap(16).items_start().child(div().flex_1().min_w(0).text_color(t.foreground).when(long && !all, (e) => e.max_h(LINES * LINE).overflow_hidden()).child(c.text)).when(!stacked, (e) => e.child(stands)))
         .when(changed && !was, (e) => e.child(this.was(t, c)))
@@ -328,7 +328,7 @@ export class Comments {
   }
   // Undo comes after the words and never as far as where the x was, so a double click on that can't bring the comment back.
   gone(t, doc, c) {
-    return commentRow(h_flex(), BUBBLE, t.dim).id(`comment-removed-${c.id}`).rounded(lookOf(t).corner).bg(lookOf(t).over)
+    return commentRow(h_flex(), BUBBLE, t.dim).id(`comment-removed-${c.id}`).rounded(lookOf(t).box).bg(lookOf(t).over)
       .child(h_flex().h(LINE).flex_1().min_w(0).pr(BUTTON).gap(6).items_center().child(div().min_w(0).truncate().text_color(t.muted).child(removedWords(c.text)))
         .child(textButton(`undo-${c.id}`, "Undo", t, () => this.undo(doc, c.id), null, true).h(24)));
   }
@@ -341,9 +341,9 @@ export class Comments {
     const inside = width - WORDS_AT - SIDE, ends = textPx("Cancel", TEXT) + 20 + 2 + Math.max(72, textPx(adds, TEXT) + 30) - (SIDE - TUCK);
     this.beside = width < STACKED || changed ? -1 : inside - BETWEEN - ends - CARET;
     const stacked = !this.oneLine(box.text), half = (el) => (stacked ? el.flex_1().px(0).justify_center() : el);
-    const buttons = [half(textButton("comment-cancel", "Cancel", t, (cx) => { this.closes(t, doc, cx); this.cancel(doc); this.done?.(); }, null, !stacked)),
-      half(solidButton("comment-add", adds, t, (cx) => { this.add(doc); this.done?.(); cx.notify(); }, !saysOf(box)))];
-    return commentRow(commentBox(h_flex().id("comment-box").relative().cursor_text(), t, this.focused, true, floats ? lookOf(t).box : lookOf(t).corner, !filled && !floats, floats ? t.popover : t.background), FILLED, t.foreground, 1).on_click(() => this.input.focus()).on_size_change((_size, cx) => this.grew?.(cx))
+    const buttons = [half(textButton("comment-cancel", "Cancel", t, (cx) => { this.closes(t, doc, cx); this.cancel(doc); this.done?.(); }, null, !stacked, false, tuckCorner(t))),
+      half(solidButton("comment-add", adds, t, (cx) => { this.add(doc); this.done?.(); cx.notify(); }, !saysOf(box), false, tuckCorner(t)))];
+    return commentRow(commentBox(h_flex().id("comment-box").relative().cursor_text(), t, this.focused, true, lookOf(t).box, !filled && !floats, floats ? t.popover : t.background), FILLED, t.foreground, 1).on_click(() => this.input.focus()).on_size_change((_size, cx) => this.grew?.(cx))
       .child(v_flex().flex_1().min_w(0)
         // A text box keeps this much at its right for the caret, so without it the words would wrap sooner here than once saved.
         .child(div().mr(stacked ? -INPUT_END : 0).child(Textarea.new(this.input).w_full().text_size(WORDS).text_color(t.foreground)))

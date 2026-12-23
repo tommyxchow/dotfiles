@@ -227,7 +227,7 @@ import { isWide, setWide, widens, widthButton, widthRow } from "./shared/width-s
 import { Motion, PICK, foldArrow, gapArrow, lights, swap } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { reviewMessage } from "./review-message.js";
-import { BUBBLE, CLOSE, FILLED, LINE, PAD, PENCIL, SIDE, TUCK, WORDS, WORDS_AT, commentBox, commentId, commentRow, removedWords } from "./shared/comments.js";
+import { BUBBLE, CLOSE, FILLED, LINE, MARK_IN, PAD, PENCIL, SIDE, TUCK, WORDS, WORDS_AT, commentBox, commentId, commentRow, markCorner, removedWords, tuckCorner } from "./shared/comments.js";
 import { sendFailure } from "./shared/send.js";
 import { SEND_LIMIT } from "./shared/doc-answers.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
@@ -355,7 +355,7 @@ const CARD_LINES = 12, INLINE_GAP = 10, INLINE_TOP = INLINE_GAP / 2, BOX_HEIGHT 
 // The least width that fits the box's lines label beside Copy lines.
 const BOX_MIN_WIDTH = 300;
 // A card's two buttons, side by side at the end of its line, the last one this far from its edge, as on a doc.
-const CARD_BUTTON = 24, CARD_END = SIDE - 6;
+const CARD_BUTTON = 24, CARD_END = MARK_IN;
 // How wide a card's words can be, `width` being its own: beside its lines and buttons, and with those on a line under them. They
 // go there once the words are more than one line, since a column beside those would be empty but for its first line.
 const cardRoom = (label, width) => {
@@ -2577,24 +2577,24 @@ export default class Changes extends View {
   // it's on, Edit and remove, or those on a line under more words than that. Every card is unsent, so none says so. Drawn inside the
   // list, so it holds no handlers: pressInline finds the buttons by where they sit.
   commentCard(entry, t, size) {
-    const { c, side, lines, long, whole, stacked, own } = entry, { left, width } = this.inlineBox(side, size), { corner, over, box } = lookOf(t);
-    const button = (action, icon, tip) => div().id(`card-${action}-${c.id}`).tooltip(tip).size(CARD_BUTTON).flex_none().flex().items_center().justify_center().rounded(box - 5).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).child(svg(icon).size(ICON));
+    const { c, side, lines, long, whole, stacked, own } = entry, { left, width } = this.inlineBox(side, size), { over, box } = lookOf(t);
+    const button = (action, icon, tip) => div().id(`card-${action}-${c.id}`).tooltip(tip).size(CARD_BUTTON).flex_none().flex().items_center().justify_center().rounded(markCorner(t)).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).child(svg(icon).size(ICON));
     const more = long && div().id(`card-whole-${c.id}`).flex_none().text_size(TEXT).font_medium().text_color(t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground)).child(wholeWords(whole));
     const ends = h_flex().h(LINE).flex_none().gap(8).items_center().mr(CARD_END - SIDE).text_size(TEXT).text_color(t.muted).when(long && !own, (e) => e.child(more)).child(div().when(stacked, (e) => e.flex_1().min_w(0).truncate().text_right()).child(linesText(c.lines)))
       .child(h_flex().flex_none().child(button("edit", PENCIL, "Edit this comment")).child(button("remove", CLOSE, "Remove this comment")));
     const words = v_flex().flex_1().min_w(0).child(div().h(lines.length * LINE).flex_none().overflow_hidden().whitespace_nowrap().text_color(t.foreground).child(lines.join("\n")))
       .when(own, (e) => e.child(h_flex().h(LINE).flex_none().child(more)));
     return div().w_full().h(cardHeight(entry)).flex_none().pt(INLINE_TOP).pl(left)
-      .child(commentRow(h_flex().id(`comment-card-${c.id}`), FILLED, t.foreground).w(width).h(cardHeight(entry) - INLINE_GAP).rounded(corner).bg(over)
+      .child(commentRow(h_flex().id(`comment-card-${c.id}`), FILLED, t.foreground).w(width).h(cardHeight(entry) - INLINE_GAP).rounded(box).bg(over)
         .child(stacked ? words.child(ends) : h_flex().flex_1().min_w(0).gap(16).items_start().child(words).child(ends)));
   }
 
   // What a card turns into once removed: its words, where the card's were, and Undo right after them.
   // Undo isn't where the x was, so a double click on that can't bring the comment straight back.
   removedCard({ c, side }, t, size) {
-    const { left, width } = this.inlineBox(side, size), { corner, over } = lookOf(t);
+    const { left, width } = this.inlineBox(side, size), { corner, box, over } = lookOf(t);
     return div().w_full().h(INLINE_GAP + REMOVED_HEIGHT).flex_none().pt(INLINE_TOP).pl(left)
-      .child(commentRow(h_flex(), BUBBLE, t.dim).w(width).h(REMOVED_HEIGHT).rounded(corner).bg(over)
+      .child(commentRow(h_flex(), BUBBLE, t.dim).w(width).h(REMOVED_HEIGHT).rounded(box).bg(over)
         .child(h_flex().h(LINE).gap(UNDO_GAP).items_center()
           .child(div().w(removedPx(c, width)).flex_none().truncate().text_color(t.muted).child(removedWords(c.text)))
           .child(div().id(`card-undo-${c.id}`).w(UNDO_PX).h(CARD_BUTTON).flex_none().flex().items_center().justify_center().text_size(TEXT).font_medium().rounded(corner).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).child("Undo"))));
@@ -2605,7 +2605,7 @@ export default class Changes extends View {
   boxPlace(t, size) {
     const { left, width } = this.boxRect(size);
     return div().w_full().h(INLINE_GAP + this.boxHeight).flex_none().pt(INLINE_TOP).pl(left)
-      .child(commentBox(div().w(width).h(this.boxHeight), t, this.commenting, false, lookOf(t).corner));
+      .child(commentBox(div().w(width).h(this.boxHeight), t, this.commenting, false));
   }
 
   // A removed comment's row in the list at the foot, as tall as it was so the rows under it stay put.
@@ -2628,7 +2628,7 @@ export default class Changes extends View {
     const top = this.inline.spans.top(this.inline.box) + this.inline.spans.line(this.inline.box) + above + INLINE_TOP - offset;
     const edited = this.editing ? this.pending().find(c => c.id === this.editing) : null, narrow = this.boxNarrow(width, selRows, edited), half = (el) => (narrow ? el.flex_1().px(0).justify_center() : el);
     const label = edited ? linesText(edited.lines) : this.copied ?? linesText(lineLabel(selRows, sideOf(this.sel)));
-    return commentRow(commentBox(h_flex().id("comment-box").absolute().top(top).left(left).w(width).cursor_text(), t, this.commenting, true, lookOf(t).corner), FILLED, t.foreground, 1)
+    return commentRow(commentBox(h_flex().id("comment-box").absolute().top(top).left(left).w(width).cursor_text(), t, this.commenting), FILLED, t.foreground, 1)
       .on_click(() => this.comment.focus())
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_size_change((box, cx) => {
@@ -2653,8 +2653,8 @@ export default class Changes extends View {
             .when(Boolean(edited && this.stash?.draft?.trim()), (e) => e.child(div().id("draft-kept").flex_none().pl(4).text_size(TEXT).text_color(t.dim)
               .map(tipOn(t, "draft-kept", "The comment you were writing comes back when you save or cancel this edit")).child(KEPT))))
           .child(h_flex().h(ROW).flex_none().gap(narrow ? TUCK : 2).items_center()
-            .child(half(textButton("comment-cancel", "Cancel", t, (cx) => this.cancelBox(cx), null, !narrow)))
-            .child(half(solidButton("comment-add", edited ? "Save" : "Add", t, (cx) => this.submitBox(cx), !canAdd))))));
+            .child(half(textButton("comment-cancel", "Cancel", t, (cx) => this.cancelBox(cx), null, !narrow, false, tuckCorner(t))))
+            .child(half(solidButton("comment-add", edited ? "Save" : "Add", t, (cx) => this.submitBox(cx), !canAdd, false, tuckCorner(t)))))));
   }
 
   diffRow(row, index, t, size, marked) {
