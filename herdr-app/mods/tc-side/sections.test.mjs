@@ -1328,10 +1328,11 @@ test("once the lists let go both are drawn, whichever saw it", async () => {
   assert.deepEqual([told, still.of("inbox")], [["both"], null]);
 });
 
+const { SEEN_IN_A_ROW } = await loadMod("../shared/motion.js");
 test("nothing closes up while the pointer is still on its way over the Inbox", async (t) => {
   const { row, later, press, cx } = await moving(t), part = () => row("sheet-inbox-part").handlers;
   press("question-row-10", "choice-10-b", "send-10"); await settle();
-  row("question-row-10"); part().on_hover(true, cx); later(1400); part().on_mouse_move({}, cx); later(200);
+  row("question-row-10"); part().on_hover(true, cx); later(SEEN_IN_A_ROW - 100); part().on_mouse_move({}, cx); later(200);
   row("question-row-10"); later(200);
   assert.ok(row("question-row-10"));
   later(500); row("question-row-10"); later(500); row("question-row-10"); later(500);

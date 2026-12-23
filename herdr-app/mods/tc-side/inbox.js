@@ -39,7 +39,7 @@ import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
 import { goalOf } from "./work.js";
 import { TEXT, ROW, ICON, lookOf, nested } from "./shared/look.js";
-import { AIMS, Motion, NEXT, NO_FILL, PICK, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
+import { AIMS, Motion, NEXT, NO_FILL, PICK, SEEN_IN_A_ROW, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { needsHue, wash } from "./shared/wash.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -555,7 +555,7 @@ export class Inbox {
     this.inSight = new Set(items.map(({ key }) => key));
     // What you answered closes up under a pointer once it rests, whether that's on it or on the button that sent it. Anything
     // else that was dealt with shows its check in place until the list lets go, and so does that with the pointer on the agents.
-    const held = ({ ask }) => (ask && this.over ? this.moving + AIMS - Date.now() : this.split.still.of("inbox") ? Infinity : 0), drawn = motion ? motion.leaving(list, items, cx, { done: (item) => this.isSettled(item), held }) : items.map((item) => ({ item, open: true, done: false }));
+    const held = ({ ask }) => (ask && this.over ? this.moving + AIMS - Date.now() : this.split.still.of("inbox") ? Infinity : 0), drawn = motion ? motion.leaving(list, items, cx, { done: (item) => this.isSettled(item), held, seen: SEEN_IN_A_ROW }) : items.map((item) => ({ item, open: true, done: false }));
     const before = new Set(this.leaves.map(({ key }) => key));
     this.leaves = drawn.filter(({ going }) => going).map(({ item }) => item);
     for (const item of this.leaves) if (!before.has(item.key)) this.left(item, motion, cx);

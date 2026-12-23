@@ -31,6 +31,9 @@ export const GOES_MS = CLOSE_UP.delay + CLOSE_UP.duration + 220;
 export const DRIFT = { duration: 400, easing: "ease-out" };
 // How long something finished shows its check before it folds away: long enough to read what was sent.
 export const SEEN = 1500;
+// The same in the Inbox, where several are answered in a row: the list has closed up by the time you're reading the next one,
+// and a rest of the pointer (`AIMS`) still comes first.
+export const SEEN_IN_A_ROW = 800;
 // How long a pointer has to rest before rows above it close up, or it would press another one than it was going to.
 export const AIMS = 500;
 export const GONE_MS = GONE.duration;
@@ -325,12 +328,12 @@ export class Motion {
   // One that `done` says was dealt with is kept for a moment to show its check. Any other goes at once, so it never looks
   // answered when it wasn't. `held` is how many ms longer nothing may move, like while a pointer is on its way to a row,
   // or Infinity for until a later draw asks again; it's given the item.
-  leaving(name, items, cx, { done = () => true, held = () => 0 } = {}) {
+  leaving(name, items, cx, { done = () => true, held = () => 0, seen = SEEN } = {}) {
     const { was, going } = this.lists.get(name) ?? { was: [], going: new Map() }, here = new Set(items.map((item) => item.key)), now = Date.now();
     const look = (one, ms) => { one.until = now + ms; cx?.timer.after(ms, (cx) => cx.notify()); };
     for (const item of was) if (!here.has(item.key) && !going.has(item.key)) {
       const one = { item, done: Boolean(done(item)), open: true, until: now };
-      if (one.done) look(one, SEEN);
+      if (one.done) look(one, seen);
       going.set(item.key, one);
     }
     for (const [key, one] of going) {

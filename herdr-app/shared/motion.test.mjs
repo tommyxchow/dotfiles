@@ -220,6 +220,8 @@ test("an item that leaves a list shows its check, then folds away in its place, 
   assert.equal(list(c), "b+c", "a pointer on its way somewhere finds nothing moving");
   rest = 0; t.mock.timers.tick(300);
   assert.equal(list(c), "b-c");
+  m.motion.forget("l"); on.seen = SEEN / 3; list(a, b, c); list(a, c); t.mock.timers.tick(SEEN / 3);
+  assert.equal(list(a, c), "ab-c", "sooner in a list that asks for it");
   m.motion.forget("l"); on.done = ({ key }) => key !== "b"; list(a, b, c);
   assert.equal(list(a, c), "ab-c", "one nobody dealt with has no check and doesn't wait");
   m.motion.forget("l"); list(b, c); m.motion.forget("l");
