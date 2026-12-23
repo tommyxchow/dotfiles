@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, kids, style, text } from "../../test/fake-host.mjs";
+const { SHADE } = await loadMod("../shared/open-menu.js");
 
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" };
 const NAMES = ["one", "two", "three"];
@@ -325,7 +326,7 @@ test("the count at the end lists every tab under itself, and turns red and says 
   assert.equal(r.row.strip.pitch, wide, "and no tab gets narrower for it");
   list().handlers["on_mouse_down left"](r.at(400), r.cx); list().handlers.on_click(null, r.cx);
   const [spec] = r.ran("openOverlay");
-  assert.deepEqual(spec.props.hidden, MANY); assert.deepEqual(spec.at, { x: 388, y: 48 }, "less the 12px its shadow takes");
+  assert.deepEqual(spec.props.hidden, MANY); assert.deepEqual(spec.at, { x: 400 - SHADE, y: 60 - SHADE }, "less the room its shadow takes");
 });
 
 test("a tab is tinted while it needs you, and the open one has only the dot", async () => {

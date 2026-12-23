@@ -21,7 +21,7 @@ import { textButton } from "./shared/buttons.js";
 import { field } from "./shared/field.js";
 import { KeepTyping } from "./shared/keep-typing.js";
 import { day, thousands } from "./shared/format.js";
-import { FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf } from "./shared/look.js";
+import { FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf, raised } from "./shared/look.js";
 import { Motion, NEXT, afterScroll } from "./shared/motion.js";
 import { notice, quoted } from "./shared/notice.js";
 import { row } from "./shared/row.js";
@@ -201,7 +201,7 @@ export default class Search extends View {
         .when(i === 0, (e) => e.child(h_flex().h(head).px(8).pb(4).gap(6).items_end().text_color(faint).child(name)))
         .child(near(this.tops.at(-1)) ? this.line(t, item, item === now) : div().h(ROW)));
     });
-    const card = v_flex().id("search").track_focus(this.handle).w_full().max_w(WIDTH).max_h_full().min_h(0).relative().p(FLOAT_PAD).when(drawn.length > 0, (e) => e.pb(FLOAT_CLEAR)).rounded(box).border_1().border_color(`${t.popover}00`).bg(t.popover).shadow_lg().text_size(TEXT).text_color(t.foreground)
+    const card = v_flex().id("search").track_focus(this.handle).w_full().max_w(WIDTH).max_h_full().min_h(0).relative().p(FLOAT_PAD).when(drawn.length > 0, (e) => e.pb(FLOAT_CLEAR)).rounded(box).border_1().border_color(`${t.popover}00`).bg(t.popover).map(raised.menu).text_size(TEXT).text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_down("right", (_e, cx) => cx.stop_propagation())
       .children(this.wasTyping ? [keeps.stand(this.wasTyping, cx, () => { this.wasTyping = null; })] : [])
       .child(field(t, "search-field", this.input, true, { note: this.query ? "" : "Esc", clear: this.query ? (cx) => this.clear(cx) : null }))

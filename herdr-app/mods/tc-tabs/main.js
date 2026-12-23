@@ -43,7 +43,7 @@ import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
-import { TEXT, ROW, ICON, dress, lookOf, mix } from "./shared/look.js";
+import { TEXT, ROW, ICON, dress, lookOf, mix, raised } from "./shared/look.js";
 import { Motion, NEXT, NO_FILL, PICK, isStill, lights, lit } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { rename, renameHere } from "./shared/rename.js";
@@ -383,7 +383,7 @@ export default class Tabs extends View {
       // The open one stays as it is under the pointer, which only brings its × up.
       .when(!lifted && !this.dragging(), el => el.map(lights(t, `tab-${tab.id}`, { radius: corner, color: open ? NO_FILL : t.hover })).when(!open, el => el.hover(s => s.text_color(t.foreground))))
       // Off the row, it has the surface and the edge of everything that floats.
-      .when(!open && lifted, el => el.bg(t.popover).shadow_md().child(div().absolute().inset_0().rounded(corner).border_1().border_color(line)))
+      .when(!open && lifted, el => el.bg(t.popover).map(raised.tip).child(div().absolute().inset_0().rounded(corner).border_1().border_color(line)))
       .when(Boolean(pic), el => el.child(div().flex_none().mr(squeeze ? 4 : GAP).opacity(open || lifted || needs ? 1 : icon).child(pic)))
       .child(cutName(div().min_w(0).when(wide !== null, el => el.flex_1()).when(wide === null, el => el.max_w(NAME_MOST)), face.name).child(face.name))
       .when(!squeeze && Boolean(tab.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).ml(GAP).flex_none().text_color(t.picked)))

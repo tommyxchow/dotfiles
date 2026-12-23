@@ -5,7 +5,7 @@ import { div } from "gpui-kit";
 import { v_flex, Popup, ScrollHandle } from "gpui-base";
 import { settings } from "herdr";
 import { Aim } from "./aim.js";
-import { FLOAT_PAD, TEXT, lookOf } from "./look.js";
+import { FLOAT_PAD, TEXT, lookOf, raised } from "./look.js";
 import { pop, GONE_MS, Motion, NEXT } from "./motion.js";
 import { Placing, anchorOf, gapTo, slideFrom, unzoomed } from "./place.js";
 import { scrollBar } from "./scroll-bar.js";
@@ -75,7 +75,7 @@ export class HoverCards {
     const want = beside ? "right" : below ? "below" : "above", gap = beside ? BESIDE : OVER;
     const at = inside && this.warm ? this.place.at(id, this.rowBox(id), width, tallest(head?.high) + (head?.high ?? 0), want, { gap }) : { side: want, end: false, sure: true };
     const drawn = inside && ((over) => pop(v_flex(), this.up, at.sure ? slideFrom(at.side, RISE) : {}).id(`${id}-inside`).on_hover(over).w(width)
-      .when(at.side === "right", (el) => el.ml(gap)).when(at.side === "below", (el) => el.mt(gap)).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).shadow_lg()
+      .when(at.side === "right", (el) => el.ml(gap)).when(at.side === "below", (el) => el.mt(gap)).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).map(raised.menu)
       .text_size(TEXT).line_height(1.45).text_color(t.foreground).map(this.place.measures(id, () => !this.up, (cx) => this.tell(cx, id))).when(Boolean(head), (el) => el.child(head.el)).child(this.within(id, t, inside, head?.high)));
     // The gap over or left of a row is padding around it, since a margin there isn't counted in where it opens. One whose
     // height isn't known yet is out of sight for that frame.

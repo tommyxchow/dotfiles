@@ -12,6 +12,13 @@ export const UI_FONT = "Allo TT";
 export const ROW = 28;
 // A row of controls: 4px above and below them, and the 1px line under it.
 export const BAR = ROW + 8 + 1;
+// How high something stands off the page, by its shadow: the higher, the wider and softer. What's flat has none. Put one on
+// with `.map(raised.menu)`. They're Herdr's own shadows, so they stay as quiet in light as in dark.
+export const raised = {
+  card: (el) => el.shadow_sm(), // On the page, lifted by the pointer.
+  tip: (el) => el.shadow_md(), // Just over it: a tooltip, a button on a picture, a tab being dragged.
+  menu: (el) => el.shadow_lg(), // Over everything: a menu, a card, a dialog, search and a floating bar.
+};
 // Corners: a control or a row, then a card or anything that floats.
 export const RADIUS = 7, CARD_RADIUS = 10;
 // An inner corner is the outer one less the gap between them, its border included, so the two curves

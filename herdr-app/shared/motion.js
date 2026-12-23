@@ -4,7 +4,7 @@
 
 import { div, svg } from "gpui-kit";
 import { checking, exec, settings, window } from "herdr";
-import { ICON, lookOf } from "./look.js";
+import { ICON, lookOf, raised } from "./look.js";
 import { oneRead } from "./one-read.js";
 import { followCodeFont } from "./code-font.js";
 
@@ -405,12 +405,13 @@ export const lit = (t, id, el, { radius = lookOf(t).corner, layer = id, ...rest 
 export const lights = (t, id, { radius = lookOf(t).corner, color = t.hover, press = color === NO_FILL ? NO_FILL : t.selected } = {}) => (el) => (t.motion instanceof Motion ? el.relative().child(t.motion.layer(id, { radius, color, press })) : el);
 
 // A card that rises a little toward the pointer. The part that follows the pointer stays put, or the
-// card would leave a pointer at its bottom edge and shake there. The strip the card rises off takes the
+// card would leave a pointer at its bottom edge and shake there. Its shadow fades in as it rises, so it reads as nearer. The strip the card rises off takes the
 // card's click too, and its highlight stays lit there when `lit` drew it under the same name.
 export function lifted(t, id, card, onClick) {
   if (!(t.motion instanceof Motion)) return card;
   const over = t.motion.has(`${id}-lift`);
   return div().id(`${id}-lift`).relative().on_hover(t.motion.hovering(`${id}-lift`))
     .child(div().id(`${id}-edge`).absolute().left(0).right(0).bottom(0).h(LIFT).cursor_pointer().on_click((_e, cx) => onClick(cx)))
-    .child(still ? card : div().id(`${id}-rise`).relative().top(over ? -LIFT : 0).transition("top", over ? POP : UNLIT).child(card));
+    .child((still ? div() : div().top(over ? -LIFT : 0).transition("top", over ? POP : UNLIT)).id(`${id}-rise`).relative()
+      .child(div().id(`${id}-shadow`).absolute().inset_0().rounded(lookOf(t).box).map(raised.card).opacity(over ? 1 : 0).transition("opacity", over ? POP : UNLIT)).child(card));
 }

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, icons, kids, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 import { div } from "../../test/fake-modules/gpui-kit.mjs";
-const { setStill } = await import("../../shared/motion.js"), { cardRoom } = await loadMod("tc-side/rail.js");
+const { SHADE } = await loadMod("../shared/open-menu.js"), { setStill } = await import("../../shared/motion.js"), { cardRoom } = await loadMod("tc-side/rail.js");
 
 // Runs each task a list spawns, so a test can wait for git and the badge script.
 // The fake host answers at once, so a task still pending once the event loop turns
@@ -229,7 +229,7 @@ async function rightClickRow({ part, row, position, narrow = false, gitAnswered 
   const cell = list.rows(theme(), narrow, host.state.spaces).map((r) => find(r, "space-s1")).find(Boolean);
   cell.handlers.on_mouse_down({ position, bounds: row });
   // Where the menu itself lands, inside the room for its shadow.
-  const spec = host.ran.findLast(([command]) => command === "openOverlay")[1], shade = 12 * (host.state.settings.zoom ?? 1);
+  const spec = host.ran.findLast(([command]) => command === "openOverlay")[1], shade = SHADE * (host.state.settings.zoom ?? 1);
   return { ...spec, ...(spec.at && { at: { x: spec.at.x + shade, y: spec.at.y + shade } }) };
 }
 

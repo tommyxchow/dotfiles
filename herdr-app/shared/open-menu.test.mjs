@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { find, host, loadMod, style } from "../test/fake-host.mjs";
 import { div } from "../test/fake-modules/gpui-kit.mjs";
 
-const { openMenu, shaded } = await loadMod("../shared/open-menu.js");
+const { SHADE, openMenu, shaded } = await loadMod("../shared/open-menu.js");
 // Where the menu itself lands once Herdr has kept the overlay 8px inside the window's left and top.
 function lands(at, zoom = 1) {
   host.reset({ settings: { zoom } });
@@ -27,9 +27,9 @@ test("a menu taller than the window is as tall as fits, at any zoom, and any oth
     host.state.props = spec.props;
     return [spec.height, style(find(shaded(div().id("menu"), () => {}), "menu"), "max_h")];
   };
-  assert.deepEqual(opens(1000, 1), [624, undefined]);
-  assert.deepEqual(opens(516, 1), [500, 476]);
-  assert.deepEqual(opens(1016, 2), [500, 476]);
+  assert.deepEqual(opens(1000, 1), [600 + 2 * SHADE, undefined]);
+  assert.deepEqual(opens(516, 1), [500, 500 - 2 * SHADE]);
+  assert.deepEqual(opens(1016, 2), [500, 500 - 2 * SHADE]);
 });
 
 test("a menu near the window's bottom or right opens up or to the left, off what was pressed, with its foot where it was asked for", () => {

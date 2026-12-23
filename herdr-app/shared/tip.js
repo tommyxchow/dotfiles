@@ -5,7 +5,7 @@
 import { div } from "gpui-kit";
 import { Popup } from "gpui-base";
 import { textPx, wordLines } from "./lines.js";
-import { TEXT, ROW, UI_FONT, lookOf } from "./look.js";
+import { TEXT, ROW, UI_FONT, lookOf, raised } from "./look.js";
 import { GONE_MS, Motion, NEXT, pop } from "./motion.js";
 import { EDGE, anchorOf, gapTo, placed, slideFrom, unzoomed, windowRoom } from "./place.js";
 
@@ -124,7 +124,7 @@ export class Tips {
     return Popup.new(`${id}-tip-at`, div().size_full()).absolute().inset_0().anchor(beside ? (at.side === "right" ? "left_center" : "right_center") : anchorOf(at))
       // It takes the clicks of what it covers, so it goes as soon as the pointer leaves for it.
       .content(div().id(`${id}-tip-over`).on_mouse_move(({ position }, cx) => { if (!box || !position || !holds(box, position)) this.hide(cx); }).map(gapTo(at.side, GAP))
-        .child(pop(div(), this.up, slideFrom(at.side, SLIDE)).id(`${id}-tip-words`).min_h(ROW).max_w(WIDTH).px(PAD).py(4).rounded(corner).border_1().border_color(line).bg(t.popover).shadow_md()
+        .child(pop(div(), this.up, slideFrom(at.side, SLIDE)).id(`${id}-tip-words`).min_h(ROW).max_w(WIDTH).px(PAD).py(4).rounded(corner).border_1().border_color(line).bg(t.popover).map(raised.tip)
           .font_family(UI_FONT).text_size(TEXT).line_height(`${LINE_TALL}px`).text_color(t.foreground).font_normal().whitespace_normal().text_decoration_0().children(lines.map((line) => div().child(line)))));
   }
 }

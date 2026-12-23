@@ -4,7 +4,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
-import { TEXT, ROW, FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, edge, lookOf } from "./look.js";
+import { TEXT, ROW, FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, edge, lookOf, raised } from "./look.js";
 import { NO_FILL, lit, pop, NEXT } from "./motion.js";
 import { Placing, anchorOf, slideFrom, unzoomed } from "./place.js";
 import { barRoom, scrollBar } from "./scroll-bar.js";
@@ -104,7 +104,7 @@ export class Menu {
     const led = rows.some((row) => row.lead), picks = rows.some((row) => row.checked !== undefined);
     const { box, line, faint, drop } = lookOf(t), over = at.side === "above", corner = box - FLOAT_PAD - 1; // Its padding and its own line in from the edge.
     // It holds the focus the popover hands over on opening, so the arrow keys reach it.
-    const list = pop(v_flex(), this.up, at.sure ? slideFrom(at.side, 4) : {}).id(`${this.id}-list`).map(this.placing.measures(this.id, () => !this.up, (cx) => cx.notify())).track_focus(this.handle).w(width).when(!over, (e) => e.mt(drop)).px(FLOAT_PAD).py(FLOAT_CLEAR).rounded(box).border_1().border_color(line).bg(t.popover).shadow_lg()
+    const list = pop(v_flex(), this.up, at.sure ? slideFrom(at.side, 4) : {}).id(`${this.id}-list`).map(this.placing.measures(this.id, () => !this.up, (cx) => cx.notify())).track_focus(this.handle).w(width).when(!over, (e) => e.mt(drop)).px(FLOAT_PAD).py(FLOAT_CLEAR).rounded(box).border_1().border_color(line).bg(t.popover).map(raised.menu)
       .text_size(TEXT).text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, rows, cx))
       .on_scroll_wheel((_e, cx) => cx.stop_propagation())

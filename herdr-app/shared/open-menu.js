@@ -3,11 +3,11 @@
 
 import { div } from "gpui-kit";
 import { openOverlay, props, settings } from "herdr";
-import { FLOAT_PAD, ROW } from "./look.js";
+import { FLOAT_PAD, ROW, raised } from "./look.js";
 import { Motion, pop } from "./motion.js";
 import { placed, slideFrom, unzoomed, windowRoom } from "./place.js";
 
-export const SHADE = 12;
+export const SHADE = 24; // As far as a menu's shadow goes, a little further down than to the sides.
 // The height of `rows` rows with one divider among them.
 export const menuTall = (rows) => 2 * (FLOAT_PAD + 1) + 11 + rows * ROW;
 
@@ -39,5 +39,5 @@ export function openMenu(at, { width, height }, given, mod = "tc-menu", { gap = 
 export function shaded(menu, close, t = null) {
   const { left = SHADE, top = SHADE, right = SHADE, bottom = SHADE, tall, up } = props()?.shade ?? {}, inside = (_e, cx) => cx.stop_propagation();
   return div().id("menu-shade").size_full().pl(left).pt(top).pr(right).pb(bottom).when(Boolean(up), (el) => el.flex().flex_col().justify_end()).on_mouse_down("left", close).on_mouse_down("right", close)
-    .child(menu.when(Boolean(tall), (el) => el.max_h(tall)).when(t?.motion instanceof Motion, (el) => pop(el, t.motion.here("shaded"), slideFrom(up ? "above" : "below", 4))).shadow_md().on_mouse_down("left", inside).on_mouse_down("right", inside));
+    .child(menu.when(Boolean(tall), (el) => el.max_h(tall)).when(t?.motion instanceof Motion, (el) => pop(el, t.motion.here("shaded"), slideFrom(up ? "above" : "below", 4))).map(raised.menu).on_mouse_down("left", inside).on_mouse_down("right", inside));
 }
