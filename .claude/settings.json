@@ -8,6 +8,24 @@
     "CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS": "60000"
   },
   "permissions": {
+    "deny": [
+      "Read(~/Documents/**)",
+      "Read(~/Pictures/**)",
+      "Read(~/Videos/**)",
+      "Read(~/Movies/**)",
+      "Read(~/Desktop/**)",
+      "Read(~/AppData/Local/Google/Chrome/User Data/**)",
+      "Read(~/AppData/Local/Microsoft/Edge/User Data/**)",
+      "Read(~/AppData/Local/BraveSoftware/Brave-Browser/User Data/**)",
+      "Read(~/AppData/Roaming/Mozilla/Firefox/**)",
+      "Read(~/AppData/Local/Mozilla/Firefox/**)",
+      "Read(~/Library/Application Support/Google/Chrome/**)",
+      "Read(~/Library/Application Support/Microsoft Edge/**)",
+      "Read(~/Library/Application Support/BraveSoftware/Brave-Browser/**)",
+      "Read(~/Library/Application Support/Firefox/**)",
+      "Read(~/Library/Safari/**)",
+      "Read(~/Library/Containers/com.apple.Safari/**)"
+    ],
     "defaultMode": "auto"
   },
   "model": "opus",

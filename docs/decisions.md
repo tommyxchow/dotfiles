@@ -24,6 +24,11 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   `environment` without `"$defaults"`, which replaces that entry and freezes
   the built-ins at today's text.
 
+- **The `Read` rules in `permissions.deny` keep agents out of my personal
+  folders and browser profiles (2026-12-22, my pick).** Downloads stays open so
+  I can hand a file over. They're a guardrail, not a wall: a script, or a path
+  held in a shell variable, still gets through.
+
 - **`claudeMdExcludes` in `.claude/settings.json` stops the global file
   loading twice.** A session started outside this checkout already has the
   global file through the home link, and the first file it reads in here
