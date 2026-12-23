@@ -104,26 +104,26 @@ test("the line under a question is one line, and resting on it shows every choic
   assert.equal(style(says(), "h"), 18);
   assert.equal(row(`question-row-${id}`).tip, undefined, "a tooltip would open over the card");
   const card = () => text(rest(`question-${id}`));
-  assert.match(card(), /^1Where does sign-in go\?fix-sign-in.*aOne listRecommended/);
-  assert.ok(card().includes(`${why} It costs a row.`) && card().endsWith("bTwoMore room."));
+  assert.match(card(), /^1Where does sign-in go\?fix-sign-in.*AOne listRecommended/);
+  assert.ok(card().includes(`${why} It costs a row.`) && card().endsWith("BTwoMore room."));
 
   for (const at of [`question-row-${id}`, `choice-${id}-b`]) click(row(at), cx);
   assert.equal(text(says()), "fix-sign-in · Picks", "its open choices say the rest");
   assert.equal(row(`row-question-${id}`), null);
   click(row(`question-row-${id}`), cx);
-  assert.equal(text(says()), "fix-sign-in · Your pick 1b: Two");
-  assert.match(card(), /aOne listRecommended.*bTwoYour pick/);
+  assert.equal(text(says()), "fix-sign-in · Your pick 1B: Two");
+  assert.match(card(), /AOne listRecommended.*BTwoYour pick/);
 });
 
 test("one press takes every recommended pick, sends nothing, and leaves a pick already made", async () => {
   const other = asking({ key: "~/other.md", path: "/other.md", to: { address: "t7", name: "other" } });
   const { row, cx, sent } = await answerHQ({ shared: { "tc.docs.needs": [], "tc.docs.questions": [other] } });
   for (const id of ["question-row-10", "choice-10-b"]) click(row(id), cx);
-  assert.equal(row("recommend-all").tip, "Pick 9a 1a. Nothing goes out until you press Send.");
+  assert.equal(row("recommend-all").tip, "Pick 9A 1A. Nothing goes out until you press Send.");
   let stopped = 0; cx.stop_propagation = () => { stopped++; };
   click(row("recommend-all"), cx);
   assert.equal(stopped, 1, "or the press would fold the section too");
-  assert.deepEqual([text(row("send-hq")), text(row("send-/other.md"))], ["Send 9a 10b to hq", "Send 1a to other"]);
+  assert.deepEqual([text(row("send-hq")), text(row("send-/other.md"))], ["Send 9A 10B to hq", "Send 1A to other"]);
   assert.deepEqual(sent, []);
   assert.equal(row("recommend-all"), null, "nothing is left to take");
 });
@@ -131,19 +131,19 @@ test("one press takes every recommended pick, sends nothing, and leaves a pick a
 test("one press leaves a question with nothing recommended to you, on the board or in a doc", async () => {
   const none = asking({ key: "~/other.md", path: "/other.md", to: { address: "t7", name: "other" }, questions: [{ ...asking().questions[0], options: [{ letter: "a", label: "Delete them", why: "", recommended: false }, { letter: "b", label: "Keep them", why: "", recommended: false }] }] });
   const { row, cx, sent } = await answerHQ({ files: { [BOARD]: `${board}- 11. hq: delete the old copies? (a: yes / b: no)\n- 12 (old copies): delete them? a yes / b no.\n`, [PICKS]: "# Picks" }, shared: { "tc.docs.needs": [], "tc.docs.questions": [none] } });
-  assert.equal(row("recommend-all").tip, "Pick 9a 10a. Nothing goes out until you press Send.");
+  assert.equal(row("recommend-all").tip, "Pick 9A 10A. Nothing goes out until you press Send.");
   click(row("recommend-all"), cx);
-  assert.deepEqual([text(row("send-hq")), row("send-/other.md"), sent], ["Send 9a 10a to hq", null, []]);
+  assert.deepEqual([text(row("send-hq")), row("send-/other.md"), sent], ["Send 9A 10A to hq", null, []]);
   // Each can be taken back before it goes.
   click(row("question-row-10"), cx); click(row("choice-10-a"), cx);
-  assert.equal(text(row("send-hq")), "Send 9a to hq");
+  assert.equal(text(row("send-hq")), "Send 9A to hq");
 });
 
 test("while one session's answers are on their way, one press takes the picks of the others only", async () => {
   const other = asking({ key: "~/other.md", path: "/other.md", to: { address: "t7", name: "other" } });
   const { row, cx } = await open({ shared: { "tc.docs.needs": [], "tc.docs.questions": [other] }, hc: () => new Promise(() => {}) });
   for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(row(id), cx);
-  assert.equal(row("recommend-all").tip, "Pick 1a. Nothing goes out until you press Send.");
+  assert.equal(row("recommend-all").tip, "Pick 1A. Nothing goes out until you press Send.");
 });
 
 test("the recommended choice has the fill until you pick another, and what a choice gives up has a line of its own", async () => {
@@ -151,11 +151,11 @@ test("the recommended choice has the fill until you pick another, and what a cho
   const { row, cx } = await open({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } }), id = `${PICKS}-k1`;
   click(row(`question-row-${id}`), cx);
   const drawn = () => ["a", "b"].map((letter) => ["counts", "picked"].map((part) => style(row(`choice-${id}-${letter}-${part}`), "opacity")));
-  assert.equal(text(row(`choice-${id}-a`)), "aOne listRecommendedIt keeps one place to look.Drops the tabs");
+  assert.equal(text(row(`choice-${id}-a`)), "AOne listRecommendedIt keeps one place to look.Drops the tabs");
   assert.deepEqual(drawn(), [[1, 0], [0, 0]]);
   click(row(`choice-${id}-b`), cx);
   assert.deepEqual(drawn(), [[0, 0], [1, 1]]);
-  assert.equal(text(row(`choice-${id}-b`)), "bTwoYour pickMore room.");
+  assert.equal(text(row(`choice-${id}-b`)), "BTwoYour pickMore room.");
 });
 
 test("the tag goes over a name it would squeeze, and is never shortened", async () => {
@@ -163,7 +163,7 @@ test("the tag goes over a name it would squeeze, and is never shortened", async 
   click(row(`question-row-${PICKS}-k1`), cx);
   const at = (width) => text(find({ children: sections.rows(theme(), width) }, `choice-${PICKS}-k1-a`));
   assert.match(at(362), /came fromRecommendedIt's/);
-  for (const width of [234, 160]) assert.match(at(width), /^aRecommendedThe page you came fromIt's/);
+  for (const width of [234, 160]) assert.match(at(width), /^ARecommendedThe page you came fromIt's/);
 
   // The same for a choice on HQ's board, which gives no reasons.
   const drawn = async (name, width) => {
@@ -171,9 +171,9 @@ test("the tag goes over a name it would squeeze, and is never shortened", async 
     click(row("question-row-10"), cx);
     return text(find({ children: sections.rows(theme(), width) }, "choice-10-a"));
   };
-  assert.equal(await drawn("a page of its own in Docs", 234), "aRecommendedA page of its own in Docs");
-  assert.equal(await drawn("documentation for every separate panel", 234), "aRecommendedDocumentation for every separate panel");
-  assert.equal(await drawn("the page you came from before you signed in", 362), "aRecommendedThe page you came from before you signed in", "one of two lines too, which it would squeeze both of");
+  assert.equal(await drawn("a page of its own in Docs", 234), "ARecommendedA page of its own in Docs");
+  assert.equal(await drawn("documentation for every separate panel", 234), "ARecommendedDocumentation for every separate panel");
+  assert.equal(await drawn("the page you came from before you signed in", 362), "ARecommendedThe page you came from before you signed in", "one of two lines too, which it would squeeze both of");
 });
 
 test("a question with a pick goes quiet, so what is left stands out", async () => {
@@ -186,7 +186,7 @@ test("a row says what its session is for, else the doc it's in, and one with nei
   const menu = { address: "t2", state: "live", name: "nav-menu", program: claude, status: "idle", labels: { "tc.goal": "The menu fits on a laptop" } };
   const { row, rest } = await open({ terminals: [hq, menu] });
   assert.equal(text(row("says-10")), "nav-menu · The menu fits on a laptop");
-  assert.equal(text(row("says-9")), "hq · Recommended 9a: yes");
+  assert.equal(text(row("says-9")), "hq · Recommended 9A: yes");
   assert.match(text(rest("question-10")), /The menu fits on a laptop/);
   host.state.terminals = [hq];
   assert.match(text(row("says-10")), /^nav-menu · The menu fits on a laptop/, "once it has closed too, or the row would get shorter under a pointer");
@@ -216,9 +216,9 @@ test("a doc's row starts with the first number it still asks, and says them all 
 
 test("on the narrowest sidebar a question's line still says which choice, recommended or picked", async () => {
   const { sections, row, cx } = await open(), says = (width, id = 10) => text(find({ children: sections.rows(theme(), width) }, `says-${id}`)), bunched = (words) => words.replaceAll(" ", "");
-  assert.deepEqual([says(268, 9), says(160, 9)].map(bunched), ["hq·Recommended9a:yes", "hq·Rec9a:yes"]);
+  assert.deepEqual([says(268, 9), says(160, 9)].map(bunched), ["hq·Recommended9A:yes", "hq·Rec9A:yes"]);
   for (const id of ["question-row-10", "choice-10-b", "question-row-10"]) click(row(id), cx);
-  assert.deepEqual([says(268), says(160)].map(bunched), ["nav-menu·Yourpick10b:onelist", "nav-menu·Pick10b:onelist"]);
+  assert.deepEqual([says(268), says(160)].map(bunched), ["nav-menu·Yourpick10B:onelist", "nav-menu·Pick10B:onelist"]);
 });
 
 test("the control for every pick gets shorter before it would crowd the heading, and one question has no all", async () => {
@@ -233,8 +233,8 @@ test("a question opens in place to its choices, one question at a time, and its 
   assert.equal(row("choice-10-a"), null);
 
   click(row("question-row-10"), cx);
-  assert.equal(text(row("choice-10-a")), "aThree sectionsRecommended");
-  assert.equal(text(row("choice-10-b")), "bOne list");
+  assert.equal(text(row("choice-10-a")), "AThree sectionsRecommended");
+  assert.equal(text(row("choice-10-b")), "BOne list");
   click(row("question-doc-10"), cx);
   assert.deepEqual(host.ran, [[`tc-docs.read=${PICKS}#10`, undefined]]);
 
@@ -301,16 +301,16 @@ test("picks go to HQ as one message, then the questions leave the list and stop 
   click(row("question-row-10"), cx);
   click(row("choice-10-b"), cx);
   click(row("question-row-10"), cx);
-  assert.equal(text(row("question-row-10")), "10Menu looknav-menu · Your pick 10b: one list");
-  assert.equal(text(row("send-bar-hq")), "Send 10b to hq");
+  assert.equal(text(row("question-row-10")), "10Menu looknav-menu · Your pick 10B: one list");
+  assert.equal(text(row("send-bar-hq")), "Send 10B to hq");
   click(row("recommend-all"), cx);
-  assert.equal(text(row("send-bar-hq")), "Send 9a 10b to hq", "a choice already made stays");
+  assert.equal(text(row("send-bar-hq")), "Send 9A 10B to hq", "a choice already made stays");
   click(row("send-hq"), cx);
   await settle();
 
   assert.deepEqual(sent, [["send", "t1", "9a 10b\n\nAnswered in the sidebar."]]);
   assert.deepEqual([row("question-row-9"), row("question-row-10")], [null, null]);
-  assert.equal(went("10"), "Menu looknav-menu · Sent 10b: one list");
+  assert.equal(went("10"), "Menu looknav-menu · Sent 10B: one list");
   assert.equal(row("send-bar-hq"), null);
   assert.equal(text(row("section-answer")), "Inbox1", "the doc is what's left");
 });
@@ -328,7 +328,7 @@ test("an answered question drops off the count at once, shows its check, then le
   const { row, later, checked, press } = await moving(t);
   press("question-row-10", "choice-10-b", "send-hq"); await settle();
   assert.match(text(row("section-answer")), /^Inbox2/);
-  assert.equal(seen(row("question-row-10")), "Menu looknav-menu · Sent 10b: one list");
+  assert.equal(seen(row("question-row-10")), "Menu looknav-menu · Sent 10B: one list");
   assert.deepEqual([checked("10"), checked("9")], [true, false]);
   later(1000);
   assert.ok(row("question-row-10"));
@@ -410,7 +410,7 @@ test("a press on an answered question before it has gone opens it again, to chan
   press("question-row-10"); later(5000);
   assert.ok(row("choice-10-a"), "it stays while it's open");
   press("choice-10-a");
-  assert.match(text(row("send-hq")), /Send 10a/);
+  assert.match(text(row("send-hq")), /Send 10A/);
 });
 
 test("a question that's taken back, or a send that fails, never shows a check", async (t) => {
@@ -501,9 +501,9 @@ test("Use all recommended leaves out a question that waits out of sight", async 
   assert.equal(row("question-row-12"), null);
   assert.doesNotMatch(row("recommend-all").tip, /12a/);
   press("recommend-all");
-  assert.equal(text(row("send-hq")), "Send 9a 10a to hq");
+  assert.equal(text(row("send-hq")), "Send 9A 10A to hq");
   over(false); later(50);
-  assert.match(row("recommend-all").tip, /^Pick 12a\./, "it's there to take once you can see it");
+  assert.match(row("recommend-all").tip, /^Pick 12A\./, "it's there to take once you can see it");
 });
 
 test("the folded sidebar's card opens with what's asked now, not with what it last held", async (t) => {
@@ -687,7 +687,7 @@ test("a sent answer can be changed and sent again, and stays sent after a restar
   await again.load(cx);
   latest = again;
   assert.equal(at("question-row-9"), null, "it left, and stays gone");
-  assert.equal(went("9"), "Save the rulehq · Sent 9a: yes");
+  assert.equal(went("9"), "Save the rulehq · Sent 9A: yes");
   click(at("question-row-10"), cx);
   click(at("choice-10-a"), cx);
   click(at("choice-10-b"), cx);
@@ -704,12 +704,12 @@ test("the link under the last question shares the send button's line, shorter wh
   click(row("question-row-10"), cx);
   assert.equal(text(at("question-doc-10", 480)), "Open the doc to write your own", "with nothing picked there is no button to share with");
   click(row("choice-10-a"), cx);
-  assert.equal(bar(480), "Open the doc to write your ownSend 10a to hq");
+  assert.equal(bar(480), "Open the doc to write your ownSend 10A to hq");
   assert.equal(findAll({ children: sections.rows(theme(), 480) }, (n) => n.elementId === "question-doc-10").length, 1, "and is there once");
-  assert.equal(bar(320), "Write your ownSend 10a to hq");
-  assert.equal(bar(220), "Send 10a to hq"); assert.equal(text(at("question-doc-10", 220)), "Open the doc to write your own");
+  assert.equal(bar(320), "Write your ownSend 10A to hq");
+  assert.equal(bar(220), "Send 10A to hq"); assert.equal(text(at("question-doc-10", 220)), "Open the doc to write your own");
   click(row("question-row-10"), cx);
-  assert.equal(bar(480), "Send 10a to hq", "a closed question shows no link");
+  assert.equal(bar(480), "Send 10A to hq", "a closed question shows no link");
 });
 
 test("beside a three-digit question every row's words start on its column, the line for older docs too", async () => {
@@ -731,7 +731,7 @@ test("a pick never moves the link under its question or changes its words, at an
     // Both fit on the line: the bar's 46 of edges, the button's 22, the link's 38 and the 8 between them.
     for (const width of widths.filter((_, i) => before[i][0])) assert.ok(textPx(before[widths.indexOf(width)][1], TEXT) + textPx(text(find(drawn(width), "send-hq") ?? find(drawn(width), "send-none-hq")), TEXT) + (first.length ? 114 : 92) <= width, `${width}`);
     click(row("choice-10-b"), cx);
-    assert.match(text(find(drawn(480), "send-bar-hq")), /Send .*10b/);
+    assert.match(text(find(drawn(480), "send-bar-hq")), /Send .*10B/);
     assert.deepEqual(widths.map(place), before);
     if (state !== long) assert.equal(new Set(before.map(String)).size, 3, "each of its three places is among these widths");
   }
@@ -748,7 +748,7 @@ test("a send that fails says why and keeps the picks, and one under way can't be
   finish({ code: 1, stdout: "", stderr: '{"error":{"kind":"blocked"}}' });
   await settle();
   assert.match(text(row("send-failed-hq")), /^Couldn't send to hq: it's waiting on a prompt/);
-  assert.match(text(row("send-bar-hq")), /Send 10a to hq/);
+  assert.match(text(row("send-bar-hq")), /Send 10A to hq/);
   click(row("choice-10-b"), cx);
   assert.equal(row("send-failed-hq"), null);
 });
@@ -760,7 +760,7 @@ test("an answer to a question HQ took off the board is forgotten", async () => {
   await sections.load(cx);
   files[BOARD] = board;
   await sections.load(cx);
-  assert.equal(text(row("send-hq")), "Send 10a to hq", "a board that couldn't be read for a moment changes nothing");
+  assert.equal(text(row("send-hq")), "Send 10A to hq", "a board that couldn't be read for a moment changes nothing");
 
   files[BOARD] = board.replace(/- 10.*\n/, "");
   await sections.load(cx);
@@ -821,7 +821,7 @@ test("a long name leaves the words half the line, and an open question keeps its
   const who = "a-session-with-a-very-long-name-that-someone-typed-by-hand";
   const { row, cx } = await open({ files: { [BOARD]: `## Needs you\n- 3. ${who}: menu look (a, pick: three sections / b: one)\n` }, shared: {} });
   assert.equal(text(row("owner-3")), who);
-  assert.match(text(row("says-3")), /Recommended 3a: three sections$/);
+  assert.match(text(row("says-3")), /Recommended 3A: three sections$/);
   assert.equal(style(row("owner-3"), "max_w"), 154);
   click(row("question-row-3"), cx);
   assert.equal(text(row("says-3")), who);
@@ -840,7 +840,7 @@ test("with no HQ, a doc's questions are answered here and go to the session that
   assert.deepEqual(ids(), ["rule-answer", "section-answer", `question-${PICKS}-k1`, `row-needs-${needs[1].path}`]);
 
   click(row(`question-row-${PICKS}-k1`), cx);
-  assert.equal(text(row(`choice-${PICKS}-k1-a`)), "aThe page you came fromRecommendedIt's what people expect.");
+  assert.equal(text(row(`choice-${PICKS}-k1-a`)), "AThe page you came fromRecommendedIt's what people expect.");
   click(row(`choice-${PICKS}-k1-a`), cx);
   assert.equal(host.state.shared["tc.docs.answers"][asking().key].said.k1.pick, "a", "kept where Docs keeps it");
   click(row(DOC_ID), cx);
@@ -863,7 +863,7 @@ test("a board question its doc also asks has the doc's choices and the note writ
   const page = await answerHQ({ shared: state });
   const { row, cx, sent } = page;
   click(row("question-row-10"), cx);
-  assert.equal(text(row("choice-10-b")), "bHomeYour pick");
+  assert.equal(text(row("choice-10-b")), "BHomeYour pick");
   assert.equal(text(row("note-10")), "Your note: for now");
   click(row("send-hq"), cx);
   await settle();
@@ -874,9 +874,9 @@ test("a board question its doc also asks has the doc's choices and the note writ
   host.state.shared["tc.docs.questions"] = [];
   assert.ok(row("choice-10-b"), "it stays open as the doc changes");
   assert.match(text(row("question-row-10")), /looknav-menu · Sent \d+:\d\d[ap]m$/, "open, its choices show which");
-  assert.equal(text(row("choice-10-b")), "bHomeYour note: for now");
+  assert.equal(text(row("choice-10-b")), "BHomeYour note: for now");
   click(row("question-row-10"), cx);
-  assert.match(went("10"), /looknav-menu · Sent 10b: Home. for now$/);
+  assert.match(went("10"), /looknav-menu · Sent 10B: Home. for now$/);
 });
 
 test("a sent answer its doc words differently still says what it was once it's opened, and its day once that has passed", async () => {
@@ -951,7 +951,7 @@ test("Send's line is there from when a question is opened, as tall, so a pick mo
   const before = tall();
   assert.match(text(row("send-bar-hq")), /Pick one to send$/);
   click(row("choice-10-a"), cx);
-  assert.match(text(row("send-bar-hq")), /Send 10a to hq$/);
+  assert.match(text(row("send-bar-hq")), /Send 10A to hq$/);
   assert.equal(tall(), before);
   click(row("send-hq"), cx); await settle();
   assert.equal(sent.length, 1);
@@ -1841,18 +1841,18 @@ test("a board saved before its folder could be watched, or while it's watched, s
   files[BOARD] = "## Needs you\n- 1. hq: first (pick a: yes)\n";
   naps.shift()();
   await settle();
-  assert.equal(text(rows()[2]), "1Firsthq · Recommended 1a: yes");
+  assert.equal(text(rows()[2]), "1Firsthq · Recommended 1A: yes");
 
   files[BOARD] = "## Needs you\n- 2. hq: second (pick a: yes)\n";
   saves.at(-1)();
   await settle(); naps.shift()(); await settle();
-  assert.equal(text(rows()[2]), "2Secondhq · Recommended 2a: yes");
+  assert.equal(text(rows()[2]), "2Secondhq · Recommended 2A: yes");
   assert.equal(naps.length, 0, "then it waits for the next save instead of reading again");
 
   files[BOARD] = "## Needs you\n- 3. hq: third (pick a: yes)\n";
   saves.at(-1)();
   await settle(); naps.shift()(); await settle();
-  assert.equal(text(rows()[2]), "3Thirdhq · Recommended 3a: yes", "and every save after it");
+  assert.equal(text(rows()[2]), "3Thirdhq · Recommended 3A: yes", "and every save after it");
 });
 
 test("while answers are on their way nothing can change or repeat them, here or in Docs, and one changed there anyway still waits", async () => {
@@ -1897,7 +1897,7 @@ test("an answer changed after it was sent stays to be sent, and taking the chang
   assert.deepEqual(page.ids(), EMPTY, "a minute after it went, it's gone");
 
   answering.pick(group, ask, "b");
-  assert.match(text(page.row(`send-bar-${PICKS}`)), /Send 1b to fix-sign-in/);
+  assert.match(text(page.row(`send-bar-${PICKS}`)), /Send 1B to fix-sign-in/);
   answering.pick(group, ask, "b");
   assert.deepEqual([kept().pick, kept().sent], ["a", long], "a second click takes the change back");
   answering.pick(group, ask, "b");
@@ -1917,15 +1917,15 @@ test("a board question answered on the Docs page, or changed since, still says s
   tick();
   const shared = host.state.shared["tc.docs.questions"];
   host.state.shared["tc.docs.questions"] = [];
-  assert.match(went("10"), /looknav-menu · Sent 10b: Home/, "the doc's words, which the letter was picked by");
+  assert.match(went("10"), /looknav-menu · Sent 10B: Home/, "the doc's words, which the letter was picked by");
 
   host.state.shared["tc.docs.questions"] = shared;
   reopen("10", cx);
   click(row("choice-10-a"), cx);
   host.state.shared["tc.docs.questions"] = [];
   click(row("question-row-10"), cx);
-  assert.match(text(row("question-row-10")), /Your pick 10a: The page you came ?from/);
-  assert.match(text(row("send-bar-hq")), /Send 10a to hq/);
+  assert.match(text(row("question-row-10")), /Your pick 10A: The page you came ?from/);
+  assert.match(text(row("send-bar-hq")), /Send 10A to hq/);
 });
 
 test("a pick doesn't move to a choice HQ reworded, and a question sent isn't sent for the new ones", async () => {
@@ -1933,7 +1933,7 @@ test("a pick doesn't move to a choice HQ reworded, and a question sent isn't sen
   for (const id of ["question-row-10", "choice-10-a"]) click(row(id), cx);
   files[BOARD] = board.replace("a, pick: three sections / b: one list", "a, pick: one list / b: three sections");
   await sections.load(cx);
-  assert.match(text(row("question-row-10")), /Recommended 10a: one list/);
+  assert.match(text(row("question-row-10")), /Recommended 10A: one list/);
 });
 
 test("a doc the board names keeps its row while it asks something the board doesn't", async () => {
@@ -1953,7 +1953,7 @@ test("two questions with one number don't share a row, and a finished send leave
   for (const id of ["question-row-9", "choice-9-a", "send-hq", "question-row-/other.md-k1"]) click(row(id), cx);
   finish({ code: 0, stdout: "", stderr: "" });
   await settle();
-  assert.match(went("9"), /Sent 9a/);
+  assert.match(went("9"), /Sent 9A/);
   assert.ok(row("choice-/other.md-k1-a"));
 });
 
@@ -1984,7 +1984,7 @@ test("a board question's answer is the one Docs keeps, whichever place changed i
   await settle();
   host.state.shared["tc.docs.questions"] = asks;
   tick();
-  assert.match(went("10"), /Sent 10b/);
+  assert.match(went("10"), /Sent 10B/);
 
   host.state.shared["tc.docs.answers"] = { [asking().key]: { said: { k1: { pick: null, note: null, sent: null, was: { pick: "b", sent: 1 } } } } };
   assert.match(text(row("question-row-10")), /nav-menu · Picks$/, "taken back on the Docs page");
@@ -2026,7 +2026,7 @@ test("taking a change back keeps a note written since, which still has to go", a
   const [group] = sections.inbox.answers().groups;
   sections.answering.pick(group, group.asks[0], "b");
   assert.deepEqual([docsAnswer().pick, docsAnswer().note, docsAnswer().sent], ["a", "after lunch", null]);
-  assert.match(text(row(`send-bar-${PICKS}`)), /Send 1a/);
+  assert.match(text(row(`send-bar-${PICKS}`)), /Send 1A/);
 });
 
 test("a question already answered stays answered when the session rewords it in the doc, during the send or after", async () => {
@@ -2037,9 +2037,9 @@ test("a question already answered stays answered when the session rewords it in 
   reword("k8");
   finish({ code: 0, stdout: "", stderr: "" });
   await settle();
-  assert.match(went("10"), /Sent 10b/);
+  assert.match(went("10"), /Sent 10B/);
   reword("k9");
-  assert.match(went("10"), /Sent 10b/);
+  assert.match(went("10"), /Sent 10B/);
   assert.ok(!ids().includes(`row-needs-${PICKS}`), "its new words aren't a second question");
   const [group] = sections.inbox.answers().groups, other = { ...group.asks.find((ask) => ask.id === "10"), id: "11", key: "k2" };
   assert.equal(sections.answering.asksMore(PICKS, [{ ...group, asks: [...group.asks, other] }]), false, "nor with the doc's other question on the board too");
@@ -2053,7 +2053,7 @@ test("a pick on its way as Docs first reads its doc is marked sent", async () =>
   tick();
   finish({ code: 0, stdout: "", stderr: "" });
   await settle();
-  assert.match(went("10"), /Sent 10b/);
+  assert.match(went("10"), /Sent 10B/);
   assert.equal(row("send-bar-hq"), null);
   tick();
   assert.ok(docsAnswer().sent);
@@ -2110,7 +2110,7 @@ test("an answer changed and sent again is the one that stands, though Docs took 
   assert.equal(answer().pick, "b");
   await arrive(); await docsReads("One list"); tick();
   assert.deepEqual([answer().pick, Boolean(answer().sent)], ["a", true]);
-  assert.match(went("10"), /Sent 10a/);
+  assert.match(went("10"), /Sent 10A/);
 });
 
 test("an answer changed here before Docs read the doc opens the doc again there", async () => {
@@ -2225,7 +2225,7 @@ test("an answer kept before a board line's worker and doc were known stays with 
   host.state.shared["tc.side.answers"] = { ...rest, said: { "10|Menu look|athree sections|bone list": { ...answer, asked } } };
   files[BOARD] = board.replace("save the rule", "save it");
   await sections.load(cx);
-  assert.match(went("10"), /Sent 10b/);
+  assert.match(went("10"), /Sent 10B/);
 });
 
 test("an answer sent for a choice with no words keeps its letter as the words", async () => {
@@ -2265,7 +2265,7 @@ test("answers that went aren't called unsent when Docs can't be told", async () 
 test("answers copied in Docs, with nobody there to get them, still wait to go to HQ", async () => {
   const { row, cx, sent } = await answerHQ({ shared: both({ k1: { pick: "b", sent: Date.now(), copied: true } }) });
   click(row("question-row-10"), cx);
-  assert.match(text(row("send-bar-hq")), /Send 10b to hq/);
+  assert.match(text(row("send-bar-hq")), /Send 10B to hq/);
   assert.doesNotMatch(text(row("question-row-10")), /Sent/);
   click(row("send-hq"), cx);
   await settle();
@@ -2336,7 +2336,7 @@ test("resting on a doc shows what it asks whole, then the questions it holds, or
   const doc = { ...needs[0], ask: "Read the six that failed, and say which customers to write to.", points: ["6 of 1,204 failed."] }, card = async (shared) => text((await open({ terminals: [], shared })).rest(`needs-${PICKS}`));
   assert.match(await card({ "tc.docs.needs": [doc] }), /^Picks.*Needs youRead the six that failed, and say which customers to write to\..*6 of 1,204 failed\.$/);
   const closed = asking({ to: { address: null, name: "gone" } }), asks = await card({ "tc.docs.needs": [doc], "tc.docs.questions": [closed] });
-  assert.match(asks, /1Where does sign-in go\?Recommended a: /);
+  assert.match(asks, /1Where does sign-in go\?Recommended A: /);
   assert.doesNotMatch(asks, /1,204/);
 });
 
@@ -2396,8 +2396,8 @@ test("an answer changed after it was sent stays with its question when the doc i
   click(row("choice-10-b"), cx);
   host.state.shared["tc.docs.questions"] = [asking({ questions: [{ ...q, key: "k9", title: "Menu look, reworded" }] })];
   click(row("question-row-10"), cx);
-  assert.match(text(row("question-row-10")), /10b: one list$/);
-  assert.match(text(row("send-bar-hq")), /Send 10b to hq/);
+  assert.match(text(row("question-row-10")), /10B: one list$/);
+  assert.match(text(row("send-bar-hq")), /Send 10B to hq/);
 });
 
 const HOUR = 60;
@@ -2584,14 +2584,14 @@ const typedAt = (at, more) => ({ id: "10", key: "board-10", title: "Menu look", 
 test("an answer typed in chat to HQ's board shows as sent and stops counting, and is taken once", async () => {
   const { sections, row, cx } = await answerHQ(), hear = (list) => sections.answering.hear(list, sections.inbox.answers().groups), open = sections.inbox.answers().open;
   hear([typedAt(5000)]);
-  assert.match(went("10"), /Sent 10b: one list/);
+  assert.match(went("10"), /Sent 10B: one list/);
   assert.equal(sections.inbox.answers().open, open - 1);
   // Changed here since, so reading the log again must not undo that.
   reopen("10", cx);
   click(row("choice-10-a"), cx);
   click(row("question-row-10"), cx);
   hear([typedAt(5000)]);
-  assert.match(text(row("question-row-10")), /10a: three sections/);
+  assert.match(text(row("question-row-10")), /10A: three sections/);
 });
 
 test("an answer typed in the session that asked is kept where Docs keeps it, and Docs is told", async () => {
@@ -2618,7 +2618,7 @@ test("a letter typed before HQ changed its question's choices isn't taken for th
   hear({ pick: "a", says: "one list" });
   assert.match(text(row("question-row-10")), /nav-menu · Picks$/, "still open");
   hear({ pick: "a", says: "Three sections.", at: 6000 });
-  assert.match(went("10"), /Sent 10a: three sections/);
+  assert.match(went("10"), /Sent 10A: three sections/);
 });
 
 test("an answer typed for the question that had this number before leaves the new one open", async () => {
@@ -2633,11 +2633,11 @@ test("an answer typed while HQ isn't there is taken once it is, and only once", 
   sections.inbox.hear();
   host.state.terminals = [hq];
   tick();
-  assert.match(went("10"), /Sent 10b: one list/);
-  assert.match(went("9"), /Sent 9a/);
+  assert.match(went("10"), /Sent 10B: one list/);
+  assert.match(went("9"), /Sent 9A/);
   reopen("10", cx); for (const id of ["choice-10-a", "question-row-10"]) click(row(id), cx);
   tick(); sections.inbox.hear();
-  assert.match(text(row("question-row-10")), /10a: three sections/, "changed here since");
+  assert.match(text(row("question-row-10")), /10A: three sections/, "changed here since");
 });
 
 test("an answer that waited for its question gives way to a newer one", async () => {
@@ -2646,7 +2646,7 @@ test("an answer that waited for its question gives way to a newer one", async ()
   sections.inbox.heard = [...sections.inbox.heard, typedAt(6000, { pick: "a", title: "Menu look", says: "three sections" })]; sections.inbox.hear();
   host.state.terminals = [hq];
   tick(); tick();
-  assert.match(went("10"), /Sent 10a: three sections/);
+  assert.match(went("10"), /Sent 10A: three sections/);
 });
 
 test("an answer typed as HQ writes its question is taken once the board is read, and one to a question long gone never is", async () => {
@@ -2657,7 +2657,7 @@ test("an answer typed as HQ writes its question is taken once the board is read,
     files[BOARD] = board;
     await sections.load(cx);
     tick();
-    assert.equal(/Sent 10b/.test(went("10")), takes, `${ago}`);
+    assert.equal(/Sent 10B/.test(went("10")), takes, `${ago}`);
   }
 });
 
@@ -2690,7 +2690,7 @@ test("the newest answer stands here too: one sent from Docs for the question in 
   host.state.shared["tc.docs.questions"] = [{ ...doc, questions: [{ ...doc.questions[0], key: "k9", title: "The menu look?" }] }];
   host.state.shared["tc.docs.answers"] = { [doc.key]: { said: { k1: was, k9: { ...was, pick: "b", sent: was.sent + 500 } } } };
   page.tick(); page.tick();
-  assert.match(went("10"), /Sent 10b/);
+  assert.match(went("10"), /Sent 10B/);
 
   [page, was, doc] = await start();
   host.state.shared["tc.docs.answers"] = { [doc.key]: { said: { k1: { pick: "b", note: "", corrects: { sent: was.sent, note: "" }, asked: was.asked } } } };
@@ -2706,7 +2706,7 @@ test("an answer waiting for HQ outlives a read of the log that misses it, and an
   hear(other); // Another window's, a moment older.
   files[BOARD] = board; await sections.load(page.cx);
   hear(other, typedAt(now - 1000));
-  assert.match(went("10"), /Sent 10b/);
+  assert.match(went("10"), /Sent 10B/);
 
   const old = typedAt(now - 5 * 86_400_000, { id: "1", key: "k1", pick: "a", title: "Q", doc: PICKS, to: "t5", typed: "t5" });
   hear(old); hear();
@@ -2744,7 +2744,7 @@ test("an answer that waited for HQ leaves a newer one alone, though that was cha
   const ask = sections.inbox.answers().groups[0].asks.find((one) => one.id === "10");
   sections.answering.keep(ask, { pick: "a", note: "", sent: null, was: { pick: "b", sent: 5500 } });
   tick();
-  assert.match(text(row("question-row-10")), /Your pick 10a/);
+  assert.match(text(row("question-row-10")), /Your pick 10A/);
   assert.equal(host.state.shared["tc.side.heard"], 6000, "what came after it isn't heard again");
   assert.deepEqual(host.state.shared["tc.side.unheard"], []);
   host.state.shared["tc.side.unheard"] = ["1 board-9"]; sections.inbox.hear();
@@ -2786,7 +2786,7 @@ test("a second answer typed in chat leaves no words of the first beside it", asy
 test("a question of only common words is answered from chat too", async () => {
   const { sections, row } = await answerHQ({ files: { [BOARD]: board.replace("menu look", "should we go?"), [PICKS]: "# Picks" } });
   sections.answering.hear([typedAt(5000, { title: "Should we go?" })], sections.inbox.answers().groups);
-  assert.match(went("10"), /Sent 10b/);
+  assert.match(went("10"), /Sent 10B/);
 });
 
 test("answers sent from Docs or here aren't taken a second time from the log", async () => {
@@ -2822,7 +2822,7 @@ test("a question HQ words another way keeps what was sent, and one with other ch
   await settle();
   files[BOARD] = board.replace("menu look", "the *menu* look");
   await sections.load(cx);
-  assert.match(went("10"), /The \*menu\* look.*Sent 10b/);
+  assert.match(went("10"), /The \*menu\* look.*Sent 10B/);
   files[BOARD] = files[BOARD].replace("one list", "two lists");
   await sections.load(cx);
   assert.doesNotMatch(text(row("question-row-10")), /Sent/);
@@ -2837,7 +2837,7 @@ test("a question HQ turns into its opposite is asked again, on its board alone o
     sections.answering.link(sections.inbox.answers().groups);
     files[BOARD] = says("enable the public file sharing");
     await sections.load(cx);
-    assert.match(went("10"), /Sent 10a/, "the same question");
+    assert.match(went("10"), /Sent 10A/, "the same question");
     sections.answering.link(sections.inbox.answers().groups);
     files[BOARD] = says("disable public file sharing");
     await sections.load(cx);
@@ -2846,7 +2846,7 @@ test("a question HQ turns into its opposite is asked again, on its board alone o
     const kept = () => host.state.shared["tc.docs.answers"]?.[asking().key], old = shared["tc.docs.questions"] && docsAnswer();
     for (const id of ["question-row-10", "choice-10-b", "send-hq"]) if (id !== "question-row-10" || !row("choice-10-b")) click(row(id), cx);
     await settle();
-    assert.match(went("10"), /Sent 10b/);
+    assert.match(went("10"), /Sent 10B/);
     if (old) assert.deepEqual([docsAnswer(), kept().early], [old, undefined], "the doc's old question keeps its own answer");
   }
 });
@@ -2915,8 +2915,8 @@ test("a correction started on the Docs page shows here, though the doc has worde
   const was = docsAnswer();
   host.state.shared["tc.docs.questions"] = [{ ...doc, questions: [{ ...doc.questions[0], key: "k9", title: "The menu look?" }] }];
   const now = (more) => { host.state.shared["tc.docs.answers"] = { [doc.key]: { said: { k1: was, k9: { pick: "b", note: "", asked: was.asked, ...more } } } }; tick(); return went("10") || text(row("question-row-10")); };
-  assert.match(now({ corrects: { sent: was.sent - 1 } }), /Sent 10a/, "one from before that answer is no correction of it");
-  assert.match(now({ corrects: { sent: was.sent } }), /Your pick 10b/);
+  assert.match(now({ corrects: { sent: was.sent - 1 } }), /Sent 10A/, "one from before that answer is no correction of it");
+  assert.match(now({ corrects: { sent: was.sent } }), /Your pick 10B/);
 });
 
 test("a pick on a question that was sent back, taken back, leaves it sent back", async () => {
@@ -3020,9 +3020,9 @@ test("Decided opens what you last answered, with every choice on its own line an
   assert.deepEqual(arrows(), ["chevron-down.svg"], "and there to close it by");
   assert.deepEqual(rows(), [`${doc}#10`, `${doc}#11`, "#7"]);
   const ten = row(`decided-${doc}#10`);
-  assert.match(text(ten), /^10Question 10\d+:\d\d[ap]maThreebOne listcNone$/, "in the order they were asked");
+  assert.match(text(ten), /^10Question 10\d+:\d\d[ap]mAThreeBOne listCNone$/, "in the order they were asked");
   assert.equal(findAll(ten, (el) => el.kind === "svg" && el.arg === "mods/tc-docs/check.svg").length, 1);
-  assert.equal(text(row(`decided-${doc}#11`)), "11Question 11aBluebRed", "sent along with the one above, which has the time for both");
+  assert.equal(text(row(`decided-${doc}#11`)), "11Question 11ABlueBRed", "sent along with the one above, which has the time for both");
   assert.match(text(row("decided-#7")), /^7Question 7\d+:\d\d[ap]m/);
   click(row("section-decided"), cx);
   assert.equal(rows().length, 3, "still there while it closes");
@@ -3116,15 +3116,15 @@ test("the folded sidebar's check opens the same answers in a card, open there wh
 test("a question that's back with no answer says it was asked before, and what you picked then", async () => {
   const at = async (line, more) => { const page = await inbox({ board: `## Needs you\n- ${line}\n`, terminals: [hq], agents: [{ address: "t1", pane: "p1" }], ...more }); await until(() => page.side.inbox.questions.length); return text(page.row(`question-row-${parseInt(line, 10)}`)); };
   assert.match(await at("7. gone: question 7, with a third way (a, pick: keep it / b: drop it / c: wait)."), /gone · Recommended/, "HQ starts its numbers over, so other words are another question");
-  assert.match(await at("7. gone: question 7 (a, pick: keep it / b: drop it / c: wait)."), /gone · Asked again after you picked 7a: keep it$/);
+  assert.match(await at("7. gone: question 7 (a, pick: keep it / b: drop it / c: wait)."), /gone · Asked again after you picked 7A: keep it$/);
   assert.doesNotMatch(await at("8. gone: question 7 (a, pick: keep it / b: drop it)."), /Asked again/, "another number is another question");
   // Its doc went since, so its words are all there is to tell it by.
-  assert.match(await at("10. gone: question 10 (a: three / b, pick: one list).", { gone: true }), /Asked again after you picked 10b/);
+  assert.match(await at("10. gone: question 10 (a: three / b, pick: one list).", { gone: true }), /Asked again after you picked 10B/);
   assert.doesNotMatch(await at("10. gone: which price goes first (a: three / b, pick: one list).", { gone: true }), /Asked again/);
   const page = await inbox({ board: "## Needs you\n- 7. gone: question 7 (a, pick: keep it / b: drop it / c: wait).\n", terminals: [hq], agents: [{ address: "t1", pane: "p1" }] });
   await until(() => page.side.inbox.questions.length);
   page.row("question-row-7"); click(page.row("question-row-7"), page.cx); click(page.row("choice-7-b"), page.cx); click(page.row("question-row-7"), page.cx);
-  assert.match(text(page.row("question-row-7")), /Your pick 7b: drop it$/, "until you pick now");
+  assert.match(text(page.row("question-row-7")), /Your pick 7B: drop it$/, "until you pick now");
 });
 
 test("in the folded sidebar's card, words cut for room are in full on hover", async () => {
@@ -3141,7 +3141,7 @@ test("a doc's new question under an old number isn't the one you answered", asyn
     const page = await inbox({ entries: (doc) => [{ id: "e", kind: "decided", minutes: 5, ...answered("7", "a", "blue", "b, red", doc) }] });
     host.state.shared["tc.docs.questions"] = [asking({ path: page.doc, key: "~/plan.md", questions: [{ ...asking().questions[0], id: "7", title }] })];
     host.state.shared["tc.docs.needs"] = [{ path: page.doc, title: "Checkout", ask: "Choose.", at: Date.now() }];
-    assert.equal(/Asked again after you picked 7a/.test(text(page.row("inbox-list"))), again, title);
+    assert.equal(/Asked again after you picked 7A/.test(text(page.row("inbox-list"))), again, title);
     assert.equal(Boolean(page.row("section-decided")), !again, "and Decided keeps the old one");
   }
 });
@@ -3155,7 +3155,7 @@ test("a doc's new question under an old number isn't the one you answered when H
     host.state.shared["tc.docs.needs"] = [{ path: page.doc, title: "Checkout", ask: "Choose.", at: Date.now() }];
     const [ask] = page.side.inbox.answers().groups.flatMap((group) => group.asks);
     assert.deepEqual([Boolean(ask.boardKey), ask.path, ask.inDoc], [true, page.doc, title]);
-    assert.equal(/Asked again after you picked 7a/.test(text(page.row("inbox-list"))), again, title);
+    assert.equal(/Asked again after you picked 7A/.test(text(page.row("inbox-list"))), again, title);
     assert.equal(Boolean(page.row("section-decided")), !again);
   }
 });
@@ -3188,13 +3188,13 @@ test("an answer in your own words is the one that's checked, in quotes, and a no
   assert.match(text(row("decided-#8")), /\u201cBoth, on paper\.\u201d$/);
   assert.equal(findAll(row("decided-#8"), (el) => el.kind === "svg" && el.arg === "mods/tc-docs/check.svg").length, 1);
   assert.match(text(rest("decided-#8")), /\d[ap]m\u201cBoth, on paper\.\u201d$/, "its card has it the same way");
-  assert.match(text(rest("decided-#9")), /aYesYour note: for nowbNo$/);
+  assert.match(text(rest("decided-#9")), /AYesYour note: for nowBNo$/);
 });
 
 test("Activity's card draws a decision as its choices, and one whose words aren't that as they were written", async () => {
   const at = async (entry) => { const { rest } = await activity([{ id: "a", kind: "decided", ...entry }]); return seen(rest("activity-a")); };
   const both = { ...answered("7", "a", "keep it", "b, drop it", null) };
-  assert.match(await at(both), /^7Question 7Decided [\d:]+[ap]maKeep itbDrop it$/);
+  assert.match(await at(both), /^7Question 7Decided [\d:]+[ap]mAKeep itBDrop it$/);
   assert.match(await at({ ...both, more: "It was the calmer one." }), /It was the calmer one\./);
 });
 
@@ -3225,7 +3225,7 @@ test("an answer you gave yesterday says so in Decided and on its card", async ()
 test("a question with no number, or choices with no words, opens and shows whole like any other", async () => {
   const one = (doc) => ({ id: "e", kind: "decided", more: "Which? Picked a. Over b; c.", answers: [{ key: "k1", title: "Which?", pick: "a", note: "", back: false, doc, to: "t1" }] });
   const { doc, row, rest, cx } = await inbox({ ...OPENED, entries: (doc) => [one(doc)] }), id = `decided-${doc}#k1`;
-  assert.match(text(rest(id)), /^\?Which\?.*Picked aOver b and c$/);
+  assert.match(text(rest(id)), /^\?Which\?.*Picked AOver B and C$/);
   click(row(id), cx);
   await until(() => host.ran.length);
   assert.deepEqual(host.ran, [[`tc-docs.read=${doc}#k1`, undefined]]);

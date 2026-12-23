@@ -24,7 +24,8 @@ import { sameQuestion } from "./shared/answer-text.js";
 import { count, day, moment } from "./shared/format.js";
 import { STOPPED } from "./shared/home-data.js";
 import { harnessIcon } from "./shared/app-icon.js";
-import { answered, named } from "./shared/decision.js";
+import { answered, named, shownLetter } from "./shared/decision.js";
+import { SMALL_LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { choiceRows, idBesideIcons, letterPx } from "./shared/decided-view.js";
 import { answersTo, stillAsked } from "./shared/doc-answers.js";
 import { figures } from "./shared/figures.js";
@@ -641,7 +642,7 @@ export class Inbox {
     if (!asks.length) return null;
     const fits = (label) => !twoLines(`${TITLE} ${open} ${label}`, TEXT, room - 2 * GAP - ARROW_PX).rest;
     const label = (asks.length > 1 ? ["Use all recommended", "Use recommended"] : ["Use recommended"]).find(fits) ?? (asks.length > 1 ? "Use all" : "Use pick");
-    const picks = asks.map((ask) => `${ask.id ?? ""}${ask.options.find((o) => o.recommended).letter}`).join(" ");
+    const picks = asks.map((ask) => `${ask.id ?? ""}${shownLetter(ask.options.find((o) => o.recommended).letter)}`).join(" ");
     return h_flex().id("recommend-all").h(ROW - 4).px(6).mx(-6).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().font_normal().text_color(t.muted)
       .map(lights(t, "recommend-all", { color: t.selected })).hover((s) => s.text_color(t.foreground)).map(tipOn(t, "recommend-all", `Pick ${picks}. Nothing goes out until you press Send.`))
       .on_click((_e, cx) => { cx.stop_propagation(); for (const [group, some] of left) this.answering.recommend(group, some); cx.notify(); }).child(label);
@@ -703,14 +704,14 @@ export class Inbox {
     else moves?.stays(folds); // Closed before it went.
     const owner = this.owner(ask.path, ask.who, ask.boardKey ? null : group.to.address);
     const task = owner.goal || this.titleOf(ask.path) || "";
-    const tag = `${ask.id ?? ""}${chosen}`, named = option?.label ? `${tag}: ${option.label}` : tag, note = answer.note?.trim();
+    const tag = `${ask.id ?? ""}${shownLetter(chosen)}`, named = option?.label ? `${tag}: ${option.label}` : tag, note = answer.note?.trim();
     const words = answer.pick ? named : answer.words || note, done = Boolean(words) && !answer.sent && !answer.returned;
     const again = !answer.pick && !note && !answer.was && this.before(ask);
     // Shorter on a sidebar where the lead would leave the choice no room on its line.
     const [picked, advised] = twoLines(`Recommended ${tag}: abcdef`, TEXT, room).rest ? ["Pick", "Rec"] : ["Your pick", "Recommended"];
     // One line, always as tall: what you said or what became of it, else what the task is for, and what's recommended only
     // where nothing says that. Its choices and its card have the reasons.
-    const state = answer.sent ? (open ? `Sent ${day(answer.sent, { within: true })}${!answer.pick && answer.words ? `: ${answer.words}` : ""}` : `Sent ${answer.pick || answer.words ? `${words}${note ? `. ${note}` : ""}` : `your note: ${note}`}`) : open ? "" : answer.returned ? "Stopped with the same choices" : again ? `Asked again after you picked ${again.id}${again.pick}${again.says ? `: ${again.says}` : ""}` : answer.pick ? `${picked} ${named}${note ? `. ${note}` : ""}` : note ? `Your note: ${note}` : "";
+    const state = answer.sent ? (open ? `Sent ${day(answer.sent, { within: true })}${!answer.pick && answer.words ? `: ${answer.words}` : ""}` : `Sent ${answer.pick || answer.words ? `${words}${note ? `. ${note}` : ""}` : `your note: ${note}`}`) : open ? "" : answer.returned ? "Stopped with the same choices" : again ? `Asked again after you picked ${again.id}${shownLetter(again.pick)}${again.says ? `: ${again.says}` : ""}` : answer.pick ? `${picked} ${named}${note ? `. ${note}` : ""}` : note ? `Your note: ${note}` : "";
     const says = gone ? "No longer asked" : state || task || (open || !chosen ? "" : `${advised} ${named}`), long = textPx(`${owner.name ? `${owner.name} · ` : ""}${says}`, TEXT) > room - (owner.name && owner.app?.icon ? APP_PX : 0);
     // A press of your own closes a Send line at once, with no room left for it.
     const click = (cx) => {
@@ -776,7 +777,7 @@ export class Inbox {
   // where you choose. The recommended one has the fill until you pick, and your pick is outlined too, as Docs outlines it.
   choice(t, group, ask, option, name, picked, room, answer, gone) {
     // As it was sent while it closes, since the check is on the question's number by then.
-    const { corner, faint } = lookOf(t), sent = Boolean(answer.sent) && this.answering.opened === idOf(group, ask), locked = gone || this.answering.sending(group), id = `choice-${name}-${option.letter}`;
+    const { corner } = lookOf(t), sent = Boolean(answer.sent) && this.answering.opened === idOf(group, ask), locked = gone || this.answering.sending(group), id = `choice-${name}-${option.letter}`;
     const counts = picked || Boolean(option.recommended && !answer.pick && !answer.words && !sent);
     return h_flex().id(id).px(7).py(4).gap(GAP).items_start().rounded(corner).border_1().border_color(`${t.foreground}00`)
       .when(!locked, (el) => el.map(lights(t, id, { radius: corner - 1, color: counts ? NO_FILL : t.hover })))
@@ -784,8 +785,8 @@ export class Inbox {
       .child(div().id(`${id}-picked`).absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(corner).border_1().border_color(`${t.foreground}90`).opacity(picked ? 1 : 0).transition("opacity", PICK))
       .when(Boolean(option.more), (el) => el.map(tipOn(t, `${id}-picked`, option.more)))
       .when(!locked, (el) => el.cursor_pointer().on_click((_e, cx) => { this.answering.pick(group, ask, option.letter); cx.notify(); }))
-      // On the line its words start, so it shares their baseline. A ring around it drew soft at this size.
-      .child(line(option.letter).w(LETTER_PX).flex_none().text_color(counts ? t.foreground : faint).when(counts, (el) => el.font_medium()))
+      // A pixel past its column on both sides, so the words still start where a row's do.
+      .child(letterAt(LINE_PX, letterBox(t, id, option.letter, picked, SMALL_LETTER)).mx((LETTER_PX - SMALL_LETTER.box) / 2))
       .child(choiceWords(t, option, { on: counts, picked, sent, note: sent ? answer.note : "", room, high: LINE_PX }).id(`${id}-words`).line_height(`${LINE_PX}px`));
   }
 
@@ -793,7 +794,7 @@ export class Inbox {
   // `open` counts as answered, with its widest letter, or with `without` as not, for what a pick there can't change.
   sendWords(group, room, open = null, without = false) {
     const { answering } = this, answered = answering.waiting(group), waiting = open ? group.asks.filter((ask) => (ask === open ? !without : answered.includes(ask))) : answered, to = ` to ${group.to.name}`;
-    const letter = (ask) => (ask === open ? ask.options.map((o) => o.letter).reduce((a, b) => (textPx(b, TEXT) > textPx(a, TEXT) ? b : a)) : answering.answer(ask).pick ?? ""), ids = waiting.map((ask) => `${ask.id ?? ""}${letter(ask)}`).join(" ");
+    const letter = (ask) => (ask === open ? ask.options.map((o) => shownLetter(o.letter)).reduce((a, b) => (textPx(b, TEXT) > textPx(a, TEXT) ? b : a)) : shownLetter(answering.answer(ask).pick)), ids = waiting.map((ask) => `${ask.id ?? ""}${letter(ask)}`).join(" ");
     const named = waiting.length && waiting.every((ask) => ask.id) ? [`Send ${ids}${to}`, `Send ${ids}`] : [], counted = `Send ${waiting.length === 1 ? "answer" : `${waiting.length} answers`}`;
     // The bar is as wide as a row with no icon.
     return { words: [...named, `${counted}${to}`].find((words) => !twoLines(words, TEXT, room + INDENT_PX - BUTTON_PX).rest) ?? counted, whole: named[0] ?? `${counted}${to}` };
