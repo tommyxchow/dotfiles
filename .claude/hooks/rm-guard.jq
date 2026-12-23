@@ -13,6 +13,13 @@
 # `echo "a $${HOME}"` in auto mode without asking, take out `unreadable`, its lines
 # in rm-guard.sh and its gate in guards.sh.
 
+# It prints only `between` for a delete, whatever its path, with one shell -c script
+# before it and another after it that runs a program named by a variable, like
+# bash -c "echo hi" && rm -f /tmp/x; bash -c "\"\$REPO/try.sh\" down". Claude Code
+# can't read that script, looks for a delete by its text, and takes this one for a
+# part of it. With the delete first or last, or in a command of its own, it runs
+# (2.1.357, 35 forms, 2026-12-22).
+
 include "shell-words";
 
 # Claude Code reads past the text only in single quotes or a quoted heredoc, and
@@ -29,14 +36,19 @@ def unreadable:
       any(splits("[;&|\n]+") | select(test("\\S"));
         test("^\\s*(cat|cd|cp|echo|grep|head|jq|ls|mkdir|node|pwd|python3?|tail|touch|true|wc)(\\s|$)") | not));
 
+def between:
+  "(^|[\\s/;&|(])(ba|z|da|k)?sh(\\.exe)?\\s+(-\\S+\\s+)*-[A-Za-z]*c\\s+" as $script
+  | test($script + "[\"'][\\s\\S]*[;&|(\n]\\s*rm(dir)?\\s[\\s\\S]*" + $script + "\"(([^\"\\\\]|\\\\.)*[;&|(\n])?\\s*(\\\\\")?\\\\\\$");
+
 select(.tool_name == "Bash")
 | .tool_input.command // ""
 | if unreadable then "$$" else
   join_lines | strip_heredocs
-| commands({cd: "", lost: false, env: [], vars: {}})[]
+| if between then "between" else
+  commands({cd: "", lost: false, env: [], vars: {}})[]
 | select(.w | command_name | IN("rm", "rmdir"))
 | .w[1:][]
 | select(startswith("-") or startswith("'") | not)
 | select(gsub("\""; "")
     | . == "*" or test("^(\\$[A-Za-z_][A-Za-z0-9_]*|\\$\\{[A-Za-z_][A-Za-z0-9_]*\\})/+($|\\*/*$|\\{|\\$[A-Za-z_{])"))
-  end
+  end end

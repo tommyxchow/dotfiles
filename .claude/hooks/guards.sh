@@ -40,7 +40,9 @@ case "${CLAUDE_CODE_SHELL:-$SHELL}" in *zsh*) guard shell-parse-guard ;; esac
 deletes='(^|\\n|\\t|[^A-Za-z0-9_.-])rm(dir)? [^|;&]*[$*]'
 # Text Claude Code can't read goes to the same guard.
 unreadable='[$][$][{(]'
-[[ $input =~ $deletes || $input =~ $unreadable ]] && guard rm-guard
+# And a delete between two shell -c scripts, which can hold neither.
+between='sh .*c .*rm(dir)? .*sh .*c '
+[[ $input =~ $deletes || $input =~ $unreadable || $input =~ $between ]] && guard rm-guard
 case "$input" in *npm* | *npx* | *yarn*) guard pnpm-guard ;; esac
 # A check's name, then a pipe, then something that acts on an exit code.
 checks='(--test|[.]test[.]sh|vitest|jest|pytest|mocha|playwright|tsc|lint|biome|prettier|check|(npm|pnpm|yarn|bun|cargo|go|flutter|dart) [^|]*(test|vet|analyze|clippy))[^|]*[|].*(&&|[|][|]|[$][{]?[?])'

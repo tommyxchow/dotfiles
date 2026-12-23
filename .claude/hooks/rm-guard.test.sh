@@ -41,7 +41,19 @@ stops '`"$S/"`' 'rmdir "$S/"'
 stops 'guard every variable' 'echo hi
 rm -rf "$S"/*'
 
+# It stopped a delete between two shell scripts too, though its path is plain.
+stops 'command of its own' 'S=/tmp/x; bash -c ". $S/env.sh; \"\$REPO/try.sh\" down" && rm -f /tmp/x/plan.md; bash -c ". $S/env.sh; \"\$REPO/try.sh\" down"'
+stops 'command of its own' 'S=/tmp/x; bash -c "echo hi" && rm -f /tmp/x/plan.md; bash -c ". $S/env.sh; \"\$REPO/try.sh\" down"'
+stops 'command of its own' 'S=/tmp/x; bash -c ". $S/env.sh; \$REPO/try.sh down" && rm -f /tmp/x/plan.md; bash -c ". $S/env.sh; \$REPO/try.sh down"'
+stops 'command of its own' 'S=/tmp/x
+(timeout 40 bash -c ". $S/env.sh; \"\$REPO/try.sh\" down \$D | tail -1") && rm -f "$(cygpath /tmp)/x/plan.md"
+timeout 40 bash -c ". $S/env.sh; \"\$REPO/try.sh\" down \$D | tail -1"'
+
 # It ran each of these.
+passes 'S=/tmp/x; (timeout 40 bash -c ". $S/env.sh; \"\$REPO/try.sh\" down \$D | tail -1") && rm -f "$(cygpath /tmp)/x/plan.md"'
+passes 'rm -f /tmp/x/plan.md; S=/tmp/x; bash -c ". $S/env.sh; \"\$REPO/try.sh\" down"; bash -c ". $S/env.sh; \"\$REPO/try.sh\" down"'
+passes 'S=/tmp/x; bash -c ". $S/env.sh; \"\$REPO/try.sh\" down" && rm -f /tmp/x/plan.md; bash -c "echo hi"'
+passes 'bash -c "echo \"\$D\" a" && rm -f /tmp/x/plan.md; bash -c "echo \"\$D\" a"'
 passes 'S="/tmp/x"; rm -rf $S/try/x'
 passes 'rm -r "${S:?}/try/x"'
 passes 'rm -rf "${S:?}"/*'

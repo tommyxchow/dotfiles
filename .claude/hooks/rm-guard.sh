@@ -5,7 +5,8 @@
 # write them, so the agent fixes it alone. rm-guard.jq lists them. PowerShell's
 # deletes are refused there without a prompt, so they aren't this hook's.
 #
-# It also stops a command Claude Code can't read, which it asks about in case a
+# It also stops a delete between two shell -c scripts, which Claude Code misreads,
+# and a command Claude Code can't read, which it asks about in case a
 # delete is hidden in it. rm-guard.jq says which, and when that can go.
 #
 # Exit 2 blocks the command and shows stderr to the agent; exit 0 lets it run, as
@@ -20,6 +21,10 @@ found=$(jq -r -L "$here" -f "$here/rm-guard.jq" <<<"$input" 2>/dev/null | tr -d 
 [ -n "$found" ] || exit 0
 if [ "$found" = '$$' ]; then
   echo 'Blocked, and nothing ran: Claude Code can'"'"'t read `$${` or `$$(` in a command and would stop to ask. Write that text with the Write tool.' >&2
+  exit 2
+fi
+if [ "$found" = between ]; then
+  echo 'Blocked, and nothing ran: Claude Code can'"'"'t read the `-c` script after this delete and would stop to ask, whatever the path. Run the delete in a command of its own, with the folder'"'"'s full path.' >&2
   exit 2
 fi
 echo "Blocked, and nothing ran: Claude Code would stop this delete at a permission prompt, since \`${found%%$'\n'*}\` could mean far more than you intend if a variable is empty. Write the folder's full path, or guard every variable in it, like \`\"\${DIR:?}/\${name:?}\"\` or \`\"\${DIR:?}\"/*\`." >&2
