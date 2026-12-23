@@ -3,7 +3,8 @@
 # terminal (tc.agent=hq), `session-start.sh notice` prints only the line to
 # Read the skill's core, from its own fast entry, so a slow --apply in the
 # other run can't time out and drop it. The plain run prints a warning when
-# the session name isn't hq or the session isn't the one HQ recorded, what
+# the session name isn't hq, another live session is named hq too, or the
+# session isn't the one HQ recorded, what
 # `finished-workers.sh --apply` ended, a warning about a second background
 # wait, what reminders.sh prints about workers with no wait and unread
 # closes, and a warning about the board's length. Quiet in every other
@@ -39,8 +40,10 @@ fi
 
 # Workers' cross-session messages go to the session named hq.
 if [ -n "$session" ]; then
-  name=$(claude agents --json 2>/dev/null |
-    jq -r --arg s "$session" '.[] | select(.sessionId == $s) | .name // empty' 2>/dev/null | tr -d '\r')
+  live=$(claude agents --json 2>/dev/null | tr -d '\r')
+  name=$(printf '%s' "$live" | jq -r --arg s "$session" '.[] | select(.sessionId == $s) | .name // empty' 2>/dev/null | tr -d '\r')
+  printf '%s' "$live" | jq -r --arg s "$session" --arg p "$(printf '%s' "$me" | jq -r '.foreground.pid // empty' | tr -d '\r')" '.[] | select(.name == "hq" and .sessionId != $s and (.pid | tostring) != $p)
+    | "Another live session is named hq too, in \(.cwd) (process \(.pid)), so a message to hq can reach either one. Tell the user in your first sentence, and see step 1 of pickup.md."' 2>/dev/null
   if [ -n "$name" ] && [ "$name" != hq ]; then
     echo "Your session name is $name, not hq, so workers' messages to hq don't reach you. Ask the user to type /rename hq."
   fi

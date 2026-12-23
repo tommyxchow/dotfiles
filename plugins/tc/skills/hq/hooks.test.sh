@@ -268,6 +268,13 @@ has "^This terminal is HQ\. The hq skill's core is .*/hq/SKILL\.md\.$" "on start
 start startup s1
 [ -z "$out" ] || { echo "FAIL  session start, a healthy HQ's plain run is quiet, got: $out"; failed=1; }
 
+# A second live session named hq, as an old HQ that was never renamed.
+cp "$stub/agents.json" "$stub/one.json"
+jq '. + [{pid: 7, sessionId: "s0", name: "hq", cwd: "/x/old"}]' "$stub/one.json" >"$stub/agents.json"
+start startup s1
+has "^Another live session is named hq too, in /x/old \(process 7\)" "a second live hq is said"
+cp "$stub/one.json" "$stub/agents.json"
+
 start compact s2
 has "session name is hq-old, not hq.*/rename hq" "a wrong session name asks for /rename hq"
 start compact s3

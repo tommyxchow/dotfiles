@@ -16,13 +16,17 @@ label() { hc get "$1" --json 2>/dev/null | jq -r --arg k "$2" '.labels[$k] // em
 
 echo "== You"
 session="unknown"
+live=$(claude agents --json 2>/dev/null | tr -d '\r')
 if [ -n "$CLAUDE_PID" ]; then
-  session=$(claude agents --json 2>/dev/null |
-    jq -r --arg p "$CLAUDE_PID" '.[] | select((.pid | tostring) == $p) | .name // "none"' | tr -d '\r')
+  session=$(printf '%s' "$live" | jq -r --arg p "$CLAUDE_PID" '.[] | select((.pid | tostring) == $p) | .name // "none"' | tr -d '\r')
 fi
 printf '%s, tc.agent=%s, session name %s, context %s\n' "$HC_TERMINAL_ID" \
   "$(printf '%s' "$me" | jq -r '.labels["tc.agent"] // "none"')" "${session:-unknown}" \
   "$(printf '%s' "$me" | jq -r '.labels.ctxhigh // .labels.ctx // "unknown"')"
+
+# Messages go by name, so with two sessions named hq one can reach the wrong HQ.
+printf '%s' "$live" | jq -r --arg p "$CLAUDE_PID" '.[] | select(.name == "hq" and (.pid | tostring) != $p)
+  | "Another live session is named hq too, in \(.cwd) (process \(.pid)), so a message to hq can reach either one. Tell the user in your first sentence, and see step 1 of pickup.md."' 2>/dev/null
 
 # Autopilot outlives a compaction and the HQ that turned it on.
 if [ -s "$state/autopilot" ]; then

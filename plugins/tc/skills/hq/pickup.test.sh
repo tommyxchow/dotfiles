@@ -28,16 +28,17 @@ case "$1" in
 esac
 EOF
 printf '#!/bin/bash\nexit 0\n' >"$stub/bin/gh"
+printf '#!/bin/bash\necho '"'"'[{"pid": 5, "name": "hq", "cwd": "/x/me"}, {"pid": 7, "name": "hq", "cwd": "/x/old"}]'"'"'\n' >"$stub/bin/claude"
 # Node on Windows needs a drive path, both for the script and for home.
 native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 printf '#!/bin/bash\nexec node "%s" "$@"\n' "$(native "$here/../../../../bin/activity.mjs")" >"$stub/bin/activity"
-chmod +x "$stub/bin/hc" "$stub/bin/gh" "$stub/bin/activity"
+chmod +x "$stub/bin/hc" "$stub/bin/claude" "$stub/bin/gh" "$stub/bin/activity"
 [ "$(PATH="$stub/bin:$PATH"; command -v hc)" = "$stub/bin/hc" ] || { echo "FAIL  the fake hc isn't the one found, so nothing ran" >&2; exit 1; }
 echo '{"terminals":[]}' >"$stub/ls.json"
 
 home=$(native "$tmp/home")
 run() {
-  (cd "$tmp" && HOME="$tmp/home" USERPROFILE="$home" HERDR_APP_HOME="" STUB="$stub" HC_TERMINAL_ID=t1 PATH="$stub/bin:$PATH" bash "$hq/pickup.sh" 2>&1)
+  (cd "$tmp" && HOME="$tmp/home" USERPROFILE="$home" HERDR_APP_HOME="" STUB="$stub" HC_TERMINAL_ID=t1 CLAUDE_PID=5 PATH="$stub/bin:$PATH" bash "$hq/pickup.sh" 2>&1)
 }
 # section <how its heading starts>: the lines up to the next heading.
 section() { printf '%s\n' "$out" | awk -v want="== $1" '/^== / { on = index($0, want) == 1; next } on'; }
@@ -60,6 +61,7 @@ date +%s >"$state/hq/autopilot"
 out=$(run)
 rm -f "$state/hq/autopilot"
 printf '%s\n' "$out" | grep -qE '^Autopilot has been on since [0-9]{2}:[0-9]{2}[AP]M\. Read autopilot\.md\.$' || { echo "FAIL  it says when autopilot is on"; failed=1; }
+[ "$(printf '%s\n' "$out" | grep -c '^Another live session is named hq too, in /x/old (process 7)')" = 1 ] && printf '%s\n' "$out" | grep -q 'session name hq,' || { echo "FAIL  a second live hq is said, and its own isn't, got: $(section You)"; failed=1; }
 pushes=$(section "Pushes to main that CI failed" | sort)
 [ "$pushes" = "CI failed on a push to main in dotfiles, by nav: fix the nav flicker https://github.com/me/dotfiles/actions/runs/1
 CI failed on a push to main in herdr, by nav: older fix https://github.com/me/herdr/actions/runs/1" ] ||
