@@ -296,7 +296,7 @@ export default class Docs extends View {
     cx.spawn((cx) => this.activity.log.watch(cx));
     cx.spawn((cx) => this.activity.gists.watch(cx));
     cx.timer.every(TICK, (cx) => { if (playing()) { if (hushed()) this.takeHandoff(cx); return; } saveNext(); namePanes(); dropHandles(); this.nameOwnTab(cx); this.activity.find(cx); this.comeBack(); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.wasTyping) this.typeOn(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc) || this.answers.heard(doc)) cx.notify(); } this.freeKeys(); });
-    cx.timer.every(1000, (cx) => { if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active); });
+    cx.timer.every(1000, (cx) => { if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active, this.looking()); });
     cx.timer.every(1000, (cx) => { if (this.cheers && this.looking() && seeing()) cx.notify(); });
     cx.timer.every(1000, (cx) => this.loadAgain(cx));
     cx.timer.every(TICK, (cx) => { if (this.onScreen()) ([HOME, AGENTS].includes(this.active) ? this.home.rest : this.resting).left(cx); });
@@ -2714,7 +2714,7 @@ export default class Docs extends View {
       // Heard wherever it's let go of, over another pane too.
       .child(div().id("press").absolute().size(0).on_window_mouse_up("left", () => { this.sweeping = null; }))
       .children(this.wasTyping ? [keeps.stand(this.wasTyping, cx, () => { this.wasTyping = null; })] : [])
-      .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height, top: this.top(), motion: this.motion, docs: this.docs, chip: (t, doc) => this.chip(t, doc), show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); }, follow: (link, cx) => this.openLink(link, NOWHERE)(cx), cheer: () => this.cheer() }, cx))))
+      .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height, top: this.top(), motion: this.motion, docs: this.docs, chip: (t, doc) => this.chip(t, doc), show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); }, follow: (link, cx) => this.openLink(link, NOWHERE)(cx), cheer: () => this.cheer(), looking: this.looking() }, cx))))
       .when(this.width > 0 && ![HOME, AGENTS].includes(this.here()), (e) => e.child(doc ? (covered ? div() : this.page(t, doc, cx)) : this.comes(div()).flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx))))
       .child(this.code.ruler(cx))
       .children(doc ? this.contentsMenu(t, doc) : [])

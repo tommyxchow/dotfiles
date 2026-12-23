@@ -16,6 +16,7 @@ import { docs } from "./home-docs.js";
 import { HomeData } from "./home-facts.js";
 import { Looks } from "./home-looks.js";
 import { Pictures } from "./home-pictures.js";
+import { HIGH, Parade, parade } from "./parade.js";
 import { LEAVING, agentsLine, needs, headlineOf } from "./home-needs.js";
 import { HIDDEN } from "./home-parts.js";
 import { repos } from "./home-repos.js";
@@ -92,13 +93,14 @@ export class HomePage {
   constructor(log) {
     this.log = log; this.data = new HomeData(); this.looks = new Looks(); this.pictures = new Pictures(); this.cards = new HoverCards(); this.views = new RowViews([...OWN.keys()].map((part) => part.name).concat([HOME, AGENTS].map((id) => `bar-${id}`))); this.parts = new Map(); this.clicks = new Clicks();
     this.looked = new LastLook(); this.held = new HeldList(); this.heldRows = new HeldList(); this.rest = new Resting(); this.rest.cards.add(this.cards); this.asks = { were: new Map() }; this.allNeeds = this.allAsked = false; this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
-    this.awake = this.ticked = Date.now();
+    this.awake = this.ticked = Date.now(); this.parade = new Parade();
   }
 
-  // Once a second while `id` is the page on screen.
-  tick(cx, id) {
+  // Once a second while `id` is the page on screen. `looking` is whether the window is in front too.
+  tick(cx, id, looking = false) {
     this.look();
     if (id === HOME) this.looked.tick();
+    if (id === HOME && this.parade.waits && this.atTop(looking)) cx.notify();
     if ([this.held, this.heldRows].filter((list) => list.tick()).length) cx.notify();
     this.data.tick(cx);
     this.looks.tick(cx); this.pictures.tick(cx);
@@ -106,6 +108,8 @@ export class HomePage {
     const minute = Math.floor(Date.now() / 60_000);
     if (minute !== this.minute || this.isStale() !== this.staleDrawn) { this.minute = minute; cx.notify(); }
   }
+  // Whether someone sees the room over Home's headline.
+  atTop(looking) { return looking && this.scrolls.get(HOME).offset().y < HIGH / 2; }
   leave() { this.views.putOut(); this.held.drop(); this.heldRows.drop(); this.rest.here.clear(); this.cards.reset(); }
   // A new review moves every row under it, and an agent that starts, closes or changes state every card after it, so while the pointer
   // moves over the page they stay as they were, as the sidebar's agents do. Never from old or missing facts, which would then stay up.
@@ -183,9 +187,9 @@ export class HomePage {
   }
 
   // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, docs, chip, show(id), actionOn(path), follow(link) }, where `top` is
-  // how far under the bar a page starts and `docs` every doc, or null until they've been read, `cheer()` the line under an all clear, and `chip(t, doc)` says what kind one is.
+  // how far under the bar a page starts and `docs` every doc, or null until they've been read, `cheer()` the line under an all clear, `chip(t, doc)` says what kind one is, and `looking` whether the page is on screen in the window in front.
   draw(t, id, page, cx) { return this.views.drawing(cx, () => this.whole(t, id, page, cx)); }
-  whole(t, id, { width, height, top, motion, docs, chip, show, actionOn, follow, cheer }, cx) {
+  whole(t, id, { width, height, top, motion, docs, chip, show, actionOn, follow, cheer, looking = false }, cx) {
     if (window()?.visible) this.look();
     this.staleDrawn = this.isStale(); this.minute = Math.floor(Date.now() / 60_000);
     this.rest.waits = false;
@@ -197,9 +201,13 @@ export class HomePage {
     const said = headlineOf(view.needs), tinted = id === HOME && said.clear;
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) motion.forget(LEAVING);
+    // In the room over the headline, which a short page doesn't have. A view of its own, since what turns there would redraw the page.
+    const marching = id === HOME && top >= HIGH ? this.parade.look(this.log, cx, this.atTop(looking), now) : null;
+    this.parade.across(marching, width, cx);
     return div().relative().size_full().text_size(TEXT).text_color(t.foreground).child(this.rest.on(div().id(`page-${id}`)).size_full().overflow_y_scroll().track_scroll(scroll)
       .child(div().relative().w_full().flex_none()
         .child(wash(t.finished, WASH).id("tint-green").opacity(tinted ? 1 : 0).transition("opacity", DRIFT))
+        .children(marching ? [this.views.part(t, "parade", (t) => parade(t, marching, { width, left: at.left }), div().absolute().top(top - HIGH - 2).left(0).right(0).h(HIGH).overflow_hidden())] : [])
         .child(div().id("page-rows").pl(at.left).pt(top).pb(64)
           .on_mouse_move((_e, cx) => this.holdRows(cx)).on_hover((over, cx) => (over ? this.holdRows(cx) : this.freeRows(cx)))
           .child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx)))))
