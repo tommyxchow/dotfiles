@@ -29,7 +29,7 @@ import { slash } from "./shared/docs-open.js";
 import { GOES_MS, NEXT, NO_FILL, PICK, Motion, checkOver, lit } from "./shared/motion.js";
 import { LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { shownLetter } from "./shared/decision.js";
-import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
+import { ICON, ROW, TEXT, lookOf, nested } from "./shared/look.js";
 import { iconButton, sendWords, solidButton, textButton } from "./shared/buttons.js";
 import { iconPx, named as naming, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
 import { tipOn } from "./shared/tip.js";
@@ -587,7 +587,7 @@ export class Answers {
     return (below && bar ? bar.box : (el) => el)(lit(t, `answered-${q.key}`, h_flex(), { radius: lookOf(t).box }).w_full().items_start().line_height(1.5).rounded(lookOf(t).box).child(edge(lookOf(t).box, below ? t.border : `${t.foreground}90`)).when(!below, (e) => e.bg(pickedFill(t, true))).cursor_pointer()
       .on_click((_e, cx) => { if (open) this.unfolded.delete(key); else this.unfolded.add(key); cx.notify(); })
       // Their own words show whole, under the pick they came with.
-      .child(inside(h_flex()).flex_1().min_w(0).px(14).py(below ? 11 : 12).gap(LETTER_GAP).items_start()
+      .child(inside(h_flex()).flex_1().min_w(0).px(14).py(12).gap(LETTER_GAP).items_start()
         .when(below, (e) => e.child(div().flex_1().min_w(0).text_size(13).font_medium().text_color(t.muted).child("Hide the other choices")).children(this.changes(t, doc, q)))
         .when(!below, (e) => e.children(option ? [this.letter(t, q, option, true)] : []).child(v_flex().flex_1().min_w(0).gap(2).child(div().text_color(t.foreground).when(named, (e) => e.font_semibold()).child(says)).child(this.foot(t, doc, q, option, answer))))));
   }
@@ -597,7 +597,7 @@ export class Answers {
       .children(saysOf(option, answer).slice(1).map((words) => div().text_color(t.foreground).child(words)));
   }
   changes(t, doc, q) {
-    return !needsYou(doc, state()) ? [] : [lit(t, `change-${q.key}`, h_flex(), { color: t.selected }).flex_none().h(28).px(8).my(-4.25).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted)
+    return !needsYou(doc, state()) ? [] : [lit(t, `change-${q.key}`, h_flex(), { radius: nested(lookOf(t).box, 8), color: t.selected }).flex_none().h(28).px(8).my(-4.25).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted)
       .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change")];
   }
   // How tall that line is, for the picked choice to end at. One not drawn yet is counted from its words.
