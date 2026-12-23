@@ -313,7 +313,7 @@ export class ActivityPage {
     const says = reading ? [] : story(t, id, entry, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room: width, past: said });
     const picture = !reading && fitted(t, this.gists.picture(entry), width);
     if (picture) says.push(drawn(picture).rounded(RADIUS).border_1().border_color(t.border));
-    const links = linkRow([report, ...linksOf(t, id, entry)].filter(Boolean)).map((el) => el.text_size(TEXT));
+    const links = linkRow([report, ...linksOf(t, id, entry, this.live.get(entry.by)?.address)].filter(Boolean)).map((el) => el.text_size(TEXT));
     const inside = [...says, ...took, ...links, ...(reading ? [this.report(t, entry, width, layout, docs, cx)] : [])];
     return box.bg(t.hover).child(row).when(inside.length > 0, (el) => el.child(v_flex().pl(PAD + text).pr(PAD).pb(10).gap(8).text_size(ROW_TEXT).line_height(1.5).children(inside)));
   }

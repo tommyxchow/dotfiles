@@ -10,6 +10,7 @@ import { clock, day, daysAgo } from "./format.js";
 import { harnessIcon } from "./app-icon.js";
 import { gistLines } from "./gist-view.js";
 import { answersStory } from "./decided-view.js";
+import { goToSession } from "./doc-session.js";
 import { inDocs } from "./docs-open.js";
 import { appsIn } from "./harness.js";
 import { ICON, lookOf } from "./look.js";
@@ -132,9 +133,13 @@ const LINKS = 4; // A row of them, with the report's. A longer story links the r
 // What went wrong has no report, and its runs are where to read on, so those are all there.
 const isCommit = (link) => /\/commit\//.test(link), isRun = (link) => /\/actions\/runs\//.test(link);
 const proofOf = ({ kind, links }) => { const runs = links.filter(isRun), commits = links.filter(isCommit); return kind === "wrong" ? (runs.length ? runs : commits).slice(-LINKS) : (commits.length ? commits : runs).slice(-1); };
-export function linksOf(t, id, entry) {
+// `address` is the session it came from, for as long as that one runs, and `leaving` is done before going there.
+export function linksOf(t, id, entry, address = null, leaving = () => {}) {
   const proof = proofOf(entry), links = [...entry.links.filter((link) => !isCommit(link) && !isRun(link)).slice(0, LINKS - proof.length), ...proof];
-  return links.map((link, i) => linkTo(t, `${id}-link-${i}`, linkName(link), /^https?:/i.test(link) || inDocs(link) ? link : `Copy ${link}`, (cx) => follow(link, cx), entry.kind !== "wrong" && proof.includes(link)).max_w(160).text_ellipsis_middle());
+  const drawn = links.map((link, i) => linkTo(t, `${id}-link-${i}`, linkName(link), /^https?:/i.test(link) || inDocs(link) ? link : `Copy ${link}`, (cx) => follow(link, cx), entry.kind !== "wrong" && proof.includes(link)).max_w(160).text_ellipsis_middle());
+  // The faint proof stays last.
+  if (address) drawn.splice(entry.kind === "wrong" ? drawn.length : drawn.length - proof.length, 0, linkTo(t, `${id}-session`, "Go to session", null, (cx) => { leaving(cx); goToSession(address); }).flex_none());
+  return drawn;
 }
 
 // The story's lines, each a paragraph of its own.
@@ -174,8 +179,8 @@ export class ChatCopy {
 // "Shipped 8:36pm by nav-menu", or "Decided 8:36pm for nav-menu", since you decide what a session asked, with the day for one that isn't today's.
 const since = (at, now) => (daysAgo(at, now) <= 0 ? clock(at) : `${day(at, { now, spelled: true })} at ${clock(at)}`);
 // `app` is its session's harness, whose icon goes before the name, and `runs` whether that's running. One with its line of times
-// (took-view.js) has when it shipped at the end of that, and only an earlier day is said here.
-export const credit = (t, entry, now, app = null, runs = false) => h_flex().items_center().children(entry.took && daysAgo(entry.at, now) <= 0 ? (entry.by || !entry.repo ? [] : [div().child(`In ${entry.repo}`)]) : [div().flex_none().child(`${kindOf(entry.kind).says} ${entry.took ? day(entry.at, { now, spelled: true }) : since(entry.at, now)}${entry.by ? ` ${entry.kind === "decided" ? "for" : "by"}\u00a0` : entry.repo ? ` in ${entry.repo}` : ""}`)])
+// (took-view.js) has when it shipped at the end of that, and only an earlier day is said here. What kind it is always comes first.
+export const credit = (t, entry, now, app = null, runs = false) => h_flex().items_center().child(div().flex_none().child(`${kindOf(entry.kind).says}${!entry.took ? ` ${since(entry.at, now)}` : daysAgo(entry.at, now) > 0 ? ` ${day(entry.at, { now, spelled: true })}` : ""}${entry.by ? ` ${entry.kind === "decided" ? "for" : "by"}\u00a0` : entry.repo ? ` in ${entry.repo}` : ""}`))
   .children(entry.by ? [...harnessIcon(t, `credit-${entry.id}`, app, runs).map((el) => el.mr(NAME_GAP)), div().min_w(0).truncate().child(entry.by)] : []);
 // Whose a row is: the session, or the repo for one no session is known for.
 export const whose = (entry) => entry.by || (entry.repo ? `in ${entry.repo}` : "");

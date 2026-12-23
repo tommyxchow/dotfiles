@@ -7,7 +7,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { home, readTextFile, run } from "herdr";
 import { GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, dayHeading, goTo, heading, line, nameOf, sized } from "./parts.js";
-import { COLUMN, answeredCard, cardIcon, cardTop, columnOf } from "./shared/inbox-cards.js";
+import { COLUMN, answeredCard, cardIcon, cardTop } from "./shared/inbox-cards.js";
 import { Pipeline, countsOf, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
 import { Reviews } from "./reviews.js";
 import { Work, hueName, hueOf, linesOf } from "./work.js";
@@ -307,13 +307,13 @@ export class Sections {
   entryCard(t, entry, more, { now, address, app, gist, title, width }) {
     const id = `card-${entry.id}`, leave = (go) => (_e, cx) => { this.cards.hide(cx); go(); };
     const report = entry.report && linkTo(t, `${id}-report`, "Open the report", "Open it in Docs", (cx) => { this.cards.hide(cx); run(`tc-docs.report=${entry.id}`); }).flex_none();
-    // One answer alone looks as it does on the Inbox's card.
+    // One answer alone has its choices as the Inbox's card does, under its kind's icon as every card here.
     const [one, another] = toldIn(entry) ?? [], alone = one && !another && !one.back, by = div().id(`${id}-by`).text_color(t.dim).when(Boolean(address), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(leave(() => goTo(address)))).child(credit(t, entry, now, app, Boolean(address)));
     // Its words and links start where its title does.
-    const column = alone ? columnOf(one.id) : COLUMN, inset = (el) => el.pl(column), titled = (words) => this.copy.titled(t, `${id}-copy`, entry, words, { width: room, size: TEXT }), room = width - 2 * CARD_SIDE - column;
-    return v_flex().gap(8).child(alone ? answeredCard(t, one, { under: by, titled }) : cardTop(t, cardIcon(kindIcon(t, entry.kind)), titled(title), by))
+    const inset = (el) => el.pl(COLUMN), titled = (words) => this.copy.titled(t, `${id}-copy`, entry, words, { width: room, size: TEXT }), room = width - 2 * CARD_SIDE - COLUMN;
+    return v_flex().gap(8).child(alone ? answeredCard(t, one, { under: by, mark: kindIcon(t, entry.kind), titled }) : cardTop(t, cardIcon(kindIcon(t, entry.kind)), titled(title), by))
       .children(alone ? [] : [...story(t, id, entry, gist, { room, past: title }), ...tookLine(t, id, entry, room).map((line) => div().child(line))].map(inset))
-      .children(linkRow([report, ...linksOf(t, id, entry)].filter(Boolean)).map(inset))
+      .children(linkRow([report, ...linksOf(t, id, entry, address, (cx) => this.cards.hide(cx))].filter(Boolean)).map(inset))
       .when(more.length > 0, (el) => el.child(v_flex().mt(4).pt(8).border_t(1).border_color(t.border).child(div().text_color(t.dim).child("Earlier today")).children(more.slice(0, EARLIER).map((one) => h_flex().id(`${id}-${one.id}`).gap(GAP).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
         .on_click(leave(() => run(`tc-docs.activity=${one.id}`))).child(kindIcon(t, one.kind)).child(line(this.gists.title(one)).flex_1().min_w(0)).child(line(day(one.at, { now })).flex_none().text_color(t.dim))))
         .when(more.length > EARLIER, (list) => list.child(div().pl(INDENT_PX).text_color(t.dim).child(`and ${more.length - EARLIER} more in Activity`)))));

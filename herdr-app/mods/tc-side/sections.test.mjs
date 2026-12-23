@@ -2783,6 +2783,17 @@ test("a failed run links each of its runs, and what shipped has one quiet link t
   assert.deepEqual(names({ kind: "shipped", links: [commit(1), run(1), "https://a.test/", commit(2)] }), ["a.test", "abc1232"]);
 });
 
+test("an entry goes to its session while that runs, before the faint link to its commit", async () => {
+  const { linksOf } = await loadMod("../shared/activity-view.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme()), commit = "https://github.com/me/app/commit/abc1231def", did = [];
+  host.reset({ terminals: [{ address: "t9" }], panes: [] });
+  const drawn = (entry, address) => linksOf(t, "x", entry, address, () => did.push("left")), entry = { kind: "shipped", links: ["https://a.test/", commit] };
+  assert.deepEqual(drawn(entry, "t9").map(seen), ["a.test", "Go to session", "abc1231"]);
+  assert.deepEqual(drawn(entry, null).map(seen), ["a.test", "abc1231"], "and nowhere once it has closed");
+  assert.deepEqual(drawn({ kind: "wrong", links: [commit] }, "t9").map(seen), ["abc1231", "Go to session"], "where the run is what to look at");
+  click(find(drawn(entry, "t9")[1], "x-session"), { notify() {}, stop_propagation() {} });
+  assert.deepEqual([did, host.ran], [["left"], [["terminal.peek", { terminal: "t9" }]]]);
+});
+
 test("the card has the news in short, who and when, what it means, its links, and a line to paste to a session", async () => {
   const title = "A long title that runs well past the two lines a row of the sidebar has for it, so only the card can say all of it", home = tempFolder("side-test-");
   const entry = { id: "a", title, by: "nav", more: "First part.\nSecond part.", report: "2026-12-19-a.md", links: ["https://github.com/me/app/pull/12", "https://github.com/me/app/commit/abc1234def", "https://github.com/me/app/actions/runs/9", `${home.replaceAll("\\", "/")}/docs/nav/nav-plan.md`, "https://five.test/x"] };
@@ -2910,11 +2921,12 @@ test("how long it took is drawn to scale, and says the wait only where cutting i
   assert.ok(![green, gray].includes(unknown[0]), "and one nobody knows says neither");
 });
 
-test("a card with its line of times names the day only when that isn't today", async () => {
+test("a card always says its kind, and with its line of times names the day only when that isn't today", async () => {
   const { credit } = await loadMod("../shared/activity-view.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme());
   const at = NOW - 30 * 3600_000, took = { started: { at: at - 3600_000, by: "typed" }, live: { at, by: "push" } };
   assert.match(seen(credit(t, { id: "a", kind: "shipped", by: "nav", at, took }, NOW)), /^Shipped yesterday by\snav$/);
-  assert.equal(seen(credit(t, { id: "a", kind: "shipped", by: "nav", at: NOW, took }, NOW)), "nav");
+  assert.match(seen(credit(t, { id: "a", kind: "shipped", by: "nav", at: NOW, took }, NOW)), /^Shipped by\snav$/);
+  assert.equal(seen(credit(t, { id: "a", kind: "shipped", repo: "shop", at: NOW, took }, NOW)), "Shipped in shop");
 });
 
 test("a doc moved while its answers go from here is marked sent where it went", async () => {
@@ -3562,7 +3574,8 @@ test("an answer in your own words is the one that's checked, in quotes, and a no
 test("Activity's card draws a decision as its choices, and one whose words aren't that as they were written", async () => {
   const at = async (entry) => { const { rest } = await activity([{ id: "a", kind: "decided", ...entry }]); return seen(rest("activity-a")); };
   const both = { ...answered("7", "a", "keep it", "b, drop it", null) };
-  assert.match(await at(both), /^7Question 7Decided [\d:]+[ap]mAKeep itBDrop it$/);
+  assert.match(await at(both), /^7\. Question 7Decided [\d:]+[ap]mAKeep itBDrop it$/);
+  assert.match(findAll((await activity([{ id: "a", kind: "decided", ...both }])).rest("activity-a"), (n) => n.kind === "svg")[0].arg, /user-round-check/, "led by its kind's icon, as every other card");
   assert.match(await at({ ...both, more: "It was the calmer one." }), /It was the calmer one\./);
 });
 

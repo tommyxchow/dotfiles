@@ -96,11 +96,12 @@ export function questionCard(t, { ask, answer = {}, owner = {}, doc = "", when =
 }
 
 // One you answered, as the log has it (shared/decision.js), drawn as the list and Activity draw it. Nothing on it is
-// left to pick, so no choice has the filled surface of one that can be. `titled` draws its title.
-export function answeredCard(t, one, { owner = {}, doc = "", when = "", under = null, titled = (words) => words } = {}) {
-  const column = columnOf(one.id), number = div().whitespace_nowrap().font_semibold().text_color(lookOf(t).faint).child(one.id ? String(one.id) : "?");
-  return v_flex().gap(8).child(cardTop(t, number, titled(one.title), under ?? from(t, owner, { doc, when }, ROOM - column), column))
-    .child(v_flex().gap(2).children(choiceRows(t, one, { wide: idBesideIcons(one.id), high: LINE, gap: 6 })));
+// left to pick, so no choice has the filled surface of one that can be. `titled` draws its title. With a `mark`, its kind's icon in
+// Activity, that leads as on every card there, and the number is in the title.
+export function answeredCard(t, one, { owner = {}, doc = "", when = "", under = null, mark = null, titled = (words) => words } = {}) {
+  const column = mark ? COLUMN : columnOf(one.id), lead = mark ? cardIcon(mark) : div().whitespace_nowrap().font_semibold().text_color(lookOf(t).faint).child(one.id ? String(one.id) : "?");
+  return v_flex().gap(8).child(cardTop(t, lead, titled(mark && one.id ? `${one.id}. ${one.title}` : one.title), under ?? from(t, owner, { doc, when }, ROOM - column), column))
+    .child(v_flex().gap(2).children(choiceRows(t, one, { wide: column - 6, high: LINE, gap: 6 })));
 }
 
 // Whether an ask has words that aren't its questions'.
