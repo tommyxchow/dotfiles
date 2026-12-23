@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, icons, kids, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 import { div } from "../../test/fake-modules/gpui-kit.mjs";
-const { SHADE } = await loadMod("../shared/open-menu.js"), { setStill } = await import("../../shared/motion.js"), { cardRoom } = await loadMod("tc-side/rail.js");
+const { SHADE } = await loadMod("../shared/open-menu.js"), { setStill } = await import("../../shared/motion.js");
 const { textPx } = await loadMod("../shared/lines.js"), { TEXT } = await loadMod("../shared/look.js");
 
 // Runs each task a list spawns, so a test can wait for git and the badge script.
@@ -218,10 +218,12 @@ test("a space's name has all the room its letters need before its branch gets an
 // Right-clicks the first space row at `position`, with the pointer having crossed the
 // Spaces part, as GPUI reports both boxes in window px; returns the popup Herdr was asked for.
 async function rightClickRow({ part, row, position, narrow = false, gitAnswered = true }) {
-  host.reset({ spaces: [{ id: "s1", name: "web-dashboard", folder: FOLDER, active: true, tabs: [] }], exec: checkout() });
+  // Folded, the only one there is isn't drawn.
+  host.reset({ spaces: [{ id: "s1", name: "web-dashboard", folder: FOLDER, active: true, tabs: [] }, ...(narrow ? [{ id: "s2", name: "docs", folder: `${FOLDER}-2`, active: false, tabs: [] }] : [])], exec: checkout() });
   const { SpaceList } = await loadMod("tc-side/spaces.js");
   const { cx, settle } = context();
   const list = new SpaceList(cx, false);
+  if (narrow) list.shown.add("s2");
   if (gitAnswered) list.refreshGit([JSON.stringify([null, FOLDER])], cx);
   await settle();
   list.width = part.width;
@@ -307,6 +309,18 @@ test("Spaces is as tall as its rows, up to where a drag left it, and the others 
   assert.equal(style(rows().at(-1), "pb"), 6, "which isn't counted as the row's own");
 });
 
+test("folded, each space is its letter with one gap under them all, and the only one there is takes no room", async () => {
+  for (const [spaces, tall] of [[1, 0], [2, 2 * 32 + 1 + 12], [11, 11 * 32 + 10 + 12]]) {
+    const { side, draw, rows } = await spacesPart({ spaces });
+    host.state.layout = { id: "root", children: [{ id: "sidebar", size: { px: 48 } }] };
+    draw();
+    for (const one of rows()) one.handlers.on_size_change({ width: 48, height: 32 + 1 }, { timer: { after() {} } }); // With the 1 under each, the last one too.
+    if (spaces > 1) assert.equal(style(find(draw(), "sheet-spaces-part"), "pb"), 11, "which makes 12");
+    assert.equal(find(draw(), "spaces-grip"), null, "no line to drag");
+    assert.deepEqual([side.spacesTall(), rows().map(text).join("")], [tall, "S".repeat(spaces > 1 ? spaces : 0)], `${spaces}`);
+  }
+});
+
 test("a ceiling of 90 saved by the part's old least height doesn't hold more spaces back", async () => {
   const { most } = await spacesPart({ fit: { cap: 90, set: 90 } });
   assert.equal(most(), 900 - 48 - 148);
@@ -381,7 +395,7 @@ test("Spaces that starts folded counts as tall as its rows will be, so opening i
 test("a list in a block of its own, as an older layout has them, is as tall as that block", async () => {
   const { side, draw, most } = await spacesPart({ spaces: 10, total: 0 });
   side.split.alone = true;
-  assert.deepEqual([most(), side.split.below(), cardRoom(side.split)], [900, 900, 540], "up to the window's height, and a card as before");
+  assert.deepEqual([most(), side.split.below()], [900, 900], "up to the window's height");
   assert.equal(find(draw(), "spaces-grip"), null, "with nothing beside it to give room to");
   assert.equal(kids(draw()).length, 1);
   assert.equal(draw().elementId, undefined, "in a box that fills it, past which it scrolls");

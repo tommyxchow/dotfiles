@@ -7,12 +7,12 @@ import { main } from "./test/herdr-layout.mjs";
 
 const at = (layout, ...path) => path.reduce((node, i) => node.children[i], layout);
 
-test("the sidebar's top and its lists move to tc-side, the lists as one block, and its foot stays on Herdr's", () => {
+test("the sidebar's top and its lists move to tc-side, the lists as one block, and so does its foot", () => {
   const tc = tcLayout(main(), "0.1.20");
 
   assert.deepEqual(at(tc, 0, 0).content, { mod: "tc-side", props: { part: "top" } });
   assert.deepEqual([at(tc, 0, 2).content, at(tc, 0, 2).children, at(tc, 0, 2).divider], [{ mod: "tc-side", props: { part: "lists" } }, undefined, undefined]);
-  assert.deepEqual(at(tc, 0, 3).content, { mod: "sheet-side", props: { part: "foot" } });
+  assert.deepEqual(at(tc, 0, 3).content, { mod: "tc-side", props: { part: "foot" } });
 });
 
 test("macOS's own window buttons start in line with the headings under them, on the line of the page icons", () => {
@@ -119,6 +119,7 @@ test("a part Herdr renamed stops the build and says which panel lost its place",
     ["sidebar-top", "sidebar-head", /tc-side \(sidebar-top\), tc-docs \(pages\)\./],
     ["sheet-side", "sheet-bar", /tc-side \(sidebar-top\)/],
     ["sidebar-lists", "lists", /: tc-side \(sidebar-lists\)\./],
+    ["foot", "bottom", /: tc-side \(sidebar-footer\)\./],
     ["sheet-tabs", "sheet-strip", /: tc-tabs\./],
     ["changes", "review", /: tc-changes\./],
   ]) assert.throws(() => tcLayout(renamed(from, to), "9.9.9"), lost, from);

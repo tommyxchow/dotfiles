@@ -5,10 +5,9 @@
 // Prints the layout; install.sh compares it with layouts/tc.json and writes it on a
 // change. It starts from the app's main.json, so every change Herdr makes to its
 // layout arrives on the next install, and swaps in tc-files and tc-changes for the
-// panels, tc-tabs for the row of tabs over the sheet, tc-pane for the strip over each terminal, tc-menu for a right-click in one, tc-notice for the notices, and tc-side for the sidebar's top and its lists: Inbox, spaces and agents. tc-docs is ours alone: its
+// panels, tc-tabs for the row of tabs over the sheet, tc-pane for the strip over each terminal, tc-menu for a right-click in one, tc-notice for the notices, and tc-side for the sidebar: its top, its lists, which are Inbox, spaces and agents, and its foot. tc-docs is ours alone: its
 // part for the page buttons goes under the sidebar's top row, and it answers clicks on its docs in terminals.
-// The foot of the sidebar stays on Herdr's sheet-side, so it keeps following
-// Herdr's updates. Node ids and the layout's options stay the same, so the sizes Herdr saved for `tc` in
+// Node ids and the layout's options stay the same, so the sizes Herdr saved for `tc` in
 // layouts/.state and the Look choices in settings.json keep applying. This replaces
 // `layout.clone`, which refuses a name that already has saved choices.
 //
@@ -36,7 +35,7 @@ const OURS = {
   changes: () => "tc-changes",
   "sheet-tabs": () => "tc-tabs",
   "sheet-pane": () => "tc-pane",
-  "sheet-side": (props) => (props?.part === "foot" ? "sheet-side" : "tc-side"),
+  "sheet-side": () => "tc-side",
 };
 
 // The buttons for Home, Agents, Docs and Activity where the sidebar's top row has no room for them: a column with it folded,
@@ -84,7 +83,7 @@ export function tcLayout(main, version) {
 
 // Our panels a layout has no place for. A part Herdr renamed would otherwise be left as Herdr's own, or as nothing, with
 // no word of it. Each has to be there by its mod, and one of the sidebar's by its part.
-const SIDEBAR = [["sidebar-top", "tc-side", "top"], ["pages", "tc-docs", "row"], [LISTS, "tc-side", "lists"]];
+const SIDEBAR = [["sidebar-top", "tc-side", "top"], ["pages", "tc-docs", "row"], [LISTS, "tc-side", "lists"], ["sidebar-footer", "tc-side", "foot"]];
 function missingFrom(layout) {
   const found = [], look = (node, id) => {
     if (!node || typeof node !== "object") return;

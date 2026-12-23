@@ -4,9 +4,11 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { besideCard, CardRows, CARD_AS } from "./parts.js";
+import { besideCard, CardRows, CARD_AS, CARD_PAD } from "./parts.js";
+import { grownRoom } from "./sidebar.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { GROUP } from "./shared/folded.js";
 import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights, pop } from "./shared/motion.js";
 import { REVIEW_ICON } from "./shared/review-card.js";
@@ -16,12 +18,6 @@ import { stateColor, stateMark } from "./shared/work-states.js";
 const COUNTED = ["wrong", "working", "waiting", "done", "shipped"];
 // Sooner than a row's card: that one says more about what you can read already, and this is the only way to who's there.
 const OPEN = 200;
-// The parts of the window over and under what Inbox and Agents share are never less than this, less a margin.
-const AROUND = 140;
-export const cardRoom = (split) => Math.max(240, ((split.own ? 0 : split.below()) || 400) + AROUND);
-
-// The room on each side of the line over the reviews.
-const RULE = 4;
 
 export class Rail {
   constructor(split) { this.split = split; this.cards = new HoverCards(undefined, OPEN); this.rows = new CardRows(); }
@@ -32,8 +28,8 @@ export class Rail {
     const idle = counts.idle ?? 0, rows = COUNTED.map((state) => [state, counts[state]]).filter(([, count]) => count);
     const agents = Boolean(rows.length || idle || face);
     if (!agents && !reviews) return null;
-    // They aren't agents, so a line is over them, as in the open sidebar.
-    const ruled = agents && reviews > 0;
+    // They aren't agents, so they're a group of their own.
+    const apart = agents && reviews > 0 ? GROUP : 0;
     // Every mark in one column and every number in the next, as wide as the widest.
     const wide = Math.ceil(Math.max(...[...rows.map(([, count]) => count), ...(reviews ? [reviews] : [])].map((count) => figuresPx(count, TEXT)), 8));
     const row = (id, mark, count) => h_flex().id(`count-${id}`).h(ROW).w_full().gap(5).items_center().justify_center().child(h_flex().w(14).flex_none().justify_center().children(mark ? [mark] : [])).child(div().w(wide).flex_none().children(count ? [count] : []));
@@ -42,12 +38,11 @@ export class Rail {
       // With nothing going on, how many rest, or the one there is, like HQ on its own, so there's still a way to it.
       .when(!rows.length && agents, (el) => el.child(h_flex().id(idle ? "count-idle" : "agents-face").h(ROW).items_center().justify_center().text_color(t.dim).child(idle ? figures(idle, TEXT) : face)))
       .when(holding, (el) => el.child(row("holding", svg("mods/tc-side/circle-pause.svg").size(ICON).text_color(t.muted))))
-      .when(ruled, (el) => el.child(div().h(1).mx(8).my(RULE).flex_none().bg(t.border)))
-      .when(reviews > 0, (el) => el.child(row("reviews", svg(REVIEW_ICON).size(ICON).flex_none().text_color(t.muted), div().font_medium().text_color(t.foreground).child(figures(reviews, TEXT)))));
-    const high = (Math.max(rows.length, agents ? 1 : 0) + (holding ? 1 : 0) + (reviews ? 1 : 0)) * ROW + (ruled ? 2 * RULE + 1 : 0);
+      .when(reviews > 0, (el) => el.child(row("reviews", svg(REVIEW_ICON).size(ICON).flex_none().text_color(t.muted), div().font_medium().text_color(t.foreground).child(figures(reviews, TEXT))).mt(apart)));
+    const high = (Math.max(rows.length, agents ? 1 : 0) + (holding ? 1 : 0) + (reviews ? 1 : 0)) * ROW + apart;
     return this.cards.float("agents-counts", group, "top_left", this.cards.live("agents-counts") && ((over) => besideCard(t, pop(v_flex(), this.cards.up, { left: -6 }).id("agents-card").on_mouse_move(() => this.split.still.moves("agents"))
       .on_hover((on, cx) => { over(on, cx); if (on) this.split.still.moves("agents"); else this.split.still.leaves("agents", cx); }), high)
       // In one block: Herdr leaves the room over a list's first row out of how far it scrolls, which cut its last row.
-      .child(this.rows.draw(t, "agents-card-list", cardRoom(this.split), [v_flex().flex_none().children(list(CARD_AS))]))));
+      .child(this.rows.draw(t, "agents-card-list", grownRoom() - 2 * CARD_PAD, [v_flex().flex_none().children(list(CARD_AS))]))));
   }
 }

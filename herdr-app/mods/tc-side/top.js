@@ -10,11 +10,9 @@ import { EDGE, ENDS, TALL, buttonPx, pageRow, pagesPlace, rowStart } from "./sha
 import { lightsRoom, sidebarMode, toggleSidebar } from "./sidebar.js";
 import { iconButton } from "./shared/buttons.js";
 import { ROW } from "./shared/look.js";
-import { HERDRS, SEARCH } from "./shared/search.js";
-import { shortcutFor } from "./shared/shortcut.js";
+import { SEARCH } from "./shared/search.js";
+import { searchSays } from "./shared/shortcut.js";
 
-// Until the installer has pointed the shortcut at our search it opens Herdr's list, and is still the one to show.
-const shortcut = () => shortcutFor(SEARCH.name, SEARCH.args.name) || shortcutFor(HERDRS.name);
 // A press on a button isn't the start of a drag of the window.
 const pressed = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
 
@@ -26,7 +24,7 @@ export function topRow(t, { narrow, width }) {
   const label = narrow ? "Expand sidebar" : sidebarMode() === "hide" ? "Hide sidebar" : "Collapse sidebar";
   const toggle = pressed(iconButton("sheet-sidebar-toggle", "mods/workspace-chrome/sidebar.svg", true, t, () => toggleSidebar(), label));
   if (narrow) return h_flex().size_full().justify_center().pt(11).items_center().child(toggle);
-  const keys = shortcut(), find = () => pressed(iconButton("sheet-search", "mods/tc-docs/search.svg", true, t, () => run(SEARCH.name, SEARCH.args), keys ? `Search or run (${keys})` : "Search or run"));
+  const find = () => pressed(iconButton("sheet-search", "mods/tc-docs/search.svg", true, t, () => run(SEARCH.name, SEARCH.args), searchSays()));
   const top = pagesPlace(width) === "top", button = top ? buttonPx(width) : ROW;
   // Zoomed far out beside macOS's buttons there's no room for both, and search would slide under them.
   const ends = top || width - rowStart() - EDGE >= ENDS * ROW ? [find(), toggle] : [toggle];

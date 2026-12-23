@@ -38,7 +38,7 @@ import { menuTall, openMenu } from "./shared/open-menu.js";
 import { foldArrow, lights } from "./shared/motion.js";
 import { DEFAULT_COLOR, PALETTE, STRONG, lettersOn, markFill } from "./shared/space-colors.js";
 import { tipOn } from "./shared/tip.js";
-import { RAIL_H } from "./parts.js";
+import { BETWEEN, CELL } from "./shared/folded.js";
 import { countsOf } from "./pipeline.js";
 import { popupSpot } from "./popup-spot.js";
 
@@ -553,6 +553,8 @@ export class SpaceList {
     };
     const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_color(t.dim).child(collapsed ? "…" : "Loading…");
     if (!remote.length) {
+      // The only one there is says nothing by its letter, and there's no other to go to.
+      if (collapsed && rows.length < 2) return [];
       if (loading(null) && !rows.length) { this.keys = ["loading"]; return [loadingRow(null)]; }
       this.keys = rows.map((r) => `space-${r.w.id}`);
       this.activeAt = rows.findIndex(r => r.w.active);
@@ -759,14 +761,15 @@ export class SpaceList {
       );
   }
 
-  // The folded sidebar's: its color, or its letter or emoji. How its agents are is in the counts under it.
+  // The folded sidebar's: its letter on its color, or its emoji, since the colors alone come round again after a few. How its
+  // agents are is in the counts under it.
   compact({ w, g, known }, t, fill) {
-    const emoji = EMOJI.exec(w.name)?.[0], { corner, apart } = lookOf(t);
+    const emoji = EMOJI.exec(w.name)?.[0], { corner } = lookOf(t);
     return railCell(h_flex()
       .id(`space-${w.id}`)
       .w(RAIL_W)
-      .h(RAIL_H)
-      .mb(apart)
+      .h(CELL)
+      .mb(BETWEEN)
       .rounded(corner)
       .justify_center()
       .items_center()
@@ -776,10 +779,7 @@ export class SpaceList {
       .on_click(() => run("space.select", { id: w.id }))
       .on_mouse_down("right", (e) => this.menu(w, e, known ? g : undefined))
       .map(tipOn(t, `space-${w.id}`, w.name))
-      // The same mark as the open list (the color dot a size up), so a folded space is still recognised.
-      .child(lettersOn() ? letterMark(w.name, fill, 18, 10.5)
-        : emoji ? div().text_size(14).child(emoji)
-        : div().size(12).rounded(4).bg(fill).opacity(w.active ? 1 : 0.75)));
+      .child(emoji && !lettersOn() ? div().text_size(14).child(emoji) : letterMark(w.name, fill, 18, 10.5)));
   }
 
   rows(t, collapsed, sp) {

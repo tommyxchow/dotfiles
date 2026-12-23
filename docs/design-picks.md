@@ -175,7 +175,16 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** 183a, a count per state, with the full list on hover, in the same order as the open sidebar.
 - **Lost:** an icon for every agent, one ring, and one icon.
 - **Why:** "just need the essentials and a summary", with the agents a hover away.
-- **Source:** 12/20, `style-sheet`. Live.
+- **Source:** 12/20, `style-sheet`. Live, in the spacing below.
+
+### Folded, the sidebar is groups and gaps
+
+![The folded sidebar before and after, with the card its red number opens](design-picks/folded-groups.webp)
+
+- **Won:** 146b, the quietest of five: no lines, one gap between the groups, spaces by their letter, search on top, and the red number and its card as one shape.
+- **Lost:** lines between groups, a tray behind each, and words under the icons.
+- **Why:** "it doesn't need to go that crazy, just do whatever's recommended, good, optimal, consistent." The gap under the red number felt weird: lists with nothing in them still took their space, so now one that's empty takes none.
+- **Source:** 12/22, `folded-side`. Live.
 
 ### Home shows a bit of everything
 

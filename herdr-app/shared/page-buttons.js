@@ -2,19 +2,22 @@
 // they are: the row over a page says which one it is, and has no way to the others. Open, the sidebar has them at the start
 // of its top row (tc-side/top.js). There they share all the room up to search, with their names where all four fit, and as
 // wide icon buttons where they don't. Only the page you're on is filled, and with none open, like on an agent's tab, none is.
-// Folded they're a column under it, and beside macOS's own buttons in a very narrow sidebar a line under it
+// Folded they're a column under it, with search over them, and beside macOS's own buttons in a very narrow sidebar a line under it
 // (tc-docs/pages-row.js). Docs says how many are unread, by a dot on its icon and by the number after its name. The ones
 // that need you have the Inbox.
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { focused, layout, setShared, shared } from "herdr";
+import { focused, layout, run, setShared, shared } from "herdr";
 import { pressPage } from "./docs-open.js";
 import { figures } from "./figures.js";
+import { BETWEEN, CELL, GLYPH } from "./folded.js";
 import { count } from "./format.js";
 import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./look.js";
 import { LIT, NEXT, NO_FILL, isStill, lit, more } from "./motion.js";
 import { PAGES, shownPage } from "./pages.js";
+import { SEARCH } from "./search.js";
+import { searchSays } from "./shortcut.js";
 import { DEFAULT_SIDEBAR_WIDTH, SIDEBAR, expanded, findNode, lightsRoom } from "./sidebar.js";
 import { SLIDES, hush } from "./quiet.js";
 import { tipOn } from "./tip.js";
@@ -97,18 +100,18 @@ const pageStop = (t, page, el) => el.id(`page-${page.id}-stop`).rounded(lookOf(t
 
 // One page's button. `width` is how wide it is, `icon` where its icon starts, and `fades` what its name is drawn with while it
 // shows or is on its way out. `inRow` is for one in a row, whose fill is the row's own, `makesRoom` says the row is sharing
-// out its room again, and `moves` is how it gets from one width to the next.
-function pageButton(t, page, { width = ROW, icon = (width - ICON) / 2, named = false, fades = null, inRow = false, makesRoom = false, moves = (el) => el } = {}) {
-  const tall = inRow ? TALL : ROW, id = `page-${page.id}`, here = page.id === shownPage(), unread = unreadOn(page), says = unreadSays(unread), whole = wholeName(page);
+// out its room again, and `moves` is how it gets from one width to the next. `glyph` is how large its icon is.
+function pageButton(t, page, { width = ROW, glyph = ICON, icon = (width - glyph) / 2, named = false, fades = null, inRow = false, makesRoom = false, moves = (el) => el } = {}) {
+  const tall = inRow ? TALL : CELL, id = `page-${page.id}`, here = page.id === shownPage(), unread = unreadOn(page), says = unreadSays(unread), whole = wholeName(page);
   return lit(t, id, h_flex(), here ? more(t) : {}).relative().h(tall).w(width).flex_none().items_center().cursor_pointer().map((el) => moves(el, "width"))
     .text_size(TEXT).font_medium().text_color(here ? t.foreground : t.muted).hover((s) => s.text_color(t.foreground)).when(here && !inRow, (e) => e.bg(lookOf(t).page))
     // A press on one isn't the start of a drag of the window, and none gets to the stop under it, which would take the keyboard.
     .map((el) => ["left", "right", "middle"].reduce((el, button) => el.on_mouse_down(button, (_e, cx) => cx.stop_propagation()), el)).on_click((_e, cx) => { pressPage(page.id); cx.notify(); })
     .map(tipOn(t, id, !named ? whole : unread ? says : null)).accessibility_label(whole)
-    .child(moves(div().id(`${id}-face`).absolute().top(0).left(icon).h(tall), "left").flex().items_center().child(svg(page.icon).size(ICON).flex_none())
+    .child(moves(div().id(`${id}-face`).absolute().top(0).left(icon).h(tall), "left").flex().items_center().child(svg(page.icon).size(glyph).flex_none())
       .when(Boolean(fades), (e) => e.child(fades(h_flex().id(`${id}-name`)).absolute().top(0).bottom(0).left(ICON + BESIDE).gap(BESIDE).items_center().whitespace_nowrap()
         .child(page.name).when(unread > 0, (e) => e.child(comes(t, div().id(`${id}-count`), makesRoom).flex_none().text_color(t.unread_words).child(figures(unread, TEXT))))))
-      .when(unread > 0, (e) => e.child(div().id(`${id}-dot`).absolute().top((tall - ICON) / 2 - 2).left(ICON / 2 + 5).size(6).rounded(3).bg(t.unread).opacity(named ? 0 : 1).transition("opacity", LIT))));
+      .when(unread > 0, (e) => e.child(div().id(`${id}-dot`).absolute().top((tall - glyph) / 2 - 2).left(glyph / 2 + 5).size(6).rounded(3).bg(t.unread).opacity(named ? 0 : 1).transition("opacity", LIT))));
 }
 
 // A name has faded before its icon slides far, and comes once the icon is there, so none is read over the next button.
@@ -116,8 +119,10 @@ const NAME_OUT = { duration: 80, easing: "ease-out" }, NAME_IN = { duration: 100
 // So does the number, once Docs has made room for it. Where the row makes none, like in a sidebar just opened, it's there at once.
 const comes = (t, el, room) => { const here = t.motion?.here?.("page-count") ?? true; return el.opacity(here || !room ? 1 : 0).transition("opacity", NAME_IN); };
 
-// The column under the folded top row, and the line under a very narrow one.
-export const pageColumn = (t) => PAGES.map((page) => div().relative().flex_none().child(pageStop(t, page, div().absolute().inset_0())).child(pageButton(t, page, { width: RAIL_W })));
+// The column under the folded top row, search first as it's over everything there is, and the line under a very narrow one.
+const searchCell = (t) => lit(t, "rail-search", h_flex()).h(CELL).w(RAIL_W).flex_none().items_center().justify_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
+  .map(tipOn(t, "rail-search", searchSays())).accessibility_label(searchSays()).on_click(() => run(SEARCH.name, SEARCH.args)).child(svg("mods/tc-docs/search.svg").size(GLYPH));
+export const pageColumn = (t) => [searchCell(t), ...PAGES.map((page) => div().relative().mt(BETWEEN).flex_none().child(pageStop(t, page, div().absolute().inset_0())).child(pageButton(t, page, { width: RAIL_W, glyph: GLYPH })))];
 export const pageLine = (t, width = sidebarWidth()) => pagesAt(t, spots(width - 2 * EDGE - 1, false).all);
 
 // Which page was filled last, for each view, so its fill fades out where it was once no page is open.

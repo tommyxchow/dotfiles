@@ -3,6 +3,7 @@
 // each have their own copy (Apache License 2.0, herdr-app/LICENSE in the dotfiles repo).
 
 import { layout, layoutOptions, run, setShared, settings, shared, window } from "herdr";
+import { blocksTall } from "./folded.js";
 
 export const SIDEBAR = { id: "sidebar" };
 export const DEFAULT_SIDEBAR_WIDTH = 268;
@@ -20,7 +21,19 @@ export function lightsRoom(root = layout()) {
 }
 export const sidebarMode = () => layoutOptions().sidebar_button === "hide" ? "hide" : "rail";
 export const sidebarWidthKey = (name = shared("layout")) => JSON.stringify(["sidebar.width", name]);
-export const resizeSidebar = px => run("layout.resize", { ...SIDEBAR, px });
+// The blocks in it that are another height with it folded go in the same go, or for a frame each would be drawn in the other's room.
+export function resizeSidebar(px) {
+  run("layout.resize", { ...SIDEBAR, px });
+  fitBlocks(px);
+}
+// It asks only for those that are off, since Herdr keeps their heights.
+export function fitBlocks(width, only = null) {
+  const root = layout();
+  for (const [id, px] of Object.entries(blocksTall(!expanded(width)))) {
+    const now = !only || only === id ? findNode(root, id)?.size?.px : undefined;
+    if (now !== undefined && now !== px) run("layout.resize", { id, px });
+  }
+}
 // A hidden sidebar leaves the sheet at the window's edge, so a margin takes its place.
 // Both changes go out together: one resize for the terminals, not two.
 const MARGIN = { id: "sheet-left-margin" };

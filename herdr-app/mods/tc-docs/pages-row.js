@@ -4,13 +4,12 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { layout, run } from "herdr";
-import { ROW } from "./shared/look.js";
+import { PAGES_OPEN, PAGES_TOP as TOP, blocksTall } from "./shared/folded.js";
 import { EDGE, TALL as BUTTON, pageColumn, pageLine, pagesPlace } from "./shared/page-buttons.js";
-import { PAGES } from "./shared/pages.js";
 import { findNode } from "./shared/sidebar.js";
 
-const ID = "pages", TOP = 2, UNDER = 6;
-const TALL = { top: 4, line: TOP + BUTTON + UNDER, column: TOP + PAGES.length * ROW + UNDER };
+const ID = "pages", UNDER = 6;
+const TALL = { top: PAGES_OPEN, line: TOP + BUTTON + UNDER, column: blocksTall(true)[ID] };
 
 // The part is as tall as what's in it. Herdr keeps the height, so it's asked for only when it's off.
 export function fitPages() {

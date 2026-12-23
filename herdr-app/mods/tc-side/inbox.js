@@ -11,10 +11,10 @@ import { heldOn, questionsOn, unreadable } from "./asks.js";
 import { Answering, idOf } from "./answering.js";
 import { listedAgents, needingYou } from "./agents.js";
 import { OwnWords, keeps, opens } from "./own-words.js";
-import { ARROW_PX, CARD_AS, CARD_PAD, DOT_PX, GAP, HEADING_BOTTOM, HEADING_TOP, HELD, HOLDING, INDENT_PX, LINE_PX, RAIL_H, RETRY_MS, SIDES_PX, TICK_MS, YOU, besideCard, CardRows, dayHeading, firstFew, goTo, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
+import { ARROW_PX, CARD_AS, CARD_PAD, DOT_PX, GAP, HEADING_BOTTOM, HEADING_TOP, HELD, HOLDING, INDENT_PX, LINE_PX, RETRY_MS, SIDES_PX, TICK_MS, YOU, besideCard, CardRows, dayHeading, firstFew, goTo, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
 import { answeredCard, choiceWords, columnOf, docCard, questionCard } from "./shared/inbox-cards.js";
-import { cardRoom } from "./rail.js";
-import { Split, toggleSidebar } from "./sidebar.js";
+import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
+import { CELL, GLYPH, GROUP } from "./shared/folded.js";
 import { openList, slash } from "./shared/docs-open.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
 import { asksStill, isDealtWith, taskOf, DOC_LIST, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
@@ -66,8 +66,6 @@ const TINT = HEAD_PX + END_PX;
 const PAST_PX = HEAD_PX + END_PX - 2;
 // 18%: at the 8% the Docs homepage has over 170px, green over these 48 was lost on a dark sidebar.
 const TINT_STRENGTH = "2e";
-// The folded sidebar's one cell with 4px around it, between two lines, kept when there is nothing to show in it.
-const RAIL_ROOM = RAIL_H + 8, RAIL_PX = RAIL_ROOM + 2;
 // Bolder than the icons around it, since it's the one that says you're done.
 const CHECK = "mods/tc-side/check-bold.svg", PENCIL = "mods/tc-side/pencil.svg";
 // A choice's letter, in a column as wide as an icon so its words start where a row's would, and
@@ -330,7 +328,7 @@ export class Inbox {
   // It has that room until it has closed.
   pastOpen() { return this.past.open || Boolean(this.motion?.folds.has(PAST)); }
   // How tall it ends up, which Spaces makes way for.
-  need() { return this.narrow ? RAIL_PX : Math.ceil(HEAD_PX + this.tall() + (this.past.rows ? 1 + PAST_PX + this.tall(this.past.laid) : END_PX)); }
+  need() { return this.narrow ? (this.railed ? CELL + GROUP : 0) : Math.ceil(HEAD_PX + this.tall() + (this.past.rows ? 1 + PAST_PX + this.tall(this.past.laid) : END_PX)); }
   // Only once what folds has, or Spaces would jump under it. The draw a fold ends with asks again.
   needs(cx) { if (this.persist && !this.folding() && this.split.inbox !== this.need()) this.fitSoon(cx); }
   folding() { return Boolean(this.motion?.folds.has(ALL) || this.motion?.folds.has(PAST)); }
@@ -411,8 +409,11 @@ export class Inbox {
     if (this.wasTyping || this.own.strays(this.answers().groups) || this.answering.owes(this.answers().groups)) cx?.timer.after(0, (cx) => this.write(cx));
     const part = v_flex().id("sheet-inbox-part").w_full().text_size(TEXT).on_hover((over, cx) => this.pointed(over, cx)).on_mouse_move(() => { this.moving = Date.now(); this.split.still.moves("inbox"); })
       .children(this.wasTyping ? [keeps.stand(this.wasTyping, cx, () => { this.wasTyping = null; })] : []);
-    if (narrow) this.needs(cx);
-    if (narrow) return part.h(RAIL_PX).border_b(1).border_color(t.border).child(this.rail(t, cx));
+    if (narrow) {
+      const cell = this.rail(t, cx);
+      this.railed = Boolean(cell); this.needs(cx);
+      return part.when(this.railed, (el) => el.items_center().pb(GROUP).child(cell));
+    }
     motionOf(t)?.forget(CARD_LIST);
     const rows = this.rows(t, width, false, cx);
     if (this.reveal) this.scrollTo(cx);
@@ -480,11 +481,12 @@ export class Inbox {
     let rows = card.open ? this.rows(t, CARD_AS, true, cx) : null;
     if (card.open && !names.length && !(card.look && lately) && !this.leaves.length && !this.split.still.of("inbox")?.length) this.shut();
     if (!card.open) { this.reveal = rows = null; this.leaves = []; motionOf(t)?.forget(CARD_LIST); this.split.still.drew("inbox", null); }
-    const cell = names.length ? railCell(t, "answer-count", card.open ? "" : `${TITLE}: ${firstFew(names)}`, big(names.length)).when(card.open, (el) => el.bg(`${needsHue(t, true)}33`))
-      : clear || card.open ? railCell(t, "answer-clear", card.open ? "" : "Inbox: nothing needs you", svg(CHECK).size(16).text_color(clear ? t.finished : t.muted)).when(!card.open && !lately, (el) => el.on_click(() => unfold())) : null;
-    return v_flex().items_center().child(this.rule(t, RAIL_ROOM).w_full()).child(h_flex().h(RAIL_ROOM).items_center().children(!cell ? [] : names.length || lately || card.open
-      ? [Popover.new("answer-card").anchor("top_left").open(card.open).track_focus(card.handle).on_open_change((open, cx) => this.showCard(open, cx)).trigger(cell).when(card.open, (el) => el.content(this.answerCard(t, rows, cx)))]
-      : [cell]));
+    const cell = names.length ? railCell(t, "answer-count", card.open ? "" : `${TITLE}: ${firstFew(names)}`, big(names.length)).map((el) => el.bg(`${needsHue(t, true)}${card.open ? "33" : "2e"}`))
+      : clear || card.open ? railCell(t, "answer-clear", card.open ? "" : "Inbox: nothing needs you", svg(CHECK).size(GLYPH).text_color(clear ? t.finished : t.muted)).when(!card.open && !lately, (el) => el.on_click(() => unfold())) : null;
+    // Null with nothing to say, like while it's all still being read, and then its group isn't there.
+    return cell && (names.length || lately || card.open)
+      ? Popover.new("answer-card").anchor("top_left").open(card.open).track_focus(card.handle).on_open_change((open, cx) => this.showCard(open, cx)).trigger(cell).when(card.open, (el) => el.content(this.answerCard(t, rows, cx)))
+      : cell;
   }
 
   showCard(open, cx) {
@@ -528,9 +530,9 @@ export class Inbox {
   leave(cx, go) { this.cards.hide(cx); go(); if (this.card.open) this.showCard(false, cx); }
 
   answerCard(t, rows, cx) {
-    const { card } = this, most = cardRoom(this.split) - ROW - 2 * CARD_PAD;
+    const { card } = this, most = grownRoom() - ROW - 2 * CARD_PAD;
     if (this.reveal) this.scrollTo(cx, card.rows.scroll);
-    return besideCard(t, pop(v_flex(), card.up, { left: -6 }).id("answer-card-inside").track_focus(card.handle).on_hover((over, cx) => this.pointed(over, cx)).on_mouse_move(() => { this.moving = Date.now(); this.split.still.moves("inbox"); }), RAIL_H)
+    return besideCard(t, pop(v_flex(), card.up, { left: -6 }).id("answer-card-inside").track_focus(card.handle).on_hover((over, cx) => this.pointed(over, cx)).on_mouse_move(() => { this.moving = Date.now(); this.split.still.moves("inbox"); }), CELL)
       .child(this.heading(t, CARD_AS, true)).child(card.rows.draw(t, "answer-card-list", most, rows));
   }
 

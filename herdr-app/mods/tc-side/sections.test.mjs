@@ -2533,10 +2533,34 @@ test("Spaces folded still counts as tall as it is open, so what is over it holds
   assert.equal(most(), 400);
 });
 
-test("folded, Inbox takes a mark's height, with or without one", async () => {
-  const at = async (state) => { const { draw } = await sidebar(44, state, "inbox"); return style(find(draw(), "sheet-inbox-part"), "h"); };
-  assert.equal(await at({}), 46);
-  assert.equal(await at({ machines: [{ name: null, layout: "loading" }], terminals: [], agents: [], shared: {}, files: {} }), 46);
+test("folded, Inbox takes its cell and the gap under it, and no room at all while there's nothing to say yet", async () => {
+  const at = async (state) => { const { side, draw } = await sidebar(48, state, "inbox"), el = find(draw(), "sheet-inbox-part"); return [side.inbox.need(), style(el, "pb"), kids(el).length]; };
+  assert.deepEqual(await at({}), [44, 12, 1]);
+  assert.deepEqual(await at({ machines: [{ name: null, layout: "loading" }], terminals: [], agents: [], shared: {}, files: {} }), [0, undefined, 0]);
+});
+
+test("folding and opening again asks for the blocks that are another height along with the width, and the first draw has all three lists that way", async () => {
+  const at = (px, pages, foot) => ({ id: "root", children: [{ id: "sidebar", size: { px }, children: [{ id: "pages", size: { px: pages } }, { id: "sidebar-footer", size: { px: foot } }] }] });
+  const { side, draw } = await sidebar(362, {}, "lists"), { toggleSidebar } = await loadMod("tc-side/sidebar.js");
+  const asks = () => { host.ran = []; toggleSidebar(); return host.ran.filter(([name]) => name === "layout.resize").map(([, { id, px }]) => [id, px]); };
+  host.state.layout = at(362, 4, 32); draw();
+  assert.deepEqual(asks(), [["sidebar", 48], ["pages", 178], ["sidebar-footer", 65]]);
+  side.split.total = 1000;
+  host.state.layout = at(48, 178, 65);
+  const drawn = draw();
+  assert.ok(find(drawn, "answer-count") && !find(drawn, "section-answer") && !find(drawn, "section-spaces"), "none of them is a frame behind");
+  assert.equal(side.split.total, 1000 - 174 - 33, "nor is the room they share");
+  assert.deepEqual([side.split.inbox, side.split.spaces], [44, 0], "or what each of them takes of it");
+  assert.deepEqual(asks(), [["sidebar", 362], ["pages", 4], ["sidebar-footer", 32]]);
+});
+
+test("a foot left at the other height, like by a drag, gets its own", async () => {
+  const { fitRail } = await loadMod("tc-side/sidebar.js");
+  for (const [px, foot, asks] of [[48, 32, [65]], [48, 65, []], [268, 65, [32]]]) {
+    host.reset({ window: WINDOWS, layout: { id: "root", children: [{ id: "sidebar", size: { px }, children: [{ id: "sidebar-footer", size: { px: foot } }] }] } });
+    fitRail();
+    assert.deepEqual(host.ran.map(([, args]) => args.px), asks, `${foot} at ${px}`);
+  }
 });
 
 test("Decided's heading holds still as it's opened, and what it opens has the rest of two thirds", async () => {

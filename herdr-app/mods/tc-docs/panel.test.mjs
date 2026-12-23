@@ -34,7 +34,7 @@ const here = { spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1" }, { id: "
 
 // The part of the sidebar for the page buttons, which hears the commands too.
 const ROW = { part: "row" };
-const sidebarAt = (width, px = 120) => ({ id: "root", children: [{ id: "sidebar", size: { px: width }, children: [{ id: "pages", size: { px } }] }] });
+const sidebarAt = (width, px = 178) => ({ id: "root", children: [{ id: "sidebar", size: { px: width }, children: [{ id: "pages", size: { px } }] }] });
 // The page over these files. `files` can change between loads, as a save would, and one that did has a later time.
 async function open(files = DOCS, { width = 1400, ...state } = {}) {
   const last = new Map(), saves = (name, body) => { const was = last.get(name), n = was && was.body !== body ? was.n + 1 : was?.n ?? 0; last.set(name, { body, n }); return n; };
@@ -1009,6 +1009,8 @@ test("the line and the column fill only the page you're on, and Tab stops at eac
   assert.deepEqual([stops(docs), style(find(on(null), "page-here"), "opacity")], [[0, 0, 0, 0], 0]);
   host.state.layout = sidebarAt(48);
   const column = on("docs");
+  host.ran = []; find(column, "rail-search").handlers.on_click({});
+  assert.match(JSON.stringify(host.ran[0]), /tc-search/, "search is over them");
   assert.deepEqual(pages.map((page) => style(button(column, page), "bg") !== undefined), [false, false, true, false]);
   assert.deepEqual([stops(column), find(column, "page-here")], [[0, 0, 0, 0], null]);
 });
@@ -1025,7 +1027,7 @@ test("the part under the top row holds the buttons only where that row can't, an
     return [Boolean(button(draw(), "home")), host.ran.map(([, { px }]) => px)];
   };
   assert.deepEqual([sized(430, 36), sized(430, 4)], [[false, [4]], [false, []]]);
-  assert.deepEqual([sized(48, 4), sized(48, 120)], [[true, [120]], [true, []]]);
+  assert.deepEqual([sized(48, 4), sized(48, 178)], [[true, [178]], [true, []]], "search and the four of them, with the gap to what's next");
   // Full screen takes macOS's own buttons away, which changes no size here.
   host.state.window = { platform: "macos", titlebar: "none", fullscreen: true, visible: true }; host.state.layout = { ...sidebarAt(220, 4), traffic_lights: [15, 20.5] };
   const fits = () => { host.ran = []; draw(); cx.soon(cx); return host.ran.map(([, { px }]) => px); };
@@ -1033,7 +1035,7 @@ test("the part under the top row holds the buttons only where that row can't, an
   host.state.window.fullscreen = false;
   assert.deepEqual(fits(), [40], "asked for as they come back, not a second later");
   host.state.window = { platform: "macos", visible: true };
-  assert.deepEqual([sized(160, 36), sized(159, 4)], [[false, [4]], [true, [120]]], "without them all six fit at every width it has, and under that it's folded");
+  assert.deepEqual([sized(160, 36), sized(159, 4)], [[false, [4]], [true, [178]]], "without them all six fit at every width it has, and under that it's folded");
 });
 
 const SESSION = { focused: { tab: "tab1", pane: "p1" }, panes: [{ pane: "p1", tab: "tab1" }] };

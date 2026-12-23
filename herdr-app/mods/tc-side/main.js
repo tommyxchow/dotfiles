@@ -1,7 +1,7 @@
 // Modified by tc from Herdr's sheet-side (version in mod.json), under the Apache
-// License 2.0 (herdr-app/LICENSE in the dotfiles repo). This copy draws the spaces
-// and agents parts of the `tc` layout and its top; the foot stays on Herdr's own
-// sheet-side. Changes here: the top row is drawn in top.js, with our four pages in place of Herdr's search box,
+// License 2.0 (herdr-app/LICENSE in the dotfiles repo). This copy draws all of the sidebar
+// in the `tc` layout; the list of machines its foot opens is still Herdr's own. Changes here: folded, the foot's two icons are one
+// over the other, on the line of everything over them, there are no lines between its groups, and the only space there is isn't drawn (shared/folded.js); the top row is drawn in top.js, with our four pages in place of Herdr's search box,
 // and search as an icon beside the button that folds the sidebar, both with our own tooltips; the agents list gets the sidebar's width and the view's cx, for its
 // status lines and its workers' git, and has under it the work that is no agent's here, which the folded
 // sidebar counts with them, and Activity (sections.js); over it all stays the heading of the section at the list's top edge, the Agents one first (top-heading.js); a part of its own above Spaces,
@@ -40,9 +40,10 @@ import { TOP, TopHeading } from "./top-heading.js";
 import { SpaceList } from "./spaces.js";
 import { DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitRail, lightsRoom, rememberWidth, SIDEBAR, Split, toggleSidebar } from "./sidebar.js";
 import { figures } from "./shared/figures.js";
+import { BETWEEN, CELL, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
 import { NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, WORK } from "./shared/home-data.js";
-import { TEXT, ROW, ICON, dress, lookOf } from "./shared/look.js";
+import { TEXT, ROW, ICON, RAIL_W, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
 import { Motion, afterScroll, foldArrow, lights, swap } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
@@ -55,6 +56,8 @@ import { scrollBar } from "./shared/scroll-bar.js";
 // padding on the list, scrolling to the last row would stop short of it.
 // Spaces folded to its heading has no rows, so its part holds it.
 const LIST_END = 6;
+// Folded, each space has what's between two under it, the last one too.
+const UNDER = GROUP - BETWEEN;
 // A list's heading with the space around it, which its rows' heights leave out.
 const HEADING = HEADING_TOP + ROW + 2;
 // How far over the line under Spaces a press takes hold of it, which is the space its last row has under it.
@@ -76,11 +79,13 @@ export default class SheetSide extends View {
     const redraw = () => onList(() => {});
     if (this.part === "lists") {
       this.part = "agents"; this.split = new Split();
-      this.over = ["inbox", "spaces"].map((part) => cx.new(SheetSide, { part, split: this.split, told: redraw }));
+      this.inside = []; // What's in the two views, which Herdr gives only a handle to.
+      this.over = ["inbox", "spaces"].map((part) => cx.new(SheetSide, { part, split: this.split, told: redraw, inside: this.inside }));
       this.split.still.told = (cx) => { for (const view of this.over) cx.notify(view); redraw(); };
     }
     this.split ??= options?.split ?? new Split(true);
     this.told = options?.told ?? (() => {});
+    options?.inside?.push(this);
     const persist = !checking();
     this.persist = persist;
     if (this.part === "inbox") {
@@ -111,12 +116,14 @@ export default class SheetSide extends View {
   }
 
   // `glyph` is a workspace-chrome icon's name, or the path of one of this mod's own svgs.
-  button(t, id, glyph, label, action) {
+  button(t, id, glyph, label, action, size = ICON) {
     return h_flex().id(id).size(ROW).flex_none().items_center().justify_center().rounded(lookOf(t).corner)
       .text_color(t.muted).map(lights(t, id)).hover(s => s.text_color(t.foreground)).cursor_pointer().map(tipOn(t, id, label))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(action)
-      .child(icon(glyph, ICON));
+      .child(icon(glyph, size));
   }
+  // One on the folded sidebar.
+  cell(t, id, glyph, label, action) { return this.button(t, id, glyph, label, action, GLYPH).w(RAIL_W).h(CELL); }
 
   // A list heading's button, beside its arrow.
   headingButton(t, id, glyph, label, action) {
@@ -160,11 +167,9 @@ export default class SheetSide extends View {
     const openMachines = () => openOverlay({ mod: "sheet-side", kind: "popup", width: 220, height: 320,
       props: { menu: "machines" } });
     const { app, mode } = updates();
-    const settings = this.button(t, "sheet-settings", "settings", "Settings", () => run("app.settings"))
-      .relative().when(Boolean(app.ready || (app.available && !(mode === "auto" && app.downloading))), el => el.child(div().absolute().top(3).right(3).size(5).rounded_full().bg(t.unread)));
-    if (narrow) return h_flex().size_full().items_center().justify_center()
-      .child(this.button(t, "sheet-machines", machine ? "server" : "monitor", label, openMachines).w(22))
-      .child(settings.w(22));
+    const settings = (narrow ? this.cell : this.button).call(this, t, "sheet-settings", "settings", "Settings", () => run("app.settings"))
+      .relative().when(Boolean(app.ready || (app.available && !(mode === "auto" && app.downloading))), el => el.child(div().absolute().top(narrow ? (CELL - GLYPH) / 2 - 2 : 3).right(narrow ? (RAIL_W - GLYPH) / 2 - 2 : 3).size(5).rounded_full().bg(t.unread)));
+    if (narrow) return v_flex().size_full().items_center().gap(BETWEEN).child(this.cell(t, "sheet-machines", machine ? "server" : "monitor", label, openMachines)).child(settings);
 
     // A hairline like the one over Agents: a long list ends here instead of running into the footer.
     return h_flex().size_full().px(8).items_center().justify_between().border_t(1).border_color(t.border)
@@ -176,16 +181,27 @@ export default class SheetSide extends View {
   }
 
   // The column all three are in. One that grows or shrinks moves the ones under it as it does.
-  column(agents) {
-    const [inbox, spaces] = this.over;
+  // `flips` is for the draw that folds or opens it: Herdr has the old ones of the two views over it at hand, and tells them only
+  // after, so for that one frame they're drawn right here.
+  column(agents, flips, cx) {
+    const [inbox, spaces] = flips ? this.flipped(cx) : this.over;
     return v_flex().id("sheet-lists").size_full().min_h(0).overflow_hidden()
       .on_size_change((size, cx) => { const tall = size.height / (settings().zoom ?? 1); if (tall === this.split.total) return; this.split.total = tall; cx.notify(); }) // Not for its width, which each step of a drag changes.
       .child(div().w_full().flex_none().child(inbox)).child(div().w_full().flex_none().child(spaces)).child(v_flex().w_full().flex_1().min_h(0).child(agents));
   }
 
+  // Each takes its room by how tall the other is that way, which is known only once both have been drawn that way before. The
+  // first time, they're drawn again with what the first try says.
+  flipped(cx) {
+    const { split, inside } = this, [inbox, spaces] = inside, draw = () => inside.map((view) => view.render(cx)), was = [split.inbox, split.spaces];
+    const drawn = draw();
+    Object.assign(split, { inbox: inbox.inbox.need(), spaces: spaces.spacesTall() });
+    return split.inbox === was[0] && Math.abs(split.spaces - was[1]) < 1 ? drawn : draw();
+  }
+
   // How tall Spaces' rows are together, each measured where it's drawn (spaceList).
-  rowsTall() { return this.rowKeys.reduce((sum, key) => sum + (this.rowHeights.get(key) ?? ROW), 0); }
-  spacesTall() { return (this.narrow ? LIST_END : HEADING) + this.rowsTall() + LIST_END + 1; } // The line under it is the 1.
+  rowsTall() { return this.rowKeys.reduce((sum, key) => sum + (this.rowHeights.get(key) ?? (this.narrow ? CELL + BETWEEN : ROW)), 0); }
+  spacesTall() { return this.narrow ? (this.rowKeys.length ? this.rowsTall() + UNDER : 0) : HEADING + this.rowsTall() + LIST_END + 1; } // The line under it is the 1.
   measured(cx, soon = false) {
     const tall = this.spacesTall();
     // Folded from the start, its rows were never drawn, so they count as plain ones.
@@ -195,7 +211,7 @@ export default class SheetSide extends View {
     this.told(cx);
   }
 
-  // The line under Spaces, which drags it taller or shorter. Folded it has nothing to give room to.
+  // The line under Spaces, which drags it taller or shorter. Folded it has nothing to give room to, and the folded sidebar has no line.
   grip(t) {
     const id = "spaces-grip", held = this.split.dragged !== null;
     return div().id(id).absolute().left(0).right(0).bottom(0).h(GRIP).cursor_row_resize().on_hover(this.motion.hovering(id))
@@ -242,9 +258,12 @@ export default class SheetSide extends View {
     Object.assign(this, { revealedAt: this.spaces.activeAt, narrow, drawnFolded: folded, moved: own, under, shut });
     if (reveals) this.revealSpace();
     if (this.persist) this.measured(cx, true); // For what no row's size says: one that went, or a fold that ended.
-    // Past its room the list scrolls, and its last row holds the space over the line, so a cut list runs right down to it.
-    const keys = this.rowKeys, most = this.split.spacesMost(), cut = !folded && !folds && this.spacesTall() > most + 1;
-    return v_flex().id("sheet-spaces-part").relative().w_full().min_h(0).max_h(most).when(!cut, el => el.pb(LIST_END)).border_b(1).border_color(t.border).text_size(TEXT)
+    // Past its room the list scrolls, and its last row holds the space over the line, so a cut list runs right down to it. Folded
+    // there's no line, only the gap to the next group, which stays.
+    if (narrow && !this.rowKeys.length) return div();
+    const end = narrow ? UNDER : LIST_END, keys = this.rowKeys, most = this.split.spacesMost(), cut = !folded && !folds && this.spacesTall() > most + 1;
+    const last = (i) => cut && !narrow && i === spaceRows.length - 1;
+    return v_flex().id("sheet-spaces-part").relative().w_full().min_h(0).max_h(most).when(narrow || !cut, el => el.pb(end)).when(!narrow, el => el.border_b(1).border_color(t.border)).text_size(TEXT)
       // The part's box, for a space's menu to stay inside; the pointer crosses it to reach a row.
       .on_mouse_move(e => { this.spaces.area = e.bounds; })
       .on_window_mouse_move((e, cx) => {
@@ -254,7 +273,6 @@ export default class SheetSide extends View {
       .on_window_mouse_up("left", (_e, cx) => this.dropSpaces(cx))
       .when(!narrow, el => el.child(this.heading(t, h_flex().gap(6).child(div().text_color(t.muted).child("Spaces")).when(folded, el => el.child(figures(allSpaces.length, TEXT))),
         this.headingButton(t, "sheet-new-space", "plus", "New space", () => run("space.new"))).mt(HEADING_TOP).mx(8)))
-      .when(narrow, el => el.pt(LIST_END))
       .child(v_flex().relative().w_full().min_h(0)
         .child(v_flex().id("sheet-spaces").w_full().min_h(0).px(narrow ? 0 : 8)
           .overflow_y_scroll().track_scroll(this.scroll)
@@ -267,9 +285,9 @@ export default class SheetSide extends View {
           })
           .on_mouse_up("left", (_e, cx) => this.cancelSpaceDrag(cx))
           .children(this.motion.spread("spaces", !folded, () => spaceRows.map((row, i) => div().id(`space-fit-${keys[i]}`).w_full().flex_none()
-            .when(cut && i === spaceRows.length - 1, (el) => el.pb(LIST_END)).on_size_change((size, cx) => { this.rowHeights.set(keys[i], size.height / (settings().zoom ?? 1) - (cut && i === spaceRows.length - 1 ? LIST_END : 0)); this.measured(cx); }).child(row)))))
+            .when(last(i), (el) => el.pb(LIST_END)).on_size_change((size, cx) => { this.rowHeights.set(keys[i], size.height / (settings().zoom ?? 1) - (last(i) ? LIST_END : 0)); this.measured(cx); }).child(row)))))
         .children(scrollBar(t, "sheet-spaces", this.scroll)))
-      .when(!folded && !this.split.own, el => el.child(this.grip(t)));
+      .when(!folded && !narrow && !this.split.own, el => el.child(this.grip(t)));
   }
 
   sortGlyph() { return icon(SORT_GLYPHS[groupedBySpace() ? "grouped" : "priority"], ICON); }
@@ -296,9 +314,9 @@ export default class SheetSide extends View {
     if (agents.cards.on) agents.cards.reset(); // Folded with a card open.
     agents.within = sections.within = this.rail.cards;
     const cell = this.rail.render(t, counts, agents.face(t, at), Boolean(shared(HOLDING)) && at.list.some(a => agents.isHq(a)), sections.reviews.rows.length, () => { const list = agents.rows(t, at); return [...list, ...sections.loose(t, CARD_AS, !list.length)]; }, () => toggleSidebar());
-    return v_flex().id("sheet-agents-part").size_full().min_h(0).items_center().pt(LIST_END).pb(LIST_END).text_size(TEXT)
+    return v_flex().id("sheet-agents-part").size_full().min_h(0).items_center().pb(BETWEEN).text_size(TEXT)
       // macOS keeps the window's own buttons where the fold button is, so there's one down here.
-      .children([cell, div().flex_1(), lightsRoom() > 0 && this.button(t, "sheet-agents-expand", "sidebar", "Expand sidebar", () => toggleSidebar())].filter(Boolean));
+      .children([cell, div().flex_1(), lightsRoom() > 0 && this.cell(t, "sheet-agents-expand", "sidebar", "Expand sidebar", () => toggleSidebar())].filter(Boolean));
   }
 
   agentList(t, width, cx) {
@@ -360,12 +378,17 @@ export default class SheetSide extends View {
       case "inbox": return this.inbox.render(t, narrow, width, cx);
       case "agents": {
         if (!this.agents) return div().size_full();
+        const flips = this.over && this.wasNarrow !== undefined && this.wasNarrow !== narrow && !checking();
+        if (flips) this.split.folds(narrow);
+        this.wasNarrow = narrow;
         const list = this.views.drawing(cx, () => (narrow ? this.agentRail(t, cx) : this.agentList(t, width, cx)));
         if (!this.over) return list;
         // Herdr draws only the views it placed when a doc, a session or anything shared changes, so the ones in here are told.
-        // Not in the middle of a slide, which another draw of the window would take a frame from.
-        if (!checking()) this.telling ??= cx.timer.after(hushed(), (cx) => { this.telling = null; for (const one of this.over) cx.notify(one); });
-        return this.column(list);
+        // Not in the middle of a slide, which another draw of the window would take a frame from. A fold can't wait for that: the
+        // next draw would show the lists as they were.
+        const tells = (cx) => { this.telling = null; for (const one of this.over) cx.notify(one); };
+        if (!checking()) { if (flips) cx.timer.after(0, tells); else this.telling ??= cx.timer.after(hushed(), tells); }
+        return this.column(list, flips, cx);
       }
       default: return this.spaces ? this.spaceList(t, narrow, width, cx) : div().size_full();
     }

@@ -2,6 +2,7 @@
 // Apache License 2.0 (herdr-app/LICENSE).
 
 import { keys, window } from "herdr";
+import { HERDRS, SEARCH } from "./search.js";
 
 export function formatShortcut(keys, mac) {
   const labels = mac
@@ -57,4 +58,11 @@ export const findKey = () => (window()?.platform === "macos" ? "⌘F" : "Ctrl+F"
 export function shortcutFor(name, value) {
   const bound = keys().find((one) => one.section === "global" && (one.action === name || one.action === `${name}:${value}`));
   return formatShortcut(bound?.keys, window()?.platform === "macos");
+}
+
+// What search says it is, with its keys. Until the installer has pointed the shortcut at our search it opens Herdr's list, and
+// is still the one to show.
+export function searchSays() {
+  const keys = shortcutFor(SEARCH.name, SEARCH.args.name) || shortcutFor(HERDRS.name);
+  return keys ? `Search or run (${keys})` : "Search or run";
 }

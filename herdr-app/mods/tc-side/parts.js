@@ -5,6 +5,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { home, machines, settings } from "herdr";
 import { figures } from "./shared/figures.js";
+import { CELL } from "./shared/folded.js";
 import { railWidth } from "./sidebar.js";
 import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, lookOf, raised } from "./shared/look.js";
 import { capital } from "./shared/decision.js";
@@ -83,8 +84,7 @@ export function dayHeading(t, id, title, { today, width, closed, onClick, copy =
     end: closed ? [] : [seeAll()] });
 }
 // One thing on the folded sidebar.
-export const RAIL_H = 36;
-export const railCell = (t, id, tip, child) => h_flex().id(id).w(RAIL_W).h(RAIL_H).flex_none().items_center().justify_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).map(tipOn(t, id, tip)).child(child);
+export const railCell = (t, id, tip, child) => h_flex().id(id).relative().w(RAIL_W).h(CELL).flex_none().items_center().justify_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).map(tipOn(t, id, tip)).child(child);
 // What opens beside the folded sidebar, a gap past its edge: how wide it is, and its padding. It hangs
 // under what opened it, `high` px tall, and moves back up by that, so its top holds still as what's in it comes and goes. The kit leaves 4px of the gap itself.
 export const CARD_W = 372, CARD_PAD = 4;

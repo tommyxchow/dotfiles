@@ -1,7 +1,8 @@
 import { layout, setShared, shared } from "herdr";
+import { blocksTall } from "./shared/folded.js";
 import { HeldList } from "./shared/held-list.js";
 import { NEXT, windowTall } from "./shared/motion.js";
-import { SIDEBAR, findNode, railWidth, resizeSidebar } from "./shared/sidebar.js";
+import { SIDEBAR, findNode, fitBlocks, railWidth, resizeSidebar } from "./shared/sidebar.js";
 
 // Its width, and folding or hiding it, which the tab bar does too.
 export * from "./shared/sidebar.js";
@@ -42,12 +43,20 @@ const spacesFitKey = (name = shared("layout")) => JSON.stringify(["spaces.fit", 
 // `alone` is for a list in a block of its own, as an older layout has them: that block says how tall it is, and this only
 // that it's no taller than the window.
 export class Split {
-  constructor(alone = false) { this.alone = alone; this.total = 0; this.spaces = 0; this.inbox = 0; this.dragged = null; this.still = new Still(); }
+  constructor(alone = false) { this.alone = alone; this.total = 0; this.spaces = 0; this.inbox = 0; this.dragged = null; this.other = null; this.still = new Still(); }
   get own() { return this.alone && !this.total; }
   cap() { if (this.dragged !== null) return this.dragged; const cap = shared(spacesFitKey())?.cap; return typeof cap !== "number" || cap === OLD_LEAST ? Infinity : cap; }
   drag(px) { this.dragged = Math.round(Math.max(px, OPEN_LEAST)); }
   // Saved once it's let go, since saving draws every panel again.
   drop() { if (this.dragged !== null) setShared(spacesFitKey(), { cap: this.dragged }); this.dragged = null; }
+  // Folded or open again, the blocks around the column are another height from that very draw on, and it says so only after.
+  // The two lists are as tall as they last were that way.
+  folds(narrow) {
+    if (this.total) for (const [id, px] of Object.entries(blocksTall(!narrow))) this.total += px - blocksTall(narrow)[id];
+    const { spaces, inbox } = this, then = this.other;
+    this.other = { spaces, inbox };
+    if (then) Object.assign(this, then);
+  }
   // Until the column has a size, only what it takes for sure.
   // Inbox counts as tall as it ends up, up to what Agents keeps: once Spaces is held here, half of what's left for the two is no more than that.
   spacesMost() { return this.own ? windowTall() : Math.max(OPEN_LEAST, Math.min(this.cap(), this.total - Math.min(this.inbox, AGENTS_ROOM) - AGENTS_ROOM)); }
@@ -56,8 +65,14 @@ export class Split {
   below() { return this.own ? windowTall() : this.total ? Math.max(0, this.total - Math.min(this.spaces, this.spacesMost())) : 0; }
 }
 
-// One folded at an older, narrower width, or dragged under it, gets the width what's in it is drawn for.
+// How tall a card beside the folded sidebar can be: from the Inbox's cell down to the window's end, less a margin. A taller one
+// would be moved up, and the Inbox's would come away from its cell.
+const ROW_TOP = 46, CLEAR = 16;
+export const grownRoom = () => windowTall() - (findNode(layout(), "sidebar-top")?.size?.px ?? ROW_TOP) - blocksTall(true).pages - CLEAR;
+
+// One folded at an older, narrower width, or dragged under it, gets the width what's in it is drawn for, and its foot the height.
 export function fitRail() {
   const { hidden, size } = findNode(layout(), SIDEBAR.id) ?? {};
   if (!hidden && size?.px < railWidth()) resizeSidebar(railWidth());
+  else fitBlocks(size?.px, "sidebar-footer");
 }
