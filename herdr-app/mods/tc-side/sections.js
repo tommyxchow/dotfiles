@@ -276,13 +276,13 @@ export class Sections {
     if (start === null || start === this.fit || this.settling) return;
     if (this.fit === undefined) { this.fit = start; if (start !== MOST.activity) cx.notify(); return; }
     this.settling = true;
-    const look = (last) => cx.timer.after(SETTLE_MS, (cx) => {
+    const look = (cx, last) => cx.timer.after(SETTLE_MS, (cx) => { // Each look goes on from its own `cx`, since the one before is over.
       const now = this.fits();
-      if (now !== null && now !== this.fit && (now !== last || this.motion?.has("activity-more") || this.cards.over.size > 0)) return look(now);
+      if (now !== null && now !== this.fit && (now !== last || this.motion?.has("activity-more") || this.cards.over.size > 0)) return look(cx, now);
       this.settling = false;
       if (now !== null && now !== this.fit) { this.fit = now; cx.notify(); }
     });
-    look(start);
+    look(cx, start);
   }
 
   // Redraws only when what is kept there changes, not on every wheel step.

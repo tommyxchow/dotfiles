@@ -3471,9 +3471,11 @@ test("Activity has today with a row for each session, which says how much more i
 });
 
 test("a tall sidebar fills its room with Activity, and gives it back once the agents need it, but not under the pointer", async () => {
-  const page = await activity([...Array(40)].map((_, i) => ({ id: `e${i}`, by: `agent-${i}`, minutes: 10 + i }))), { sections } = page.side, after = [], cx = { ...page.cx, timer: { after: (_ms, fn) => after.push(fn) } };
-  const rows = () => page.ids().filter((id) => id.startsWith("activity-row-")).length, waits = () => { for (const fn of after.splice(0)) fn(cx); };
-  const sizes = (above, room) => { Object.assign(page.side, { agentsHeight: above, listHeight: room }); sections.moved(cx, { above, room }); };
+  const page = await activity([...Array(40)].map((_, i) => ({ id: `e${i}`, by: `agent-${i}`, minutes: 10 + i }))), { sections } = page.side, after = [];
+  // Herdr's `cx` is good only for the call it came with.
+  const during = (work) => { let over = false; work({ ...page.cx, timer: { after: (_ms, fn) => { if (over) throw new Error("cx is no longer valid"); after.push(fn); } } }); over = true; };
+  const rows = () => page.ids().filter((id) => id.startsWith("activity-row-")).length, waits = () => { for (const fn of after.splice(0)) during(fn); };
+  const sizes = (above, room) => { Object.assign(page.side, { agentsHeight: above, listHeight: room }); during((cx) => sections.moved(cx, { above, room })); };
   rows(); sizes(300, 1200);
   const tall = rows();
   assert.ok(tall > 20 && tall < 40, `${tall} rows`);
