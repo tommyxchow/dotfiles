@@ -43,8 +43,11 @@
 # once read, hq moves it to closes/seen/<name>.md.
 #
 # hq ends a worker marked end without asking, so every doubt comes out as check.
-# A worker's PRs are the ones on its checkout's branch plus every PR link in its
-# close, on any GitHub host.
+# A worker's PRs are the ones on its checkout's branch, on any GitHub host, and
+# for a worker in a shared checkout, on the branch of a worktree its close names.
+# Any other open PR its close links doesn't hold it when someone else opened it,
+# since a later round starts a fresh worker from the close, and is yours to check
+# when you did.
 
 apply=""
 case "$1" in
@@ -641,15 +644,41 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
   fi
 
   if [ -n "$finished" ] && [ -f "$close" ]; then
-    for url in $(grep -oE 'https://[A-Za-z0-9.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+' "$close" | sort -u); do
-      found=$(gh pr view "$url" --json number,state,url | jq -r "[.] | $pr_fields") || lookup_failed=1
-      prs=$(printf '%s\n%s' "$prs" "$found")
-    done
     # Worktree paths the close names, in either slash style, with the markup
     # and punctuation around them trimmed off.
     named=$(tr '\\' '/' <"$close" |
       grep -oE "[^[:space:]\`'\"()]*\.herdr/worktrees/[^[:space:]\`'\"()/]+/[^[:space:]\`'\"()/]+" |
       sed -e 's|^[^A-Za-z~/]*||' -e "s|^~|$HOME|" -e 's|[^A-Za-z0-9_-]*$||' | grep . | sort -u)
+    # A branch it was on before the one it has now is its own too, where the checkout is.
+    branches=$branch
+    is_own_worktree "$cwd" && branches="$branches $(git -C "$cwd" reflog show HEAD --format=%gs 2>/dev/null | sed -n 's/^checkout: moving from \([^ ]*\) to .*/\1/p' | sort -u | tr '\n' ' ')"
+    while IFS= read -r path; do
+      [ -z "$path" ] || branches="$branches $(git -C "$path" branch --show-current 2>/dev/null)"
+    done <<<"$named"
+    for url in $(grep -oE 'https://[A-Za-z0-9.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+' "$close" | sort -u); do
+      said=$(gh pr view "$url" --json number,state,url,headRefName,headRefOid,author) || lookup_failed=1
+      head=$(printf '%s' "$said" | jq -r '.headRefName // ""' | tr -d '\r')
+      whose=OPEN
+      case " $branches " in *" $head "*) ;; *) [ -z "$head" ] || whose=OTHER ;; esac
+      # Pushed under another name, like `git push origin HEAD:ABC-123`, it's still its own when its last
+      # commit was made here. A worktree made to review that PR holds the commit too, but only fetched it.
+      oid=$(printf '%s' "$said" | jq -r '.headRefOid // ""' | tr -d '\r')
+      [ $whose = OTHER ] && [ -n "$oid" ] && is_own_worktree "$cwd" &&
+        git -C "$cwd" reflog show HEAD --format='%H %gs' 2>/dev/null |
+        grep -E "^$oid (commit|cherry-pick|revert|am|rebase|merge .*: Merge made|pull .*(pick|finish|Merge made))" >/dev/null && whose=OPEN
+      # One you opened may still be this worker's, from a worktree since removed or another repo, so only
+      # someone else's PR is surely one it reviewed.
+      if [ $whose = OTHER ]; then
+        # Every account gh knows on that host, since work and home can each have one.
+        host=${url#https://} host=${host%%/*}
+        my_logins=$(gh auth status --hostname "$host" 2>&1 | sed -n 's/.* account \([^ ]*\).*/\1/p' | tr '\r\n' '  ')
+        author=$(printf '%s' "$said" | jq -r '.author.login // ""' | tr -d '\r')
+        [ -n "${my_logins// /}" ] && [ -n "$author" ] || whose=UNPLACED
+        case " $my_logins " in *" $author "*) whose=UNPLACED ;; esac
+      fi
+      found=$(printf '%s' "$said" | jq -r --arg whose $whose "if .state == \"OPEN\" then .state = \$whose else . end | [.] | $pr_fields") || lookup_failed=1
+      prs=$(printf '%s\n%s' "$prs" "$found")
+    done
   fi
   [ -z "$prs" ] || prs=$(printf '%s\n' "$prs" | tr -d '\r' | grep . | sort -u)
 
@@ -702,6 +731,7 @@ EOF
 
   open=$(numbers OPEN)
   merged=$(numbers MERGED)
+  unplaced=$(numbers UNPLACED)
 
   # $quiet is 1 for a reason that is no cause for wait-guard.sh to speak up,
   # since the worker isn't finished or what it waits on shows elsewhere. It is
@@ -746,6 +776,8 @@ EOF
     quiet=0 hint=check why="another agent works in its worktree, and ending this one could stop $holds there"
   elif [ -n "$lookup_failed" ]; then
     quiet=0 hint=check why="a PR lookup failed, so its PRs are unknown"
+  elif [ -n "$unplaced" ]; then
+    quiet=0 hint=check why="its close links PR $unplaced, still open, and nothing says whether it's its own"
   elif [ -n "$unpushed" ]; then
     quiet=0 hint=check why="$unpushed"
   elif [ "${sharers:-0}" != 0 ]; then
@@ -753,7 +785,7 @@ EOF
   elif [ -n "$joined" ]; then
     hint=end why="done with its close read and its commits joined in $joined, so its worktree and branch stay until that is on the default branch"
   else
-    hint=end why="done with its close read, no open PR, and nothing unpushed${merged:+ (PR $merged merged)}"
+    hint=end why="done with its close read, no open PR of its own, and nothing unpushed${merged:+ (PR $merged merged)}"
   fi
 
   # Only --apply looks, since it takes a second and only matters to an end.

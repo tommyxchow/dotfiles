@@ -17,7 +17,7 @@
 The other hints:
 
 - **`keep`** waits on what its line names; end one whose question I've answered.
-- **`pause`** ended a worker that only an open PR kept. Keep its board line, mark it paused with the archive path the script printed, and when the wait ends, start a fresh worker in the same checkout with that close as its brief.
+- **`pause`** ended a worker that only an open PR of its own kept. One it only reviewed doesn't keep it. Keep its board line, mark it paused with the archive path the script printed, and when the wait ends, start a fresh worker in the same checkout with that close as its brief.
 - **`check`** is yours to judge. End the worker when its PR merged, I dropped the task, or its result is pushed or saved and nothing routes back to it. Ask me first when its checkout holds uncommitted work that isn't a live session's, when its board line waits on me, or when you picked it up.
 
 To end one by hand, or when I say to close a session, which covers the session and nothing more, even when its worktree is clean:
