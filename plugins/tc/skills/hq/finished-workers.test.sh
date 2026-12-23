@@ -306,6 +306,23 @@ close ci-words "Pushed, and CI is still running. Nothing else is left running."
 server t916 t915 "$tmp/wt/ci-words"
 kept="$kept t909 t910 t911 t912 t913 t914" gone="$gone t915 t916"
 
+# Two real closes from work on 12/22 that name no server: a command whose name
+# holds the word continue, and a review still running. Each leaves an MCP server.
+worktree cmd-words; worker t930 cmd-words "$tmp/wt/cmd-words" claude-code done
+close cmd-words "The rule is live. It sent a capped PR only to \`/continue-reviews\`, and the page is up-to-date."
+server t931 t930 "$tmp/wt/cmd-words"
+worktree review-words; worker t932 review-words "$tmp/wt/review-words" claude-code done
+close review-words "The fix is pushed. A fresh review of it is still running."
+server t933 t932 "$tmp/wt/review-words"
+# And ones that do, in the same words: a server, and an upload in backticks.
+worktree dev-words; worker t934 dev-words "$tmp/wt/dev-words" claude-code done
+close dev-words "The fix is pushed. I left the dev server running for you."
+server t935 t934 "$tmp/wt/dev-words"
+worktree tick-words; worker t936 tick-words "$tmp/wt/tick-words" claude-code done
+close tick-words "\`upload.sh\` is still running, and takes about an hour."
+server t937 t936 "$tmp/wt/tick-words"
+kept="$kept t934 t935 t936 t937" gone="$gone t930 t931 t932 t933"
+
 # A close that names a local URL whose server is already gone.
 worktree drove;     worker t38 drove     "$tmp/wt/drove"     claude-code done
 close drove "I drove the sign-in flow at localhost:3001 and stopped the server."
@@ -715,6 +732,10 @@ expect keep  upload-own "whatever program it is, and wherever"
 expect keep  lan        "so does one that gives an address on the network"
 expect keep  told       "so does the full close before a note, naming the terminal"
 expect end   ci-words   "one that says only CI still runs doesn't"
+expect end   cmd-words  "nor does a command or a hyphenated word that holds one of the words"
+expect end   review-words "nor one that says a review still runs"
+expect keep  dev-words  "one that says a dev server was left running does"
+expect keep  tick-words "so does one that names what runs in backticks"
 expect keep  shared-try "a shared-checkout close that leaves up a server its agent started keeps it"
 expect keep  queued     "an OpenCode worker with a queued message stays"
 expect end   queued-jobs "a worker whose name holds queued still ends"
@@ -886,6 +907,7 @@ printf '%s\n' "$out" | grep -A4 '^      ended turn-ok (t91)' | grep -q "report c
 # The words that say something still runs, on the function alone, since each
 # would take a worker of its own above.
 eval "$(sed -n '/^close_leaves_running() {/,/^}/p' "$script")"
+here=$(dirname "$script")
 says_running() {
   printf '%s\n' "$1" >"$tmp/said.md"
   (closes="$tmp/none" name=x address=t0 server_list=""; close_leaves_running "$tmp/said.md")
@@ -923,6 +945,61 @@ The dev server’s running in its own terminal.
 They're running in their own terminals.
 The dev server runs in its own terminal.
 The server remains running.
+The background job is still uploading the backup, about an hour left.
+A background task is still running the dev server for you.
+The background job is still running, uploading the backup.
+A background task is still running: the dev server for you.
+A review is still running with the dev server I left up for it.
+The code review is running on the preview server I kept up.
+The tests are still running against the dev server I left up.
+The preview server and a second review are still running.
+The upload and the review are still running.
+The upload and the tests are still running.
+The upload, the review and the tests are still running.
+The upload, the review, and the tests are still running.
+The seed script and the review are still running.
+The database seed and the tests are still running.
+The shared upload and the review are still running.
+The server I started and the tests are still running.
+The dev server keeps running--try it.
+The review `app` is still running.
+- **The upload** and the review are still running.
+Two uploads and the review are still running.
+CI and the tests are still running, and the upload and the review are still running.
+The upload of the edited photos and the review are still running.
+The upload that I pushed and the tests are still running.
+My newly shared upload and the review are still running.
+The review is still running and so is the upload.
+The review is still running. So is the upload.
+The review is still running, and the upload is too.
+CI is still running, as well as the upload.
+The review, along with the upload, is still running.
+The review is running and the upload has an hour left.
+The upload isn't finished and the review is still running.
+I started an upload and the review is still running.
+The backup is uploading and CI is still running.
+The PR preview is still open.
+The PR is open for review with the emulator still open.
+The PR is open and the preview server is running.
+The review is still running, and the upload will finish overnight.
+The review is still running, and I'm uploading the video.
+The review is still running, and I kept the dev server for you.
+The review is still running, and you can try it on the dev server.
+The review is still running, and the server was restarted.
+The review is still running, and the dev server works on your phone.
+The review is still running while the upload waits its turn.
+I left the dev server and the tunnel running.
+Nothing is running except the dev server.
+Nothing else is running, just the upload.
+I left the server on.
+I have a dev server running for you.
+Dev server: running.
+The upload is at 40%.
+The upload isn't done yet.
+The encode runs overnight.
+| Dev server | up |
+Nothing else is running, and the upload goes on overnight.
+The upload that isn't done is still running.
 EOF
 while IFS= read -r said; do
   says_running "$said" && { echo "FAIL  this says nothing of mine runs: $said"; failed=1; }
@@ -930,6 +1007,24 @@ done <<'EOF'
 CI is still running on main.
 The Windows tests are still running.
 CI run 123 on main is still running.
+CI still runs on the last push.
+The tests are still running in CI.
+CI is still running on the PR.
+CI is still running on GitHub.
+The final review is still running in the background.
+A fresh review of the diff still runs.
+The review of `main` is still running.
+The final review and the tests are still running.
+CI and a second review are still running.
+The fix is pushed and the tests are still running.
+The fix is pushed, and the review and the tests are still running.
+The plan and the docs are updated.
+The PR title and body are updated.
+The screenshots and the video are uploaded.
+The branch and the PR are up to date.
+The PR and its ticket are open.
+Everything works and the tests are still running.
+Tests pass and the review and CI are still running.
 Pushed, and no server is left running.
 Nothing is running now.
 The server isn't running any more.
@@ -940,7 +1035,25 @@ PR 41 is still open on GitHub.
 Picks a to c are open to a veto.
 Question 7 is still open.
 It is live at https://example.com/demo.
+Both commits landed, and CI is still running.
+Live on main, and the Windows tests are still running.
+The review is still running, so I'll wait for it.
+CI is still running and takes about eight minutes.
+CI is still running on it, and I'll fix or revert it if it turns red.
+Picks a to c are still open to Tommy's veto tonight.
+I have nothing left running.
+The full test run is going again on that commit, and the push waits on it.
+The balanced bars are live on both, with nothing left running.
 EOF
+# A line that goes on from the one above.
+says_running "The upload
+and the review are still running." || { echo "FAIL  a sentence over two lines is read whole"; failed=1; }
+# A heading or a label above one isn't.
+for said in "Verdict: good, nothing for you" "## Nothing left" "**No blockers**" "**Draft PR #12**" "Checks: local check ran, uat skipped because no screen"; do
+  says_running "$said
+The server is still up." || { echo "FAIL  this takes in the line under it: $said"; failed=1; }
+done
+(here="$tmp/none"; says_running "All done.") || { echo "FAIL  a reader that can't run counts as something running"; failed=1; }
 
 if [ "$failed" = 0 ]; then
   echo "All finished-workers tests pass."

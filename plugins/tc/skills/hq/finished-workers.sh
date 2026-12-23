@@ -152,24 +152,19 @@ close_still_asks() { close_asks "$close" && ! question_settled; }
 # Whether a close leaves something running for me, like a dev server to try or
 # an upload, which the global rules keep up past the close: it gives an address
 # with a port, or one on this machine or its network, or names one of
-# $server_list, or says in words that something still runs. The words are read a
-# clause at a time, and loosely, since a wrong keep only leaves a terminal open.
-# A clause about CI or tests, an open PR or question, or one that says nothing
-# runs, doesn't count. The worker's last full close counts beside a later note,
-# like "CI passed".
+# $server_list, or says in words that something still runs, which
+# still-running.mjs reads. Anything but its "nothing" counts as a yes, since a wrong
+# keep only leaves a terminal open. The worker's last full close counts beside a
+# later note, like "CI passed".
 close_leaves_running() {
-  local file t end='([^[:alnum:]]|$)' runs='(running|going|runs|up|open|in progress)'
+  local file t
   for file in "$1" "$closes/reports/$name-$address.md"; do
     [ -f "$file" ] || continue
     grep -qiE "localhost:[0-9]+|https?://(localhost|[0-9]+(\.[0-9]+){3}|[^/[:space:]]+:[0-9]+)|[0-9]+(\.[0-9]+){3}:[0-9]+|(^|[^[:alpha:]])ports? [0-9]+" "$file" && return 0
     for t in $server_list; do
       [ -n "$(lines_naming "$t" <"$file")" ] && return 0
     done
-    # Not inside "$(...)", where bash 3.2 miscounts the quotes in these patterns.
-    tr -d '\r' <"$file" | tr '.!?;,:()' '\n' |
-      awk '{ gsub(/ (and|but|so|while|because|since|as) /, "\n"); gsub(/ - |—|–/, "\n"); gsub(/up to /, ""); print }' |
-      grep -iE "(^|[^[:alpha:]])((is|are|[a-z]+('|’)(s|re)|still|left|leave|leaves|leaving|kept|keep|keeps|keeping|stay|stays|staying|remains?)( [^ ]+){0,4} (running|going|in progress|up|open)|still (runs|[a-z]+ing)|runs in|continues?)$end" |
-      grep -viE "(^|[^[:alnum:]])((nothing|none|no)( [^ ]+){0,5}|(not|never|longer|[a-z]+n('|’)t)( [^ ]+){0,3}) $runs$end|(^|[^[:alpha:]])(PRs?|pull requests?|drafts?|issues?|tickets?|questions?|picks?|choices?)( [^ ]+){0,6} open$end|^[^[:alnum:]]*((the|its|a|all|full|whole|windows|macos|mac|main) )*(CI|checks?|tests?|suites?)( (CI|checks?|tests?|suites?|runs?|jobs?|watch|on|for|main|the|windows|macos|is|are|now|just|keeps?|#?[0-9]+))* (still|running|going|continues?)$end" >/dev/null && return 0
+    [ "$(node "$here/still-running.mjs" <"$file" 2>/dev/null | tr -d '\r')" = nothing ] || return 0
   done
   return 1
 }
