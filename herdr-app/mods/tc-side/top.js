@@ -8,7 +8,7 @@ import { h_flex } from "gpui-base";
 import { run } from "herdr";
 import { EDGE, PAGES_PX, NAMED_PAD, PAGE_GAP, namedGap, namedPages, pageButtons, pagesPlace, rowStart } from "./shared/page-buttons.js";
 import { lightsRoom, sidebarMode, toggleSidebar } from "./sidebar.js";
-import { iconButton } from "./shared/buttons.js";
+import { endButton, iconButton } from "./shared/buttons.js";
 import { fieldButton } from "./shared/field.js";
 import { textPx } from "./shared/lines.js";
 import { ROW, TEXT } from "./shared/look.js";
@@ -35,7 +35,7 @@ export function topRow(t, { narrow, width }) {
   // button is made, or its highlight would think it was still drawn, and be lit when the sidebar opens.
   if (narrow && lights) return h_flex().size_full();
   const label = narrow ? "Expand sidebar" : sidebarMode() === "hide" ? "Hide sidebar" : "Collapse sidebar";
-  const toggle = pressed(iconButton("sheet-sidebar-toggle", "mods/workspace-chrome/sidebar.svg", true, t, () => toggleSidebar(), label));
+  const toggle = pressed(endButton("sheet-sidebar-toggle", "mods/workspace-chrome/sidebar.svg", true, t, () => toggleSidebar(), label));
   if (narrow) return h_flex().size_full().justify_center().pt(11).items_center().child(toggle);
   // Where the shortcut doesn't fit, the tooltip has it.
   const keys = shortcut(), tip = keys ? `${WORDS} (${keys})` : WORDS, start = lights || HEAD - NAMED_PAD, find = () => pressed(iconButton("sheet-search", "mods/tc-docs/search.svg", true, t, search, tip));
