@@ -2,6 +2,9 @@
 # For hq: starts HQ afresh in its own terminal, in one step, so an installed
 # update is used and nobody types a name by hand (one came out as hqv,
 # 2026-12-22). The workers are children of the terminal, so they stay.
+# An HQ that runs straight in its terminal, with no shell to go back to, is
+# renamed hq-old instead, and the new one starts in a tab of its own, so two are
+# never named hq. The new one ends the old, as step 1 of pickup.md says.
 # It must stay portable to Git Bash on Windows and bash 3.2 on macOS.
 #
 #   restart.sh      check that HQ can go, then leave a helper that restarts it
@@ -28,6 +31,14 @@ if [ "$1" = --now ]; then
   # Tells HQ, or Activity when HQ is gone or a message to it could send words left in its input.
   fail() {
     log "stopped: $1"
+    # An old HQ already renamed is HQ again, unless something runs in the new tab.
+    if [ -n "$old" ] && [ -n "$shell" ] && [ "$(field "$address" .foreground.pid)" = "$shell" ]; then
+      hc kill "$address" >/dev/null 2>&1
+      hc rm "$address" >/dev/null 2>&1
+      address=$old
+      hc label "$address" tc.agent=hq herdr.pinned=1 >/dev/null 2>&1
+      [ "$(bash "$here/quit.sh" --rename "$address" hq)" = renamed ] || log "it couldn't be named hq again"
+    fi
     rm -f "$marker"
     if [ "$app" = claude ] && [ "$(field "$address" .foreground.pid)" = "$pid" ] && bash "$here/quit.sh" --look "$address" >/dev/null 2>&1; then
       hc send "$address" "restart.sh stopped, so you're still the old HQ: $1. Start your background wait again, then try once more or tell the user." >/dev/null 2>&1 </dev/null
@@ -37,18 +48,38 @@ if [ "$1" = --now ]; then
     exit 1
   }
   [ -n "$shell" ] || fail "hc didn't answer"
+  # With no shell under it, HQ can't close and come back here.
+  stays="" old="" gone="HQ closed"
+  [ "$shell" != "$pid" ] || stays=1
   # Words waiting in its input, or a turn that goes on, hold it for ten minutes.
   end=$(($(date +%s) + 600)) said="its turn didn't end in ten minutes" pressed=""
   while :; do
     [ "$(date +%s)" -lt "$end" ] || fail "$said"
     now=$(field "$address" .foreground.pid)
     # It closed, whether by this or by hand.
-    [ "$now" = "$shell" ] && break
+    [ -z "$stays" ] && [ "$now" = "$shell" ] && break
     [ "$now" = "$pid" ] && [ -z "$pressed" ] || { sleep 1; continue; }
     case "$(field "$address" .status.state)" in idle | done) ;; *) sleep 1; continue ;; esac
     # The turn that asked for this counts once it ends. One after it isn't in the handoff.
     ran=$(field "$address" .turn)
     [ "${ran:-0}" -le $((turn + 1)) ] || fail "a message came in after the handoff note, so the note is out of date"
+    if [ -n "$stays" ]; then
+      # The new tab first, so a failure leaves HQ as it was.
+      space=$(field "$address" '.labels["herdr.space"]')
+      new=$(env -u HC_TERMINAL_ID hc run --bg --json --no-parent --no-notify --cwd "$(field "$address" .cwd)" ${space:+--label "herdr.space=$space"} \
+        2>/dev/null </dev/null | jq -r '.address // empty' 2>/dev/null | tr -d '\r')
+      [ -n "$new" ] || fail "hc opened no tab for the new HQ"
+      if [ "$(bash "$here/quit.sh" --rename "$address" hq-old)" != renamed ]; then
+        hc kill "$new" >/dev/null 2>&1
+        hc rm "$new" >/dev/null 2>&1
+        fail "it couldn't be renamed hq-old, so words may wait in its input"
+      fi
+      hc label "$address" tc.agent=hq-retired herdr.pinned= >/dev/null 2>&1
+      old=$address address=$new shell=$(field "$new" .pid) gone="the old HQ is hq-old now"
+      # Git Bash would turn /hq into a Windows path.
+      case "$WINDIR $(field "$new" '.argv[0]')" in ?*" "*bash*) line="${line% /hq} //hq" ;; esac
+      break
+    fi
     said="it didn't close, so words may wait in its input"
     if [ "$app" = claude ]; then
       bash "$here/quit.sh" --to-shell "$address" 20 >/dev/null || sleep 5
@@ -61,7 +92,7 @@ if [ "$1" = --now ]; then
   done
   sleep 1
   # As a person would type it, so hc doesn't mark it as another agent's words.
-  env -u HC_TERMINAL_ID hc send "$address" "$line" >/dev/null 2>&1 </dev/null || fail "HQ closed, but \"$line\" couldn't be typed in its tab"
+  env -u HC_TERMINAL_ID hc send "$address" "$line" >/dev/null 2>&1 </dev/null || fail "$gone, but \"$line\" couldn't be typed in its tab"
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
     sleep 1
     now=$(field "$address" .foreground.pid)
@@ -74,7 +105,7 @@ if [ "$1" = --now ]; then
     rm -f "$marker"
     exit 0
   done
-  fail "HQ closed, and \"$line\" didn't start in its tab"
+  fail "$gone, and \"$line\" didn't start in its tab"
 fi
 [ $# = 0 ] || stop "it takes no arguments"
 
@@ -82,7 +113,11 @@ me=$HC_TERMINAL_ID
 [ -n "$me" ] && [ "$(field "$me" '.labels["tc.agent"]')" = hq ] || stop "this terminal isn't HQ's"
 pid=$(field "$me" .foreground.pid)
 [ -n "$pid" ] || stop "hc didn't say what runs here"
-[ "$pid" != "$(field "$me" .pid)" ] || stop "no shell runs under HQ here, so nothing would be left to start it in. Use the successor session in pickup.md"
+where="in this tab"
+if [ "$pid" = "$(field "$me" .pid)" ]; then
+  [ -z "$OPENCODE_SESSION_ID" ] || stop "no shell runs under HQ here, so nothing would be left to start it in. Use the successor session in pickup.md"
+  where="in a new tab, and this session becomes hq-old,"
+fi
 [ -n "$(find "$state/board.md" -mmin -15 2>/dev/null)" ] && grep -q '^## Handoff' "$state/board.md" || stop "the board has no handoff note, or hasn't changed in 15 minutes. Write the note first"
 waits=$(bash "$here/hq-waits.sh" "$pid" 2>/dev/null)
 [ "${waits:-0}" = 0 ] || stop "your background wait still runs. Stop it first, since closing would ask about it"
@@ -115,4 +150,4 @@ bash=$BASH script="$here/restart.sh"
 [ -z "$WINDIR" ] || { bash=$(cygpath -m "$BASH") script=$(cygpath -m "$script"); }
 MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' hc run --bg --json --no-parent --no-notify --rm --name hq-restart \
   "$bash" "$script" --now "$me" "$pid" "$turn" "$app" "$line" ${session:+"$session"} >/dev/null 2>&1 </dev/null || { rm -f "$marker"; stop "hc didn't start the helper, so nothing changed"; }
-echo "HQ restarts in this tab as soon as this turn ends, with: $line. Start no wait before then."
+echo "HQ restarts $where as soon as this turn ends, with: $line. Start no wait before then."

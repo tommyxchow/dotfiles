@@ -26,6 +26,15 @@ fake "$tmp/bin/hc" <<'EOF'
 #!/bin/bash
 echo "$*" >>"$FAKE/log"
 case "$1" in
+  run) case "$*" in *--now*) ;; *) echo '{"address": "t2"}' ;; esac; exit 0 ;;
+esac
+case "$1 $2" in
+  # The new tab's shell, until a line is typed there.
+  "get t2") jq -n --argjson pid "$(cat "$FAKE/new")" '{pid: 40, cwd: "/w", argv: ["pwsh.exe"], state: (if $pid == 0 then "finished" else "live" end), foreground: {pid: $pid}, status: {state: "idle", app: "claude-code"}}'; exit 0 ;;
+  "keys t2") case "$*" in *enter) echo 0 >"$FAKE/new" ;; esac; exit 0 ;;
+  "send t2") [ ! -f "$FAKE/nosend" ] || exit 1; echo 50 >"$FAKE/new"; exit 0 ;;
+esac
+case "$1" in
   get)
     [ ! -f "$FAKE/blink" ] || { rm "$FAKE/blink"; exit 1; }
     pid=$(cat "$FAKE/pid")
@@ -33,6 +42,7 @@ case "$1" in
       '{pid: $shell, argv: ["pwsh.exe"], state: "live", turn: $turn, labels: {"tc.agent": $label}, foreground: {pid: $pid, argv: $argv}, status: {state: "idle", app: $app}}' ;;
   keys)
     [ ! -f "$FAKE/late" ] || : >"$FAKE/blink"
+    case "$*" in *enter) ! grep -q '^keys t1 / r' "$FAKE/log" || { [ -f "$FAKE/stuck" ] || grep '^keys t1 / r' "$FAKE/log" | tail -1 | sed 's/.*space //; s/ //g' >"$FAKE/name"; exit 0; } ;; esac
     case "$*" in *enter | *ctrl+d) [ -f "$FAKE/stuck" ] || echo 10 >"$FAKE/pid" ;; esac ;;
   send) echo 30 >"$FAKE/pid" ;;
   attach) echo painted ;;
@@ -41,8 +51,16 @@ EOF
 # The words in its input: none, then the /exit that was typed.
 fake "$tmp/bin/node" <<'EOF'
 #!/bin/bash
-grep -q '^keys t1 / e x i t' "$FAKE/log" && printf /exit
+[ ! -f "$FAKE/typed" ] || { cat "$FAKE/typed"; exit 0; }
+grep -q '^keys t[12] / e x i t' "$FAKE/log" && printf /exit
+# A /rename shows until enter sends it.
+last=$(grep '^keys t1 ' "$FAKE/log" | tail -1)
+case "$last" in "keys t1 / r"*) printf '%s' "${last#keys t1 }" | sed 's/ //g; s/space/ /' ;; esac
 exit 0
+EOF
+fake "$tmp/bin/claude" <<'EOF'
+#!/bin/bash
+[ "$1" = agents ] && jq -n --arg n "$(cat "$FAKE/name")" '[{pid: 20, name: $n, sessionId: "abc-1"}]'
 EOF
 fake "$tmp/bin/opencode" <<'EOF'
 #!/bin/bash
@@ -68,7 +86,8 @@ fresh() {
   echo 20 >"$tmp/pid"; echo 10 >"$tmp/shell"; echo hq >"$tmp/label"; echo claude-code >"$tmp/app"
   echo '["claude.exe", "--name", "hqv", "--model", "fable", "--resume", "x"]' >"$tmp/argv"
   printf '# HQ board\n\n## Handoff, 9:00pm\nx\n' >"$state/board.md"
-  echo 0 >"$tmp/waits"; echo 3 >"$tmp/turn"; rm -f "$tmp/stuck" "$tmp/late" "$tmp/blink" "$tmp/clock" "$state/restarting" "$state/restart.log"; : >"$tmp/log"
+  echo hq >"$tmp/name"; echo 40 >"$tmp/new"
+  echo 0 >"$tmp/waits"; echo 3 >"$tmp/turn"; rm -f "$tmp/nosend" "$tmp/typed" "$tmp/stuck" "$tmp/late" "$tmp/blink" "$tmp/clock" "$state/restarting" "$state/restart.log"; : >"$tmp/log"
 }
 ask() { said=$(bash "$tmp/hq/restart.sh" 2>&1); code=$?; }
 # refused <words it says> <what the case shows>
@@ -79,7 +98,7 @@ refused() {
 }
 
 fresh; echo nav >"$tmp/label"; refused "isn't HQ's" "only HQ's own terminal restarts"
-fresh; echo 20 >"$tmp/shell"; refused "no shell runs" "with no shell under it, HQ stays"
+fresh; echo 20 >"$tmp/shell"; OPENCODE_SESSION_ID=ses_old refused "no shell runs" "with no shell under it, HQ in OpenCode stays"
 fresh; echo '# HQ board' >"$state/board.md"; refused "no handoff note" "the handoff is written first"
 fresh; touch -t 202601010000 "$state/board.md"; refused "no handoff note" "an old handoff doesn't count"
 fresh; echo 1 >"$tmp/waits"; refused "background wait" "a wait still running stops it"
@@ -100,6 +119,34 @@ grep -q '^kill' "$tmp/log" && fail "nothing is killed"
 
 fresh; echo 10 >"$tmp/pid"; now claude "claude --name hq /hq"
 [ "$code" = 0 ] && grep -q '^send t1 claude' "$tmp/log" && ! grep -q '^keys' "$tmp/log" || fail "an HQ that has closed by itself is started: $(cat "$tmp/log")"
+
+# With no shell under it, the old HQ gives up its name before the new one takes it.
+fresh; echo 20 >"$tmp/shell"; ask
+[ "$code" = 0 ] && case "$said" in *"in a new tab, and this session becomes hq-old"*) ;; *) false ;; esac || fail "with no shell under it, HQ hears it becomes hq-old: $code $said"
+fresh; echo 20 >"$tmp/shell"; now claude "claude --name hq /hq"
+[ "$code" = 0 ] && [ "$(cat "$tmp/name")" = hq-old ] && grep -q '^label t1 tc.agent=hq-retired' "$tmp/log" &&
+  [ "$(grep -n '^label t1' "$tmp/log" | cut -d: -f1)" -lt "$(grep -n '^send t2 claude --name hq /hq$' "$tmp/log" | cut -d: -f1)" ] || fail "it is renamed, and then the new one starts in its own tab: $code $(cat "$tmp/log")"
+grep -q '^kill\|x i t' "$tmp/log" && fail "and nothing is ended then"
+fresh; echo 20 >"$tmp/shell"; : >"$tmp/stuck"; now claude "claude --name hq /hq"
+[ "$code" = 1 ] && grep -qx 'kill t2' "$tmp/log" && ! grep -q '^send t2\|^label' "$tmp/log" && grep -q "couldn't be renamed" "$tmp/log" || fail "one that keeps its name starts no second hq: $code $(cat "$tmp/log")"
+fresh; echo 20 >"$tmp/shell"; : >"$tmp/nosend"; now claude "claude --name hq /hq"
+[ "$code" = 1 ] && [ "$(cat "$tmp/name")" = hq ] && grep -q '^label t1 tc.agent=hq herdr.pinned=1' "$tmp/log" && grep -qx 'rm t2' "$tmp/log" && grep -q '^send t1 restart.sh stopped' "$tmp/log" || fail "a new HQ that can't start leaves the old one as it was, and it hears why: $code $(cat "$tmp/log")"
+
+# --unlist, on a home where process 60 is connected to the list.
+mkdir -p "$HOME/.claude/sessions"; echo '{"bridgeSessionId": "session_1"}' >"$HOME/.claude/sessions/60.json"
+unlist() { said=$(bash "$tmp/hq/quit.sh" --unlist "$1"); code=$?; }
+fresh; echo 60 >"$tmp/new"; unlist abc-1
+[ "$code" = 1 ] && ! grep -q '^run' "$tmp/log" || fail "a session that still runs isn't opened a second time: $said"
+fresh; echo 60 >"$tmp/new"; mv "$tmp/bin/claude" "$tmp/claude.off"; printf '#!/bin/bash\nexit 1\n' | fake "$tmp/bin/claude"; unlist abc-2; mv "$tmp/claude.off" "$tmp/bin/claude"
+[ "$code" = 1 ] && ! grep -q '^run' "$tmp/log" || fail "nor is any while Claude Code doesn't say which run: $said"
+fresh; echo 60 >"$tmp/new"; unlist abc-2
+[ "$code $said" = "0 unlisted" ] && grep -q '^run .*claude --resume abc-2 --name unlist-abc ' "$tmp/log" && grep -q '^keys t2 / e x i t' "$tmp/log" && grep -qx 'rm t2' "$tmp/log" && [ "$(grep -c '^run' "$tmp/log")" = 1 ] ||
+  fail "a killed one is resumed under a name nobody writes to, and quits: $code $said $(cat "$tmp/log")"
+grep -q 'abc-2 unlisted$' "$state/unlist.log" || fail "and the log says so"
+fresh; echo 60 >"$tmp/new"; echo "half a thought" >"$tmp/typed"; unlist abc-2
+[ "$code" = 1 ] && ! grep -q '^kill\|^rm' "$tmp/log" || fail "one someone typed in stays open: $said $(cat "$tmp/log")"
+fresh; echo 61 >"$tmp/new"; unlist abc-2
+[ "$code" = 1 ] && grep -qx 'kill t2' "$tmp/log" && [ "$(grep -c '^run' "$tmp/log")" = 1 ] || fail "one that never connects is ended, with no second helper: $said"
 
 fresh; echo 5 >"$tmp/turn"; now claude "claude --name hq /hq"
 [ "$code" = 1 ] && ! grep -q '^keys' "$tmp/log" && grep -q '^send t1 restart.sh stopped.*after the handoff' "$tmp/log" || fail "a turn after the handoff keeps HQ, and it hears why: $(cat "$tmp/log")"

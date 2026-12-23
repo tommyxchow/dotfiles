@@ -23,4 +23,4 @@ At a natural stop, once `claude --version` is newer than the version in your `$A
 
 Restart unasked too before you go quiet for over an hour, like when the 5-hour window is nearly spent, when your context label, `ctx` or `ctxhigh`, shows past 100K tokens. The prompt cache lasts an hour, so the next message would re-read it all at full price.
 
-When no shell runs under you, which `restart.sh` says, use a successor session: relabel yourself `tc.agent=hq-retired`, start it in a tab behind mine, as `herdr.md` says, with `--name hq`, on your own model and effort, with `/hq` and the board's path as its first prompt (from Git Bash, set `MSYS_NO_PATHCONV=1`, or `/hq` becomes a Windows path), and stop acting on workers.
+When no shell runs under you, `restart.sh` renames this session `hq-old`, labels it `hq-retired`, and starts the new HQ in a tab of its own, so stop acting on workers once you've run it. In OpenCode it can't, and says so: relabel yourself `tc.agent=hq-retired`, then start the successor in a tab behind mine, as `herdr.md` says, on your own model, with the `hq` skill and the board's path in its first prompt.

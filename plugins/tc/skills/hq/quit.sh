@@ -15,6 +15,7 @@
 #   quit.sh [--unless-moved <turn>] <address> [seconds, default 15]
 #   quit.sh --look <address>
 #   quit.sh --to-shell <address> [seconds]
+#   quit.sh --rename <address> <new name>
 #   quit.sh --unlist <session id>
 #
 # Prints "exited" when the session quit on /exit, else "killed".
@@ -27,6 +28,9 @@
 # --to-shell is for restart.sh: the session quits and the shell it was started
 # from stays, so nothing is ever killed. It prints "exited" once the session is
 # gone, or "stayed" and exits 3.
+#
+# --rename types /rename the same careful way, and never ends anything. It prints
+# "renamed" once Claude Code lists the new name, else "typed" or "stayed" with 3.
 #
 # --unlist takes a session that was killed or crashed off the claude.ai list: it
 # resumes it, which connects it to the same entry there, and quits it on /exit.
@@ -44,10 +48,11 @@
 # hc starts the --unlist helper with no login shell, so Git Bash's own tools aren't on its path.
 command -v dirname >/dev/null 2>&1 || PATH="/usr/bin:$PATH"
 here="$(cd "$(dirname "$0")" && pwd -P)"
-turn="" look="" pid=""
+turn="" look="" pid="" command=/exit
 pid_now() { hc get "$address" --json 2>/dev/null | jq -r '.foreground.pid // empty' | tr -d '\r'; }
 # The id of the live Claude Code session whose process is $1.
 session_of() { claude agents --json 2>/dev/null </dev/null | jq -r --arg p "$1" '.[] | select((.pid | tostring) == $p) | .sessionId // empty' 2>/dev/null | tr -d '\r'; }
+name_of() { claude agents --json 2>/dev/null </dev/null | jq -r --arg p "$1" '.[] | select((.pid | tostring) == $p) | .name // empty' 2>/dev/null | tr -d '\r'; }
 
 # Whether process $1 is connected to an entry on the claude.ai list, as Claude Code
 # notes in a file of its own.
@@ -92,6 +97,13 @@ if [ "$1" = --unlist ]; then
   hc rm "$address" >/dev/null 2>&1
   [ "$how" = exited ] || end "not unlisted: it didn't connect or quit"
   end unlisted
+elif [ "$1" = --rename ]; then
+  address=$2 new=$3
+  case "$new" in "" | *[!a-z0-9-]*) echo "usage: quit.sh --rename <address> <new name, a lowercase slug>" >&2; exit 2 ;; esac
+  pid=$(pid_now)
+  [ -n "$pid" ] || { echo stayed; exit 3; }
+  command="/rename $new"
+  set -- "$address"
 elif [ "$1" = --look ]; then
   look=1
   shift
@@ -185,20 +197,33 @@ fi
 # With --unless-moved nobody asked for this end, so a menu someone has open stays.
 read_words || { [ -n "$turn" ] && leave_typed; kill_it; }
 [ -z "$words" ] || leave_typed
-# Git Bash rewrites a lone / into a Windows path without MSYS_NO_PATHCONV.
-MSYS_NO_PATHCONV=1 hc keys "$address" / e x i t >/dev/null 2>&1 || kill_it
+# One key per letter. Git Bash rewrites a lone / into a Windows path without MSYS_NO_PATHCONV.
+keys=$(printf '%s\n' "$command" | fold -w1 | sed 's/^ $/space/')
+MSYS_NO_PATHCONV=1 hc keys "$address" $keys >/dev/null 2>&1 || kill_it
 # Enter sends whatever is in the box, so it's read once more, a few times over
-# since /exit is drawn a moment after it's typed.
+# since the command is drawn a moment after it's typed.
 for _ in 1 2 3; do
   read_words
-  case /exit in "$words") break ;; "$words"*) ;; *) break ;; esac
+  case "$command" in "$words") break ;; "$words"*) ;; *) break ;; esac
 done
-if [ "$words" != /exit ]; then
-  case "$words" in "" | / | /e | /ex | /exi | */exit) hc keys "$address" backspace backspace backspace backspace backspace >/dev/null 2>&1 ;; esac
+if [ "$words" != "$command" ]; then
+  mine=""
+  case "$command" in "$words"*) mine=1 ;; esac
+  case "$words" in *"$command") mine=1 ;; esac
+  [ -z "$mine" ] || hc keys "$address" $(printf '%s\n' $keys | sed 's/.*/backspace/') >/dev/null 2>&1
   [ -z "$words" ] && [ -z "$turn" ] && kill_it
   leave_typed
 fi
 hc keys "$address" enter >/dev/null 2>&1 || kill_it
+
+if [ "$command" != /exit ]; then
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    [ "$(name_of "$pid")" != "$new" ] || { echo renamed; exit 0; }
+    sleep 0.5
+  done
+  echo stayed
+  exit 3
+fi
 
 # The terminal's state leaves live once its process exits, about a second
 # after /exit when tried on 2026-12-13.
