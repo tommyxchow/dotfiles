@@ -4,7 +4,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { dayOf } from "./shared/activity.js";
-import { lineCounts } from "./shared/figures.js";
+import { figuresPx, lineCounts } from "./shared/figures.js";
 import { clock } from "./shared/format.js";
 import { hueIn } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
@@ -14,8 +14,8 @@ import { STEPS } from "./shared/steps.js";
 import { STATUS_PX, columnNames, statusBlock, stepColumns } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
-import { byline, grouped } from "./shared/work-rows.js";
-import { named as naming, whoAre } from "./shared/session-line.js";
+import { byline, grouped, shareline } from "./shared/work-rows.js";
+import { named as naming, namedPx, tipNaming, whoAre } from "./shared/session-line.js";
 import { goTo, heading, icon, leaves, pressable, rows, section } from "./home-parts.js";
 import { LEAD, SECTION, SECTION_SHORT, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
 
@@ -64,16 +64,20 @@ export function steps(t, { crew, at, clicks }) {
 export function loose(t, { loose: all, at, clicks }) {
   const groups = grouped(all);
   if (!groups.length) return null;
-  const line = (row) => {
-    const [who, color] = nowOf(t, row), hue = color === t.muted ? t.dim : color, clicked = clicks.says(row.id), counts = !clicked && row.counts, stands = clicked ?? [who, byline(row.by)].filter(Boolean).join(", ");
+  const line = (row, room = at.main) => {
+    const [who, color] = nowOf(t, row), hue = color === t.muted ? t.dim : color, clicked = clicks.says(row.id), counts = !clicked && row.counts, said = (by) => [who, by].filter(Boolean).join(", ");
+    // The whole line or none of the names: cut, they were pieces of three. All of them are on hover then.
+    const whole = said(byline(row.by)), left = room - 2 * (ICON + 8) - textPx(row.name, LEAD * MEDIUM) - 8 - (counts ? figuresPx(`${counts.added ?? ""}${counts.removed ?? ""}`, TEXT) + 10 : 0);
+    const short = !clicked && namedPx(whole, whoAre(row.by)) > left && shareline(row.by), stands = clicked ?? (short ? said(short) : whole);
+    const every = short && tipOn(t, `loose-stands-${row.id}`, byline(row.by, Infinity).replace(/^s/, "S"), tipNaming(t, whoAre(row.by)));
     // The icon has the color it has in the sidebar. The name is larger than the words after it, so they share a baseline.
     // Sessions' names can be whole phrases, so those are cut first, then what isn't pushed. A pull request's
     // few words stay whole, and a name keeps a dozen letters.
     return pressable(t, `loose-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo)).h(ROW).gap(8).items_center()
       .child(icon(row.icon, hueIn(t, row.hue) ?? t.dim)).child(h_flex().flex_1().min_w(0).gap(8).items_baseline().child(div().id(`loose-name-${row.id}`).min_w(Math.min(NAME_LEAST, Math.ceil(textPx(row.name, LEAD)))).truncate().text_ellipsis_middle().map(tipOn(t, `loose-name-${row.id}`, row.name, { cut: LEAD })).text_size(LEAD).font_medium().text_color(t.foreground).child(row.name))
       .when(Boolean(counts), (e) => e.child(lineCounts(t, counts, TEXT).mr(-3))) // As far from its words as from each other.
-      .child((row.by?.length && !clicked ? h_flex() : div()).id(`loose-stands-${row.id}`).map((e) => (row.url && !row.by?.length ? e.flex_none() : e.min_w(0).truncate())).map(tipOn(t, `loose-stands-${row.id}`, stands, { cut: TEXT })).text_color(hue).map((e) => (row.by?.length && !clicked ? e.children(naming(t, stands, whoAre(row.by))) : e.child(stands))))).child(row.url ? leaves(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12));
+      .child((row.by?.length && !clicked ? h_flex() : div()).id(`loose-stands-${row.id}`).map((e) => (row.url && !row.by?.length ? e.flex_none() : e.min_w(0).truncate())).map(every || tipOn(t, `loose-stands-${row.id}`, stands, { cut: TEXT })).text_color(hue).map((e) => (row.by?.length && !clicked ? e.children(naming(t, stands, whoAre(row.by))) : e.child(stands))))).child(row.url ? leaves(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12));
   };
-  if (all.length === 1 && at.abreast) return section("loose", h_flex().gap(20).items_center().child(heading(t, groups[0].id, groups[0].name)).child(line(all[0]).flex_1().min_w(0)));
-  return v_flex().id("section-loose").w_full().flex_none().gap(at.short ? SECTION_SHORT : SECTION).children(groups.map((group) => section(group.id, heading(t, group.id, group.name, group.rows.length), rows((ROW - 20) / 2, ...group.rows.map(line)))));
+  if (all.length === 1 && at.abreast) return section("loose", h_flex().gap(20).items_center().child(heading(t, groups[0].id, groups[0].name)).child(line(all[0], at.main - textPx(groups[0].name, LEAD * MEDIUM) - 20).flex_1().min_w(0)));
+  return v_flex().id("section-loose").w_full().flex_none().gap(at.short ? SECTION_SHORT : SECTION).children(groups.map((group) => section(group.id, heading(t, group.id, group.name, group.rows.length), rows((ROW - 20) / 2, ...group.rows.map((row) => line(row))))));
 }

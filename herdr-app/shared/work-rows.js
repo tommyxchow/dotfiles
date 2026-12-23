@@ -16,12 +16,16 @@ export const grouped = (rows) => GROUPS.map(({ has, ...group }) => ({ ...group, 
 // "shared by nav and menu": the sessions in one folder it could be from, since Git can't say which did it, or "by nav".
 // Null for one that's no session's here.
 const NAMED = 3;
-export function byline(names = []) {
-  const by = names.filter(Boolean).map((name) => called(name)); // One that has just started has no name yet.
+const known = (names = []) => names.filter(Boolean).map((name) => called(name)); // One that has just started has no name yet.
+export function byline(names, most = NAMED) {
+  const by = known(names);
   if (by.length < 2) return by.length ? `by ${by[0]}` : null;
-  const more = by.length - NAMED, shown = more > 0 ? [...by.slice(0, NAMED - 1), `${more + 1} more`] : by;
+  const more = by.length - most, shown = more > 0 ? [...by.slice(0, most - 1), `${more + 1} more`] : by;
   return `shared by ${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
 }
+
+// The same where the names don't fit, "3 agents share it", since half of each says nothing. Null for fewer than two.
+export function shareline(names) { const { length } = known(names); return length > 1 ? `${length} agents share it` : null; }
 
 // Long enough to read two words, and gone before the next click.
 const SAID_MS = 2500;

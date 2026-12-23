@@ -112,6 +112,17 @@ test("what a stopped agent has in hand gets its own line on a narrow page, wheth
   for (const more of [[], [doc(1)]]) { const page = await mod({ ...shared(asks([item, ...more]), work([agent("nav", "blocked", { holds })])), width: 460 }); assert.ok(page.at("needs-agent nav-holds"), `${more.length} docs`); }
 });
 
+test("work several agents share names them only where the names fit whole", async () => {
+  const row = { id: "app", name: "shop", number: null, state: "idle", icon: "x.svg", url: null, address: "a", says: "not committed", counts: { added: "+20", removed: "−11" }, by: ["customer-email-verification", "invoice-export", "nav-flicker", "docs"] };
+  const says = async (width) => text((await mod({ ...shared(CLEAR, work([], [row])), width })).at("loose-app"));
+  assert.match(await says(1490), /not committed, shared by customer-email-verification, invoice-export and 2 more$/);
+  assert.match(await says(520), /not committed, 4 agents share it$/);
+  const { namedPx } = await loadMod("../shared/session-line.js"), who = ["nav", "docs", "tax"].map((name) => ({ name, app: { icon: "x.svg" } })), words = "shared by nav, docs and 6 more";
+  assert.equal(namedPx(words, who), namedPx(words, who.slice(0, 2)), "only the names it says need room");
+  const narrow = await mod({ ...shared(CLEAR, work([], [row])), width: 520 });
+  assert.equal(narrow.at("loose-stands-app").tip, "Shared by customer-email-verification, invoice-export, nav-flicker and docs");
+});
+
 const PR = { id: "pr", name: "Fix uploads", number: 3, state: "idle", icon: "mods/tc-side/git-pull-request.svg", url: "https://x/pull/3", address: null, says: "#3 in review", by: [] };
 
 // Docs as the page has them, read from their own words.
