@@ -3,7 +3,7 @@
 
 import { duration, thousands } from "./shared/format.js";
 
-const HOUR = 3_600_000, WINDOWS = [{ id: "5h", name: "5 hours", long: 5 * HOUR }, { id: "7d", name: "7 days", long: 7 * 24 * HOUR }];
+const HOUR = 3_600_000, WINDOWS = [{ id: "5h", name: "5 hours", whole: "the 5 hours", long: 5 * HOUR }, { id: "7d", name: "7 days", whole: "the week", long: 7 * 24 * HOUR }];
 // Two sessions can have read one window's reset a moment apart.
 const SAME_MS = 90_000;
 
@@ -25,16 +25,39 @@ export function windowsNow(sessions, now) {
   });
 }
 
-// How a window is going against an even pace, or null where it can't be told: { gone, ends, out }. `gone` is the share of its time
-// that has passed, in percent, `ends` what it comes to by its reset if it goes on like this, and `out` when it runs out where
-// that's before. One that just began says nothing yet: an hour's work of a week would make any guess of it wild, and one
-// used up has nowhere left to go.
+// The time a window covers, as { from, to, whole }, with what a sentence calls all of it, or null where nothing says when it resets.
+export function timeOf({ id, resets }) {
+  const { long, whole } = WINDOWS.find((one) => one.id === id);
+  return resets ? { from: resets - long, to: resets, whole } : null;
+}
+
+// How `used` percent of something is going against an even pace over { from, to }, or null where it can't be told or is used up:
+// { gone, ends, out }. `gone` is the share of the time that has passed, in percent, which is also where an even pace would be.
+// `ends` is what it comes to if it goes on like this, and `out` when it runs out where that's clearly before the end.
+// One that just began has no `ends`: an hour's work of a week would make any guess of it wild.
 const TELLS = 0.1;
-export function paceOf({ id, used, resets }, now) {
-  const long = WINDOWS.find((one) => one.id === id)?.long, gone = long && resets ? 1 - (resets - now) / long : 0;
-  if (!(gone >= TELLS && gone <= 1) || used >= 100) return null;
-  const ends = Math.round(used / gone), start = resets - long;
-  return { gone: Math.round(gone * 100), ends, out: ends > 100 ? start + ((now - start) * 100) / used : null };
+// From here to there the end is close enough to all of it that saying which side it's on would be a guess.
+const EVEN = [97, 103];
+export function paceOf({ used, from, to }, now) {
+  const gone = (now - from) / (to - from);
+  if (!(gone >= 0 && gone <= 1) || used >= 100) return null;
+  if (gone < TELLS) return { gone: gone * 100, ends: null, out: null };
+  const ends = used / gone;
+  return { gone: gone * 100, ends, out: ends > EVEN[1] ? from + ((now - from) * 100) / used : null };
+}
+// "under", "even", "over", or null while it's too early to tell.
+export const sideOf = ({ ends }) => (ends === null ? null : ends < EVEN[0] ? "under" : ends > EVEN[1] ? "over" : "even");
+
+// The line under a window's bar. `soon` writes the moment it runs out.
+export function windowLine({ used }, pace, { whole }, soon) {
+  const passed = `${Math.floor(pace.gone)}% of ${whole} gone`, side = sideOf(pace);
+  if (!used) return `${passed}, nothing used yet`;
+  return side === null ? passed : `${passed}, ${side === "over" ? `on pace to run out ${soon(pace.out)}` : side === "even" ? "about even" : `on pace to end at ${Math.round(pace.ends)}%`}`;
+}
+// What the mark on a bar says, and how this one stands to it. A tenth off is still "a little".
+export function markWords(passed, uses, pace) {
+  const side = sideOf(pace), little = pace.ends > 90 && pace.ends < 110;
+  return `The line marks now: ${passed}. ${side === null ? "It's too early to say where this ends." : `${uses}, so ${{ under: `you have ${little ? "a little" : "room"} to spare`, even: "you're about even", over: `you're going ${little ? "a little " : ""}too fast to last` }[side]}.`}`;
 }
 
 // "2h 46m", "3d 3h" or "12m", to the nearest minute and never none.
