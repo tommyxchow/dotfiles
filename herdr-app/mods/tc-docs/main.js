@@ -2950,7 +2950,7 @@ export default class Docs extends View {
                       .flex_none()
                       .text_size(13)
                       .text_color(t.dim)
-                      .child(tight || action.does ? this.dated(doc.at) : `${this.lasts(doc)}, ${whenIn(doc.at)}`),
+                      .child(this.dated(doc.at)),
                   ),
                 )
                 // What the button acts on, since its own words never say. In a narrow pane it has the time's room.
