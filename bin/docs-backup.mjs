@@ -261,7 +261,7 @@ function stage(part, files) {
 // Commits the files as they are now, but for what is left out or holds a secret. Nothing is written in their own folder.
 async function commit(part) {
   if (!fs.existsSync(path.join(part.dir, "HEAD")))
-    run("git", ["init", "--quiet", "--bare", "--initial-branch=main", part.dir]);
+    run("git", ["init", "--quiet", "--template=", "--bare", "--initial-branch=main", part.dir]);
   // No other send is running, so these are from one that was killed.
   for (const name of ["index.lock", "HEAD.lock", "packed-refs.lock", "refs/heads/main.lock"])
     fs.rmSync(path.join(part.dir, name), { force: true });

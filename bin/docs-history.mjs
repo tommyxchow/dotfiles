@@ -553,7 +553,7 @@ function init() {
   fs.mkdirSync(path.dirname(HISTORY), { recursive: true });
   const fresh = !isSetUp();
   if (fresh || !fs.existsSync(POINTER))
-    run(["init", "--quiet", "--initial-branch=main", `--separate-git-dir=${HISTORY}`, DOCS]);
+    run(["init", "--quiet", "--template=", "--initial-branch=main", `--separate-git-dir=${HISTORY}`, DOCS]);
   // Kept in the history's own settings, so a git command typed in ~/docs sees the files the same way.
   // Git would tidy the history in the middle of a save once it has about 6,700 loose files. On Windows the save waits for
   // that, and at 80 seconds (2026-12-22) it outlasts the minute a save has, so the daily trim does it instead.

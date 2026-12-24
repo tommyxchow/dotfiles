@@ -9,6 +9,8 @@ import { crc32, deflateSync } from "node:zlib";
 import { drawable, dull, look, runLook, tidy } from "./look.mjs";
 import { under } from "../../test/under.mjs";
 
+// No sample hooks in the repos made here: they were a fifth of the files written, and Windows scans each one.
+process.env.GIT_TEMPLATE_DIR = "";
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), "look-")));
 after(() => rmSync(root, { recursive: true, force: true }));
 const START = Math.floor(Date.now() / 1000) * 1000 - 60_000;

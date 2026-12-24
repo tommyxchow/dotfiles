@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 const at = (name) => fileURLToPath(new URL(name, import.meta.url));
 const BACKUP = at("./docs-backup.mjs"),
   HISTORY = at("./docs-history.mjs");
+// No sample hooks in the repos made here: they were a fifth of the files written, and Windows scans each one.
+process.env.GIT_TEMPLATE_DIR = "";
 const PROJECT = "C--Users-me-app";
 // Made up, and put together here so that no scanner takes this file for one that holds a key.
 const KEY = ["ghp", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"].join("_");

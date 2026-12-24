@@ -214,7 +214,7 @@ start spelled "$tmp/brief.md" high g
 
 # A checkout hook can fail once the worktree is there, or leave a file in it.
 hook="$tmp/app/.git/hooks/post-checkout"
-printf '#!/bin/sh\nexit 1\n' >"$hook" && chmod +x "$hook"
+mkdir -p "${hook%/*}" && printf '#!/bin/sh\nexit 1\n' >"$hook" && chmod +x "$hook"
 refused 1 "post-checkout hook" "a failing checkout hook" new "$tmp/brief.md" high g
 [ ! -e "$worktrees/me-new" ] || fail "a failing checkout hook leaves no folder"
 printf '#!/bin/sh\necho x >made-by-hook\n' >"$hook"

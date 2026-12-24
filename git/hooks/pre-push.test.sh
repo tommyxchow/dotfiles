@@ -20,7 +20,7 @@ fresh() {
   cd "$tmp/clone" || exit 1
   git config user.email test@example.com
   git config user.name test
-  mkdir -p bin
+  mkdir -p bin .git/hooks
   cp "$checker" bin/leak-check.mjs
   cp "$hook" .git/hooks/pre-push
   echo base > README.md

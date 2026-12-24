@@ -26,6 +26,8 @@ at_once=4
 out=$(mktemp -d) || exit 1
 trap 'rm -rf "${out:?}"' EXIT
 export out
+# No sample hooks in the repos the tests make: they can be a fifth of the files a suite writes, and Windows scans each one.
+export GIT_TEMPLATE_DIR=
 if [ "$1" = node ]; then
   node --test --test-shard="$part" --test-reporter=spec --test-reporter-destination=stdout \
     --test-reporter=tap --test-reporter-destination="$out/tap" $(git ls-files '*.test.mjs')
