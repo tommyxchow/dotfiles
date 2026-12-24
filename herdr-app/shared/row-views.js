@@ -126,9 +126,10 @@ export class RowViews {
     cx.timer.after(NEXT, (cx) => this.settle(cx));
   }
 
-  // Puts out what's lit in the kept ones, drawn again as they come back. For when another page shows, which draws none of these.
-  putOut() {
-    for (const id of this.keeps) {
+  // Puts out what's lit in the kept ones, or in `all`, drawn again as they come back. For when another page shows, which draws none
+  // of these.
+  putOut(all = false) {
+    for (const id of all ? this.views.keys() : this.keeps) {
       const own = this.views.get(id);
       if (own?.motion?.over.size) {
         own.motion.away();

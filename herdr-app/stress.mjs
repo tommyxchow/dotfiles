@@ -559,6 +559,7 @@ export const SCREENS = join(process.env.XDG_STATE_HOME ?? join(homedir(), ".loca
 const SWEEPS = [
   { name: "Over the Inbox's confetti", x: [16, 420], y: [112, 134], of: ["tc-side inbox", "tc-side rows"] },
   { name: "Over the agents", x: [16, 420], y: [330, 800], of: ["tc-side agents", "tc-side rows"] },
+  { name: "Over the list of docs", x: [840, 1550], y: [380, 1000], of: ["tc-docs", "tc-docs rows"] },
   { name: "Over Home", x: [470, 1880], y: [120, 1000], of: ["tc-docs", "tc-docs rows"], page: "home" },
 ];
 const FRAME = 16,

@@ -20,6 +20,7 @@ import {
 } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { InputState, ScrollHandle } from "../../test/fake-modules/gpui-base.mjs";
+import { keepRows } from "../../test/kept-rows.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { hush } from "../../shared/quiet.js";
 
@@ -110,6 +111,7 @@ async function page(width = 1400) {
   const its = host.state.panes?.find(({ mod }) => mod === "tc-docs");
   if (its) docs.isIn(its.pane); // The one page there is, which it would find out a moment later.
   docs.pieces.ahead = Infinity; // The whole doc, so a test finds any piece of it.
+  if (docs.activity) docs.activity.onPage = (press) => press(cx); // A press on a row runs at once.
   await settle();
   docs.width = width;
   const { PageBar } = await loadMod("../shared/page-bar.js"),
@@ -4797,4 +4799,92 @@ test("Docs has the shown project's docs, and a line for what needs you in the re
   click(find(draw(), "needs-elsewhere"), cx);
   assert.match(text(draw()), /2 docs need you/);
   assert.match(text(draw()), /in billing/);
+});
+
+test("a row of the list that's kept shows what it would if it were drawn again, whatever changed", async () => {
+  const files = {
+      ...DOCS,
+      "one/plan.md": "# One's plan\n\nVerdict: good, nothing for you.\n",
+      "one/notes.md": "# One's notes\n\nn\n",
+    },
+    { docs, cx, draw } = await open(files),
+    { state } = host,
+    told = [];
+  const after = [];
+  cx.timer.after = (ms, fn) => void after.push(fn);
+  cx.notify = (row) => {
+    if (row) told.push([...docs.rowViews.views].find(([, own]) => own.entity === row)?.[0]);
+  };
+  const settled = () => {
+      draw();
+      for (const fn of after.splice(0)) fn(cx);
+    },
+    stale = keepRows(cx, docs.rowViews, settled),
+    row = key("report.md");
+  assert.deepEqual(stale(), []);
+  assert.ok(docs.rowViews.views.size >= 3, `${[...docs.rowViews.views.keys()]}`);
+  told.length = 0;
+  settled();
+  assert.deepEqual(told, [], "nothing changed");
+  const load = async () => {
+    await docs.load(cx);
+    await settle();
+  };
+  const changes = {
+    "it's read": () => host.command(`tc-docs.mark-read=${PLANS}/report.md`),
+    "it's unread": () => docs.toggleRead(docs.docs.find((doc) => doc.key === row)),
+    "it's saved with another title": () => {
+      files["report.md"] = "# The other report\n\nVerdict: a new font.\n\nFirst line.\n";
+      return load();
+    },
+    "a new one comes": () => {
+      files["new.md"] = "# A new one\n\nn\n";
+      return load();
+    },
+    "what it asks is done": () => host.command(`tc-docs.mark-done=${PLANS}/asks.md`),
+    "the page is narrow": () => (docs.width = 420),
+    "and wide": () => (docs.width = 1400),
+    "the pointer is on it": () => find(draw(), `doc-${row}`).handlers.on_hover(true, stale.cxOf(`doc-${row}`)),
+    "and leaves": () => find(draw(), `doc-${row}`).handlers.on_hover(false, stale.cxOf(`doc-${row}`)),
+    "a session is on it": () =>
+      (state.terminals = [
+        { address: "t1", state: "live", program: { name: "Claude Code", key: "claude", agent: true }, name: "report" },
+      ]),
+    "one goes": () => {
+      delete files["new.md"];
+      return load();
+    },
+  };
+  for (const [what, change] of Object.entries(changes)) {
+    await change();
+    await settle();
+    assert.deepEqual(stale(), [], what);
+  }
+});
+
+test("a right click on a doc whose card is up takes the card away, though the list never drew it", async () => {
+  const { docs, cx, draw } = await open(DOCS),
+    after = [];
+  cx.timer.after = (_ms, fn) => void after.push(fn);
+  cx.notify = () => {};
+  const run = (at) => {
+      for (const fn of after.splice(0)) fn(at);
+    },
+    stale = keepRows(cx, docs.rowViews, () => {
+      draw();
+      run(cx);
+    }),
+    id = `doc-${key("report.md")}`,
+    inRow = (part) => find({ children: [draw()] }, part);
+  stale();
+  inRow(`row-${id}`).handlers.on_hover(true, stale.cxOf(id));
+  for (let i = 0; i < 5; i++) run(stale.cxOf(id));
+  assert.ok(inRow(`${id}-inside`), "its card is up");
+  docs.askRow(
+    docs.docs.find((doc) => `doc-${doc.key}` === id),
+    { position: { x: 1, y: 1 } },
+    cx,
+  );
+  assert.deepEqual(stale(), []);
+  assert.equal(inRow(`${id}-inside`), null);
 });

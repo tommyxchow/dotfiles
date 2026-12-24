@@ -156,6 +156,7 @@ import {
 import { findPlaces, isDue as isPlacingDue } from "./placing.js";
 import { SERIFS } from "./shared/serifs.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
+import { RowViews } from "./shared/row-views.js";
 import { AGENTS, HOME, HomePage } from "./home-page.js";
 import { asksIn } from "./home-needs.js";
 import { TALL } from "./home-style.js";
@@ -437,6 +438,10 @@ export function pictureAfter(before, after, index) {
   return (same[nth] ?? same.at(-1) ?? now[Math.min(at, now.length - 1)])?.index ?? -1;
 }
 const NOWHERE = { path: "/", blocks: [] }; // Where a link on Home is, whose files are named by their whole path.
+// Each doc as it was read, by a number: one read again after a save is another.
+const numbers = new WeakMap();
+let numbered = 0;
+const numberOf = (doc) => numbers.get(doc) ?? (numbers.set(doc, ++numbered), numbered);
 const h2s = new WeakMap(),
   headings = (blocks) => {
     if (!h2s.has(blocks)) h2s.set(blocks, blocks.filter((b) => b.kind === "h2").length);
@@ -516,6 +521,10 @@ const HEAD = {
 const IN_DAY = 20,
   IN_KIND = 8;
 const newest = (rows, most) => (rows.length > most + 2 ? [rows.slice(0, most), rows.slice(most)] : [rows, []]); // Never a fold over one or two.
+// What a row of the list takes at least, and about what one takes.
+const ROW_LOW = 40,
+  ROW_TALL = 60;
+const PAUSED = 400; // Without a letter for this long, a search's rows become views of their own.
 const SEARCH = 210; // The search box beside the list's title.
 const CARD = 400,
   POINTS = 3; // A row's card: wide enough for a point to take two lines or so, and what a glance takes in.
@@ -584,6 +593,7 @@ export default class Docs extends View {
       this.activity = new ActivityPage(cx);
       this.activity.handBack = () => this.handle.focus();
       this.home = new HomePage(this.activity.log, this.activity.onPage);
+      this.rowViews = new RowViews(); // The list's.
       // Herdr makes scroll handles only outside a render, so each is made as its doc opens.
       this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
       this.savedAt = new Map(); // Where docs saved while another was up go on from, by key.
@@ -617,6 +627,7 @@ export default class Docs extends View {
       this.noted = new Map();
       this.landing = null; // How far down a page that moved here was.
       this.query = "";
+      this.typedOut = this.typing = ""; // The search as it was once the typing paused, and what a pause is waited for with.
       this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // The task folders open in the list, and the older days and kinds.
       this.harnesses = new Harnesses();
       this.view = localStorage.getItem("view") === "kind" ? "kind" : "day"; // How the list's last part is grouped.
@@ -1533,6 +1544,7 @@ export default class Docs extends View {
     }
     if (to !== this.active) {
       this.home.leave();
+      if (!this.active) this.rowViews.putOut(true);
       if (this.active === ACTIVITY) this.activity.views.leave(cx);
     }
     if (this.doc()) this.answers.keepNotes(this.doc());
@@ -3064,8 +3076,7 @@ export default class Docs extends View {
       .map(tipOn(t, `mark-${id}`, markTip(status)))
       .on_click((_e, cx) => {
         cx.stop_propagation();
-        this.toggleRead(doc);
-        cx.notify();
+        this.activity.onPage(() => this.toggleRead(doc));
       })
       .child(dot(read ? `${t.dim}80` : t.unread));
   }
@@ -3768,8 +3779,33 @@ export default class Docs extends View {
   // A task's docs as one row, named for the doc that says what it's about, with all of them under it once it's open.
   folder(t, { folder, docs, at }, day) {
     const open = this.unfolded.has(folder),
-      { pad, gap, text } = this.rowEdge(),
-      face = faceOf(docs, state()),
+      { pad, text } = this.rowEdge(),
+      id = `folder-${folder}`,
+      face = faceOf(docs, state());
+    return v_flex()
+      .child(
+        this.rowViews.row(t, id, (t) => this.folderRow(t, { folder, docs, at, face }, day, open), {
+          look: this.lookOfRow(id, [face, ...docs], at, day, open),
+          tall: ROW_TALL,
+        }),
+      )
+      .children(
+        this.motion.folded(
+          folder,
+          open,
+          () => [
+            v_flex()
+              .pl(text - pad)
+              .pb(10)
+              .gap(2)
+              .children(docs.map((d) => this.line(t, d, { inside: true, day }))),
+          ],
+          2,
+        ),
+      );
+  }
+  folderRow(t, { folder, docs, at, face }, day, open) {
+    const { pad, gap } = this.rowEdge(),
       { line: says, sign } = aboutOf(face);
     const who = this.whose(face),
       facts = this.dated(at, day),
@@ -3781,10 +3817,7 @@ export default class Docs extends View {
       .px(pad)
       .items_start()
       .cursor_pointer()
-      .on_click((_e, cx) => {
-        this.fold(folder, cx);
-        cx.notify();
-      })
+      .on_click(() => this.activity.onPage((cx) => this.fold(folder, cx)))
       .child(this.arrow(t, `arrow-${folder}`, open, 22))
       .child(
         v_flex()
@@ -3811,30 +3844,13 @@ export default class Docs extends View {
             }),
           ),
       );
-    return v_flex()
-      .child(
-        open
-          ? row
-          : this.carded(t, `folder-${folder}`, face, row, says, {
-              at,
-              room: this.lineRoom(who) - (sign ? SIGN_PX : 0),
-              titleRoom: this.titleRoom(face, facts, { many: docs.length }),
-            }),
-      )
-      .children(
-        this.motion.folded(
-          folder,
-          open,
-          () => [
-            v_flex()
-              .pl(text - pad)
-              .pb(10)
-              .gap(2)
-              .children(docs.map((d) => this.line(t, d, { inside: true, day }))),
-          ],
-          2,
-        ),
-      );
+    return open
+      ? row
+      : this.carded(t, `folder-${folder}`, face, row, says, {
+          at,
+          room: this.lineRoom(who) - (sign ? SIGN_PX : 0),
+          titleRoom: this.titleRoom(face, facts, { many: docs.length }),
+        });
   }
 
   // The end of a row: when it changed, and in its place under the pointer a button that copies the doc's link, after
@@ -3869,11 +3885,11 @@ export default class Docs extends View {
       t,
       (cx) => {
         cx.stop_propagation();
-        if (this.lastMark.key !== doc.key || Date.now() - this.lastMark.at > TWICE) {
+        this.activity.onPage(() => {
+          if (this.lastMark.key === doc.key && Date.now() - this.lastMark.at <= TWICE) return;
           this.markHere(doc, !done);
           this.lastMark = { key: doc.key, at: Date.now() };
-        }
-        cx.notify();
+        });
       },
     )
       .size(24)
@@ -4209,9 +4225,52 @@ export default class Docs extends View {
       });
   }
 
-  // A doc's row. `inside` is for one under its own folder, which is indented, and `day` is the heading
-  // it's under.
-  line(t, doc, { asks = false, hit = null, inside = false, day = null, chip = true } = {}) {
+  // How many rows of the list are on screen at most, or all of them where it isn't at its top, since any of them can be then.
+  rowsInSight() {
+    const at = this.scrolls.get("list")?.offset().y ?? 0;
+    return at === 0 && this.height > 0 ? Math.ceil(this.height / ROW_LOW) : Infinity;
+  }
+  // A doc's row, in a view of its own, so the pointer over it draws that row and not the list. What a press on it does is the
+  // page's, through `onPage`, as the row's `cx` redraws the row alone.
+  line(t, doc, how = {}) {
+    // What a search finds is drawn in the list while it's typed, since every letter changes all of it.
+    if (how.hit && this.query !== this.typedOut) return this.lineIn(t, doc, how);
+    const { asks = false, hit = null, ...rest } = how,
+      id = `doc-${doc.key}`,
+      kept = this.keptNow;
+    const look = hit
+      ? null
+      : this.lookOfRow(
+          id,
+          [doc],
+          doc.at,
+          rest.day,
+          asks,
+          rest,
+          statusOf(doc, kept),
+          needsYou(doc, kept),
+          this.answers.asking(doc),
+        );
+    return this.rowViews.row(t, id, (t) => this.lineIn(t, doc, how), { look, tall: ROW_TALL });
+  }
+  // All that a row's looks come from but its colors, so one that didn't change isn't drawn again with the list. None for one with
+  // its card up, whose words can change meanwhile. `docs` starts with the one it's named for.
+  lookOfRow(id, docs, at, day, ...more) {
+    if (this.cards.on === id) return null;
+    return JSON.stringify([
+      docs.map(numberOf),
+      this.whose(docs[0]),
+      this.dated(at, day),
+      this.across().column,
+      this.tight(),
+      this.short(),
+      Boolean(this.hushed),
+      this.copies.copied === `row-${id}`,
+      more,
+    ]);
+  }
+  // `inside` is for one under its own folder, which is indented, and `day` is the heading it's under.
+  lineIn(t, doc, { asks = false, hit = null, inside = false, day = null, chip = true } = {}) {
     const kept = this.keptNow,
       asking = needsYou(doc, kept),
       done = asks && !asking,
@@ -4233,12 +4292,13 @@ export default class Docs extends View {
       .px(pad)
       .items_start()
       .cursor_pointer()
-      .on_click((_e, cx) => {
-        if (hit) this.openFound(hit, cx, true);
-        else this.turn(1, doc.key, cx);
-        cx.notify();
-      })
-      .on_mouse_down("right", (e, cx) => this.askRow(doc, e, cx))
+      .on_click(() =>
+        this.activity.onPage((cx) => {
+          if (hit) this.openFound(hit, cx, true);
+          else this.turn(1, doc.key, cx);
+        }),
+      )
+      .on_mouse_down("right", (e) => this.activity.onPage((cx) => this.askRow(doc, e, cx)))
       .child(
         div()
           .h(22)
@@ -4380,6 +4440,14 @@ export default class Docs extends View {
   }
 
   list(t, cx) {
+    if (this.query !== this.typedOut && this.query !== this.typing) {
+      const words = (this.typing = this.query);
+      cx.timer.after(PAUSED, (cx) => {
+        if (this.query !== words) return;
+        this.typedOut = words;
+        cx.notify();
+      });
+    }
     // Its rows go by this one too, since working it out goes through every doc.
     const kept = (this.keptNow = this.kept()),
       now = groupDocs(this.docs ?? [], kept),
@@ -7412,7 +7480,11 @@ export default class Docs extends View {
                 .flex_1()
                 .min_h(0)
                 .w_full()
-                .child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx));
+                .child(
+                  this.here() === ACTIVITY
+                    ? this.logPage(t, cx)
+                    : this.rowViews.drawing(cx, () => this.list(t, cx), { most: this.rowsInSight() }),
+                );
     if (this.here() === HOME) this.light = this.home.light;
     return (
       v_flex()

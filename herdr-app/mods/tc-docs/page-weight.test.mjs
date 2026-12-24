@@ -131,7 +131,7 @@ const MOST = 400;
 for (const [name, page, most = MOST] of [
   ["Home", "home"],
   ["Agents", "agents"],
-  ["Docs", null, 1100], // Its rows are still all one draw, which is over 16ms.
+  ["Docs", null],
   ["Activity", "activity"],
 ])
   test(`${name} stays quick to draw with ${REAL.docs} docs, ${REAL.spaces * REAL.agents} sessions and ${REAL.asks} asks`, async () => {
