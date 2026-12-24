@@ -72,7 +72,16 @@ import { shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { agentCard } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { ROW_PX, STATUS_PX, isShipped, statusBlock, statusWords, stepLine } from "./shared/steps-view.js";
+import {
+  ROW_PX,
+  STATUS_PX,
+  STEPS_H,
+  isShipped,
+  statusBlock,
+  statusWords,
+  stepLight,
+  stepLine,
+} from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { rowMark, stateColor, stateMark, stateName, stepState, urgency } from "./shared/work-states.js";
 import { holdsOf, spelled, wordsOf } from "./pipeline.js";
@@ -257,7 +266,8 @@ const MARK_PX = 14,
   RING_PX = 12,
   LINE_PX = 20,
   ROW_X = 8,
-  ROW_Y = 7;
+  ROW_Y = 7,
+  LINES_APART = 1;
 function mark(t, status, ring = true) {
   return h_flex()
     .w(MARK_PX)
@@ -513,6 +523,24 @@ export class AgentList {
       .right(ROW_X + (words ? STATUS_PX - MARK_PX : 0) + (MARK_PX - RING_PX) / 2)
       .child(stateMark(t, "working"));
   }
+  // The light that travels along its steps, on the place `status` has them: at the end of the line under the name.
+  lightOver(t, a) {
+    const work = this.work?.of(this.byAddr.get(a.address)) ?? {},
+      { room, beside } = this.roomIn(a, []);
+    if (!work.steps || room < STEPS_FROM_PX) return null;
+    const wide = room - beside >= WORDS_FROM_PX ? STATUS_PX : ROW_PX,
+      light = stepLight(t, a.address, work.steps, stepState(a.status, work.wrong), wide);
+    return (
+      light &&
+      div()
+        .absolute()
+        .top(ROW_Y + LINE_PX + LINES_APART + (STATUS_LINE_PX - STEPS_H) / 2)
+        .right(ROW_X)
+        .w(wide)
+        .h(STEPS_H)
+        .child(light)
+    );
+  }
   // The bead over the same mark, as it finishes in front of you (finish.js).
   finishOver(t, a, words) {
     const phase = this.finishes.at(a.address);
@@ -545,8 +573,9 @@ export class AgentList {
   // The line under the name: what the agent says it's doing, or last said, or what went wrong; failing that
   // where it runs, and failing both, its model and effort. The five steps sit at its end, while its work is known.
   // Null with nothing to say, so the row is its name line alone. `room`: how wide it is, and `end`, as { el, px }, what goes in the steps' place on a row with none.
+  // `ring` false leaves out the light on its steps, which `lightOver` draws.
   // `leave` is whether you can go (shared/leave.js), which HQ's row says in place of its last words, as those are on its card too.
-  status(t, k, status, { room, beside = 0, where = null, focused = false, end = null, leave = null }) {
+  status(t, k, status, { room, beside = 0, where = null, focused = false, end = null, leave = null, ring = true }) {
     const g = (k?.parent && this.git[k.cwd]) || {},
       id = k?.address ?? "none",
       work = this.work?.of(k) ?? {};
@@ -577,7 +606,7 @@ export class AgentList {
     const inWords = room - beside >= WORDS_FROM_PX,
       steps =
         work.steps && room >= STEPS_FROM_PX && fits(ROW_PX)
-          ? stepLine(t, id, work.steps, stepState(status, work.wrong), inWords ? STATUS_PX : ROW_PX)
+          ? stepLine(t, id, work.steps, stepState(status, work.wrong), inWords ? STATUS_PX : ROW_PX, { light: ring })
           : end && fits(end.px)
             ? end.el
             : null;
@@ -803,6 +832,7 @@ export class AgentList {
       focused: a.focused,
       end: lead ? this.shippedToday(t, room, a.address) : null,
       leave: lead ? leaveOf(shared(LEAVE)) : null,
+      ring,
     });
     const under = lead ? this.holding(t, room) : null,
       inWords = !lead && room - beside >= WORDS_FROM_PX;
@@ -828,7 +858,7 @@ export class AgentList {
       .pt(ROW_Y)
       .pb(8)
       .mb(look.apart)
-      .gap(1)
+      .gap(LINES_APART)
       .rounded(look.corner)
       .flex_none()
       .when(a.focused, (el) => el.bg(t.selected))
@@ -1254,7 +1284,7 @@ export class AgentList {
         return [
           kids.length || this.within || !this.views
             ? draw(t)
-            : this.views.row(t, `agent-${a.address}`, draw, { over: this.ringOver(t, a) }),
+            : this.views.row(t, `agent-${a.address}`, draw, { over: [this.ringOver(t, a), this.lightOver(t, a)] }),
           ...t.motion.folded(`helpers-${a.address}`, !folded, () =>
             kids.map((k) => this.subRow(t, a.address, k, shown, listed)),
           ),

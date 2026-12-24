@@ -18,7 +18,7 @@ import { textPx, wordLines } from "./shared/lines.js";
 import { isMany, projectOf, withProject } from "./shared/projects.js";
 import { ICON, TEXT, isDark, lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
-import { STEPS_H, middleOf, stepLine, whereIn } from "./shared/steps-view.js";
+import { CHECKED_MS, STEPS_H, middleOf, stepLine, whereIn } from "./shared/steps-view.js";
 import { LIVE, stateColor, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { character } from "./characters.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
@@ -49,9 +49,10 @@ import {
 // How many rows of cards Home shows before the rest are one click away: one on a short page and three on a tall one.
 // In one column a row is a single card, so it takes one more.
 const rowsOn = (at, across) => (at.short ? 1 : (at.tall ? 3 : 2) + (across === 1 ? 1 : 0));
-// A walk to the next step. Slower than a control's motion, since nobody is waiting on it and it should be seen.
-const WALK = { duration: 600, easing: "ease-in-out" },
-  ARRIVED = { duration: 150, easing: "ease-out", delay: 450 };
+// A walk to the next step. Slower than a control's motion, since nobody is waiting on it and it should be seen. The step it
+// leaves gets its check first.
+const WALK = { duration: 600, delay: CHECKED_MS, easing: "ease-in-out" },
+  ARRIVED = { duration: 150, easing: "ease-out", delay: CHECKED_MS + 450 };
 
 // ---- what it has in front of it
 

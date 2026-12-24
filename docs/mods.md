@@ -171,6 +171,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   the last step, with the words for it, and before the work is live only a failure shows there. `stepLine` is the small one for a row and for every card on Home, `stepColumns` and `namedSteps` the large
   one with names, for the table and the card that opens. Its ring slides only when the step changed while it was on screen (`walks` in `shared/motion.js`), so anything
   else that stands on a step moves by that too. Hand them a state from `stepState`, never a color, and never draw steps by hand.
+  While an agent works a soft light leaves the ring for the next step, every three seconds, and only `working` has it: waiting, stuck, wrong,
+  idle and shipped hold still, and nothing fills by itself, so it never claims progress nobody knows. It's `stepLight`, a wheel of four lights turned under a slot
+  as tall as the line, all on Herdr's one clock, so a list of them moves as one. A step that's done has its check first, and the ring moves on after it.
+  On the last step nothing lies ahead, so the light comes in over the green behind it, a brighter amber in a light theme (`steps.glint` in `look.js`).
   A one-off's small marks leave out each step it skipped, on purpose, and the rest keep their places: that's a session with no plan that HQ
   didn't start, marked `omit` in `steps.js`. The large ones always have all five.
 - **How long an agent has been on its step is worked out in one place**, `tc-side/step-times.js`, and reaches every card as `time`.
@@ -224,10 +228,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     `Popover`, `Menu`, `scrollBar` or `.hover()` that changes opacity anywhere in that view. With one of those, or in a view inside
     another, Herdr lays out the whole mod at each step, eight times a second for as long as an agent works: 21ms for the sidebar, 27ms
     for Files. So put the other thing in a view of its own with `RowViews.part`, and draw a row's mark over it from the list, with
-    `row`'s `over`. Where neither fits, the mark stands still, as in the menu of sessions.
+    `row`'s `over`, as the sidebar does with the working ring and the light on the steps. Where neither fits, the mark stands still, as in the menu of sessions.
   - **`spin` is the only motion that never stops and is cheap** (Herdr 0.1.21). Any `loop`, opacity too, draws its whole panel 30 times a second, and `frames`
     at each of its steps: a working ring that also faded took the window from a tenth of one core to over a third. `gpui-kit.d.ts` says `spin` runs at 30 a second
-    too, and it's ten. Herdr's main branch had made an opacity `loop` on a plain icon cheap by 12/21, and no other loop, so look again after an update. Judge motion by a recording at real size, never by frames.
+    too, and it's ten. Herdr's main branch had made an opacity `loop` on a plain icon cheap by 12/21, and no other loop, so look again after an update: the light on the steps
+    (`stepLight`) could then move at 30 steps a second and the ring breathe with it. Judge motion by a recording at real size, never by frames.
   - **Don't draw what's closed.** `HoverCards` adds its card only while it's open. One closed `Popup` for each row took more
     than half the time of a hover in the sidebar.
   - **`setShared` draws every mod in the window**, so tell the others once something settles, never at each step of it, and only when

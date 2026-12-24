@@ -373,7 +373,16 @@ export class Motion {
       now = Date.now();
     this.placed.add(id);
     if (was?.place !== place) this.places.set(id, { place, since: was && now - this.back >= CATCH_UP_MS ? now : 0 });
-    return now - this.places.get(id).since < policy.duration + LATE_MS ? policy : HELD;
+    return now - this.places.get(id).since < (policy.delay ?? 0) + policy.duration + LATE_MS ? policy : HELD;
+  }
+  // One more draw once a walk of `ms` is over, for what waits for its end.
+  drawAfter(ms) {
+    if (this.drawsAgain || !this.cx) return;
+    this.drawsAgain = true;
+    this.cx.timer.after(ms + LATE_MS + NEXT, (cx) => {
+      this.drawsAgain = false;
+      cx.notify();
+    });
   }
 
   // What a main button keeps between draws (metal.js): where the pointer is on it, whether it's down, and its view. An id is

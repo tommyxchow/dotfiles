@@ -142,10 +142,10 @@ async function sidebar({
       return row(`${id}-inside`);
     },
     rest = (id) => restOn(`agent-${id}`);
-  // Each mark's color, a skipped one's being its edge.
+  // Each mark's color, a skipped one's being its edge. The ring hides the mark of the step it's on.
   const slots = (id) =>
     ["plan", "build", "review", "uat", "shipped"].map((step) => {
-      const slot = row(`step-${id}-${step}`);
+      const slot = row(`here-${id}-${step}`) ?? row(`step-${id}-${step}`);
       return (
         slot &&
         (style(slot, "bg") ??
@@ -565,6 +565,42 @@ const rested = (name, more = {}) => worker(name, { turn: 1, ...more }),
     ci: "passed",
     at: Date.now(),
   });
+// A row in a view of its own can't draw what turns, or its whole mod is drawn again ten times a second (docs/mods.md, "What a drawing costs").
+test("the light on a row's steps is drawn over the row by the list, right on the row's own line, and only while it works", async () => {
+  for (const [width, line] of [
+    [362, 118],
+    [260, 70],
+  ]) {
+    const open = async (status) => {
+        const { row, rest } = await sidebar({
+          width,
+          workers: [worker("nav", { status })],
+          folders: { nav: { ahead: 3 } },
+        });
+        rest("nav");
+        return row("view-agent-nav");
+      },
+      view = await open("working"),
+      by = (id, inside = view) => findAll(inside, (n) => n.elementId === id),
+      lights = by(`light-${line}-nav`),
+      [over] = findAll(
+        view,
+        (n) => n.elementId === undefined && style(n, "w") === line && style(n, "top") !== undefined,
+      );
+    assert.equal(lights.length, 1, "the list's, and none of the row's own");
+    assert.deepEqual(by(`light-${line}-nav`, over), lights);
+    const [row] = by("agent-nav"),
+      [steps] = by("steps-nav", row),
+      [status] = by("status-nav", row),
+      [name] = findAll(row, (n) => n.kind === "h_flex");
+    assert.deepEqual([style(over, "w"), style(over, "h")], [style(steps, "w"), style(steps, "h")]);
+    assert.equal(style(over, "right"), style(row, "px"));
+    const down = style(row, "pt") + style(name, "h") + style(row, "gap") + (style(status, "h") - style(steps, "h")) / 2;
+    assert.equal(style(over, "top"), down);
+    assert.equal(by(`light-${line}-nav`, await open("idle")).length, 0);
+  }
+});
+
 test("a session whose turn is over and whose commits only wait to be pushed says so, under Waiting and past Build", async () => {
   const t = theme(),
     { row, markOf, slots } = await sidebar({

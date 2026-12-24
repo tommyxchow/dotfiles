@@ -51,6 +51,7 @@ const NOT_ALONE = {
   "choiceRows, choiceWords, checkMark, letterAt": "in a question's card",
   "Pieces, withButton, freshFill, Colored, CodeColors, drawColors": "in a doc",
   "appIcon, centered, faced, metal": "in the buttons and the icons",
+  stepLight: "in the steps of one that works",
   // Only how something moves, waits or is put in its place.
   "Glide, Finishes, HandOver, Placing, RowViews, KeepTyping, lights, shaded, tipRoom, scrollAnchor": "nothing to see",
   "TabStrip, Counted, Gists, ActivityLog, LogReader, ChatCopy": "keeps what the parts draw",

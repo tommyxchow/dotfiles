@@ -9,6 +9,7 @@
 import { div, image, svg } from "gpui-kit";
 import { HEAD, holiday } from "./holidays.js";
 import { HELD, isStill } from "./shared/motion.js";
+import { CHECKED_MS } from "./shared/steps-view.js";
 import { lookOf } from "./shared/look.js";
 import { lengthOf } from "./shared/ship-times.js";
 
@@ -41,7 +42,7 @@ export const drawing = (t, { art, tinted }, name, size) => {
 };
 const RESTS = new Set(["idle", "shipped"]);
 // After the walk to its last step, in ms from there: up and down, then a smaller one. Then its arms come down.
-const AFTER_WALK = 620,
+const AFTER_WALK = CHECKED_MS + 620,
   APART = 90,
   HOPS = [
     { high: 13, from: 0, ms: 170 },

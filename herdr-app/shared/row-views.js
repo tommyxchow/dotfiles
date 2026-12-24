@@ -94,7 +94,7 @@ export class RowViews {
 
   // The row `draw(t)` draws, where `t` is the row's own, for its highlights and tooltips. Until its view is made, a moment
   // after it first shows, it's drawn in the list. A check draws once and is gone before that.
-  // `over` is what the list draws over the row, on its box, for a mark that turns (docs/mods.md, "What a drawing costs").
+  // `over` is what the list draws over the row, on its box, one thing or a list of them, for a mark that turns (docs/mods.md, "What a drawing costs").
   // `look` is everything the row's looks come from, as one string. While it's the same the row isn't drawn again with the list,
   // so a page that adds rows as it's scrolled draws only those. Without one, it's drawn each time the list is.
   row(t, id, draw, { look = null, over = null } = {}) {
@@ -102,12 +102,7 @@ export class RowViews {
     this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}` });
     const own = this.views.get(id);
     return own
-      ? v_flex()
-          .id(`view-${id}`)
-          .relative()
-          .flex_none()
-          .child(own.entity)
-          .children(over ? [over] : [])
+      ? v_flex().id(`view-${id}`).relative().flex_none().child(own.entity).children([over].flat().filter(Boolean))
       : draw(t);
   }
 

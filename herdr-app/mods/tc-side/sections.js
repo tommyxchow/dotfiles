@@ -100,7 +100,7 @@ const standing = ({ state }) => {
 };
 
 // How it stands at its step, for the mark there in its card.
-const nowOf = ({ state }) => stepState(state === "running" ? "working" : null, stateOf(state).loud);
+const nowOf = ({ state }) => stepState(state === "running" ? "waiting" : null, stateOf(state).loud);
 
 // A pull request's number is in its card. One that waits for you says for how long.
 const isReview = (row) => Boolean(row.asked);
