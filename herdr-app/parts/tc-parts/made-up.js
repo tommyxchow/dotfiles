@@ -7,6 +7,24 @@ import { stepsOf } from "./shared/steps.js";
 // 11:10pm today: the widest a time gets, and late enough that everything else today was before it.
 export const NOW = new Date().setHours(23, 10, 0, 0);
 export const ago = (minutes) => NOW - minutes * 60_000;
+// What this computer is doing (tc-side/vitals.mjs), and how much of the Claude plan is used.
+const GB = 2 ** 30;
+export const VITALS = {
+  cpu: 34,
+  count: 614,
+  programs: [
+    { name: "node", cpu: 12 },
+    { name: "chrome", cpu: 4 },
+  ],
+  ram: { used: 20 * GB, total: 32 * GB },
+  disk: { free: 521 * GB, total: 1862 * GB },
+  network: { down: 1_240_000, up: 40_000 },
+  gpu: { used: 9, memory: { used: 6.4 * GB, total: 32 * GB }, heat: 39.4, watts: 56.2 },
+};
+export const limitsAt = (now) => [
+  { id: "5h", name: "5 hours", used: 41, resets: now + 2 * 3_600_000 },
+  { id: "7d", name: "7 days", used: 78, resets: now + 80 * 3_600_000 },
+];
 
 export const LONG = "customer-email-verification-runs", // Herdr takes 32 letters.
   SENTENCE = "Which date goes on an invoice that was sent, came back, and went out again a week later?",

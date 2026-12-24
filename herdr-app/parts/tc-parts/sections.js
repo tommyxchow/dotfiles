@@ -27,14 +27,18 @@ import {
   SHORT,
   STEPS,
   TASK,
+  VITALS,
   WRONG,
   ago,
+  limitsAt,
 } from "./made-up.js";
 import { JOBS } from "./colors.js";
 import { SMALL_THINGS } from "./small.js";
 import { ROOM, placed } from "./zoom.js";
 import DocsMod from "./docs/main.js";
 import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
+import { Inbox } from "./side/inbox.js";
+import { Usage } from "./side/usage-foot.js";
 import { agents } from "./docs/home-cards.js";
 import { needs } from "./docs/home-needs.js";
 import { ASK as ASK_PX, HEADLINE, LEAD, SMALL } from "./docs/home-style.js";
@@ -77,6 +81,7 @@ import { askIn } from "./shared/red-card.js";
 import { reviewCard } from "./shared/review-card.js";
 import { row } from "./shared/row.js";
 import { copyMark } from "./shared/select.js";
+import { sendFailure } from "./shared/send.js";
 import { named, namedLines, tipNaming } from "./shared/session-line.js";
 import { SessionPicker } from "./shared/sessions.js";
 import { formatShortcut } from "./shared/shortcut.js";
@@ -99,6 +104,8 @@ import { tookLine } from "./shared/took-view.js";
 import { widthButton } from "./shared/width-switch.js";
 import { WORK_STATES, rowMark, stateMark, stepState } from "./shared/work-states.js";
 
+// What `hc send` says of a session at a permission prompt.
+const BLOCKED = { stderr: '{"error":{"kind":"blocked"}}', stdout: "" };
 const none = () => {},
   own = (name) => `mods/tc-docs/${name}.svg`,
   FILE = own("file-text");
@@ -226,6 +233,25 @@ const ICON_SET = {
     part("Kinds of entry", (t) => KINDS.map(({ id, says }) => [says, kindIcon(t, id)])),
   ],
 };
+
+// ---- the Inbox, which answers for a made-up session: "a" is picked everywhere, and 8 couldn't be sent
+
+function inboxOf(cx) {
+  const inbox = new Inbox(cx, false),
+    group = { id: "t1", to: { name: "nav-flicker", address: "t1" }, title: "", asks: [] };
+  const why = `Couldn't send to nav-flicker: ${sendFailure(BLOCKED)}. Your answer is still here.`;
+  Object.assign(inbox, {
+    lead: ICON + 2,
+    answers: () => ({ groups: [group], left: [] }),
+    owner: () => ({ name: "nav-flicker", address: null, app: CLAUDE, goal: TASK, project: null }),
+    linked: (id, { name }) => ({ name, app: CLAUDE, link: { id: `${id}-session`, go: none } }),
+  });
+  Object.assign(inbox.answering, {
+    kept: () => ({ pick: "a" }),
+    failure: (_group, { id }) => (id === "8" ? why : null),
+  });
+  return { inbox, group };
+}
 
 // ---- buttons
 
@@ -839,6 +865,19 @@ const ROWS = {
             ),
           ),
         ],
+        [
+          "It didn't go, with the way there",
+          wide(
+            340,
+            div()
+              .text_color(t.error_words)
+              .child(
+                namedLines(t, `Couldn't send to nav-flicker: ${sendFailure(BLOCKED)}. Your answer is still here.`, [
+                  { name: "nav-flicker", app: CLAUDE, link: { id: "words-session", go: none } },
+                ]),
+              ),
+          ),
+        ],
       ];
     }),
     part("When", () => {
@@ -977,6 +1016,15 @@ const WORKERS = {
       ["Nearly", fullBar(t, { percent: 91, high: true })],
       ["With its model", wide(300, cardMeter(t, { id: "meter", context: AGENT.context, model: AGENT.model }))],
     ]),
+    part(
+      "Card about usage",
+      (t, v) => {
+        const now = Date.now();
+        Object.assign(v.made, { vitals: { ...VITALS, at: now }, tried: true });
+        return [["Both limits", surface(t, v.made.card(t, limitsAt(now), now))]];
+      },
+      { make: (cx) => new Usage(cx, false) },
+    ),
     part("Card about a review", (t) => [
       ["Asked of you", surface(t, reviewCard(t, REVIEW))],
       [
@@ -999,6 +1047,22 @@ const QUESTIONS = {
   id: "questions",
   name: "Questions, answers and entries",
   parts: [
+    part(
+      "Question in the Inbox",
+      (t, v) => {
+        const row = (key, title) => {
+          const ask = { ...ASK, id: key, key, title, path: DOCS[0].path },
+            { inbox, group } = v.made;
+          group.asks = [ask];
+          return wide(414, inbox.question(t, group, ask, 376));
+        };
+        return [
+          ["Picked, with its Send", row("7", "Which date goes on an invoice?")],
+          ["It didn't go", row("8", "Which red?")],
+        ];
+      },
+      { make: inboxOf },
+    ),
     part("Card of a question", (t) =>
       [
         ["To answer", { ask: ASK, owner: OWNER, doc: "Which date goes on an invoice", when: clock(NOW) }],
