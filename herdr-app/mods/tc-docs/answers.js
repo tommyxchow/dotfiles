@@ -984,6 +984,11 @@ export class Answers {
     return this.outgoing.has(doc.key) || sendUnderWay(doc);
   }
 
+  // Whether anything from here is on its way, whatever the bar says of it: that's forgotten once you go to another doc.
+  goes(doc) {
+    return this.sending(doc) || [...this.onWay.values()].some(({ key }) => key === doc.key);
+  }
+
   // Finishes what this page was sending as it reloaded. Of a page that's gone the row does it, once it has been quiet (`bringBack`).
   resume(docs, cx) {
     const own = this.pane();
@@ -2421,7 +2426,16 @@ export class Answers {
   bar(
     t,
     doc,
-    { room, short, tools = null, arrows = null, next = () => ({}), onward = () => null, closed = null },
+    {
+      room,
+      short,
+      tools = null,
+      arrows = null,
+      next = () => ({}),
+      leave = () => null,
+      onward = () => null,
+      closed = null,
+    },
     button,
   ) {
     if (!this.shows(doc)) return null;
@@ -2436,35 +2450,40 @@ export class Answers {
     const words = (el) => el.px(FLOAT_WORDS).flex_none().whitespace_nowrap().font_medium().text_color(t.foreground);
     const leads = (on, row) =>
       on ? floatRow().w_full().child(tools.el).child(floatRule(t)).child(row.flex_1()) : row.w_full();
-    // Once the answers have all gone, the way on to the next doc that needs you, or that there's none.
+    // Once all of it has gone, the way on to the next doc that needs you, or Close (`leave`) where there's none. It says one thing at a
+    // time: that it was sent, and then, in the same room, that the session has begun on it.
     if (!asks && !comments) {
       const its = told.to?.address
           ? [{ name: called(told.to.name, told.to.address), app: programAt(told.to.address) }]
           : [],
         there = late ? [goingTo("answer-told", told.to.name, told.to.address)] : [],
-        twice = its.reduce((sum, { app }) => sum + iconPx(app), 0),
         px = (words) => namedPx(words, its) + ICON + 6 + 2 * FLOAT_WORDS,
         says = late
           ? (bothFailed(told.to.address, told.at, its[0].name) ?? waitsIn(its[0].name))
           : slow
             ? onItsWay(its[0].name)
-            : told.text,
-        when = late || slow || lost ? "" : ` at ${clock(told.at)}`,
+            : begun(told)
+              ? `${its[0].name} is on it`
+              : told.text,
+        when = late || slow || lost ? "" : begun(told) ? `, sent at ${clock(told.at)}` : ` at ${clock(told.at)}`,
+        // As wide as the longer of the two, so nothing moves as one takes the other's place.
+        least =
+          late || slow || lost || told.turn == null
+            ? 0
+            : Math.max(
+                px(`${told.text} at ${clock(told.at)}`),
+                px(`${its[0].name} is on it, sent at ${clock(told.at)}`),
+              ),
         both = late ? BOTH_PX + FLOAT_GAP : 0,
-        led = Boolean(tools) && px(says + when) + both + tools.wide <= room,
+        led = Boolean(tools) && Math.max(px(says + when), least) + both + tools.wide <= room,
         free = room - both - (led ? tools.wide : 0),
         way = told.went ? next(Math.max(free - px(says + when) - FLOAT_GAP, NEXT_LEAST)) : {},
-        on = way.el && !(late && px(says) + FLOAT_GAP + way.wide > free) ? way : null;
-      // What came of it only once that's so, and where there's room for all of it.
+        leaves = !way.el && !told.going && !lost ? leave(told.went) : null,
+        on = leaves ?? (way.el && !(late && px(says) + FLOAT_GAP + way.wide > free) ? way : null);
       const most = free - (on ? on.wide + FLOAT_GAP : 0),
-        ends = [
-          begun(told) && `${called(told.to.name, told.to.address)} is on it.`,
-          way.last && !late && !slow && !lost && "No other doc needs you.",
-        ].filter(Boolean);
-      while (ends.length > 1 && px(says + when + `. ${ends.join(" ")}`) + twice > most) ends.shift();
-      const after = when + (ends.length ? `. ${ends.join(" ")}` : ""),
+        after = when + (way.last && !leaves && !late && !slow && !lost ? ". No other doc needs you." : ""),
         whole = says + after,
-        full = px(whole) + (ends.length > 1 || begun(told) ? twice : 0),
+        full = Math.max(px(whole), least),
         wide = Math.min(full, most);
       return {
         wide: wide + both + (on ? on.wide + FLOAT_GAP : 0),
@@ -2480,6 +2499,7 @@ export class Answers {
                   .id("answer-told")
                   .h(ROW)
                   .max_w(most)
+                  .min_w(Math.min(least, most))
                   .gap(6)
                   .items_center()
                   .child(
@@ -2496,7 +2516,7 @@ export class Answers {
                           .child(checkOver(t, "told", null, t.motion?.here("told") ?? true)),
                   )
                   .child(
-                    full > most
+                    px(whole) > most
                       ? h_flex()
                           .min_w(0)
                           .children(naming(t, whole, late ? there : its))
@@ -2510,7 +2530,7 @@ export class Answers {
                               .children(naming(t, after, its)),
                           ),
                   )
-                  .when(late || full > most, (e) => e.map(tipOn(t, "answer-told", late ? heldTip() : whole))),
+                  .when(late || px(whole) > most, (e) => e.map(tipOn(t, "answer-told", late ? heldTip() : whole))),
               )
               .child(
                 h_flex()

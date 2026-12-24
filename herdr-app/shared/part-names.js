@@ -235,6 +235,7 @@ export const PARTS = {
     "undo-done": "A doc: undo done",
     highlights: "A doc: highlights",
     "link-*": "A doc: a link",
+    "close-doc": "A doc's bar: close it",
     "copy-title-*": "A doc: copy its link",
     "copy-quote": "A doc: copy the words you picked",
     "copy-*": "A doc: copy a block",

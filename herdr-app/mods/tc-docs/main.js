@@ -331,7 +331,7 @@ import {
 } from "./shared/page.js";
 import { ACTION_WIDTH, actionButton, labelWidth } from "./shared/actions.js";
 import { askRow, hqHere } from "./shared/ask-hq.js";
-import { iconButton, solidButton, textButton, toggleButton, switcher, switchPx } from "./shared/buttons.js";
+import { iconButton, isTwice, solidButton, textButton, toggleButton, switcher, switchPx } from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
 import { TESTING, WHY } from "./shared/failures.js";
 import { field } from "./shared/field.js";
@@ -2168,6 +2168,44 @@ export default class Docs extends View {
     return { el, wide };
   }
 
+  // Where nothing is left to go on to: closes the doc, and goes back to where you came from. Null while it still asks for something, or
+  // holds words of yours that haven't gone. `quiet` is for a doc that never asked.
+  wayOut(t, doc, quiet = false) {
+    if (needsYou(doc, this.kept()) || this.holdsMore(doc)) return null;
+    // It can come up right where Send was, so the second press of a double click there isn't one on it.
+    const turn = this.answers.turns((cx) => this.closeToBack(doc, cx)),
+      press = (cx, e) => isTwice(e) || turn(cx, e),
+      wide = Math.max(72, Math.ceil(textPx("Close", TEXT_PX) * 1.04) + 26);
+    const el = quiet
+      ? textButton("close-doc", "Close", t, press).justify_center().min_w(wide)
+      : solidButton("close-doc", "Close", t, press);
+    return { el, wide };
+  }
+  closeToBack(doc, cx) {
+    const to = this.past.findLast(
+      (key) =>
+        key === null ||
+        (key !== doc.key && !this.isBeside(key) && (isPage(key) || (this.open.includes(key) && this.doc(key)))),
+    );
+    this.turn(-1, to ?? null, cx);
+    this.closeByHand(doc.key, cx);
+  }
+  // Whether you've come to the end of what it says, which stays so while you're on it. A page that isn't all laid out yet is shorter
+  // than it will be.
+  isDoneWith(doc) {
+    const scroll = this.scrolls.get(doc.key),
+      whole = scroll?.content_size().height ?? 0,
+      id = `${doc.key}|${doc.hash}`;
+    if (
+      whole > 0 &&
+      this.laidOut === doc.key &&
+      this.measured(doc) &&
+      scroll.offset().y + scroll.viewport_size().height >= whole - NEAR_END
+    )
+      this.ended = id;
+    return this.ended === id;
+  }
+
   // As the bar draws it, kept to see when it would say something else.
   drawsOn(doc, about) {
     const how = { ...about, kept: isKeptTab(doc.key) },
@@ -3118,7 +3156,9 @@ export default class Docs extends View {
       (this.comments.pointsElsewhere() || this.pieces.near(this.scrolls.get(doc.key).offset().y));
     const moved =
       this.moved(this.section(doc)) || this.changed.moved(this.changesAt(doc)) || this.askSteps.moved(this.asksAt(doc));
-    if (ahead || moved || (this.listAway === doc.key) !== this.outlineAway(doc)) cx.notify();
+    const was = this.ended,
+      ends = this.isDoneWith(doc) && this.ended !== was; // The bar has Close from here on.
+    if (ahead || moved || ends || (this.listAway === doc.key) !== this.outlineAway(doc)) cx.notify();
   }
 
   // ---- finding in a doc
@@ -7417,15 +7457,18 @@ export default class Docs extends View {
         tools: now ? null : both,
         arrows,
         next: (room) => this.wayOn(t, doc, room),
+        // After a comment on a doc you're still reading, not before its end.
+        leave: (answered) => (answered || this.isDoneWith(doc) ? this.wayOut(t, doc, !answered) : null),
         onward: (failed) => this.drawsOn(doc, { failed }),
         closed: this.whose(doc).app,
       },
       (id, label, onClick) => this.button(t, id, label, onClick),
     );
     const on = answers || !inPile(doc) ? null : this.drawsOn(doc, { open: true }),
+      out = answers || on || !this.isDoneWith(doc) || this.answers.goes(doc) ? null : this.wayOut(t, doc, true),
       goesOn = (el) =>
         !on
-          ? el
+          ? el.children(out ? [out.el] : [])
           : el.child(
               (on.sends
                 ? solidButton("answers-all", on.label, t, on.press)
@@ -7460,7 +7503,7 @@ export default class Docs extends View {
       first(),
       ...(answers ? [floatRule(t, true), ...answers.rows] : []),
       ...(led || short
-        ? on
+        ? on || out
           ? [floatRule(t, true), goesOn(floatRow().w_full().justify_end())]
           : []
         : [floatRule(t, true), goesOn(floatRow().w_full().child(alone().flex_1()))]),

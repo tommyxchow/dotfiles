@@ -535,3 +535,95 @@ test("what the sidebar tells reads nothing of the kept tabs, since that would be
   }
   assert.equal(draws, 0);
 });
+
+test("once all of the last doc has gone, Close is where Next was: it goes back to where you came from, and Back opens the doc again", async () => {
+  const p = await open({ docs: { three: DOCS.three, read: "# Read\n\nNothing to do.\n" }, first: "read" });
+  p.docs.show(key("three"), p.cx);
+  assert.equal(p.at("close-doc"), null, "it still asks");
+  await p.click("recommend");
+  assert.equal(p.at("close-doc"), null, "a pick hasn't gone yet");
+  await p.click("answers-send");
+  assert.equal(p.says("close-doc"), "Close");
+  assert.doesNotMatch(p.says("answer-bar"), /No other doc/, "Close says that");
+  p.at("close-doc").handlers.on_click({ click_count: 2 }, p.cx);
+  assert.equal(p.title(), "Three", "the second press of a double click on Send isn't one on Close");
+  await p.click("close-doc");
+  assert.deepEqual([p.title(), p.tabs()], ["Read", ["read"]]);
+  p.docs.go("back", p.cx);
+  assert.equal(p.title(), "Three");
+});
+
+test("Close goes past a doc that has closed since, to the list where nothing else is open", async () => {
+  const p = await open({ docs: { three: DOCS.three, read: "# Read\n\nNothing to do.\n" }, first: "read" });
+  p.docs.show(key("three"), p.cx);
+  p.docs.close(key("read"), p.cx);
+  await p.click("recommend");
+  await p.click("answers-send");
+  await p.click("close-doc");
+  assert.deepEqual([p.docs.active, p.tabs()], [null, []]);
+});
+
+test("while another doc needs you, Next stays where Close would be", async () => {
+  const p = await open();
+  await p.click("recommend");
+  await p.click("answers-send");
+  assert.ok(p.at("next-after"));
+  assert.equal(p.at("close-doc"), null);
+});
+
+test("there's no Close while a send is on its way, or once it has failed", async () => {
+  let arrive;
+  const p = await open({
+    docs: { three: DOCS.three, read: "# Read\n\nNothing to do.\n" },
+    first: "three",
+    hc: () => new Promise((resolve) => (arrive = resolve)),
+  });
+  await p.click("recommend");
+  await p.click("answers-send");
+  assert.ok(p.at("answer-told"));
+  assert.equal(p.at("close-doc"), null, "on its way");
+  p.docs.show(key("read"), p.cx);
+  p.docs.show(key("three"), p.cx);
+  assert.equal(p.at("close-doc"), null, "still on its way, though the bar has forgotten");
+  arrive({ code: 9, stdout: "", stderr: '{"error":{"kind":"blocked"}}' });
+  await settle();
+  await settle();
+  assert.equal(p.at("close-doc"), null, "it came back");
+  await p.click("answers-send");
+  arrive({ code: 0, stdout: "", stderr: "" });
+  for (let i = 0; i < 5; i++) await settle();
+  assert.ok(p.at("close-doc"));
+});
+
+test("a doc that asks nothing has Close from where its words end, and not while a comment waits", async () => {
+  const p = await open({ docs: { read: "# Read\n\nNothing to do.\n" }, first: "read" }),
+    scroll = p.docs.scrolls.get(key("read"));
+  scroll.viewport = 800;
+  scroll.content = 700;
+  p.docs.heights.clear();
+  p.docs.laidOut = null;
+  assert.equal(p.at("close-doc"), null, "not all laid out yet, so it only looks short");
+  scroll.content = 3000;
+  p.docs.doc().blocks.forEach((_b, i) => p.docs.heights.set(`${key("read")}|${i + 1}`, 1000));
+  p.docs.heights.set(`${key("read")}|0`, 100);
+  p.draw();
+  assert.equal(p.at("close-doc"), null, "still reading");
+  assert.ok(p.at("comment-whole"));
+  scroll.y = 2100;
+  assert.equal(p.says("close-doc"), "Close");
+  scroll.y = 0;
+  assert.ok(p.at("close-doc"), "it stays, so the bar changes once");
+  p.at("close-doc").handlers.on_click({ click_count: 2 }, p.cx);
+  assert.equal(p.title(), "Read", "the end of a double click on what stood there isn't a press on it");
+  p.docs.runCommand("comment=open 1", p.cx);
+  p.docs.comments.input.set_value("Half a tho");
+  p.docs.comments.input.listeners.change?.({}, p.cx);
+  assert.equal(p.at("close-doc"), null);
+});
+
+test("a doc that asks for something with nothing to pick has no Close", async () => {
+  const p = await open({ docs: { phone: "# Phone\n\nVerdict: needs you: try it on your phone.\n" }, first: "phone" }),
+    scroll = p.docs.scrolls.get(key("phone"));
+  Object.assign(scroll, { viewport: 800, content: 300 });
+  assert.equal(p.at("close-doc"), null);
+});

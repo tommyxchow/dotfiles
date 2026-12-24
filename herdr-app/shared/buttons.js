@@ -172,9 +172,9 @@ export function textButton(
       .line_height(WORDS_TALL)
       .font_medium()
       .text_color(t.foreground)
-      .on_click((_e, cx) => {
+      .on_click((e, cx) => {
         cx.stop_propagation();
-        onClick(cx);
+        onClick(cx, e);
         cx.notify();
       })
       .when(Boolean(glyph), (e) => e.child(glyph))
@@ -195,9 +195,9 @@ export function textButton(
     .font_medium()
     .text_color(filled ? t.foreground : t.muted)
     .hover((s) => s.text_color(t.foreground))
-    .on_click((_e, cx) => {
+    .on_click((e, cx) => {
       cx.stop_propagation();
-      onClick(cx);
+      onClick(cx, e);
       cx.notify();
     })
     .when(Boolean(glyph), (e) => e.child(glyph))
