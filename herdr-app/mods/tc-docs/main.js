@@ -6476,12 +6476,13 @@ export default class Docs extends View {
       was =
         this.floated.key === doc.key
           ? this.floated
-          : (this.floated = { key: doc.key, tall: 0, most: 0, at: null, from: Date.now() }),
+          : (this.floated = { key: doc.key, tall: 0, most: 0, wide: 0, column, at: null, from: Date.now() }),
       at = (was.at = this.barAt(doc));
     if (!at)
       was.shows ??= cx.timer.after(BAR_WAITS, (cx) => {
         if (this.floated === was) cx.notify();
       }); // Nothing else may draw it by then.
+    if (this.answers.asking(doc)) was.column = column;
     const put = this.motion.aside("float", true, doc.key, (el, up) => pop(el, up));
     const bar = (rows, bare = false) => [
       floatBar(t, `float-${doc.key}`, rows, {
@@ -6491,8 +6492,12 @@ export default class Docs extends View {
         waits: !at && !this.waited(was),
         put,
         bare,
+        // Sending your answers takes Send away, and the bar keeps the width it had with it, so neither of its ends moves back.
+        least: bare || this.answers.asking(doc) || was.column !== column ? 0 : Math.min(was.wide, column),
         onSize: (size, cx) => {
-          const tall = size.height / (settings().zoom ?? 1);
+          const zoom = settings().zoom ?? 1,
+            tall = size.height / zoom;
+          if (!bare && this.answers.asking(doc)) was.wide = size.width / zoom;
           if (tall !== was.tall) {
             was.tall = tall;
             was.most = Math.max(was.most, bare ? 0 : tall);
@@ -6545,12 +6550,14 @@ export default class Docs extends View {
           : [];
     const tools = (el) => h_flex().gap(2).flex_none().items_center().child(el).children(top()),
       el = tools(iconButton("comment-whole", BUBBLE, true, t, comment, says, corner));
+    // On a row of its own it's as wide as the bar, so no end of that has a gap.
     const alone = () =>
         tools(
-          textButton("comment-whole", "Comment", t, comment, BUBBLE, true, false, corner).map(
-            tipOn(t, "comment-whole", says),
-          ),
-        ),
+          textButton("comment-whole", "Comment", t, comment, BUBBLE, true, false, corner)
+            .flex_1()
+            .justify_center()
+            .map(tipOn(t, "comment-whole", says)),
+        ).w_full(),
       both = { el, wide: ROW + (goes ? ROW + 2 : 0) + rule };
     const steps = (room, start, joined = false) =>
       this.changed.row(t, now, {
@@ -6585,7 +6592,9 @@ export default class Docs extends View {
     const beside = steps(room - both.wide, Boolean(asks)),
       led = beside.wide + both.wide <= room,
       changes = led ? beside : steps(room, Boolean(asks)),
-      first = () => (led ? floatRow().child(el).child(floatRule(t)).child(changes.el) : changes.el);
+      // Over a longer row the words take what's left, so the switch ends where that row does.
+      first = () =>
+        led ? floatRow().w_full().child(el).child(floatRule(t)).child(changes.el.flex_1()) : changes.el.w_full();
     if (led && answers?.one && !answers.steps && both.wide + changes.wide + rule + answers.wide <= room)
       return bar([
         ...answers.rows.slice(0, -1),

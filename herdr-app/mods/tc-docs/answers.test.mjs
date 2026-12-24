@@ -285,6 +285,28 @@ async function measured({ tall = 500, body, ...more } = {}) {
   return { ...page, scroll, down, step, on };
 }
 
+test("sending the answers doesn't move the bar's ends back, and a pane of another width starts it over", async () => {
+  const page = await open(),
+    { docs, cx } = page,
+    box = () => page.at(`float-${KEY}-in`),
+    grown = (width) => box().handlers.on_size_change({ width, height: 80 }, cx),
+    least = () => style(box(), "min_w");
+  await page.click(page.choice(0, "a"));
+  page.type(1, "both");
+  grown(588);
+  grown(380);
+  assert.equal(least(), undefined, "it's as wide as what's in it until then");
+  docs.width -= 20; // Narrower, with the bar as wide as it was, so it says nothing of its size.
+  page.draw();
+  await page.click("answers-send");
+  assert.match(bar(page), /^All sent/);
+  grown(300);
+  assert.equal(least(), 380, "as wide as it was with Send in it");
+  assert.equal(style(box()[RAW].children[0], "w_full"), true);
+  docs.width = 500;
+  assert.equal(least(), undefined);
+});
+
 test("a doc that ends over the foot has its bar right under the last line, and one that grows past it has the bar at the foot", async () => {
   const page = await measured({ tall: 9000 }),
     { docs, cx } = page,

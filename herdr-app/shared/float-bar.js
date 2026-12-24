@@ -1,5 +1,5 @@
 // The small bar that floats over the bottom of a page: the way through the changes in Reader and in Docs, a doc's
-// answers, and Files' "Reload changed file". It's only as wide as what's in it, so the page shows on both sides of it.
+// answers, and Files' "Reload". It's only as wide as what's in it, so the page shows on both sides of it.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -78,7 +78,8 @@ export function findSteps(t, { typed, ready = true, at, count, more = "" }, back
 // goes right under a page's last line, and without it the bar is at the page's foot. `waits` is while that isn't known,
 // when it's there and can't be seen. `put` is how it comes
 // and goes. A press on it isn't one on the page under it, unless `through` says so. `bare` is for a row that is all of the bar, with a
-// line, a color and padding of its own, like a box to write in.
+// line, a color and padding of its own, like a box to write in. `least` keeps it from getting narrower than it was, for one
+// whose words change while you look at it.
 export function floatBar(
   t,
   id,
@@ -92,6 +93,7 @@ export function floatBar(
     through = false,
     bare = false,
     onSize = null,
+    least = 0,
   } = {},
 ) {
   const { box, line } = lookOf(t),
@@ -107,6 +109,7 @@ export function floatBar(
       .id(`${id}-in`)
       .map(tipRoom(t, id, FLOAT_PAD))
       .max_w_full()
+      .when(least > 0, (e) => e.min_w(least))
       .rounded(box)
       .when(!bare, (e) => e.p(FLOAT_PAD).border_1().border_color(line).bg(t.popover))
       .map(raised.menu)

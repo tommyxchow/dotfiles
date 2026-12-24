@@ -554,11 +554,11 @@ const FLOATS = {
     ),
     part("Floating bar", (t) => {
       const step = (id, icon) => iconButton(id, own(icon), true, t, none, "Next", floatCorner(t)),
-        bar = (id, rows) =>
+        bar = (id, rows, tall = FLOAT_TALL + 32) =>
           div()
             .relative()
             .w(420)
-            .h(FLOAT_TALL + 32)
+            .h(tall)
             .child(floatBar(t, id, rows));
       return [
         [
@@ -584,6 +584,25 @@ const FLOATS = {
                 solidButton("b4", sendWords(t, "nav-flicker", true, CLAUDE), t, none, false, false, floatCorner(t)),
               ),
           ]),
+        ],
+        [
+          "Changes over a longer row",
+          bar(
+            "bar-both",
+            [
+              floatSteps(
+                t,
+                words("1 change since 12:25am"),
+                150,
+                step("b8", "chevron-up"),
+                step("b9", "chevron-down"),
+                iconButton("b10", switchMark(t, true), true, t, none, "Hide what changed", floatCorner(t)),
+              ).w_full(),
+              floatRule(t, true),
+              h_flex().h(28).items_center().px(8).child("All sent to nav-flicker at 12:29am. No other doc needs you."),
+            ],
+            FLOAT_TALL + 80,
+          ),
         ],
         [
           "Find, nothing found",
