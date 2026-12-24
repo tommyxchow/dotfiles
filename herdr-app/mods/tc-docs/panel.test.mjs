@@ -345,6 +345,28 @@ test("a doc pressed anywhere after the docs couldn't be read reads them again, o
   assert.equal(docs.doc()?.title, "The report");
 });
 
+test("a doc pressed while the first list loads opens however long that takes, and an old request doesn't", async (t) => {
+  const { docs, cx } = await open(),
+    all = docs.docs,
+    ask = () => (host.state.shared["tc.docs.open"] = { path: `${PLANS}/report.md`, pane: "pane1", at: Date.now() }),
+    start = Date.now();
+  let gone = 0;
+  t.mock.method(Date, "now", () => start + gone);
+  Object.assign(docs, { at: "tab1", me: "pane1", active: null });
+  const waits = async (heard) => {
+    ask();
+    docs.docs = null;
+    if (heard) docs.takeHandoff(cx);
+    gone += 30000;
+    docs.docs = all;
+    docs.takeHandoff(cx);
+    await settle();
+    return docs.doc()?.title ?? null;
+  };
+  assert.equal(await waits(false), null, "one from before the page was there");
+  assert.equal(await waits(true), "The report");
+});
+
 test("as Herdr starts, the last list's docs are read while the system still lists them, and one that's gone stays out", async (t) => {
   const files = { "a.md": "# A\n\na\n", "b.md": "# B\n\nb\n" },
     kept = ["a.md", "gone.md"].map((name) => ({ path: `${PLANS}/${name}`, title: name, at: NOW }));

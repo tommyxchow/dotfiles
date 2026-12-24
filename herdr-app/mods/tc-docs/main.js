@@ -1313,15 +1313,18 @@ export default class Docs extends View {
     }
     const turns = Boolean(want.pane) && !want.path && !want.stays; // A press on a page's button, which the fill slides for.
     if (turns) hush(SLIDES);
+    // The first list can take longer than a request stays good for, and one you made in that time is still what you want.
+    const fresh = Date.now() - want.at <= HANDOFF_MS || this.waited === want.at;
     if (want.path && !this.docs) {
-      if (this.error && Date.now() - want.at <= HANDOFF_MS) this.readSince(want.at, cx); // They may be readable now.
+      if (fresh) this.waited = want.at;
+      if (this.error && fresh) this.readSince(want.at, cx); // They may be readable now.
       return;
     }
     // One saved after this list was read, like a doc the sidebar has just heard of, isn't in it yet, so
     // the list is read again before the doc counts as gone.
     if (
       want.path &&
-      Date.now() - want.at <= HANDOFF_MS &&
+      fresh &&
       !docLink(
         want.path,
         want.path,
@@ -1331,7 +1334,7 @@ export default class Docs extends View {
     )
       return;
     this.taken = want.at;
-    if (Date.now() - want.at > HANDOFF_MS) return;
+    if (!fresh) return;
     if (want.key) sayUsed(this.me); // One just made is the one used last.
     this.told = this.taking = true;
     this.turning = turns;
