@@ -68,6 +68,8 @@ export const HELD = { duration: 1 };
 // switch has the same one, which it calls 0.2 seconds with a bounce of 0.2.
 const SLIDE = { response: 240, damping: 0.8, epsilon: 0.1 },
   JUMPS = { response: 1, damping: 1 };
+// Until it has settled, with room for a draw that comes late.
+const SETTLES_MS = 400;
 // What such a chip comes to lie over goes in the time that takes.
 export const COVERED = { duration: 100, delay: 90, easing: "ease-out" };
 // For how long a press still moves what's drawn for it, since a busy page can draw late.
@@ -522,7 +524,7 @@ export class Motion {
       if (was.now !== undefined) was.since = Date.now();
       was.now = now;
     }
-    return was?.since !== undefined && Date.now() - was.since < ASIDE.duration ? ASIDE : null;
+    return was?.since !== undefined && Date.now() - was.since < SETTLES_MS ? ASIDE : null;
   }
 
   // Another draw for icons that are ready to turn, asked for once this one is finished: one that's cut off has its own

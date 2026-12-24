@@ -63,7 +63,7 @@ import { textPx } from "./shared/lines.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { TEXT, ROW, ICON, dress, lookOf, mix, raised } from "./shared/look.js";
-import { Motion, NEXT, NO_FILL, PICK, isStill, lights, lit } from "./shared/motion.js";
+import { Motion, NEXT, NO_FILL, PICK, isStill, lights, lit, slid } from "./shared/motion.js";
 import { keysFor } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { rename, renameHere } from "./shared/rename.js";
@@ -76,6 +76,13 @@ const TAB_HEIGHT = 35;
 const FOOT = 9;
 const NAME_MOST = 170;
 // The measure is an estimate, so a name close to the edge counts as cut.
+// Files and Changes at the row's end, and how wide each is, with its name or as an icon alone.
+const PANEL_SIDES = [
+    ["files", "Files", "mods/files/file.svg"],
+    ["changes", "Changes", "mods/tc-tabs/git-branch.svg"],
+  ],
+  PANEL_GAP = 2;
+const sidePx = ([, label], named) => 18 + ICON + (named ? 6 + textPx(label, TEXT) : 0);
 const isCut = ({ name }, room) => textPx(name, TEXT) > Math.min(NAME_MOST, room) - 8;
 // How far a press moves before it's a drag, so a click with a shaky hand still opens the tab, and how far under the
 // row the pointer has to be to call one off.
@@ -748,8 +755,10 @@ export default class Tabs extends View {
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
     const allRoom = rowWidth - left - right - restore - captionWidth - 28;
     // Keep room for the active tab before giving any of it to the panels.
-    const panelWidths = (enabled.includes("files") ? 66 : 0) + (enabled.includes("changes") ? 92 : 0);
-    const iconWidths = enabled.filter((panel) => panel === "files" || panel === "changes").length * 34;
+    const mySides = PANEL_SIDES.filter(([id]) => enabled.includes(id)),
+      sidesPx = (named) => mySides.reduce((sum, side) => sum + sidePx(side, named) + PANEL_GAP, 0);
+    const panelWidths = sidesPx(true),
+      iconWidths = sidesPx(false);
     this.lap = compact ? 0 : 2 * LAP; // How much of a tab's box lies over its neighbors.
     // The button that lists every tab, which goes only once the open one would have less than its least.
     const button = LIST + textPx(`${shown.length} of ${shown.length}`, TEXT),
@@ -981,22 +990,51 @@ export default class Tabs extends View {
     const panel = findNode(root, "panel"),
       body = findNode(root, "panel-body");
     this.syncPanel(space, panel, body, enabled, cx);
-    const panelButton = (id, label, icon) => {
-      const on = panel && !panel.hidden && body?.active === id;
+    // Files and Changes, over the one fill of whichever is open. It slides from one to the other when you press, and only fades as
+    // the panel opens and closes.
+    const sides = panelIcons ? mySides : [],
+      openSide = sides.findIndex(([id]) => panel && !panel.hidden && body?.active === id);
+    if (openSide >= 0) this.sideFill = openSide;
+    const panelFill = () => {
+      const shows = sides.length ? this.motion.aside("panel-fill", openSide >= 0, sides.length) : null,
+        at = Math.min(this.sideFill ?? 0, sides.length - 1);
+      return (
+        shows &&
+        slid(
+          shows(div().id("panel-fill"))
+            .absolute()
+            .top(0)
+            .left(sides.slice(0, at).reduce((sum, side) => sum + sidePx(side, panelLabels) + PANEL_GAP, 0))
+            .w(sidePx(sides[at], panelLabels))
+            .h(ROW)
+            .rounded(lookOf(t).corner)
+            .bg(t.selected),
+          this.motion.isPressed("panel-fill"),
+          "left",
+          "width",
+        )
+      );
+    };
+    const panelButton = (side) => {
+      const [id, label, icon] = side,
+        on = sides[openSide]?.[0] === id;
       const el = lit(t, `panel-${id}`, h_flex(), { color: on ? NO_FILL : t.hover })
         .h(ROW)
-        .px(9)
+        .w(sidePx(side, panelLabels))
         .gap(6)
         .flex_none()
         .items_center()
+        .justify_center()
         .cursor_pointer()
         .accessibility_label(label)
         .text_size(TEXT)
-        .when(on, (el) => el.bg(t.selected))
         .text_color(on ? t.foreground : t.muted)
         .hover((s) => s.text_color(t.foreground))
         .on_mouse_down("left", (_e, cx) => this.down(cx))
-        .on_click((_e, cx) => this.choosePanel(space, on ? null : id, cx))
+        .on_click((_e, cx) => {
+          if (openSide >= 0 && !on) this.motion.presses("panel-fill");
+          this.choosePanel(space, on ? null : id, cx);
+        })
         .child(svg(icon).size(ICON))
         .when(panelLabels, (el) => el.child(label));
       return el.map(tipOn(t, `panel-${id}`, panelLabels ? null : label));
@@ -1106,11 +1144,13 @@ export default class Tabs extends View {
             .flex_none()
             .items_center()
             .gap(2)
-            .when(panelIcons && enabled.includes("files"), (el) =>
-              el.child(panelButton("files", "Files", "mods/files/file.svg")),
-            )
-            .when(panelIcons && enabled.includes("changes"), (el) =>
-              el.child(panelButton("changes", "Changes", "mods/tc-tabs/git-branch.svg")),
+            .when(sides.length > 0, (el) =>
+              el.child(
+                h_flex()
+                  .relative()
+                  .gap(PANEL_GAP)
+                  .children([panelFill(), ...sides.map(panelButton)].filter(Boolean)),
+              ),
             )
             .when(w?.buttons, (el) =>
               el.child(

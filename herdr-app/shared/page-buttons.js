@@ -15,7 +15,7 @@ import { figures } from "./figures.js";
 import { BETWEEN, CELL, GLYPH } from "./folded.js";
 import { count } from "./format.js";
 import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./look.js";
-import { LIT, NEXT, NO_FILL, isStill, lit, more } from "./motion.js";
+import { LIT, NEXT, NO_FILL, isStill, lit, more, slid } from "./motion.js";
 import { menuTall, openMenu } from "./open-menu.js";
 import { PAGES, shownPage, shownPages } from "./pages.js";
 import { SEARCH } from "./search.js";
@@ -320,9 +320,7 @@ function pagesAt(t, all, { slides, named = false, fades } = {}) {
   } else if (open && motion) filled.set(motion, page);
   const at = open && !waits ? page : (was ?? 0),
     shows = (!isStill() && t.motion?.aside?.("page-here", open, "top")) || (open ? (el) => el : null);
-  const turns = t.motion?.asideMoves?.("page-here", at),
-    steps = slides ?? turns,
-    fill = (el, side) => (isStill() ? el : el.transition(side, steps ?? { duration: 1 }));
+  const turns = t.motion?.asideMoves?.("page-here", at);
   const lefts = all.map((_, i) => all.slice(0, i).reduce((sum, { width }) => sum + width + GAP, 0)),
     moved = (el, ...sides) => (moves ? sides.reduce(moves, el) : el);
   return div()
@@ -332,8 +330,7 @@ function pagesAt(t, all, { slides, named = false, fades } = {}) {
     .h(TALL)
     .when(Boolean(shows), (e) =>
       e.child(
-        ["left", "width"].reduce(
-          fill,
+        slid(
           shows(div().id("page-here"))
             .absolute()
             .top(0)
@@ -342,6 +339,9 @@ function pagesAt(t, all, { slides, named = false, fades } = {}) {
             .h(TALL)
             .rounded(lookOf(t).corner)
             .bg(lookOf(t).page),
+          Boolean(slides ?? turns),
+          "left",
+          "width",
         ),
       ),
     )
