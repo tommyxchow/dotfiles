@@ -47,7 +47,7 @@ import { KINDS } from "./shared/activity.js";
 import { agentCard, cardMeter, fullBar } from "./shared/agent-card.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { hung, iconButton, sendWords, solidButton, switcher, textButton, toggleButton } from "./shared/buttons.js";
-import { CHANGED, ChangeCards, changedDot, switchMark } from "./shared/changed.js";
+import { CHANGED, changedDot, switchMark } from "./shared/changed.js";
 import { LETTER, SMALL_LETTER, letterBox } from "./shared/choice-letter.js";
 import { BUBBLE, FILLED, WORDS, commentBox, commentRow, removedWords } from "./shared/comments.js";
 import { answersStory, choiceRow } from "./shared/decided-view.js";
@@ -725,17 +725,12 @@ const ROWS = {
       },
       { make: (cx) => [1, 2, 3].map(() => new SessionPicker(cx)) },
     ),
-    part(
-      "New since you looked",
-      (t, v) => {
-        v.motion.changed = v.made;
-        setShared(CHANGED, { parts: { key: "parts", title: "Rows stay put", at: ago(90), picture: null } });
-        return [
-          ["After a heading", h_flex().h(28).gap(6).items_center().child(words("Docs")).child(changedDot(t, "parts"))],
-        ];
-      },
-      { make: () => new ChangeCards() },
-    ),
+    part("New since you looked", (t) => {
+      setShared(CHANGED, { parts: { key: "parts", title: "Rows stay put", at: ago(90), picture: null, entry: null } });
+      return [
+        ["After a heading", h_flex().h(28).gap(6).items_center().child(words("Docs")).child(changedDot(t, "parts"))],
+      ];
+    }),
     part("Meters", (t) =>
       [
         ["chip", 4],

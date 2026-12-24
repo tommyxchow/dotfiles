@@ -25,7 +25,6 @@ class Row extends View {
     const { cards, rooms, group } = (list.motion.tips ??= new Tips());
     motion.tips ??= Object.assign(new Tips(), { cards, rooms, group, own: this.own });
     motion.tipsWithin = list.motion.tipsWithin;
-    motion.changed = list.motion.changed;
     motion.scrolling = list.motion.scrolling;
     motion.back = list.motion.back;
     return draw(dress(motion.on(theme(), cx)), cx);

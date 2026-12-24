@@ -2611,7 +2611,7 @@ test("a right click on a doc offers what its hover does, and takes back one mark
   assert.deepEqual(labels(), ["Mark as unread", "Copy link"], "just opened, so it's read");
 });
 
-test("See before opens its picture over the page that's on screen, or over Home with none, and hides Home meanwhile", async () => {
+test("a change's picture opens over the page that's on screen, or over Home with none, and hides Home meanwhile", async () => {
   const { openPicture } = await loadMod("../shared/docs-open.js");
   const row = await open(DOCS, { props: ROW, ...SESSION });
   host.ran.length = 0;

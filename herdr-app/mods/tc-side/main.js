@@ -46,7 +46,7 @@ import { hushed } from "./shared/quiet.js";
 import { AgentList, agentCount, canGroup, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
 import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare } from "./home.js";
-import { CHANGED, ChangeCards, changedDot, changesNow } from "./shared/changed.js";
+import { CHANGED, changedDot, changesNow } from "./shared/changed.js";
 import { projectsIn } from "./projects.js";
 import { PROJECTS } from "./shared/projects.js";
 import { Inbox } from "./inbox.js";
@@ -107,7 +107,6 @@ const LISTS = ["inbox", "spaces", "agents"];
 export default class SheetSide extends View {
   init(options, cx) {
     this.motion = new Motion();
-    this.motion.changed = new ChangeCards();
     const finished = options?.finished ?? props()?.finished;
     if (finished) {
       this.card = new FinishedCard(finished, cx);
@@ -197,7 +196,7 @@ export default class SheetSide extends View {
         });
       const marks = this.agents
         ? [
-            new MarkShare(() => (this.sections.log.ready ? changesNow(this.sections.log.asks) : null), CHANGED),
+            new MarkShare(() => (this.sections.log.ready ? changesNow(this.sections.log) : null), CHANGED),
             new MarkShare(() => (loading() ? null : this.agents.tabMarks())),
             new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED),
             new MarkShare(

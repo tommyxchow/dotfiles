@@ -45,8 +45,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **What shipped** is one list, `shared/shipped.js`, for the count in HQ's row and its card (`tc-side/shipped-card.js`), Home's list and its count for
   today, and the parade, so no two can disagree. It counts a change once however many sessions closed on it, where Activity lists each close.
 - **The dot on a part that changed** comes from `activity ask <number> live "…" --on <part>`. `shared/changed-parts.js` lists the parts that can have
-  one and picks which do, the sidebar shares them, and `shared/changed.js` draws the dot and its card. A new heading takes `changedDot` and
-  a line in that list, and a view with dots makes its `ChangeCards` in `init`. A test fails when a part in the list is no longer drawn.
+  one and picks which do, the sidebar shares them, and `shared/changed.js` draws the dot. Resting on it says what changed, and a press opens its
+  picture, or else its entry in Activity, and takes the dot off. After 7 days it goes by itself. A new heading takes `changedDot` and a line in
+  that list, and a test fails when a part in the list is no longer drawn.
 - **Its Home and Agents parts**: `home-page.js` lists what Home shows and the two ways Agents has, cards or steps,
   `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
   charts' colors, and `home-needs.js`, `home-cards.js`, `home-steps.js`, `home-day.js` (what shipped, was decided and

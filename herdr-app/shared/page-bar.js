@@ -6,7 +6,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { run, setShared, settings, shared, spaces } from "herdr";
 import { iconButton, toggleButton } from "./buttons.js";
-import { ChangeCards, changedDot, switchMark, switchTip } from "./changed.js";
+import { changedDot, switchMark, switchTip } from "./changed.js";
 import { PLACES, amongMany, closeHalf, onHalf, placeOf, usual, whyNot } from "./docs-open.js";
 import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
@@ -91,7 +91,6 @@ export const pastContents = ({ pile, docs }, half, width, zoomed) =>
 export class PageBar {
   constructor(cx) {
     this.motion = new Motion();
-    this.motion.changed = new ChangeCards();
     this.pages = new Menu("pages", cx);
     this.places = new Menu("place", cx);
     this.projects = new Menu("projects", cx);

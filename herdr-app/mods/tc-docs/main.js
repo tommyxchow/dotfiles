@@ -198,7 +198,7 @@ import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Pictures } from "./pictures.js";
 import { DRAGGED, PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn } from "./pins.js";
 import { RightMenu } from "./right-menu.js";
-import { ChangeCards, switchMark, switchTip } from "./shared/changed.js";
+import { switchMark, switchTip } from "./shared/changed.js";
 import { barIn, isZoomed, keepsKeys, pastContents, sayBar } from "./shared/page-bar.js";
 import { sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
@@ -544,7 +544,6 @@ export default class Docs extends View {
       cx.timer.after(0, takeOverDocs); // Once this has started, or a page whose new code fails would lose its docs.
     }
     this.motion = new Motion();
-    this.motion.changed = new ChangeCards();
     this.widening = new Widths(); // Its width, while an edge beside it is dragged.
     this.pieces = new Pieces();
     this.pieces.strayed = () => {
