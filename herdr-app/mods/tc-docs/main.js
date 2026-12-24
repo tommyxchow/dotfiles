@@ -99,6 +99,7 @@ import { Harnesses } from "./harness.js";
 import {
   loadDocs,
   lastDocs,
+  readAlone,
   state,
   firstRun,
   setDone,
@@ -186,7 +187,7 @@ import { Pictures } from "./pictures.js";
 import { PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn } from "./pins.js";
 import { RightMenu } from "./right-menu.js";
 import { ChangeCards } from "./shared/changed.js";
-import { isZoomed, keepsKeys, pastContents, sayBar } from "./shared/page-bar.js";
+import { barIn, isZoomed, keepsKeys, pastContents, sayBar } from "./shared/page-bar.js";
 import { sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
 import {
@@ -663,12 +664,14 @@ export default class Docs extends View {
     if (checking()) return;
     firstRun();
     this.wasTyping = this.row || this.onlyPicture ? null : keeps.back();
-    cx.spawn((cx) => this.load(cx));
-    if (!this.row && !this.docs)
+    cx.spawn((cx) => this.load(cx, true));
+    if (!this.row && !this.docs) {
       cx.timer.after(SLOW, (cx) => {
         this.slow = true;
         cx.notify();
       });
+      if (!this.onlyPicture) cx.spawn((cx) => this.readEarly(cx));
+    }
     for (const dir of folders()) cx.spawn((cx) => this.watch(dir, cx));
     if (this.row) {
       this.keepUp(cx);
@@ -733,7 +736,8 @@ export default class Docs extends View {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
         try {
-          if (!this.docs) await this.load(cx); // One sent as the page opens waits for its docs.
+          while (!this.docs && !this.error) await cx.sleep(20); // One sent as the page opens waits for its docs.
+          if (!this.docs) await this.load(cx); // They couldn't be read then, and may be now.
           this.runCommand(command, cx);
         } catch (e) {
           console.log(`tc-docs: ${command} failed: ${e?.message ?? e}`);
@@ -906,14 +910,40 @@ export default class Docs extends View {
     if (!this.docs && !this.error && Date.now() - this.askedAt >= DROPPED) cx.spawn((cx) => this.load(cx));
   }
 
+  // The doc its tab was left on, before the list is here, which takes seconds after Herdr starts. It waits to know its tab,
+  // since another tab's page could have been the last one up.
+  async readEarly(cx) {
+    const key = this.active;
+    // Nor in a page opened for something else, which waits for the list.
+    const asked = () => {
+      const want = shared(HANDOFF);
+      return want?.at > this.taken && Date.now() - want.at <= HANDOFF_MS && this.isMine(want) !== false;
+    };
+    if (!key || isPage(key) || asked()) return;
+    const doc = await readAlone(key, () => cx.sleep(1));
+    while (doc && !this.docs && !this.at) await cx.sleep(20);
+    if (!doc || this.docs || this.active !== key || asked() || (keptPage(this.at) ?? "docs") !== "docs") return;
+    this.early = [doc];
+    this.resume(doc);
+    cx.notify();
+  }
+
   // Whether the list was read, and not only the one from before.
-  async load(cx) {
+  async load(cx, opens = false) {
     let read = false;
     this.askedAt = Date.now();
     // A save in the middle of an answer closing up waits for it, since the page it brings would cut that short.
     try {
       if (playing()) await cx.sleep(playing());
-      const docs = await loadDocs(() => cx.sleep(this.motion.scrolling() ? SCROLLED : 1));
+      const docs = await loadDocs(() => cx.sleep(this.motion.scrolling() ? SCROLLED : 1), {
+        opens,
+        meanwhile: (docs) => {
+          if (this.docs) return;
+          this.docs = docs;
+          if (!this.row && !this.onlyPicture) this.tidyOpen(cx);
+          cx.notify();
+        },
+      });
       if (playing()) await cx.sleep(playing());
       if (!this.row) this.holdOver(docs);
       // The bar that's up in the open doc stays up through the save, even one that rewrites the doc after it was read.
@@ -1309,7 +1339,7 @@ export default class Docs extends View {
   }
 
   doc(key = this.active) {
-    return (key && this.docs?.find((d) => d.key === key)) || null;
+    return (key && (this.docs ?? this.early)?.find((d) => d.key === key)) || null;
   }
 
   // Pages in two spaces share one set of open docs, so each change starts from the stored one.
@@ -1544,7 +1574,7 @@ export default class Docs extends View {
   wayOn(t, doc, room) {
     const to = this.nextUp(doc)?.doc,
       kept = this.kept();
-    if (!to) return { last: !this.docs.some((d) => d.key !== doc.key && needsYou(d, kept)) };
+    if (!to) return { last: Boolean(this.docs) && !this.docs.some((d) => d.key !== doc.key && needsYou(d, kept)) };
     const px = (words) => Math.ceil(textPx(words, TEXT_PX) * 1.04) + 26 + 6 + ICON_PX,
       whole = `Next: ${to.title}`,
       most = Math.min(room, NEXT_MOST),
@@ -2985,7 +3015,7 @@ export default class Docs extends View {
         // Another page, or the doc's session, can have changed something since the button was drawn. It sends what it says or
         // nothing, and then the doc opens, which shows what there is now.
         this.sessions = sessionFinder();
-        const now = this.docs.find((d) => d.key === doc.key);
+        const now = this.doc(doc.key);
         if (now) follow([now]); // A note can still be under the doc's older words.
         const still = now && this.nextOf(now),
           same =
@@ -4588,7 +4618,7 @@ export default class Docs extends View {
               stopped: one.is === "stopped",
               on: one.doc === doc,
             })),
-            unread: this.docs.filter((one) => !needsYou(one, s) && statusOf(one, s) !== "read").length,
+            unread: (this.docs ?? []).filter((one) => !needsYou(one, s) && statusOf(one, s) !== "read").length,
             next: next && { title: next.doc.title, back: next.back },
           },
     };
@@ -4634,7 +4664,12 @@ export default class Docs extends View {
       });
   }
   sayBar() {
-    if (this.at && this.width > 0) oneRead(() => sayBar(this.at, this.bar()));
+    // Until the docs are read their tabs have no names, so the row keeps the ones it had.
+    if (!this.at || !this.width) return;
+    const tabs = !this.docs && this.open.length > 0 && barIn(this.at).docs;
+    if (tabs && !isPage(this.active)) return;
+    const bar = oneRead(() => this.bar());
+    sayBar(this.at, tabs ? { ...bar, docs: tabs.map((tab) => ({ ...tab, on: false })) } : bar);
   }
 
   header(t, doc, width) {

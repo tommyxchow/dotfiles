@@ -107,13 +107,16 @@ async function whole(one, rest) {
 // The window can't draw while docs are read, so they're read one after another, and once this much time has gone into it
 // there's a wait. One after every step would take far longer in all, since a wait can last a whole frame. The sidebar row and
 // each page load at once, so one whose wait ends right as another stops waits again, or they'd take turns with no gap.
+// The very first read, as Herdr starts, holds up an empty page, so it stops less often: two thirds of it was waiting, as each
+// wait then takes 50 to 90ms.
 const BUSY = 8,
+  FIRST = 40,
   GAP = 10;
 let stopped = 0; // When the last of them stopped.
-function paced(wait) {
+function paced(wait, busy = BUSY) {
   let since = Date.now();
   return async () => {
-    if (Date.now() - since < BUSY) return;
+    if (Date.now() - since < busy) return;
     const mine = (stopped = Date.now());
     do await wait();
     while (stopped !== mine && Date.now() - stopped < GAP);
@@ -121,9 +124,63 @@ function paced(wait) {
   };
 }
 
-export async function loadDocs(wait = async () => {}) {
-  const turn = ++asked;
-  const [files] = await Promise.all([listing(folders()), loadLines()]);
+// The sidebar row and each page ask for the first read at once. One does it and the others wait for that, unless it stops
+// getting on, since the page doing it can close midway. Listing alone has taken over two seconds on a full PC. One that asks
+// later, or because a file was saved, can want what came after the listing, so it reads again, and `meanwhile` hears of that first list.
+// `opens` is whether it asks as it opens.
+const STUCK = 5000,
+  TOGETHER = 500;
+let firstAt = null, // When the first read last got on, while there's one.
+  firstFrom = 0;
+export async function loadDocs(wait = async () => {}, { opens = false, meanwhile = () => {} } = {}) {
+  const had = latest,
+    together = opens && firstAt !== null && Date.now() - firstFrom < TOGETHER;
+  while (!latest && firstAt !== null && Date.now() - firstAt < STUCK) await wait();
+  if (latest && together) return latest;
+  if (latest) {
+    if (!had) meanwhile(latest);
+    return readDocs(wait);
+  }
+  try {
+    firstAt = firstFrom = Date.now();
+    return await readDocs(async () => {
+      await wait();
+      firstAt = Date.now();
+    }, FIRST);
+  } finally {
+    firstAt = null;
+  }
+}
+
+// One doc before the list says anything of it, from `known`, what the last list said, as Herdr can't say when it was saved.
+async function readKnown({ path, at }, rest) {
+  const text = await readTextFile(path);
+  if (text == null) return null;
+  const same = () => (parsed.get(path)?.text === text ? parsed.get(path).doc : null);
+  if (same()) return same();
+  const read = await readInSteps(path, text, rest);
+  if (same()) return same(); // Read by another meanwhile, and two copies would be two docs to the page.
+  const doc = { ...read, path, key: keyOf(path), task: taskOf(path, slash(home())), at, size: null };
+  if (!parsed.has(path)) parsed.set(path, { doc, text, turn: 0, whole: false }); // A load's own is newer.
+  return doc;
+}
+// The doc a page comes up on, before the others.
+export async function readAlone(key, wait) {
+  const known = (shared(DOC_LIST) ?? []).find((one) => keyOf(one.path) === key);
+  if (!known) return null;
+  await loadLines();
+  return readKnown(known, paced(wait, FIRST)).catch(() => null); // The list says what's wrong with it.
+}
+// As Herdr starts, the docs of the last list are read while the system still lists them, which takes one to three seconds there.
+async function readAhead(rest) {
+  for (const known of shared(DOC_LIST) ?? []) await readKnown(known, rest).catch(() => null);
+}
+
+async function readDocs(wait, busy) {
+  const turn = ++asked,
+    first = !latest,
+    rest = paced(wait, busy);
+  const [files] = await Promise.all([listing(folders()), loadLines(), first && readAhead(rest)]);
   // On macOS the times are whole seconds, so a save in the same second as the last, at the same size,
   // looks like no save at all. A file saved this lately is read again.
   const kept = (known, { at, size }) => known?.at === at && known.size === size && Date.now() - at > SAME_SECOND;
@@ -133,8 +190,7 @@ export async function loadDocs(wait = async () => {}) {
     text?.catch(() => {});
     return text;
   });
-  const rest = paced(wait),
-    docs = [];
+  const docs = [];
   const load = async ({ path, at, size }, coming) => {
     const last = parsed.get(path),
       known = last?.doc;
@@ -317,8 +373,9 @@ function noteAsks(docs) {
 const POINTS = 3;
 let leftOut = false;
 function publishNeeds() {
+  if (!latest) return; // A page can have its one doc before the list, and that alone would say nothing else needs you.
   const s = state(),
-    asking = (latest ?? []).filter((d) => needsYou(d, s)),
+    asking = latest.filter((d) => needsYou(d, s)),
     left = oneRead(() => asking.filter((doc) => !isAllOnWay(doc)));
   leftOut = left.length < asking.length;
   const needs = oneRead(() =>

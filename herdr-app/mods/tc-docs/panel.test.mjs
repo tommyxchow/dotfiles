@@ -148,9 +148,9 @@ async function loads(t, ms = 50) {
     Date.now = was;
   });
   const { loadDocs } = await loadMod("tc-docs/store.js");
-  const load = () => {
+  const load = (meanwhile, opens = true) => {
     const waits = [],
-      done = loadDocs(() => new Promise((go) => waits.push(go)));
+      done = loadDocs(() => new Promise((go) => waits.push(go)), { opens, meanwhile });
     return { waits, done };
   };
   const finish = async (...all) => {
@@ -210,9 +210,13 @@ test("a file that can't be read while an earlier doc still is costs only itself"
 });
 
 test("pages that load at once read each doc once between them, also when one of them closes midway", async (t) => {
-  await open({ "long.md": "# Long\n\n## One\n\na\n" });
+  const files = { "long.md": "# Before\n" };
+  await open(files);
   const { load, finish } = await loads(t),
-    one = load(),
+    first = load();
+  await finish(first);
+  files["long.md"] = "# Long\n\n## One\n\na\n";
+  const one = load(),
     two = load(),
     three = load();
   await settle();
@@ -222,6 +226,105 @@ test("pages that load at once read each doc once between them, also when one of 
   const [[a], [b]] = await Promise.all([two.done, three.done]);
   assert.equal(a, b);
   assert.equal(a.title, "Long");
+});
+
+test("the first read is done once for all who ask for it, and by another when the page doing it closes midway", async (t) => {
+  await open({ "long.md": "# Long\n\n## One\n\na\n" });
+  let listings = 0;
+  const { exec } = host.state;
+  host.state.exec = (...args) => (listings++, exec(...args));
+  const { load, finish } = await loads(t, 1),
+    row = load(),
+    page = load();
+  await finish(row, page);
+  assert.equal(await row.done, await page.done);
+  assert.equal(listings, 1);
+
+  const { load: again, finish: ends, clock } = await loads(t, 1),
+    closes = again(),
+    stays = again();
+  closes.waits.push = () => 0; // It closed, so its wait never ends.
+  clock.ms = 50;
+  await ends(stays);
+  assert.equal((await stays.done)[0].title, "Long");
+  assert.equal(listings, 3);
+});
+
+test("a page that opens in the middle of the first read has that list at once, and then reads what was saved since", async (t) => {
+  const files = { "a.md": "# Old\n\nold\n" };
+  await open(files);
+  const { load, finish, clock } = await loads(t),
+    first = load();
+  while (!first.waits.length) await settle();
+  clock.ms = 1;
+  clock.at += 600;
+  const seen = [],
+    late = load((docs) => seen.push(docs[0].title));
+  await finish(first);
+  await first.done;
+  files["a.md"] = "# New\n\nnew\n";
+  await finish(late);
+  assert.deepEqual(seen, ["Old"]);
+  assert.equal((await late.done)[0].title, "New");
+});
+
+test("a save in the first moments of the first read is read again", async (t) => {
+  const files = { "a.md": "# Old\n\nold\n" };
+  await open(files);
+  const { load, finish } = await loads(t),
+    first = load();
+  while (!first.waits.length) await settle();
+  files["a.md"] = "# New\n\nnew\n";
+  const saved = load(undefined, false);
+  await finish(first, saved);
+  assert.equal((await saved.done)[0].title, "New");
+});
+
+test("a press after the docs couldn't be read reads them again", async () => {
+  const { docs, cx } = await open(),
+    { exec } = host.state;
+  host.state.exec = async () => {
+    throw new Error("busy");
+  };
+  docs.docs = null;
+  await docs.load(cx);
+  assert.equal(docs.error, "busy");
+  host.state.exec = exec;
+  host.command("tc-docs.press=home");
+  for (let i = 0; i < 4; i++) await settle();
+  assert.equal(docs.docs?.length, 2);
+  assert.equal(docs.error, null);
+});
+
+test("as Herdr starts, the last list's docs are read while the system still lists them, and one that's gone stays out", async (t) => {
+  const files = { "a.md": "# A\n\na\n", "b.md": "# B\n\nb\n" },
+    kept = ["a.md", "gone.md"].map((name) => ({ path: `${PLANS}/${name}`, title: name, at: NOW }));
+  await open(files);
+  host.state.shared["tc.docs.list"] = kept;
+  const { load, finish } = await loads(t, 1),
+    { exec, readTextFile } = host.state,
+    read = [];
+  let list;
+  host.state.exec = async (...args) => {
+    await new Promise((done) => (list = done));
+    return exec(...args);
+  };
+  host.state.readTextFile = (path) => (read.push(path.split("/").at(-1)), readTextFile(path));
+  const one = load();
+  await finish(one);
+  assert.deepEqual(
+    read.filter((name) => name.endsWith(".md")),
+    ["a.md", "gone.md"],
+  );
+  list();
+  await finish(one);
+  assert.deepEqual(
+    (await one.done).map((doc) => [doc.title, doc.size]),
+    [
+      ["A", 7],
+      ["B", 7],
+    ],
+  );
 });
 
 test("a load that ends after a newer one doesn't bring back what the doc said before", async (t) => {
@@ -3932,6 +4035,99 @@ async function halfTyped(state = {}) {
   typeIn(note.input, "half a word", was.cx);
   return { was, note, said: () => Object.values(host.state.shared["tc.docs.answers"][key("asks.md")].said)[0] };
 }
+
+// A page as Herdr starts, left on asks.md with the report open too, whose list doesn't come until `list` is called.
+async function starting(shows = {}, want = null) {
+  const come = [],
+    kept = Object.keys(DOCS).map((name) => ({ path: `${PLANS}/${name}`, title: name, at: NOW })),
+    state = { ...ONE_PAGE, shared: { "tc.docs.list": kept, ...shows } },
+    was = await open(DOCS, state),
+    { exec } = host.state;
+  was.docs.show(key("report.md"), was.cx);
+  was.docs.show(key("asks.md"), was.cx);
+  host.state.exec = async (...args) => {
+    await new Promise((done) => come.push(done));
+    return exec(...args);
+  };
+  // The list from the page before is there for the next in these tests, where Herdr has just started.
+  const now = await page();
+  Object.assign(now.docs, { docs: null, at: "tab1" });
+  if (want) host.state.shared["tc.docs.open"] = want;
+  now.cx.spawn((cx) => now.docs.readEarly(cx));
+  await settle();
+  const list = async () => {
+    for (const go of come.splice(0)) go();
+    for (let i = 0; i < 4; i++) await settle();
+  };
+  return { ...now, list };
+}
+
+test("a page left on a doc shows it before the rest is listed", async () => {
+  const { docs, draw, list } = await starting();
+  assert.equal(docs.docs, null);
+  assert.equal(docs.doc()?.title, "Pick a font");
+  assert.match(text(draw()), /Pick a font/);
+
+  const { blocks } = docs.doc();
+  await list();
+  assert.equal(docs.docs.length, 2);
+  assert.equal(docs.doc().blocks, blocks, "the same doc, so nothing on it is drawn anew");
+});
+
+test("a doc isn't shown early in a tab that was left on another page", async () => {
+  const { docs, list } = await starting({ "tc.docs.shows": { tab1: "home" } });
+  assert.equal(docs.doc(), null);
+  await list();
+  assert.equal(docs.docs.length, 2);
+});
+
+test("a page's row keeps its tabs until the docs are read, and still says where you went meanwhile", async () => {
+  const { docs, cx, draw, list } = await starting(),
+    row = () => host.state.shared["tc.docs.bar"].tab1,
+    tabs = [{ key: "one", on: true }, { key: "two" }],
+    left = { tab1: { page: "docs", docs: tabs } },
+    [early] = docs.early;
+  draw();
+  host.state.shared["tc.docs.bar"] = left;
+  docs.early = null; // The page learns its tab, and its row is due, before that doc is read.
+  docs.sayBar();
+  assert.equal(host.state.shared["tc.docs.bar"], left);
+  docs.early = [early];
+  docs.sayBar();
+  assert.equal(host.state.shared["tc.docs.bar"], left);
+  docs.show("home", cx);
+  docs.sayBar();
+  assert.equal(row().page, "home");
+  assert.deepEqual(
+    row().docs.map(({ key, on }) => [key, on]),
+    [
+      ["one", false],
+      ["two", false],
+    ],
+  );
+  await list();
+  docs.sayBar();
+  assert.notEqual(row().docs[0].key, "one");
+});
+
+test("a page opened for another doc waits for it, and doesn't show the one it was left on", async () => {
+  const want = { path: `${PLANS}/report.md`, tab: "tab1", at: Date.now() };
+  const { docs, cx, list } = await starting({}, want);
+  assert.equal(docs.doc(), null);
+  await list();
+  docs.takeHandoff(cx);
+  assert.equal(docs.doc()?.title, "The report");
+});
+
+test("marking a doc done before the others are read leaves what needs you as it was", async () => {
+  const { docs } = await open(),
+    [doc] = docs.docs,
+    needs = [{ path: "x" }, { path: "y" }];
+  host.state.shared["tc.docs.needs"] = needs;
+  const { setDone } = await loadMod("tc-docs/store.js"); // One that has read nothing yet.
+  setDone(doc, true);
+  assert.deepEqual(host.state.shared["tc.docs.needs"], needs);
+});
 
 test("a page left for another while Docs is still loading after a reload stays left, and the words are kept", async () => {
   const { said } = await halfTyped(),
