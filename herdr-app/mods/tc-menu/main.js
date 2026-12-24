@@ -274,7 +274,7 @@ export default class Menu extends View {
                 }),
               ),
           )
-          .children(scrollBar(t, "tc-menu-rows", this.scroll, { right: -FLOAT_PAD })),
+          .children(scrollBar(t, "tc-menu-rows", this.scroll, { right: -FLOAT_PAD, fades: t.popover })),
       );
     return framed ? menu : shaded(menu, () => closeOverlay(props().overlay), t);
   }

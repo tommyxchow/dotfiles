@@ -450,7 +450,7 @@ export default class Search extends View {
                   .child(div().h(FLOAT_ENDS).flex_none()),
               )
               // In the box's own padding, clear of what a row says at its end.
-              .children(scrollBar(t, "search-rows", this.scroll, { right: -FLOAT_PAD }))
+              .children(scrollBar(t, "search-rows", this.scroll, { right: -FLOAT_PAD, fades: t.popover }))
           : div()
               .mx(-NOTICE_IN)
               .child(

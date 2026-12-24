@@ -309,7 +309,7 @@ export class Menu {
                 ),
               ),
           )
-          .children(scrollBar(t, `${this.id}-rows`, this.scroll, { right: -FLOAT_PAD })),
+          .children(scrollBar(t, `${this.id}-rows`, this.scroll, { right: -FLOAT_PAD, fades: t.popover })),
       );
     return over ? div().pb(drop).child(list) : list; // A margin under it isn't counted in where it opens.
   }

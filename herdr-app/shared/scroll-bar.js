@@ -1,9 +1,10 @@
 // The scroll bar of every list of ours. Herdr's own has square ends and no setting for them, and a mod can't scroll to an
 // exact place, which a drag needs. So Herdr's stays, unseen, and takes the drags and presses, with ours drawn over it.
-import { div } from "gpui-kit";
+import { Background, div } from "gpui-kit";
 import { Scrollbar, v_virtual_list } from "gpui-base";
 import { checking } from "herdr";
 import { LIT, Motion, NEXT, UNLIT } from "./motion.js";
+import { at as part, box, solid } from "./shapes.js";
 
 // At rest it stands in the 8px beside a list's rows, clear of what lights up there, and with the pointer on it it's wider.
 const REST = { wide: 4, right: 2 },
@@ -40,10 +41,64 @@ export function barRoom(t, scroll) {
   return now;
 }
 
+// How tall the fade is where a list goes on past its edge. Past the widest gap between two rows, so one that's cut in a gap
+// still has a dimmed line at its end that says there's more.
+const FADE = 32;
+// Which ends of a list have more past them, or null for one that fits.
+export function moreAt(scroll) {
+  const most = scroll.content_size().height - scroll.viewport_size().height,
+    { y } = scroll.offset();
+  return most < 1 ? null : { over: y >= 1, under: y <= most - 1 };
+}
+// The fade at both ends, into `color`, which is what the list is on. One row in a list of its own, as the bar is. In a list that
+// runs to a box's round corners it's `round` too, and that far in, or its own corners would show past the box's.
+const ROUND_IN = 6,
+  ROUND = 12;
+// Solid for the first of it, or the feet of a line that's almost gone show there as specks.
+const SOLID = 0.2;
+const edge = (from, to, at) =>
+  Background.linear_gradient(180, Background.stop(from, at ? 0 : SOLID), Background.stop(to, at ? 1 - SOLID : 1));
+const fade = (id, scroll, color, round) =>
+  div()
+    .absolute()
+    .inset_0()
+    .child(
+      v_virtual_list(
+        `${id}-more`,
+        1,
+        1,
+        () => "more",
+        () => {
+          const { width, height } = scroll.viewport_size(),
+            { over, under } = moreAt(scroll) ?? {},
+            wide = width - (round ? 2 * ROUND_IN : 0),
+            clear = part(color, 0),
+            at = (top, fill) =>
+              div()
+                .absolute()
+                .top(top)
+                .left(round ? ROUND_IN : 0)
+                .w(wide)
+                .h(FADE)
+                .child(solid(box(0, 0, wide, FADE, round ? ROUND : 0), fill));
+          return [
+            div()
+              .relative()
+              .h(1)
+              .children([
+                ...(over ? [at(0, edge(color, clear, 0))] : []),
+                ...(under ? [at(height - FADE, edge(clear, color, 1))] : []),
+              ]),
+          ];
+        },
+      ).size_full(),
+    );
+
 // Goes after the list in a `relative()` box of its size: `id` and `scroll` are the list's own, and the list scrolls with
 // `overflow_y_scroll()`. `right` is less than 0 for a bar past the list's side, like one whose
 // rows end closer to it than 8px, and `ends` is how far it keeps from the list's own top and bottom, for a list that runs to a box's round corners. It shows while the pointer is on the list or drags the bar, and takes no room.
-export function scrollBar(t, id, scroll, { ends = 0, right = 0 } = {}) {
+// `fades` is the color of what the list is on, for one in something that floats: it fades into that where there's more.
+export function scrollBar(t, id, scroll, { ends = 0, right = 0, fades = null } = {}) {
   const over = () => div().absolute().top(ends).bottom(ends).left(0).right(right);
   // One row in a list of its own: Herdr asks for it on each frame, once the list has its place, so it's never a step behind.
   const thumb = (color, { wide, right }, name, drawn = (el) => el) =>
@@ -92,6 +147,7 @@ export function scrollBar(t, id, scroll, { ends = 0, right = 0 } = {}) {
   };
   const wide = (name, how) => thumb(t.muted, HELD, name, how);
   return [
+    ...(fades ? [fade(id, scroll, fades, ends > 0)] : []),
     over()
       .overflow_hidden()
       .opacity(UNSEEN)

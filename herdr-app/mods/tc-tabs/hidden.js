@@ -151,7 +151,7 @@ export class HiddenTabs {
                   }),
                 ),
             )
-            .children(long ? scrollBar(t, "hidden-rows", this.scroll, { right: -FLOAT_PAD }) : []),
+            .children(long ? scrollBar(t, "hidden-rows", this.scroll, { right: -FLOAT_PAD, fades: t.popover }) : []),
         ),
       close,
       t,

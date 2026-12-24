@@ -15,6 +15,7 @@ import { closing } from "./shared/close-tab.js";
 import { INSIDE, dialog, nextStop, ringed, shut } from "./shared/dialog.js";
 import { field } from "./shared/field.js";
 import { ICON, ROW, dress, lookOf } from "./shared/look.js";
+import { scrollBar } from "./shared/scroll-bar.js";
 import { Motion, NEXT, lights } from "./shared/motion.js";
 import { stateMark } from "./shared/work-states.js";
 
@@ -146,12 +147,9 @@ export default class Ask extends View {
   list(t, rows, named) {
     const { corner, faint } = lookOf(t),
       tall = Math.min(rows.length, MOST) * ROW;
-    return v_flex()
+    const list = v_flex()
       .id("ask-agents")
-      .mt(10)
-      .mx(-8)
-      .h(tall)
-      .flex_none()
+      .size_full()
       .overflow_y_scroll()
       .track_scroll(this.scroll)
       .children(
@@ -214,6 +212,14 @@ export default class Ask extends View {
             );
         }),
       );
+    return div()
+      .relative()
+      .mt(10)
+      .mx(-8)
+      .h(tall)
+      .flex_none()
+      .child(list)
+      .children(scrollBar(t, "ask-agents", this.scroll, { right: -8, fades: t.popover }));
   }
 
   naming(t, { hint, title = "Name", action = "Save" }) {
