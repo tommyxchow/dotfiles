@@ -42,7 +42,7 @@ import { quoted } from "./shared/notice.js";
 import { NO_FILL, lit, more } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { dayWords, has, searchWords } from "./docs.js";
-import { clock, daysAgo, longDay, moment } from "./shared/format.js";
+import { clock, daysAgo, longDay, momentTip } from "./shared/format.js";
 import { field } from "./shared/field.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -738,7 +738,7 @@ export class ActivityPage {
     const time = () =>
       small(figures(clock(entry.at), TEXT))
         .id(`${id}-time`)
-        .map(tipOn(t, `${id}-time`, moment(entry.at), { within: id }));
+        .map(tipOn(t, `${id}-time`, momentTip(entry.at), { within: id }));
     // Where the log cut its title short, an open one has the rest of it, from its report.
     const gist = open && this.gists.ready(entry) ? this.gists.of(entry) : null,
       said = gist ? this.gists.title(entry) : titleOf(entry);

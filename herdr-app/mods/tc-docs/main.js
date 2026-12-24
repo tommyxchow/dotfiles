@@ -82,7 +82,6 @@ import {
   brief,
   when,
   whenIn,
-  inFull,
   docLink,
   findIn,
   readyToFind,
@@ -306,7 +305,7 @@ import {
 import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
-import { clock, count, datesOf, day, daysAgo, thousands } from "./shared/format.js";
+import { clock, count, datesOf, day, daysAgo, momentTip, thousands } from "./shared/format.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
 import { MELTS, pageEdge, pageLamp } from "./shared/lamp.js";
 import { quoted } from "./shared/notice.js";
@@ -2303,7 +2302,7 @@ export default class Docs extends View {
       .on_hover((over, cx) => {
         if (over) cx.notify();
       })
-      .map(tipOn(t, id, inFull(at)));
+      .map(tipOn(t, id, momentTip(at)));
   }
   // How long a doc is, or how much of it is left once it's begun.
   lasts(doc) {

@@ -51,6 +51,26 @@ export const longDay = (at) => {
 };
 export const moment = (at) => `${longDay(at)}, ${new Date(at).getFullYear()} at ${clock(at)}`;
 
+// The same as a tooltip (tip-face.js): how long ago first, which is what's asked, then the day and its time apart. `did` is what
+// happened then, as "Updated", where nothing beside it says so.
+export function momentTip(at, { did = "", now = Date.now() } = {}) {
+  const minutes = Math.floor((now - at) / 60_000),
+    days = daysAgo(at, now),
+    year = new Date(at).getFullYear(),
+    ago =
+      minutes < 1
+        ? "just now"
+        : minutes < 24 * 60
+          ? `${duration(now - at, { words: true })} ago`
+          : days === 1
+            ? "yesterday"
+            : `${count(days, "day")} ago`;
+  return {
+    title: did ? `${did} ${ago}` : ago[0].toUpperCase() + ago.slice(1),
+    under: `${longDay(at)}${year === new Date(now).getFullYear() ? "" : `, ${year}`} at ${clock(at)}`,
+  };
+}
+
 // The same for a line that's read, like the end of a card: "today at 3:40pm", "yesterday at 3:40pm", and before that
 // "Friday, December 5 at 3:40pm", with its year when that isn't this one.
 export function dayAt(at, { now = Date.now() } = {}) {

@@ -74,7 +74,7 @@ import { answersOf, dayOf } from "./shared/activity.js";
 import { isAnswered, sameQuestion } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
-import { count, day, moment } from "./shared/format.js";
+import { count, day, momentTip } from "./shared/format.js";
 import { STOPPED } from "./shared/home-data.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { answered, capital, listOf, named, shownLetter } from "./shared/decision.js";
@@ -2678,7 +2678,9 @@ export class Inbox {
               .child(
                 line(day(doc.at, { now }))
                   .id(`saved-${doc.path}`)
-                  .when(this.card.open, (el) => el.map(tipOn(t, `saved-${doc.path}`, `Updated ${moment(doc.at)}`)))
+                  .when(this.card.open, (el) =>
+                    el.map(tipOn(t, `saved-${doc.path}`, momentTip(doc.at, { did: "Updated" }))),
+                  )
                   .flex_none()
                   .text_color(lookOf(t).faint),
               )

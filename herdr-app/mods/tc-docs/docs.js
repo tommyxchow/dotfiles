@@ -19,7 +19,7 @@ import { aboutOf } from "./about.js";
 import { quotedIn, tldrOf, unquoted } from "./tldr.js";
 import { askedAt } from "./shared/doc-answers.js";
 import { DOC_FOLDERS } from "./shared/docs-page.js";
-import { count, day, daysAgo, moment } from "./shared/format.js";
+import { day, daysAgo } from "./shared/format.js";
 
 const MONTHS = [
   "January",
@@ -915,17 +915,6 @@ function placeOf(body, low, words) {
 // When a doc was saved, with its time, and the same mid-sentence, as in "Updated yesterday 3:40pm".
 export const when = (at, now = Date.now()) => day(at, { now, time: true });
 export const whenIn = (at) => day(at, { time: true, within: true });
-
-// A time in full with how long ago it was, for resting on one: "Saturday, December 20, 2026 at 12:52pm, 3 hours ago".
-export function inFull(at, now = Date.now()) {
-  const minutes = Math.floor((now - at) / 60000),
-    hours = Math.floor(minutes / 60);
-  const ago =
-    minutes < 1
-      ? "just now"
-      : `${hours < 1 ? count(minutes, "minute") : hours < 24 ? count(hours, "hour") : count(daysAgo(at, now), "day")} ago`;
-  return `${moment(at)}, ${ago}`;
-}
 
 // One "<ms since the epoch> <bytes> <path>" line per file.
 export const parseListing = (out) =>

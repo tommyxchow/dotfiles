@@ -39,7 +39,7 @@ import { Counted, drawPiece, pageFont, reading, titleSize, topsOf } from "./shar
 import { hash, resolvePath, sectionAt } from "./shared/markdown.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { count, day, moment, thousands } from "./shared/format.js";
+import { count, day, momentTip, thousands } from "./shared/format.js";
 import { folderIn, textPx } from "./shared/lines.js";
 import { hung, iconButton, textButton } from "./shared/buttons.js";
 import { columnOf } from "./shared/width-switch.js";
@@ -1039,7 +1039,9 @@ export class Reader {
             div()
               .id("summary-source")
               .min_w(0)
-              .when(Boolean(url || at), (e) => e.map(tipOn(t, "summary-source", url ? "Open on GitHub" : moment(at))))
+              .when(Boolean(url || at), (e) =>
+                e.map(tipOn(t, "summary-source", url ? "Open on GitHub" : momentTip(at))),
+              )
               .when(Boolean(url), (e) =>
                 e
                   .cursor_pointer()
@@ -1099,7 +1101,7 @@ export class Reader {
               .text_size(TEXT)
               .line_height("24px")
               .text_color(t.dim)
-              .map(tipOn(t, `when-${key}`, moment(commit.at)))
+              .map(tipOn(t, `when-${key}`, momentTip(commit.at)))
               .child(day(commit.at)),
           ),
       );
