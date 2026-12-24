@@ -34,7 +34,7 @@ import { inDocs } from "./docs-open.js";
 import { NEEDS_DOCS } from "./docs-page.js";
 import { appsIn } from "./harness.js";
 import { ICON, TEXT, lookOf } from "./look.js";
-import { openOrSay, partsOf } from "./open-file.js";
+import { isOtherAddress, openOrSay, partsOf } from "./open-file.js";
 import { OUT_GAP, isOut, isWeb, openOut, outArrow } from "./outward.js";
 import { copyButton, withButton } from "./page.js";
 import { NAME_GAP } from "./session-line.js";
@@ -372,7 +372,7 @@ export function linksOf(t, id, entry, address = null, leaving = () => {}) {
         t,
         `${id}-link-${i}`,
         linkName(link),
-        isWeb(link) || isWhole(link) ? linkTip(t, link) : `Copy ${link}`,
+        isWeb(link) || isWhole(link) || isOtherAddress(link) ? linkTip(t, link) : `Copy ${link}`,
         (cx) => follow(link, cx),
         { quiet: entry.kind !== "wrong" && proof.includes(link), out: isOut(link) },
       )

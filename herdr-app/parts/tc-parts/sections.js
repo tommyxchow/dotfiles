@@ -46,6 +46,7 @@ import { GROUP_H, dayHeading, heading, railCell } from "./side/parts.js";
 import { meter } from "./side/meters.js";
 import { shippedCard } from "./side/shipped-card.js";
 import { ACTIONS, ACTION_WIDTH, actionButton } from "./shared/actions.js";
+import { linkTip } from "./shared/link-says.js";
 import { credit, joint, kindIcon, linkRow, linkTo, story } from "./shared/activity-view.js";
 import { KINDS } from "./shared/activity.js";
 import { agentCard, cardMeter, fullBar } from "./shared/agent-card.js";
@@ -594,6 +595,26 @@ const FLOATS = {
         }),
       ],
     ]),
+    part("Tooltip, a link", (t) => {
+      const says = (link, how) => face(t, linkTip(t, link, "C:/docs/one/plan.md", how)),
+        page = { title: "One", blocks: [{ kind: "h2", text: "Pressing" }] };
+      return [
+        ["A web page, before its title comes", says("https://nodejs.org/api/http.html")],
+        [
+          "And after",
+          face(t, {
+            title: "HTTP | Node.js Documentation",
+            icon: "mods/tc-side/globe.svg",
+            color: t.muted,
+            under: "nodejs.org",
+          }),
+        ],
+        ["A pull request", says("https://github.com/me/shop/pull/12")],
+        ["A file on GitHub", says("https://github.com/me/shop/blob/main/src/nav.js#L7")],
+        ["A place on this page", says("#pressing", { page })],
+        ["A mail address", says("mailto:someone@example.com")],
+      ];
+    }),
     part("Tooltip, in full", (t) => [
       ["A name", face(t, SENTENCE)],
       ["A file", face(t, pathTip("herdr-app/mods/tc-changes/reader-view.test.mjs"))],

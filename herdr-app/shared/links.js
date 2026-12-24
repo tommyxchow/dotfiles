@@ -1,5 +1,5 @@
 // What's known here about a link to GitHub, for the few words on resting on one (link-says.js). It's all out of what the sidebar
-// already has, the activity log and its own look at GitHub, so nothing is asked for a link, and one that's in neither is only an address.
+// already has, the activity log and its own look at GitHub, so nothing is asked for one that's here. link-looks.js asks for the rest.
 
 // The sidebar tells it (tell.js) under this name, as a Map by `linkKey`, each { what, title, icon, color, says, at }: `what` is "Commit on GitHub", "CI run on
 // GitHub" or "Pull request #12 on GitHub", `says` where it stands, and `at` when it came to that.

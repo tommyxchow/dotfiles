@@ -4,7 +4,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { host, loadMod } from "../test/fake-host.mjs";
+import { find, findAll, host, loadMod, text, theme } from "../test/fake-host.mjs";
 import { tempFolder } from "../test/temp-folder.mjs";
 import { ACTIVITY_DIR, dayFile, dayOf } from "./activity.js";
 
@@ -168,4 +168,32 @@ test("the log is read once for all who show it, and leaves memory with the last 
   await soon();
   collect();
   assert.equal(line.deref(), undefined);
+});
+
+test("resting on an entry's link says what it is, and only a web page's title is asked for", async () => {
+  const { linksOf } = await logs([]),
+    { Motion } = await import("./motion.js"),
+    { div } = await import("gpui-kit"),
+    entry = {
+      kind: "shipped",
+      links: ["https://example.org/a", "mailto:someone@example.com", "https://github.com/me/app/pull/12"],
+    },
+    motion = new Motion();
+  const says = (i) => {
+    const id = `e-link-${i}`,
+      draw = () => div().children([linksOf(motion.on(theme(), null), "e", entry)].flat(3).filter(Boolean));
+    draw();
+    const { tips } = motion;
+    tips.on = tips.want = id;
+    tips.up = tips.warm = true;
+    tips.over.set(id, { x: 200, y: 200, width: 100, height: 20 });
+    motion.tipsWithin = 1000;
+    return findAll(find(draw(), id).tipLayer, (n) => n.kind === "popup")
+      .map(text)
+      .join();
+  };
+  assert.match(says(0), /example\.org\/a.*Opens in your browser/);
+  assert.match(says(1), /someone@example\.com.*Copies the address/);
+  assert.match(says(2), /Pull request #12.*In me\/app on GitHub/);
+  assert.deepEqual([...motion.tips.looks.keys()], ["e-link-0", "e-link-2"]);
 });

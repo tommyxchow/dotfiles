@@ -797,6 +797,18 @@ export function sectionIn({ title, blocks }, link) {
   );
   return named < 0 ? null : named;
 }
+// The same in a doc of ours. The TL;DR's heading is no section any more, but a link to it still works: its card is at the top.
+const withTop = new WeakMap(); // One list for each doc, since `slugsOf` knows a doc by it.
+export function sectionOf({ title, blocks, tldr = null }, link) {
+  if (tldr && !withTop.has(blocks))
+    withTop.set(
+      blocks,
+      blocks.map((block, i) => (i === tldr.at ? { ...block, kind: "h2" } : block)),
+    );
+  const all = tldr ? withTop.get(blocks) : blocks,
+    at = sectionIn({ title, blocks: all }, link);
+  return at !== null && at === tldr?.at ? -1 : at;
+}
 
 // Whether a PNG is the light copy picture.mjs (plugins/tc/skills/uat) writes beside a picture, by the words its note opens with. A photo of
 // the light theme that a session saved under such a name isn't one, and its doc can show both.

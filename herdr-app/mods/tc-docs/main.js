@@ -274,13 +274,13 @@ import {
   literal,
   plain,
   resolvePath,
-  sectionIn,
   slugsOf,
   inShort,
   pageLink,
   pieceLines,
   quoteLink,
   sectionLink,
+  sectionOf,
 } from "./shared/markdown.js";
 import { setReadingFont, takeOverFont } from "./shared/reading-font.js";
 import {
@@ -3254,12 +3254,8 @@ export default class Docs extends View {
 
   // Goes to the section a link names, and stays put when there's none by that name.
   toSection(doc, link, cx) {
-    // The TL;DR's heading is no section any more, but a link to it still works: its card is at the top.
-    const at = sectionIn(
-      { title: doc.title, blocks: doc.blocks.map((b, i) => (i === doc.tldr?.at ? { ...b, kind: "h2" } : b)) },
-      link,
-    );
-    if (at === -1 || (at !== null && at === doc.tldr?.at)) this.toTop(doc, cx);
+    const at = sectionOf(doc, link);
+    if (at === -1) this.toTop(doc, cx);
     else if (at !== null) this.jump(doc, at, cx);
     return at !== null;
   }

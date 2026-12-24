@@ -11,7 +11,7 @@ import { textEm } from "./lines.js";
 import { GONE_MS, Motion, NEXT, pop } from "./motion.js";
 import { OPENS_AT } from "./sidebar.js";
 import { EDGE, along, gapTo, placed, sideOf, slideFrom, unzoomed, windowRoom } from "./place.js";
-import { faceOf, saysOf } from "./tip-face.js";
+import { LINE, faceOf, saysOf } from "./tip-face.js";
 
 // How long the pointer rests before the first one, and how long the last one outlasts it: past the time a pointer
 // takes over the gap between two buttons, so a row of them reads as one.
@@ -35,6 +35,8 @@ export class Tips {
   // `over` has the box of each control under the pointer, in window px, `want` the one it's resting on, and `on` the one that shows.
   // `cards` are the view's hover cards (hover-card.js), which give way to the words of a control in their row.
   // `rooms` are the boxes that hold controls (`tipRoom`), as the pointer last went over each, at `at`, and `spot` the ones around the one that shows.
+  // `looks` has what asks for the words a control doesn't have yet, and `steady` the ones drawn at full width since they
+  // opened, so that nothing moves as those words come.
   // `group` is shared by the rows of one list, each of which has tooltips of its own (row-views.js): the last of them to show one, in
   // `group.shows`. `own` is the row's view, and `stays` whether this one was about to go when another row's asked it to wait.
   constructor() {
@@ -50,6 +52,8 @@ export class Tips {
     this.quiet = new Set();
     this.drawn = new Set();
     this.needs = new Map();
+    this.looks = new Map();
+    this.steady = new Set();
     this.want = null;
     this.on = null;
     this.warm = false;
@@ -163,15 +167,20 @@ export class Tips {
     if (next === this.want) return;
     this.want = next;
     const turn = ++this.turn,
-      later = (cx, ms, then) =>
+      after = (cx, ms, then) =>
         cx.timer.after(ms, (cx) => {
-          if (turn === this.turn) {
-            then(cx);
-            cx.notify();
-          }
+          if (turn === this.turn) then(cx);
+        }),
+      later = (cx, ms, then) =>
+        after(cx, ms, (cx) => {
+          then(cx);
+          cx.notify();
         });
+    if (next !== this.on) this.steady.delete(next);
     const other = next !== null && !this.warm ? this.beside() : null,
       { shows } = this.group;
+    // One that takes another's place is there at once, but the pointer may only be passing over it.
+    if ((this.warm || other) && this.looks.has(next)) after(cx, OPEN, (cx) => this.asks(next, cx));
     // The pointer is back before another row's took over from this one's, so that one doesn't.
     if (next !== null && shows !== this && shows?.hand.last?.by === this) {
       shows.reset();
@@ -211,6 +220,7 @@ export class Tips {
         this.warm = true;
         this.group.shows = this;
         rested(next);
+        this.asks(next, cx);
         cx.timer.after(NEXT, (cx) => {
           if (this.on !== null && this.want !== null) {
             this.up = true;
@@ -220,6 +230,10 @@ export class Tips {
       };
       later(cx, [...this.cards].map((cards) => cards.clears()).find((ms) => ms !== null) ?? OPEN, show);
     } else if (this.warm) this.ends(cx, later);
+  }
+
+  asks(id, cx) {
+    this.looks.get(id)?.(cx, () => this.on === id);
   }
 
   // It fades once the pointer has been off it for a moment, and once more as long where the next row's isn't there yet. It ends by
@@ -258,6 +272,8 @@ export class Tips {
     this.drawn.add(id);
     if (side.cut) this.needs.set(id, side.px ?? textEm(words) * side.cut * DRAWN);
     else this.needs.delete(id);
+    if (words.looks) this.looks.set(id, words.looks);
+    else this.looks.delete(id);
     const on = this.on === id || this.hand.last?.id === id,
       hide = (_e, cx) => this.hide(cx);
     // A page left by a key and come back to says nothing of a pointer that left it meanwhile, nor does a row that moved away.
@@ -309,7 +325,8 @@ export class Tips {
   // `motion.tipsWithin`, which keeps its tooltips inside. One narrower than an open sidebar has them beside it, since its buttons
   // stand one under another and one over a button would cover the next. A card it opens over the page isn't in that strip.
   shown(t, id, words, { below = false, cut = null, draws = null, adds = 0 }) {
-    const face = faceOf(t, words, { draws, adds }),
+    if (words.looks) this.steady.add(id);
+    const face = faceOf(t, words, { draws, adds, least: this.steady.has(id) ? LINE : 0 }),
       { wide, tall } = face,
       last = this.on !== id ? this.hand.last : null,
       spot = last?.spot ?? this.spot,

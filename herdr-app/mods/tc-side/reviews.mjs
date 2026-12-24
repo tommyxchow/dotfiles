@@ -43,7 +43,7 @@ export function hostsIn(text, env = {}) {
     .filter(Boolean);
   return [...new Set([env.GH_HOST, (env.GH_TOKEN || env.GITHUB_TOKEN) && "github.com", ...named].filter(Boolean))];
 }
-function hosts(env = process.env) {
+export function hosts(env = process.env) {
   const folder =
     env.GH_CONFIG_DIR ||
     (env.XDG_CONFIG_HOME

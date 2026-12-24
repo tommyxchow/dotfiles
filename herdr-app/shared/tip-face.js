@@ -9,6 +9,7 @@
 //   under          one line or a list of them, muted: the reason, or what a press does
 //   rows           facts to look up, each { label, value }, with a `mark`, an element as large as an icon, before the label, a `color`, or an
 //                  `icon` in that color before the value
+//   looks          what asks for a title that isn't known yet, `(cx, still)`, once the pointer has rested on it (tip.js)
 //   picture        { wide, tall, draw(t, up) }, over the words, for what moving explains better than they do
 //
 // It ends where a hover card begins (hover-card.js). A tooltip is about one control, has nothing to press in it and goes with the
@@ -97,12 +98,12 @@ const cap = (t, key, radius) =>
 
 // A tooltip measured and ready to draw: how wide and tall it comes out, and `boxed`, which draws it on an element. `draws` gives what
 // stands on a line in place of its words, and `adds` how much wider that is, in all or for the words it's given (session-line.js). `up` is false until it shows, for a
-// picture that moves once as it comes.
+// picture that moves once as it comes. `least` is the room its words take however short they are, for one whose words can still change.
 //
 // It's drawn inside what it names, and Herdr hands that one's text styles down: a name that doesn't wrap, or is cut with
 // "…", would do the same to its tooltip, and nothing takes a "…" off again. So the lines are broken here, each short enough
 // that neither shows.
-export function faceOf(t, tip, { draws = null, adds = 0 } = {}) {
+export function faceOf(t, tip, { draws = null, adds = 0, least = 0 } = {}) {
   const {
     title,
     icon,
@@ -134,6 +135,7 @@ export function faceOf(t, tip, { draws = null, adds = 0 } = {}) {
   const pill = heads.length === 1 && !unders.length && !codes.length && !rows.length && !picture;
   const px = (lines) => Math.max(0, ...lines.map((line) => textPx(line, TEXT) + more(line)));
   const wide = Math.max(
+    least,
     lead + px(heads) + tail,
     lead + px(unders),
     lead + Math.max(0, ...codes.map(codeWordsPx)),
@@ -275,6 +277,7 @@ export function faceOf(t, tip, { draws = null, adds = 0 } = {}) {
   const boxed = (up) => (el) =>
     el
       .min_h(ROW)
+      .when(least > 0, (e) => e.w(wide + start + end + 2))
       .pl(start)
       .pr(end)
       .py(down)

@@ -281,7 +281,7 @@ class LinkSpots {
       [...this.drawn].slice(-VIEWS).map(([id, { t, words }]) => {
         const was = this.of(id, words);
         if (was) return [id, was];
-        const own = { id, words, laid: null, list: t, asks: [], spots: null, says: new Map() };
+        const own = { id, words, laid: null, list: t, asks: [], spots: null, says: new Map(), tells: null };
         own.draw = (t) => layer(t, own);
         own.entity = cx.new(Row, { own });
         return [id, own];
@@ -331,6 +331,7 @@ class LinkSpots {
   }
   shows(own, says) {
     const was = JSON.stringify([...own.says]);
+    own.tells = says;
     own.says = new Map(own.spots.map(({ url }) => [url, says(url)]));
     return JSON.stringify([...own.says]) !== was;
   }
@@ -360,12 +361,23 @@ class LinkSpots {
 
 // A page's `cx` as the small view's own, so what its tooltip starts draws that and not the page.
 const asIts = (cx, own) => ({
-  notify: () => cx.notify(own.entity),
+  notify: () => own.gone || cx.notify(own.entity),
   timer: { after: (ms, then) => cx.timer.after(ms, (cx) => own.gone || then(asIts(cx, own))) },
+  spawn: (task) => cx.spawn((cx) => task(asIts(cx, own))),
+  sleep: (ms) => cx.sleep(ms),
 });
 
 // What a tooltip has was put together as the pointer came, and the theme can have changed since.
 export const inTheme = (t, says) => (says?.hue ? { ...says, color: t[says.hue] } : says);
+
+// What was asked for can have come since the pointer did.
+const saysOn = (own, url) => {
+  const had = own.says.get(url),
+    says = had?.looks ? own.tells(url) : had;
+  own.says.set(url, says);
+  return says;
+};
+const nothingMore = (says) => typeof says === "string" || (says?.bare && !says.looks);
 
 const layer = (t, own) =>
   div()
@@ -393,8 +405,9 @@ const layer = (t, own) =>
       ),
     )
     .children(
-      (own.spots ?? []).map(({ url, bare, x, y, width, height }, i) =>
-        div()
+      (own.spots ?? []).map(({ url, bare, x, y, width, height }, i) => {
+        const says = saysOn(own, url);
+        return div()
           .id(`${own.id}-to-${i}`)
           .absolute()
           .left(x)
@@ -403,13 +416,9 @@ const layer = (t, own) =>
           .h(height)
           .map(
             // An address nothing is known of has nothing to add to itself.
-            tipOn(
-              t,
-              `${own.id}-to-${i}`,
-              bare && typeof own.says.get(url) === "string" ? null : inTheme(t, own.says.get(url)),
-            ),
-          ),
-      ),
+            tipOn(t, `${own.id}-to-${i}`, bare && nothingMore(says) ? null : inTheme(t, says)),
+          );
+      }),
     );
 
 // Goes on the box right around a paragraph's text, as wide as it. `words` is the Markdown just as it's drawn, and `says(url)` what a

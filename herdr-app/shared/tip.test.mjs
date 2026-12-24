@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { find, findAll, host, loadMod, screen, text } from "../test/fake-host.mjs";
 
-const { tipOn } = await loadMod("../shared/tip.js");
+const { Tips, tipOn } = await loadMod("../shared/tip.js");
 const { Motion } = await import("./motion.js");
 const { div } = await import("gpui-kit");
 const { theme } = await import("herdr");
@@ -33,6 +33,7 @@ function view({ boxes = BOX, ...more } = {}) {
             waits.push({ at: now + ms, fn });
           },
         },
+        spawn: valid,
       };
     try {
       return call(own);
@@ -150,4 +151,83 @@ test("one with a reason, keys and facts shows all of them, and a screen reader h
     assert.ok(shown.includes(words), `${words} shows`);
     assert.ok(heard.includes(words), `${words} is heard`);
   }
+});
+
+test("a title that isn't known is asked for once the pointer has rested, and the box stays as wide when it comes", () => {
+  const r = view(),
+    asked = [];
+  const waits = (id) => ({
+    title: `${id}.org/a`,
+    under: "Opens in your browser",
+    looks: (_cx, still) => asked.push({ id, still }),
+  });
+  r.words = { pin: waits("pin"), copy: waits("copy"), row: null };
+  const wide = () => {
+    const [box] = findAll(r.popup(), (n) => n.calls?.some(([name, args]) => name === "w" && args[0] > 300));
+    return box?.calls.find(([name]) => name === "w")[1][0];
+  };
+  r.at(210, 410);
+  r.pass(500);
+  assert.equal(asked.length, 0, "a pointer on its way over asks nothing");
+  r.pass(200);
+  assert.deepEqual(
+    asked.map(({ id }) => id),
+    ["pin"],
+  );
+  assert.ok(asked[0].still());
+  const before = wide();
+  assert.ok(before > 300);
+  r.words.pin = { title: "Pin", under: "pin.org" };
+  assert.equal(wide(), before);
+  // The next one is there at once, and asked for only when the pointer stays.
+  r.at(250, 410);
+  r.pass(300);
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].still(), false);
+  r.at(210, 410);
+  r.pass(300);
+  assert.equal(wide(), undefined, "come back to, it's as wide as its words");
+  r.at(250, 410);
+  r.pass(700);
+  assert.deepEqual(
+    asked.map(({ id }) => id),
+    ["pin", "copy"],
+  );
+});
+
+test("a title in the next paragraph is asked for too, though its words were there at once", () => {
+  let now = 0;
+  const waits = [],
+    asked = [],
+    cx = { notify() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } };
+  const pass = (ms) => {
+    const until = now + ms;
+    for (;;) {
+      const next = waits.sort((a, b) => a.at - b.at)[0];
+      if (!next || next.at > until) break;
+      waits.shift();
+      now = next.at;
+      next.fn(cx);
+    }
+    now = until;
+  };
+  const shared = { group: { shows: null }, cards: new Set(), rooms: new Map() };
+  const [one, other] = ["one", "other"].map((id, i) => {
+    const tips = Object.assign(new Tips(), shared, { own: { entity: id, gone: false } });
+    tips.looks.set(id, () => asked.push(id));
+    const box = { x: 0, y: 20 * i, width: 50, height: 16 };
+    return {
+      on: () => tips.move(id, { position: { x: 5, y: 20 * i + 5 }, bounds: box }, cx),
+      off: () => tips.leave(id, cx),
+    };
+  });
+  one.on();
+  pass(1000);
+  one.off();
+  pass(20);
+  other.on();
+  pass(300);
+  assert.deepEqual(asked, ["one"], "it may only be passing over");
+  pass(700);
+  assert.deepEqual(asked, ["one", "other"]);
 });
