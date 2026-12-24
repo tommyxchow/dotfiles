@@ -849,7 +849,7 @@ test("resting on the count in HQ's row lists what shipped today, once each and n
   row("hq-shipped").handlers.on_click({}, cx);
   assert.deepEqual(
     host.ran.map(([command]) => command),
-    ["tc-docs.activity=c", "tc-docs.activity=shipped"],
+    ["tc-docs.activity=shipped/c", "tc-docs.activity=shipped"],
     "and never HQ's own pane",
   );
 });

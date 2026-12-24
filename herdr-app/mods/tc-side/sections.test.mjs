@@ -5478,7 +5478,7 @@ test("a click opens the entry on the Docs page, its card's name goes to its sess
   assert.deepEqual(host.ran, [
     ["tc-docs.activity=a", undefined],
     ["pane.focus", { pane: "p3" }],
-    ["tc-docs.activity", undefined],
+    ["tc-docs.activity=all", undefined],
   ]);
   assert.equal(
     find(rest("activity-b"), "card-b-by").handlers?.on_click,
@@ -6460,6 +6460,16 @@ test("a decided question the board still asks in no doc opens again in the list,
   click(row("decided-#7"), cx);
   assert.ok(row("choice-7-b"));
   assert.ok(!rows().includes("#7"), "it isn't there twice");
+});
+
+test("a decided question that's in no doc any more opens in Activity among what you decided", async () => {
+  const { row, cx } = await inbox({
+    ...OPENED,
+    entries: () => [{ id: "e", kind: "decided", minutes: 5, ...answered("7", "a", "blue", "b, red", null) }],
+  });
+  click(row("decided-#7"), cx);
+  await until(() => host.ran.length);
+  assert.deepEqual(host.ran, [["tc-docs.activity=decided/e", undefined]]);
 });
 
 test("a doc's new question under an old number isn't the one you answered", async () => {

@@ -251,6 +251,26 @@ test("the sidebar's ask opens the page at an entry, whatever was filtered, and i
   assert.equal(page.docs.activity.anchor.top, 200, "with its day's heading, since it's the first under it");
   await ask({ id: "c", report: true });
   assert.equal(report(page).length, 2, "asked again, it stays open");
+  await ask({ id: "decided" });
+  assert.deepEqual(
+    [page.docs.activity.kind, page.docs.activity.opened],
+    ["decided", null],
+    "a list opens with none in it open",
+  );
+  await ask({ id: "c" });
+  assert.equal(page.docs.activity.kind, null, "one of another kind is among all of them");
+  await ask({ id: "shipped/c" });
+  assert.deepEqual(
+    [page.docs.activity.kind, page.docs.activity.opened],
+    ["shipped", "c"],
+    "one pressed among what shipped stays there",
+  );
+  await ask({ id: "all" });
+  assert.deepEqual(
+    [page.docs.activity.kind, page.docs.activity.opened],
+    [null, null],
+    "See all shows every kind, with nothing open from before",
+  );
   await ask({ id: "nothing" });
   assert.ok(page.at("activity-list"), "one that's gone still opens the page");
 });

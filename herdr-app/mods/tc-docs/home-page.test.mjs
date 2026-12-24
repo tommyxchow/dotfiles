@@ -412,7 +412,7 @@ test("what shipped reads as the change and not as its CI run, once each, and ope
     "Live in 1h 30m",
   );
   page.click("shipped-a");
-  assert.deepEqual(host.state.shared["tc.docs.open"].activity, { id: "a", report: false });
+  assert.deepEqual(host.state.shared["tc.docs.open"].activity, { id: "shipped/a", report: false });
   for (const way of ["shipped-more", "shipped-name"]) {
     host.state.shared["tc.docs.open"] = null;
     page.click(way);
@@ -436,7 +436,7 @@ test("what you decided leads with the pick, and a note alone stands for one", as
     "You decidedSee all4AKeep the serifWhich font?5Something warmerWhich color?",
   );
   page.click("decided-~/docs/f.md#4");
-  assert.equal(host.state.shared["tc.docs.open"].activity.id, "d");
+  assert.equal(host.state.shared["tc.docs.open"].activity.id, "decided/d");
 });
 
 test("a question answered twice shows the last answer, and one sent back since isn't decided", async () => {

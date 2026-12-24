@@ -38,7 +38,7 @@ export function shippedWidth(rows) {
 const placePx = (place) => (place ? textPx(place, TEXT) + GAP : 0);
 const shownOf = (rows) => (rows.length > MOST + 1 ? rows.slice(0, MOST) : rows);
 
-// `rows` are those of `shippedOn`, and `open` goes to Activity: to one entry by its id, or to all that shipped.
+// `rows` are those of `shippedOn`, and `open` goes to Activity: to all that shipped, or to one entry among those.
 export function shippedCard(t, rows, open) {
   const shown = shownOf(rows),
     usual = usualOf(rows),
@@ -75,7 +75,7 @@ export function shippedCard(t, rows, open) {
           room = WIDTH - 2 * CARD_SIDE - GAP - timePx,
           lines = noLoneWord(wordLines(words, TEXT, room, 2), TEXT, room),
           isCut = lines.at(-1).endsWith("…") && !words.endsWith("…");
-        return pressed(id, entry.id)
+        return pressed(id, `shipped/${entry.id}`)
           .items_start()
           .map(tipOn(t, id, isCut && hidden ? { title: words, under: hidden } : isCut ? words : hidden))
           .child(

@@ -159,10 +159,11 @@ export class ActivityPage {
     return this.log.entries.length > 0;
   }
 
-  // Opens one entry, from the sidebar, or only the entries of one kind.
+  // Opens one entry, or only the entries of one kind, or as "shipped/<id>" one among those, for a press in a list that has only them.
   ask(id, report, cx) {
-    if (kindOf(id)) return this.showKind(id, cx);
-    this.wanted = { id, report };
+    if (id === "all" || kindOf(id)) return this.showKind(kindOf(id) ? id : null, cx);
+    const [, kind, one] = /^(\w+)\/(.+)$/.exec(id) ?? [];
+    this.wanted = kindOf(kind) ? { id: one, report, kind } : { id, report };
     this.find(cx);
   }
   find(cx) {
@@ -172,14 +173,14 @@ export class ActivityPage {
     const reading = this.reading && this.log.entries.find((one) => one.id === this.reading);
     if (reading) this.fetch(reading, cx);
     if (!this.wanted || !this.log.ready) return;
-    const { id, report } = this.wanted,
+    const { id, report, kind = this.kind } = this.wanted,
       entry = this.log.entries.find((one) => one.id === id);
     this.wanted = null;
     if (!entry) return;
     this.latest();
     if (isElsewhere(projectIn(entry))) showOnly(null); // The sidebar lists every project's.
     if (!isOurs(projectIn(entry))) this.looseIn = only();
-    if (this.kind !== entry.kind) this.pick(null);
+    this.pick(kind === entry.kind ? kind : null);
     this.open(id);
     if (report) this.read(entry, cx);
     this.scrollTo = id;
@@ -188,6 +189,7 @@ export class ActivityPage {
   showKind(kind, cx) {
     this.latest();
     this.pick(kind);
+    this.open(null); // It was opened for something else, and would stand open among these.
     this.toTop = true;
     cx.notify();
   }

@@ -105,7 +105,7 @@ export function today(t, view) {
     );
   return section(
     "today",
-    heading(t, "today", "Today", null, { says: "See all", go: () => openActivity() }),
+    heading(t, "today", "Today", null, { says: "See all", go: () => openActivity("all") }),
     h_flex()
       .mt(3)
       .mb(6)

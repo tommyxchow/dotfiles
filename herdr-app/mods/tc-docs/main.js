@@ -42,8 +42,8 @@
 //   It opens nothing: one that needs you joins those that do, and any other is unread in the list.
 //   `read=<path>` opens a doc right away where pages open,
 //   for a click elsewhere or when you ask a session to see it, and `read=<path>#<question or section>` at that place.
-//   `activity` opens Activity there, `activity=<id>` with that entry open or `activity=<kind>` with only those, like
-//   decided, and `report=<id>` with its whole report.
+//   `activity` opens Activity there, `activity=<id>` with that entry open, `activity=<kind>` with only those, like decided,
+//   `activity=<kind>/<id>` with one of those open, and `report=<id>` with its whole report.
 //   `mark-read=<path>` and `mark-done=<path>` mark a doc without showing it, several at once with a |
 //   between them; Herdr's log says which paths aren't docs, or fit more than one.
 //   `wave-off=<path>` keeps one out of the Inbox's "Worth a read" for good, and `wave-back=<path>` lets it in again.

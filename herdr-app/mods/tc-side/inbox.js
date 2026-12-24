@@ -548,7 +548,7 @@ export class Inbox {
       cx.spawn(async () =>
         one.doc && (await this.onDocsPage(slash(one.doc)))
           ? openDoc(slash(one.doc), one)
-          : run(`tc-docs.activity=${one.entry}`),
+          : run(`tc-docs.activity=decided/${one.entry}`),
       ),
     );
   }

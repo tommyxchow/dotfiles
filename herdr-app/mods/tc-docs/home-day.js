@@ -61,7 +61,7 @@ export function shipped(t, view) {
     const under = [entry.took && tookSays(entry.took), leftOut(projectIn(entry), false, usual)]
       .filter(Boolean)
       .join(", ");
-    return line(t, id, () => openActivity(entry.id))
+    return line(t, id, () => openActivity(`shipped/${entry.id}`))
       .map(
         tipOn(
           t,
@@ -149,7 +149,7 @@ export function decided(t, view) {
           ),
           cut = lead.cut || under?.cut,
           hidden = leftOut(projectIn(entryOf(one)), false, usual);
-        return pressable(t, id, h_flex().py(6).gap(10).items_start(), () => openActivity(one.entry))
+        return pressable(t, id, h_flex().py(6).gap(10).items_start(), () => openActivity(`decided/${one.entry}`))
           .map(
             tipOn(
               t,
@@ -206,7 +206,7 @@ export function wrong(t, view) {
         const id = `wrong-${entry.id}`,
           at = day(entry.at),
           { lines, cut } = spread(view.spare, entry.title, TEXT, room - wide(at, TEXT) - 10 - fromPx(entry));
-        return pressable(t, id, h_flex().py(LINE_PAD).gap(10).items_start(), () => openActivity(entry.id))
+        return pressable(t, id, h_flex().py(LINE_PAD).gap(10).items_start(), () => openActivity(`wrong/${entry.id}`))
           .map(tipOn(t, id, cut ? entry.title : null))
           .child(h_flex().h(WORDS).flex_none().items_center().child(kindIcon(t, "wrong")))
           .child(spreadOut(lines).flex_1().text_color(t.foreground))

@@ -445,7 +445,7 @@ export class Sections {
       closed,
       onClick,
       copy,
-      all: live ? () => run("tc-docs.activity") : null,
+      all: live ? () => run("tc-docs.activity=all") : null,
     });
   }
 
