@@ -283,26 +283,28 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
     words = room - 2 * CARD_X - 2 - 2 - 12; // Beside the dot.
   const told = item.pick ? item : still, // What's recommended, where that's one thing.
     toldSays = told?.pick ? `${advised(told)}: ${sentence(told)}` : "";
-  const icon = item.from ? harnessIcon(t, name, item.app, item.runs) : [],
+  // Made anew for each place it's drawn, since a card that folds draws its line and what's under it at once, and Herdr takes an element once.
+  const hasIcon = Boolean(item.from && item.app?.icon),
+    icon = (at) => (hasIcon ? harnessIcon(t, `${name}${at}`, item.app, item.runs) : []),
     place = placeOf(item.project),
     failed = answer?.failed, // Why an answer didn't go, which matters more than what's recommended.
     best = failed ? "" : bestOf(item, still);
 
   // Open, the question has two lines, or up to ASK_MOST where it's answered here, all but the first in what folds, and closed one, shorter by what's at its end.
   const label = !narrow && best ? textPx(RECOMMENDED, TEXT) + 8 : 0,
-    own = item.kind === "agent" && item.from && asks.startsWith(item.from) && icon.length > 0, // It says who, so that has its icon.
+    own = item.kind === "agent" && item.from && asks.startsWith(item.from) && hasIcon, // It says who, so that has its icon.
     who = best || own || failed ? null : (item.from ?? (spelled ? null : item.doc)),
     end = failed || best || who,
     lead = own ? ICON + 6 : 0,
     endPx = end
       ? Math.min(
           Math.max(Math.round(words * ENDS), Math.floor(words - lead - ARROW - ENDS_GAP - textPx(asks, ASK) * 1.05)),
-          label + Math.ceil(textPx(end, TEXT) * 1.05) + (who && icon.length ? iconPx(item.app) : 0),
+          label + Math.ceil(textPx(end, TEXT) * 1.05) + (who && hasIcon ? iconPx(item.app) : 0),
         ) + ENDS_GAP
       : 0;
   const { lines, tip } = askIn(t, asks, words - lead - (open ? 0 : endPx + ARROW), !open ? 1 : answer ? ASK_MOST : 2),
     // Only for what the line cuts, since the rest is there to read.
-    isCut = tip || (end && label + textPx(end, TEXT) + (who && icon.length ? iconPx(item.app) : 0) > endPx - ENDS_GAP),
+    isCut = tip || (end && label + textPx(end, TEXT) + (who && hasIcon ? iconPx(item.app) : 0) > endPx - ENDS_GAP),
     closedTip = isCut && { title: asks, under: failed || (best && `${RECOMMENDED} ${best}`) || who || null };
   const first = h_flex()
     .h(ASK_LINE)
@@ -311,7 +313,7 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
       h_flex()
         .w(open ? words : words - endPx - ARROW)
         .gap(6)
-        .children(own ? icon : [])
+        .children(own ? icon("") : [])
         .child(div().flex_1().min_w(0).child(lines[0])),
     )
     .when(!open, (e) =>
@@ -335,7 +337,7 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
                 .min_w(0)
                 .gap(NAME_GAP)
                 .items_center()
-                .children(who === item.from ? icon : [])
+                .children(who === item.from ? icon("-end") : [])
                 .child(div().min_w(0).truncate().text_color(t.muted).child(who)),
             ),
           )
@@ -374,12 +376,12 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
           const el = (fact === item.from || fact === item.doc ? div().min_w(0).truncate() : div().flex_none())
             .when(fact === item.from || fact === item.doc, (e) => e.text_color(t.muted))
             .child(fact);
-          return fact === item.from && (icon.length || byName)
+          return fact === item.from && (hasIcon || byName)
             ? h_flex()
                 .min_w(0)
                 .gap(NAME_GAP)
                 .items_center()
-                .children(own ? [] : icon)
+                .children(own ? [] : icon(""))
                 .child(el)
                 .children(byName ? [div().flex_none().child(place)] : [])
             : el;

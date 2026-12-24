@@ -282,6 +282,23 @@ test("one question is open with its answers, the rest are a line with what's rec
   assert.ok(page.at("needs-question 8-answers"));
 });
 
+test("a session's card keeps its icon on its line and on what folds away under it, as another opens", async () => {
+  const card = (id, from) => ({
+      id,
+      kind: "agent",
+      title: "Push it to main?",
+      from,
+      app: claude,
+      runs: true,
+      pane: `p${id}`,
+    }),
+    page = await mod(shared(asks([card("a", "nav-flicker"), card("b", "tax-rules")]), work())),
+    icons = (id) => findAll(page.at(`needs-${id}-card`), (el) => el.elementId?.startsWith(`app-needs-${id}`)).length;
+  assert.deepEqual([icons("a"), icons("b")], [1, 1]);
+  page.click("needs-b-card");
+  assert.deepEqual([icons("a"), icons("b")], [2, 1], "the one that closes draws its line and what folds at once");
+});
+
 test("an answer on Home shows at once, goes to the sidebar with Send, and the next question opens", async () => {
   const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
     { told, tell } = await loadMod("../shared/tell.js"),

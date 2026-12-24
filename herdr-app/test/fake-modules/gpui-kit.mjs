@@ -15,8 +15,15 @@ export const RAW = Symbol.for("fake-host.raw");
 // element...", so a render that passes one here would pass its tests and still
 // fail Herdr's load. `false`, from a `cond && el()` child, it draws as the word "false"
 // (seen in 0.1.21's window), so it is kept here as that text for a test to catch.
+// It refuses one that's already somewhere too, in these words, and the panel shows its error bar until a draw that doesn't.
 function addChild(node, c, method) {
   if (c == null) throw new TypeError(`${method}(value) expects an element, got ${c}`);
+  const own = c[RAW];
+  if (own?.kind) {
+    if (own.placed)
+      throw new TypeError(`element "${own.kind}" was already added to a parent; elements are single-use values`);
+    own.placed = true;
+  }
   node.children.push(typeof c === "boolean" ? String(c) : c);
 }
 
@@ -40,6 +47,7 @@ export function element(kind, arg) {
     tipLayer: null,
     tipRoom: null,
     handlers: {},
+    placed: false,
   };
   const proxy = new Proxy(node, {
     getPrototypeOf: () => PROTOTYPE,
