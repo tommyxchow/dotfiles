@@ -176,9 +176,8 @@ export function newRows(t, known, failed) {
       : { hint: "not installed", off: true }),
   });
   const list = offered.map(agent);
-  if (failed) list.push({ id: "agents-failed", label: "Couldn't check which agents are installed", off: true });
-  else if (!agents.length)
-    list.push({ id: "agents-checking", label: "Checking which agents are installed…", off: true });
+  if (failed) list.push({ id: "agents-failed", label: "Couldn't check for agents", off: true });
+  else if (!agents.length) list.push({ id: "agents-checking", label: "Checking for agents…", off: true });
   return [
     {
       id: "terminal",
