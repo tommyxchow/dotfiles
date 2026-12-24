@@ -617,6 +617,18 @@ test("a page's link to a file opens it here with a way back to the same place, a
   assert.equal(panel.file.path, "docs/guide.md");
   assert.equal(find(draw(), "file-back").tip, "Back to README.md");
 
+  const says = async (link) => {
+    await run((cx) => panel.followLink(link, cx));
+    return panel.launchError;
+  };
+  assert.equal(await says("#gone"), "Couldn't find that section");
+  assert.equal(await says("#steps"), null, "and no longer once another link works");
+  assert.equal(panel.file.scroll.scrolledTo.at(-1), 2);
+  assert.equal(await says("#guide"), null, "its own title is the top");
+  assert.equal(panel.file.scroll.scrolledTo.at(-1), 0);
+  await run((cx) => panel.goBack(cx));
+  assert.equal(await says("docs/guide.md#gone"), "Couldn't find that section", "in another file as well");
+
   await run((cx) => panel.goBack(cx));
   assert.equal(panel.page.title, "Api");
   assert.equal(panel.file.scroll, scroll, "where it was scrolled to");

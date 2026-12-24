@@ -4179,7 +4179,7 @@ test("a link to a picture opens it enlarged, wherever its file is", async () => 
 });
 
 test("a link to any other file copies its path and says so, and one to nothing says that", async () => {
-  const { docs, root, press, copied, said } = await linked();
+  const { docs, doc, root, press, copied, said } = await linked();
   for (const [url, file] of [
     ["data.csv", "docs/task/data.csv"],
     ["100%.txt", "docs/task/100%.txt"],
@@ -4194,6 +4194,18 @@ test("a link to any other file copies its path and says so, and one to nothing s
     await press(url);
     assert.deepEqual([copied, docs.zoomed, said()], [[], null, `Couldn't find ${url.split("/").at(-1)}`]);
   }
+  await press("../gone/plan.md");
+  assert.equal(said(), "Couldn't find gone/plan.md", "most docs are called plan.md, so its folder says which");
+  docs.openLink(
+    `#${doc.title
+      .toLowerCase()
+      .replace(/[^a-z0-9 -]/g, "")
+      .replace(/ /g, "-")}`,
+    doc,
+  )({ notify() {}, spawn() {} });
+  assert.equal(docs.said.now?.words, "Couldn't find gone/plan.md", "its own title is the top, so nothing new is said");
+  await press("#nowhere");
+  assert.deepEqual([copied, said()], [[], "Couldn't find that section"]);
   await press("caf\u00e9.csv");
   assert.equal(said(), "Copied the path to caf\u00e9.csv", "an accent the disk writes the other way");
   await press("");

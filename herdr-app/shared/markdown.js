@@ -778,6 +778,16 @@ export function sectionAt(blocks, link) {
   }
   return slugsOf(blocks).indexOf(want.toLowerCase());
 }
+// Where on its page such a link goes: a piece, -1 for the top, which its title has too, or null where there's nothing by that name.
+export function sectionIn({ title, blocks }, link) {
+  const at = sectionAt(blocks, link);
+  if (at >= 0) return at;
+  if (/^#(top)?$/i.test(link) || (title && sectionAt([{ kind: "h2", text: title }], link) === 0)) return -1;
+  const named = blocks.findIndex(({ text }) =>
+    ["id", "name"].some((as) => text?.includes(`<a ${as}="${link.slice(1)}"`)),
+  );
+  return named < 0 ? null : named;
+}
 
 // Whether a PNG is the light copy picture.mjs (plugins/tc/skills/uat) writes beside a picture, by the words its note opens with. A photo of
 // the light theme that a session saved under such a name isn't one, and its doc can show both.

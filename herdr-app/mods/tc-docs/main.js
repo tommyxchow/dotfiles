@@ -254,7 +254,7 @@ import {
   literal,
   plain,
   resolvePath,
-  sectionAt,
+  sectionIn,
   slugsOf,
   inShort,
   pageLink,
@@ -1437,7 +1437,7 @@ export default class Docs extends View {
     if (!this.scrolls.get(doc.key).viewport_size().height || !this.measured(doc)) return;
     this.arriving = null;
     if (section) {
-      this.toSection(doc, section, cx);
+      this.followSection(doc, section, cx);
       return;
     }
     const all = questionsIn(doc),
@@ -2866,12 +2866,18 @@ export default class Docs extends View {
   // Goes to the section a link names, and stays put when there's none by that name.
   toSection(doc, link, cx) {
     // The TL;DR's heading is no section any more, but a link to it still works: its card is at the top.
-    const at = sectionAt(
-      doc.blocks.map((b, i) => (i === doc.tldr?.at ? { ...b, kind: "h2" } : b)),
+    const at = sectionIn(
+      { title: doc.title, blocks: doc.blocks.map((b, i) => (i === doc.tldr?.at ? { ...b, kind: "h2" } : b)) },
       link,
     );
-    if (at >= 0 && at === doc.tldr?.at) this.toTop(doc, cx);
-    else if (at >= 0) this.jump(doc, at, cx);
+    if (at === -1 || (at !== null && at === doc.tldr?.at)) this.toTop(doc, cx);
+    else if (at !== null) this.jump(doc, at, cx);
+    return at !== null;
+  }
+
+  // The same for a link you pressed, which says so when it goes nowhere.
+  followSection(doc, link, cx) {
+    if (!this.toSection(doc, link, cx)) this.said.say("Couldn't find that section", this.pointer(), false, cx);
   }
 
   openLink(link, doc) {
@@ -2879,7 +2885,7 @@ export default class Docs extends View {
     const url = link.replace(/^~(?=[\\/])/, home());
     if (url.startsWith("#"))
       return (cx) => {
-        this.toSection(doc, url, cx);
+        this.followSection(doc, url, cx);
         cx.notify();
       };
     const path = docLink(
@@ -2915,7 +2921,8 @@ export default class Docs extends View {
   openFile(url, from, cx) {
     const file = url.replace(/#.*$/, "").replace(/^file:\/\/(?![/\\]|[a-z]:)/i, "//"),
       path = resolvePath(file, from ?? ""),
-      name = path?.replace(/\/+$/, "").split("/").at(-1);
+      [name, folder] = path?.replace(/\/+$/, "").split("/").reverse() ?? [],
+      told = folder && name === "plan.md" ? `${folder}/${name}` : name; // Most docs are called that, so alone it says nothing.
     const at = this.pointer(),
       turn = (this.opening = {}),
       here = this.here();
@@ -2949,7 +2956,7 @@ export default class Docs extends View {
         this.said.leave();
         this.openImage({ ...picture, alt: name }, cx);
         this.zoomed.file = path;
-      } else if (gone) this.said.say(`Couldn't find ${name}`, at, false, cx);
+      } else if (gone) this.said.say(`Couldn't find ${told}`, at, false, cx);
       else copied(path, `Copied the path to ${name}`, cx); // The click's own cx is spent by now.
       cx.notify();
     });

@@ -1,7 +1,7 @@
 // node --test herdr-app/shared/markdown.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { inShort, quoteLink, frontBlock, pageOf, pieceLines } from "./markdown.js";
+import { inShort, quoteLink, frontBlock, pageOf, pieceLines, sectionIn } from "./markdown.js";
 import { under } from "../test/under.mjs";
 
 const pieceAt = (page, line) => pieceLines(page).findLastIndex((start) => start <= line);
@@ -263,4 +263,12 @@ test("words copied from a doc are one line that says where they are, and long on
   // With no spaces to cut at, as in Chinese or a long address, it's still short, and no emoji is cut in half.
   for (const words of ["漢字".repeat(200), "😀".repeat(200), `https://example.com/${"a".repeat(300)}`])
     assert.ok([...inShort(words)].length <= 140 && inShort(words).isWellFormed());
+});
+
+test("a link to a section goes to its heading, the top or an anchor in the text", () => {
+  const page = pageOf('# Guide\n\nHi.\n\n## Steps\n\nText <a id="mid"></a> here.\n');
+  assert.deepEqual(
+    ["#steps", "#guide", "#", "#top", "#mid", "#gone"].map((link) => sectionIn(page, link)),
+    [1, -1, -1, -1, 2, null],
+  );
 });

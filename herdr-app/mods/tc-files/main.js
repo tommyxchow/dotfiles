@@ -147,7 +147,7 @@ import { iconButton, textButton, switcher, switchPx } from "./shared/buttons.js"
 import { pressed } from "./shared/counted.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
-import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink, withoutAddresses } from "./shared/markdown.js";
+import { pageOf, pieceLines, resolvePath, sectionIn, sectionLink, withoutAddresses } from "./shared/markdown.js";
 import {
   TEXT_WIDTH,
   pageFont,
@@ -1232,7 +1232,7 @@ export default class Files extends View {
         const page = this.pageFrom(file, text);
         if (page && !(file.mark && leavesOut(file, page))) {
           this.showPage(file, text, page);
-          if (target.section) await this.goToPiece(sectionAt(this.page.blocks, target.section), cx);
+          if (target.section) await this.goToSection(target.section, cx);
           else if (file.line && !target.scroll) await this.goToPiece(this.pieceOf(file.line), cx);
           return;
         }
@@ -1484,13 +1484,23 @@ export default class Files extends View {
     if (this.page === page) await scrollToTop(file.scroll, this.tops(), index + 1, cx);
   }
 
+  // Goes to what a link in the page names, or says there's nothing by that name.
+  async goToSection(link, cx) {
+    const at = sectionIn(this.page, link);
+    if (at === null) this.launchError = "Couldn't find that section";
+    cx.notify();
+    if (at === -1) await scrollToTop(this.file.scroll, this.tops(), 0, cx);
+    else if (at !== null) await this.goToPiece(at, cx);
+  }
+
   // A file's link opens here, where a program it points at is only text. Herdr opens nothing else but the web.
   followLink(url, cx) {
-    const { file, page } = this;
+    const { file } = this;
     if (!url) return; // A link by a name Herdr knows and the page doesn't.
+    if (this.launchError) cx.notify();
+    this.launchError = null; // What the last one said.
     if (url.startsWith("#")) {
-      const at = sectionAt(page.blocks, url);
-      if (at >= 0) cx.spawn((cx) => this.goToPiece(at, cx));
+      cx.spawn((cx) => this.goToSection(url, cx));
       return;
     }
     if (/^https?:/i.test(url)) {
