@@ -79,7 +79,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **A day in Activity is its stories**, and `shared/stories.js` alone says what one is: a session's work in a day with what I asked of it and what
   I picked, under my own words for it. `PLACES` there lists the parts of the app a busy day is sorted by, by commit scope and then by word, so a
   new part gets a line there. It's worked out as the log is read and in slices (`storiesSoon`), since all of it at once is over Herdr's limit and the
-  page would stay empty. One kind, or a search, is a plain list, with each question in it once.
+  page would stay empty. One kind, or a search, is a plain list, with each question in it once. The retro's `day.mjs` reads the same stories.
 - **The day in a few words** on top is what HQ wrote with `activity summary`, and `summariesOf` in `shared/activity.js` reads it for any page
   that says what happened while I was away. With none written, or on a day with under five stories, nothing stands there. No page writes one itself.
 - **What shows while a page is first read is `shared/skeleton.js`**: the bars and blocks, the pulse, the fade down the rows, and `Wait`, which says when it

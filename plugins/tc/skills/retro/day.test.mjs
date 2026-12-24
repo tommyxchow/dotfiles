@@ -12,6 +12,7 @@ import {
   localDay,
   pushesBySha,
   readCloses,
+  readStories,
   recentFixes,
   render,
   setsFakeMachine,
@@ -888,4 +889,80 @@ test("leaves out a fix whose earlier commit was a day before the window's 48 hou
     until: Date.parse("2026-12-08T08:00:00Z"),
   });
   assert.deepEqual(found, { fixes: 0, rows: [] });
+});
+
+test("the stories say what went another round, waited longest, is open or stayed broken", () => {
+  const ask = (n, stands, hour, more = {}) => ({
+      ...{ id: `ask-${n}`, ask: stands, asked: Date.parse(at(-20)), at: Date.parse(at(hour)), by: "nav", links: [] },
+      ...more,
+    }),
+    decided = (id, hour, answer) => ({
+      ...{ id, at: Date.parse(at(hour)), kind: "decided", title: "t", more: "", by: "nav", repo: "", links: [] },
+      answers: [{ id: "7", key: "k7", title: "Which strip?", pick: "", ...answer }],
+    }),
+    back = decided("d1", 3, { note: "show me more", back: true }),
+    lines = [
+      ask(1, "next", -20, { title: "Waited a day" }),
+      ask(2, "next", -20, { title: "Never done" }),
+      ask(3, "live", -19, { title: "Came back" }),
+      ask(3, "working", 2),
+      ask(1, "live", 4),
+      back,
+      {
+        ...{ id: "f1", at: Date.parse(at(5)), kind: "wrong", title: "The page went blank" },
+        by: "x",
+        more: "",
+        links: [],
+      },
+    ],
+    said = readStories(lines, DAY),
+    titles = (key) => said[key].map(({ title }) => title);
+  assert.deepEqual(titles("again"), ["Came back", "Which strip?"]);
+  assert.deepEqual(
+    said.again.map(({ waits }) => waits),
+    [true, true],
+  );
+  assert.deepEqual(titles("waited"), ["Waited a day"]);
+  assert.deepEqual(titles("open"), ["Never done", "Came back"]);
+  assert.equal(said.broken.length, 1);
+  // Answered the morning after, it still went another round and no longer waits.
+  const later = readStories([...lines, decided("d2", 26, { pick: "a", says: "Bars" }), ask(2, "live", 27)], DAY);
+  assert.deepEqual(
+    later.again.map(({ title, waits }) => [title, waits]),
+    [
+      ["Came back", true],
+      ["Which strip?", false],
+    ],
+  );
+  assert.deepEqual(
+    later.open.map(({ title }) => title),
+    ["Came back"],
+  );
+  assert.deepEqual(readStories([], DAY).again, [], "a machine with no log has none");
+  // Fixed the morning after, past the day's end and past midnight, it's no longer broken. Another session's work says nothing.
+  const shipped = (by) => ({
+    ...{ id: `s-${by}`, at: Date.parse(at(27)), kind: "shipped", title: "The page draws", by, more: "", links: [] },
+  });
+  assert.equal(readStories([...lines, shipped("y")], DAY).broken.length, 1);
+  assert.equal(readStories([...lines, shipped("x")], DAY).broken.length, 0);
+});
+
+test("a question picked again isn't still open because another session's has the same small number", () => {
+  const one = (id, hour, by, title, answer) => ({
+      ...{ id, at: Date.parse(at(hour)), kind: "decided", title: "t", more: "", by, repo: "", links: [] },
+      answers: [{ id: "1", key: `k-${by}`, title, pick: "", ...answer }],
+    }),
+    back = { note: "again", back: true },
+    { again } = readStories(
+      [
+        one("o", -90, "old", "Which menu?", back),
+        one("n1", 3, "nav", "Which strip?", back),
+        one("n2", 4, "nav", "Which strip?", { pick: "a", says: "Bars" }),
+      ],
+      DAY,
+    );
+  assert.deepEqual(
+    again.map(({ title, waits }) => [title, waits]),
+    [["Which strip?", false]],
+  );
 });

@@ -14,7 +14,9 @@
 // and hook blocks seen in more than one session or three times; every hook
 // block on its own, since one is often a miss caught in time; the user's
 // interrupts and corrections, with both counts for the trend line; pushes and posts; rule breaks the commands show; the
-// day's closes and their Checks: lines; the day's fixes of a change from the
+// day's closes and their Checks: lines; what the day's stories in Activity show
+// that its lines don't: what went another round, waited longest, or is still open
+// or broken; the day's fixes of a change from the
 // 48 hours before; and the day's commits. Each item
 // carries a session:line pointer for a narrow grep when it needs a closer look.
 import { spawnSync } from "node:child_process";
@@ -22,6 +24,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  ACTIVITY_DIR,
+  ASK_OPEN,
+  askNumber,
+  asksOf,
+  dayIn,
+  entriesOf,
+  linesIn,
+} from "../../../../herdr-app/shared/activity.js";
+import { decisionsOf, storiesOf, troubleIn } from "../../../../herdr-app/shared/stories.js";
 import { emptyState, listTranscripts, minutes, scan, sessionLabel, stripMessages } from "../hq/watch.mjs";
 
 // The top-model role in hq's dispatch.md model list.
@@ -75,6 +87,7 @@ const LATE_WAKE_MINUTES = 15;
 const WAITING =
   /\b(?:still (?:running|waiting)|waiting (?:on|for)|until (?:it|they|the \w+) (?:finish|finishes|is done|are done)|once (?:it|they|the \w+|its \w+) (?:finish|finishes|is done|are done)|stays unpushed until)\b/i;
 const MAX_ROWS = 15;
+const STORY_ROWS = 7;
 // When a day starts. By then the night's work has stopped and the next day's hasn't begun.
 const DAY_STARTS = 5;
 export const dayName = (at) => {
@@ -832,6 +845,86 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
   };
 }
 
+// The lines of the activity log, every day kept, the oldest first. A request can be days older than the day it's done.
+function logLines(dir = path.join(os.homedir(), ACTIVITY_DIR)) {
+  let files = [];
+  try {
+    files = fs.readdirSync(dir).filter((name) => name.endsWith(".jsonl") && dayIn(name));
+  } catch {}
+  return linesIn(files.sort().map((name) => fs.readFileSync(path.join(dir, name), "utf8")));
+}
+const HOUR = 3600_000;
+// What the day's stories, as Activity has them, show that single lines don't. Where a request stands is as of now, since the retro
+// runs the morning after and one finished since is no longer open.
+export function readStories(lines, { since, until }) {
+  const inDay = (at) => at >= since && at < until,
+    all = entriesOf(lines),
+    entries = all.filter(({ at }) => inDay(at)),
+    asks = asksOf(lines),
+    isOpen = ({ stands }) => ASK_OPEN.includes(stands),
+    names = new Set([...entries, ...asks].map(({ by }) => by).filter((by) => by && by !== "hq")),
+    decisions = decisionsOf(entries, names),
+    // As each stands now. Two sessions' docs can both have a question 1, so one is known by an entry it was in as well.
+    backNow = decisionsOf(all, names).filter(({ back }) => back),
+    // A story ends at midnight, and one that broke late can be fixed the morning after.
+    fixedSince = ({ by, repo, at }) =>
+      all.some((entry) => entry.kind === "shipped" && entry.by === by && entry.repo === repo && entry.at > at);
+  const again = [];
+  for (const one of decisions) {
+    // One answered since no longer says it was sent back, so each time it was answered is read by itself.
+    const backs = one.entries.flatMap((entry) =>
+      decisionsOf([entry], names).filter((said) => said.back && (one.id ? said.id === one.id : said.key === one.key)),
+    );
+    const ids = new Set(one.entries.map(({ id }) => id));
+    if (backs.length)
+      again.push({
+        at: backs.at(-1).at,
+        by: one.by,
+        title: one.title,
+        rounds: backs.length,
+        note: backs.at(-1).note,
+        asks: true,
+        waits: backNow.some(
+          (now) => (one.id ? now.id === one.id : now.key === one.key) && now.entries.some(({ id }) => ids.has(id)),
+        ),
+      });
+  }
+  // A request that was finished and then taken up again.
+  const stood = new Map(),
+    reopened = new Map();
+  for (const line of lines) {
+    const number = askNumber(line.id);
+    if (!number || !line.ask || line.kept || line.at >= until) continue;
+    const was = stood.get(number);
+    stood.set(number, line.ask);
+    if (["live", "done", "answered"].includes(was) && ASK_OPEN.includes(line.ask) && inDay(line.at))
+      reopened.set(number, { at: line.at, rounds: (reopened.get(number)?.rounds ?? 0) + 1 });
+  }
+  for (const { number, by, title, more, ...ask } of asks)
+    if (reopened.has(number)) again.push({ ...reopened.get(number), by, title, note: more, waits: isOpen(ask) });
+  const finished = asks.filter((ask) => ["live", "done", "answered"].includes(ask.stands) && inDay(ask.went)),
+    stories = storiesOf({ entries, asks: finished });
+  return {
+    many: new Set(stories.map(({ by, project, id }) => (by ? `${by}@${project}` : id))).size,
+    finished: finished.length,
+    again: again.sort((a, b) => b.rounds - a.rounds || a.at - b.at),
+    waited: finished
+      .map(({ title, by, asked, went }) => ({ title, by, at: went, ms: went - asked }))
+      .filter(({ ms }) => ms >= WAITED)
+      .sort((a, b) => b.ms - a.ms),
+    open: asks
+      .filter((ask) => isOpen(ask) && ask.asked < until)
+      .sort((a, b) => a.asked - b.asked)
+      .map(({ title, by, stands, asked }) => ({ title, by, stands, ms: until - asked })),
+    broken: stories
+      .map((story) => ({ title: story.title, by: story.by, wrong: troubleIn(story) }))
+      .filter(({ wrong }) => wrong && !fixedSince(wrong)),
+  };
+}
+// Under this a request was part of the day's flow, so its wait says nothing.
+const WAITED = 6 * HOUR;
+const lasted = (ms) => (ms >= 48 * HOUR ? `${Math.round(ms / 24 / HOUR)} days` : `${Math.round(ms / HOUR)}h`);
+
 function millions(n) {
   return n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : `${Math.round(n / 1000)}K`;
 }
@@ -842,7 +935,7 @@ export function clock(ts) {
 }
 
 export function render(data) {
-  const { window } = data;
+  const { window, stories } = data;
   const lines = [
     `Retro evidence for ${dayName(window.since)}, ${clock(window.since)} to ${clock(window.until)} local (UTC ${new Date(window.since).toISOString()} to ${new Date(window.until).toISOString()})`,
     "Tokens and minutes are whole-session totals; costs come from token-spend.",
@@ -864,14 +957,40 @@ export function render(data) {
     );
   }
   // Flagged rows always print, first; the rest fill up to the row cap.
-  const section = (title, items, format, flagged = () => false) => {
+  const section = (title, items, format, flagged = () => false, most = MAX_ROWS) => {
     lines.push("", `${title} (${items.length})`);
     if (!items.length) lines.push("  none");
     const red = items.filter(flagged);
-    const shown = [...red, ...items.filter((item) => !flagged(item)).slice(0, Math.max(0, MAX_ROWS - red.length))];
+    const shown = [...red, ...items.filter((item) => !flagged(item)).slice(0, Math.max(0, most - red.length))];
     for (const item of shown) lines.push(`  ${format(item)}`);
     if (items.length > shown.length) lines.push(`  ...and ${items.length - shown.length} more`);
   };
+  if (stories) {
+    const by = (one) => (one.by ? ` (${one.by})` : ""),
+      few = (title, items, format) => section(title, items, format, undefined, STORY_ROWS);
+    lines.push("", `Stories: ${stories.many} pieces of work, ${stories.finished} requests finished`);
+    few(
+      "Went another round",
+      stories.again,
+      (one) =>
+        `${clock(one.at)} ${short(one.title)}${by(one)} · ${one.rounds}x${one.waits ? `, ${one.asks ? "no pick under this number since" : "still open"}` : ""}${one.note ? ` · ${short(one.note)}` : ""}`,
+    );
+    few(
+      "Waited longest before it was done",
+      stories.waited,
+      (one) => `${lasted(one.ms)} ${short(one.title)}${by(one)}`,
+    );
+    few(
+      "Asked for and not finished, the oldest first",
+      stories.open,
+      (one) => `${lasted(one.ms)} ${short(one.title)}${by(one)} · ${one.stands}`,
+    );
+    few(
+      "Went wrong with nothing shipped since",
+      stories.broken,
+      (one) => `${clock(one.wrong.at)} ${short(one.wrong.title)}${by(one)}`,
+    );
+  }
   section("Rule breaks", data.flags, (f) => `${clock(f.ts)} ${f.label} · ${f.text}`);
   section(
     "Subagents by model and type",
@@ -982,7 +1101,7 @@ async function main(argv) {
     closeDirs: [path.join(state, "closes"), path.join(state, "closes", "seen"), path.join(state, "closes-archive")],
     window,
   });
-  console.log(render(data).join("\n"));
+  console.log(render({ ...data, stories: readStories(logLines(), window) }).join("\n"));
   return 0;
 }
 
