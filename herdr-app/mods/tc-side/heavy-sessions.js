@@ -193,7 +193,7 @@ export class HeavySessions {
           .h(20)
           .mb(3)
           .justify_between()
-          .child(div().font_medium().text_color(t.muted).child("Sessions using the most RAM"))
+          .child(div().text_color(t.dim).child("Sessions using the most RAM"))
           .children(this.closeAll(t, all)),
       )
       .child(

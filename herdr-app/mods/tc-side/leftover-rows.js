@@ -91,7 +91,7 @@ export class LeftoverRows {
           .h(20)
           .mb(3)
           .justify_between()
-          .child(div().font_medium().text_color(t.muted).child("Leftover programs"))
+          .child(div().text_color(t.dim).child("Leftover programs"))
           .children(left.length > 1 ? [this.endAll(t, left)] : []),
       )
       .child(

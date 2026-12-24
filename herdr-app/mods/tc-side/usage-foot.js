@@ -371,7 +371,7 @@ const named = (words, icon) =>
     .items_center()
     .children(icon ? [svg(icon).size(12).flex_none()] : [])
     .child(words);
-const title = (t, words, icon) => div().font_medium().text_color(t.muted).child(named(words, icon));
+const title = (t, words, icon) => div().text_color(t.dim).child(named(words, icon));
 const resets = ({ resets, says = "" }, now) => (resets ? `Resets in ${until(resets, now)}` : says);
 // Only a pace that won't last is worth a line: "On pace to run out 3:40pm".
 function warns(one, now) {
