@@ -8,7 +8,9 @@ import * as fs from "fs/promises";
 import {
   ACTIVITY_DIR,
   REPORTS,
+  answersOf,
   asksOf,
+  heardIn,
   dayIn,
   dayOf,
   entriesOf,
@@ -174,7 +176,7 @@ export class ActivityLog extends LogReader {
       from = this.from(before),
       apps = appsIn(lines), // A session's closing line can say its harness and add no entry.
       pushes = pushesIn(lines),
-      asks = asksOf(lines),
+      asks = heardIn(asksOf(lines), answersOf(lines)),
       summaries = summariesOf(lines),
       said = {
         entries: entriesOf(lines).filter((entry) => !from || entry.at >= from),

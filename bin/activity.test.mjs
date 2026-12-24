@@ -2107,6 +2107,49 @@ test("an ask can name the part of Herdr it changes, which stays with it as it go
   assert.equal(now().on, "none");
 });
 
+test("an ask that needs them takes something to press, and one they let go stays gone until it's brought back as it stood", () => {
+  const home = temp(),
+    ask = (...args) => cli(["ask", ...args], { home }),
+    dir = join(home, ".local/state/activity"),
+    now = () =>
+      asksOf(
+        linesIn(readdirSync(dir).map((name) => (name.endsWith(".jsonl") ? readFileSync(join(dir, name), "utf8") : ""))),
+      ),
+    nothing = ask("Save my taste", "needs-you", "On your clipboard", "--by", "hq");
+  assert.equal(nothing.status, 64);
+  assert.match(nothing.stderr, /something they can press on Home: --link/);
+  for (const [i, given] of [
+    ["--link", "https://a.test"],
+    ["--copy", "Plain words.\nNo filler."],
+    ["--by", "nav"],
+  ].entries())
+    assert.equal(ask(`Ask ${i}`, "needs-you", "Look", ...given).stdout, `${i + 1}\n`);
+  assert.equal(ask("1", "needs-you", "Look again").status, 0, "its link still stands");
+  assert.equal(ask("2", "working").status, 0);
+  assert.equal(ask("2", "needs-you", "Paste it").status, 64, "what there was to paste went with where it stood");
+  assert.equal(ask("2", "needs-you", "Paste it", "--copy", "Plain words.").status, 0);
+
+  const [, was] = now();
+  assert.equal(was.copy, "Plain words.");
+  ask("2", "dropped", "--own");
+  assert.deepEqual(
+    now().map(({ number }) => number),
+    [1, 3],
+  );
+  assert.match(ask().stdout, /They let these go on Home today, so leave them:\n +2 +Ask 1\n/);
+  const again = ask("2", "needs-you", "Paste it now");
+  assert.equal(again.status, 64);
+  assert.match(again.stderr, /they let ask 2 go on Home/);
+  assert.equal(ask("2", "back").stdout, "2\n");
+  assert.deepEqual(now()[1], was);
+  assert.equal(ask("2", "back").status, 64, "there's nothing more to take back");
+  ask("2", "done", "--own");
+  ask("2", "back");
+  assert.deepEqual(now()[1], was);
+  ask("3", "dropped");
+  assert.equal(ask("3", "back").status, 64, "only what they did themselves");
+});
+
 test("what was asked for is kept with where it stands, and a change names only what's new", () => {
   const home = temp(),
     ask = (...args) => cli(["ask", ...args], { home }),

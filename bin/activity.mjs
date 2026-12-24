@@ -27,6 +27,8 @@
 //                                 ask off, for one that overtakes it. `--on <part>` names the part of Herdr it changes,
 //                                 which gets a dot once it's live, and `--on none` takes that back. A session's own ask is by that session, and
 //                                 HQ says whose with `--by`. With nothing after `ask` it lists them.
+//                                 One that needs them takes something to press on Home: a `--link`, a `--by` to go to, or
+//                                 `--copy "<words>"` for what they have to paste. They can let one go there, which `back` takes back.
 //
 //   activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]
 //                                 the day in a few words, on top of it in Activity. The last one of a day stands. A day past
@@ -190,7 +192,8 @@ const USAGE = `usage: activity [--json] [YYYY-MM-DD]
        activity times [YYYY-MM-DD]
        activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>]
        activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]
-       activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--words "<better words>"] [--replaces <number>] [--on <part>]
+       activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--words "<better words>"] [--replaces <number>] [--on <part>] [--copy "<words to paste>"]
+       activity ask <number> back
        activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]`;
 
 class Misuse extends Error {}
@@ -263,6 +266,7 @@ function add(args) {
 }
 
 // What the person asked for. The same words asked twice are one ask. A change writes only what it names (asksOf).
+const COPY_MAX = 4000;
 const SAYS_WHY = ["needs-you", "answered", "not-doing"];
 function ask(args, now = Date.now()) {
   const { values, positionals } = parseArgs({
@@ -274,6 +278,8 @@ function ask(args, now = Date.now()) {
       words: { type: "string" },
       replaces: { type: "string" },
       on: { type: "string" },
+      copy: { type: "string" },
+      own: { type: "boolean" },
     },
   });
   const [what, stands, more, ...rest] = positionals,
@@ -285,13 +291,27 @@ function ask(args, now = Date.now()) {
       console.log(
         `${String(one.number).padStart(4)}  ${one.stands.padEnd(9)}  ${[`${one.title}${one.by ? ` (${one.by})` : ""}`, one.more, ...one.links].filter(Boolean).join(" | ")}`,
       );
+    const gone = letGo().filter(({ at }) => dayOf(at) === dayOf(now));
+    if (gone.length) console.log("They let these go on Home today, so leave them:");
+    for (const one of gone) console.log(`${String(one.number).padStart(4)}  ${one.title}`);
     return;
   }
   const byNumber = (value) => {
     const one = asks.find((ask) => String(ask.number) === value);
+    if (!one && letGo().some((ask) => String(ask.number) === value))
+      throw new Misuse(
+        `they let ask ${value} go on Home, so leave it, or bring it back with \`activity ask ${value} back\``,
+      );
     if (!one) throw new Misuse(`no ask is number ${value}: \`activity ask\` lists them`);
     return one;
   };
+  if (stands === "back") {
+    const one = asksOf(linesIn(dayTexts(logDir())), true).find((ask) => String(ask.number) === what);
+    if (!one?.before) throw new Misuse(`ask ${what} is as it was: \`back\` takes back what they did to one on Home`);
+    appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), back: true }, now, null, [one.before]);
+    console.log(one.number);
+    return;
+  }
   const numbered = /^\d+$/.test(what),
     words = numbered ? values.words : what,
     title = oneLine(typed(words, "what they asked for"));
@@ -327,14 +347,31 @@ function ask(args, now = Date.now()) {
     throw new Misuse(
       `${at} needs a few words after it: ${{ "needs-you": "what they have to do", answered: "the answer", "not-doing": "why not" }[at]}`,
     );
+  if (values.copy?.length > COPY_MAX)
+    throw new Misuse(
+      `--copy has ${values.copy.length} characters and ${COPY_MAX} is the most: put it in a doc and --link that`,
+    );
   // One a session writes down itself is that session's. HQ writes down everyone's, so its own name says nothing.
   const me = was || values.by !== undefined ? null : myTerminal(),
     by = values.by ?? (me && me.labels?.["tc.agent"] !== "hq" ? nameOf(me) : "");
+  // Its row on Home has a button for each of these, and with none there is nothing they can do about it there.
+  const whose = by || was?.by;
+  if (
+    stands === "needs-you" &&
+    !(links ?? was?.links)?.length &&
+    !(values.copy ?? (was?.stands === stands && was.copy)) &&
+    !(whose && whose !== "hq")
+  )
+    throw new Misuse(
+      'needs-you takes something they can press on Home: --link <the doc, picture or page>, --copy "<words to paste>", or --by <the session to go to>',
+    );
   const said = {
       ...(says && { more: says }),
       ...(by && { by }),
       ...(links && { links }),
       ...(values.on && { on: values.on }),
+      ...(values.copy && { copy: typed(values.copy, "what to copy") }),
+      ...(values.own && { own: true }),
     },
     change = (one, fields) => appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ...fields }, now, one);
   const own = was?.number ?? newAsk({ ask: at, asked: new Date(now).toISOString(), title, ...said }, now);
@@ -386,12 +423,14 @@ function summary(args, now = Date.now()) {
 const isOpen = (one) => ASK_OPEN.includes(one.stands);
 // Asks are read in the order they're written, so a line never goes to a day before the newest there is, as it would once a
 // clock went back over midnight. One that was finished isn't in the last days Home reads, so the whole of it goes first.
-const appendAsk = (line, now, was = null) =>
+const appendAsk = (line, now, was = null, whole = was && !isOpen(was) ? [was] : []) =>
   append(line, now, logDir(), {
     day: [dayOf(now), dayIn(dayFiles(logDir()).at(-1) ?? "") ?? ""].sort().at(-1),
-    before: was && !isOpen(was) ? [askLine(was)] : [],
+    before: whole.map(askLine),
   });
 const asksNow = (dir = logDir()) => asksOf(linesIn(dayTexts(dir)));
+// What they said they don't need any more, on Home.
+const letGo = () => asksOf(linesIn(dayTexts(logDir())), true).filter((one) => one.stands === "dropped" && one.before);
 // Two sessions can take the same number at once. The one whose line comes first has it (asksOf), and the other takes the next.
 // One that was dropped keeps its number, so a new ask never takes it over.
 function newAsk(line, now) {

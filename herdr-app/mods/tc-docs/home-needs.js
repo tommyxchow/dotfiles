@@ -35,6 +35,7 @@ const KINDS = {
   doc: ["doc needs you", "docs need you"],
   question: ["question needs you", "questions need you"],
   agent: ["agent needs you", "agents need you"],
+  request: ["request needs you", "requests need you"],
   mixed: ["thing needs you", "things need you"],
 };
 
@@ -44,8 +45,9 @@ export function headlineOf(needs) {
   if (needs.stale) return { says: "Can't tell what needs you", needs: false };
   // Of the project that's shown, as the cards under it are, whose last line counts the rest.
   const items = kept(needs.items, (item) => item.project),
-    open = needs.open - (needs.items.length - items.length),
-    kinds = new Set(items.map((item) => item.kind)),
+    requests = needs.requests ?? 0, // In Your requests, further down, which lists every project's.
+    open = needs.open - (needs.items.length - items.length) + requests,
+    kinds = new Set([...items.map((item) => item.kind), ...(requests ? ["request"] : [])]),
     [one, many] = KINDS[kinds.size === 1 ? [...kinds][0] : "mixed"];
   if (open > 0) return { lead: String(open), says: open === 1 ? one : many, needs: true };
   if (needs.open > 0) return { says: noneHere(), needs: false };

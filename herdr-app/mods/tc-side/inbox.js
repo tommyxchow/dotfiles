@@ -56,7 +56,7 @@ import { answeredCard, choiceWords, columnOf, docCard, givesUp, questionCard, re
 import { READS_FOLD, READS_PX, ReadsRow } from "./reads-row.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
 import { BETWEEN, CELL, GLYPH } from "./shared/folded.js";
-import { openList, slash } from "./shared/docs-open.js";
+import { openList, openPage, slash } from "./shared/docs-open.js";
 import { CARD_ROOM, HoverCards, ROWS_OVER, ROWS_UNDER } from "./shared/hover-card.js";
 import { asksStill, isDealtWith, taskOf, DOC_LIST, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
@@ -74,7 +74,7 @@ import {
   showOnly,
   usualIn,
 } from "./shared/projects.js";
-import { answersOf, dayOf } from "./shared/activity.js";
+import { answersOf, asksOf, dayOf, heardIn, uncarded } from "./shared/activity.js";
 import { isAnswered, sameQuestion } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
@@ -214,6 +214,8 @@ const andOf = (n) => (n ? ` and ${count(n, "comment")}` : "");
 // How many answers there are in what `takes` gives.
 const manyOf = (parts) => parts.reduce((sum, [, asks]) => sum + asks.length, 0);
 const isRemote = (k) => k.address.includes("/");
+// Where a press on what Inbox says beside its name goes, or null.
+const opensOf = ({ go, page }) => (go ? () => goTo(go) : page ? () => openPage(page) : null);
 const hqTerminal = () => terminals().find((k) => isHq(k) && !isRemote(k));
 
 // What a question recommends, for Home's card of it: the choice's letter and own words, and why.
@@ -258,11 +260,12 @@ export class Inbox {
     this.pictures = new AskPictures();
     this.questions = [];
     this.lately = []; // The last few answered (shared/decision.js).
+    this.asks = []; // Your requests that need you, which Home lists (`activity ask`).
     this.answered = []; // Every one of the last days.
     this.past = { rows: [], laid: [], scroll: ScrollHandle.new() }; // What the last draw had under Decided: none while it's closed, and null for `rows` with nothing in it at all.
     this.reads = new ReadsRow(this);
     this.apps = appsIn([]);
-    this.said = JSON.stringify([[], [], []]);
+    this.said = JSON.stringify([[], [], [], []]);
     this.goals = new Map(); // What each session a row names is for, by its name.
     this.leaves = []; // What the last draw had on its way out.
     this.inSight = new Set(); // And every row it had, by key.
@@ -341,9 +344,10 @@ export class Inbox {
           if (one.doc && !(await this.onDocsPage(slash(one.doc))))
             Object.assign(one, { gone: slash(one.doc), doc: null });
         const apps = appsIn(lines),
-          said = JSON.stringify([lately, [...apps.names], rows]);
+          asks = heardIn(asksOf(lines), answersOf(lines)).filter(({ stands }) => stands === "needs-you"),
+          said = JSON.stringify([lately, [...apps.names], rows, asks]);
         if (said === this.said) return;
-        Object.assign(this, { apps, lately, answered: all, said });
+        Object.assign(this, { apps, lately, asks, answered: all, said });
         cx.notify();
       }),
     );
@@ -626,9 +630,10 @@ export class Inbox {
       .filter((one) => !asks.some((ask) => isAsk(one, ask)));
   }
 
-  // What Inbox says beside its name instead of a count: { kind, says, or, go }, where `or` has shorter
+  // What Inbox says beside its name instead of a count: { kind, says, or, go, page }, where `or` has shorter
   // words for a narrow sidebar.
   //   agent     one agent stopped on a prompt, with what it asks, and nothing else open
+  //   asks      only something in Your requests, on Home, which a press opens
   //   clear     nothing is asked of you anywhere, not even by an older doc
   //   unknown   a board this sidebar can't read may be asking, so it isn't called clear
   // Null while Herdr starts, and with older docs or an answer that waits for a draft, which have a line of their own. A machine that's
@@ -656,6 +661,14 @@ export class Inbox {
       all.some((k) => isHq(k) && k.address !== hq?.address)
     )
       return { kind: "unknown", says: "Couldn't read HQ's questions" };
+    const requests = this.asks.length;
+    if (requests)
+      return {
+        kind: "asks",
+        says: count(requests, "request needs you", "requests need you"),
+        or: [`${requests} on Home`],
+        page: "home",
+      };
     return { kind: "clear", says: CLEAR, or: ["All clear"] };
   }
 
@@ -679,50 +692,52 @@ export class Inbox {
           .filter((ask) => !waiting.includes(ask))
           .map(homeId),
       ];
+    const items = [
+      ...[only, ...stopped].filter(Boolean).map(({ address, name, says, app }) => ({
+        id: `agent ${address}`,
+        kind: "agent",
+        title: says || `${name} needs you`,
+        from: name,
+        address,
+        project: projectOf({ address }),
+        ...this.ran({ app, address }),
+      })),
+      ...waiting.map((ask) => ({
+        id: homeId(ask),
+        kind: "question",
+        number: ask.id ?? null,
+        title: ask.title,
+        from: called(ask.who) || null,
+        project: this.owner(ask.path, ask.who).project,
+        ...this.ran(this.owner(ask.path, ask.who)),
+        doc: titles.get(ask.path) ?? null,
+        path: ask.path ?? null,
+        question: ask.path ? String(ask.id ?? ask.key) : null,
+        onBoard: Boolean(ask.boardKey),
+        asks: ask.key ?? null,
+        ...recommends(ask),
+        ...this.forCard(groups, ask),
+        ...this.answeredAt(ask), // Last, since it can say the pick another way.
+      })),
+      ...docs.map((doc) => ({
+        id: `doc ${doc.path}`,
+        kind: "doc",
+        title: doc.ask.replaceAll("`", ""),
+        from: null,
+        project: this.owner(doc.path).project,
+        doc: doc.title,
+        at: doc.at,
+        path: doc.path,
+      })),
+    ];
     return {
       open,
+      requests: uncarded(this.asks, items).length,
       older,
       went,
       light: this.light(answers),
       quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says } : null,
-      items: [
-        ...[only, ...stopped].filter(Boolean).map(({ address, name, says, app }) => ({
-          id: `agent ${address}`,
-          kind: "agent",
-          title: says || `${name} needs you`,
-          from: name,
-          address,
-          project: projectOf({ address }),
-          ...this.ran({ app, address }),
-        })),
-        ...waiting.map((ask) => ({
-          id: homeId(ask),
-          kind: "question",
-          number: ask.id ?? null,
-          title: ask.title,
-          from: called(ask.who) || null,
-          project: this.owner(ask.path, ask.who).project,
-          ...this.ran(this.owner(ask.path, ask.who)),
-          doc: titles.get(ask.path) ?? null,
-          path: ask.path ?? null,
-          question: ask.path ? String(ask.id ?? ask.key) : null,
-          onBoard: Boolean(ask.boardKey),
-          asks: ask.key ?? null,
-          ...recommends(ask),
-          ...this.forCard(groups, ask),
-          ...this.answeredAt(ask), // Last, since it can say the pick another way.
-        })),
-        ...docs.map((doc) => ({
-          id: `doc ${doc.path}`,
-          kind: "doc",
-          title: doc.ask.replaceAll("`", ""),
-          from: null,
-          project: this.owner(doc.path).project,
-          doc: doc.title,
-          at: doc.at,
-          path: doc.path,
-        })),
-      ],
+      items,
     };
   }
 
@@ -1743,7 +1758,7 @@ export class Inbox {
       { groups, open } = answers,
       quiet = inCard && answers.only ? null : this.quiet(answers),
       closed = !inCard && this.folded();
-    const dot = quiet ? quiet.kind === "agent" : open > 0 || answers.missed.length > 0,
+    const dot = quiet ? ["agent", "asks"].includes(quiet.kind) : open > 0 || answers.missed.length > 0,
       mark = inCard ? null : changedDot(t, "inbox"),
       room = width - SIDES_PX - (dot ? DOT_PX : 0) - (mark ? DOT_PX + 1 : 0);
     const fold = listed(answers)
@@ -1765,7 +1780,7 @@ export class Inbox {
       dot,
       mark: mark && div().flex_none().relative().top(-1).ml(1).child(mark),
       closed: fold && !inCard ? closed : null,
-      onClick: inCard ? null : (fold ?? (quiet?.go ? () => goTo(quiet.go) : null)),
+      onClick: inCard ? null : (fold ?? (quiet && opensOf(quiet))),
       extra: quiet && this.quietLine(t, quiet, room),
       end: closed ? [] : this.headingEnd(t, groups, open, room),
     });
@@ -1773,8 +1788,10 @@ export class Inbox {
   }
 
   // In the count's place, shorter on a narrow sidebar.
-  quietLine(t, { kind, says, or = [], go, app }, wide) {
-    const clear = kind === "clear",
+  quietLine(t, quiet, wide) {
+    const { kind, says, or = [], app } = quiet,
+      opens = opensOf(quiet),
+      clear = kind === "clear",
       room = wide - GAP - (clear ? ICON + 4 : app?.icon ? APP_PX : 0);
     const words = [says, ...or].find((some) => !twoLines(`${TITLE} ${some}`, TEXT, room).rest) ?? or.at(-1) ?? says,
       fits = words === says;
@@ -1786,11 +1803,11 @@ export class Inbox {
         .items_center()
         .font_normal()
         .when(!fits, (el) => el.map(tipOn(t, "inbox-quiet", says)))
-        // It goes to the agent even where a click on the rest of the heading folds the rows.
-        .when(Boolean(go), (el) =>
+        // It goes to the agent, or to Home, even where a click on the rest of the heading folds the rows.
+        .when(Boolean(opens), (el) =>
           el.cursor_pointer().on_click((_e, cx) => {
             cx.stop_propagation();
-            goTo(go);
+            opens();
           }),
         )
         .when(clear, (el) => el.child(svg(CHECK).size(ICON).flex_none().text_color(t.finished)))
@@ -1799,7 +1816,7 @@ export class Inbox {
           div()
             .min_w(0)
             .truncate()
-            .text_color(clear || kind === "agent" ? t.muted : t.dim)
+            .text_color(["clear", "agent", "asks"].includes(kind) ? t.muted : t.dim)
             .child(words),
         )
     );

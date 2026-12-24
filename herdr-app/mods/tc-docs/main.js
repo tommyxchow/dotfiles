@@ -7833,6 +7833,7 @@ export default class Docs extends View {
                           return doc && this.actionOf(doc);
                         },
                         follow: (link, cx) => this.openLink(link, NOWHERE)(cx),
+                        menu: (rows, e, cx) => this.rowMenu.ask(rows, e, cx),
                         cheer: () => this.cheer(),
                         projectOf: (doc) => this.projectOf(doc),
                         looking: this.looking(),

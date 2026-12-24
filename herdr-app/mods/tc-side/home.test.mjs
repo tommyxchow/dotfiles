@@ -1,9 +1,12 @@
 // What the sidebar shares with the Home page (shared/home-data.js), out of the real parts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { host, loadMod, find, findAll, focus_handle, nested, text, theme } from "../../test/fake-host.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 const { NEEDS, WORK, homeData } = await loadMod("../shared/home-data.js");
+const { ACTIVITY_DIR, dayOf } = await loadMod("../shared/activity.js");
 const { cheer } = await loadMod("../shared/cheer.js");
 const REPO = "/code/app/.git",
   claude = { name: "Claude Code", key: "claude", agent: true, icon: "claude.svg", tint: "#d97757" };
@@ -255,6 +258,7 @@ test("with nothing open Home gets Inbox's own words, which don't call an HQ it c
   const { at: _at, went: _went, ...says } = homeData(NEEDS);
   assert.deepEqual(says, {
     open: 0,
+    requests: 0,
     older: 0,
     light: { hue: "clear", waiting: 0 },
     quiet: { kind: "clear", says: "Nothing needs you" },
@@ -263,6 +267,55 @@ test("with nothing open Home gets Inbox's own words, which don't call an HQ it c
   const none = await part("inbox");
   none.tick();
   assert.equal(homeData(NEEDS).quiet.kind, "unknown");
+});
+
+test("a request that needs you counts on Home and in the Inbox alike, once, till you've answered what it's about", async () => {
+  const at = Date.now() - 60_000,
+    ask = (number, title, more) => ({
+      id: `ask-${number}`,
+      at: new Date(at).toISOString(),
+      asked: new Date(at).toISOString(),
+      ask: "needs-you",
+      title,
+      ...more,
+    }),
+    log = (...lines) => lines.map((line) => `${JSON.stringify(line)}\n`).join(""),
+    looked = async (board, lines) => {
+      const home = tempFolder("side-asks-"),
+        dir = `${home}/${ACTIVITY_DIR}`;
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(`${dir}/${dayOf(at)}.jsonl`, lines);
+      const { side, tick } = await part("inbox", {
+        home,
+        readTextFile: async (path) => (path.endsWith("board.md") ? board : readFileSync(path, "utf8")),
+      });
+      const before = JSON.stringify([[], [], [], []]);
+      for (let i = 0; i < 100 && side.inbox.said === before; i++) await new Promise((done) => setTimeout(done, 5));
+      tick();
+      const { requests, light, quiet } = homeData(NEEDS);
+      return { requests, hue: light.hue, quiet: quiet?.says ?? null, side };
+    },
+    clear = "## Needs you\n\n## Workers\n",
+    paste = ask(1, "Save my taste", { more: "Paste it", copy: "Words" });
+  const { side, ...alone } = await looked(clear, log(paste, ask(2, "Pick one", { more: "Question 41 is open" })));
+  assert.deepEqual(alone, { requests: 2, hue: null, quiet: "2 requests need you" });
+  assert.equal(side.inbox.quiet(side.inbox.answers()).page, "home");
+  const { side: _side, ...carded } = await looked(
+    "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no)\n",
+    log(paste, ask(2, "Pick one", { more: "Question 41 is open" })),
+  );
+  assert.equal(carded.requests, 1, "its card already counts");
+  const { side: _other, ...heard } = await looked(
+    clear,
+    log(ask(2, "Pick one", { more: "Question 41 is open" }), {
+      id: "a",
+      at: new Date().toISOString(),
+      kind: "decided",
+      title: "41a: yes",
+      answers: [{ id: "41", title: "push it?", pick: "a" }],
+    }),
+  );
+  assert.deepEqual(heard, { requests: 0, hue: "clear", quiet: "Nothing needs you" });
 });
 
 test("Home hears of the Inbox's lamp turning at once, not at its next second", async () => {

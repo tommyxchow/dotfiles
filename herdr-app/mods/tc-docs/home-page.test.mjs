@@ -69,6 +69,12 @@ test("the headline counts what waits by its kind, and says so when nothing can b
   assert.equal(headlineOf({ ...CLEAR, quiet: { kind: "unknown", says: "Couldn't read HQ's questions" } }).clear, false);
   assert.equal(headlineOf({ ...CLEAR, quiet: null, older: 1 }).says, "1 older doc is waiting");
   assert.equal(headlineOf(null).says, "");
+  const asking = headlineOf({ ...CLEAR, requests: 1, quiet: { kind: "asks", says: "1 request needs you" } });
+  assert.deepEqual([asking.lead, asking.says, asking.needs], ["1", "request needs you", true]);
+  assert.deepEqual(
+    [headlineOf(asks([doc(1)], { requests: 1 })).lead, headlineOf(asks([doc(1)], { requests: 1 })).says],
+    ["2", "things need you"],
+  );
 });
 
 test("Home's lamp is the Inbox's, and dark for what Home has no line for", async () => {
@@ -1919,7 +1925,7 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
   assert.equal(host.ran.length, before, "a press takes you nowhere");
   assert.equal(page.at("new-asked-3"), null, "it's been read");
   assert.match(row(1), /^Ask 1It opens.*The end\.Asked today at 6:00am, with nav since 1:00pmSession$/);
-  assert.equal(row(2), "Ask 2Asked today at 6:00am");
+  assert.equal(row(2), "Ask 2Asked today at 6:00amNot needed");
   assert.equal(
     row(3),
     "Ask 3Asked today at 6:00am, live since 2:00pmMenu coloursdocs/bWhat changed",
@@ -1944,6 +1950,120 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
   assert.match(row(1), /Session$/, "and its button leaves it open");
   page.click("asked-1");
   assert.ok(!page.it.list.open.has(1), "a second press folds it");
+});
+
+// What the log's command was asked for, each answered with `code`.
+const saving = (answer = () => 0) => {
+  const calls = [];
+  return {
+    calls,
+    exec: async (_command, [, ...args]) => {
+      calls.push(args.slice(1).join(" "));
+      return { code: answer(args), stdout: "", stderr: "disk is full" };
+    },
+  };
+};
+
+test("a request that needs you always has something to press: its words to copy, its link, its session, or HQ", async () => {
+  const hq = { address: "t9", name: "hq", state: "live", labels: { "tc.agent": "hq" }, program: { agent: true } },
+    copied = [],
+    page = await mod({
+      ...shared(CLEAR, work()),
+      terminals: [hq],
+      asked: [
+        want(1, "needs-you", HOUR, { by: "hq", more: "On your clipboard" }),
+        want(2, "needs-you", HOUR, { by: "hq", more: "Paste it", copy: "Plain words.\nNo filler." }),
+        want(3, "needs-you", HOUR, { by: "hq", more: "Read it", links: ["https://a.test/b"] }),
+      ],
+      height: 2100,
+    }),
+    finish = waited(page);
+  page.cx.write_to_clipboard = (words) => copied.push(words);
+  for (const n of [1, 2, 3]) page.click(`asked-${n}`);
+  assert.match(text(page.at("asked-1")), /Go to HQNot needed$/);
+  page.click("asked-1-session");
+  assert.equal(windowOf(said().at(-1)), "t9");
+  assert.match(text(page.at("asked-2")), /CopyNot needed$/);
+  page.click("asked-2-copy");
+  assert.deepEqual(copied, ["Plain words.\nNo filler."]);
+  assert.match(text(page.at("asked-2")), /CopiedNot needed$/);
+  finish();
+  assert.match(text(page.at("asked-2")), /CopyNot needed$/);
+  assert.equal(page.at("asked-3-session"), null);
+  assert.ok(page.at("asked-3-link-0"));
+});
+
+test("a request you don't need goes at once with an Undo, and is saved, in the order you pressed", async () => {
+  const { calls, exec } = saving(),
+    list = [want(1, "needs-you", HOUR, { more: "Pick one" }), want(2, "next"), want(3, "live")],
+    page = await mod({ ...shared(CLEAR, work()), asked: list, exec, height: 2100 }),
+    finish = waited(page);
+  page.click("asked-1");
+  page.click("asked-1-drop");
+  assert.match(text(page.at("asked-1")), /^Ask 1.*Not needed.*Undo/);
+  assert.ok(!page.at("asked-1").handlers.on_click, "it only has its Undo");
+  assert.match(text(page.at("section-asked")), /Needs youAsk 1/, "and isn't counted");
+  page.click("asked-1-undo");
+  await page.settle();
+  assert.deepEqual(calls, ["1 dropped --own", "1 back"]);
+  finish();
+  assert.equal(text(page.at("asked-1")), "Ask 1Pick one", "the first press's time is over and it stays");
+
+  page.click("asked-1");
+  page.click("asked-1-drop");
+  await page.settle();
+  finish();
+  assert.equal(page.at("asked-1"), null);
+  assert.doesNotMatch(text(page.at("section-asked")), /Needs you/, "the last of its group takes it along");
+  list.shift();
+  page.it.held.drop();
+  assert.equal(page.at("asked-1"), null);
+  assert.equal(page.it.list.settled.it.size, 0, "once the log has it there's nothing left to remember");
+});
+
+test("a right-click offers the same on what nobody is on yet, and Mark as done", async () => {
+  const { calls, exec } = saving(),
+    page = await mod({
+      ...shared(CLEAR, work()),
+      asked: [want(1, "needs-you", HOUR, { more: "Pick one" }), want(2, "working"), want(3, "live")],
+      exec,
+      height: 2100,
+    }),
+    e = { position: { x: 10, y: 10 } };
+  for (const n of [2, 3]) assert.ok(!page.at(`asked-${n}`).handlers["on_mouse_down right"]);
+  let rows;
+  page.docs.rowMenu.ask = (its) => (rows = its);
+  page.at("asked-1").handlers["on_mouse_down right"](e, page.cx);
+  assert.deepEqual(
+    rows.map(({ label }) => label),
+    ["Not needed", "Mark as done"],
+  );
+  rows[1].action(page.cx);
+  await page.settle();
+  assert.deepEqual(calls, ["1 done --own"]);
+  assert.match(text(page.at("asked-1")), /Marked as done.*Undo/);
+});
+
+test("one that couldn't be saved comes back and says so", async () => {
+  const { exec } = saving(() => 1),
+    notes = [],
+    page = await mod({
+      ...shared(CLEAR, work()),
+      asked: [want(1, "needs-you", HOUR, { more: "Pick one" })],
+      exec,
+      notify: (note) => notes.push(note),
+      height: 2100,
+    }),
+    finish = waited(page);
+  page.click("asked-1");
+  page.click("asked-1-drop");
+  await page.settle();
+  finish();
+  assert.equal(text(page.at("asked-1")), "Ask 1Pick one");
+  assert.deepEqual(
+    notes.map(({ title, body }) => [title, body]),
+    [["Couldn't take that off your requests", "Ask 1 is still there. Try again."]],
+  );
 });
 
 test("an unfolded request shows its picture as it is by then, which a press opens big, and a button for one it can't draw", async () => {

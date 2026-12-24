@@ -8,6 +8,7 @@
 import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { layout, settings, shared, window } from "herdr";
+import { Settled } from "./asked-settled.js";
 import { LastLook, asked } from "./home-asked.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";
@@ -82,7 +83,7 @@ const OWN = new Map([
 // through `onPage`, since a row's own `cx` draws only the row.
 const APART = new Map([
   [needs, () => true],
-  [asked, (view) => (view.held.asks ?? view.log.asks).length > 0],
+  [asked, (view) => (view.held.asks ?? view.log.asks).length + view.list.settled.it.size > 0],
   [agents, (view) => view.crew.busy.length > 0],
   // The Agents page's, one or the other.
   [cards, (view) => view.crew.all.length > 0],
@@ -197,7 +198,10 @@ export class HomePage {
     this.allNeeds = false;
     // Your requests: how many each group shows past its first few, by its id, the groups folding those away again, which are drawn till
     // they're gone, the numbers of the requests unfolded, and of those whose long answer shows whole.
+    // `copied` is the one whose words were just copied, and `settled` those you let go or marked as done here.
     this.list = {
+      settled: new Settled(),
+      copied: null,
       more: new Map(),
       shuts: new Set(),
       open: new Set(),
@@ -392,6 +396,7 @@ export class HomePage {
       motion,
       show: (id) => onPage((cx) => view.show(id, cx)),
       follow: (link) => onPage((cx) => view.follow(link, cx)),
+      menu: (rows, e) => onPage((cx) => view.menu(rows, e, cx)),
       actionOn: (path) => action(view.actionOn(path)),
       // What a click says goes from the row clicked before, which can be in another section.
       clicks: {
@@ -555,6 +560,7 @@ export class HomePage {
       show,
       actionOn,
       follow,
+      menu,
       cheer,
       projectOf: ofDoc = () => null,
       looking = false,
@@ -630,6 +636,7 @@ export class HomePage {
       show,
       actionOn,
       follow,
+      menu,
       cheer,
       looked: this.looked,
       lists: (...its) => this.skeleton.lists(...its),

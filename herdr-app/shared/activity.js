@@ -60,8 +60,9 @@ export const SAME_WORK_MS = 30 * 60_000;
 //
 // Something the person asked for is lines with an id like ask-12 and `asked`, when it was. The first says `ask`, where it
 // stands (ASK_STANDS), and `title`, the ask in plain words, and later ones only what changed: those two, `more`, what came
-// of it, `by`, who is on it, `links`, what to open, or `on`, the part of Herdr it changes (changed-parts.js). `kept` marks the whole of one, written again into a new day. None of
-// them is an entry of the day.
+// of it, `by`, who is on it, `links`, what to open, `copy`, words to paste somewhere, or `on`, the part of Herdr it changes (changed-parts.js). `kept`
+// marks the whole of one, written again into a new day. `own` marks a change the person made on Home, like letting one go, which a line with
+// `back` takes back. None of them is an entry of the day.
 //
 // A line with `summary` is the day in a few words, { now, next, you }: what's different, what's coming and what needs the person. HQ writes
 // it with `activity summary`, `day` is the one it's about, and the last one written of a day stands (summariesOf).
@@ -172,6 +173,9 @@ const FIELDS = {
   kept: (v) => v === true,
   ask: (v) => (ASK_STANDS.includes(v) ? v : ""),
   on: oneLine,
+  copy: text,
+  own: (v) => v === true,
+  back: (v) => v === true,
   asked: (v) => (typeof v === "string" && Date.parse(v)) || 0,
   closed: (v) => v === true,
   over: (v) => v === true,
@@ -234,32 +238,72 @@ export function summariesOf(lines, now = Date.now()) {
 // new, so two made at once both count. A number belongs to the first ask that took it, told by when it was asked. What came
 // of one goes when where it stands changes, since "you'll get a picture" isn't true once it's live. `went` is when it came to stand there.
 export const askNumber = (id) => Number(/^ask-(\d+)$/.exec(id)?.[1] ?? 0);
-export function asksOf(lines) {
+// `all` keeps those that were dropped. `before` is one as it stood until the person changed it themselves.
+export function asksOf(lines, all = false) {
   const asks = new Map();
   for (const line of lines) {
     const number = askNumber(line.id),
       was = asks.get(number);
     // The whole of one, written into a new day (askLine), is for a reader that has nothing older.
     if (!number || !line.asked || (was ? was.asked !== line.asked || line.kept : !line.ask || !line.title)) continue;
+    if (line.back) {
+      if (was?.before) asks.set(number, was.before);
+      continue;
+    }
     const stands = line.ask ?? was.stands,
-      on = line.on ?? was?.on;
+      stays = stands === was?.stands,
+      on = line.on ?? was?.on,
+      copy = line.copy ?? (stays ? was.copy : ""),
+      own = line.own ? was : stays && was.before;
     asks.set(number, {
       id: line.id,
       number,
       stands,
       title: line.title ?? was.title,
-      more: line.more ?? (stands === was?.stands ? was.more : ""),
+      more: line.more ?? (stays ? was.more : ""),
       by: line.by ?? was?.by ?? "",
       links: line.links ?? was?.links ?? [],
       asked: line.asked,
       at: line.at,
-      went: stands === was?.stands ? was.went : line.at,
+      went: stays ? was.went : line.at,
       ...(on && { on }),
+      ...(copy && { copy }),
+      ...(own && { before: own }),
     });
   }
-  return [...asks.values()].filter((one) => one.stands !== "dropped").sort((a, b) => a.number - b.number);
+  return [...asks.values()].filter((one) => all || one.stands !== "dropped").sort((a, b) => a.number - b.number);
 }
-export const askLine = ({ id, stands, title, more, by, links, on, asked, at }) => ({
+// Whether a question, { id, doc }, is what an ask waits on: the ask names its number, or names none and links to its doc.
+const NUMBERED = /\bquestions? #?([a-z]{0,2}\d+)/gi;
+const numbersIn = ({ title, more }) => [...`${title} ${more}`.matchAll(NUMBERED)].map(([, id]) => id.toLowerCase()),
+  slashed = (path) => path.replaceAll("\\", "/").replace(/#.*$/, "");
+function isAbout(ask, { id, doc }) {
+  const numbers = numbersIn(ask);
+  return numbers.length
+    ? numbers.includes(id.toLowerCase())
+    : Boolean(doc) && ask.links.map(slashed).includes(slashed(doc));
+}
+// Those that need the person and that no card of `items` (NEEDS in home-data.js) already stands for: the question, the doc, or the session it's about.
+export const uncarded = (asks, items) =>
+  asks.filter(
+    (ask) =>
+      ask.stands === "needs-you" &&
+      !items.some(
+        ({ kind, from, number, path }) =>
+          (kind === "agent" && from === ask.by) || isAbout(ask, { id: String(number ?? ""), doc: path ?? "" }),
+      ),
+  );
+// The same asks, with one whose question you have answered since being worked on, since whoever asked has it now.
+export function heardIn(asks, answers) {
+  return asks.map((ask) => {
+    if (ask.stands !== "needs-you") return ask;
+    const heard = answers.filter((one) => one.at > ask.at && isAbout(ask, one));
+    // Of several, all of them.
+    if (!heard.length || !numbersIn(ask).every((id) => heard.some((one) => one.id.toLowerCase() === id))) return ask;
+    return { ...ask, stands: "working", more: "You've answered it", went: Math.max(...heard.map(({ at }) => at)) };
+  });
+}
+export const askLine = ({ id, stands, title, more, by, links, on, copy, asked, at }) => ({
   id,
   kept: true,
   ask: stands,
@@ -269,6 +313,7 @@ export const askLine = ({ id, stands, title, more, by, links, on, asked, at }) =
   ...(by && { by }),
   ...(links.length && { links }),
   ...(on && { on }),
+  ...(copy && { copy }),
   at: new Date(at).toISOString(),
 });
 export const ASK_LINKS_MOST = 4; // A row on Home has a button for each.
