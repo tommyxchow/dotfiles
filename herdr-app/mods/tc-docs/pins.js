@@ -7,7 +7,8 @@
 
 import { appHome, exec } from "herdr";
 import { div, svg } from "gpui-kit";
-import { isDark, raised } from "./shared/look.js";
+import { isDark, lookOf, raised } from "./shared/look.js";
+import { isStill } from "./shared/motion.js";
 import { resolvePath } from "./shared/markdown.js";
 import { placeOf } from "./comment-store.js";
 
@@ -75,6 +76,75 @@ export function ringOf(t, id, { x, y, wide, high }, { shape, open = false, sent 
     .child(ring(div(), 0, 1, open || went ? light : dark))
     .child(ring(div(), 1, line, open ? t.focus : went ? dark : light));
 }
+
+// What a drag over a picture does, for the tooltip that says you can (shared/tip-face.js): the pointer goes over an area once, and the pin
+// for its comment comes up. Drawn, since Herdr shows only the first frame of an animated picture. With less motion asked for,
+// or with a tooltip right before it, it's the end of that at once.
+const DRAG = { x: 64, y: 22, wide: 104, high: 44 },
+  DRAGS = { duration: 600, delay: 150, easing: "ease-in-out" },
+  PINS = { duration: 150, delay: 720, easing: "ease-out" };
+export const DRAGGED = {
+  wide: 216,
+  tall: 88,
+  draw(t, up) {
+    // With less motion it's all there from the start, and stays so while the tooltip fades.
+    const there = up || isStill();
+    const { x, y, wide, high } = DRAG,
+      moves = (el, ...sides) => (isStill() ? el : sides.reduce((e, side) => e.transition(side, DRAGS), el)),
+      block = (left, top, w, h) => div().absolute().left(left).top(top).w(w).h(h).rounded(3).bg(`${t.foreground}26`);
+    return div()
+      .id("dragged")
+      .relative()
+      .w(this.wide)
+      .h(this.tall)
+      .overflow_hidden()
+      .rounded(6)
+      .border_1()
+      .border_color(lookOf(t).line)
+      .bg(t.background)
+      .child(block(12, 12, 40, 62))
+      .child(block(72, 30, 88, 8))
+      .child(block(72, 46, 60, 8))
+      .child(block(190, 38, 14, 36))
+      .child(
+        moves(
+          div()
+            .id("dragged-area")
+            .absolute()
+            .left(x)
+            .top(y)
+            .w(there ? wide : 0)
+            .h(there ? high : 0),
+          "width",
+          "height",
+        )
+          .border(2)
+          .border_color(t.focus)
+          .rounded(4),
+      )
+      .child(
+        moves(
+          div()
+            .id("dragged-pointer")
+            .absolute()
+            .left((there ? x + wide : x) - 3)
+            .top((there ? y + high : y) - 3),
+          "left",
+          "top",
+        ).child(svg("mods/tc-docs/pointer.svg").size(16).text_color(t.foreground)),
+      )
+      .child(
+        div()
+          .id("dragged-pin")
+          .absolute()
+          .left(0)
+          .top(0)
+          .opacity(there ? 1 : 0)
+          .map((el) => (isStill() ? el : el.transition("opacity", PINS)))
+          .child(pinAt(t, "dragged-drop", { x: x + wide + PIN_OFF - 6, y: y + 2, open: true }, SMALL_PIN)),
+      );
+  },
+};
 
 // The most of a picture a drag from one point to another takes in, in whole pixels. A circle is as wide as the longer way.
 export function areaFrom(from, to, shape, { width, height }) {

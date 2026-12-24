@@ -190,7 +190,7 @@ import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { VERDICT, WHOLE, anchorOf, commentsOn, placeOf } from "./comment-store.js";
 import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Pictures } from "./pictures.js";
-import { PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn } from "./pins.js";
+import { DRAGGED, PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn } from "./pins.js";
 import { RightMenu } from "./right-menu.js";
 import { ChangeCards, switchMark, switchTip } from "./shared/changed.js";
 import { barIn, isZoomed, keepsKeys, pastContents, sayBar } from "./shared/page-bar.js";
@@ -6700,7 +6700,9 @@ export default class Docs extends View {
           .text_color(on ? t.focus : last?.sent ? t.muted : t.foreground),
       ),
       on,
-      on ? { title: "Stop commenting", keys: ["Esc"] } : "Comment on a spot or an area",
+      on
+        ? { title: "Stop commenting", keys: ["Esc"] }
+        : { title: "Comment on part of the picture", under: "Click a spot, or drag over an area", picture: DRAGGED },
       t,
       (cx) => {
         cx.stop_propagation();
