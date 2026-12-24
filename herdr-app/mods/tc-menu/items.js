@@ -38,14 +38,15 @@ export function paneRows({ pane, terminal }) {
     term = all.find((one) => one.address === terminal),
     parent = term?.parent && all.find((one) => one.address === term.parent),
     here = panes().find((one) => one.pane === pane),
-    inTab = Boolean(here);
+    inTab = Boolean(here),
+    split = inTab && panes().some((one) => one.tab === here.tab && one.pane !== pane); // One alone fills the tab already.
   // Once they go to the program, Shift+right-click still opens this menu.
   const toProgram = term?.labels?.["herdr.right-click"] === "program";
   return [
     inTab && command("Rename", "square-pen", "pane.rename", { pane }, { go: () => rename("pane", pane) }),
     inTab && command("Split right", "panel-right", "pane.split", { direction: "right", pane }),
     inTab && command("Split down", "panel-bottom", "pane.split", { direction: "down", pane }),
-    inTab && command(here.zoomed ? "Show all panes" : "Zoom", "square", "pane.zoom", { pane }),
+    split && command(here.zoomed ? "Show all panes" : "Zoom", "square", "pane.zoom", { pane }),
     // Only to turn it off, once it's on. With no other row it's here too, since the menu would open empty.
     term &&
       (toProgram || (!inTab && !parent)) &&
@@ -61,6 +62,17 @@ export function paneRows({ pane, terminal }) {
         terminal: term.address,
       }),
     inTab && command("Close pane", "x", "pane.close", { pane }, { line: true, go: () => closePane(pane) }),
+  ].filter(Boolean);
+}
+
+// The button beside where a session alone in its tab works (tc-tabs): what the strip over it has in a split.
+export function strapRows({ pane }) {
+  const { cwd, branch } = panes().find((one) => one.pane === pane) ?? {};
+  return [
+    command("Split right", "panel-right", "pane.split", { direction: "right", pane }),
+    command("Split down", "panel-bottom", "pane.split", { direction: "down", pane }),
+    cwd && { ...copies("Copy folder path", cwd), line: true },
+    branch && { ...copies("Copy branch name", branch), id: "copy-branch", line: !cwd },
   ].filter(Boolean);
 }
 

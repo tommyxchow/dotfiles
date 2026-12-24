@@ -43,6 +43,11 @@ export const stripOver = () => {
   const { pane, asked } = strip();
   return asked === whoAsked() && allPages().some((p) => p.pane === pane) ? pane : null;
 };
+// One alone in the shown tab has no strip over it, and is the only one it can be.
+export const aloneShown = () => {
+  const here = panes().filter((p) => p.tab === focused()?.tab);
+  return here.length === 1 && here[0].mod === MOD ? here[0].pane : null;
+};
 
 // Herdr doesn't say which pane a split made either. So what's to be known of a new page is noted under a key first, with the tab
 // it's made in, or null for a new one, and the pages there were before it, and later which pane it became: { tab, not, at, page,

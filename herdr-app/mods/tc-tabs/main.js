@@ -28,6 +28,8 @@
 //   has the orange mark when the work of one out of view went wrong.
 // - Tabs never take the last stretch before Files and Changes, so there's always somewhere to grab the window (Herdr leaves
 //   10px there, and tabs take the rest).
+// - It's the only row over a session alone in its tab: where that works is said before Files and Changes, and a button beside it splits it
+//   and copies its folder or branch (Herdr has a second row with the same name and icon again). All of it gives way to the tabs.
 // - Colors, corners, text and icons are the look our mods share (shared/look.js), and Changes has a branch for its
 //   icon, which is Lucide's (ISC).
 
@@ -52,7 +54,7 @@ import { aside, landing, reordered, starts, total } from "./strip.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { STOPPED, TAB_AGENTS, TAB_ASKS } from "./shared/home-data.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { cutName, liveTerminals, markPx, picture, tabFace, tabMark, worst } from "./shared/tab.js";
+import { cutName, folderPath, liveTerminals, markPx, picture, tabFace, tabMark, whereIn, worst } from "./shared/tab.js";
 import { LOOK, closeHere, closeTab, look } from "./shared/close-tab.js";
 import { CloseTwice } from "./shared/close-twice.js";
 import { PASTE, pasteHere, rememberChat } from "./shared/paste.js";
@@ -60,6 +62,7 @@ import { named } from "./shared/counted.js";
 import { COUNT, setCounting, startCounting } from "./shared/use-count.js";
 import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
+import { codeWords, codeWordsPx } from "./shared/code-font.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { TEXT, ROW, ICON, dress, lookOf, mix, raised } from "./shared/look.js";
@@ -117,6 +120,11 @@ const START = 11,
   END = 8,
   GAP = 7;
 const around = (face) => START + ICON + GAP + GAP + markPx(face) + END;
+// The most of where a session works that's said, what's kept clear of it, and the button after it.
+const WHERE_MOST = 340,
+  DOT = " · ",
+  APART = 10,
+  MORE = ROW + APART;
 const openTabs = (n) => count(n, "open tab");
 
 // Black or white text, whichever reads better on a program's background.
@@ -501,6 +509,7 @@ export default class Tabs extends View {
 
   // Opens a menu that hangs under the button that was pressed, whose box is `under`, rather than over it at the pointer.
   hang(size, given, mod) {
+    this.motion.over.clear(); // Herdr never says the pointer left what this covers, so it would stay lit after.
     openMenu(this.under, size, given, mod, { gap: 4 });
   }
 
@@ -540,6 +549,56 @@ export default class Tabs extends View {
   }
   wantCards(on) {
     if ((shared(TAB_ASKS) ?? null) !== on) setShared(TAB_ASKS, on);
+  }
+
+  // Where the one session in the tab works, and the button for what else the strip over it has in a split. The words can be dragged as the
+  // bare row can. `room` is what's left beside the tabs: first the folder goes, then the branch, then the button.
+  strap(t, pane, name, room) {
+    const words = whereIn(pane, name),
+      wide = (some) => codeWordsPx(some.join(DOT)),
+      most = Math.min(WHERE_MOST, room - MORE - APART),
+      says = [words, words.slice(-1)].find((some) => some.length && wide(some) <= most) ?? [],
+      open = (at, gap) => {
+        this.motion.over.clear(); // As in `hang`.
+        openMenu(
+          at,
+          { width: 210, height: menuTall(pane.branch ? 4 : 3) },
+          { tab: "strap", target: { pane: pane.pane } },
+          undefined,
+          {
+            gap,
+          },
+        );
+      };
+    if (room < MORE) return null;
+    return h_flex()
+      .id("strap")
+      .h(TAB_HEIGHT)
+      .self_end()
+      .flex_none()
+      .items_center()
+      .gap(6)
+      .mr(APART - 2)
+      .on_mouse_down("right", (e, cx) => {
+        cx.stop_propagation();
+        open(e.position);
+      })
+      .when(says.length > 0, (el) =>
+        el.child(
+          div()
+            .id("where")
+            .flex_none()
+            .text_color(t.dim)
+            .map(codeWords())
+            .child(says.join(DOT))
+            .map(tipOn(t, "where", { title: folderPath(pane.cwd), under: pane.branch })),
+        ),
+      )
+      .child(
+        this.button(t, "more", svg("mods/tc-docs/ellipsis.svg").size(ICON), "Split, or copy its folder", () =>
+          open(this.under, 4),
+        ),
+      );
   }
 
   // The end of a tab, one size whatever is in it but a dot with a count: its mark, or a × where it has none. The open one's mark gives way to the ×
@@ -779,6 +838,7 @@ export default class Tabs extends View {
     const sheetColor =
       (onSheet.find((p) => p.zoomed) ?? (onSheet.length === 1 ? onSheet[0] : null))?.program_background ?? null;
     const sheet = sheetColor && { color: sheetColor, ink: inkOn(sheetColor) };
+    const alone = onSheet.length === 1 ? onSheet[0] : null;
     const faces = new Map(shown.map((tab) => [tab.id, tabFace(tab, allPanes, live)]));
     this.shown = shown;
     // Every tab as wide as it wants while they fit, then the widest ones less, and then all of them one width, going sideways.
@@ -1039,6 +1099,12 @@ export default class Tabs extends View {
         .when(panelLabels, (el) => el.child(label));
       return el.map(tipOn(t, `panel-${id}`, panelLabels ? null : label));
     };
+    // What's left between + and the panels, past the stretch that moves the window.
+    const tabsWide = (fits ? total(ids, this.widths) : whole * each) + this.lap + (listed ? button : 0),
+      strap =
+        alone?.terminal && panelLabels && this.widths.size === ids.length
+          ? this.strap(t, alone, faces.get(selected)?.name, tabWidth - tabsWide)
+          : null;
     const windowIcon = (name) => svg(`mods/tabs/win-${name}.svg`).size(windows && !compact ? 16 : 14);
     const caption = { size: compact ? 20 : windows ? 28 : 22, round: !windows };
     return (
@@ -1137,6 +1203,7 @@ export default class Tabs extends View {
             ),
         )
         .child(div().id("grab").flex_1().min_w(grab))
+        .children([strap].filter(Boolean))
         .child(
           h_flex()
             .h(TAB_HEIGHT)

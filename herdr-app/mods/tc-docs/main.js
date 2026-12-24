@@ -207,7 +207,7 @@ import { inkArea, isBeside } from "./ink.js";
 import { Pen, RED, marksOf } from "./pen.js";
 import { RightMenu } from "./right-menu.js";
 import { switchMark, switchTip } from "./shared/changed.js";
-import { barIn, isZoomed, keepsKeys, pastContents, sayBar } from "./shared/page-bar.js";
+import { PageRow, barIn, isZoomed, keepsKeys, pastContents, rowKey, sayBar } from "./shared/page-bar.js";
 import { sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
 import {
@@ -244,6 +244,7 @@ import {
   noteOn,
   keepNote,
   isFor,
+  aloneShown,
   askWho,
   stripOver,
   whoAsked,
@@ -324,7 +325,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
 import { clock, count, datesOf, day, daysAgo, momentTip, thousands } from "./shared/format.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
-import { MELTS, pageEdge, pageLamp, turned } from "./shared/lamp.js";
+import { HEAD as HEAD_TALL, MELTS, pageEdge, pageLamp, turned } from "./shared/lamp.js";
 import { quoted } from "./shared/notice.js";
 import { glow, edgeRed } from "./glow.js";
 import { isNewSection, outlineOf, readingAt } from "./outline.js";
@@ -605,6 +606,7 @@ export default class Docs extends View {
       this.activity.handBack = () => this.handle.focus();
       this.home = new HomePage(this.activity.log, this.activity.onPage);
       this.rowViews = new RowViews(); // The list's.
+      this.topRow = cx.new(PageRow, { own: this }); // For when it's alone in its tab, with no header over it.
       // Herdr makes scroll handles only outside a render, so each is made as its doc opens.
       this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
       this.savedAt = new Map(); // Where docs saved while another was up go on from, by key.
@@ -2229,14 +2231,32 @@ export default class Docs extends View {
       resuming: true,
     };
   }
-  // Which pane it's in, by the strip over it (shared/pages.js): it asks in its first draw and hears it in the next.
+  // Alone in its tab it has its own row over it, and beside something Herdr's header has that.
+  withRow(page, cx) {
+    if (checking() || onHalf(this.at ?? focused()?.tab)) return page;
+    const key = this.me ? rowKey(this.me) : JSON.stringify([aloneShown(), this.lampSaid?.hue, this.lampSaid?.waiting]);
+    if (key !== this.rowKey) {
+      this.rowKey = key;
+      cx.timer.after(0, (cx) => cx.notify(this.topRow));
+    }
+    return v_flex()
+      .size_full()
+      .child(div().h(HEAD_TALL).w_full().flex_none().child(this.topRow))
+      .child(div().flex_1().min_h(0).w_full().child(page));
+  }
+  // Which pane it's in, by the strip over it (shared/pages.js): it asks in its first draw and hears it in the next. Alone in its tab
+  // it's in that one, once the same tab was shown at both: it can be drawn a moment before its own is, and then it asks again.
   lookUp(cx) {
     if (this.me || this.onlyPicture || checking()) return;
     const asked = whoAsked(),
-      pane = this.sawAsked !== undefined && asked !== this.sawAsked ? stripOver() : null;
+      tab = focused()?.tab,
+      heard = this.sawAsked !== undefined && asked !== this.sawAsked,
+      pane = heard ? (stripOver() ?? (tab === this.askedIn ? aloneShown() : null)) : null;
     this.sawAsked = asked;
+    const moved = tab !== this.askedIn;
+    this.askedIn = tab;
     if (pane) cx.timer.after(0, (cx) => this.foundPane(pane, cx));
-    else if (!this.askedWho) {
+    else if (!this.askedWho || (heard && moved && this.askedWho < 3)) {
       this.askedWho++;
       cx.timer.after(0, askWho);
     }
@@ -7491,7 +7511,7 @@ export default class Docs extends View {
   // frame: with the page first, the light was cut at the row for a moment each time it turned.
   lamp(t, cx) {
     const says = this.lampNow(),
-      said = this.me ? (lampIn(this.me) ?? says) : says;
+      said = (this.lampSaid = this.me ? (lampIn(this.me) ?? says) : says);
     if (this.me && JSON.stringify(says) !== JSON.stringify(lampIn(this.me)))
       cx.timer.after(0, () => sayLamp(this.me, this.lampNow())); // Not in a draw, since the page is drawn again for it. Asked again, since the window's new height comes a draw before the page's.
     return {
@@ -7615,7 +7635,7 @@ export default class Docs extends View {
                     : this.rowViews.drawing(cx, () => this.list(t, cx), { most: this.rowsInSight() }),
                 );
     if (this.here() === HOME) this.light = this.home.light;
-    return (
+    return this.withRow(
       v_flex()
         .id("docs")
         .map(tipRoom(t, "docs", 8))
@@ -7723,7 +7743,8 @@ export default class Docs extends View {
               })
               .child(on.place(t, this.pane, { width: this.width, height: this.height }, settings().zoom ?? 1)),
           );
-        })
+        }),
+      cx,
     );
   }
 }

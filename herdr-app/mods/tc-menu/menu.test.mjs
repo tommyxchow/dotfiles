@@ -51,7 +51,11 @@ const git = (top, common) => async (_cmd, args) => ({
 
 test("a terminal's menu acts on the one that was clicked, and leaves out the pane's rows where it has none", async () => {
   const menu = await open({ tab: "pane", target: { pane: "p1", terminal: "k1" } });
-  assert.deepEqual(menu.names(), ["Rename", "Split right", "Split down", "Zoom", "Close pane"]);
+  assert.deepEqual(
+    menu.names(),
+    ["Rename", "Split right", "Split down", "Close pane"],
+    "one alone fills its tab already",
+  );
   menu.click("menu-pane.split-down");
   assert.deepEqual(menu.ran(), [["pane.split", { direction: "down", pane: "p1" }]]);
   const loose = await open({ tab: "pane", target: { pane: "block", terminal: "k1" } });
@@ -71,10 +75,35 @@ test("a terminal's menu acts on the one that was clicked, and leaves out the pan
 test("the row that zooms a pane says what it does to one that's zoomed already", async () => {
   const menu = await open(
     { tab: "pane", target: { pane: "p1", terminal: "k1" } },
-    { panes: [{ ...PANE, zoomed: true }] },
+    {
+      panes: [
+        { ...PANE, zoomed: true },
+        { ...PANE, pane: "p2" },
+      ],
+    },
   );
   assert.ok(menu.names().includes("Show all panes"));
   assert.ok(!menu.names().includes("Zoom"));
+  const split = await open(
+    { tab: "pane", target: { pane: "p1", terminal: "k1" } },
+    { panes: [PANE, { ...PANE, pane: "p2" }] },
+  );
+  assert.ok(split.names().includes("Zoom"));
+});
+
+test("the button for a session alone in its tab splits it and copies its folder and branch, each only where there is one", async () => {
+  const strap = { tab: "strap", target: { pane: "p1" } },
+    both = await open(strap, { panes: [{ ...PANE, branch: "nav" }] }),
+    copied = [];
+  assert.deepEqual(both.names(), ["Split right", "Split down", "Copy folder path", "Copy branch name"]);
+  for (const [id, words] of [
+    ["menu-copy", "/code/api"],
+    ["menu-copy-branch", "nav"],
+  ]) {
+    find(both.draw(), id).handlers.on_click({}, { notify() {}, write_to_clipboard: (text) => copied.push(text) });
+    assert.equal(copied.at(-1), words);
+  }
+  assert.deepEqual((await open(strap)).names(), ["Split right", "Split down", "Copy folder path"]);
 });
 
 test("a terminal that sends its right-clicks on keeps the row that turns it off", async () => {

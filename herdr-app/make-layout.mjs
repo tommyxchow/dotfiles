@@ -89,6 +89,10 @@ const OPTIONS = ["pane_gaps"];
 // The line around the pane you're in. Herdr's is a full blue frame, which ran along a page's light and cut it. Gray says it too, with the others dimmed.
 const FOCUS = { width: 1, color: "input" };
 
+// The strip is only over the panes of a split. Herdr's is over a tab's one pane too, right under a tab that says the same.
+// What that costs: with no strip, Herdr doesn't carry a program's own background on to the sheet's edges and its tab.
+const LONE = false;
+
 export function tcLayout(main, version, { panels } = CUSTOM) {
   const swap = (node) => {
     const ours = (content) =>
@@ -98,7 +102,12 @@ export function tcLayout(main, version, { panels } = CUSTOM) {
     const content = strip
       ? {
           ...node.content,
-          pane: { ...node.content.pane, focus: FOCUS, header: { ...node.content.pane.header, content: ours(strip) } },
+          pane: {
+            ...node.content.pane,
+            focus: FOCUS,
+            lone: LONE,
+            header: { ...node.content.pane.header, content: ours(strip) },
+          },
         }
       : ours(node.content);
     return {

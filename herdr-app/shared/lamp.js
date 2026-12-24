@@ -130,9 +130,9 @@ const overPage = (wide) => ({
   page: true,
   wide,
 });
-// The row over a page is another mod's (page-bar.js), so each draws its own part of the one lamp, which stands at the pane's top edge.
+// The row over a page is another view's (page-bar.js), so each draws its own part of the one lamp, which stands at the pane's top edge.
 // `light` is what the page says of it, as { id, hue, waiting, flares, off, at, inside }, `wide` how wide both are, and HEAD how tall that row is.
-const HEAD = 32;
+export const HEAD = 32;
 // Once the page is scrolled (`off`), it melts into that row with no line between them, since one there read as a border: a cover in the page's
 // color takes the light out from behind the words, and one in the row leaves KEPT of it at the top and none at its foot. The light itself
 // never changes, and both covers are as strong where they meet and take as long, so no moment of the way there or back has a cut. A light

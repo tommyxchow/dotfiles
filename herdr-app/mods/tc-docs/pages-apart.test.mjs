@@ -1,6 +1,6 @@
 // Several of our pages up at once in one tab. Herdr here is a stand-in that really splits, swaps and closes panes, and like the real
-// one it lists a new pane only after the call that made it, every page on screen hears each command, and the strip over a page is
-// drawn right before it.
+// one it lists a new pane only after the call that made it, every page on screen hears each command, and the strip over a page in a
+// split is drawn right before it. One alone in its tab has none.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, nested } from "../../test/fake-host.mjs";
@@ -101,7 +101,8 @@ async function desk(panes = [{ pane: "k", tab: "t", terminal: "session" }], { op
     page.init(null, cx);
     Object.assign(page, { width: 1000, height: 900 });
     const draw = () => {
-      pages.stripDrawn(pane);
+      const { tab } = state.panes.find((p) => p.pane === pane);
+      if (state.panes.filter((p) => p.tab === tab).length > 1) pages.stripDrawn(pane);
       page.render(cx);
       for (const fn of soon.splice(0)) fn(cx);
     };
@@ -264,6 +265,28 @@ test("to the other side of the same pane they trade places, so neither ends up s
   Object.assign(page, { width: 1000, height: 400 });
   page.move(across);
   assert.deepEqual(order(), now, "and to where it is already is nowhere");
+});
+
+test("a page alone in its tab, with no strip over it, knows its pane by its second draw, and never takes another tab's", async () => {
+  const it = await desk([{ pane: "home", tab: "t", mod: "tc-docs" }]),
+    { default: Docs } = await loadMod("tc-docs/main.js"),
+    soon = [],
+    cx = Object.assign(Object.create(it.cx("home")), { timer: { every() {}, after: (ms, fn) => ms || soon.push(fn) } }),
+    fresh = new Docs(),
+    draw = () => {
+      fresh.render(cx);
+      for (const fn of soon.splice(0)) fn(cx);
+    };
+  fresh.init(null, cx);
+  // Drawn a moment before its own tab counts as the shown one.
+  draw();
+  it.state.panes = [...it.state.panes, { pane: "new", tab: "u", mod: "tc-docs" }];
+  it.state.spaces[0].tabs.push({ id: "u", name: "Docs", named: true });
+  it.state.focused = { tab: "u", pane: "new" };
+  draw();
+  assert.equal(fresh.me, null, "the tab changed since it asked, so it asks again");
+  draw();
+  assert.equal(fresh.me, "new");
 });
 
 test("a restart brings each page back where it was, on what it had, and a tab from before opens as it was", async () => {

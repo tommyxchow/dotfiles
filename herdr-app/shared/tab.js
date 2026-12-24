@@ -11,6 +11,7 @@ import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
 import { MOD, PAGES, gave, pageIn, pageOf } from "./pages.js";
 import { PANELS } from "./panel-tab.js";
+import { projectOf } from "./projects.js";
 import { ownTitle } from "./titles.js";
 import { agentsNow, isLimited, waitingOnly } from "./waiting.js";
 import { MARKS, YOURS, rowMark, stateName, urgency, yoursOf } from "./work-states.js";
@@ -23,6 +24,20 @@ export function folderName(cwd) {
   const path = (cwd ?? "").replace(/[\\/]+/g, "/").replace(/(.)\/$/, "$1"),
     own = home().replace(/[\\/]+/g, "/");
   return path.toLowerCase() === own.toLowerCase() ? "~" : path.split("/").pop() || path || null;
+}
+
+// The whole of it, with ~ for home. Windows says a path with either slash and any case.
+export function folderPath(cwd) {
+  if (!cwd) return "";
+  const [path, own] = [cwd, home()].map((one) => one.replace(/\\/g, "/")),
+    inHome = `${path}/`.toLowerCase().startsWith(`${own}/`.toLowerCase());
+  return inHome ? `~${path.slice(own.length)}` : cwd;
+}
+// Where a pane works, in the fewest words: its project, or else its folder, and its branch. A folder that `called` says already is left out,
+// and so is a worktree's, which only says its branch over again.
+export function whereIn({ terminal, cwd, branch }, called) {
+  const folder = projectOf({ address: terminal }) ?? folderName(cwd);
+  return [folder?.toLowerCase() === called?.toLowerCase() ? null : folder, branch || null].filter(Boolean);
 }
 
 // One pane's name. `k` is its terminal, from terminals(). A name someone gave comes first. A shell with nothing

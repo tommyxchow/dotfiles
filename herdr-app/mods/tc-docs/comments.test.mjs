@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, icons, kids, style, text } from "../../test/fake-host.mjs";
+import { host, loadMod, nested, find, findAll, icons, kids, style, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -22,6 +22,7 @@ const HQ = {
 
 function context(copied) {
   const cx = {
+    new: (View, props) => nested(View, props, cx),
     notify() {},
     theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }),
     stop_propagation() {},

@@ -6,7 +6,8 @@ import { host, loadMod } from "../test/fake-host.mjs";
 const heard = ({ says }) => [says.title, says.under].filter(Boolean).join(" · ");
 
 const { MARKS } = await loadMod("../shared/work-states.js"),
-  { askedOf, paneState, tabFace, tabMark, markPx, folderName, liveTerminals } = await loadMod("../shared/tab.js"),
+  { askedOf, paneState, tabFace, tabMark, markPx, folderName, folderPath, liveTerminals, whereIn } =
+    await loadMod("../shared/tab.js"),
   { ICON } = await loadMod("../shared/look.js");
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" },
   shell = { name: "pwsh", shell: true, icon: "shell.svg", tint: true },
@@ -63,6 +64,24 @@ test("a tab says what is open in it", () => {
   assert.equal(face(beside, { panes: beside, shared: byPage, ...left }).name, "shop", "or got a terminal beside it");
   assert.equal(face(beside, { ...shows("home"), panes: beside, ...left }).name, "Home", "but not a name you gave it");
   assert.equal(face([]).name, "Terminal", "one with nothing in it yet");
+});
+
+test("where a session works is its project and branch, and says nothing its tab says already", () => {
+  const at = { terminal: "k1", cwd: "C:\\Users\\sam\\trees\\sam-nav", branch: "sam/nav" };
+  host.reset({
+    home: "C:\\Users\\sam",
+    shared: { "tc.projects": { active: [], of: { k1: "billing" }, names: {}, spaces: {} } },
+  });
+  assert.deepEqual(whereIn(at, "nav"), ["billing", "sam/nav"], "a worktree's folder would only say its branch again");
+  assert.deepEqual(
+    whereIn({ ...at, terminal: "k2" }, "nav"),
+    ["sam-nav", "sam/nav"],
+    "with no project known, its folder",
+  );
+  assert.deepEqual(whereIn({ ...at, terminal: "k2" }, "Sam-Nav"), ["sam/nav"]);
+  assert.deepEqual(whereIn({ ...at, terminal: "k2", branch: null }, "sam-nav"), []);
+  assert.equal(folderPath("c:/users/SAM/code"), "~/code");
+  assert.equal(folderPath("C:\\Users\\samuel"), "C:\\Users\\samuel");
 });
 
 test("a name someone gave wins, and one Herdr made from the program doesn't", () => {

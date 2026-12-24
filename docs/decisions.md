@@ -538,10 +538,20 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   other. The sidebar says where to go, the row of tabs holds sessions, and the
   row over a page is about that page: Back and Forward, its name, the open docs
   and a doc's tools. What it gives up is going from one page to the next
-  without moving to the sidebar. That row is drawn in Herdr's own header over
-  the pane, since a header can't be left off one pane and a bar inside the page
-  made two rows, 76 pixels in place of 32. Only the `tc` layout has that header,
-  so in one of Herdr's own a page has no row, only its keys and commands.
+  without moving to the sidebar. Beside something else in its tab that row is
+  drawn in Herdr's own header over the pane, since a bar inside the page made
+  two rows there, 76 pixels in place of 32. Alone in its tab there's no header
+  (next entry), and the page draws the same row itself.
+
+- **A session alone in its tab has one row over it, not two (2026-12-24).** The
+  strip under the tabs had the same icon, name, mark and × as the open tab. Now
+  only the panes of a split have it (`lone` in `make-layout.mjs`), and the
+  terminal gets those 32 pixels. What only the strip said is in the row of tabs,
+  before Files and Changes: the project and branch, and one ⋯ button to split
+  and to copy either. All of it gives way before a tab or a word of Files and
+  Changes does. What it gives up: a program that paints its own background, like
+  OpenCode with another theme, now sits inside a margin in place of coloring the
+  sheet and its tab, since Herdr does that only under a strip.
 
 - **Those four are on the sidebar's top row, by name (2026-12-22, my pick
   82d).** Search is an icon at the row's end, with its shortcut in the tooltip,

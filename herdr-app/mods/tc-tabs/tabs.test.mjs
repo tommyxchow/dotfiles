@@ -171,6 +171,42 @@ test("a click opens a tab when it's let go on it, and a drag opens none", async 
   assert.equal(r.ran("tab.select").length, 2);
 });
 
+test("a session alone in its tab says where it works beside the tabs, which gives way to them, and a split's strips say it instead", async () => {
+  const at = { cwd: "/code/api", branch: "nav" },
+    pane = { tab: "one", pane: "p1", terminal: "k-one", program: claude, ...at },
+    { row, draw } = await open({ names: ["one"], panes: [pane] }),
+    says = () => {
+      const where = find(draw(), "where");
+      return where && text(where);
+    };
+  row.rowWidth = 1400;
+  assert.equal(says(), "api · nav");
+  // A right click on it and its button open the same menu.
+  find(draw(), "more").handlers["on_mouse_down left"](
+    { bounds: { x: 900, y: 10, width: 28, height: 28 } },
+    { stop_propagation() {} },
+  );
+  find(draw(), "more").handlers.on_click({}, {});
+  assert.deepEqual(host.ran.at(-1)[1].props.target, { pane: "p1" });
+  row.motion.over.add("more");
+  find(draw(), "more").handlers.on_click({}, {});
+  assert.ok(!row.motion.has("more"), "it isn't left lit under its own menu");
+  const order = [];
+  for (let wide = 1400; wide > 300; wide -= 5) {
+    row.rowWidth = wide;
+    const now = [says() ?? "", Boolean(find(draw(), "more")), Boolean(find(draw(), "panel-files"))].join();
+    if (order.at(-1) !== now) order.push(now);
+  }
+  assert.deepEqual(
+    order.slice(0, 4),
+    ["api · nav,true,true", "nav,true,true", ",true,true", ",false,true"],
+    "all of it goes before Files does",
+  );
+  row.rowWidth = 1400;
+  host.state.panes = [pane, { ...pane, pane: "p2", terminal: "k2" }];
+  assert.ok(!find(draw(), "strap"));
+});
+
 test("the middle button closes the tab it was pressed and let go on", async () => {
   const r = await open(),
     middle = (id, way) => r.tab(id).handlers[`on_mouse_${way} middle`](r.at(150), r.cx);

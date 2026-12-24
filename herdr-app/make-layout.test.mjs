@@ -24,8 +24,19 @@ test("the strip over each terminal is ours, the line around the one you're in is
   };
   assert.deepEqual(at(tcLayout(from, "0.1.20"), 1, 1).content, {
     kind: "workspace",
-    pane: { gap: 1, focus: { width: 1, color: "input" }, header: { size: 30, content: { mod: "tc-pane" } } },
+    pane: {
+      gap: 1,
+      focus: { width: 1, color: "input" },
+      lone: false,
+      header: { size: 30, content: { mod: "tc-pane" } },
+    },
   });
+});
+
+test("a session alone in its tab has only the tab over it, though Herdr's own layout has a strip there too", () => {
+  const from = main();
+  at(from, 1, 1).content = { kind: "workspace", pane: { lone: true, header: { content: { mod: "sheet-pane" } } } };
+  assert.equal(at(tcLayout(from, "0.1.20"), 1, 1).content.pane.lone, false);
 });
 
 test("a right-click in a terminal opens our menu", () => {

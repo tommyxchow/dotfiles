@@ -3,12 +3,13 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod } from "../../test/fake-host.mjs";
+import { host, loadMod, nested } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const PLANS = "/fake/home/.claude/plans";
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const cx = {
+  new: (View, props) => nested(View, props, cx),
   notify() {},
   spawn: (fn) => void fn(cx),
   sleep: settle, // It lets the other page go on.

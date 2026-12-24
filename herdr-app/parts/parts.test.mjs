@@ -55,6 +55,7 @@ const NOT_ALONE = {
   // Only how something moves, waits or is put in its place.
   "Glide, Finishes, HandOver, Placing, RowViews, KeepTyping, lights, shaded, tipRoom, scrollAnchor": "nothing to see",
   "TabStrip, Counted, Gists, ActivityLog, LogReader, ChatCopy": "keeps what the parts draw",
+  PageRow: "the row over a page, drawn as the page's own",
   scrollBar: "there only while a pointer is on what scrolls",
 };
 // One that only puts others together: it takes the theme first and gives back one of ours.

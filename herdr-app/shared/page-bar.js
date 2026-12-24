@@ -1,29 +1,30 @@
 // The one row over Home, Agents, Docs and Activity: Back and Forward, which page it is, the open docs, and a doc's tools.
-// Herdr puts a header over every pane, and a mod can't leave it off one, so a row in the page was a second one. The page
-// says what its row holds, and tc-pane draws that in the header. A press runs the page's own command, as a key does.
+// The page says what its row holds. Beside something else in its tab, tc-pane draws that in the header Herdr puts over each pane of
+// a split, so there it's one row and not two. Alone in its tab there's no header, and the page has the row in itself (`PageRow`).
+// A press runs the page's own command, as a key does.
 
-import { div, svg } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { run, settings } from "herdr";
-import { spaces } from "./one-read.js";
+import { checking, run, settings, theme } from "herdr";
+import { panes, spaces } from "./one-read.js";
 import { iconButton, toggleButton } from "./buttons.js";
-import { changedDot, switchMark, switchTip } from "./changed.js";
+import { changeKey, changedDot, switchMark, switchTip } from "./changed.js";
 import { PLACES, amongMany, closeHalf, onHalf, placeOf, usual, whyNot } from "./docs-open.js";
 import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
 import { textPx } from "./lines.js";
-import { ICON, ROW, TEXT, UI_FONT, lookOf, nested } from "./look.js";
+import { ICON, ROW, TEXT, UI_FONT, dress, lookOf, nested } from "./look.js";
 import { headLamp } from "./lamp.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, lit } from "./motion.js";
-import { BAR, PAGES, lampIn, pageIn, pageOf, stillThere } from "./pages.js";
+import { BAR, LAMPS, PAGES, aloneShown, lampIn, pageIn, pageOf, stillThere } from "./pages.js";
 import { active, isMany, only, showOnly } from "./projects.js";
 import { SERIFS } from "./serifs.js";
 import { findKeys } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
 import { TabStrip, evenly, widest } from "./tab-strip.js";
 import { tipOn, tipRoom } from "./tip.js";
-import { tellKept, toldKept } from "./tell.js";
+import { hear, tellKept, toldKept } from "./tell.js";
 import { rowMark } from "./work-states.js";
 
 const OWN = "mods/tc-docs";
@@ -90,6 +91,37 @@ export const pastContents = ({ pile, docs }, half, width, zoomed) =>
   (pile ? pilePx(pile.rows.length, nextStays({ pile, docs }), width - (half ? HALF : 0), half) : 0) +
   (half ? HALF : 0);
 
+// The row in a page that's alone in its tab, a view of its own, so the pointer on one of its buttons draws the row and not the page.
+// `own` is the page, and its `me` the pane it's in, once it knows. Until then it's the only one it can be, or the row would come in a moment later.
+export class PageRow extends View {
+  init({ own }, cx) {
+    this.own = own;
+    this.bar = new PageBar(cx);
+    if (!checking()) hear(this, cx, [BAR, LAMPS], (cx) => cx.notify());
+  }
+  render(cx) {
+    return this.bar.motion.drawing(cx, () => {
+      const t = dress(this.bar.motion.on(theme(), cx)),
+        me = this.own.me ?? aloneShown(),
+        pane = panes().find((one) => one.pane === me);
+      return pane
+        ? this.bar.draw(t, pane, barIn(me), cx, lampIn(me) ?? this.own.lampSaid)
+        : div().size_full().bg(t.background);
+    });
+  }
+}
+
+// What it's drawn from that nobody tells it, for the page to have it drawn again only when that changes.
+export const rowKey = (pane) =>
+  JSON.stringify([
+    panes().find((one) => one.pane === pane),
+    theme(),
+    settings().zoom,
+    [usual(), whyNot(pane, "beside"), placeOf(pane)],
+    [active(), only()],
+    PAGES.map(({ id }) => changeKey(PAGE_PARTS[id] ?? id)),
+  ]);
+
 export class PageBar {
   constructor(cx) {
     this.motion = new Motion();
@@ -112,8 +144,8 @@ export class PageBar {
     run(`tc-docs.to=${this.pane} press=${command}`);
   }
 
-  // `pane` is Herdr's, with the page in it, and `bar` what the page says.
-  draw(t, { pane, tab, zoomed, focused = true }, bar, cx) {
+  // `pane` is Herdr's, with the page in it, `bar` what the page says, and `light` its lamp.
+  draw(t, { pane, tab, zoomed, focused = true }, bar, cx, light = lampIn(pane)) {
     this.pane = pane;
     this.watching ??= cx.timer.every(200, (cx) => {
       for (const one of [this.pages, this.places, this.projects, this.look, this.list, this.pile, this.asks])
@@ -188,7 +220,6 @@ export class PageBar {
           .when(Boolean(pile && doc), (e) => e.child(this.needing(t, pile, width, half, nextStays(bar)))),
       );
     // An even line height, or the words sit a pixel above their icons.
-    const light = lampIn(pane);
     return (
       h_flex()
         .id("page-bar")

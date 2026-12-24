@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tempFolder } from "../../test/temp-folder.mjs";
-import { host, loadMod, find, findAll, kids, style } from "../../test/fake-host.mjs";
+import { host, loadMod, nested, find, findAll, kids, style } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 
 const TALL = 800,
@@ -47,6 +47,7 @@ async function open(lines, shared = {}) {
     asked = null,
     tops = [];
   const cx = {
+    new: (View, props) => nested(View, props, cx),
     notify() {
       dirty = true;
     },

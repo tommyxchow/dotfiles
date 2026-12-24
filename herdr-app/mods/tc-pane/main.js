@@ -1,5 +1,6 @@
 // Modified by tc from Herdr's sheet-pane (version in mod.json), under the Apache License 2.0 (herdr-app/LICENSE in the
 // dotfiles repo). The strip over each terminal in the `tc` layout. Changes here:
+// - It's only over the panes of a split (make-layout.mjs). A session alone in its tab has the tab, which says the same (tc-tabs).
 // - Over Home, Agents, Docs and Activity it's the page's own row (shared/page-bar.js), so a page has one and not two.
 // - Its × asks first when the session in it is still working or waits on you, and else closes on a second press, with what that would
 //   lose in its tooltip (shared/close-twice.js). Herdr's ends it at once.
@@ -12,14 +13,14 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { checking, props, run, theme, home } from "herdr";
+import { checking, props, run, theme } from "herdr";
 import { panes } from "./shared/one-read.js";
 import { CloseTwice } from "./shared/close-twice.js";
 import { codeWords } from "./shared/code-font.js";
 import { dress } from "./shared/look.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
 import { BAR, LAMPS, stripDrawn } from "./shared/pages.js";
-import { liveTerminals, markOf, stripName } from "./shared/tab.js";
+import { folderPath, liveTerminals, markOf, stripName } from "./shared/tab.js";
 import { keysFor } from "./shared/shortcut.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { hear } from "./shared/tell.js";
@@ -28,14 +29,6 @@ import { stateMark, stateName } from "./shared/work-states.js";
 function icon(p, size, color) {
   if (!p?.icon) return null;
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
-}
-
-function folder(cwd) {
-  if (!cwd) return "";
-  // Windows says a path with either slash and any case.
-  const [path, h] = [cwd, home()].map((one) => one.replace(/\\/g, "/")),
-    inHome = `${path}/`.toLowerCase().startsWith(`${h}/`.toLowerCase());
-  return inHome ? `~${path.slice(h.length)}` : cwd;
 }
 
 function programInk(theme, background) {
@@ -202,7 +195,9 @@ export default class Pane extends View {
             .min_w(0)
             .items_baseline()
             .text_color(t.dim)
-            .child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_start().map(inCode).child(folder(p.cwd)))
+            .child(
+              div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_start().map(inCode).child(folderPath(p.cwd)),
+            )
             .when(Boolean(p.branch), (e) =>
               e
                 .child(div().flex_none().child("\u00a0·\u00a0"))
