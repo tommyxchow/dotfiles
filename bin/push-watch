@@ -305,6 +305,7 @@ first_red() {
 # no_mac_yet: whether every run still going waits only for a Mac, while another has passed. Such a run says so by a
 # job that calls it off when no Mac comes, as mac.yml's does, so its repo already counts it as nothing. It drops
 # them from `runs` and names their jobs in `unmet`. Once a Mac has started, that run can go red and is waited for.
+# One that is pending waits behind another push's run, as mac.yml has them take turns.
 call_off="call it off when no Mac is free"
 no_mac_yet() {
   local id status names all=
@@ -313,7 +314,7 @@ no_mac_yet() {
     [ "$status" != completed ] || continue
     names=$(PW_OFF=$call_off limited 30 gh run view "$id" -R "$repo" --json jobs --jq '
       [.jobs[] | select(.name != env.PW_OFF)] as $rest
-      | select(any(.jobs[]; .name == env.PW_OFF) and $rest != [] and all($rest[]; .status == "queued"))
+      | select(any(.jobs[]; .name == env.PW_OFF) and $rest != [] and all($rest[]; .status | IN("queued", "pending")))
       | $rest | map(.name) | join(", ")' 2>/dev/null) && [ -n "$names" ] || return
     all="$all, $names"
   done <<<"$runs"
