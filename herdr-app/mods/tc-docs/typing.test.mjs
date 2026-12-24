@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { dress } from "../../shared/look.js";
 import { host, loadMod, find, text, theme } from "../../test/fake-host.mjs";
 
-const NAV = { name: "nav", address: "t7" };
+const NAV = { name: "nav", address: "t7" },
+  DOC = { path: "/docs/a.md", hash: "h1" };
 // The session's tab comes up on the second look, as Herdr's does.
 async function start({ status = "idle", shown = true, clipboard = "mine" } = {}) {
   const notes = [],
@@ -38,7 +39,7 @@ async function start({ status = "idle", shown = true, clipboard = "mine" } = {})
 test("words are pasted once the session is on screen, unsent, and the clipboard comes back", async () => {
   const { typeInto, cx, clip, ran } = await start();
   assert.equal(await typeInto(NAV, "yes", null, cx), true);
-  assert.deepEqual(ran(), ["pane.focus", "terminal.paste", "openOverlay"]);
+  assert.deepEqual(ran(), ["pane.focus", "terminal.paste"]);
   assert.deepEqual(clip.all, ["yes", "mine"]);
 });
 
@@ -107,22 +108,61 @@ test("a second click while the session is coming up types nothing more", async (
 test("with no text to put back, the words stay copied and the bar is told", async () => {
   const { typeInto, cx, clip } = await start({ clipboard: undefined });
   clip.text = undefined;
-  await typeInto(NAV, "yes", null, cx);
+  await typeInto(NAV, "yes", DOC, cx);
   assert.equal(clip.text, "yes");
   assert.equal(host.ran.find(([name]) => name === "openOverlay")[1].props.copied, true);
+});
+
+test("without a doc there's no bar, so a note says the words stay copied", async () => {
+  const { typeInto, cx, clip, notes, ran } = await start({ clipboard: undefined });
+  clip.text = undefined;
+  await typeInto(NAV, "yes", null, cx);
+  assert.ok(!ran().includes("openOverlay"));
+  assert.match(notes[0].body, /still copied/);
+});
+
+test("a second bar takes the first one's place", async () => {
+  const { typeInto, cx } = await start();
+  await typeInto(NAV, "yes", DOC, cx);
+  const first = `overlay-${host.ran.length}`;
+  await typeInto(NAV, "no", DOC, cx);
+  assert.equal(host.state.closed, first);
+});
+
+test("the bar is over the session, clear of the panels that are open, at any zoom", async () => {
+  const at = async (blocks, zoom = 1) => {
+    const { typeInto, cx } = await start();
+    host.state.settings = { ...host.state.settings, zoom };
+    host.state.layout = { id: "root", children: blocks };
+    await typeInto(NAV, "yes", DOC, cx);
+    return host.ran.findLast(([name]) => name === "openOverlay")[1].at.x;
+  };
+  const side = { id: "sidebar", size: { px: 300 } },
+    panel = { id: "panel", size: { px: 500 } };
+  const alone = await at([side]);
+  assert.equal(await at([side, panel]), alone - 250);
+  assert.equal(await at([side, { ...panel, hidden: true }]), alone);
+  assert.equal(await at([{ ...side, hidden: true }]), alone - 150);
+  const [near, far] = [await at([{ ...side, hidden: true }], 1.5), await at([side], 1.5)];
+  assert.equal(far - near, 225);
 });
 
 async function bar(status = "idle") {
   const page = await start({ status }),
     realNow = Date.now;
   host.state.focused = { tab: "tab2", terminal: "t7" };
-  host.state.props = { part: "send", to: NAV, said: "“yes”", doc: { path: "/docs/a.md", hash: "h1" }, overlay: "o1" };
+  host.state.props = { part: "send", to: NAV, said: "“yes”", doc: DOC, overlay: "o1" };
+  let box = "draft";
+  host.state.boxes = () => box;
   const send = new page.SendBar(page.cx),
     draw = () => send.render(dress(theme()));
   return {
     ...page,
     send,
     draw,
+    boxIs(now) {
+      box = now;
+    },
     later(ms) {
       const at = realNow() + ms;
       Date.now = () => at;
@@ -132,7 +172,7 @@ async function bar(status = "idle") {
     },
     tick(next) {
       host.state.terminals = next ? [{ address: "t7", name: "nav", state: "live", report: {}, status: next }] : [];
-      for (const fn of page.cx.ticks) fn(page.cx);
+      return Promise.all(page.cx.ticks.map((fn) => fn(page.cx)));
     },
   };
 }
@@ -194,25 +234,60 @@ test("Enter is pressed once, even when marking the doc done fails", async () => 
   }
 });
 
-test("the bar stays while a busy session finishes", async () => {
+test("the bar stays while a busy session finishes, also with the keyboard on something of ours", async () => {
   const page = await bar("working");
+  host.state.focused = { tab: "tab2", terminal: null, shown: null };
   page.tick("done");
   assert.deepEqual(host.ran, []);
   assert.ok(!page.send.gone);
 });
 
-test("the bar goes when the session closes, is left, or stops at a prompt, and the doc still asks", async () => {
+test("the bar goes when the session closes, is left, has another over it or stops at a prompt, and the doc still asks", async () => {
   for (const leave of [
     (p) => p.tick(null),
     (p) => p.tick("blocked"),
     (p) => {
       host.state.focused = { tab: "tab9" };
-      p.tick("idle");
+      return p.tick("idle");
+    },
+    (p) => {
+      host.state.focused = { tab: "tab2", terminal: "t7", shown: "t9" };
+      return p.tick("working");
     },
   ]) {
     const page = await bar();
-    leave(page);
+    await leave(page);
     assert.ok(page.send.gone);
     assert.deepEqual(host.ran, []);
+  }
+});
+
+test("the bar of a busy session goes once its box is empty, or after a while with nothing done", async () => {
+  const page = await bar("working");
+  try {
+    await page.tick("working");
+    assert.ok(!page.send.gone);
+    page.boxIs("empty");
+    await page.tick("working");
+    assert.ok(page.send.gone);
+    const left = await bar("working");
+    left.later(600_000);
+    await left.tick("working");
+    assert.ok(left.send.gone);
+  } finally {
+    page.back();
+  }
+});
+
+test("Send presses nothing once another session is over this one", async () => {
+  const page = await bar("working");
+  try {
+    page.later(600);
+    host.state.focused = { tab: "tab2", terminal: "t7", shown: "t9" };
+    await press(page);
+    assert.ok(page.send.gone);
+    assert.deepEqual(host.ran, []);
+  } finally {
+    page.back();
   }
 });

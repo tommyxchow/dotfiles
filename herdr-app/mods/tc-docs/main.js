@@ -13,7 +13,7 @@
 //   pieces, each a direct child of one scroll area (shared/markdown.js and shared/page.js).
 // - A doc's verdict and its TL;DR share one card under its title (tldr.js finds the TL;DR).
 // - A doc that needs you leads with the one thing it asks for, as a button (next.js). A step for a
-//   session opens it with the words typed in and a bar to send them with (typing.js, `{ part: "send" }`).
+//   session opens it with the words typed in and, for a doc's step, a bar to send them with (typing.js, `{ part: "send" }`).
 // - The session a doc is from ends its row's line and leads its page as a link to it.
 // - A block of code has a button that copies it, one that wraps it when a line is too long, and one
 //   that types it into a session when the line above hands it to one.
@@ -3197,13 +3197,7 @@ export default class Docs extends View {
     if (next.kind === "copy") this.copies.at(`next-${doc.key}`, next.words).click(cx);
     else if (next.kind === "type")
       cx.spawn((cx) =>
-        typeInto(
-          next.to,
-          next.words,
-          questionsIn(doc).length ? null : { path: doc.path, hash: doc.hash },
-          cx,
-          this.press,
-        ),
+        typeInto(next.to, next.words, questionsIn(doc).length ? null : { path: doc.path, hash: doc.hash }, cx),
       );
     else if (next.kind === "fill") {
       this.answers.recommend(doc);
@@ -3259,7 +3253,7 @@ export default class Docs extends View {
           ? {
               label: `Type into ${called(to.name, to.address)}`,
               tip: { title: "Types this in there", under: "You read it over and send it yourself" },
-              click: (cx) => cx.spawn((cx) => typeInto(to, code.trimEnd(), null, cx, this.press)),
+              click: (cx) => cx.spawn((cx) => typeInto(to, code.trimEnd(), null, cx)),
             }
           : null,
     };
@@ -7263,7 +7257,7 @@ export default class Docs extends View {
           if (this.picked) this.picked.over = false;
           this.sweeping = this.doc() ? { hash: this.doc().hash, pieces: new Set() } : null;
           this.pane = e.bounds ?? null;
-          this.press = e.bounds && { ...e.position, right: e.bounds.x + e.bounds.width };
+          this.press = e.bounds && e.position;
         })
         .on_size_change((size, cx) => {
           const zoom = settings().zoom ?? 1;

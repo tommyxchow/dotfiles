@@ -36,7 +36,7 @@ const LOOK_AT_MS = 2000,
   STEP_MS = 250;
 // herdr-core never lets go of a draft begun after our look before this, so a send ended by then hasn't gone.
 const BEHIND_MS = 40_000;
-const boxOf = async (address) => {
+export const boxOf = async (address) => {
   try {
     const { code, stdout } = await exec("node", [`${appHome()}/mods/tc-side/finish.mjs`, "box", address], {
       timeout: LOOK_MS,
