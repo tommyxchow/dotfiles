@@ -193,10 +193,13 @@ test("the card has each limit with its reset, the memory moved to disk, and the 
 });
 
 test("a limit on its way to run out says when, and one that's used up closes the ring", async () => {
+  const noon = new Date().setHours(12, 0, 0, 0); // Near midnight the line names the day too.
+  test.mock.method(Date, "now", () => noon);
   const { card } = await foot({ sessions: [session("t1", { labels: { limits: `5h:70:${hours(3)}` } })] });
   assert.match(text(await card()), /5 hours70%usedResets in 3hOn pace to run out \d+:\d\d[ap]m/);
   const { partOf } = await loadMod("tc-side/meters.js");
   assert.deepEqual([0, 1, 50, 99, 100, 130].map(partOf), [0, 0.04, 0.5, 0.96, 1, 1]);
+  test.mock.restoreAll();
 });
 
 test("with no limits it's a budget's ring, and with neither CPU and RAM alone", async () => {
