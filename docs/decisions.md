@@ -514,8 +514,9 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
 - **A doc has no Mark as done at its top (2026-12-21, my pick 3a).** It stood
   out more than the answers did, and I never knew when to press it. Answers, a
   step or the agent clear a doc by themselves. Only one whose agent has closed
-  has a quiet Clear it there, since nobody is left to. The lists' right-click
-  menu still marks any doc done.
+  has a quiet button there, since nobody is left to. It says Mark as done, as
+  everywhere else (2026-12-23, my pick 2a). The lists' right-click menu still
+  marks any doc done.
 
 - **Keep editor helpers in `vscode/`.** I still make rare manual edits and run
   the Flutter debugger, so formatters, linters, debug settings, and themes

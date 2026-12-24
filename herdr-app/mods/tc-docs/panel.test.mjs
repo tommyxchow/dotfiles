@@ -542,7 +542,7 @@ test("a doc marked unread by hand stays unread until it's left and read again", 
   docs.show(key(name), cx);
 
   docs.show(null, cx);
-  assert.ok(text(find(page.draw(), "docs-list")).includes("Worth reading"));
+  assert.ok(text(find(page.draw(), "docs-list")).includes("Unread"));
   docs.show(key(name), cx);
   pass(25, page);
   assert.equal(statusOf(page, name), "unread");
@@ -1928,7 +1928,7 @@ test("Back and Forward go through the docs and the list you had open, like a bro
   assert.equal(docs.active, asks);
 });
 
-test("the list puts what needs you first, then what's worth reading, then the rest by day", async () => {
+test("the list puts what needs you first, then what's unread, then the rest by day", async () => {
   const { docs, draw, cx } = await open(
     {
       "a.md": "# A\n\nVerdict: needs you: one.\n",
@@ -1951,14 +1951,14 @@ test("the list puts what needs you first, then what's worth reading, then the re
       assert.ok(all.includes(word), `${word} is missing in ${all}`);
       return all.indexOf(word);
     };
-  const order = ["One.", "Still waiting", "Two.", "Worth reading", "Everything else", "Yesterday", "Older"].map(at);
+  const order = ["One.", "Still waiting", "Two.", "Unread", "Everything else", "Yesterday", "Older"].map(at);
   assert.deepEqual(
     order,
     [...order].sort((a, b) => a - b),
   );
 });
 
-const unreadHeading = (tree) => text(find(tree, "docs-list")).match(/Worth reading ?(\d*)/)[1];
+const unreadHeading = (tree) => text(find(tree, "docs-list")).match(/Unread ?(\d*)/)[1];
 
 test("a first read of the docs that Herdr dropped is asked for again, by a page and by the sidebar's row", async () => {
   for (const part of [null, "row"]) {
@@ -2045,7 +2045,7 @@ test("a doc that needs you or is unread leads the page however old it is, and ne
   });
   askedThen(docs);
   const list = text(find(draw(), "docs-list"));
-  assert.match(list, /Still waiting.*Worth reading.*Everything else2.*Older1$/s);
+  assert.match(list, /Still waiting.*Unread.*Everything else2.*Older1$/s);
   assert.ok(find(draw(), `doc-${key("a/plan.md")}`) && find(draw(), `doc-${key("b/plan.md")}`));
 });
 
@@ -2196,7 +2196,49 @@ test("a card whose doc was deleted stays under the pointer too, with no check, a
   assert.ok(!docs.doc());
 });
 
-test("under a pointer, a doc deleted from Worth reading or from the rest keeps its place until the pointer has gone", async () => {
+test("Unread counts only what's still unread, though one just read keeps its place under a pointer", async () => {
+  const { docs, draw, cx } = await open(
+    Object.fromEntries(["a", "b", "c"].map((name) => [`${name}.md`, `# Doc ${name}\n\nText.\n`])),
+    here,
+  );
+  for (const doc of docs.docs) doc.at = Date.now();
+  askedThen(docs);
+  assert.equal(unreadHeading(draw()), "3");
+  comes(draw, cx);
+  click(find(draw(), `mark-${key("a.md")}`), cx);
+  assert.equal(unreadHeading(draw()), "2");
+  const list = text(find(draw(), "docs-list"));
+  assert.ok(
+    !list.includes("Everything else") || list.indexOf("Doc a") < list.indexOf("Everything else"),
+    "its row stays",
+  );
+});
+
+test("with a project picked, the bar counts its unread docs alone, as the list does", async () => {
+  const { docs, draw, cx } = await open(
+    {
+      "export/plan.md": "# Export\n\nText.\n",
+      "nav/plan.md": "# Nav\n\nText.\n",
+      "nav/b.md": "# Next\n\nVerdict: needs you: pick\n",
+    },
+    {
+      ...here,
+      shared: {
+        "tc.projects": { active: ["shop", "billing"], of: {}, names: {}, spaces: {} },
+        "tc.projects.only": "shop",
+      },
+    },
+  );
+  docs.origins = new Map(
+    docs.docs.map(({ path }) => [path.replaceAll("\\", "/").toLowerCase(), path.includes("nav") ? "shop" : "billing"]),
+  );
+  for (const doc of docs.docs) doc.at = Date.now();
+  askedThen(docs);
+  docs.showPage("docs", cx);
+  assert.match(text(find(draw(), "day")), /1 ?unread/);
+});
+
+test("under a pointer, a doc deleted from Unread or from the rest keeps its place until the pointer has gone", async () => {
   const names = ["a", "b", "c", "d"],
     files = Object.fromEntries(names.map((name) => [`${name}.md`, `# Doc ${name}\n\nText.\n`])),
     { docs, draw, cx } = await open(files, here);
@@ -2268,7 +2310,7 @@ test("one marked read from its right-click menu keeps its place too", async () =
     reading = () => {
       const at = text(find(draw(), "docs-list"));
       return at
-        .slice(at.indexOf("Worth reading"), at.includes("Everything else") ? at.indexOf("Everything else") : undefined)
+        .slice(at.indexOf("Unread"), at.includes("Everything else") ? at.indexOf("Everything else") : undefined)
         .match(/Doc [abc]/g).length;
     };
   docs.docs.forEach((doc) => {
@@ -2988,7 +3030,7 @@ test("a doc sent with nothing to answer opens no tab and is unread until it's re
 
   host.state.props = null;
   const main = await page();
-  assert.match(text(find(main.draw(), "docs-list")), /Worth reading2.*All done/s);
+  assert.match(text(find(main.draw(), "docs-list")), /Unread2.*All done/s);
   main.docs.show(key("report-nav.md"), main.cx);
   pass(1, main);
   main.docs.show(null, main.cx);

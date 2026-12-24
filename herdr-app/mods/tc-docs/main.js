@@ -1,6 +1,6 @@
 // One page in Herdr that changes in place: Home, Agents, Docs or Activity (shared/pages.js), in a tab of its own or in a
 // split beside a session. This file is what holds them, and Docs itself: the plans and reports agents write. The list opens with the docs that need you, each with what it asks, then what is
-// worth reading, then the rest by day, each task a row that opens on its docs, or by kind (about.js). A doc opens as a page
+// unread, then the rest by day, each task a row that opens on its docs, or by kind (about.js). A doc opens as a page
 // of its own, with blue behind what's new since you read it
 // and a small one at the bottom that steps through those (changes.js).
 //
@@ -1122,7 +1122,7 @@ export default class Docs extends View {
       const to = this.named(command.slice(9));
       if (to && to !== this.doc()) this.goNext(this.doc(), to, cx, clicked);
     }
-    // The list, at Worth reading, which has to have been drawn to go to.
+    // The list, at Unread, which has to have been drawn to go to.
     else if (command === "reading") {
       this.clearSearch();
       this.runCommand("home", cx, clicked);
@@ -4142,6 +4142,7 @@ export default class Docs extends View {
       cards = searching ? [] : this.motion.leaving("needs", first, cx, settled),
       all = {
         ...now,
+        updated: ours(now.updated), // Of the picked project, as the list has them.
         needs: recent.length || !cards.length || cards.every(({ waited }) => waited) ? recent : [cards.at(-1).item],
       };
     const { left, column } = this.across(),
@@ -4168,7 +4169,7 @@ export default class Docs extends View {
           ? "Plans and reports your agents write show up here."
           : all.needs.length || olds || hidden || cards.length
             ? ""
-            : this.cheer() || (all.updated.length ? "" : "You're all caught up.")); // The bar or Worth reading's heading has the count.
+            : this.cheer() || (all.updated.length ? "" : "You're all caught up.")); // The bar or Unread's heading has the count.
     // Green once nothing needs you. While something does, its card has the red, and that's enough.
     const asked = all.needs.length + olds || hidden,
       known = !this.error && this.docs?.length > 0,
@@ -4425,7 +4426,19 @@ export default class Docs extends View {
             ]
           : []),
       ...(reading.length
-        ? [{ key: "reading", body: above("reading", "Worth reading", reading, (docs) => lines(docs, false), t.unread) }]
+        ? [
+            {
+              key: "reading",
+              body: above(
+                "reading",
+                "Unread",
+                reading,
+                (docs) => lines(docs, false),
+                t.unread,
+                updated.filter(still).length,
+              ),
+            },
+          ]
         : []),
       ...everything,
       ...results,
@@ -4785,7 +4798,7 @@ export default class Docs extends View {
     const agent = asks ? agentOf(doc, this.sessions) : {},
       next = asks ? this.nextOf(doc) : null,
       none = agent.is === "closed" ? `${agent.name} has closed.` : null; // With no session to name, the button is enough.
-    const does = done ? "Undo" : (none || agent.is === null) && next?.kind !== "type" ? "Clear it" : null;
+    const does = done ? "Undo" : (none || agent.is === null) && next?.kind !== "type" ? "Mark as done" : null;
     const act = () =>
       this.button(t, done ? "undo-done" : "clear-it", does, () => setDone(doc, !done), null, true)
         .mr(-10)
