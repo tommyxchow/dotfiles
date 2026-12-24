@@ -176,9 +176,10 @@ import { answersTo, askedAt, isChanged } from "./shared/doc-answers.js";
 import { Widths } from "./shared/widths.js";
 import { oneRead } from "./shared/one-read.js";
 import { SLIDES, hush, hushed } from "./shared/quiet.js";
+import { pastes } from "./shared/paste.js";
 import { pagesPlace } from "./shared/page-buttons.js";
 import { askIn, besideAsk, cardsUnder, tipFor } from "./shared/red-card.js";
-import { isUp, pictureGone, sayUnsent, shutPicture, strayed, takesKeys } from "./shared/ask-picture.js";
+import { isUp, pictureGone, sayUnsent, shutForPaste, shutPicture, strayed, takesKeys } from "./shared/ask-picture.js";
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, startsIn, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { VERDICT, WHOLE, anchorOf, commentsOn, placeOf } from "./comment-store.js";
@@ -2574,7 +2575,14 @@ export default class Docs extends View {
       );
   }
 
+  // A question's picture covers the chat, so it closes, as Escape does, for the words to land in sight.
+  pastes(e, cx) {
+    if (!pastes(e, cx)) return false;
+    if (this.onlyPicture) this.closeImage(cx, shutForPaste);
+    return true;
+  }
   key(e, cx) {
+    if (this.pastes(e, cx)) return;
     if (this.glide.goal !== null) {
       this.jumpedTo = null;
       this.held = null;
@@ -6340,9 +6348,10 @@ export default class Docs extends View {
         Boolean(this.answers.busy),
     ); // Closing it would end a send that's still out.
     if (this.closes && !this.answers.busy) {
-      this.closes = false;
+      const shut = this.closes;
+      this.closes = null;
       if (!this.answers.failedOn(doc)) {
-        shutPicture();
+        shut();
         return;
       }
     }
@@ -6379,6 +6388,7 @@ export default class Docs extends View {
           .track_focus(this.handle)
           .on_key_down((e, cx) => {
             if (e.key === "escape" || view?.size) this.key(e, cx);
+            else this.pastes(e, cx);
           })
           // A press that got as far as Herdr would drag all of it.
           .on_mouse_down("left", (e, cx) => {
@@ -6854,15 +6864,15 @@ export default class Docs extends View {
     };
   }
   // With `cx` it flies back. Without, the page is going elsewhere too, so it's gone at once.
-  closeImage(cx = null) {
+  closeImage(cx = null, shut = shutPicture) {
     const view = this.zoomed;
     this.leaving = null;
     if (!view) return;
     if (this.writesOn(view)) this.shutBox();
     // What was just sent goes first, since closing ends that too. A second press doesn't wait.
     if (this.onlyPicture && cx) {
-      if (this.answers.busy && !this.closes) this.closes = true;
-      else shutPicture();
+      if (this.answers.busy && !this.closes) this.closes = shut;
+      else shut();
       return;
     }
     view.closed = true;

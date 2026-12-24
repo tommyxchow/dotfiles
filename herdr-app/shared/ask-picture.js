@@ -6,7 +6,17 @@ import { closeOverlay, focused, layout, openOverlay, run, settings, shared } fro
 import { HANDOFF, shownPage } from "./pages.js";
 import { findNode } from "./sidebar.js";
 
-const none = { id: null, of: null, place: "", tab: null, pane: null, card: false, unsent: false, keys: false };
+const none = {
+  id: null,
+  of: null,
+  place: "",
+  tab: null,
+  pane: null,
+  card: false,
+  unsent: false,
+  keys: false,
+  pasted: false,
+};
 const up = (globalThis[Symbol.for("tc.ask-picture")] ??= { ...none });
 const windowSize = () => {
   const { width = 1440, height = 900 } = globalThis.window?.viewport_size?.() ?? {};
@@ -63,6 +73,12 @@ export function shutPicture(back = up.tab === focused()?.tab) {
   closeOverlay(id);
   if (back && pane) run("pane.focus", { pane });
 }
+// For a paste, which takes the keyboard to the chat, so nothing here takes it back, nor does the folded sidebar's card.
+export function shutForPaste() {
+  shutPicture(false);
+  up.pasted = true;
+}
+export const wentForPaste = () => up.pasted;
 // `left` is where the sidebar ends, and `card` how much of the page the folded one's card is over, which the picture keeps clear of.
 // That card then has the keyboard back, and no pane. `doc` is { key }, and `index` the picture's place in it.
 export function showPicture(of, { left, card = 0 }, { doc, index }) {

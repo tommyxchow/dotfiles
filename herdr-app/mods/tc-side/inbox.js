@@ -89,6 +89,7 @@ import {
   hasUnsent,
   showPicture,
   shutPicture,
+  wentForPaste,
 } from "./shared/ask-picture.js";
 import { faced, iconButton } from "./shared/buttons.js";
 import { sidebarWidth } from "./shared/page-buttons.js";
@@ -2084,7 +2085,7 @@ export class Inbox {
     }
     this.beside = null;
     if (this.card.open) {
-      if (focused()?.tab === tab) this.card.handle.focus();
+      if (focused()?.tab === tab && !wentForPaste()) this.card.handle.focus();
       else this.showCard(false, cx);
     }
   }

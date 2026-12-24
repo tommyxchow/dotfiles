@@ -53,6 +53,7 @@ import { STOPPED, TAB_AGENTS, TAB_ASKS } from "./shared/home-data.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { cutName, liveTerminals, markPx, picture, tabFace, tabMark, worst } from "./shared/tab.js";
 import { LOOK, closeHere, closeTab, look } from "./shared/close-tab.js";
+import { PASTE, pasteHere, rememberChat } from "./shared/paste.js";
 import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
@@ -174,7 +175,7 @@ export default class Tabs extends View {
     this.inside = false;
     this.movedAt = 0;
     this.still = null;
-    // The keys that close or rename something, which ask as the × and a second press do.
+    // The keys that close or rename something, which ask as the × and a second press do, and a paste a page passes on.
     if (!checking())
       cx.spawn(async (cx) => {
         for (;;) {
@@ -190,8 +191,9 @@ export default class Tabs extends View {
           // One Herdr refuses, as with no pane in front, mustn't end the loop that listens for the rest.
           try {
             if (command) (command.endsWith(".rename") ? renameHere : closeHere)(command);
+            else if (`${LISTENS}.${said}` === PASTE) pasteHere();
           } catch (e) {
-            console.log(`tc-tabs: ${command} failed: ${e?.message ?? e}`);
+            console.log(`tc-tabs: ${command ?? said} failed: ${e?.message ?? e}`);
           }
         }
       });
@@ -731,6 +733,7 @@ export default class Tabs extends View {
     const selected = shown[active]?.id;
     const allPanes = panes(),
       live = liveTerminals();
+    rememberChat();
     const root = layout(),
       sidebar = findNode(root, SIDEBAR.id),
       w = window(),

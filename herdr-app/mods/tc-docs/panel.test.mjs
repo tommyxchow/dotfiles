@@ -4352,6 +4352,9 @@ test("a question's picture, opened from the Inbox, is the picture view alone, an
   assert.equal(strayed(), false);
   host.state.shared["tc.docs.open"] = { at: 5 };
   assert.equal(strayed(), true, "another page was asked for under it");
+  docs.key({ key: "v", keystroke: "cmd-v" }, cx);
+  assert.equal(bigPicture(), null, "a paste is for the chat it covers, so it goes");
+  assert.ok(host.ran.some(([name]) => name === "tc-tabs.paste"));
 });
 
 test("the header has a switch between the projects on the go from two up, on every page but over an open doc", async () => {

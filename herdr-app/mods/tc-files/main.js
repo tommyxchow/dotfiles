@@ -183,6 +183,7 @@ import { tipOn, tipRoom } from "./shared/tip.js";
 import { Widths } from "./shared/widths.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { nameTabPane, openedOn } from "./shared/panel-tab.js";
+import { pastes } from "./shared/paste.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = (globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map());
@@ -2551,6 +2552,7 @@ export default class Files extends View {
         })
         .on_mouse_down("left", () => this.handle.focus())
         .on_key_down((e, cx) => {
+          if (pastes(e, cx)) return;
           if (e.keystroke === "ctrl-p" || e.keystroke === "cmd-p") {
             this.openQuick(undefined, cx);
             cx.stop_propagation();

@@ -8,6 +8,7 @@ import { HoverCards } from "./hover-card.js";
 import { askLine, asksColumn } from "./inbox-cards.js";
 import { TEXT, lookOf } from "./look.js";
 import { NEXT, NO_FILL, lit } from "./motion.js";
+import { pastes } from "./paste.js";
 
 // How long a pointer rests on a tab first: past what a press on it takes, and under what a tooltip waits.
 const REST = 450,
@@ -85,6 +86,10 @@ export class TabAsks {
   }
   key(e, all, cx) {
     if (!this.held) return;
+    if (pastes(e, cx)) {
+      this.close(cx);
+      return;
+    }
     cx.stop_propagation();
     const step = { down: 1, up: -1 }[e.key];
     if (step && all.length) {

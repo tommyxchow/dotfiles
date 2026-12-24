@@ -6,6 +6,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
 import { TEXT, ROW, FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, edge, lookOf, nested, raised } from "./look.js";
 import { NO_FILL, lit, pop, NEXT } from "./motion.js";
+import { pastes } from "./paste.js";
 import { Placing, anchorOf, slideFrom, unzoomed } from "./place.js";
 import { barRoom, scrollBar } from "./scroll-bar.js";
 import { tipOn } from "./tip.js";
@@ -87,8 +88,12 @@ export class Menu {
     cx.notify();
   }
 
-  // Every key stops here, so none reaches the panel behind the menu, like Ctrl+P.
+  // Every key stops here, so none reaches the panel behind the menu, like Ctrl+P. A paste is for the chat.
   key(e, rows, cx) {
+    if (pastes(e, cx)) {
+      this.setOpen(false, cx);
+      return;
+    }
     cx.stop_propagation();
     if (e.key === "up" || e.key === "down") {
       this.at =

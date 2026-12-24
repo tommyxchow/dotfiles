@@ -357,6 +357,7 @@ import {
   PICKER_FLOOR,
 } from "./shared/sessions.js";
 import { CHANGES_SENDING as SENDING, changesSending, nameTabPane, openedOn } from "./shared/panel-tab.js";
+import { pastes } from "./shared/paste.js";
 import { findKey } from "./shared/shortcut.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { Widths } from "./shared/widths.js";
@@ -4938,6 +4939,7 @@ export default class Changes extends View {
         );
       })
       .on_key_down((e, cx) => {
+        if (pastes(e, cx)) return;
         if (
           (e.keystroke === "ctrl-c" || e.keystroke === "cmd-c") &&
           !this.commenting &&

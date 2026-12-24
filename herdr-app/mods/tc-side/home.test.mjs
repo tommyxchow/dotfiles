@@ -429,6 +429,14 @@ test("a question's picture is under it in the Inbox, opens big beside the sideba
   again();
   tick();
   assert.deepEqual([focuses, inbox.card.open], [1, true]);
+  const { shutForPaste, showPicture, shutPicture } = await loadMod("../shared/ask-picture.js");
+  again();
+  showPicture("hq 7", { left: 392 }, { doc: { key: "k" }, index: 1 });
+  shutForPaste();
+  tick();
+  assert.deepEqual([focuses, inbox.card.open], [1, false], "nor after a paste, which took it to the chat");
+  showPicture("hq 7", { left: 392 }, { doc: { key: "k" }, index: 1 });
+  shutPicture(false);
   again();
   host.state.focused = { tab: "t2", pane: "p2" };
   tick();

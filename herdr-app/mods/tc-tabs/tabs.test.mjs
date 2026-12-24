@@ -327,3 +327,84 @@ test("a close Herdr refuses leaves the keys working for the next press", async (
   await new Promise((done) => setImmediate(done));
   assert.equal(r.ran("openOverlay").length, 1);
 });
+
+test("a paste from a page goes to the chat last used in that tab, and the keyboard with it", async () => {
+  const r = await open(),
+    chat = (pane, tab) => ({ pane, tab, terminal: `k-${pane}` });
+  let listen;
+  r.row.init(null, {
+    ...r.cx,
+    spawn: (fn) => {
+      listen ??= fn;
+    },
+  });
+  listen(r.cx);
+  const notes = [];
+  host.state.notify = (note) => notes.push(note);
+  const paste = async () => {
+    const from = host.ran.length;
+    host.command("tc-tabs.paste");
+    await new Promise((done) => setImmediate(done));
+    return host.ran.slice(from);
+  };
+  host.state.panes = [
+    chat("other", "tab-2"),
+    chat("first", "tab-1"),
+    chat("second", "tab-1"),
+    { pane: "docs", tab: "tab-1", mod: "tc-docs" },
+  ];
+  host.state.focused = { tab: "tab-1", pane: "second", terminal: "k-second" };
+  r.row.render(r.cx);
+  host.state.focused = { tab: "tab-1", pane: "docs", terminal: null };
+  r.row.render(r.cx);
+  assert.deepEqual(await paste(), [
+    ["pane.focus", { pane: "second" }],
+    ["terminal.paste_image", undefined],
+  ]);
+  const { pasteHere } = await loadMod("../shared/paste.js");
+  const before = host.ran.length;
+  pasteHere();
+  assert.deepEqual(host.ran[before], ["pane.focus", { pane: "second" }], "a reload doesn't forget which one that was");
+  host.state.panes = host.state.panes.filter((p) => p.pane !== "second");
+  assert.deepEqual((await paste())[0], ["pane.focus", { pane: "first" }], "one that closed gives way");
+  host.state.panes = host.state.panes.filter((p) => p.tab !== "tab-1" || p.mod);
+  assert.deepEqual(await paste(), [], "never into another tab's chat");
+  assert.equal(notes.length, 1, "and it says so");
+});
+
+test("a page passes on the key that pastes, which is another one on a Mac, and no other", async () => {
+  const { PASTE, pastes } = await loadMod("../shared/paste.js"),
+    cx = { stop_propagation() {} };
+  const passed = (platform) => {
+    host.reset({ window: { platform } });
+    return ["ctrl-v", "cmd-v", "v", "ctrl-shift-v"].filter((keystroke) => pastes({ keystroke }, cx));
+  };
+  assert.deepEqual(passed("windows"), ["ctrl-v"]);
+  assert.deepEqual(passed("macos"), ["cmd-v"]);
+  assert.deepEqual(host.ran, [[PASTE, undefined]]);
+});
+
+test("a paste still goes through in a layout with no row of tabs to hear it, and from an open menu", async () => {
+  const { PASTE, pastes } = await loadMod("../shared/paste.js"),
+    { Menu } = await loadMod("../shared/menu.js"),
+    cx = { stop_propagation() {}, notify() {}, focus_handle: () => ({}) };
+  host.reset({
+    panes: [{ pane: "chat", tab: "tab-9", terminal: "k-chat" }],
+    focused: { tab: "tab-9", pane: "docs", terminal: null },
+  });
+  const menu = new Menu("view", cx);
+  menu.open = true;
+  menu.key({ key: "v", keystroke: "ctrl-v" }, [], cx);
+  assert.deepEqual([menu.open, host.ran], [false, [[PASTE, undefined]]]);
+  host.ran = [];
+  host.refuse = (command) => command === PASTE;
+  try {
+    pastes({ keystroke: "ctrl-v" }, cx);
+  } finally {
+    host.refuse = null;
+  }
+  assert.deepEqual(host.ran, [
+    ["pane.focus", { pane: "chat" }],
+    ["terminal.paste_image", undefined],
+  ]);
+});
