@@ -1314,3 +1314,102 @@ test("with a project shown that has no agents, Home says it's only there that no
     its = { ...shared(CLEAR, on).shared, ...projects(["shop", "billing"], "shop") };
   assert.match(text((await mod({ shared: its })).draw()), /No agents running in shop/);
 });
+
+// The page with its sections each in a view of its own, as in Herdr, which makes them a moment after the first draw. `settle` lets
+// that moment pass, and `later` one as long as `ms`.
+async function apart(state) {
+  const page = await mod(state),
+    due = [];
+  page.cx.timer.after = (ms, then) => due.push([Date.now() + ms, then]);
+  const run = () => {
+    const now = Date.now();
+    for (const one of due.splice(0)) {
+      if (one[0] <= now) one[1](page.cx);
+      else due.push(one);
+    }
+  };
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) {
+      page.draw();
+      run();
+      await page.settle();
+    }
+  };
+  await settle();
+  return { ...page, settle, views: page.it.views.views };
+}
+const askOf = (id) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true });
+const cardsNow = (page) =>
+  findAll(page.draw(), (el) => /^needs-question \d-card$/.test(el.elementId ?? ""))
+    .map((el) => el.elementId.match(/\d/)[0])
+    .join("");
+
+test("a press in a section with a view of its own reaches the page", async () => {
+  const many = ["1", "2", "3", "4", "5", "6", "7", "8"].map(askOf),
+    page = await apart(shared(asks(many), work([agent("a", "working")])));
+  assert.deepEqual(
+    ["needs", "agents"].map((id) => page.views.has(id)),
+    [true, true],
+  );
+  assert.ok(cardsNow(page).length < many.length);
+  page.click("needs-more");
+  await page.settle();
+  assert.equal(cardsNow(page).length, many.length);
+  page.click("agents-more");
+  await page.settle();
+  assert.equal(page.docs.active, "agents");
+});
+
+test("a link in what you asked opens or copies from its own view", async () => {
+  const at = Date.now() - 1000,
+    row = (number, link) => ({
+      id: `ask ${number}`,
+      number,
+      title: "Ask",
+      more: "",
+      stands: "done",
+      links: [link],
+      at,
+      asked: at,
+    }),
+    page = await apart({
+      ...shared(CLEAR, work()),
+      asked: [row(1, "https://example.com/pr/1"), row(2, "mailto:sam@example.com")],
+    }),
+    copied = [];
+  page.cx.write_to_clipboard = (text) => copied.push(text);
+  page.cx.read_from_clipboard = () => copied.at(-1);
+  assert.ok(page.views.has("asked"));
+  page.click("asked-1");
+  page.click("asked-2");
+  await page.settle();
+  assert.deepEqual(page.opened, ["https://example.com/pr/1"]);
+  assert.equal(copied.length, 1);
+});
+
+test("back on Home, what you dealt with meanwhile shows its check, and what went before that doesn't come back", async () => {
+  const three = ["1", "2", "3"].map(askOf),
+    page = await apart(shared(asks(three), work())),
+    deal = (left, ...went) => {
+      host.state.shared[NEEDS] = { at: Date.now(), ...asks(left, { went: went.map((id) => `question ${id}`) }) };
+    };
+  assert.equal(cardsNow(page), "123");
+  page.show(null);
+  await page.settle();
+  deal(three.slice(1), "1");
+  page.show("home");
+  await page.settle();
+  assert.equal(cardsNow(page), "123", "with its check");
+  const now = Date.now;
+  Date.now = () => now() + 4000;
+  await page.settle();
+  assert.equal(cardsNow(page), "23", "and then it goes");
+  page.show(null);
+  await page.settle();
+  deal(three.slice(2), "1", "2");
+  page.show("home");
+  assert.equal(cardsNow(page), "23");
+  await page.settle();
+  assert.equal(cardsNow(page), "23");
+  Date.now = now;
+});

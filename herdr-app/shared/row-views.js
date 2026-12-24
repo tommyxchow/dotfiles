@@ -47,6 +47,9 @@ export function onView(cx) {
     const as = (cx, drawn) => ({
       notify: (view) => (view ? cx.notify(view) : drawn()),
       sleep: (ms) => cx.sleep(ms),
+      open_url: (url) => cx.open_url(url),
+      write_to_clipboard: (text) => cx.write_to_clipboard(text),
+      read_from_clipboard: () => cx.read_from_clipboard(),
       timer: { after: (ms, then) => cx.timer.after(ms, () => run(then)) },
       spawn: (task) => cx.spawn((cx) => task(as(cx, () => run(() => {})))),
     });

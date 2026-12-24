@@ -62,6 +62,14 @@ const OWN = new Map([
   [today, { from: (view) => numberOf(view.log.entries), any: hasToday }],
   [commits, { from: (view) => JSON.stringify(view.commits), any: hasCommits }], // By what's in them, since they're read anew with the plan's limits.
 ]);
+// The rest of what takes long, each a view of its own too, and drawn again with the page. Herdr stops a draw at 50ms and lays an error over
+// the page, so no one draw may be most of it, and what the pointer lights up in one draws that one alone. Presses in them go
+// through `onPage`, since a row's own `cx` draws only the row.
+const APART = new Map([
+  [needs, () => true],
+  [asked, (view) => (view.held.asks ?? view.log.asks).length > 0],
+  [agents, (view) => view.crew.busy.length > 0],
+]);
 // The log as the project that's shown has it, the same one until either is another, since what's drawn goes by that. An ask is where
 // the session that has it is.
 let scoped = null;
@@ -112,14 +120,19 @@ const sidebarOpen = () => {
 };
 
 export class HomePage {
-  // `log` is the activity log, which the Activity page reads too.
-  constructor(log) {
+  // `log` is the activity log, which the Activity page reads too, and `onPage` runs a press as if on the page (row-views.js).
+  constructor(log, onPage = () => {}) {
     this.log = log;
+    this.onPage = onPage;
+    // For what a section starts that outlasts its own view, like a picture being read.
+    this.cx = { notify: () => onPage(() => {}), spawn: (task) => onPage((cx) => cx.spawn(task)) };
     this.data = new HomeData();
     this.looks = new Looks();
     this.pictures = new Pictures();
     this.cards = new HoverCards();
-    this.views = new RowViews([...OWN.keys()].map((part) => part.name).concat([HOME, AGENTS].map((id) => `bar-${id}`)));
+    this.views = new RowViews(
+      [...OWN.keys(), ...APART.keys()].map((part) => part.name).concat([HOME, AGENTS].map((id) => `bar-${id}`)),
+    );
     this.parts = new Map();
     this.clicks = new Clicks();
     this.looked = new LastLook();
@@ -225,7 +238,11 @@ export class HomePage {
 
   part(t, view, part, cx) {
     const own = OWN.get(part);
-    if (!own) return part(t, view, cx);
+    if (!own) {
+      const any = APART.get(part);
+      if (!any) return part(t, view, cx);
+      return any(view) ? this.views.row(t, part.name, (t) => this.apart(t, view, part, cx)) : null;
+    }
     const look = [
       view.at.side,
       dayOf(Date.now()),
@@ -237,6 +254,34 @@ export class HomePage {
     ].join(" ");
     if (this.parts.get(part)?.look !== look) this.parts.set(part, { look, any: own.any(view) });
     return this.parts.get(part).any ? this.views.row(t, part.name, (t) => part(t, view, cx), { look }) : null;
+  }
+
+  // One of APART, in the page until its own view is made and in that from then on, with what moves in it kept there.
+  apart(t, view, part, cx) {
+    const { motion } = t;
+    if (motion === view.motion) return part(t, view, cx);
+    if (part === needs) {
+      this.needsMotion = motion;
+      view.motion.forget(LEAVING); // From before it had a view.
+    }
+    this.looks.cx = this.cx;
+    const { onPage } = this,
+      action = (its) => its && { ...its, press: () => onPage((cx) => its.press(cx)) };
+    return part(
+      t,
+      {
+        ...view,
+        motion,
+        show: (id) => onPage((cx) => view.show(id, cx)),
+        follow: (link) => onPage((cx) => view.follow(link, cx)),
+        actionOn: (path) => action(view.actionOn(path)),
+      },
+      motion.cx,
+    );
+  }
+  forgetLeaving(motion) {
+    motion.forget(LEAVING);
+    this.needsMotion?.forget(LEAVING);
   }
 
   // How many more lines the words in the side column can have before it runs past the page's bottom edge: a cut line over an empty column
@@ -449,11 +494,13 @@ export class HomePage {
       allAsked: this.allAsked,
       showAsked: (on) => {
         this.allAsked = on;
+        this.onPage(() => {});
       },
       allNeeds: this.allNeeds,
       showAll: (on) => {
         this.allNeeds = on;
-        motion.forget(LEAVING);
+        this.forgetLeaving(motion);
+        this.onPage(() => {});
       },
     };
     const said = headlineOf(view.needs),
@@ -463,7 +510,7 @@ export class HomePage {
     const hue = id === HOME && light?.hue && (light.hue === "needs" ? said.needs : said.clear) ? light.hue : null;
     this.light = id === HOME ? { id: "lamp-home", hue, waiting: light?.waiting, flares: true } : null;
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
-    if (id !== HOME || !view.needs || view.needs.stale) motion.forget(LEAVING);
+    if (id !== HOME || !view.needs || view.needs.stale) this.forgetLeaving(motion);
     // In the room over the headline, which a short page doesn't have. A view of its own, since what turns there would redraw the page.
     const marching = id === HOME && top >= HIGH ? this.parade.look(this.log, cx, this.atTop(looking), now) : null;
     this.parade.across(marching, width, cx);
