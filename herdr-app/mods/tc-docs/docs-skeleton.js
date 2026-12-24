@@ -1,0 +1,272 @@
+// The list of docs while it's first read, which takes seconds with a few hundred: the list as it was last, with bars for its
+// words. Only sizes are kept of it, never a title. Where a row's parts go is in one place, for the bars and the words.
+
+import { div } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { ICON, ROW, lookOf } from "./shared/look.js";
+import { bar, block, fainter, ROWS } from "./shared/skeleton.js";
+
+export const rowFrame = (el, { pad, gap }) => el.py(7).gap(gap).px(pad).items_start();
+export const headFrame = ({ edge, pad }, words, side) =>
+  h_flex()
+    .pl(edge)
+    .pr(pad)
+    .gap(24)
+    .items_start()
+    .justify_between()
+    .child(v_flex().flex_1().min_w(0).gap(8).child(words))
+    .children(side ? [side] : []);
+// What's beside a title `big` large: the search, and a bar of what's left to read.
+export const sideFrame = (big, search, counts) =>
+  v_flex()
+    .flex_none()
+    .items_end()
+    .pt(big > 24 ? 4 : 0)
+    .child(search)
+    .children(counts ? [counts] : []);
+export const saysFrame = (el, { edge, pad }) => el.ml(edge).mr(pad).mt(8).min_h(22).text_size(16).line_height(1.45);
+export const UNDER_COUNTS = 5 + 16 + 16; // What dayBar takes: its space, its bar and its words.
+
+// Before one was ever shown here.
+const FIRST = {
+  title: 7,
+  parts: [
+    {
+      head: 90,
+      top: true,
+      rows: [
+        [180, 420],
+        [120, 360],
+        [210, 460],
+        [150, 300],
+        [170, 400],
+        [130, 340],
+      ].map(([title, says]) => ({ title, says, date: 48 })),
+    },
+  ],
+};
+export function shapeFrom(kept) {
+  try {
+    const shape = JSON.parse(kept);
+    return shape?.parts?.length || shape?.cards?.length ? shape : FIRST;
+  } catch {
+    return FIRST;
+  }
+}
+// As much of one as shows before it has faded away.
+export function shorten({ cards, under, parts, ...head }) {
+  let left = ROWS;
+  const some = (rows) => {
+    const out = rows.slice(0, left);
+    left -= out.length;
+    return out;
+  };
+  const shown = some(cards);
+  return {
+    ...head,
+    cards: shown,
+    under,
+    parts: parts.flatMap(({ rows, ...part }) => (left > 0 ? [{ ...part, rows: some(rows) }] : [])),
+  };
+}
+
+// `at` is how the list lies: { left, column, edge, pad, gap, top, big, short, tight, space, search }.
+export function docsSkeleton(t, { title, says, counts, cards = [], under = [], parts = [] }, at) {
+  const { edge, pad, gap, column, short, tight, space } = at,
+    { box, corner } = lookOf(t);
+  let n = 0;
+  const next = (el) => fainter(el, n++);
+  const barred = counts && !short && column - 24 - Math.max(210, title * at.big) >= at.search;
+  const dot = () =>
+    h_flex()
+      .h(22)
+      .w(8)
+      .flex_none()
+      .child(block(t, 8, 8, 4));
+  const card = ({ ask, line, button }) => {
+    const under = tight || column - button.room - gap < button.least,
+      two = ask > column - gap - (under ? 2 : button.room);
+    return next(
+      h_flex()
+        .mt(8)
+        .py(short ? 6 : 10)
+        .gap(gap)
+        .items_start()
+        .rounded(box)
+        .border_1()
+        .border_color(t.selected)
+        .when(!tight, (e) => e.px(pad - 1))
+        .when(tight, (e) => e.ml(edge - 14).px(13))
+        .child(dot())
+        .child(
+          v_flex()
+            .flex_1()
+            .min_w(0)
+            .child(bar(t, two ? 9999 : ask, 16, 22))
+            .when(two, (e) => e.child(bar(t, ask / 3, 16, 22)))
+            .child(bar(t, line, 13, 20))
+            .when(under, (e) =>
+              e.child(
+                div()
+                  .pt(8)
+                  .child(block(t, button.wide, 28, corner)),
+              ),
+            ),
+        )
+        .when(!under, (e) =>
+          e.child(
+            h_flex()
+              .self_start()
+              .my(7)
+              .child(block(t, button.wide, 28, corner)),
+          ),
+        ),
+    );
+  };
+  const row = ({ title, says, date, chip = 0, who = 0 }) => {
+    const two = tight && title > column - 66;
+    return next(
+      rowFrame(h_flex(), at)
+        .child(dot())
+        .child(
+          v_flex()
+            .flex_1()
+            .min_w(0)
+            .child(
+              h_flex()
+                .h(22)
+                .gap(14)
+                .items_center()
+                .child(
+                  h_flex()
+                    .flex_1()
+                    .min_w(0)
+                    .gap(10)
+                    .items_center()
+                    .child(bar(t, title, 16, 22))
+                    .when(chip > 0 && !tight, (e) => e.child(block(t, chip, 20, 6).relative().top(2))),
+                )
+                .child(bar(t, date, 13, 22).flex_none().pt(4)),
+            )
+            .when(two, (e) => e.child(bar(t, title / 3, 16, 22)))
+            .when(!short && tight && chip + who > 0, (e) =>
+              e.child(
+                h_flex()
+                  .h(22)
+                  .gap(6)
+                  .items_center()
+                  .when(chip > 0, (e) => e.child(block(t, chip, 20, 6)))
+                  .when(who > 0, (e) => e.child(bar(t, who, 13, 22))),
+              ),
+            )
+            .when(!short, (e) =>
+              e.child(
+                h_flex()
+                  .h(20)
+                  .gap(14)
+                  .justify_between()
+                  .child(bar(t, says, 14, 20))
+                  .when(who > 0 && !tight, (e) => e.child(bar(t, who, 13, 20).flex_none())),
+              ),
+            ),
+        ),
+    );
+  };
+  // A heading is as faint as the row under it.
+  const heading = (el) => fainter(el, n);
+  const part = ({ head, top, over, rows, older = 0 }) =>
+    v_flex()
+      .when(Boolean(over), (e) =>
+        e.child(
+          heading(v_flex().pl(edge).pr(pad).pt(space).pb(6).gap(8))
+            .child(
+              h_flex()
+                .h(ROW)
+                .justify_between()
+                .child(bar(t, over.name, 14, ROW))
+                .child(block(t, over.switch, ROW, corner)),
+            )
+            .when(over.chips.length > 0, (e) =>
+              e.child(
+                h_flex()
+                  .flex_wrap()
+                  .gap(6)
+                  .children(over.chips.map((wide) => block(t, wide, ROW, corner))),
+              ),
+            ),
+        ),
+      )
+      .child(
+        heading(h_flex())
+          .mt(top ? space : over ? 8 : 20)
+          .py(6)
+          .pl(edge)
+          .child(bar(t, head, 14, 20)),
+      )
+      .child(
+        v_flex()
+          .pt(rows.length ? 2 : 0)
+          .gap(2)
+          .children(rows.map(row))
+          .when(older > 0, (e) =>
+            e.child(
+              heading(h_flex())
+                .py(6)
+                .pl(edge)
+                .child(bar(t, older, 13, 20)),
+            ),
+          ),
+      );
+  return v_flex()
+    .pl(at.left - edge)
+    .pt(at.top)
+    .child(
+      v_flex()
+        .w(column + edge + pad)
+        .child(
+          headFrame(
+            at,
+            bar(t, title * at.big, at.big, Math.round(at.big * 1.15)),
+            sideFrame(
+              at.big,
+              h_flex()
+                .size(ROW)
+                .items_center()
+                .justify_end() // Where the search's own glyph ends (shared/fold-field.js).
+                .child(block(t, ICON, ICON, 4)),
+              barred &&
+                h_flex()
+                  .h(UNDER_COUNTS)
+                  .items_start()
+                  .pt(10)
+                  .child(block(t, at.search, 6, 3)),
+            ),
+          ),
+        )
+        .when(says > 0, (e) => e.child(saysFrame(div(), at).child(bar(t, says, 16, 23))))
+        .when(cards.length > 0, (e) =>
+          e.child(
+            v_flex()
+              .pt(12)
+              .when(tight, (e) => e.mr(pad - 14))
+              .children(cards.map(card)),
+          ),
+        )
+        .when(under.length > 0, (e) =>
+          e.child(
+            heading(h_flex())
+              .pl(edge)
+              .pt(8)
+              .children(
+                under.map((wide) =>
+                  h_flex()
+                    .h(ROW)
+                    .pr(20)
+                    .child(bar(t, wide, 13, ROW)),
+                ),
+              ),
+          ),
+        )
+        .children(parts.map(part)),
+    );
+}

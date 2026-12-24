@@ -21,6 +21,7 @@ import { LEAVING, agentsLine, needs, headlineOf } from "./home-needs.js";
 import { HIDDEN, WORDS } from "./home-parts.js";
 import { repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
+import { HomeSkeleton, isLate } from "./home-skeleton.js";
 import { loose, steps } from "./home-steps.js";
 import { commits, hasCommits, hasToday, today, usage } from "./home-side.js";
 import { LEAD, SECTION, SECTION_SHORT, layoutOf } from "./home-style.js";
@@ -207,6 +208,7 @@ export class HomePage {
     this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
     this.awake = this.ticked = Date.now();
     this.parade = new Parade();
+    this.skeleton = new HomeSkeleton();
   }
 
   // Once a second while `id` is the page on screen. `looking` is whether the window is in front too.
@@ -216,6 +218,7 @@ export class HomePage {
     if (id === HOME && this.parade.waits && this.atTop(looking)) cx.notify();
     if ([this.held, this.heldRows].filter((list) => list.tick()).length) cx.notify();
     this.data.tick(cx);
+    this.skeleton.tick();
     this.looks.tick(cx);
     this.pictures.tick(cx);
     // Times to go and the day's strip move on by the minute.
@@ -314,8 +317,16 @@ export class HomePage {
     return [NEEDS, WORK].some((key) => this.fresh(key)?.stale);
   }
 
-  // `id` is its view's name.
+  // `id` is its view's name. One out of the activity log has a skeleton over it until that's read.
   part(t, view, part, cx, id = part.name) {
+    const el = this.drawn(t, view, part, cx, id);
+    if (!isLate(part.name)) return el;
+    return this.skeleton.part(t, part.name, el, {
+      ready: view.log.ready,
+      whole: part !== asked || !(view.list.more || view.list.open.size),
+    });
+  }
+  drawn(t, view, part, cx, id) {
     if (LISTS.has(part)) return this.listed(t, view, part, id);
     const own = OWN.get(part);
     if (!own) {
@@ -391,7 +402,9 @@ export class HomePage {
   // How many more lines the words in the side column can have before it runs past the page's bottom edge: a cut line over an empty column
   // says less than it could, and in a full one a second line would push the rest out of sight. With one column all of it scrolls, so
   // only a short page has none. `sideAt` is how tall the column is without them, so what they add never changes the answer.
+  // While the log is read its parts have the room they had last time, second lines and all, so the column says nothing new until then.
   spareIn({ two, short }, room) {
+    this.sideAt ??= this.skeleton.kept.side;
     const left = !two
       ? short
         ? 0
@@ -399,10 +412,13 @@ export class HomePage {
       : this.sideAt === undefined
         ? 0
         : Math.max(0, Math.floor((room - this.sideAt) / WORDS));
-    return { left: this.rest.keep("side-lines", left, two), used: 0 };
+    return { left: this.log.ready ? this.rest.keep("side-lines", left, two) : left, used: 0 };
   }
   sideIs(tall, used, cx) {
+    if (!this.log.ready && this.skeleton.kept.side !== undefined) return;
     const at = tall / (settings().zoom ?? 1) - used * WORDS;
+    // Kept while the log is still read, it would shut out every size after it.
+    if (this.log.ready) this.skeleton.isSide(Math.round(at));
     if (Math.abs(at - (this.sideAt ?? -Infinity)) <= 1) return; // Sizes come back rounded.
     this.sideAt = at;
     cx.notify();
@@ -548,6 +564,7 @@ export class HomePage {
       now = Date.now(),
       { data } = this,
       scroll = this.scrolls.get(id);
+    this.skeleton.lies(at);
     motion.back = Math.max(motion.back, this.awake); // A step that changed while the page was away isn't walked to.
     this.looks.want([]);
     this.looks.cx = cx;
@@ -608,6 +625,7 @@ export class HomePage {
       follow,
       cheer,
       looked: this.looked,
+      lists: (...its) => this.skeleton.lists(...its),
       held: this.held,
       rest: this.rest,
       asks: this.asks,

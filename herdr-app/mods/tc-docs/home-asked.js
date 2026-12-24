@@ -11,7 +11,7 @@ import { fileOf, linkName, running } from "./shared/activity-view.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { clock, dayAt, daysAgo } from "./shared/format.js";
 import { called, isHq } from "./shared/hq.js";
-import { textPx, twoLines, wide, wordLines } from "./shared/lines.js";
+import { drawnPx, textPx, twoLines, wide, wordLines } from "./shared/lines.js";
 import { named, namedPx } from "./shared/session-line.js";
 import { ICON, TEXT } from "./shared/look.js";
 import { foldArrow } from "./shared/motion.js";
@@ -169,6 +169,7 @@ export function asked(t, view) {
       doc = path && near.find((one) => one.path === path);
     return { name: doc?.title ?? linkName(file), opens: Boolean(doc) || PICTURE.test(file) };
   };
+  const sizes = [];
   const row = (ask) => {
     const id = `asked-${ask.number}`,
       { mark, says } = STANDS.get(ask.stands),
@@ -252,7 +253,18 @@ export function asked(t, view) {
     // One you open still has a new one's room, so its lines stay as they are.
     const isNews = looked.isNews(ask),
       own = isNews ? (words - ICON - 10 - NEW - 8) / MEDIUM : words - ICON - 10;
-    const title = wordLines(ask.title, LEAD, own, WHOLE).map((line) =>
+    const titled = wordLines(ask.title, LEAD, own, WHOLE);
+    sizes.push({
+      mark: Boolean(mark),
+      lines: [
+        ...titled.map((line) => drawnPx(line, LEAD) * (isNew ? MEDIUM : 1)),
+        Math.min(words, namedPx(`${lead}${ask.more}`, who)),
+      ],
+      titles: titled.length,
+      up: 6,
+      size: LEAD,
+    });
+    const title = titled.map((line) =>
       div()
         .h(LINE)
         .line_height(`${LINE}px`)
@@ -308,6 +320,7 @@ export function asked(t, view) {
   ].filter(Boolean);
   const many = standing(asks),
     fits = wide(`${NAME} ${many}`, LEAD) + 20 < at.main;
+  if (!list.open.size) view.lists?.("asked", () => sizes, null, fits ? 0 : LINE);
   return section(
     "asked",
     // Where they don't fit on one line, the counts go under the name.

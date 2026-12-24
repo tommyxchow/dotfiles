@@ -9,11 +9,11 @@ import { idPx } from "./shared/decided-view.js";
 import { answered, capital, flat, shownLetter } from "./shared/decision.js";
 import { openActivity } from "./shared/docs-open.js";
 import { clock, day, daysAgo, longDay } from "./shared/format.js";
-import { textPx, wide } from "./shared/lines.js";
+import { drawnPx, textPx, wide } from "./shared/lines.js";
 import { inRepo, leftOut, projectIn, usualIn } from "./shared/projects.js";
 import { TEXT } from "./shared/look.js";
-import { failureIn, isDismissed } from "./shared/failures.js";
-import { failureLine, rowButton } from "./shared/failure-view.js";
+import { failureIn, isDismissed, whoHas } from "./shared/failures.js";
+import { FIX_PX, FIX_TALL, failureLine, rowButton } from "./shared/failure-view.js";
 import { shippedIn } from "./shared/shipped.js";
 import { tipOn } from "./shared/tip.js";
 import { tookSays } from "./shared/ship-times.js";
@@ -46,6 +46,7 @@ export function shipped(view) {
     room = view.at.main;
   if (!days.length) return null;
   const today = daysAgo(days[0].at, now) <= 0,
+    says = today ? "Shipped today" : "Last shipped",
     usual = usualIn(
       view.rest,
       "shipped",
@@ -78,11 +79,25 @@ export function shipped(view) {
       .children(told(entry, about) ? [] : from(t, entry, usual))
       .child(div().flex_none().text_color(t.dim).child(at));
   };
+  view.lists?.(
+    "shipped",
+    () =>
+      days.flatMap(({ at, rows: some }, i) => [
+        ...(i ? [{ lines: [drawnPx(dayName(at, now), TEXT)], up: 10, low: 4 }] : []),
+        ...some.map(({ entry, area: about, words }) => ({
+          tag: area,
+          lines: [drawnPx(words, TEXT)],
+          end: drawnPx(clock(entry.at), TEXT) + (told(entry, about) ? 0 : fromPx(entry, usual)),
+          up: LINE_PAD,
+        })),
+      ]),
+    says,
+  );
   // No count: Today has it, right beside this.
   return (t) =>
     section(
       "shipped",
-      heading(t, "shipped", today ? "Shipped today" : "Last shipped", today ? null : dayName(days[0].at, now), {
+      heading(t, "shipped", says, today ? null : dayName(days[0].at, now), {
         says: "See all",
         go: () => openActivity("shipped"),
       }),
@@ -138,13 +153,19 @@ export function decided(view) {
     shown.map((one) => projectIn(entryOf(one))),
   );
   const wideId = Math.max(...shown.map((one) => idPx(tagOf(one)))),
-    room = view.at.side - wideId - 10;
+    room = view.at.side - wideId - 10,
+    sizes = [];
   const words = shown.map((one) => {
     const entry = entryOf(one),
       says = capital(flat(one.says || one.note)),
       [lead, under] = [says || one.title, says && one.title].map(
         (text, i) => text && spread(view.spare, text, TEXT, room - (i ? fromPx(entry, usual) : 0)),
       );
+    sizes.push({
+      tag: wideId,
+      lines: [lead, under].flatMap((some) => some?.lines ?? []).map((words) => drawnPx(words, TEXT)),
+      up: 6,
+    });
     return {
       one,
       entry,
@@ -155,6 +176,7 @@ export function decided(view) {
       hidden: leftOut(projectIn(entry), false, usual),
     };
   });
+  view.lists?.("decided", () => sizes);
   return (t) =>
     section(
       "decided",
@@ -218,12 +240,26 @@ export function wrong(view) {
     ); // One that's over waits for the pointer to go.
   if (!open.length) return null;
   const shown = open.slice(0, 3),
-    room = view.at.side - 14 - 10;
+    room = view.at.side - 14 - 10,
+    sizes = [];
   const words = shown.map((entry) => {
     const at = day(entry.at),
-      failure = failureIn(entry, view.crew.all.find(({ name }) => name === entry.by)?.address);
-    return { entry, at, failure, ...spread(view.spare, entry.title, TEXT, room - wide(at, TEXT) - 10 - fromPx(entry)) };
+      failure = failureIn(entry, view.crew.all.find(({ name }) => name === entry.by)?.address),
+      has = failure && whoHas(failure),
+      said = spread(view.spare, entry.title, TEXT, room - wide(at, TEXT) - 10 - fromPx(entry));
+    sizes.push({
+      mark: true,
+      lines: said.lines.map((words) => drawnPx(words, TEXT)),
+      end: drawnPx(at, TEXT) + fromPx(entry),
+      up: LINE_PAD,
+      under: has && {
+        wide: drawnPx(`${has.says} · ${failure.title}`, TEXT),
+        button: has.can ? [FIX_PX, FIX_TALL] : null,
+      },
+    });
+    return { entry, at, failure, ...said };
   });
+  view.lists?.("wrong", () => sizes);
   return (t) =>
     section(
       "wrong",

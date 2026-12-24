@@ -834,7 +834,8 @@ test("what went wrong takes a second line too, and its mark and time stay on the
       links: [],
     },
     page = await mod({ ...shared(CLEAR, work()), entries: [entry] });
-  const column = () => findAll(page.draw(), (n) => n.handlers?.on_size_change && find(n, "section-wrong")).at(-1),
+  const isColumn = (n) => n.handlers?.on_size_change && n.elementId !== "late-wrong" && find(n, "section-wrong"),
+    column = () => findAll(page.draw(), isColumn).at(-1),
     lines = () => findAll(page.at("wrong-w"), (n) => style(n, "line_height") === "20px" && !n.elementId).length;
   page.draw();
   const one = lines();
@@ -845,6 +846,131 @@ test("what went wrong takes a second line too, and its mark and time stay on the
     broken = spread({ left: 1, used: 0 }, says, 14, 330).lines;
   assert.equal(broken.join(" "), says);
   assert.match(broken[1], /^\S+ \S+$/, "no word is alone on the second");
+});
+
+test("a part that comes late keeps its room and heading from the first draw, with its rows' sizes and none of their words", async () => {
+  const at = Date.now(),
+    entry = (id, more) => ({
+      id,
+      at,
+      kind: "shipped",
+      title: "Invoice export",
+      more: "",
+      by: "",
+      repo: "site",
+      links: [],
+      ...more,
+    }),
+    ask = { number: 1, at, title: "Move the invoices", more: "Tomorrow", stands: "next", by: "", links: [] },
+    its = {
+      ...shared(CLEAR, work()),
+      entries: [entry("a"), entry("b", { kind: "wrong", title: "Invoice check failed" })],
+      asked: [ask],
+    };
+  const page = await mod(its),
+    late = (name) => page.at(`late-${name}`),
+    names = ["asked", "shipped", "wrong"];
+  page.it.log.ready = true;
+  page.draw();
+  for (const name of names) late(name).handlers.on_size_change({ height: 100 }, page.cx);
+  page.docs.home.skeleton.tick();
+  const kept = localStorage.getItem("home.shapes");
+  assert.deepEqual(
+    names.map((name) => JSON.parse(kept)[0][1][name].rows.length),
+    [1, 1, 1],
+  );
+  assert.doesNotMatch(kept, /invoice|tomorrow|site/i);
+
+  const start = async (shape, more = {}) => {
+    const next = await mod({ ...shared(CLEAR, work()), ...more });
+    localStorage.setItem("home.shapes", shape);
+    const { HomeSkeleton } = await loadMod("tc-docs/home-skeleton.js");
+    next.it.log.ready = false;
+    next.docs.home.skeleton = new HomeSkeleton();
+    return next;
+  };
+  const next = await start(kept),
+    { skeleton } = next.docs.home,
+    tall = (name) => style(next.at(`late-${name}`), "h");
+  assert.deepEqual(names.map(tall), [100, 100, 100], "before anything is read");
+  assert.match(text(next.at("late-shipped")), /^Shipped today$/);
+  skeleton.wait.bars = 1;
+  assert.ok(next.at("shipped-loading"));
+  skeleton.over = true;
+  assert.ok(!next.at("late-shipped"), "a read that never came lets go of the room");
+
+  next.docs.home.skeleton.tick();
+  assert.equal(localStorage.getItem("home.shapes"), kept, "and what it had is still kept for the next start");
+  const narrow = await start(kept);
+  narrow.docs.width = 500;
+  assert.ok(!narrow.at("late-shipped"), "in a pane of another size its words wrap another way, so nothing is known");
+
+  const yesterday = JSON.parse(kept),
+    [[, was]] = yesterday;
+  was.shipped.day = "2020-01-01";
+  was.asked.rows = [null];
+  const later = await start(JSON.stringify(yesterday));
+  assert.ok(!later.at("late-shipped"), "what only that day had isn't waited for");
+  later.docs.home.skeleton.wait.bars = 1;
+  assert.ok(later.at("late-asked"), "what another version kept never stops the page");
+});
+
+test("the side column says nothing of its spare lines while the log is read, so its late words come with the lines they had", async () => {
+  const entries = [1, 2, 3].map((n) => ({
+      id: `w${n}`,
+      at: Date.now(),
+      kind: "wrong",
+      title: `Invoice check ${n} failed on the main branch after the nightly import of every customer`,
+      more: "",
+      by: "",
+      repo: "site",
+      links: [],
+    })),
+    { HomeSkeleton } = await loadMod("tc-docs/home-skeleton.js"),
+    CUT = 160; // The part with every line cut to one.
+  let room, spare;
+  const watch = (page) => {
+    const { it } = page,
+      its = it.spareIn;
+    it.spareIn = (at, px) => ((room = px), (spare = its.call(it, at, px)));
+    return page;
+  };
+  // Draws, and says back what Herdr would measure of it. How tall the part is.
+  const lay = (page, rest) => {
+    const tree = page.draw(),
+      part = find(tree, "late-wrong"),
+      px = style(part, "h") ?? CUT + 20 * spare.used,
+      column = findAll(
+        tree,
+        (n) => n.handlers?.on_size_change && n.elementId !== "late-wrong" && find(n, "late-wrong"),
+      ).at(-1);
+    part.handlers.on_size_change?.({ height: px }, page.cx);
+    column.handlers.on_size_change({ height: rest + px }, page.cx);
+    return px;
+  };
+  const first = watch(await mod({ ...shared(CLEAR, work()), entries }));
+  first.it.log.ready = true;
+  first.draw();
+  const rest = room - CUT - 45; // Room for two more lines.
+  for (let i = 0; i < 3; i++) lay(first, rest);
+  assert.equal(lay(first, rest), CUT + 40);
+  first.it.skeleton.tick();
+  const kept = localStorage.getItem("home.shapes");
+
+  for (const over of [false, true]) {
+    let read = [];
+    const next = watch(await mod(shared(CLEAR, work())));
+    Object.defineProperty(next.it.log, "entries", { get: () => read, set() {}, configurable: true });
+    localStorage.setItem("home.shapes", kept);
+    next.it.skeleton = new HomeSkeleton();
+    next.it.log.ready = false;
+    const tall = [lay(next, rest), lay(next, rest)];
+    if (over) next.it.rest.here.add("lists");
+    next.it.log.ready = true;
+    read = entries;
+    tall.push(lay(next, rest), lay(next, rest));
+    assert.deepEqual(tall, Array(4).fill(CUT + 40), over ? "with the pointer on the page" : "with it elsewhere");
+  }
 });
 
 test("a doc's words take a second line only while the side column has the room, and what's still cut is on hover", async () => {
@@ -858,6 +984,7 @@ test("a doc's words take a second line only while the side column has the room, 
   ];
   const column = () => findAll(page.draw(), (n) => n.handlers?.on_size_change && find(n, "section-docs")).at(-1);
   const lines = () => findAll(page.at("section-docs"), (n) => style(n, "line_height") === "20px").length;
+  page.it.log.ready = false; // A first visit on a busy computer: sizes come in before the log is read.
   page.draw();
   assert.equal(lines(), 2, "until it's known how tall the rest is");
   column().handlers.on_size_change({ height: 300 }, page.cx);
@@ -866,6 +993,10 @@ test("a doc's words take a second line only while the side column has the room, 
   assert.equal(lines(), 4, "its own two lines take nothing from the room");
   column().handlers.on_size_change({ height: page.docs.height }, page.cx);
   assert.equal(lines(), 2, "full");
+  assert.equal(page.it.skeleton.kept.side, undefined, "nothing is kept of a page that isn't whole yet");
+  page.it.log.ready = true;
+  column().handlers.on_size_change({ height: page.docs.height }, page.cx);
+  assert.ok(page.it.skeleton.kept.side > 0, "kept once it is, though it's as tall as before");
 });
 
 test("each repo has its week's commits and how its last push ended, which opens on GitHub", async () => {

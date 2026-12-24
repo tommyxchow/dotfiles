@@ -82,6 +82,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   page would stay empty. One kind, or a search, is a plain list, with each question in it once.
 - **The day in a few words** on top is what HQ wrote with `activity summary`, and `summariesOf` in `shared/activity.js` reads it for any page
   that says what happened while I was away. With none written, or on a day with under five stories, nothing stands there. No page writes one itself.
+- **What shows while a page is first read is `shared/skeleton.js`**: the bars and blocks, the pulse, the fade down the rows, and `Wait`, which says when it
+  comes and goes. The list of docs (`docs-skeleton.js`) and Home's parts out of the activity log (`home-skeleton.js`) use it, sized from what they showed last,
+  which each keeps as sizes only, Home's for each of the last few sizes of its pane. Everything else loads within half a second or in a narrow panel, and keeps its words.
 - **A row in Activity has its card's headline**, out of the log alone (`atFirst` in `shared/gist.js`), so it's there at once.
 - **What an Activity entry says at a glance is picked by `shared/gist.js` and drawn by `shared/gist-view.js`**, for the sidebar's card and
   the Activity page alike: a short headline, then one sentence or up to three points.

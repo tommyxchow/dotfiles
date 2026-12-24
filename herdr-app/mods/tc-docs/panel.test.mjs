@@ -2016,6 +2016,35 @@ test("the list puts what needs you first, then what's unread, then the rest by d
   );
 });
 
+test("the list's shape is kept for the next start as sizes, with no word of a doc in it", async () => {
+  const { docs, draw, cx } = await open(
+      {
+        "a.md": "# Move the invoices\n\nVerdict: needs you: pick a day.\n",
+        "b.md": "# Old report\n\nVerdict: good.\n",
+      },
+      { focused: { pane: "p2", tab: "t1" }, panes: [{ pane: "p2", tab: "t1", mod: "tc-docs" }] },
+    ),
+    kept = () => localStorage.getItem("docs.shape");
+  draw();
+  for (const tick of cx.ticks) tick(cx);
+  assert.equal(JSON.parse(kept()).cards.length, 1);
+  assert.equal(JSON.parse(kept()).parts.flatMap(({ rows }) => rows).length, 1);
+  assert.doesNotMatch(kept(), /invoice|report|pick/i);
+  docs.docs = null;
+  docs.wait.bars = 1;
+  assert.ok(find(draw(), "docs-loading"));
+  for (const broken of ["", "{", '{"cards":[]}']) {
+    localStorage.setItem("docs.shape", broken);
+    docs.lastShape = null;
+    assert.ok(find(draw(), "docs-loading"), "one that can't be read is a plain list");
+  }
+  for (const older of ['{"cards":[{"ask":5}]}', '{"parts":[{}]}', '{"parts":[null]}']) {
+    localStorage.setItem("docs.shape", older);
+    docs.lastShape = null;
+    assert.ok(draw(), "one another version kept never stops the page");
+  }
+});
+
 const unreadHeading = (tree) => text(find(tree, "docs-list")).match(/Unread ?(\d*)/)[1];
 
 test("a first read of the docs that Herdr dropped is asked for again, by a page and by the sidebar's row", async () => {

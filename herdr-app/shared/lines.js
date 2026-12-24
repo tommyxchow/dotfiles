@@ -48,6 +48,8 @@ export function textEm(text) {
   }
   return em;
 }
+// As wide as it draws, where a little too long would show, like a bar in its place.
+export const drawnPx = (text, size) => Math.round(textEm(text) * size * 0.957);
 export const textPx = (text, size) => Math.ceil(textEm(text) * size);
 // Whether text runs past `room` pixels. Before a panel's first layout `room` isn't known, and
 // nothing counts as running over.

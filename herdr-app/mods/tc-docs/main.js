@@ -294,7 +294,7 @@ import {
   CodeButtons,
 } from "./shared/page.js";
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
-import { iconButton, solidButton, textButton, toggleButton, switcher } from "./shared/buttons.js";
+import { iconButton, solidButton, textButton, toggleButton, switcher, switchPx } from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
 import { TESTING, WHY } from "./shared/failures.js";
 import { field } from "./shared/field.js";
@@ -325,7 +325,9 @@ import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
 import { clock, count, datesOf, day, daysAgo, momentTip, thousands } from "./shared/format.js";
-import { textPx, twoLines, wide } from "./shared/lines.js";
+import { drawnPx, textPx, twoLines, wide } from "./shared/lines.js";
+import { Wait } from "./shared/skeleton.js";
+import { docsSkeleton, headFrame, rowFrame, saysFrame, shapeFrom, shorten, sideFrame } from "./docs-skeleton.js";
 import { HEAD as HEAD_TALL, MELTS, pageEdge, pageLamp, turned } from "./shared/lamp.js";
 import { quoted } from "./shared/notice.js";
 import { glow, edgeRed } from "./glow.js";
@@ -367,10 +369,10 @@ const STACKED = 120; // How much shorter than the window a page is, at 100%, wit
 const DOWN = 8; // How far a page is scrolled, in px, for its lamp to go out.
 const RESTED = 1000; // How long a page holds still before other sessions are told where in it you are.
 const HOUR = 3_600_000; // How often tabs that have grown old are looked for.
-const SLOW = 400; // How long the first read of the docs takes before the list shows that it's coming.
 const DROPPED = 8000; // A first read that takes this long isn't coming. On a full PC a good one took 4.9 seconds.
 const SCROLLED = 30; // How long reading the docs waits between two steps while the page is on its way, in ms.
 const BETWEEN = 14; // The space before what sits at the far end of a row.
+const SHAPE = "docs.shape";
 const PLACED = "docs.projects",
   LOOKED_UP = "docs.projects.looked-up", // What the background look found last.
   PLACED_MOST = 1000,
@@ -397,6 +399,7 @@ const isClose = (doc, i) =>
   questionsIn(doc).some((q) => q.at === i);
 const TITLE = 0.4; // The most of its line a card's title takes beside what the button does.
 const ASK = 260; // The least a card's words need beside its buttons.
+const BUTTONS = textPx("Mark as done", TEXT_PX) + 20 + 6 + ACTION_WIDTH;
 // The list takes the whole column. A doc's text, verdict, tables and images share one narrower
 // edge, where a full line holds about 80 characters, the most that reads comfortably.
 const COLUMN = 720,
@@ -578,6 +581,7 @@ export default class Docs extends View {
     }
     this.motion = new Motion();
     this.unheard = null; // A command that waits for the first list of docs.
+    this.wait = new Wait(); // For the first read of the docs.
     this.widening = new Widths(); // Its width, while an edge beside it is dragged.
     this.pieces = new Pieces();
     // Not one that has a place to get to, which it finds only once all of it is measured.
@@ -766,10 +770,7 @@ export default class Docs extends View {
     }
     cx.spawn((cx) => this.load(cx, true));
     if (!this.row && !this.docs) {
-      cx.timer.after(SLOW, (cx) => {
-        this.slow = true;
-        cx.notify();
-      });
+      this.wait.start(cx, () => !this.docs && !this.error);
       if (!this.onlyPicture) cx.spawn((cx) => this.readEarly(cx));
     }
     for (const dir of folders()) cx.spawn((cx) => this.watch(dir, cx));
@@ -793,6 +794,7 @@ export default class Docs extends View {
     });
     hear(this, cx, [STOOD], (cx) => !this.doc() && cx.notify()); // A list says how much of each is left.
     cx.spawn((cx) => this.activity.log.watch(cx));
+    this.home.skeleton.start(cx, () => this.activity.log.ready);
     cx.spawn((cx) => this.activity.gists.watch(cx));
     cx.timer.every(TICK, (cx) => {
       if (playing()) {
@@ -837,6 +839,7 @@ export default class Docs extends View {
     });
     cx.timer.every(1000, (cx) => {
       this.keepPlaces();
+      this.keepShape();
       this.placeDocs(cx);
     });
     cx.timer.every(1000, (cx) => {
@@ -3212,7 +3215,7 @@ export default class Docs extends View {
         .transition("opacity", PICK);
     // Under the words in a narrow pane, where beside them they'd wrap every word or two. One too narrow for both has the
     // main one, and Mark as done in its menu and its doc.
-    const buttons = textPx("Mark as done", TEXT_PX) + 20 + 6 + ACTION_WIDTH,
+    const buttons = BUTTONS,
       under = tight || column - buttons - gap < ASK;
     const room = column - gap - (under ? 2 : buttons),
       { lines, tip } = askIn(t, plain(askOf(doc)) || "Open it to see what it asks.", room);
@@ -3761,6 +3764,83 @@ export default class Docs extends View {
       );
     this.placing = false;
   }
+  // The sizes of what the list showed last, for its skeleton at the next start. Worked out after the draw, and only for what
+  // shows before it has faded away.
+  keepShape() {
+    const it = this.lastList;
+    this.lastList = null;
+    if (!it) return;
+    const { waiting, reading, sections } = it,
+      docsOf = (docs) => docs.map((doc) => ({ docs: [doc] })),
+      counted = (name, many, size) => drawnPx(name, size) + (many ? 8 + figuresPx(many, size) : 0),
+      opened = (key, rows) => (this.isOpen(key) ? rows : []);
+    const parts = [
+      { key: "waiting", name: "Still waiting", many: waiting.length, first: docsOf(waiting), asks: true, top: true },
+      { key: "reading", name: "Unread", many: reading.length, first: docsOf(reading), top: true },
+      ...sections.map((one, i) => ({
+        ...one,
+        over: i
+          ? null
+          : {
+              name: drawnPx(it.over, 14),
+              switch: switchPx(it.views.map(({ label }) => label)),
+              chips:
+                sections.length > 2
+                  ? sections.map(({ name, many }) => 26 + drawnPx(name, TEXT_PX) + figuresPx(many, TEXT_PX))
+                  : [],
+            },
+      })),
+    ].filter(({ many }) => many);
+    const shape = shorten({
+      title: drawnPx(it.title, 100) / 100,
+      says: it.says ? drawnPx(it.says, 16) : 0,
+      counts: it.counts,
+      cards: it.cards,
+      under: it.under.map((says) => drawnPx(says, TEXT_PX)),
+      parts: parts.map(({ key, name, many, first, older = 0, asks = false, top = false, over = null }) => ({
+        head: counted(name, many, 14),
+        older: older && this.isOpen(key) ? counted("Older", older, 13) : 0,
+        top,
+        over,
+        rows: opened(key, first).map((row) => ({
+          ...row,
+          asks,
+          day: key === `day:${name}` ? name : null,
+          chip: !key.startsWith("kind:"),
+        })),
+      })),
+    });
+    const kept = JSON.stringify({
+      ...shape,
+      cards: shape.cards.map((doc) => this.cardShape(doc)),
+      parts: shape.parts.map((part) => ({ ...part, rows: part.rows.map((row) => this.rowShape(row)) })),
+    });
+    if (kept !== this.shaped) localStorage.setItem(SHAPE, (this.shaped = kept));
+  }
+  cardShape(doc) {
+    const { does, who } = this.actionOf(doc),
+      place = inProject(this.projectOf(doc));
+    const line = [doc.title, place, !(does && place) && this.dated(doc.at)]
+      .filter(Boolean)
+      .map((words) => drawnPx(words, 13));
+    return {
+      ask: drawnPx(plain(askOf(doc)) || "Open it to see what it asks.", 16),
+      line: line.reduce((sum, px) => sum + px + 10, does ? drawnPx(does, 13) + (who?.length ? ICON_PX + 6 : 0) : -10),
+      button: { wide: ACTION_WIDTH, room: BUTTONS, least: ASK },
+    };
+  }
+  rowShape({ docs, folder = null, at = docs[0].at, asks, day, chip }) {
+    const doc = folder ? faceOf(docs, state()) : docs[0],
+      { kind, line, sign } = aboutOf(doc),
+      who = this.whosePx(this.whose(doc));
+    return {
+      title: drawnPx(this.titled(doc, true), 16),
+      says: drawnPx(asks ? gist(doc) : line, 14) + (sign && !asks ? SIGN_PX : 0),
+      date: drawnPx(this.dated(at, day), 13),
+      chip: chip ? drawnPx(kind.one, 12) + 14 : 0,
+      who: Math.max(0, who - BETWEEN),
+    };
+  }
   // How a doc's session shows beside its title: its name, unless the title says it, and its harness.
   whose(doc) {
     const own = this.sessionOf(doc),
@@ -3899,12 +3979,8 @@ export default class Docs extends View {
     const who = this.whose(face),
       facts = this.dated(at, day),
       over = `folder-${folder}`;
-    const row = lit(t, `folder-${folder}`, h_flex())
+    const row = rowFrame(lit(t, `folder-${folder}`, h_flex()), { pad, gap })
       .on_hover(this.hovering(over))
-      .py(7)
-      .gap(gap)
-      .px(pad)
-      .items_start()
       .cursor_pointer()
       .on_click(() => this.activity.onPage((cx) => this.fold(folder, cx)))
       .child(this.arrow(t, `arrow-${folder}`, open, 22))
@@ -4194,6 +4270,7 @@ export default class Docs extends View {
         key,
         name,
         many,
+        first,
         body: this.foldable(t, key, name, many, () => [
           ...first.map(draw),
           ...this.rest(t, `rest:${name}`, "Earlier", docsIn(rest), () => rest.map(draw)),
@@ -4229,6 +4306,8 @@ export default class Docs extends View {
           name: kind.many,
           many: of.length,
           kind,
+          first: first.map((doc) => ({ docs: [doc] })),
+          older: rest.length,
           body: this.foldable(
             t,
             key,
@@ -4377,12 +4456,8 @@ export default class Docs extends View {
       less = inside ? text - pad : 0,
       sign = says && says === aboutOf(doc).line ? aboutOf(doc).sign : null;
     const facts = this.dated(doc.at, day);
-    const row = lit(t, `doc-${id}`, h_flex())
+    const row = rowFrame(lit(t, `doc-${id}`, h_flex()), { pad, gap })
       .on_hover(this.hovering(`doc-${id}`))
-      .py(7)
-      .gap(gap)
-      .px(pad)
-      .items_start()
       .cursor_pointer()
       .on_click(() =>
         this.activity.onPage((cx) => {
@@ -4493,44 +4568,6 @@ export default class Docs extends View {
           .child("unread"),
       );
   }
-  // The list's shape while the first read runs, seconds long with a few hundred docs: a title, and rows as high as the real ones.
-  skeleton(t, { big, edge, short }) {
-    const bar = (width, height) => div().w(width).max_w_full().h(height).rounded(4).bg(t.selected),
-      WORDS = [
-        [180, 420],
-        [120, 360],
-        [210, 460],
-        [150, 300],
-        [170, 400],
-        [130, 340],
-      ];
-    return v_flex()
-      .id("docs-loading")
-      .pl(edge)
-      .child(
-        h_flex()
-          .h(Math.round(big * 1.15))
-          .items_center()
-          .child(bar(big * 7, Math.round(big * 0.7))),
-      )
-      .child(
-        v_flex()
-          .pt(short ? 22 : 32)
-          .gap(2)
-          .children(
-            WORDS.map(([title, line], i) =>
-              v_flex()
-                .h(short ? 36 : 56)
-                .justify_center()
-                .gap(10)
-                .opacity(1 - i * 0.14)
-                .child(bar(title, 12))
-                .when(!short, (e) => e.child(bar(line, 10))),
-            ),
-          ),
-      );
-  }
-
   list(t, cx) {
     if (this.query !== this.typedOut && this.query !== this.typing) {
       const words = (this.typing = this.query);
@@ -4579,7 +4616,7 @@ export default class Docs extends View {
         needs: recent.length || !cards.length || cards.every(({ waited }) => waited) ? recent : [cards.at(-1).item],
       };
     const { left, column } = this.across(),
-      { pad, text: edge } = this.rowEdge(),
+      { pad, gap, text: edge } = this.rowEdge(),
       short = this.short();
     const title = this.error
       ? "Couldn't read your docs"
@@ -4612,8 +4649,7 @@ export default class Docs extends View {
     // The search is an icon at the end of the title's line. Its box opens beside the title while both fit, and over it in a pane too narrow for that.
     // The longest title and line there are about 210 wide, but for the one about older docs, whose weight is a little wider than textPx says. The bar hangs under it only where it
     // has its full width and the pane the height. Under a pointer all of that stays where it is, and so does the line under the title, whatever they say.
-    const waits = this.slow && !this.docs && !this.error,
-      some = Boolean(this.docs?.length),
+    const some = Boolean(this.docs?.length),
       room = Math.min(SEARCH, column - 24 - Math.max(210, olds || hidden ? Math.ceil(textPx(title, big) * 1.06) : 0)),
       by = [column, short, searching, some, this.error].join(),
       told = tally({ ...all, needs: all.needs.length ? all.needs : cards.map(({ item }) => item) }),
@@ -4915,6 +4951,19 @@ export default class Docs extends View {
       waiting: all.needs.length,
     };
     this.sections = ["top", ...parts.map(({ key }) => key)];
+    if (some && !searching && !this.error)
+      this.lastList = {
+        title,
+        says: saying && says,
+        counts: Boolean(counts),
+        cards: cards.filter(({ open }) => open).map(({ item }) => item),
+        under: folds !== null || away ? [folds || "", away || ""].filter((says, i) => says || !i) : [],
+        waiting,
+        reading,
+        over: holds.size || folding.size ? "Everything else" : "All docs",
+        views,
+        sections,
+      };
     return div()
       .relative()
       .size_full()
@@ -4927,6 +4976,7 @@ export default class Docs extends View {
             }
           })
           .size_full()
+          .map((e) => this.wait.real(e))
           .overflow_y_scroll()
           .track_scroll(this.scrolls.get("list"))
           .relative()
@@ -4937,67 +4987,38 @@ export default class Docs extends View {
               0,
               v_flex()
                 .pt(this.top())
-                .when(waits, (e) => e.child(this.skeleton(t, { big, edge, short })))
-                .when(!waits, (e) =>
-                  e.child(
+                .child(
+                  headFrame(
+                    { edge, pad },
                     h_flex()
-                      .pl(edge)
-                      .pr(pad)
-                      .gap(24)
-                      .items_start()
-                      .justify_between()
-                      .child(
-                        v_flex()
-                          .flex_1()
-                          .min_w(0)
-                          .gap(8)
-                          .when(!beside && this.finder.isOpen(this.finding, this.query), (e) => e.opacity(0))
-                          .child(
-                            h_flex()
-                              .relative()
-                              .min_h(title ? 0 : 35)
-                              .text_size(big)
-                              .line_height(1.15)
-                              .font_semibold()
-                              .text_color(t.foreground)
-                              .child(title)
-                              // In the column the list's marks hang in.
-                              .when(known, (e) =>
-                                e.child(
-                                  div()
-                                    .absolute()
-                                    .left(pad + 4 - edge - tick / 2)
-                                    .top(0)
-                                    .bottom(0)
-                                    .flex()
-                                    .items_center()
-                                    .child(checkOver(t, "all-clear", null, !asked, clear.icon, tick)),
-                                ),
-                              ),
-                          ),
-                      )
-                      .when(some, (e) =>
+                      .relative()
+                      .when(!beside && this.finder.isOpen(this.finding, this.query), (e) => e.opacity(0))
+                      .min_h(title ? 0 : 35)
+                      .text_size(big)
+                      .line_height(1.15)
+                      .font_semibold()
+                      .text_color(t.foreground)
+                      .child(title)
+                      // In the column the list's marks hang in.
+                      .when(known, (e) =>
                         e.child(
-                          v_flex()
-                            .flex_none()
-                            .items_end()
-                            .pt(big > 24 ? 4 : 0)
-                            .child(search(beside ? wide : column))
-                            .when(Boolean(counts), (b) => b.child(this.dayBar(t, counts, wide))),
+                          div()
+                            .absolute()
+                            .left(pad + 4 - edge - tick / 2)
+                            .top(0)
+                            .bottom(0)
+                            .flex()
+                            .items_center()
+                            .child(checkOver(t, "all-clear", null, !asked, clear.icon, tick)),
                         ),
                       ),
+                    some && sideFrame(big, search(beside ? wide : column), counts && this.dayBar(t, counts, wide)),
                   ),
                 )
                 // It has the whole column, so a line about the day isn't cut short by the search box.
-                .when(!waits && saying, (e) =>
+                .when(saying, (e) =>
                   e.child(
-                    div()
-                      .ml(edge)
-                      .mr(pad)
-                      .mt(8)
-                      .min_h(22)
-                      .text_size(16)
-                      .line_height(1.45)
+                    saysFrame(div(), { edge, pad })
                       .text_color(t.muted)
                       .child(says || BLANK),
                   ),
@@ -5075,6 +5096,23 @@ export default class Docs extends View {
           .children(parts.map(({ body }, i) => part(i + 1, body)))
           .child(div().h(64).flex_none())
           .children([this.glide.anchor(this.scrolls.get("list"))].filter(Boolean).map(scrollAnchor)),
+      )
+      .children(
+        this.wait.layer("docs-loading", () =>
+          docsSkeleton(t, (this.lastShape ??= shapeFrom(localStorage.getItem(SHAPE))), {
+            left,
+            column,
+            edge,
+            pad,
+            gap,
+            big,
+            short,
+            space,
+            tight: this.tight(),
+            top: this.top(),
+            search: SEARCH,
+          }),
+        ),
       )
       .children(scrollBar(t, "docs-list", this.scrolls.get("list")));
   }
@@ -7592,6 +7630,9 @@ export default class Docs extends View {
     if (this.sender) return this.sender.render(t);
     if (this.row) return this.sidebarRow(t, cx);
     this.lookUp(cx);
+    // Whichever page is up, so neither shows its skeleton once it's no longer waiting.
+    this.wait.look(Boolean(this.docs || this.error), cx);
+    this.home.skeleton.look(this.activity.log.ready, cx);
     const want = shared(HANDOFF);
     if (want?.at > this.taken && this.isMine(want) !== false) {
       if (this.turnsNow(want)) this.takeHandoff({ notify() {}, timer: cx.timer, spawn: (task) => cx.spawn(task) });
