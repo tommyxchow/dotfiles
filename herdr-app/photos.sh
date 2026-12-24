@@ -10,8 +10,8 @@
 #                                  side by side on one page, in this checkout. It
 #                                  takes about three minutes, and one of
 #                                  parts/same.mjs's scenes, half of one. The parts
-#                                  themselves are on the board, `node board.mjs`,
-#                                  which takes half a minute.
+#                                  themselves are in `node kitchen-sink.mjs`, which takes
+#                                  under a minute.
 #   photos.sh heavy [scene]...     our screens with far too much in them, and
 #   photos.sh few [scene]...       with next to nothing, for what grows without
 #                                  end or looks lost.

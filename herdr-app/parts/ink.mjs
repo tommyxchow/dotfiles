@@ -1,4 +1,4 @@
-// Finds what's wrong on the board without eyes, from the five photos in which each piece of text and each icon is lit in a
+// Finds what's wrong in the kitchen sink without eyes, from the five photos in which each piece of text and each icon is lit in a
 // number of its own (tc-parts/ink.js): words over other words, words that are cut with no way to read the rest, and an icon off the
 // middle of the words beside it.
 
@@ -16,7 +16,7 @@ const ON = 70;
 // So few pixels are two letters that only touch.
 const OVER_PX = 8;
 
-// `photos` are five { width, height, data } and `leaves` what the board said of each number. Gives each leaf its `ink`, the box it covers as
+// `photos` are five { width, height, data } and `leaves` what the window said of each number. Gives each leaf its `ink`, the box it covers as
 // { left, top, right, bottom } in parts of a pixel, and every two that lie over each other, as { a, b, px, x, y }.
 export function read(photos, leaves) {
   const [{ width, height }] = photos,
@@ -129,7 +129,7 @@ export function cuts(leaves) {
 }
 
 // An icon with words right beside it, on one line. Icons differ in where their ink is in their box, so each is held to how it stands
-// beside words elsewhere on the board, and only then to the middle itself.
+// beside words elsewhere in the kitchen sink, and only then to the middle itself.
 const BESIDE = 14,
   ENOUGH = 3, // Fewer than this say nothing of what's usual.
   OFF = 0.8,

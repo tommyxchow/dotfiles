@@ -1,52 +1,51 @@
-// The board holds every shared part that draws, in what it takes from them, and its checks find what they say they do. So does the
+// The Kitchen sink holds every shared part that draws, in what it takes from them, and its checks find what they say they do. So does the
 // finder that reads a marked photo of a real screen.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { focus_handle, loadMod, theme } from "../test/fake-host.mjs";
-import { drawnTwice, encodePng, still } from "../board.mjs";
-import { decodePng } from "../settle.mjs";
+import { focus_handle, host, loadMod, nested, theme } from "../test/fake-host.mjs";
+import { drawnTwice, still } from "../kitchen-sink.mjs";
+import { decodePng, encodePng } from "../settle.mjs";
 import { CODES, PHOTOS, cuts, offLine, overlaps, read as ink } from "./ink.mjs";
 import { JOBS } from "./tc-parts/colors.js";
+import { PAGE_STATES, STATES } from "./tc-parts/states.js";
 import { SAME, SCENES, boxesIn, colorOf } from "./same.mjs";
 
 const at = (path) => new URL(path, import.meta.url);
 
-// ---- the board (board.mjs)
+// ---- the Kitchen sink (kitchen-sink.mjs)
 
 const shared = readdirSync(at("../shared/")).filter((name) => name.endsWith(".js")),
   read = (path) => readFileSync(at(path), "utf8"),
-  board = readdirSync(at("./tc-parts/"))
+  sink = readdirSync(at("./tc-parts/"))
     .filter((name) => name.endsWith(".js"))
     .map((name) => ({ name, text: read(`./tc-parts/${name}`) }));
 
-test("what the board takes from a shared part is still there, since it opens blank without it", () => {
-  const gone = board.flatMap(({ name: from, text }) =>
-    [...text.matchAll(/^import \{([^}]+)\} from "\.\/(shared|docs|side)\/(.+)";$/gm)].flatMap(
-      ([, names, kind, file]) => {
-        if (file === "probe.js") return [];
-        const part = read(kind === "shared" ? `../shared/${file}` : `../mods/tc-${kind}/${file}`);
-        return names
-          .split(",")
-          .map((name) => name.trim().split(" as ")[0])
-          .filter(Boolean)
-          .filter(
-            (name) =>
-              !new RegExp(
-                `^export (const ([^;]*[\\s,])?|class |(async )?function )${name}\\b|^export \\{[^}]*\\b${name}\\b`,
-                "m",
-              ).test(part),
-          )
-          .map((name) => `${from} takes ${name} from ${kind}/${file}`);
-      },
-    ),
+test("what the kitchen sink takes from a shared part is still there, since it opens blank without it", () => {
+  const gone = sink.flatMap(({ name: from, text }) =>
+    [...text.matchAll(/^import \{([^}]+)\} from "\.\/([a-z]+)\/(.+)";$/gm)].flatMap(([, names, kind, file]) => {
+      if (file === "probe.js") return [];
+      const part = read(kind === "shared" ? `../shared/${file}` : `../mods/tc-${kind}/${file}`);
+      return names
+        .split(",")
+        .map((name) => name.trim().split(" as ")[0])
+        .filter(Boolean)
+        .filter(
+          (name) =>
+            !new RegExp(
+              `^export (const ([^;]*[\\s,])?|class |(async )?function )${name}\\b|^export \\{[^}]*\\b${name}\\b`,
+              "m",
+            ).test(part),
+        )
+        .map((name) => `${from} takes ${name} from ${kind}/${file}`);
+    }),
   );
   assert.deepEqual(gone, []);
 });
 
 // What draws but isn't a part to look at by itself, and why.
 const NOT_ALONE = {
-  // Only ever inside a part that's on the board.
+  // Only ever inside a part that's in the kitchen sink.
   "cardHead, cardWords, cardTop, cardIcon, askLine": "in the cards",
   "choiceRows, choiceWords, checkMark, letterAt": "in a question's card",
   "Pieces, withButton, freshFill, Colored, CodeColors, drawColors, linkTips": "in a doc",
@@ -63,24 +62,40 @@ const NOT_ALONE = {
 // One that only puts others together: it takes the theme first and gives back one of ours.
 const PUTS =
   /^export (const \w+ = \(t, [^=]*=>|function \w+\(t, [^{]*\{\s*return)\s*\[?(\w+(Button|Icon|Lamp|Edge|Mark|Card|Row|Line)|turning|edge|lamp|pagesAt|lit|mark)\(/;
-test("a shared part that draws is on the board, or its place is said here", () => {
+const all = shared.flatMap((file) => {
+  const text = read(`../shared/${file}`);
+  if (!/from "gpui-(kit|base)"/.test(text)) return [];
+  const pieces = text.split(/^(?=export |const |function |class |let |\/\/)/m).map((piece) => ({
+    piece: piece.replace(/\/\/.*$/gm, ""),
+    names: [
+      ...(/^(?:export )?(?:const|function|class) (\w+)/.exec(piece)?.slice(1) ?? []),
+      ...[...piece.matchAll(/^ {2}(\w+) = /gm)].map(([, name]) => name),
+    ],
+    isOut: piece.startsWith("export "),
+  }));
+  // With what it calls in its own file and gives to no other, or a state one of those has would never be asked for.
+  const whole = (own) => {
+    const used = new Set([own]);
+    for (const { piece } of used)
+      for (const one of pieces)
+        if (!one.isOut && one.names.some((name) => new RegExp(`\\b${name}\\(`).test(piece))) used.add(one);
+    return [...used].map(({ piece }) => piece).join("\n");
+  };
+  return pieces.flatMap((own) => {
+    const { piece } = own,
+      found = /^export (const|function|class) (\w+)/.exec(piece);
+    if (!found) return [];
+    const draws =
+      found[1] === "class" ||
+      /\b(div|h_flex|v_flex|svg|image)\(|\.child(ren)?\(|\.bg\(/.test(piece.slice(found[0].length)) ||
+      PUTS.test(piece);
+    return draws ? [{ name: found[2], file, code: whole(own) }] : [];
+  });
+});
+test("a shared part that draws is in the kitchen sink, or its place is said here", () => {
   // Taking a part or writing of it isn't drawing it.
-  const on = board.map(({ text }) => text.replace(/^import [^;]+;$/gm, "").replace(/(^|\s)\/\/.*$/gm, "")).join("\n"),
-    known = new Set(Object.keys(NOT_ALONE).flatMap((names) => names.split(", "))),
-    all = [];
-  for (const file of shared) {
-    const text = read(`../shared/${file}`);
-    if (!/from "gpui-(kit|base)"/.test(text)) continue;
-    for (const piece of text.split(/^(?=export |const |function |class |let |\/\/)/m)) {
-      const found = /^export (const|function|class) (\w+)/.exec(piece);
-      if (!found) continue;
-      const draws =
-        found[1] === "class" ||
-        /\b(div|h_flex|v_flex|svg|image)\(|\.child(ren)?\(|\.bg\(/.test(piece.slice(found[0].length)) ||
-        PUTS.test(piece);
-      if (draws) all.push({ name: found[2], file });
-    }
-  }
+  const on = sink.map(({ text }) => text.replace(/^import [^;]+;$/gm, "").replace(/(^|\s)\/\/.*$/gm, "")).join("\n"),
+    known = new Set(Object.keys(NOT_ALONE).flatMap((names) => names.split(", ")));
   assert.ok(all.length > 80, "the parts are found at all");
   const missing = all.filter(({ name }) => !known.has(name) && !new RegExp(`\\b${name}\\b`).test(on));
   assert.deepEqual(
@@ -96,7 +111,7 @@ test("a shared part that draws is on the board, or its place is said here", () =
   );
 });
 
-test("each color of a theme is on the board with its job", () => {
+test("each color of a theme is in the kitchen sink with its job", () => {
   const jobs = new Set(JOBS.flatMap(([, colors]) => colors.map(([name]) => name))),
     named = new Set(
       readdirSync(at("../themes/")).flatMap((file) => Object.keys(JSON.parse(read(`../themes/${file}`)).colors)),
@@ -108,8 +123,8 @@ test("each color of a theme is on the board with its job", () => {
   );
 });
 
-// Herdr itself is what draws them for real; this is so a part that stopped taking what the board gives it is known in CI.
-test("each part on the board draws", async () => {
+// Herdr itself is what draws them for real; this is so a part that stopped taking what it's given is known in CI.
+test("each part in the kitchen sink draws, in each state its code has", async () => {
   const { SECTIONS } = await loadMod("../parts/tc-parts/sections.js"),
     { Motion } = await import("../shared/motion.js"),
     { Tips } = await import("../shared/tip.js"),
@@ -122,26 +137,175 @@ test("each part on the board draws", async () => {
     focus_handle,
     new: (View) => new View(),
   };
-  const failed = [];
+  const failed = [],
+    drawn = [];
   for (const { id, parts } of SECTIONS)
-    for (const { name, make, draw } of parts) {
+    for (const { name, make, draw, pages, not = {} } of parts) {
+      if (pages) continue; // The next test's.
       const motion = new Motion();
       motion.tips = new Tips();
       const v = {
         motion,
         made: make?.(cx),
-        held: (draw) => ["", "@over", "@down"].map((end) => ["", draw(end)]),
+        held: (draw) => HELD.map(([says, end]) => [says, draw(end)]),
       };
       try {
         motion.drawing(cx, () => {
           const t = dress(motion.on(theme(), cx));
-          for (const [, el] of draw(t, v, cx)) assert.ok(typeof el === "function" ? el() : el);
+          const cells = draw(t, v, cx);
+          for (const [, el] of cells) assert.ok(typeof el === "function" ? el() : el);
+          drawn.push({ name, not, code: `${draw} ${make}`, captions: cells.map(([says]) => says) });
         });
       } catch (error) {
         failed.push(`${id}: ${name}: ${error.message}`);
       }
     }
   assert.deepEqual(failed, []);
+  const missing = all.flatMap(({ name, code }) => {
+    const on = drawn.filter((part) => new RegExp(`\\b${name}\\b`).test(part.code));
+    return on.length // One only inside others is in NOT_ALONE.
+      ? Object.entries(STATES)
+          .filter(
+            ([state, { code: has, says }]) =>
+              has.test(code) && !on.some(({ not, captions }) => not[state] || captions.some((one) => says.test(one))),
+          )
+          .map(([state]) => `${name} in "${on.map((part) => part.name).join('", "')}": ${state}`)
+      : [];
+  });
+  assert.deepEqual(
+    missing,
+    [],
+    "draw it in sections.js with a caption that says so (states.js), or say why `not` there",
+  );
+});
+test("what's held pointed at goes on after the kitchen sink's own names for things", () => {
+  const { text } = sink.find(({ name }) => name === "main.js"),
+    [ink, probe] = ["./ink.js", "./shared/probe.js"].map((file) => text.indexOf(`"${file}"`));
+  assert.ok(ink > 0 && probe > ink, "or every button on it is drawn at rest");
+});
+const HELD = [
+  ["Resting", ""],
+  ["Pointed at", "@over"],
+  ["Pressed", "@down"],
+];
+
+// Every panel we have, each with what can go wrong with a page.
+test("each panel is in the kitchen sink, in each state a page can be in", async () => {
+  const { SECTIONS } = await loadMod("../parts/tc-parts/pages.js"),
+    text = read("./tc-parts/pages.js");
+  assert.deepEqual(
+    readdirSync(at("../mods/"))
+      .filter((name) => /^tc-/.test(name) && !text.includes(`"./${name.slice(3)}/main.js"`))
+      .sort(),
+    [],
+    "add a page of it to parts/tc-parts/pages.js",
+  );
+  const missing = SECTIONS.flatMap(({ id, parts, not = {} }) => {
+    const captions = parts.flatMap(({ pages }) => pages.map(({ says }) => says));
+    return Object.entries(PAGE_STATES)
+      .filter(([state, says]) => !not[state] && !captions.some((one) => says.test(one)))
+      .map(([state]) => `${id}: ${state}`);
+  });
+  assert.deepEqual(missing, [], "draw it in pages.js with a caption that says so (states.js), or say why `not` there");
+});
+
+// Whole pages, each read from its made-up Herdr the way main.js there has it read.
+test("each page in the kitchen sink draws from its made-up facts", async () => {
+  const { SECTIONS } = await loadMod("../parts/tc-parts/pages.js"),
+    made = await import("./tc-parts/sink-world.js");
+  host.reset();
+  const plain = host.state,
+    { exec, readTextFile } = made;
+  globalThis.sinkHost = (one) => {
+    host.state = { ...plain, ...one, window: { ...plain.window, ...one.window }, exec, readTextFile };
+  };
+  const cx = {
+    theme: () => ({ ...theme(), typography: { mono: "Mono", mono_md: { size: 13 } } }),
+    notify() {},
+    stop_propagation() {},
+    spawn: (does) => does(cx),
+    sleep: () => Promise.resolve(),
+    timer: { after() {}, every() {} },
+    focus_handle,
+    new: (View, props) => nested(View, props, quiet()),
+  };
+  const quiet = () => made.quiet(cx, made.world.now),
+    settle = async () => {
+      for (let i = 0; i < 12; i++) await new Promise((done) => setImmediate(done));
+    },
+    failed = [];
+  try {
+    for (const { id, parts } of SECTIONS)
+      for (const { name, pages } of parts)
+        for (const page of pages) {
+          const world = made.worldOf(page.world());
+          world.loads = true;
+          world.failed = (error) => (page.error ??= error);
+          made.enter(world);
+          try {
+            const { view } = page.open(quiet());
+            await settle();
+            for (const tick of world.ticks) tick(cx);
+            await settle();
+            page.later?.(cx);
+            await settle();
+            assert.ok(view.render(quiet()));
+          } catch (error) {
+            page.error = error;
+          }
+          world.loads = false;
+          made.enter(made.base);
+          if (page.error) failed.push(`${id}: ${name}: ${page.says}: ${page.error.stack.slice(0, 400)}`);
+        }
+  } finally {
+    delete globalThis.sinkHost;
+    host.state = plain;
+  }
+  assert.deepEqual(failed, []);
+});
+
+// Or the same code gives another picture on a busy computer, and the page says that something changed.
+test("a made-up page's time goes by its rounds, and what one page read is gone in the next", async () => {
+  const made = await import("./tc-parts/sink-world.js"),
+    [one, other] = [made.worldOf(), made.worldOf()],
+    pause = (ms) => new Promise((done) => setTimeout(done, ms)),
+    ran = [],
+    timers = [],
+    cx = made.quiet(
+      {
+        sleep: () => null,
+        timer: { after: (ms, does) => void timers.push(() => does(cx)) },
+        spawn: (does) => does(cx),
+      },
+      one,
+    );
+  try {
+    one.loads = true;
+    made.enter(one);
+    const from = Date.now();
+    await pause(30);
+    assert.equal(Date.now(), from, "it stands still for however long a round takes");
+    cx.sleep(100);
+    assert.equal(Date.now(), from + 1, "and yet a thing after another is later");
+    one.rounds++;
+    assert.equal(Date.now(), from + 2001);
+    cx.timer.after(200, () => ran.push("long"));
+    cx.timer.after(1, () => ran.push("short"));
+    cx.timer.after(1, () => ran.push("cancelled")).cancel();
+    assert.deepEqual([one.next.length, one.due], [1, 1], "one for its next round, and one it waits for");
+    timers[0]();
+    assert.deepEqual([ran, one.due], [["short"], 0]);
+    let forgot = 0;
+    made.between.forget = () => forgot++;
+    made.within(one, () => {});
+    assert.equal(forgot, 0, "the same page goes on");
+    made.within(other, () => {});
+    assert.equal(forgot, 2, "into another, and back");
+  } finally {
+    one.loads = false;
+    made.between.forget = null;
+    made.enter(made.base);
+  }
 });
 
 // Five photos in which each leaf is lit in its number, as ink.js lights them.
@@ -246,4 +410,29 @@ test("a marked photo says where each thing is, also with one inside another", ()
     [3, 2, 2, 2],
     null,
   ]);
+});
+
+test("a page that Herdr cut off is drawn again, and what isn't on the sheet any more isn't waited for", async () => {
+  const { drawnWhole, isCut } = await import("./tc-parts/sink-world.js"),
+    page = { view: { name: "page" }, made: { draws: 0, cuts: new Set(["a sidebar that's gone"]), views: [] } },
+    part = { view: { name: "part" }, isCut: false, pages: [page] };
+  let fails = 2,
+    asks = 0;
+  const cx = {
+    sleep: async () => {},
+    notify(view) {
+      asks++;
+      if (view !== page.view) return;
+      page.made.draws++;
+      if (fails-- > 0) page.made.cuts.add(view);
+    },
+  };
+  await drawnWhole(cx, [part]);
+  assert.equal(isCut(part), false);
+  assert.equal(page.made.draws, 3);
+  await drawnWhole(cx, [part]);
+  assert.equal(asks, 6, "a whole one is left alone");
+  page.made.cuts.add(page.view);
+  await drawnWhole({ ...cx, notify() {} }, [part], 3);
+  assert.equal(isCut(part), true, "one that never draws is still cut off");
 });

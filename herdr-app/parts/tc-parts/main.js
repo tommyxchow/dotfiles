@@ -1,25 +1,30 @@
-// The board: every part of our Herdr UI in each of its states, drawn by the parts themselves with made-up words, for
-// ../../board.mjs to photograph and check. For development only, so the installer never sees it. What's on it is sections.js.
+// The Kitchen sink: every part of our Herdr UI in each of its states, drawn by the parts themselves with made-up words, for
+// ../../kitchen-sink.mjs to photograph and check. For development only, so the installer never sees it. What's on it is sections.js.
 //
 // It's laid out as sheets side by side, each small enough to be seen at full size, and a turn is as many as the window has room
-// for. Each part is a view of its own, so one that's slow or broken is only itself. board.json in the app's folder says what to
-// show, and board-out-<n>.json what it came to.
+// for. Each part is a view of its own, so one that's slow or broken is only itself. sink.json in the app's folder says what to
+// show, and sink-out-<n>.json what it came to.
 
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import "./shared/probe.js";
 import { appHome, checking, readTextFile, theme, writeTextFile } from "herdr";
+import { base, between, drawnWhole, enter, isCut, within, worldOf } from "./sink-world.js";
 import { ink } from "./ink.js";
+// Over what ink.js does, since it goes by what an id is called, and a name of our own would hide its end: nothing would look pointed at.
+import "./shared/probe.js";
 import { SECTIONS } from "./sections.js";
 import { STAMP } from "./stamp.js";
 import { ROOM, placed } from "./zoom.js";
 import { followCodeFont } from "./shared/code-font.js";
 import { TEXT, UI_FONT, dress, isDark, lookOf } from "./shared/look.js";
 import { Motion, setStill } from "./shared/motion.js";
+import { oneRead } from "./shared/one-read.js";
 import { Tips } from "./shared/tip.js";
 
+between.forget = () => oneRead(() => {}, 0);
+
 // As much as a session sees at full size in one picture, or as the window has room for on a smaller screen.
-let WIDE = 1880,
+let WIDE = 1256,
   TALL = 1960;
 const PAD = 24,
   NAME = 132,
@@ -38,7 +43,8 @@ const SPARE = 16;
 const TURN_MS = 5,
   TIMES = 5;
 
-const ends = /@(over|down)$/;
+const ends = /@(over|down)$/,
+  realNow = () => globalThis.sinkClock.now(); // The made-up one goes slower after a while.
 
 // One part: its name, and its states in a line that wraps, each under what it is.
 export class Part extends View {
@@ -51,7 +57,7 @@ export class Part extends View {
     own.it = this;
   }
   // The same thing at rest, pointed at and pressed. `draw` takes the end of its id, and `w` is how wide a main button is, which is
-  // told by the pointer itself where it is (metal.js).
+  // told by the pointer itself where it is (metal.js). ../probe.js does the rest, by how an id ends.
   held(draw, { says = ["Resting", "Pointed at", "Pressed"], key = null, w = 72 } = {}) {
     return ["", "@over", "@down"].map((end, i) => {
       if (key && end) Object.assign(this.motion.key(`${key}${end}`), { x: 20, w, lit: true, down: end === "@down" });
@@ -61,7 +67,16 @@ export class Part extends View {
     });
   }
   states(t, cx) {
-    const { draw, id } = this.own;
+    const { draw, id, pages } = this.own;
+    if (pages) {
+      const failed = pages.find(({ error }) => error);
+      if (failed)
+        this.own.error = `${failed.says}: ${failed.error?.message ?? failed.error} ${failed.error?.stack ?? ""}`.slice(
+          0,
+          600,
+        );
+      return pages.map((page) => [page.says, boxed(t, page)]);
+    }
     ink.at = `${id} `;
     const all = draw(t, this, cx).map(([says, el], i) => {
       ink.at = `${id} ${i} `; // One given as a function has its names to itself.
@@ -71,6 +86,13 @@ export class Part extends View {
     return all;
   }
   render(cx) {
+    this.own.isCut = true; // Until it ends, which one that Herdr cuts off never does.
+    const all = within(base, () => this.drawn(cx));
+    this.own.isCut = false;
+    this.own.draws = (this.own.draws ?? 0) + 1;
+    return all;
+  }
+  drawn(cx) {
     const { own } = this;
     setStill(true); // Each draw, since our panels ask the system about it at their own time.
     return this.motion.drawing(cx, () => {
@@ -89,9 +111,10 @@ export class Part extends View {
         own.error = `${error?.message ?? error} ${error?.stack ?? ""}`.slice(0, 600);
         states = [["", div().text_color(t.error_words).child(`Couldn't draw. ${own.error}`)]];
       }
+      own.says = states.map(([says]) => says).filter(Boolean);
       own.leaves = ink.leaves;
       if (ink.photo === null) own.plain = ink.leaves; // The ones that were laid out as they are, which say how wide they are.
-      // The captions are the board's own, so they aren't among what's checked.
+      // The captions are its own, so they aren't among what's checked.
       ink.leaves = null;
       return h_flex()
         .w(WIDE - 2 * PAD)
@@ -122,15 +145,15 @@ export class Part extends View {
   }
   timed(t, cx) {
     const { own } = this,
-      at = Date.now();
+      at = realNow();
     let times = 0,
       states;
     do {
       ink.leaves = [];
       states = this.states(t, cx);
       times++;
-    } while (Date.now() - at < TURN_MS);
-    (own.took ??= []).push((Date.now() - at) / times);
+    } while (realNow() - at < TURN_MS);
+    (own.took ??= []).push((realNow() - at) / times);
     own.time = own.took.length < TIMES;
     // The middle one, since a first draw also reads what the later ones keep, and other programs take their turns.
     if (!own.time) own.ms = own.took.sort((a, b) => a - b)[TIMES >> 1];
@@ -144,6 +167,26 @@ const zoomed = (cells, y) => {
   return placed(cells, ROOM.wide).at.map(({ small, big }) => ({ small: on(small), big: on(big) }));
 };
 
+// A whole page in a box of its own size.
+export const boxed = (t, { view, w, h, bg, error }) =>
+  div()
+    .relative()
+    .flex_none()
+    .w(w)
+    .h(h)
+    .overflow_hidden()
+    .rounded(8)
+    .border_1()
+    .border_color(lookOf(t).line)
+    .bg(t[bg] ?? t.background)
+    .child(
+      error
+        ? div()
+            .text_color(t.error_words)
+            .child(`Couldn't open. ${error.message ?? error}`)
+        : view,
+    );
+
 export default class Board extends View {
   init(_props, cx) {
     this.sections = SECTIONS;
@@ -155,6 +198,7 @@ export default class Board extends View {
     this.whole = new Map();
     this.turn = null;
     this.sheets = null;
+    this.only = new Set(); // Nothing until it's asked for.
     if (checking()) return;
     for (const part of this.parts) part.view = cx.new(Part, { own: part });
     cx.timer.every(40, (cx) => cx.spawn((cx) => this.look(cx)));
@@ -164,11 +208,11 @@ export default class Board extends View {
     if (this.busy) return;
     this.busy = true;
     try {
-      const next = JSON.parse(await readTextFile(`${appHome()}/board.json`));
+      const next = JSON.parse(await readTextFile(`${appHome()}/sink.json`));
       if (next.stamp === STAMP && next.n !== this.asked.n) {
         this.asked = next;
         const said = await this.answer(next, cx);
-        await writeTextFile(`${appHome()}/board-out-${next.n}.json`, JSON.stringify({ n: next.n, ...said }));
+        await writeTextFile(`${appHome()}/sink-out-${next.n}.json`, JSON.stringify({ n: next.n, ...said }));
       }
     } catch (error) {
       if (this.asked.n) console.log(`BOARD ${error?.message ?? error} ${JSON.stringify(error?.stack ?? "")}`); // No file yet, or half written.
@@ -188,31 +232,31 @@ export default class Board extends View {
       ink.photo = null;
       fit();
       this.only = only?.length ? new Set(only) : null;
-      this.measuring = true;
-      this.again(cx);
-      // Until every part has said how tall it is, and none says otherwise for a moment.
-      for (let left = 50, was = null; left--;) {
-        await cx.sleep(60);
-        const now = JSON.stringify([...this.tall]);
-        if (this.tall.size === this.wanted().length && now === was) break;
-        was = now;
-      }
-      this.measuring = false;
+      await this.open(cx, only);
+      await this.measure(cx);
       this.sheets = this.paged();
       return {
         sheets: this.sheets.map(({ name, sections, tall, parts }) => ({
           name,
           sections,
           tall,
-          parts: parts.map(({ id, name, y, tall, cells }) => ({
+          pages: parts.some(({ pages }) => pages),
+          parts: parts.map(({ id, name, says, section, not, y, tall, cells }) => ({
             id,
             name,
+            says,
+            section: section.name,
+            sectionId: section.id,
+            sectionNot: section.not,
+            not,
             y,
             tall,
             zoom: cells && zoomed(cells, y),
           })),
         })),
         wide: WIDE,
+        left: PAD + NAME + 16, // Where a part's own pictures start, past its name.
+        order: this.parts.map(({ id, section }) => [id, section.id]),
         width: globalThis.window?.viewport_size?.().width ?? WIDE,
         dark: isDark(dress(theme())),
         missing: this.wanted()
@@ -221,15 +265,29 @@ export default class Board extends View {
       };
     }
     if (does === "theme") return { dark: isDark(dress(theme())) };
+    // After a change of theme. Code on a page is read again to have its new colors, and only an open world has anything to read.
+    if (does === "recolor") {
+      for (const { pages = [] } of this.parts)
+        for (const page of pages)
+          if (page.view && page.recolors)
+            await this.inWorld(page, () => {
+              this.opening = page;
+              cx.notify();
+              return this.goOn(page, cx);
+            });
+      return {};
+    }
     if (does === "time") {
       ink.photo = null;
       this.turn = null; // Only what's in the window is drawn.
+      this.timing = true;
       cx.notify();
       await cx.sleep(60);
-      for (const part of this.wanted()) Object.assign(part, { time: true, took: [], ms: undefined });
+      const timed = this.wanted().filter(({ pages }) => !pages); // A whole page's time is stress.mjs's to tell.
+      for (const part of timed) Object.assign(part, { time: true, took: [], ms: undefined });
       // One that's cut off gets another turn, and then has no time.
       for (let stuck = 0; stuck < 2;) {
-        const now = this.wanted().filter(({ time }) => time),
+        const now = timed.filter(({ time }) => time),
           many = () => now.reduce((sum, { took }) => sum + took.length, 0),
           had = many();
         if (!now.length) break;
@@ -238,7 +296,8 @@ export default class Board extends View {
         stuck = many() === had ? stuck + 1 : 0;
       }
       await cx.sleep(60);
-      return { times: this.wanted().map(({ id, ms, real }) => ({ id, ms, real })) };
+      this.timing = false;
+      return { times: timed.map(({ id, ms, real }) => ({ id, ms, real })) };
     }
     if (does === "turn") {
       ink.photo = photo ?? null;
@@ -252,15 +311,98 @@ export default class Board extends View {
       await cx.sleep(photo === null || photo === undefined ? 260 : 90);
       if (photo === null || photo === undefined) this.again(cx); // What a first draw measured is in the second.
       await cx.sleep(60);
+      await drawnWhole(cx, this.shown());
       return {
         dark: isDark(dress(theme())),
         leaves: photo === 0 ? this.told() : undefined,
         errors: this.shown()
-          .filter(({ error }) => error)
-          .map(({ id, error }) => ({ id, error })),
+          .filter((part) => part.error || isCut(part))
+          .map(({ id, error }) => ({ id, error: error || "this computer was too full for Herdr to draw all of it" })),
       };
     }
     return {};
+  }
+  // Whole pages, one after another, each with a moment to read its made-up files (sink-world.js).
+  // While a page's world is open its code reads from it, and what it waits for comes.
+  async inWorld(page, does) {
+    const world = (page.made ??= worldOf(within(worldOf(), page.world))); // Its facts are from the moment its clock starts.
+    world.failed = (error) => (page.error ??= error);
+    Object.assign(world, { loads: true, sleeps: 0 });
+    enter(world);
+    try {
+      await does(world);
+    } catch (error) {
+      page.error = error;
+    } finally {
+      ink.at = "";
+      world.loads = false;
+      this.opening = null;
+      enter(base);
+    }
+  }
+  // What it does once it's read, like opening a file.
+  async goOn(page, cx) {
+    within(page.made, () => page.later(cx));
+    cx.notify(page.view);
+    await cx.sleep(page.rests ?? 20);
+    await this.restOf(page, cx);
+  }
+  // Until nothing it asked for is still to come, and it's drawn with all of that, which may have it ask for more.
+  async restOf({ made: world, view }, cx) {
+    let asked = -1,
+      drawn = { work: -1, draws: 0 };
+    for (let turns = 0; turns < 300; turns++) {
+      if (!world.due && asked === world.work) {
+        if (drawn.work !== asked) {
+          drawn = { work: asked, draws: world.draws };
+          cx.notify(view);
+        } else if (world.draws > drawn.draws) return;
+      }
+      asked = world.work;
+      await cx.sleep(5);
+    }
+  }
+  async open(cx, only) {
+    for (const part of this.parts)
+      for (const page of part.pages ?? []) {
+        if (page.view || (only?.length && !only.includes(part.section.id))) continue;
+        globalThis[Symbol.for("herdr.repoStatus.v2")]?.clear(); // Files and Changes keep what Git said last, by folder.
+        await this.inWorld(page, async (world) => {
+          ink.at = `${part.id} ${page.says} `;
+          page.view = page.open(cx);
+          ink.at = "";
+          this.opening = page; // What a first draw asks for is read too.
+          cx.notify();
+          await cx.sleep(30);
+          // A few times, since the sidebar says some things only once a page that shows them has said it's there, and then until
+          // a round asks for as much as the one before.
+          for (let rounds = 0, same = 0, had = -1; rounds < 12 && same < 2; rounds++) {
+            const before = world.work;
+            world.rounds++;
+            for (const does of [...world.next.splice(0), ...world.ticks]) does(cx);
+            await this.restOf(page, cx);
+            same = world.work - before === had ? same + 1 : 0;
+            had = world.work - before;
+          }
+          page.kept = world.store;
+          if (page.later) await this.goOn(page, cx);
+        });
+      }
+  }
+  // How tall each part is, once two draws of all of them say the same: a height is only known when the frame after its draw is there, which
+  // on a full computer takes a while.
+  async measure(cx) {
+    for (let rounds = 0, was = null; rounds < 12; rounds++) {
+      const parts = this.wanted(),
+        from = parts.map(({ draws = 0 }) => draws);
+      this.again(cx, parts);
+      // One that Herdr cut off is asked again in the next round.
+      for (let waits = 0; waits < 100 && parts.some(({ draws = 0 }, i) => draws === from[i]); waits++)
+        await cx.sleep(20);
+      const now = JSON.stringify(parts.map(({ id }) => this.tall.get(id) ?? null));
+      if (now === was && !now.includes("null") && !parts.some(({ isCut }) => isCut)) return;
+      was = now;
+    }
   }
   wanted = () => this.parts.filter(({ section }) => !this.only || this.only.has(section.id));
 
@@ -351,16 +493,22 @@ export default class Board extends View {
       dark = ink.photo !== null,
       page = dark ? "#000000" : t.background;
     const whole = div()
-      .id("board")
+      .id("sink")
       .relative()
       .size_full()
       .overflow_hidden()
       .bg(page)
       .font_family(UI_FONT)
       .text_size(TEXT);
+    if (this.opening)
+      return whole
+        .child(boxed(t, this.opening))
+        .children(
+          this.opening.beside ? [div().absolute().top(0).left(1200).w(430).h(1000).child(this.opening.beside)] : [],
+        );
     if (this.turn === null)
       return whole.children(
-        this.wanted().map((part) =>
+        (this.timing ? this.wanted().filter(({ pages }) => !pages) : this.wanted()).map((part) =>
           div()
             .id(`tall-${part.id}`)
             .absolute()

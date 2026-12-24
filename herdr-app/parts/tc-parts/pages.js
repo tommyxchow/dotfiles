@@ -1,0 +1,413 @@
+// Our whole pages on the kitchen sink, each made by its own panel out of made-up facts (made-up-week.js) and at a size of its own. A
+// page's state is a line: what it shows, how big it is, what the made-up computer has, and what to do to the panel once it's open.
+
+import Ask from "./ask/main.js";
+import { quiet } from "./sink-world.js";
+import Changes from "./changes/main.js";
+import Docs from "./docs/main.js";
+import Files from "./files/main.js";
+import { LONG } from "./made-up.js";
+import {
+  CHANGED,
+  CHANGED_A_LOT,
+  FILES,
+  HOME,
+  BOARD_FILE,
+  NOTHING,
+  checkedOut,
+  gitOf,
+  manyDocs,
+  week,
+} from "./made-up-week.js";
+import RightClick from "./menu/main.js";
+import NoticeMod from "./notice/main.js";
+import Pane from "./pane/main.js";
+import Search from "./search/main.js";
+import SessionHead from "./session/main.js";
+import { addNotice } from "./shared/notices.js";
+import SheetSide from "./side/main.js";
+import Tabs from "./tabs/main.js";
+
+// `then(panel, cx)` runs right after the panel is made, and `later` once it has read what there is, for what a press would have done.
+// With `side` the sidebar is there too, out of sight, since some of what a page shows is what that tells it.
+const page = (
+  says,
+  Panel,
+  [w, h],
+  { world = {}, options, then, later, before, side: beside, bg = "background", recolors = false, rests } = {},
+) => {
+  let it = null;
+  const one = {
+    says,
+    w,
+    h,
+    bg,
+    rests, // How long that takes, where 20 ms isn't enough.
+    recolors, // What it did `later` is done again after a change of theme.
+    world: () => week(typeof world === "function" ? world() : world),
+    open: (cx) => {
+      before?.();
+      if (beside) one.beside = cx.new(SheetSide, { part: "lists" });
+      return cx.new(
+        class extends Panel {
+          init(given, cx) {
+            super.init(given, cx);
+            it = this;
+            then?.(this, cx);
+          }
+        },
+        options,
+      );
+    },
+    later: later && ((cx) => later(it, quiet(cx))),
+  };
+  return one;
+};
+const part = (name, pages) => ({ name, pages });
+
+// ---- the sidebar
+
+const lists = (says, size, more) => page(says, SheetSide, size, { bg: "sidebar", options: { part: "lists" }, ...more });
+const side = (px) => ({ layout: { id: "root", children: [{ id: "sidebar", size: { px } }] } });
+const top = (px) => ({
+  ...side(px),
+  focused: { space: "shop", tab: "t-docs", pane: "p-docs", terminal: null, cwd: null, shown: null, agent: null },
+  shared: { "tc.docs.unread": 2 },
+});
+const SIDEBAR = {
+  id: "sidebar",
+  name: "Sidebar",
+  parts: [
+    part("Lists", [
+      lists("A normal week", [430, 1000], { world: side(430) }),
+      lists("As narrow as it goes", [268, 1000], { world: side(268) }),
+      lists("Folded", [48, 1000], { world: side(48) }),
+    ]),
+    part("Lists, full and empty", [
+      lists("Far more than fits, the longest names", [430, 1000], { world: { set: "heavy", ...side(430) } }),
+      lists("One session, no HQ", [268, 420], { world: { set: "few", ...NOTHING, ...side(268) } }),
+      lists("None", [268, 420], { world: { set: [], ...NOTHING, ...side(268) } }),
+      lists("Still reading", [268, 420], {
+        world: { set: [], ...NOTHING, ...side(268), machines: [{ name: null, layout: "loading" }] },
+      }),
+      lists("Couldn't read HQ's board", [268, 420], {
+        world: { set: "few", ...NOTHING, ...side(268), files: { [BOARD_FILE]: new Error("Access is denied.") } },
+      }),
+    ]),
+    part("The pages' row", [
+      page("Docs open, two of them unread", SheetSide, [430, 50], {
+        bg: "sidebar",
+        options: { part: "top" },
+        world: top(430),
+      }),
+      page("Narrow", SheetSide, [268, 50], { bg: "sidebar", options: { part: "top" }, world: top(268) }),
+    ]),
+    part("Foot", [
+      page("As wide as it starts", SheetSide, [430, 44], {
+        bg: "sidebar",
+        options: { part: "foot" },
+        world: side(430),
+      }),
+      page("Narrow", SheetSide, [268, 44], { bg: "sidebar", options: { part: "foot" }, world: side(268) }),
+    ]),
+  ],
+};
+
+// ---- the pages Docs has
+
+const docs = (says, [w, h], { page = null, does = [], world, then, like = () => null, waited, ...more } = {}) =>
+  page_(says, [w, h], {
+    world: () => ({
+      focused: { space: "shop", tab: "t-docs", pane: "p-docs", terminal: null, cwd: null, shown: null, agent: null },
+      ...world,
+      shared: { ...(page && { "tc.docs.shows": { "p-docs": page } }), ...world?.shared }, // What the pane showed last.
+      localStorage: {
+        ...(page && { active: page }),
+        ...world?.localStorage,
+        // A skeleton is as large as what was there the last time, which is the page before it here.
+        ...Object.fromEntries(
+          ["home.shapes", "docs.shape"].flatMap((key) =>
+            like()?.kept?.getItem(key) ? [[key, like().kept.getItem(key)]] : [],
+          ),
+        ),
+      },
+    }),
+    then: (it, cx) => {
+      it.docs = null; // Or it would have the last one's.
+      Object.assign(it, { width: w, height: h });
+      it.isIn("p-docs");
+      it.wait.start(cx, () => !it.docs && !it.error);
+      then?.(it, cx);
+    },
+    later: (it, cx) => {
+      if (waited) it.home.awake = 0; // It's been up for a while.
+      else if (world === WAITS) it.home.awake = Date.now(); // And this one just opened, or it would say it can't tell.
+      for (const command of does) it.runCommand(command, cx);
+    },
+    ...more,
+  });
+const page_ = (says, size, more) => page(says, Docs, size, more);
+const WAITS = { files: null, exec: () => undefined };
+const HOME_WEEK = docs("A normal week", [900, 900], { page: "home", side: true }),
+  LIST = docs("By day", [640, 900], {}),
+  NONE = { set: [], pages: {}, ...NOTHING };
+const HOMES = {
+  id: "home-page",
+  name: "Home and Agents",
+  parts: [
+    part("Home", [HOME_WEEK, docs("Still reading", [900, 900], { page: "home", world: WAITS, like: () => HOME_WEEK })]),
+    part("Home, narrow and empty", [
+      docs("Narrow", [400, 900], { page: "home", side: true }),
+      docs("Nothing yet", [620, 420], { page: "home", side: true, world: NONE }),
+    ]),
+    part("Agents", [
+      docs("Cards", [900, 900], { page: "agents", side: true }),
+      docs("As steps, far more than fits", [900, 900], {
+        page: "agents",
+        side: true,
+        does: ["agents=steps"],
+        world: { set: "heavy" },
+      }),
+    ]),
+    part("Agents, with nothing to show", [
+      docs("None", [517, 260], { page: "agents", side: true, world: NONE }),
+      // The sidebar tells it, so without one it can't know.
+      docs("Couldn't hear from the sidebar", [517, 260], { page: "agents", waited: true }),
+    ]),
+  ],
+};
+const PLAN = "~/docs/nav-flicker/plan.md";
+const DOCS = {
+  id: "docs-page",
+  name: "Docs",
+  parts: [
+    part("List", [LIST, docs("Narrow", [390, 900], {}), docs("By kind", [640, 900], { does: ["view=kind"] })]),
+    part("List, full and waiting", [
+      docs("Far more than fits", [640, 900], { world: { pages: manyDocs() } }),
+      docs("Still reading", [390, 900], { world: WAITS, like: () => LIST }),
+    ]),
+    part("Searching the list", [
+      docs("A search", [517, 340], { does: ["search=invoice"] }),
+      docs("A search with no match", [517, 340], { does: ["search=zebra"] }),
+    ]),
+    part("List with nothing to show", [
+      docs("None", [517, 260], { world: { pages: {} } }),
+      docs("Couldn't read them", [517, 260], {
+        world: { exec: () => ({ code: 16, stderr: "Access is denied." }) },
+      }),
+    ]),
+    part("A doc", [
+      docs("Two questions", [900, 900], { does: [`open=${PLAN}`] }),
+      docs("One answered, and a comment", [900, 900], {
+        does: [`open=${PLAN}`, "answer=20a", "comment=whole Does this also hold with no network?"],
+      }),
+    ]),
+    part("A doc, finding your way", [
+      docs("Find", [640, 700], { does: [`open=${PLAN}`, "find=session"], rests: 250 }),
+      docs("Its contents, on a narrow page", [390, 700], { does: [`open=${PLAN}`, "contents"] }),
+    ]),
+  ],
+};
+const ACTIVITY = {
+  id: "activity-page",
+  name: "Activity",
+  not: {
+    failed: "a log it can't read is one with nothing in it",
+    full: "it reads a week, and more as you scroll",
+  },
+  parts: [
+    part("Stories", [
+      docs("A normal week", [640, 900], { page: "activity" }),
+      docs("Narrow", [390, 900], { page: "activity" }),
+      docs("Still reading", [517, 340], { page: "activity", world: WAITS }),
+      docs("Nothing yet", [517, 340], { page: "activity", world: { ...NOTHING } }),
+    ]),
+  ],
+};
+
+// ---- Changes and Files
+
+const shop = (changed, more) => ({
+  git: gitOf(changed, more),
+  files: checkedOut(),
+  focused: {
+    space: "shop",
+    tab: "t-shell",
+    pane: "p-shell",
+    terminal: "sh",
+    cwd: `${HOME}/Developer/shop`,
+    shown: null,
+    agent: null,
+  },
+});
+const changes = (says, size, world, more) =>
+  page(says, Changes, size, { world: { props: { bare: true }, ...world }, ...more });
+const asList = { then: (it) => (it.looseView = "list") };
+const CHANGES = {
+  id: "changes-page",
+  name: "Changes",
+  parts: [
+    part("Reader", [changes("A branch", [640, 1000], shop(CHANGED)), changes("Narrow", [390, 1000], shop(CHANGED))]),
+    part("List", [
+      changes("One column", [420, 700], shop(CHANGED), asList),
+      changes("Beside the diff, far more than fits", [1000, 700], shop(CHANGED_A_LOT), asList),
+    ]),
+    part("Commenting on lines", [
+      changes("Lines picked", [1000, 700], shop(CHANGED), {
+        ...asList,
+        later: (it) => {
+          it.sel = { path: it.open, a: 3, b: 4, side: null };
+        },
+      }),
+    ]),
+    part("With nothing to show", [
+      changes("Still reading", [380, 300], WAITS),
+      changes("No changes", [380, 300], shop({}, { commits: 0 })),
+      changes("No repo", [380, 300], { exec: () => ({ code: 128, stderr: "fatal: not a git repository" }) }),
+      changes("Git failed", [380, 300], {
+        exec: (_program, args) =>
+          args.includes("--show-toplevel") ? { stdout: "C:/x\n" } : { code: 128, stderr: "fatal: index file corrupt" },
+      }),
+    ]),
+  ],
+};
+const files = (says, size, world, more) =>
+  page(says, Files, size, { world: { props: { bare: true }, ...world }, ...more });
+const opens = (path) => ({
+  later: (it, cx) => {
+    it.runCommand(`open=${path}`, cx);
+  },
+});
+const FILES_PAGE = {
+  id: "files-page",
+  name: "Files",
+  not: { narrow: "each is as narrow as its panel gets" },
+  parts: [
+    part("Files", [
+      files("The tree", [336, 560], shop(CHANGED)),
+      files("A file", [336, 560], shop(CHANGED), { ...opens("src/invoice.js:5"), recolors: true }),
+      files("Far more than fits", [336, 560], {
+        ...shop(CHANGED),
+        files: checkedOut(Object.fromEntries(Array.from({ length: 90 }, (_, i) => [`part-${i + 1}.js`, ""]))),
+      }),
+      files("Beside a page", [900, 560], shop(CHANGED), opens("README.md")),
+    ]),
+    part("Finding a file", [
+      files("Go to file", [336, 420], shop(CHANGED), { later: (it, cx) => it.runCommand("quick-open=in", cx) }),
+      files("Search", [336, 420], shop(CHANGED), { later: (it, cx) => it.runCommand("search=banner", cx) }),
+      files("Search with no match", [336, 420], shop(CHANGED), {
+        later: (it, cx) => it.runCommand("search=zebra", cx),
+      }),
+    ]),
+    part("With nothing to show", [
+      files("None", [336, 300], { ...shop({}), files: checkedOut({}) }),
+      files("Still reading", [336, 300], WAITS),
+      files("Couldn't read it", [336, 300], { exec: () => ({ code: 1, stderr: "Access is denied." }) }),
+    ]),
+  ],
+};
+
+// ---- Search, the tabs, notices, and what opens over a page
+
+const search = (says, words, more = {}) =>
+  page(says, Search, [517, 480], {
+    bg: "popover",
+    ...more,
+    later: words && ((it, cx) => (it.input.set_value(words), it.asks(words, cx))),
+  });
+const tabs = (says, w, world, then) => page(says, Tabs, [w, 44], { bg: "sidebar", world, then });
+const wide = (px) => ({ window: { width: px } });
+const told = (notice) => () => void addNotice(notice);
+// As the row of tabs opens it, which says which notice it's about.
+const card = (says, notice, h) =>
+  page(says, NoticeMod, [380, h], {
+    world: { props: { overlay: "o", card: 1 } },
+    before: () => {
+      addNotice(notice);
+      globalThis.tcNotices.card = { of: 1, id: "o", lit: false };
+    },
+  });
+const FAILED = {
+  title: "Couldn't send to nav-flicker",
+  body: "It's back in its doc, with what you wrote.",
+  level: "error",
+};
+const TOP = {
+  id: "search-tabs",
+  name: "Search, tabs and notices",
+  not: { loading: "they show what Herdr holds already" },
+  parts: [
+    part("Search", [
+      search("As it opens"),
+      search("A few letters", "in"),
+      search("No match", "zebra"),
+      search("None open yet", null, { world: NONE }),
+    ]),
+    part("Tabs", [
+      tabs("A normal week", 1040, wide(1040)),
+      tabs("Few", 700, { set: "few", ...wide(700) }),
+      tabs("Far more than fit", 700, { set: "heavy", ...wide(700) }),
+      tabs("Something failed", 1040, { set: "few", ...wide(1040) }, told(FAILED)),
+      tabs("Some news", 1040, { set: "few", ...wide(1040) }, told({ title: "Saved", body: "", level: "success" })),
+      tabs(
+        "A computer that needs a login",
+        1040,
+        { set: "few", ...wide(1040) },
+        told({ title: "studio", body: "studio needs login; run hc machine login studio", level: "warning" }),
+      ),
+    ]),
+    part("A notice in full", [
+      card("Something failed", FAILED, 140),
+      card("The longest", { ...FAILED, body: `${"The program said this, and then said it again. ".repeat(14)}` }, 340),
+    ]),
+    part("Over a pane", [
+      page("A session", Pane, [640, 36], { world: { props: { pane: "p-k2" } } }),
+      page("A shell", Pane, [640, 36], { world: { props: { pane: "p-shell" } } }),
+      page("Narrow", Pane, [260, 36], { world: { props: { pane: "p-k2" } } }),
+    ]),
+    part("Over a session's window", [
+      page("Needs you", SessionHead, [760, 48], {
+        bg: "popover",
+        side: true,
+        world: { props: { terminal: "k2", overlay: "o" } },
+      }),
+      page("At work", SessionHead, [760, 48], {
+        bg: "popover",
+        side: true,
+        world: { props: { terminal: "k3", overlay: "o" } },
+      }),
+    ]),
+  ],
+};
+const ask = (says, props, h, world) => page(says, Ask, [420, h], { world: { props, ...world } });
+const menu = (says, props, h, w = 260) =>
+  page(says, RightClick, [w, h], { world: { props: { overlay: "o", ...props } } });
+const OVER = {
+  id: "over-page",
+  name: "Questions and menus over a page",
+  not: { failed: "what fails goes in a notice", narrow: "they have one width" },
+  parts: [
+    part("Before it closes", [
+      ask("One at work", { close: "tab", id: "t-k8" }, 260),
+      ask("A whole space", { close: "space", id: "shop" }, 420),
+      ask("Far more than fits", { close: "space", id: "shop" }, 420, { set: "heavy" }),
+      ask("Nothing in it", { close: "tab", id: "t-shell" }, 260),
+    ]),
+    part("Name", [
+      ask("Empty", { title: "New space", command: { name: "space.new", args: {} } }, 200),
+      ask("The longest", { title: "Rename tab", name: LONG, command: { name: "tab.rename", args: {} } }, 200),
+    ]),
+    part("Menu", [
+      menu("New tab, still reading which agents there are", { tab: "new" }, 380),
+      menu("A tab", { tab: "tab", target: { id: "t-k2" } }, 260),
+      menu("A space", { tab: "space", target: { id: "shop", git: null } }, 260),
+      menu("A page", { tab: "page", target: "docs" }, 260),
+    ]),
+  ],
+};
+
+export const SECTIONS = [SIDEBAR, HOMES, DOCS, ACTIVITY, CHANGES, FILES_PAGE, TOP, OVER].map((section) => ({
+  ...section,
+  alone: true,
+  pages: true,
+}));

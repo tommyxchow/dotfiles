@@ -12,7 +12,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { inflateSync } from "node:zlib";
+import { crc32, deflateSync, inflateSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 
 export const QUIET_MS = 300;
@@ -82,6 +82,33 @@ export function decodePng(buf) {
       }
   }
   return { width, height, data: out };
+}
+// RGBA pixels as a PNG without the see-through part.
+export function encodePng({ width, height, data }) {
+  const raw = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0, to = 0; y < height; y++) {
+    raw[to++] = 2; // Each line as what differs from the one above, which on a screen is mostly nothing.
+    for (let x = 0, at = y * width * 4; x < width; x++, at += 4)
+      for (let c = 0; c < 3; c++) raw[to++] = data[at + c] - (y ? data[at + c - width * 4] : 0);
+  }
+  const chunk = (type, body) => {
+    const named = Buffer.concat([Buffer.from(type, "ascii"), body]),
+      out = Buffer.alloc(named.length + 8);
+    out.writeUInt32BE(body.length, 0);
+    named.copy(out, 4);
+    out.writeUInt32BE(crc32(named), named.length + 4);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  head.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", head),
+    chunk("IDAT", deflateSync(raw, { level: 3 })),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
 }
 
 // How many pixels differ between two frames; a resized window counts as all of them.

@@ -1,4 +1,4 @@
-// The words and facts the board draws the parts with. The hard cases are real ones: the longest name a session can have, one
+// The words and facts the Kitchen sink draws the parts with. The hard cases are real ones: the longest name a session can have, one
 // with no session, a doc with two questions, and a time as wide as they get. The clock stands still, so two runs look alike.
 
 import { parseDoc } from "./docs/docs.js";
@@ -135,7 +135,7 @@ const options = [
   { letter: "b", label: "The day it was sent again", why: "Reports then count it in the wrong month." },
 ];
 export const ASK = { id: "7", title: SENTENCE, options },
-  SHORT = { id: "165", title: "Which red?", options: options.map((one) => ({ ...one, why: "" })) },
+  SHORT = { id: "165", title: "What do old ones show?", options: options.map((one) => ({ ...one, why: "" })) },
   OPEN = { id: null, title: "What should the banner say?", options: [] };
 export const DECIDED = {
   title: TASK,
@@ -153,6 +153,15 @@ const doc = (name, text) => ({
   path: `/docs/${name}/plan.md`,
   at: ago(30),
 });
+// One of each kind a doc can be, which its folder, its name and its title say.
+export const KIND_DOCS = [
+  ["docs/research/nav", "Which date goes on an invoice"],
+  ["docs/shop/nav", "Review of the nav"],
+  ["docs/shop/nav", "Plan for the nav"],
+  ["docs/shop/nav", "Report on the nav"],
+  ["Developer/dotfiles/docs/nav", "How the nav works"],
+  ["docs/shop/nav", "The nav"],
+].map(([at, title]) => ({ ...doc("shop", `# ${title}\n`), key: `~/${at}.md`, task: null }));
 const question = (n, title) =>
   `## ${n}. ${title}\n\n- **a. Keep it.** It stays as it is.\n- **b. The day it was first sent, on every copy.** Recommended: customers already have that one.\n`;
 const page = (title, verdict, questions) =>

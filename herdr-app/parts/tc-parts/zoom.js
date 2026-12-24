@@ -1,5 +1,5 @@
 // Where each small thing and its copy four times as big go on their sheet. The page draws the small ones (small.js) and
-// board.mjs copies their pixels up into the room beside them, so both read it from here.
+// kitchen-sink.mjs copies their pixels up into the room beside them, so both read it from here.
 
 export const TIMES = 4;
 // How wide their sheet's room is, which main.js makes less in a smaller window.

@@ -1,0 +1,589 @@
+// A made-up computer in a normal week, for drawing a whole page of ours: its sessions are the ones the private windows have
+// (stand-ins.mjs), and round them is what each page reads, its files and what Git and GitHub answer. `week()` is the plain object
+// sink-world.js makes a world of.
+
+import { setOf } from "./sink-sessions.js";
+import { LONG, SENTENCE } from "./made-up.js";
+
+export const HOME = "C:/home",
+  BOARD_FILE = `${HOME}/.local/state/hq/board.md`,
+  AT = `${HOME}/Developer`;
+const MIN = 60_000,
+  HOUR = 60 * MIN,
+  DAY = 24 * HOUR;
+const now = () => Date.now();
+const two = (n) => String(n).padStart(2, "0"),
+  dayOf = (at) => {
+    const d = new Date(at);
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  };
+
+// ---- sessions
+
+const CLAUDE = { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: false, agent: true, shell: false },
+  OPENCODE = { key: "opencode", name: "OpenCode", icon: "icons/opencode.svg", tint: true, agent: true, shell: false },
+  SHELL = { key: "shell", name: "bash", icon: null, tint: true, agent: false, shell: true };
+const PLACES = { billing: "billing", notes: "notes", "": "shop" };
+const spaceFor = (where) => PLACES[where] ?? "shop";
+// How long ago each last changed, so there's one of each length a time can have.
+const AGO = [2, 12, 95, 34, 180, 7, 26, 1, 300, 41, 610, 55, 1500, 4000];
+
+// This one is with most of the others. With three in billing, shop had too few to be sure of being the project a list leaves out
+// (shared/projects.js), and Home named it in one drawing and not in the next.
+const MOVED = { "✳ Send the receipts again": "shop" };
+
+export function sessions(set = "after") {
+  const kinds = setOf(set).map((kind) => ({ ...kind, where: MOVED[kind.title] ?? kind.where })),
+    started = now(),
+    address = new Map(kinds.map(({ name, title }, i) => [name ?? title, `k${i + 1}`]));
+  return kinds.map(({ name = null, title, app, says, line, where, under, labels = {}, runs }, i) => {
+    const last = says.at(-1),
+      program = app === "opencode" ? OPENCODE : CLAUDE;
+    return {
+      address: `k${i + 1}`,
+      state: "live",
+      name,
+      title: title ?? name,
+      program,
+      status: runs ? "working" : last,
+      report: { app: app ?? "claude-code", state: last, msg: line || undefined },
+      records: runs ? { b1: { app: "claude-code", state: "working", title: runs } } : {},
+      labels,
+      parent: under ? address.get(under) : null,
+      cwd: where ? `${AT}/${where}` : AT,
+      turn: says.includes("working") && last !== "working" ? 1 : 0,
+      created_ms: started - 5 * HOUR - i,
+      at: started - (AGO[i % AGO.length] + Math.trunc(i / AGO.length)) * MIN, // No two the same, or their order would be up to chance.
+      space: spaceFor(where),
+    };
+  });
+}
+
+// Every tab: a session's, two of our pages', and a shell's.
+function tabsOf(live) {
+  const own = live.filter(({ parent }) => !parent);
+  return [
+    { id: "t-docs", name: "Docs", space: "shop", pane: "p-docs", mod: "tc-docs" },
+    ...own.map((k) => ({ id: `t-${k.address}`, name: k.title, space: k.space, pane: `p-${k.address}`, k })),
+    {
+      id: "t-shell",
+      name: "shop",
+      space: "shop",
+      pane: "p-shell",
+      k: { address: "sh", program: SHELL, title: "bash", cwd: `${AT}/shop` },
+    },
+  ];
+}
+
+// ---- what Git and GitHub say
+
+const RUNS = "https://github.com/example/shop/actions/runs";
+const checkout = (repo, folder, branch, more = {}) => ({
+  repo: `github.com/example/${repo}`,
+  checkout: `${AT}/${folder}`,
+  main: `${AT}/${repo}`,
+  branch,
+  ...more,
+});
+export const pipeline = () => ({
+  folders: {
+    [`${AT}/nav-flicker`]: checkout("shop", "nav-flicker", "nav-flicker", {
+      push: 3,
+      added: "+1.2k",
+      removed: "−40",
+      lines: [1204, 40],
+    }),
+    [`${AT}/invoice-export`]: checkout("shop", "invoice-export", "invoice-export", {
+      added: "+84",
+      removed: "−12",
+      lines: [84, 12],
+    }),
+    [`${AT}/shop`]: checkout("shop", "shop", "main"),
+    [`${AT}/billing`]: checkout("billing", "billing", "main"),
+  },
+  repos: {
+    "github.com/example/shop": {
+      pushes: [
+        {
+          sha: "5b1c",
+          branch: "main",
+          title: "fix(totals): round each line before adding them up",
+          state: "failed",
+          where: ["Windows"],
+          main: true,
+          from: "github.com/example/shop",
+          url: `${RUNS}/11`,
+          pushed: now() - 48 * MIN,
+          at: now() - 41 * MIN,
+        },
+      ],
+      prs: [
+        {
+          number: 231,
+          title: "feat(orders): show who placed an order",
+          branch: "order-owner",
+          review: "open",
+          ci: "running",
+          run: `${RUNS}/13`,
+          url: "https://github.com/example/shop/pull/231",
+          at: now() - 130 * MIN,
+        },
+      ],
+      merged: [],
+    },
+  },
+});
+const review = (number, title, by, hours, more = {}) => ({
+  number,
+  title,
+  url: `https://github.com/example/shop/pull/${number}`,
+  repo: "shop",
+  by,
+  added: 310,
+  removed: 41,
+  files: 12,
+  ci: "passed",
+  mine: true,
+  team: null,
+  asked: now() - hours * HOUR,
+  ...more,
+});
+export const reviews = () => ({
+  asked: now(),
+  hosts: {
+    "github.com": {
+      total: 2,
+      reviews: [
+        review(228, "feat(orders): show tax on the order page", "Ada Lovelace", 50),
+        review(1204, "refactor(billing): rename the billing address fields", "Lin Chen", 27, {
+          ci: "failed",
+          mine: false,
+          team: "Payments",
+        }),
+      ],
+    },
+  },
+});
+
+// ---- files: docs, HQ's board, and the activity log
+
+const plan = `# Stop the nav flicker on sign-in
+
+Verdict: needs you: 20 and 21
+
+**Why you have this:** you asked on 9/23 why the menu jumps.
+
+- **The nav shows the logged-out links for a moment** after someone signs in.
+- **It should wait for the session** before it draws.
+
+## 20. What shows while it waits?
+
+- **a. The nav's own shape, in gray.** Recommended: nothing jumps when the links arrive; drops the empty bar.
+- **b. An empty bar.** Simpler, and the links pop in.
+- **c. The old links.** What it does now.
+
+## 21. How long may it wait?
+
+- **a. Two seconds, then the logged-out links.** Recommended: a dead server still shows a page.
+- **b. For as long as it takes.** Simpler, and blank with no network.
+
+## Acceptance
+
+1. Signing in never shows a logged-out link.
+2. A slow session shows the gray shape for as long as it takes.
+`;
+const report = `# Which invoices fail to export
+
+Verdict: good, nothing for you
+
+- **6 of 1,204 failed,** all with no email on the customer.
+
+## Where they fail
+
+| Step | Failed | Time |
+|---|---|---|
+| Read | 0 | 80 ms |
+| Check | 6 | 12 ms |
+
+The check reads the email before it knows there is one:
+
+\`\`\`js
+const to = invoice.customer.email.trim();
+\`\`\`
+`;
+// { path under docs: [text, minutes ago] }
+export const docs = () => ({
+  "nav-flicker/plan.md": [plan, 34],
+  "invoice-export/report-failed-invoices.md": [report, 95],
+  "banner/plan.md": [
+    "# Words for the banner\n\nVerdict: needs you: read the draft and say if it's right\n\nThe banner asks customers to check their email.\n",
+    300,
+  ],
+  "releases/guide.md": [
+    "# How a release goes out, from the last commit to the note customers read\n\nVerdict: good, nothing for you\n\nEach step waits for the one before it.\n",
+    1500,
+  ],
+  "x/plan.md": ["# X\n\nVerdict: good, nothing for you\n\nOne letter.\n", 9000],
+  "tax/plan.md": ["# Round each country's tax its own way\n\nVerdict: with HQ\n\nHQ reads this first.\n", 60],
+});
+// Far more of them than a page has room for, over weeks.
+export const manyDocs = () => ({
+  ...docs(),
+  ...Object.fromEntries(
+    Array.from({ length: 60 }, (_, i) => [
+      `job-${i + 1}/plan.md`,
+      [
+        `# ${["Send the receipts again, also to customers who changed their address since", "Tax", "Move saved cards to the new checkout"][i % 3]} ${i + 1}\n\nVerdict: good, nothing for you\n\nIt works.\n`,
+        700 * (i + 1),
+      ],
+    ]),
+  ),
+});
+const BOARD = `# Board
+
+## Needs you
+
+- 41. invoice-export: which date goes on an invoice that was sent, came back, and went out again a week later? (a, pick: the day it was first sent / b: the day it was sent again).
+- 42. hq: save the rule? (a, pick: yes / b: no).
+
+## Workers
+
+- nav-flicker: ready to push.
+`;
+export const entries = () => {
+  const at = (minutes) => new Date(now() - minutes * MIN).toISOString(),
+    doc = `${HOME}/docs/invoice-export/report-failed-invoices.md`;
+  return [
+    {
+      id: "y1",
+      at: at(1700),
+      kind: "shipped",
+      title: "The order page says when a parcel left",
+      more: "It used to say only that it had.",
+      by: "parcel-dates",
+      repo: "shop",
+      links: ["https://github.com/example/shop/commit/50ab30c7f417ed"],
+    },
+    {
+      id: "p4",
+      at: at(95),
+      kind: "read",
+      title: "Which invoices fail to export",
+      by: "invoice-export",
+      repo: "billing",
+      links: [doc],
+    },
+    {
+      id: "p3",
+      at: at(60),
+      kind: "wrong",
+      title: "The export job timed out twice",
+      more: "Both runs stopped at 1,204 invoices.",
+      by: "invoice-export",
+      repo: "billing",
+      links: [],
+    },
+    {
+      id: "p2",
+      at: at(34),
+      kind: "decided",
+      title: "19b: Keep the nav's own shape. What shows while it waits?",
+      more: `19. ${SENTENCE} Picked b, the day it was sent again. Over a, the day it was first sent.`,
+      by: "nav-flicker",
+      repo: "shop",
+      links: [doc],
+      answers: [{ id: "19", key: "19", title: SENTENCE, pick: "b", says: "the day it was sent again", doc }],
+    },
+    {
+      id: "p1",
+      at: at(9),
+      kind: "shipped",
+      title: "The help pages open in the shop, and not in a new tab",
+      more: "The cart stays as it was. It used to come back empty.",
+      by: LONG,
+      repo: "shop",
+      links: ["https://github.com/example/shop/commit/0ab30c7f417ed5"],
+    },
+  ];
+};
+const logged = (lines) =>
+  Object.entries(Object.groupBy(lines, ({ at }) => dayOf(at))).map(([day, some]) => [
+    `${HOME}/.local/state/activity/${day}.jsonl`,
+    `${some.map((one) => JSON.stringify(one)).join("\n")}\n`,
+  ]);
+
+// ---- the whole of it
+
+const said = (stdout) => ({ stdout });
+const listing = (all) =>
+  Object.entries(all)
+    .map(([name, [text, ago]]) => {
+      const [day, time] = new Date(now() - ago * MIN).toISOString().slice(0, 19).split("T");
+      return `\t${text.length} ${day.replaceAll("-", "/")} ${time}\t${`${HOME}/docs/${name}`.replaceAll("/", "\\")}`;
+    })
+    .join("\n");
+
+// No HQ, and nothing done or waiting.
+export const NOTHING = { board: null, log: [], work: { folders: {}, repos: {} }, waits: { hosts: {} } };
+// `set` is how many sessions there are (stand-ins.mjs), or [] for none.
+export function week({
+  set = "after",
+  board = BOARD,
+  log = entries(),
+  pages = docs(),
+  work = pipeline(),
+  waits = reviews(),
+  git = gitSays,
+  ...more
+} = {}) {
+  const live = Array.isArray(set) ? set : sessions(set),
+    tabs = tabsOf(live),
+    names = [...new Set(["shop", ...tabs.map(({ space }) => space)])];
+  const files = {
+    ...Object.fromEntries(Object.entries(pages).map(([name, [text]]) => [`${HOME}/docs/${name}`, text])),
+    ...Object.fromEntries(logged(log)),
+    ...(board && { [BOARD_FILE]: board }),
+    ...more.files,
+  };
+  return {
+    home: HOME,
+    terminals: [...live, tabs.at(-1).k].map(({ at, space, ...k }) => ({ state: "live", labels: {}, ...k })),
+    agents: tabs
+      .filter(({ k }) => k?.program.agent)
+      .map(({ id, name, space, pane, k }, i) => ({
+        address: k.address,
+        status: k.status,
+        since: k.at,
+        pane,
+        tab: id,
+        tab_index: i,
+        tab_name: name,
+        space,
+        space_name: space,
+        app: k.report.app,
+        program: k.program,
+        title: k.title,
+        pane_name: null,
+        seq: i,
+        pinned: false,
+        focused: false,
+      })),
+    spaces: names.map((name, index) => ({
+      id: name,
+      index,
+      name,
+      named: true,
+      folder: `${AT}/${name}`,
+      machine: null,
+      branch: "main",
+      active: !index,
+      status: null,
+      tabs: tabs
+        .filter(({ space }) => space === name)
+        .map(({ id, name, k }, i) => ({ id, name, named: !k?.program.agent, active: !i, focused: !index && !i })),
+    })),
+    panes: tabs.map(({ id, pane, mod, k, name }) => ({
+      pane,
+      tab: id,
+      mod,
+      terminal: k?.address ?? null,
+      title: name,
+      name: null,
+      cwd: k?.cwd ?? null,
+      branch: k ? "main" : null,
+      program: k?.program,
+      status: k?.status ?? null,
+      focused: id === "t-docs",
+      zoomed: false,
+    })),
+    focused: { space: "shop", tab: "t-docs", pane: "p-docs", terminal: null, shown: null, agent: null },
+    machines: [{ name: null, layout: "ready" }],
+    exec: (program, args = []) =>
+      program === "robocopy"
+        ? said(args[0] === `${HOME}/docs`.replaceAll("/", "\\") ? listing(pages) : "")
+        : program === "node" && args.includes("--pipeline")
+          ? said(JSON.stringify(work))
+          : program === "node" && /[\\/]machine\.mjs$/.test(args[0]) && args[1] === "now"
+            ? said(JSON.stringify({ at: now(), busy: 93, memory: 62 }))
+            : program === "git"
+              ? git(program, args)
+              : undefined,
+    ...more,
+    files: more.files === null ? null : files, // Null is a computer that hasn't answered yet.
+    window: { platform: "windows", ...more.window },
+    localStorage: {
+      "agents.changed": JSON.stringify(
+        Object.fromEntries(live.map((k) => [k.address, { s: k.status === "done" ? "idle" : k.status, at: k.at }])),
+      ),
+      pipeline: JSON.stringify(work),
+      reviews: JSON.stringify(waits),
+      cheer: JSON.stringify({ id: "checkpoint", says: "Checkpoint reached.", seen: now() }), // Or it's one by chance.
+      ...more.localStorage,
+    },
+  };
+}
+
+// ---- one checkout with a change of each kind in it, as Git says it
+
+const HEAD = "5b1cd3f0a1b2c3d4e5f60718293a4b5c6d7e8f90",
+  MAIN = "50ab30c7f417ed0123456789abcdef0123456789";
+const lines = (n, of) => Array.from({ length: n }, (_, i) => of(i + 1));
+// { path: { patch, text } }: `patch` is what Git prints under a file's own lines, or null for one Git has never seen.
+export const CHANGED = {
+  "README.md": {
+    patch: ["@@ -1,3 +1,4 @@", " # Shop", " ", "-Run `npm start`.", "+Run `pnpm dev`.", "+It opens at port 3000."],
+  },
+  "src/components/invoices/customer-email-address-verification-banner.test.tsx": {
+    patch: [
+      "@@ -1 +1,12 @@",
+      "-test.todo('shows the banner');",
+      ...lines(12, (i) => `+test('shows the banner for case ${i}', () => {});`),
+    ],
+  },
+  "src/invoice.js": {
+    patch: [
+      "@@ -26,9 +26,11 @@ export function total(rows) {",
+      ...lines(4, (i) => `   // line ${i} of the invoice total`),
+      "-  return sum(rows);",
+      "+  const discount = rows.find((row) => row.kind === 'discount')?.amount ?? 0; // A customer has one at most, and it's in the currency of the invoice",
+      "+  return sum(rows) - discount;",
+      ...lines(4, (i) => `   // line ${i + 5} of the invoice total`),
+      "@@ -52,3 +54,3 @@ export function rounded(amount) {",
+      " export function rounded(amount) {",
+      "-  return Math.round(amount);",
+      "+  return Math.round(amount * 100) / 100;",
+      " }",
+    ],
+  },
+  "src/old-export.js": { gone: true, patch: ["@@ -1,8 +0,0 @@", ...lines(8, (i) => `-export const step${i} = ${i};`)] },
+  "src/skeleton.js": { patch: null, text: lines(5, (i) => `export const bar${i} = "gray";`).join("\n") + "\n" },
+};
+const REPO = `${AT}/shop`;
+const counted = (patch, sign) => patch.filter((line) => line.startsWith(sign)).length;
+export function gitOf(changed, { commits = 2, branch = "invoice-discount", failed } = {}) {
+  const tracked = Object.entries(changed).filter(([, { patch }]) => patch),
+    fresh = Object.keys(changed).filter((path) => !changed[path].patch);
+  return (_program, args) => {
+    const has = (word) => args.includes(word);
+    if (failed) return { code: 128, stderr: failed };
+    if (has("--show-toplevel")) return said(`${REPO}\n${has("--show-prefix") ? "\n" : ""}`);
+    if (has("--git-common-dir")) return said(`${REPO}/.git\n${REPO}/.git\n`);
+    if (has("symbolic-ref")) return said(`refs/heads/${branch}\n`);
+    if (has("--left-right")) return said("0\t0\n");
+    if (has("for-each-ref")) return said(`${MAIN} commit refs/remotes/origin/main \n`);
+    if (has("merge-base")) return said(`${commits ? MAIN : HEAD}\n`);
+    if (has("--count") && has("rev-list")) return said(`${commits}\n`);
+    if (has("rev-parse"))
+      return said(
+        has("@{upstream}")
+          ? "origin/main\n"
+          : has("HEAD") && args.at(-2) !== "--abbrev-ref"
+            ? `${HEAD}\n`
+            : args.filter((one) => one === "HEAD").length > 1
+              ? `${HEAD}\n${branch}\n`
+              : `${branch}\n`,
+      );
+    if (has("status"))
+      return said(
+        [
+          ...tracked.map(([path, { gone }]) => ` ${gone ? "D" : "M"} ${path}\0`),
+          ...fresh.map((path) => `?? ${path}\0`),
+        ].join(""),
+      );
+    if (has("log"))
+      return said(
+        lines(
+          commits,
+          (i) =>
+            `${HEAD}\0${Math.round(now() / 1000) - i * 3600}\0${["fix(totals): take the discount off once", "feat(invoice): round to the cent"][i - 1] ?? "chore: tidy"}\0${i === 1 ? "A customer with two lines got it twice.\n" : ""}\0\x01`,
+        ).join("\n"),
+      );
+    if (has("ls-files"))
+      return said(
+        has("-co")
+          ? Object.keys(FILES)
+              .map((path) => `${path}\0`)
+              .join("")
+          : "",
+      );
+    if (has("grep")) return grep(args);
+    if (has("diff") && has("--raw"))
+      return said(
+        tracked
+          .map(
+            ([path, { gone }]) =>
+              `:100644 ${gone ? "000000" : "100644"} aaaaaaa bbbbbbb ${gone ? "D" : "M"}\0${path}\0`,
+          )
+          .join("") +
+          tracked.map(([path, { patch }]) => `${counted(patch, "+")}\t${counted(patch, "-")}\t${path}\0`).join(""),
+      );
+    if (has("diff"))
+      return said(
+        tracked
+          .filter(([path]) => !has("--") || args.slice(args.indexOf("--")).includes(path))
+          .map(([path, { gone, patch }]) =>
+            [
+              `diff --git a/${path} b/${path}`,
+              ...(gone ? ["deleted file mode 100644"] : []),
+              "index aaaaaaa..bbbbbbb 100644",
+              `--- a/${path}`,
+              gone ? "+++ /dev/null" : `+++ b/${path}`,
+              ...patch,
+              "",
+            ].join("\n"),
+          )
+          .join(""),
+      );
+    return { code: 1 };
+  };
+}
+// Far more of them than fits.
+export const CHANGED_A_LOT = {
+  ...CHANGED,
+  ...Object.fromEntries(
+    lines(80, (i) => [
+      `src/pages/${["orders", "invoices", "customers"][i % 3]}/part-${i}.js`,
+      { patch: ["@@ -1 +1 @@", `-export const at = ${i};`, `+export const at = ${i * 1000};`] },
+    ]),
+  ),
+};
+// What's in that checkout, for Files.
+const after = (patch) =>
+  patch
+    .filter((line) => /^[ +]/.test(line))
+    .map((line) => line.slice(1))
+    .join("\n") + "\n";
+export const FILES = {
+  ".gitignore": "dist\n",
+  "index.html": "<main></main>\n",
+  "package.json": '{ "name": "shop", "private": true }\n',
+  "pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
+  "release.sh": "git push\n",
+  "src/nav.js": "export const links = [];\n",
+  "src/logo.svg": "<svg/>\n",
+  "src/seed.sql": "select 1;\n",
+  "src/shop.css": "main {}\n",
+  "src/totals.py": "print(1)\n",
+  "src/worker.go": "package main\n",
+  ...Object.fromEntries(
+    Object.entries(CHANGED)
+      .filter(([, { gone }]) => !gone)
+      .map(([path, { patch, text }]) => [path, text ?? after(patch)]),
+  ),
+};
+export const checkedOut = (files = FILES) =>
+  Object.fromEntries([["", ""], ...Object.entries(files)].map(([path, text]) => [`${REPO}/${path}`, text]));
+function grep(args) {
+  const query = args[args.indexOf("-e") + 1].toLowerCase(),
+    hits = Object.entries(FILES).flatMap(([path, text]) => {
+      const found = text.split("\n").flatMap((line, i) => (line.toLowerCase().includes(query) ? [[i + 1, line]] : []));
+      return found.length ? [[path, found]] : [];
+    });
+  if (!hits.length) return { code: 1 };
+  return said(
+    args.includes("--count")
+      ? hits.map(([path, found]) => `${path}\0${found.length}\n`).join("")
+      : hits.flatMap(([path, found]) => found.map(([n, line]) => `${path}\0${n}\0${line}\n`)).join(""),
+  );
+}
+const gitSays = gitOf({}, { commits: 0, branch: "main" });

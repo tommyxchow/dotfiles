@@ -1,11 +1,12 @@
-// Finds out what each piece of text and each icon on the board covers, by photo, since Herdr tells a mod no element's place. On
+// Finds out what each piece of text and each icon in the kitchen sink covers, by photo, since Herdr tells a mod no element's place. On
 // asking, everything but words and icons goes away, and each of those is drawn in a color that is its number: fifteen
 // lights, three to a photo, of which every number has seven on. So where a pixel has more than seven, two things are over
-// each other, however faint their edges are. ../ink.mjs reads the photos. For the board's own window only.
+// each other, however faint their edges are. ../ink.mjs reads the photos. For its own window only.
 
 import { div, image, svg } from "gpui-kit";
 import { Scrollbar, TextView } from "gpui-base";
 import { HoverCards } from "./shared/hover-card.js";
+import { quiet, within, world } from "./sink-world.js";
 import { STAMP } from "./stamp.js";
 
 export const PHOTOS = 5,
@@ -20,7 +21,7 @@ export const codeOf = (number) => codes[number % codes.length];
 const hex = (code, photo) => `#${[0, 1, 2].map((light) => ((code >> (3 * photo + light)) & 1 ? "ff" : "00")).join("")}`;
 
 // `photo` is which of the five, or null while nothing is being asked. `leaves` is what the part now drawing has so far.
-export const ink = (globalThis.boardInk ??= { photo: null, first: 0, leaves: null });
+export const ink = (globalThis.sinkInk ??= { photo: null, first: 0, leaves: null });
 
 // Herdr keeps a fade by the name of what fades, so two examples of one part each have names of their own.
 const own = (name) => `${ink.at ?? ""}${name} ${STAMP}`;
@@ -41,10 +42,10 @@ function leaf(el, kind, says) {
   if (ink.photo !== null) ink.color.call(el, hex(codeOf(number), ink.photo));
 }
 
-// Herdr keeps its elements past a reload of a mod, so what an earlier load put on them comes off first, and probe.js goes on again.
+// Herdr keeps its elements past a reload of a mod, so what an earlier load put on them comes off first, and probe.js goes on again after this.
 {
   const element = Object.getPrototypeOf(div()),
-    kept = (globalThis.boardOwn ??= [element, TextView, Scrollbar].map((it) => [
+    kept = (globalThis.sinkOwn ??= [element, TextView, Scrollbar].map((it) => [
       it,
       Object.fromEntries(
         Object.entries(Object.getOwnPropertyDescriptors(it))
@@ -55,7 +56,7 @@ function leaf(el, kind, says) {
   for (const [it, was] of kept) Object.assign(it, was);
   delete globalThis.partsProbe;
   ink.color = element.text_color;
-  const quiet = (name) => {
+  const unlit = (name) => {
     const own = element[name];
     if (own)
       element[name] = function (...given) {
@@ -64,7 +65,7 @@ function leaf(el, kind, says) {
   };
   // Whatever fills, lines or lights. A border keeps its width, or everything would move.
   for (const name of ["bg", "shadow", "shadow_sm", "shadow_md", "shadow_lg", "text_color", "hover", "active"])
-    quiet(name);
+    unlit(name);
   const { border_color, opacity, child, children, id, on_size_change } = element;
   for (const name of Object.keys(Object.getOwnPropertyDescriptors(element)).filter((name) =>
     /^border(_[tblrxy])?(_\d+)?$/.test(name),
@@ -108,13 +109,14 @@ function leaf(el, kind, says) {
   };
   ink.names = (el, name) => id.call(el, own(name));
   // Nothing turns, so two photos of the same code are the same.
-  element.spin = function () {
+  element.spin = element.loop = function () {
     return this;
   };
-  // Two may want to know a size: the part itself and the board.
+  // Two may want to know a size: the part itself and the sheet. Each hears it in the world it was drawn in.
   element.on_size_change = function (hear) {
-    const both = (this.hears ??= []);
-    both.push(hear);
+    const both = (this.hears ??= []),
+      its = world.now;
+    both.push(its.isPage ? (size, cx) => within(its, () => hear(size, quiet(cx, its))) : hear);
     return on_size_change.call(this, (size, cx) => both.forEach((one) => one(size, cx)));
   };
   ink.sizes = element.on_size_change;

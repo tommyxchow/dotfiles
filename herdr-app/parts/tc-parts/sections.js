@@ -1,4 +1,4 @@
-// What's on the board, in order. To add a part, give its section a line: a name, then what draws its states as [what it shows, the
+// What's in the Kitchen sink, in order. To add a part, give its section a line: a name, then what draws its states as [what it shows, the
 // element]. `v` is the part's view (main.js), whose `held` draws one at rest, pointed at and pressed: an id that ends in @over or @down is
 // drawn as if the pointer were on it. `real` is how many of it are drawn at once on my own screens, for how long all of them take.
 // parts.test.mjs fails for a shared part that isn't here.
@@ -6,7 +6,7 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Textarea, TextareaState } from "gpui-base";
 import { setShared, theme } from "herdr";
-import { ICONS } from "./board-icons.js";
+import { ICONS } from "./sink-icons.js";
 import {
   AGENT,
   AGENTS,
@@ -18,6 +18,7 @@ import {
   DOCS,
   GIST,
   ITEMS,
+  KIND_DOCS,
   LONG,
   NOW,
   OPEN,
@@ -33,9 +34,11 @@ import {
   limitsAt,
 } from "./made-up.js";
 import { JOBS } from "./colors.js";
+import { SECTIONS as PAGE_SECTIONS } from "./pages.js";
 import { SMALL_THINGS } from "./small.js";
 import { ROOM, placed } from "./zoom.js";
 import DocsMod from "./docs/main.js";
+import { aboutOf } from "./docs/about.js";
 import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
 import { Inbox } from "./side/inbox.js";
 import { Usage } from "./side/usage-foot.js";
@@ -68,7 +71,7 @@ import { gistLines } from "./shared/gist-view.js";
 import { NEEDS, WORK } from "./shared/home-data.js";
 import { CARD_ENDS, CARD_SIDE, CardParts, HoverCards } from "./shared/hover-card.js";
 import { answeredCard, docCard, questionCard } from "./shared/inbox-cards.js";
-import { headLamp, lamp, pageEdge, pageLamp } from "./shared/lamp.js";
+import { HEAD, headLamp, lamp, pageEdge, pageLamp } from "./shared/lamp.js";
 import { CARD_RADIUS, ICON, RADIUS, TEXT, WORDS_TALL, isDark, lookOf, nested, raised } from "./shared/look.js";
 import { pageOf as docOf } from "./shared/markdown.js";
 import { Menu } from "./shared/menu.js";
@@ -326,20 +329,24 @@ const BUTTONS = {
       ["Off", solidButton("solid-off", "Send", t, none, true)],
       ["Sending", solidButton("solid-sending", "Sending…", t, none, true)],
     ]),
-    part("Solid button that sends", (t) => [
-      ["To a session", solidButton("send", sendWords(t, "nav-flicker", true, CLAUDE), t, none)],
-      ["One-color icon", solidButton("send-codex", sendWords(t, "tax", true, OPENCODE), t, none)],
-      ["The longest name", solidButton("send-long", sendWords(t, LONG, true, CLAUDE), t, none)],
-      ["No icon known", solidButton("send-none", sendWords(t, "nav-flicker"), t, none)],
-      ["Off", solidButton("send-off", sendWords(t, "nav-flicker", false, CLAUDE), t, none, true)],
-    ]),
+    part(
+      "Solid button that sends",
+      (t) => [
+        ["To a session", solidButton("send", sendWords(t, "nav-flicker", true, CLAUDE), t, none)],
+        ["One-color icon", solidButton("send-codex", sendWords(t, "tax", true, OPENCODE), t, none)],
+        ["The longest name", solidButton("send-long", sendWords(t, LONG, true, CLAUDE), t, none)],
+        ["No icon known", solidButton("send-none", sendWords(t, "nav-flicker"), t, none)],
+        ["Off", solidButton("send-off", sendWords(t, "nav-flicker", false, CLAUDE), t, none, true)],
+      ],
+      { not: { chosen: "it's pressed once" } },
+    ),
     part("Solid button that ends work", (t, v) => [
       ...v.held((end) => solidButton(`ends${end}`, "Close", t, none, false, true), { key: "ends" }),
       ["Under way", solidButton("ends-off", "Closing…", t, none, true)],
     ]),
     part("Main button of a card", (t, v) => [
       ...v.held((end) => actionButton(t, `act${end}`, "answer", none), { key: "act", w: ACTION_WIDTH }),
-      ...Object.keys(ACTIONS).map((kind) => [kind, actionButton(t, `act-${kind}`, kind, none)]),
+      ...Object.keys(ACTIONS).map((kind) => [FOR[kind], actionButton(t, `act-${kind}`, kind, none)]),
       ["To a session", actionButton(t, "act-to", "session", none, { to: { name: "nav-flicker", app: CLAUDE } })],
       [
         "The longest name",
@@ -350,7 +357,7 @@ const BUTTONS = {
     ]),
     part("Switch of a few", (t) => [
       [
-        "Two",
+        "Two, the first picked",
         switcher(
           "two",
           [
@@ -377,6 +384,20 @@ const BUTTONS = {
         ),
       ],
       [
+        "Three, one pressed",
+        switcher(
+          "pressed",
+          [
+            { id: "a", label: "Branch" },
+            { id: "b@down", label: "Uncommitted" },
+            { id: "c", label: "Last commit" },
+          ],
+          "c",
+          t,
+          none,
+        ),
+      ],
+      [
         "Icons",
         switcher(
           "icons",
@@ -392,6 +413,7 @@ const BUTTONS = {
     ]),
     part("Copy, and arrows", (t) => [
       ["Copy", copyButton(t, "copy", { on: true, done: false, click: none }, "Copy")],
+      ["Copy, pointed at", copyButton(t, "copy@over", { on: true, done: false, click: none }, "Copy")],
       ["Copied", copyButton(t, "copied", { on: true, done: true, click: none }, "Copy")],
       ["In a card", h_flex().children(copyMark(t, "mark", "words"))],
       ["Check over an icon", checkOver(t, "over", FILE, true)],
@@ -409,6 +431,12 @@ const BUTTONS = {
       [
         "Several",
         linkRow(["Report", "Session", "Reply", "7f417ed"].map((says, i) => linkTo(t, `row-${i}`, says, "", none)))[0],
+      ],
+      [
+        "One too long",
+        div()
+          .max_w(200)
+          .child(linkTo(t, "link-long", SENTENCE, "Open the report", none)),
       ],
       ["Leaves the app", linkTo(t, "leaves", "CI run", "", none, { out: true })],
       ["The arrow alone", outArrow(t)],
@@ -535,7 +563,7 @@ const FLOATS = {
         return [
           ["Its button", button.render(t, "View", rows, { width: 240 })],
           ["Its icon button", icon.render(t, svg(own("wrap-text")).size(ICON), rows, { width: 240, icon: true })],
-          ["Open, on the second row", open.list(t, rows, 260)],
+          ["Open, a long row pointed at", open.list(t, rows, 260)],
         ];
       },
       {
@@ -727,7 +755,7 @@ const FLOATS = {
       "Hover card",
       (t, v) => [
         [
-          "Held open under its row",
+          "Pointed at, open under its row",
           v.made.card(
             "hovered",
             t,
@@ -782,15 +810,21 @@ const ROWS = {
         ["Of a group", h_flex().h(GROUP_H).items_center().px(8).text_color(t.dim).child("Needs you")],
       ];
     }),
-    part("Folded sidebar", (t) => [
-      ["A session", railCell(t, "rail", "nav-flicker", svg(FILE).size(ICON).text_color(t.muted))],
-      ["Its pages", v_flex().children(pageColumn(t))],
-    ]),
-    part("The pages' row", (t) => [
-      ["At 430", h_flex().w(430).h(46).pt(6).pl(9).child(pageRow(t, 430))],
-      ["At 268", h_flex().w(268).h(46).pt(6).pl(9).child(pageRow(t, 268))],
-      ["Over a page, with no sidebar", h_flex().relative().w(268).h(46).pt(6).pl(9).child(pageLine(t, 268))],
-    ]),
+    part("Folded sidebar", (t, v) => {
+      v.motion.over.add("page-agents");
+      return [
+        ["A session", railCell(t, "rail", "nav-flicker", svg(FILE).size(ICON).text_color(t.muted))],
+        ["Its pages, Agents pointed at", v_flex().children(pageColumn(t))],
+      ];
+    }),
+    part("The pages' row", (t) => {
+      const alone = Object.assign(Object.create(t), { motion: undefined }); // Two rows of one view would share how far their names have come.
+      return [
+        ["430 pixels wide", h_flex().w(430).h(46).pt(6).pl(9).child(pageRow(t, 430))],
+        ["268 pixels wide", h_flex().w(268).h(46).pt(6).pl(9).child(pageRow(alone, 268))],
+        ["Over a page, with no sidebar", h_flex().relative().w(268).h(46).pt(6).pl(9).child(pageLine(alone, 268))],
+      ];
+    }),
     part(
       "The row over a page",
       (t, v) => {
@@ -808,9 +842,9 @@ const ROWS = {
           },
           own = (page, more) => ({ page, back: true, toList: true, forward: false, docs: [], tools: null, ...more });
         return [
-          ["A doc, with others open", 1100, v.made[0], own("docs", { docs: open, tools, pile })],
+          ["A doc, with others open", 1040, v.made[0], own("docs", { docs: open, tools, pile })],
           ["In half a window", 640, v.made[1], own("docs", { docs: open, tools, pile })],
-          ["A page with no doc", 420, v.made[2], own("home", { back: false })],
+          ["Nothing to go back to, and no doc", 420, v.made[2], own("home", { back: false })],
         ].map(([says, w, bar, what]) => {
           bar.width = w;
           return [
@@ -823,7 +857,10 @@ const ROWS = {
           ];
         });
       },
-      { make: (cx) => [1, 2, 3].map(() => new PageBar(cx)) },
+      {
+        make: (cx) => [1, 2, 3].map(() => new PageBar(cx)),
+        not: { over: "its buttons are the ones above", down: "its buttons are the ones above" },
+      },
     ),
     part(
       "Questions under a tab",
@@ -833,7 +870,7 @@ const ROWS = {
         v.made.at = 1;
         return [["Two, the keys on the second", surface(t, v.made.drawn(t, { rows: all }, all), 360)]];
       },
-      { make: (cx) => new TabAsks(cx) },
+      { make: (cx) => new TabAsks(cx), not: { over: "a row the keys are on looks the same" } },
     ),
     part(
       "Which session a panel shows",
@@ -904,7 +941,9 @@ const ROWS = {
       ["Small, picked", letterBox(t, "l3", "a", true, SMALL_LETTER)],
       ["Small", letterBox(t, "l4", "b", false, SMALL_LETTER)],
     ]),
-    part("Kind of doc", (t) => DOCS.map((doc, i) => [`Doc ${i + 1}`, DocsMod.prototype.chip.call(null, t, doc)])),
+    part("Kind of doc", (t) =>
+      KIND_DOCS.map((doc) => [aboutOf(doc).kind.many, DocsMod.prototype.chip.call(null, t, doc)]),
+    ),
     part("Git", (t) => [
       ...["A", "M", "D", "R", "U"].map((status) => [status, div().text_color(statusColor(status, t)).child(status)]),
       [
@@ -918,6 +957,16 @@ const ROWS = {
       const who = (app) => [{ name: "nav-flicker", app }];
       return [
         ["In a line", h_flex().children(named(t, "Send to nav-flicker", who(CLAUDE)))],
+        [
+          "The longest name",
+          wide(
+            230,
+            h_flex()
+              .id("words-long")
+              .children(named(t, `Send to ${LONG}`, [{ name: LONG, app: CLAUDE }]))
+              .map(tipOn(t, "words-long", `Send to ${LONG}`, { cut: TEXT })),
+          ),
+        ],
         ["Not known", h_flex().children(named(t, "Send to nav-flicker", who(null)))],
         [
           "Over two lines",
@@ -930,19 +979,22 @@ const ROWS = {
             ),
           ),
         ],
-        [
-          "It didn't go, with the way there",
+        ...[
+          ["It didn't go, with the way there", "words-session"],
+          ["The way there pointed at", "words-session@over"],
+        ].map(([says, id]) => [
+          says,
           wide(
             340,
             div()
               .text_color(t.error_words)
               .child(
                 namedLines(t, `Couldn't send to nav-flicker: ${sendFailure(BLOCKED)}. Your answer is still here.`, [
-                  { name: "nav-flicker", app: CLAUDE, link: { id: "words-session", go: none } },
+                  { name: "nav-flicker", app: CLAUDE, link: { id, go: none } },
                 ]),
               ),
           ),
-        ],
+        ]),
       ];
     }),
     part("When", () => {
@@ -981,7 +1033,7 @@ const ROWS = {
         wide(
           280,
           notice(
-            failed("Couldn't load the docs", new Error("no such folder")),
+            failed("Couldn't load the docs", new Error("Access is denied.")),
             t.error_words,
             textButton("again", "Try again", t, none),
           ),
@@ -1118,12 +1170,13 @@ const WORKERS = {
           ],
         ];
       },
-      { real: [1 / 3, "one at a time"] },
+      { real: [1 / 3, "one at a time"], not: { over: "only its links answer, as the ones above do" } },
     ),
     part("How full", (t) => [
       ["Some", fullBar(t, { percent: 12 })],
       ["Nearly", fullBar(t, { percent: 91, high: true })],
       ["With its model", wide(300, cardMeter(t, { id: "meter", context: AGENT.context, model: AGENT.model }))],
+      ["A long model, less room", wide(200, cardMeter(t, { id: "meter-long", context: AGENT.context, model: LONG }))],
     ]),
     part(
       "Card about usage",
@@ -1150,7 +1203,15 @@ const WORKERS = {
             .w(420)
             .gap(8)
             .items_center()
-            .child(h_flex().flex_1().min_w(0).text_color(t.muted).children(failureLine(t, failure)))
+            .child(
+              h_flex()
+                .id(`${id}-line`)
+                .flex_1()
+                .min_w(0)
+                .text_color(t.muted)
+                .children(failureLine(t, failure))
+                .map(tipOn(t, `${id}-line`, "Its card, which says all of it")),
+            )
             .children([dismissMark(t, id, failure), rowButton(t, id, failure)].filter(Boolean)),
         icon = "mods/tc-side/circle-x.svg";
       return [
@@ -1170,7 +1231,7 @@ const WORKERS = {
           ),
         ],
         [
-          "GitHub isn't asked yet",
+          "Nothing waits on it, and GitHub isn't asked yet",
           surface(
             t,
             failureCard(
@@ -1225,7 +1286,7 @@ const QUESTIONS = {
         };
         return [
           ["Picked, with its Send", row("7", "Which date goes on an invoice?")],
-          ["It didn't go", row("8", "Which red?")],
+          ["It didn't go", row("8", "What do old ones show?")],
         ];
       },
       { make: inboxOf },
@@ -1328,6 +1389,13 @@ const QUESTIONS = {
         [
           "Days ago, closed",
           text(credit(t, { ...entry, id: "e2", at: ago(60 * 24 * 4), by: "move-saved-cards-to-new-checkout" }, now)),
+        ],
+        [
+          "The longest name",
+          div()
+            .w(200)
+            .text_color(t.dim)
+            .child(credit(t, { ...entry, id: "e3", by: LONG }, now, "claude", true)),
         ],
         [
           "Its story",
@@ -1469,7 +1537,7 @@ const home = (t, v, cx, sections, given) => {
 };
 const HOMES = {
   id: "home",
-  name: "Home",
+  name: "Cards and lists on Home",
   parts: [
     part(
       "What needs you",
@@ -1524,62 +1592,66 @@ const LIGHT = {
   id: "reading",
   name: "Light, and a page to read",
   parts: [
-    part("The lamp", (t) => {
-      const light = (id, hue, waiting) =>
-        div()
-          .relative()
-          .w(270)
-          .h(96)
-          .overflow_hidden()
-          .rounded(lookOf(t).corner)
-          .border_1()
-          .border_color(lookOf(t).rule)
-          .child(lamp(t, id, { hue, waiting, x: 60, reach: 130 }))
-          .child(div().p(10).child("Words on it"));
-      return [
-        ["One waits", light("lamp-one", "needs", 1)],
-        ["Five wait", light("lamp-five", "needs", 5)],
-        ["All clear", light("lamp-clear", "clear")],
-        ["No light", light("lamp-none", null)],
-        [
-          "In the row over a page",
+    part(
+      "The lamp",
+      (t) => {
+        const light = (id, hue, waiting) =>
           div()
             .relative()
             .w(270)
-            .h(34)
+            .h(96)
             .overflow_hidden()
-            .child(headLamp(t, { id: "lamp-head", hue: "needs", waiting: 2, x: 60 }, 270)),
-        ],
-        [
-          "At the top of the page itself",
-          div()
-            .relative()
-            .w(270)
-            .h(64)
-            .overflow_hidden()
-            .child(pageLamp(t, { id: "lamp-page", hue: "needs", waiting: 2 }, 270)),
-        ],
-        [
-          "The top of a scrolled page",
-          div()
-            .relative()
-            .w(270)
-            .h(40)
-            .overflow_hidden()
-            .child(div().absolute().left(10).top(-6).child("A line on its way under the row"))
-            .child(pageEdge(t, true, 270)),
-        ],
-        [
-          "The row over a scrolled page",
-          div()
-            .relative()
-            .w(270)
-            .h(34)
-            .overflow_hidden()
-            .child(headLamp(t, { id: "lamp-head-off", hue: "needs", waiting: 2, off: true }, 270)),
-        ],
-      ];
-    }),
+            .rounded(lookOf(t).corner)
+            .border_1()
+            .border_color(lookOf(t).rule)
+            .child(lamp(t, id, { hue, waiting, x: 60, reach: 130 }))
+            .child(div().p(10).child("Words on it"));
+        return [
+          ["One waits", light("lamp-one", "needs", 1)],
+          ["Five wait", light("lamp-five", "needs", 5)],
+          ["All clear", light("lamp-clear", "clear")],
+          ["No light", light("lamp-none", null)],
+          [
+            "In the row over a page",
+            div()
+              .relative()
+              .w(270)
+              .h(HEAD)
+              .overflow_hidden()
+              .child(headLamp(t, { id: "lamp-head", hue: "needs", waiting: 2, x: 60 }, 270)),
+          ],
+          [
+            "At the top of the page itself",
+            div()
+              .relative()
+              .w(270)
+              .h(64)
+              .overflow_hidden()
+              .child(pageLamp(t, { id: "lamp-page", hue: "needs", waiting: 2 }, 270)),
+          ],
+          [
+            "The top of a scrolled page",
+            div()
+              .relative()
+              .w(270)
+              .h(40)
+              .overflow_hidden()
+              .child(div().absolute().left(10).top(-6).child("A line on its way under the row"))
+              .child(pageEdge(t, true, 270)),
+          ],
+          [
+            "The row over a scrolled page, fading off",
+            div()
+              .relative()
+              .w(270)
+              .h(HEAD)
+              .overflow_hidden()
+              .child(headLamp(t, { id: "lamp-head-off", hue: "needs", waiting: 2, off: true }, 270)),
+          ],
+        ];
+      },
+      { not: { chosen: "its colors are its states" } },
+    ),
     part(
       "A doc",
       (t, v, cx) => {
@@ -1587,7 +1659,8 @@ const LIGHT = {
           act = { label: "Type into hq", tip: "", click: none },
           at = { column: READING, left: 40, height: 1000 };
         const half = blocks.findIndex((block) => block.kind === "code"),
-          column = (from, to) =>
+          image = blocks.findIndex((block) => block.kind === "image"),
+          column = (from, to, id = "doc", picture = {}) =>
             div()
               .relative()
               .w(READING)
@@ -1595,9 +1668,9 @@ const LIGHT = {
               .children(from ? [] : [codes.ruler(cx)])
               .children(
                 blocks.slice(from, to).map((block, k) =>
-                  drawPiece(t, `doc-${from + k}`, blocks, from + k, at, {
+                  drawPiece(t, `${id}-${from + k}`, blocks, from + k, at, {
                     onLink: none,
-                    picture: () => ({}),
+                    picture: () => picture,
                     code:
                       block.kind === "code"
                         ? { ...codes.at("parts", block), act: block.text.startsWith("```\n") ? act : null }
@@ -1608,15 +1681,19 @@ const LIGHT = {
               );
         return [
           ["Words", column(0, half)],
-          ["Code, and a picture that's gone", column(half)],
+          ["Code with lines too long for it, and a picture that's gone", column(half)],
+          ["A picture, still loading", column(image, image + 1, "doc-loading", { loading: true })],
         ];
       },
-      { make: () => ({ blocks: docOf(DOC).blocks, codes: new CodeButtons(new SectionLinks(() => "")) }) },
+      {
+        make: () => ({ blocks: docOf(DOC).blocks, codes: new CodeButtons(new SectionLinks(() => "")) }),
+        not: { chosen: "its button for long lines is the icon that stays lit" },
+      },
     ),
   ],
 };
 
-// ---- the small things again, with room beside each that board.mjs fills with the same pixels four times as big
+// ---- the small things again, with room beside each that kitchen-sink.mjs fills with the same pixels four times as big
 
 const ZOOM = {
   id: "small",
@@ -1664,4 +1741,26 @@ const ZOOM = {
   ),
 };
 
-export const SECTIONS = [TOKENS, ICON_SET, BUTTONS, FLOATS, ROWS, WORKERS, QUESTIONS, HOMES, LIGHT, ZOOM];
+// What each of a card's main buttons is for.
+const FOR = {
+  answer: "A question",
+  open: "A doc to read",
+  send: "A doc's only question",
+  fill: "All its questions",
+  type: "Words to type there",
+  session: "A session",
+  copy: "A command",
+};
+export const SECTIONS = [
+  TOKENS,
+  ICON_SET,
+  BUTTONS,
+  FLOATS,
+  ROWS,
+  WORKERS,
+  QUESTIONS,
+  HOMES,
+  LIGHT,
+  ZOOM,
+  ...PAGE_SECTIONS,
+];

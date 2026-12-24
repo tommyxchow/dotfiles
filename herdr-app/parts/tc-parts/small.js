@@ -1,4 +1,4 @@
-// What's too small to judge at its own size, each in a box `w` by `h` that zoom.js places and board.mjs draws four times as big.
+// What's too small to judge at its own size, each in a box `w` by `h` that zoom.js places and kitchen-sink.mjs draws four times as big.
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";

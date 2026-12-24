@@ -27,8 +27,8 @@ export async function resolve(specifier, context, next) {
   if (specifier.startsWith("./shared/") && ["${modsDir}", "${partsDir}"].some((dir) => context.parentURL?.startsWith(dir))) {
     return { url: new URL(specifier.slice("./shared/".length), "${sharedDir}").href, shortCircuit: true };
   }
-  // The board has its own copies of Docs and the sidebar beside it (parts/tc-parts, ../board.mjs).
-  const beside = /^\\.\\/(docs|side)\\/(.+)$/.exec(specifier);
+  // The kitchen sink has its own copy of each panel beside it (parts/tc-parts, ../kitchen-sink.mjs).
+  const beside = /^\\.\\/([a-z]+)\\/(.+)$/.exec(specifier);
   if (beside && context.parentURL?.startsWith("${partsDir}")) {
     return { url: new URL("tc-" + beside[1] + "/" + beside[2], "${modsDir}").href, shortCircuit: true };
   }

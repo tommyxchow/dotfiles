@@ -580,8 +580,6 @@ async function docs({ steps, command, again }) {
   return out;
 }
 
-// Where the last run is kept, for the board (board.mjs) to show beside how long each part takes.
-export const SCREENS = join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local/state"), "herdr-photos/stress.json");
 // Over what the pointer goes, in px of the window at zoom 1, `of` which panels, and what's done first. `rows` are the small views in one. `down` keeps the button down.
 const HOME = { name: "", what: "run", args: ["tc-docs.page=home"], key: "home" };
 const SWEEPS = [
@@ -966,10 +964,7 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
         keep: flags.includes("--keep"),
       }),
     );
-  mkdirSync(dirname(SCREENS), { recursive: true });
-  // The board shows the last run as this checkout's own, so one of something else isn't kept.
-  const own = sizes.includes(1) && !code && !flags.includes("--lamp-off");
-  for (const file of [own && SCREENS, json].filter(Boolean)) writeFileSync(file, JSON.stringify({ sizes, results }));
+  if (json) writeFileSync(json, JSON.stringify({ sizes, results }));
   console.log(
     `${tableOf(sizes, results)}\n\n${[neverShown(results), cutOff(results)].filter(Boolean).join("\n")}\n${clearedIn(results)} The processor was ${busySince(began)}% busy.`,
   );
