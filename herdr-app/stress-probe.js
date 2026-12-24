@@ -28,6 +28,24 @@ const BEAT = 8,
   QUIET = 220,
   MOST = 30_000; // Then the step counts as never done, and the table has a dash for it.
 
+// When the engine clears its memory, which stops everything, and one in the middle of a draw gets that cut off however short it is
+// (tc-side/clearing.js). Herdr doesn't say when, so this keeps something only a clearing throws away, and looks for it at each `div` a draw
+// makes and at each beat between draws. `ms` is from the look before to the one that missed it.
+const rubbish = () => {
+  const one = {};
+  one.self = one;
+  return new WeakRef(one);
+};
+export function mark() {
+  const now = Date.now();
+  if (all.mark && !all.mark.deref()) {
+    (all.clears ??= []).push({ at: now, ms: now - all.markedAt, inside: all.under });
+    all.mark = null;
+  }
+  all.mark ??= rubbish();
+  all.markedAt = now;
+}
+
 // Counts the draws of a view, under the name it has by then.
 export function counts(view, mod, name = () => ` ${view.part ?? "rows"}`, key = () => undefined) {
   if (checking()) return;
@@ -35,9 +53,13 @@ export function counts(view, mod, name = () => ` ${view.part ?? "rows"}`, key = 
   view.render = (cx) => {
     // Kept before it's done, since nothing of ours runs again in a draw Herdr cuts off.
     const one = { mod: `${mod}${name()}`, at: Date.now(), ms: 0, cut: true };
+    mark(); // Before this one is `under`: one that was cut off never says it's over, and what cleared then is its.
+    all.under = one.mod;
     all.draws.push(one);
     const el = render.call(view, cx);
+    mark();
     Object.assign(one, { ms: Date.now() - one.at, cut: false, key: key() });
+    all.under = null;
     return el;
   };
 }
@@ -71,6 +93,8 @@ export function probe(view, cx, mod) {
     const now = Date.now();
     if (now - all.beat >= STOOD) all.gaps.push({ at: all.beat, ms: now - all.beat });
     all.beat = now;
+    mark();
+    all.under = null;
     const at = JSON.stringify(globalThis.window?.mouse_position?.() ?? null);
     if (at !== all.pointer) all.moved = (all.moved ?? 0) + 1;
     all.pointer = at;
@@ -144,7 +168,15 @@ async function timed(
   { name, what, args = [], key, wait = 0, mod = "tc-docs", on = mod, whole = false, atOnce = false },
   cx,
 ) {
-  if (what === "memory") return { name, mb: await memory(cx), engine: engine() };
+  if (what === "memory") {
+    // The sidebar's own clearings would come in the middle of it.
+    const ours = globalThis.tcClearing,
+      was = ours?.over;
+    if (ours) ours.over = true;
+    const mb = await memory(cx);
+    if (ours) Object.assign(ours, { over: was, mark: null });
+    return { name, mb, engine: engine() };
+  }
   if (what === "engine") return { name, engine: engine() };
   const counts = (one) => whole || one.mod === mod,
     its = () => all.draws.filter(counts),
@@ -204,6 +236,7 @@ async function timed(
     moved: all.moved ?? 0, // How often the pointer was somewhere else than a beat before.
     before,
     execs: all.execs,
+    clears: (all.clears ?? []).splice(0),
     saw: [...new Set(its().map((one) => String(one.key)))],
   };
 }

@@ -263,6 +263,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     The installer gets there on purpose after about five of those, once you've paused for a minute: `herdr-app/fresh-engine.mjs`, whose
     `--now` does it at once. With under 40 MB free the sidebar does it by itself, installer or not. That file says how to take it out
     when Herdr fixes #1681, #1578 and #1643.
+  - **The engine clears its memory in the middle of whatever runs**, once it holds half as much again as was left the last time, and that
+    stops everything: 25 ms at rest and 80 to 130 on a busy PC with my real docs in it. In a draw it gets that draw cut off however short
+    it is, so `tc-side/clearing.js` has it clear from a timer, between draws. `stress.mjs` says how many came in the middle of one. Less
+    made in each draw and each quick timer still means fewer of them: what comes from the whole log is kept until the log changes, as
+    `ofToday` in `tc-side/work.js` does.
   - **An install stops the window for about a second**, since each panel with a changed file loads all its code again. So while someone is
     at the computer `./install.sh` waits for 20 seconds without a key or the pointer, five minutes at most, and puts every panel in at
     once, along with what other sessions pulled meanwhile. `./install.sh --now` doesn't wait, for a fix to something that's broken.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { counted, cutOff, doc, installsOf, sweepOf, tableOf } from "./stress.mjs";
+import { clearedIn, counted, cutOff, doc, installsOf, sweepOf, tableOf } from "./stress.mjs";
 
 test("the made-up docs are the size of real ones, heavy ones too", () => {
   const kb = (parts, more) => doc("A doc", parts, more).length / 1024;
@@ -63,5 +63,13 @@ test("a panel with a draw cut off is named with the steps it was at, whatever pa
     cutOff([[{ ...step("Open Home", 0), before: { "tc-side spaces": 1 } }]]),
     "CUT OFF: tc-side spaces, at before Open Home (1)",
     "one that was cut off between two steps counts too",
+  );
+});
+
+test("a clearing of the engine's memory in the middle of a draw is told with the panel it was in", () => {
+  const step = (...clears) => ({ name: "Open Home", clears });
+  assert.equal(
+    clearedIn([[step({ ms: 30, inside: null }), step({ ms: 91, inside: "tc-docs" })], [step()]]),
+    "The engine cleared its memory 2 times, 1 in the middle of a draw (tc-docs, 91ms).",
   );
 });

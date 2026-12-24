@@ -260,8 +260,9 @@ export const exec = (program, ...rest) => {
 `;
 // And as "gpui-kit": the same, and the draws of a view inside another are counted too. The panel itself is `Probed`, above.
 const KIT = (mod) => `import * as kit from "gpui-kit";
-import { counts } from "./stress-probe.js";
+import { counts, mark } from "./stress-probe.js";
 export * from "gpui-kit";
+export const div = () => (mark(), kit.div());
 export class View extends kit.View {
   constructor(...args) { super(...args); if (new.target.name !== "Probed") counts(this, "${mod}"); }
 }
@@ -692,6 +693,12 @@ export const cutOff = (results) => {
     ? [...by].map(([panel, steps]) => `CUT OFF: ${panel}, at ${steps.join(", ")}`).join("\n")
     : "No panel had a draw cut off.";
 };
+// How often the engine cleared its memory in the middle of a draw: none is what it has to be, since that gets any draw cut off.
+export function clearedIn(results) {
+  const all = results.flat().flatMap(({ clears = [] }) => clears),
+    inside = all.filter((one) => one.inside);
+  return `The engine cleared its memory ${all.length} times, ${inside.length} in the middle of a draw${inside.length ? ` (${inside.map((one) => `${one.inside}, ${one.ms}ms`).join("; ")})` : ""}.`;
+}
 // How much of the processor was in use since `then`, by anything.
 const ticks = () =>
   cpus().map(({ times: { idle, ...busy } }) => [idle, Object.values(busy).reduce((sum, ms) => sum + ms, 0)]);
@@ -777,6 +784,8 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
   // The board shows the last run as this checkout's own, so one of something else isn't kept.
   const own = sizes.includes(1) && !code && !flags.includes("--lamp-off");
   for (const file of [own && SCREENS, json].filter(Boolean)) writeFileSync(file, JSON.stringify({ sizes, results }));
-  console.log(`${tableOf(sizes, results)}\n\n${cutOff(results)} The processor was ${busySince(began)}% busy.`);
+  console.log(
+    `${tableOf(sizes, results)}\n\n${cutOff(results)}\n${clearedIn(results)} The processor was ${busySince(began)}% busy.`,
+  );
   if (results.flat().some(anyCut)) process.exitCode = 1;
 }
