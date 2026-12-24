@@ -44,7 +44,9 @@ export function paneRows({ pane, terminal }) {
     inTab && command("Split right", "panel-right", "pane.split", { direction: "right", pane }),
     inTab && command("Split down", "panel-bottom", "pane.split", { direction: "down", pane }),
     inTab && command("Zoom", "square", "pane.zoom", { pane }),
+    // Only to turn it off, once it's on. With no other row it's here too, since the menu would open empty.
     term &&
+      (toProgram || (!inTab && !parent)) &&
       command(
         toProgram ? "Use Herdr right-click menu" : "Send right-clicks to pane",
         "terminal",
@@ -60,9 +62,8 @@ export function paneRows({ pane, terminal }) {
   ].filter(Boolean);
 }
 
-export const tabRows = ({ id, space }) => [
+export const tabRows = ({ id }) => [
   command("Rename", "square-pen", "tab.rename", { id }, { go: () => rename("tab", id) }),
-  command("New tab", "plus", "tab.new", { space }),
   command("Close tab", "x", "tab.close", { id }, { line: true, go: () => closeTab(id) }),
 ];
 
@@ -107,11 +108,10 @@ const pages = [
 // twenty and has no setting to leave one out, so this is that list: to have one back, add its name.
 const STARTS = ["claude", "opencode"];
 
-// The + button's. `known` is every agent Herdr knows, most picked first. One that isn't installed shows only when none is,
+// The + button's: only what fills a tab, since the sidebar makes a space or a worktree. `known` is every agent Herdr knows, most picked first. One that isn't installed shows only when none is,
 // so it's plain what's missing.
 export function newRows(t, known, failed) {
-  const space = spaces().find((one) => one.active)?.id,
-    off = !space;
+  const space = spaces().find((one) => one.active)?.id;
   const agents = known.filter((agent) => STARTS.includes(agent.key)),
     installed = agents.filter((agent) => agent.installed),
     offered = installed.length || failed ? installed : agents;
@@ -131,7 +131,6 @@ export function newRows(t, known, failed) {
   if (failed) list.push({ id: "agents-failed", label: "Couldn't check which agents are installed", off: true });
   else if (!agents.length)
     list.push({ id: "agents-checking", label: "Checking which agents are installed…", off: true });
-  const folder = panes().find((pane) => pane.focused)?.cwd;
   return [
     {
       id: "terminal",
@@ -148,8 +147,5 @@ export function newRows(t, known, failed) {
       go: () => go(id),
       ...(!i && { title: "Open a page" }),
     })),
-    command("New space", "plus", "space.new", undefined, { line: true }),
-    worktree("New worktree", "new", { space, folder }, { width: 460, height: 280 }, { off }),
-    worktree("Open worktree", "open", { space, folder }, OPENING, { off }),
   ];
 }

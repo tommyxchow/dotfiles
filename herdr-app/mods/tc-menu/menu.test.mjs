@@ -51,18 +51,36 @@ const git = (top, common) => async (_cmd, args) => ({
 
 test("a terminal's menu acts on the one that was clicked, and leaves out the pane's rows where it has none", async () => {
   const menu = await open({ tab: "pane", target: { pane: "p1", terminal: "k1" } });
-  assert.deepEqual(menu.names(), [
-    "Rename",
-    "Split right",
-    "Split down",
-    "Zoom",
-    "Send right-clicks to pane",
-    "Close pane",
-  ]);
+  assert.deepEqual(menu.names(), ["Rename", "Split right", "Split down", "Zoom", "Close pane"]);
   menu.click("menu-pane.split-down");
   assert.deepEqual(menu.ran(), [["pane.split", { direction: "down", pane: "p1" }]]);
   const loose = await open({ tab: "pane", target: { pane: "block", terminal: "k1" } });
-  assert.deepEqual(loose.names(), ["Send right-clicks to pane"]);
+  assert.deepEqual(loose.names(), ["Send right-clicks to pane"], "never an empty menu");
+  const helper = await open(
+    { tab: "pane", target: { pane: "block", terminal: "k1" } },
+    {
+      terminals: [
+        { address: "k1", parent: "k0" },
+        { address: "k0", name: "nav" },
+      ],
+    },
+  );
+  assert.deepEqual(helper.names(), ["Send back to nav"]);
+});
+
+test("a terminal that sends its right-clicks on keeps the row that turns it off", async () => {
+  const menu = await open(
+    { tab: "pane", target: { pane: "p1", terminal: "k1" } },
+    { terminals: [{ address: "k1", labels: { "herdr.right-click": "program" } }] },
+  );
+  assert.ok(menu.names().includes("Use Herdr right-click menu"));
+  menu.click("menu-terminal.right_click-menu");
+  assert.deepEqual(menu.ran(), [["terminal.right_click", { terminal: "k1", to: "menu" }]]);
+});
+
+test("a tab's menu renames and closes it", async () => {
+  const menu = await open({ tab: "tab", target: { id: "t1" } });
+  assert.deepEqual(menu.names(), ["Rename", "Close tab"]);
 });
 
 test("a space's menu has the worktree rows its checkout calls for", async () => {
@@ -121,22 +139,14 @@ const PAGES = ["Home", "Agents", "Docs", "Activity", "Files", "Changes"];
 test("the + menu offers only Claude Code and OpenCode, by click or by number, whatever else is installed", async () => {
   const known = [agent("claude"), agent("gemini"), agent("codex", false), agent("opencode"), agent("pi", false)];
   const menu = await open({ tab: "new" }, { shared: { "new-menu.agents": { "": known } }, knownAgents: known });
-  assert.deepEqual(menu.names(), [
-    "Terminal",
-    "claude1",
-    "opencode2",
-    ...PAGES,
-    "New space",
-    "New worktree",
-    "Open worktree",
-  ]);
+  assert.deepEqual(menu.names(), ["Terminal", "claude1", "opencode2", ...PAGES]);
   menu.keys("2", "3");
   assert.deepEqual(menu.ran(), [["tab.new", { space: "s1", argv: ["opencode"] }]]);
 });
 
 test("the + menu leaves out the one that isn't installed, and names both when neither is", async () => {
   const agentsOf = async (...known) =>
-    (await open({ tab: "new" }, { knownAgents: known })).names().slice(1, -PAGES.length - 3);
+    (await open({ tab: "new" }, { knownAgents: known })).names().slice(1, -PAGES.length);
   assert.deepEqual(await agentsOf(agent("claude"), agent("opencode", false), agent("gemini")), ["claude1"]);
   const menu = await open({ tab: "new" }, { knownAgents: [agent("claude", false), agent("opencode", false)] });
   assert.deepEqual(menu.names().slice(1, 3), ["claudenot installed", "opencodenot installed"]);
@@ -148,7 +158,7 @@ test("the + menu leaves out the one that isn't installed, and names both when ne
 test("Rename asks in our own box, for a pane, a tab and a space", async () => {
   for (const [tab, target, args] of [
     ["pane", { pane: "p1", terminal: "k1" }, { pane: "p1" }],
-    ["tab", { id: "t1", space: "s1" }, { id: "t1" }],
+    ["tab", { id: "t1" }, { id: "t1" }],
     ["space", { id: "s1", git: null }, { id: "s1" }],
   ]) {
     const menu = await open({ tab, target });
@@ -169,7 +179,7 @@ test("Close pane, tab and space ask before they end an agent at work", async () 
   };
   for (const [tab, target] of [
     ["pane", { pane: "p1", terminal: "k1" }],
-    ["tab", { id: "t1", space: "s1" }],
+    ["tab", { id: "t1" }],
     ["space", { id: "s1", git: null }],
   ]) {
     const menu = await open({ tab, target }, state);

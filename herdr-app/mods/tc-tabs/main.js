@@ -882,7 +882,7 @@ export default class Tabs extends View {
         .on_mouse_down("right", (e, cx) => {
           this.cards.hide(cx);
           this.down(cx);
-          openMenu(e?.position, { width: 200, height: menuTall(3) }, { tab: "tab", target: { id, space: space.id } });
+          openMenu(e?.position, { width: 200, height: menuTall(2) }, { tab: "tab", target: { id } });
         });
       const card = `card-${id}`,
         tipped = el.map(tipOn(t, `tab-${id}`, says));
