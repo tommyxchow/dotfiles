@@ -94,7 +94,9 @@ test("the log's name in another letter case is the same project", () => {
   assert.deepEqual([found.active, found.names.old], [["shop"], "shop"]);
 });
 
-test("a long list goes through the switch in one reading, also at a click", () => {
+test("a long list goes through the switch in one reading, also at a click", (t) => {
+  // One reading lasts 40ms at most (one-read.js), and a busy machine can hold a test up for longer.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   sharing(["shop", "billing"], "shop");
   let reads = 0; const its = host.state.shared[PROJECTS];
   Object.defineProperty(host.state.shared, PROJECTS, { configurable: true, enumerable: true, get: () => { reads += 1; return its; } });
