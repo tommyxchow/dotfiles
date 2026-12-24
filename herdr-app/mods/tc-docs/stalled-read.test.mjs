@@ -19,6 +19,7 @@ test("pages that try again for ten minutes don't fill up what Herdr lets our pan
   const never = () => new Promise(() => open++);
   const cx = {
     new: (View, props) => nested(View, props, cx),
+    bind_keys() {},
     notify() {},
     spawn(fn) {
       open++;
