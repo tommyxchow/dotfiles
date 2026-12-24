@@ -1,9 +1,12 @@
-// What the tab bar needs of the sidebar, at the end, and before it what the Home and Agents pages show of it, put in
-// Herdr's shared state for them (shared/home-data.js) while either is on screen. Once a second, sooner as the Inbox's lamp
-// turns or the rows in sight here change, and only when something in it changed or a minute has gone by, since each change there redraws every mod.
+// What the tab bar needs of the sidebar, at the end, and before it what the Home and Agents pages show of it
+// (shared/home-data.js), told to them while either is on screen. Once a second, sooner as the Inbox's lamp turns or the rows in
+// sight here change, and only when something in it changed or a minute has gone by. An agent at work changes something every
+// second or two, and a write to Herdr's shared state draws every panel, so that gets it once a minute, for a Home that opens
+// with Herdr, before the sidebar has said anything.
 
 import { setShared, shared } from "herdr";
 import { shownPages } from "./shared/pages.js";
+import { tell } from "./shared/tell.js";
 import { MARKS } from "./shared/work-states.js";
 
 const EVERY_MS = 1000;
@@ -17,7 +20,8 @@ export class HomeShare {
     this.key = key;
     this.read = read;
     this.looked = 0;
-    this.shared = 0;
+    this.told = 0;
+    this.kept = 0; // When it last went in Herdr's shared state.
   }
   // `soon` for what can't wait for its second.
   tick(now = Date.now(), soon = false) {
@@ -25,10 +29,14 @@ export class HomeShare {
     this.looked = now;
     const value = this.read(),
       said = JSON.stringify(value);
-    if (value === null || (said === this.said && now - this.shared < AGAIN_MS)) return;
-    setShared(this.key, { at: now, ...value });
+    if (value === null || (said === this.said && now - this.told < AGAIN_MS)) return;
+    const all = { at: now, ...JSON.parse(said) };
+    tell(this.key, all);
     this.said = said;
-    this.shared = now;
+    this.told = now;
+    if (now - this.kept < AGAIN_MS) return;
+    setShared(this.key, all);
+    this.kept = now;
   }
 }
 

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, focus_handle, nested, text, theme } from "../../test/fake-host.mjs";
 
-const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
+const { NEEDS, WORK, homeData } = await loadMod("../shared/home-data.js");
 const { cheer } = await loadMod("../shared/cheer.js");
 const REPO = "/code/app/.git",
   claude = { name: "Claude Code", key: "claude", agent: true, icon: "claude.svg", tint: "#d97757" };
@@ -54,6 +54,7 @@ async function part(name, { files = {}, pushes = [], workers = [], ...state } = 
     ),
     repos: { [REPO]: { pushes, prs: [] } },
   };
+  globalThis.tcTold.by.clear();
   host.reset({
     focused: { tab: "t9" },
     panes: [{ pane: "p9", tab: "t9", mod: "tc-docs" }],
@@ -122,7 +123,7 @@ test("Home gets every agent but HQ with the state its own row shows, worst first
     ],
   });
   tick();
-  const { agents, loose } = host.state.shared[WORK];
+  const { agents, loose } = homeData(WORK);
   assert.deepEqual(
     agents.map(({ address, state }) => [address, state]),
     [
@@ -151,7 +152,7 @@ test("Home is told which rows the sidebar has in sight: whole sections, wherever
   const listed = () => {
     side.render(cx);
     tick();
-    const { listed, loose } = host.state.shared[WORK];
+    const { listed, loose } = homeData(WORK);
     assert.equal(loose.length, 2, "it has them either way");
     return listed.length;
   };
@@ -181,11 +182,7 @@ test("Home is told which rows the sidebar has in sight: whole sections, wherever
   side.listHeight = 600;
   side.render(cx);
   tick(250);
-  assert.equal(
-    host.state.shared[WORK].listed.length,
-    2,
-    "told at the next look once it's opened, not up to a second on",
-  );
+  assert.equal(homeData(WORK).listed.length, 2, "told at the next look once it's opened, not up to a second on");
 });
 
 test("a finished turn is only shipped once its work is pushed", async () => {
@@ -209,10 +206,15 @@ test("a finished turn is only shipped once its work is pushed", async () => {
   });
   side.render(cx);
   tick();
-  assert.deepEqual(host.state.shared[WORK].agents.map(({ address, state }) => [address, state]).sort(), [
-    ["menu", "shipped"],
-    ["nav", "done"],
-  ]);
+  assert.deepEqual(
+    homeData(WORK)
+      .agents.map(({ address, state }) => [address, state])
+      .sort(),
+    [
+      ["menu", "shipped"],
+      ["nav", "done"],
+    ],
+  );
 });
 
 test("Home gets what Inbox lists: the stopped agent, HQ's question with its doc, and a doc that asks", async () => {
@@ -230,7 +232,7 @@ test("Home gets what Inbox lists: the stopped agent, HQ's question with its doc,
     },
   });
   tick();
-  const { open, items, quiet } = host.state.shared[NEEDS];
+  const { open, items, quiet } = homeData(NEEDS);
   assert.deepEqual(
     items.map(({ kind, title, path = null, question = null }) => [kind, title, path, question]),
     [
@@ -250,7 +252,7 @@ test("Home gets what Inbox lists: the stopped agent, HQ's question with its doc,
 test("with nothing open Home gets Inbox's own words, which don't call an HQ it can't read clear", async () => {
   const clear = await part("inbox", { files: { "board.md": "## Needs you\n\n## Workers\n" } });
   clear.tick();
-  const { at: _at, went: _went, ...says } = host.state.shared[NEEDS];
+  const { at: _at, went: _went, ...says } = homeData(NEEDS);
   assert.deepEqual(says, {
     open: 0,
     older: 0,
@@ -260,7 +262,7 @@ test("with nothing open Home gets Inbox's own words, which don't call an HQ it c
   });
   const none = await part("inbox");
   none.tick();
-  assert.equal(host.state.shared[NEEDS].quiet.kind, "unknown");
+  assert.equal(homeData(NEEDS).quiet.kind, "unknown");
 });
 
 test("Home hears of the Inbox's lamp turning at once, not at its next second", async () => {
@@ -268,11 +270,26 @@ test("Home hears of the Inbox's lamp turning at once, not at its next second", a
     files: { "board.md": "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no)\n" },
   });
   tick();
-  const before = host.state.shared[NEEDS];
+  const before = homeData(NEEDS);
   assert.equal(before.open, 1);
   side.inbox.forHome = () => ({ open: 0, quiet: { kind: "clear" }, items: [] });
   side.inbox.turned();
-  assert.equal(host.state.shared[NEEDS].open, 0);
+  assert.equal(homeData(NEEDS).open, 0);
+});
+
+test("an agent at work is told to Home alone, since a write to the shared state draws every panel", async () => {
+  const { side, tick } = await part("inbox", { files: { "board.md": "## Needs you\n" } });
+  let open = 1;
+  side.inbox.forHome = () => ({ open, quiet: null, items: [] });
+  tick();
+  const kept = host.state.shared[NEEDS];
+  assert.equal(kept.open, 1, "the first goes in the shared state too, for a Home that opens with Herdr");
+  open = 2;
+  tick();
+  assert.equal(homeData(NEEDS).open, 2);
+  assert.equal(host.state.shared[NEEDS], kept);
+  tick(61_000);
+  assert.equal(host.state.shared[NEEDS].open, 2, "and once a minute after that");
 });
 
 test("HQ's row and Home say you can go from HQ's file, and stay while a session waits on an answer", async () => {
@@ -484,17 +501,17 @@ test("with two projects on the go the Inbox says whose each row is, and with one
   const all = await inbox(null);
   assert.match(all.words(), /export in billing · /);
   assert.match(all.words(), /docs in app · /);
-  assert.deepEqual(host.state.shared[NEEDS].items.map(({ project }) => project).sort(), [
-    "app",
-    "app",
-    "billing",
-    "billing",
-  ]);
+  assert.deepEqual(
+    homeData(NEEDS)
+      .items.map(({ project }) => project)
+      .sort(),
+    ["app", "app", "billing", "billing"],
+  );
   const { side, cx, words } = await inbox("app");
   assert.match(words(), /Which menu/);
   assert.doesNotMatch(words(), /Which date/);
   assert.equal(text(find(side.render(cx), "inbox-elsewhere")), "2 more in billing");
-  assert.equal(host.state.shared[NEEDS].open, 4, "all that waits still counts");
+  assert.equal(homeData(NEEDS).open, 4, "all that waits still counts");
   find(side.render(cx), "inbox-elsewhere").handlers.on_click({}, cx);
   assert.equal(host.state.shared["tc.projects.only"], null);
   assert.match(words(), /Which date/);

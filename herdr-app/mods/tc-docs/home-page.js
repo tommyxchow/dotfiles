@@ -28,7 +28,7 @@ import { switchPx, switcher } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
 import { factsOf } from "./shared/day-facts.js";
 import { dayOf } from "./shared/activity.js";
-import { NEEDS, STALE_MS, WORK } from "./shared/home-data.js";
+import { NEEDS, STALE_MS, WORK, homeData } from "./shared/home-data.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { HoverCards } from "./shared/hover-card.js";
@@ -205,7 +205,7 @@ export class HomePage {
   // What the sidebar shared, or { stale } when it plainly stopped. Just back on screen, the last of it stays up until the
   // sidebar has had its moment to say it again.
   fresh(key, now = Date.now()) {
-    const it = shared(key) ?? null;
+    const it = homeData(key);
     return (it && now - it.at < STALE_MS) || now - this.awake < AWAKE_MS
       ? it
       : { stale: true, items: [], agents: [], loose: [], reviews: [] };
@@ -214,7 +214,7 @@ export class HomePage {
   // of it. Only here is anything read, so `reads` is false on the other pages, which go by what there is.
   facts(reads, now = Date.now()) {
     const commits = this.data.counted(now),
-      work = shared(WORK),
+      work = homeData(WORK),
       agents = work && now - work.at < SAID_MS ? work.agents : null;
     if (!this.log.ready || (reads && !(commits && agents) && now - this.awake < AWAKE_MS)) return null;
     return factsOf({ commits, agents, entries: this.log.entries, windows: this.data.windows(now) }, now);

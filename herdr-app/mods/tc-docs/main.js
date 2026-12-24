@@ -131,6 +131,7 @@ import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { SendBar, typeInto } from "./typing.js";
 import { asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
+import { news } from "./shared/tell.js";
 import {
   elsewhere as saysElsewhere,
   here,
@@ -766,7 +767,10 @@ export default class Docs extends View {
     });
     cx.timer.every(1000, (cx) => this.loadAgain(cx));
     cx.timer.every(TICK, (cx) => {
-      if (this.onScreen()) ([HOME, AGENTS].includes(this.active) ? this.home.rest : this.resting).left(cx);
+      if (!this.onScreen()) return;
+      const home = [HOME, AGENTS].includes(this.active);
+      (home ? this.home.rest : this.resting).left(cx);
+      if (home && this.newsDrawn !== news() && !hushed()) cx.notify(); // What the sidebar told it draws nothing by itself.
     });
     cx.spawn(async (cx) => {
       for (;;) {
@@ -7179,6 +7183,7 @@ export default class Docs extends View {
         this.takeHandoff(cx);
       });
     if (this.wasTyping && !keeps.mine(this.wasTyping)) cx.timer.after(0, (cx) => this.typeOn(cx));
+    this.newsDrawn = news();
     this.sessions = sessionFinder();
     this.harnesses.look();
     if (this.onlyPicture) return this.alonePicture(t, cx);

@@ -1,10 +1,15 @@
-// What the Home and Agents pages (tc-docs) read from the sidebar (tc-side) through Herdr's shared state, so both say the
+// What the Home and Agents pages (tc-docs) read from the sidebar (tc-side) through `homeData`, so both say the
 // same of an agent and one look at Git and GitHub serves both. Plain data, with no colors: a page takes those
 // from the theme it draws in.
+
+import { shared } from "herdr";
+import { told } from "./tell.js";
 
 // Both are shared only while a Home is on screen, with `at`, when the sidebar last said so: it says it again each
 // minute, so one older than this is from a sidebar that stopped, like one hidden since Herdr started.
 export const STALE_MS = 3 * 60_000;
+// The last the sidebar said under `key` below: as it told it (tell.js), or from before Herdr last started, as shared state has it.
+export const homeData = (key) => told(key) ?? shared(key) ?? null;
 
 // { at, agents, loose, reviews, listed }, worst first. `reviews` are teammates' pull requests that wait for you, as review-card.js takes them, and
 // `listed` the ids of those and of `loose` that the sidebar has in sight while it's open. Each agent is { address, name, app, state, since, says, task, steps, wrong },
