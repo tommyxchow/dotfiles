@@ -1,6 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clearedIn, counted, cutOff, doc, installsOf, neverShown, sweepOf, tableOf, waitsOf } from "./stress.mjs";
+import {
+  beside,
+  clearedIn,
+  counted,
+  cutOff,
+  doc,
+  installsOf,
+  neverShown,
+  sweepOf,
+  tableOf,
+  waitsOf,
+} from "./stress.mjs";
 
 test("the made-up docs are the size of real ones, heavy ones too", () => {
   const kb = (parts, more) => doc("A doc", parts, more).length / 1024;
@@ -67,6 +78,45 @@ test("a sweep fails on a long draw or a cut-off one in every try, on a panel dra
   assert.match(sweep(fine, { "tc-side inbox": draws(9, { draws: 24 }) }).says, /^OVER .*whole 8.0 times/);
   assert.equal(sweep({ "tc-side rows": draws(9, { draws: 90 }) }).over, false, "only its small views are");
   assert.match(sweepOf({ name: "Over it", of }, [{ moved: 0, panels: fine }]).says, /^MISS/);
+});
+
+test("beside main, a sweep fails only for what's worse there, and one no longer over is fine", () => {
+  const of = ["tc-docs"],
+    tries = (...longest) =>
+      longest.map(([ms, draws = 6, cut = 0]) => ({
+        moved: 90,
+        panels: { "tc-docs": { draws, ms: 40, longest: ms, cut } },
+      })),
+    over = (mine, main, more) => beside({ name: "Over it", of, ...more }, tries(...mine), tries(...main));
+  assert.match(over([[30], [28]], [[12]]).says, /^OVER .*28ms.*main's: 12ms/);
+  assert.equal(over([[30], [28]], [[12]]).over, true);
+  assert.equal(over([[30], [28]], [[26]]).over, false);
+  assert.match(over([[30], [28]], [[26]]).says, /^main .*28ms.*main's: 26ms/);
+  assert.equal(over([[30], [28]], [[18]]).over, true, "both over, and the change made it a lot worse");
+  assert.equal(over([[30], [9]], [[30]]).over, false);
+  assert.equal(over([[9, 15]], [[9, 15]]).over, false, "as often drawn whole");
+  assert.equal(over([[9, 15]], [[9, 6]]).over, true);
+  assert.equal(over([[9, 15]], [[30, 6]]).over, true, "main being over for something else is no excuse");
+  assert.equal(over([[9, 6, 1]], [[9]]).over, true, "a draw cut off");
+  const two = (page, rows, cut = 0) => [
+      {
+        moved: 90,
+        panels: {
+          "tc-docs": { draws: 6, ms: 40, longest: page, cut: 0 },
+          "tc-docs rows": { draws: 6, ms: 40, longest: rows, cut },
+        },
+      },
+    ],
+    both = { name: "Over it", of: ["tc-docs", "tc-docs rows"] };
+  const slower = beside(both, two(20, 24), two(20, 3));
+  assert.equal(slower.over, true, "one panel being slow on main doesn't hide another");
+  assert.match(slower.says, /24ms \(tc-docs rows\).*main's: 3ms/);
+  assert.equal(beside(both, two(20, 9, 1), two(20, 9)).over, true, "nor one that's cut off");
+  const turns = [...two(40, 9), ...two(9, 40)];
+  assert.equal(beside(both, turns, two(9, 9)).over, true, "taking turns at it is no good try");
+  assert.equal(beside(both, turns, turns).asMain, true);
+  const never = [{ moved: 0, panels: {} }];
+  assert.equal(beside({ name: "Over it", of }, tries([30]), never).over, true, "with no time of main's it stands");
 });
 
 test("a panel with a draw cut off is named with the steps it was at, whatever page the step was about", () => {

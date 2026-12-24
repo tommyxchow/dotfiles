@@ -287,8 +287,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     few milliseconds (`full` in `shared/row-views.js`), and the rows it leaves out come right after, each in a draw of its own.
   - **Herdr's own motion doesn't run the script, and still isn't free.** Until a `transition` or a `spring` is still, Herdr lays out the
     whole panel on every frame, the views in it too; at rest it costs nothing, and other panels are left alone.
-  - **Run `node herdr-app/stress.mjs --pointer` before and after a change to a panel** (a minute, Windows), and the plain run for a page's
-    opening. A miss holds the push, on a busy PC too: run main's right beside it with `--code`, and if that one is under, it's the change. A
+  - **Run `node herdr-app/stress.mjs --pointer` once a change to a panel is done** (about two minutes, Windows), and the plain run for a page's
+    opening. Run it beside the review and the tests, however busy the PC is, and go on editing: it copies the code as it starts. A busy PC
+    only makes a draw longer, so a run with nothing over is proof, and main needs no run of its own. What's over is timed again in turns
+    with main by itself, and only what's worse than main fails. That holds the push, on a busy PC too. A
     cheaper way that needs another session's file is a message to that session, never a reason to ship the slow one.
   - **Every load of a panel's code stays in memory, and all it keeps at the top of a file.** All panels share one script engine of 256 MB.
     Past about 171 in use it stops clearing rubbish, and then every panel fails at once ("could not be re-rendered", as on 12/24). An

@@ -4,9 +4,11 @@
 //   node herdr-app/stress.mjs --pointer [--code <herdr-app folder>]
 //   node herdr-app/stress.mjs --installs [--code <herdr-app folder>]
 //
-// `--pointer` takes about a minute and is for a change to a panel: it sweeps the pointer over the Inbox with confetti lying there, over
+// `--pointer` takes about two minutes, and about two more when something is over the limit, and is for a change to a panel: it sweeps the pointer over the Inbox with confetti lying there, over
 // the agents, over Home, over the Agents page, over a page of links and over a picture with the marker down, and fails (exit 1) when one draw of ours takes over 16ms, which is a frame. Windows only, since a Mac asks
-// the person before a program may move the pointer.
+// the person before a program may move the pointer. A sweep over the limit is done again right away beside the code the change
+// started from, in turns, so both have the same busy computer, and only what's worse than that fails. When nothing is over,
+// there's no need for main's times or a quieter moment: a busy computer only makes a draw longer.
 //
 // `--installs` takes about two minutes: it saves a shared file four times over, as installs do, and fails when that leaves too much in the
 // memory all panels share, or too many things our panels still wait for. It's for a change to what a panel keeps at the top of a file, or
@@ -387,8 +389,16 @@ const asShell = (kind) => [
   "-",
   ...written(kind).map((words) => Buffer.from(words).toString("base64")),
 ];
+// Each window that's open, by what closes it, so a stop in the middle closes them all before this ends.
+const closers = new Set();
+let stopping = false;
+const stopped = () => {
+  stopping = true;
+  return Promise.allSettled([...closers].map((close) => close())).finally(() => process.exit(130));
+};
 export async function measure({
   times,
+  name = "",
   build,
   acts = ACTS,
   scenes,
@@ -398,9 +408,10 @@ export async function measure({
   busy = false,
   first = {},
 }) {
+  if (stopping) throw new Error("stopped"); // Another window would open with nothing left to close it.
   // The real path, since macOS links /tmp to another folder and Herdr checks what a mod reads by the real one.
   const temp = realpathSync(process.platform === "win32" ? tmpdir() : "/tmp"),
-    work = slash(join(temp, `herdr-stress-${process.pid}-${times}`)),
+    work = slash(join(temp, `herdr-stress-${process.pid}-${times}${name}`)),
     home = `${work}/home`,
     dir = `${home}/try`,
     app = `${dir}/home`;
@@ -464,9 +475,9 @@ export async function measure({
   };
   let closing;
   const close = () => (closing ??= closed());
-  const byHand = `HOME=${home} XDG_STATE_HOME=${env.XDG_STATE_HOME} ${slash(here)}/try.sh down ${dir}, then delete ${work}`,
-    stopped = () => close().finally(() => process.exit(130));
-  for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stopped);
+  const byHand = `HOME=${home} XDG_STATE_HOME=${env.XDG_STATE_HOME} ${slash(here)}/try.sh down ${dir}, then delete ${work}`;
+  if (!closers.size) for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stopped);
+  closers.add(close);
   try {
     mkdirSync(`${home}/AppData/Local`, { recursive: true }); // Or PowerShell keeps its cache in the folder this runs in.
     build(home, times);
@@ -535,11 +546,12 @@ export async function measure({
       }
       await sleep(1000);
     };
-    return await scenes({ app, steps, command, again, shot: (file) => tryIt("shot", dir, file) });
+    return await scenes({ app, work, steps, command, again, shot: (file) => tryIt("shot", dir, file) });
   } finally {
     if (keep && !closing) console.log(`left open: ${byHand}`);
     else await close();
-    for (const signal of ["SIGINT", "SIGTERM"]) process.off(signal, stopped);
+    closers.delete(close);
+    if (!closers.size) for (const signal of ["SIGINT", "SIGTERM"]) process.off(signal, stopped);
   }
 }
 
@@ -575,7 +587,13 @@ const HOME = { name: "", what: "run", args: ["tc-docs.page=home"], key: "home" }
 const SWEEPS = [
   { name: "Over the Inbox's confetti", x: [16, 420], y: [112, 134], of: ["tc-side inbox", "tc-side rows"] },
   { name: "Over the agents", x: [16, 420], y: [330, 800], of: ["tc-side agents", "tc-side rows"] },
-  { name: "Over the list of docs", x: [840, 1550], y: [380, 1000], of: ["tc-docs", "tc-docs rows"] },
+  {
+    name: "Over the list of docs",
+    x: [840, 1550],
+    y: [380, 1000],
+    of: ["tc-docs", "tc-docs rows"],
+    first: [{ name: "", what: "run", args: ["tc-docs.press=home"], key: null }],
+  },
   { name: "Over Home", x: [470, 1880], y: [120, 1000], of: ["tc-docs", "tc-docs rows"], first: [HOME] },
   {
     name: "Over the Agents page",
@@ -608,11 +626,14 @@ const SWEEPS = [
 const FRAME = 16,
   SWEEP_MS = 3000,
   TRIES = 3,
+  TURNS = 8, // At most, beside main's.
   WHOLE = 3, // How often a second a panel may be drawn whole meanwhile. That says the same on a busy computer, and what lags is that.
   ARRIVED = 20;
 // The day's confetti, already thrown and lying there.
 const LIES = `localStorage.setItem("confetti", '${JSON.stringify({ day: dayOf(Date.now()), swept: false })}'); `;
-async function sweeps({ steps, command, app }) {
+// Gives `use` what sweeps the pointer over one of them: `first` brings up what it's about, and says when that never showed, and
+// `once` is one try.
+async function sweeping({ steps, command, app }, use) {
   const pid = readFileSync(join(app, "../app.pid"), "utf8").match(/\d+/)[0],
     { zoom = 1 } = JSON.parse(readFileSync(join(app, "settings.json"), "utf8")),
     mover = spawn(
@@ -638,11 +659,9 @@ async function sweeps({ steps, command, app }) {
     await heard();
     command("space.select", "--index", "1");
     command("tab.new", "--mod", "tc-docs", "--name", "Docs");
-    const out = [];
-    for (const { name, x, y, of, whole, first = [], down = false } of SWEEPS) {
-      const missed = neverShown([await steps(first)]),
-        tries = [];
-      for (let i = 0; i < TRIES; i++) {
+    return await use({
+      first: async ({ first = [] }) => neverShown([await steps(first)]),
+      once: async ({ name, x, y, down = false }) => {
         await say("active");
         if (down) await to(within(x, 0), within(y, 0), "down ");
         // It counts at once, since a step waits for the panels to go still first, and they don't while the pointer moves.
@@ -658,19 +677,87 @@ async function sweeps({ steps, command, app }) {
         })();
         const [[got]] = await Promise.all([counting, moving]);
         if (down) await to(within(x, 0), within(y, 0), "up ");
-        tries.push(got);
-      }
-      out.push(
-        missed
-          ? { over: true, says: `MISS  ${name.padEnd(28)} what it's about never showed` }
-          : sweepOf({ name, of, whole }, tries),
-      );
-    }
-    return out;
+        return got;
+      },
+    });
   } finally {
     mover.stdin.end();
     mover.kill();
   }
+}
+const git = (...args) => execFileSync("git", args, { cwd: here, encoding: "utf8", windowsHide: true }).trim();
+// The commit where this branch left main, or null where there's none or nothing here differs from it. Asked before the first
+// window opens, since a rebase or a push while it runs moves that.
+function startedAt() {
+  try {
+    const base = git("merge-base", "HEAD", "origin/main");
+    return git("diff", "--name-only", base, "--", ".") ? base : null;
+  } catch {
+    return null;
+  }
+}
+// The herdr-app folder as it was at a commit.
+function codeAt(commit, work) {
+  const to = join(work, "main");
+  mkdirSync(to);
+  git("-C", "..", "archive", "-o", join(to, "main.tar"), commit, "herdr-app");
+  execFileSync("tar", ["-xf", "main.tar"], { cwd: to, windowsHide: true }); // GNU tar takes C: in a path for a computer's name.
+  return join(to, "herdr-app");
+}
+const neverSaw = ({ name }) => ({ over: true, says: `MISS  ${name.padEnd(28)} what it's about never showed` });
+// Every sweep in one window, and those over the limit again in turns with a window of what this started from.
+export async function pointer({ sweeps = SWEEPS, code, main } = {}) {
+  const base = main || code ? null : startedAt();
+  const open = (scenes, more) =>
+    measure({
+      times: 1,
+      build: (home, times) => build(home, times, { asks: false }), // The confetti lies there while nothing asks for you.
+      scenes: (its) => sweeping(its, (sweep) => scenes(sweep, its)),
+      busy: true,
+      first: { "tc-side": LIES },
+      ...more,
+    });
+  return open(
+    async (mine, { work }) => {
+      console.log("This code is in the window now, so you can go on with it, or rebase, while this runs.");
+      const out = [];
+      for (const one of sweeps) {
+        const missed = await mine.first(one),
+          tries = [];
+        for (let i = 0; i < TRIES; i++) tries.push(await mine.once(one));
+        out.push({ one, tries, missed, ...(missed ? neverSaw(one) : sweepOf(one, tries)) });
+      }
+      const again = out.filter(({ over, missed }) => over && !missed);
+      if (!again.length || !(main || base)) return out;
+      console.log(`Over the limit, so again beside main's: ${again.map(({ one }) => one.name).join(", ")}`);
+      try {
+        await open(
+          async (mains) => {
+            for (const its of again) {
+              const { one, tries } = its,
+                theirs = [];
+              // On another page than it's about, either's times would say nothing.
+              if ((await mine.first(one)) || (await mains.first(one))) {
+                Object.assign(its, neverSaw(one));
+                continue;
+              }
+              // The same code took 16 to 35ms from one try to the next on a busy PC, which only ever adds, so what looks worse gets more turns.
+              for (let i = 0; i < TRIES || (i < TURNS && beside(one, tries, theirs).over); i++) {
+                theirs.push(await mains.once(one));
+                tries.push(await mine.once(one));
+              }
+              Object.assign(its, beside(one, tries, theirs));
+            }
+          },
+          { code: main ?? codeAt(base, work), name: "-main" },
+        );
+      } catch (error) {
+        console.error(`couldn't time main's beside it, so what was over stands: ${error.message}`);
+      }
+      return out;
+    },
+    { code },
+  );
 }
 // What a sweep's line says, and whether it's too much. Only the panels under the pointer count, since what the others do has nothing to do
 // with it. The longest draw is the best try's, since anything else on the computer can make one long, and how often a panel is drawn whole
@@ -691,8 +778,32 @@ export function sweepOf({ name, of, whole: most = WHOLE }, tries) {
     over = best.longest > FRAME || best.cut || whole > most;
   return {
     over,
+    longest: best.longest,
+    cut: best.cut,
+    whole,
     says: `${over ? "OVER" : "ok  "}  ${name.padEnd(28)} longest draw ${best.longest}ms (${best.most})${best.cut ? ", one cut off" : ""}; drawn whole ${whole.toFixed(1)} times a second (at most ${most}); ${Math.round(best.ms)}ms a second in all`,
   };
+}
+// The same beside what the change started from, both timed in turns: over only for what's worse than that, by more than two runs of
+// the same code differ. Where that one is over as well, the change isn't why. Each panel is held to the same one of main's, or one
+// that was slow already would hide another that just got slow.
+const DIFFERS = 1.25;
+export function beside(one, tries, mains) {
+  const mine = sweepOf(one, tries),
+    { whole: most = WHOLE } = one;
+  if (!mine.over || mine.longest === undefined || sweepOf(one, mains).longest === undefined) return mine;
+  const isWorse = (its, main) =>
+    (its.longest > FRAME && (main.longest <= FRAME || its.longest > main.longest * DIFFERS)) ||
+    (its.cut && !main.cut) ||
+    (its.whole > most && (main.whole <= most || its.whole > main.whole * DIFFERS));
+  // And all of them together last, since two that take turns at being slow each have a good try.
+  const over = [...one.of.map((panel) => [panel]), one.of]
+      .map((of) => [tries, mains].map((all) => sweepOf({ ...one, of }, all)))
+      .filter(([its]) => its.over),
+    worse = over.find(([its, main]) => isWorse(its, main));
+  const [its, main] = worse ?? over[0],
+    says = `${its.says}; main's: ${main.longest}ms, whole ${main.whole.toFixed(1)} times a second`;
+  return worse ? { ...its, says } : { ...its, over: false, asMain: true, says: says.replace("OVER", "main") };
 }
 
 // ---- what installs leave behind
@@ -827,20 +938,18 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
       console.error("--pointer runs on Windows only: a Mac asks the person before a program may move the pointer.");
       process.exit(2);
     }
-    const lines = await measure({
-      times: 1,
-      build: (home, times) => build(home, times, { asks: false }), // The confetti lies there while nothing asks for you.
-      scenes: sweeps,
-      code,
-      busy: true,
-      first: { "tc-side": LIES },
-    });
+    const lines = await pointer({ code });
     for (const { says } of lines) console.log(says);
     const over = lines.some((line) => line.over);
-    if (over)
+    if (lines.some(({ asMain }) => asMain))
       console.log(
-        `A draw over ${FRAME}ms is a dropped frame. On a busy computer, run main's right beside it (--code ~/Developer/dotfiles/herdr-app): if that one is under, it's the change.`,
+        "A line that opens with main is over the limit on main as well, so it isn't this change's. Say so in the close.",
       );
+    console.log(
+      over
+        ? `A draw over ${FRAME}ms is a dropped frame, and a line with main's times beside it was timed in turns with that, so it's the change.`
+        : "Nothing here is the change's, so it needs no run of main's and no quieter moment: a busy computer only makes a draw longer.",
+    );
     process.exit(over ? 1 : 0);
   }
   if (!sizes.length) sizes.push(1, 5);
