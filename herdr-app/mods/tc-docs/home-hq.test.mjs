@@ -111,16 +111,49 @@ test("with more sessions than fit, those with nothing new are the first left out
     page = await home(agents),
     shown = line(page);
   assert.ok(shown.length > 2 && shown.every((name) => name.startsWith("busy")), shown.join());
-  assert.equal(text(find(page.draw(), "crew-more")), `${18 - shown.length} more`);
+  const more = find(page.draw(), "crew-more");
+  assert.match(text(more), new RegExp(`^\\+${18 - shown.length}`));
+  more.handlers.on_click({}, page.cx);
+  assert.equal(page.docs.here(), "agents");
 });
 
-test("what you asked for that waits for room is the last count, and a count of none isn't said", () => {
-  const asks = [{ stands: "next" }, { stands: "next" }, { stands: "working" }, { stands: "done" }];
-  assert.deepEqual(countsOf([agent("a", "blocked"), agent("b", "blocked")], asks), [
+test("nine sessions all stand on the usual page, and where some don't fit the button is never for one alone", async () => {
+  for (const [width, many, stand] of [
+    [1490, 5, 5],
+    [1490, 9, 9],
+    [1490, 14, 8],
+    [1280, 7, 7],
+    [1280, 9, 6],
+    [1270, 7, 7], // Six and a "+1" would fit, so all seven stand a little closer.
+  ]) {
+    const page = await home(
+      Array.from({ length: many }, (_, i) => agent(`busy-${i}`)),
+      { width },
+    );
+    assert.deepEqual(
+      [line(page).length, Boolean(find(page.draw(), "crew-more"))],
+      [stand, stand < many],
+      `${many} at ${width}`,
+    );
+  }
+});
+
+test("where some don't fit, those with nothing new take the places that are left", async () => {
+  const page = await home(
+    Array.from({ length: 14 }, (_, i) =>
+      i === 3 || i === 12 ? agent(`one-${i}`) : agent(`one-${i}`, "idle", { steps: null }),
+    ),
+    { width: 1490 },
+  );
+  assert.deepEqual(line(page), ["one-0", "one-1", "one-2", "one-3", "one-4", "one-5", "one-6", "one-12"]);
+});
+
+test("a count of none isn't said, and what you asked for that has no session isn't counted here", () => {
+  assert.deepEqual(countsOf([agent("a", "blocked"), agent("b", "blocked"), agent("c")]), [
     ["blocked", 2, "need you"],
-    ["next", 2, "up next"],
+    ["working", 1, "working"],
   ]);
-  assert.deepEqual(countsOf([agent("a", "idle")], []), []);
+  assert.deepEqual(countsOf([agent("a", "idle")]), []);
 });
 
 test("those that need you stand as the cards that ask you have them, and the agents' cards go to the others first", async () => {
