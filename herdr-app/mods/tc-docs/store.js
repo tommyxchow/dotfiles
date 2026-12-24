@@ -19,6 +19,7 @@ import {
   lastAsked,
 } from "./docs.js";
 import { listing, trustNoMore } from "./listing.js";
+import { readForCard } from "./next.js";
 import { askOf, questionsIn } from "./questions.js";
 import { copyLong, forgetSaved, savedDocs, saveOne, stampOf } from "./saved-docs.js";
 import { isAllOnWay } from "./answers.js";
@@ -329,6 +330,12 @@ async function readDocs(wait, busy) {
     trustNoMore();
     return readDocs(wait, busy);
   }
+  const s = state();
+  for (const doc of docs)
+    if (doc && needsYou(doc, s)) {
+      readForCard(doc);
+      await rest();
+    }
   await rest();
   // Two saves close together list twice, and the older list can land last.
   if (turn > landed) {

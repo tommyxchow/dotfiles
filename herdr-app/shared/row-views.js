@@ -83,9 +83,11 @@ export class RowViews {
 
   // `most` is how many rows with no view yet are drawn here, about as many as are in sight. A row past those that says how `tall` it
   // is leaves only its room until its view is there, a moment later, or a long list would draw each row twice as it first shows.
-  drawing(cx, draw, { most = Infinity } = {}) {
+  // So does every such row from when `full()` says that this draw has taken long enough.
+  drawing(cx, draw, { most = Infinity, full = () => false } = {}) {
     this.now = new Map();
     this.left = most;
+    this.full = full;
     this.colors = JSON.stringify(theme()); // Part of every row's look.
     const el = draw();
     this.draws = this.now;
@@ -104,7 +106,7 @@ export class RowViews {
     if (this.now.has(id)) return draw(t); // A second one called the same: a view is one row's.
     this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}` });
     const own = this.views.get(id);
-    if (!own && --this.left < 0 && tall !== null) return div().h(tall).flex_none();
+    if (!own && (--this.left < 0 || this.full()) && tall !== null) return div().h(tall).flex_none();
     return own
       ? v_flex().id(`view-${id}`).relative().flex_none().child(own.entity).children([over].flat().filter(Boolean))
       : draw(t);

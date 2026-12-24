@@ -121,6 +121,7 @@ test("a row past those in sight leaves its room until its view is there, and one
       timer: { after: (_ms, fn) => waits.push(fn) },
     };
   const looks = { a: "1", b: "1", c: "1" };
+  let slow = () => false;
   const draw = () =>
     views.drawing(
       cx,
@@ -130,7 +131,7 @@ test("a row past those in sight leaves its room until its view is there, and one
           views.row(t, id, () => (drew.push(id), div().id(`the-${id}`).child(id)), { look: looks[id], tall: 60 });
         return div().children(Object.keys(looks).map(row));
       },
-      { most: 2 },
+      { most: 2, full: () => slow() },
     );
   assert.equal(text(draw()), "ab");
   waits.splice(0).forEach((fn) => fn(cx));
@@ -143,6 +144,13 @@ test("a row past those in sight leaves its room until its view is there, and one
   draw();
   waits.splice(0).forEach((fn) => fn(cx));
   assert.deepEqual(told, ["b"]);
+  // The same once the draw has taken long enough, for those with no view yet.
+  Object.assign(looks, { d: "1", e: "1" });
+  drew.length = 0;
+  slow = () => drew.length > 0;
+  assert.equal(text(draw()), "abcd");
+  waits.splice(0).forEach((fn) => fn(cx));
+  assert.equal(text(draw()), "abcde");
 });
 
 test("what a press on the view puts off is run on the view too, and drawn", async () => {

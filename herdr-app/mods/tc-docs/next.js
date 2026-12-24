@@ -38,6 +38,11 @@ function forGood(doc, question) {
     );
   return checked.get(doc);
 }
+// Reads the doc for that ahead of the draw its card is in, since it goes through all of it: 2ms a doc, and a card for each at once.
+export function readForCard(doc) {
+  const questions = questionsIn(doc);
+  if (questions.length === 1) forGood(doc, questions[0]);
+}
 
 const said = (words) => `“${words.trim().replace(/\s+/g, " ")}”`;
 

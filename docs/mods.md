@@ -264,6 +264,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   - **A press, a file being read or a timer has about 500ms too, and the draw's 50ms starts over each time it's cut.** So what goes through
     every line of a long diff or every doc runs before the draw, a few milliseconds at a time (`measured` in tc-changes), and is kept.
     Work that only the draw does, and that takes longer, never finishes: a diff of 19,900 lines stayed blank until 12/24.
+  - **What was asked for while a page loads is done before its first draw**, as `listIn` in tc-docs does. Drawn first, the list of docs was
+    up for one frame under the doc that took its place, and that frame was the page's slowest draw. A list's first draw also stops at a
+    few milliseconds (`full` in `shared/row-views.js`), and the rows it leaves out come right after, each in a draw of its own.
   - **Herdr's own motion doesn't run the script, and still isn't free.** Until a `transition` or a `spring` is still, Herdr lays out the
     whole panel on every frame, the views in it too; at rest it costs nothing, and other panels are left alone.
   - **Run `node herdr-app/stress.mjs --pointer` before and after a change to a panel** (a minute, Windows), and the plain run for a page's

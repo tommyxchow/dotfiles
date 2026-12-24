@@ -530,7 +530,8 @@ const IN_DAY = 20,
 const newest = (rows, most) => (rows.length > most + 2 ? [rows.slice(0, most), rows.slice(most)] : [rows, []]); // Never a fold over one or two.
 // What a row of the list takes at least, and about what one takes.
 const ROW_LOW = 40,
-  ROW_TALL = 60;
+  ROW_TALL = 60,
+  ROWS_MS = 8; // How far into a draw of the list it still draws rows that have no view yet.
 const PAUSED = 400; // Without a letter for this long, a search's rows become views of their own.
 const SEARCH = 210; // The search box beside the list's title.
 const CARD = 400,
@@ -4309,9 +4310,12 @@ export default class Docs extends View {
   }
 
   // How many rows of the list are on screen at most, or all of them where it isn't at its top, since any of them can be then.
+  // On a busy computer all of them at once would take longer than Herdr lets a draw go on. A search's were on screen already, without
+  // views while you type, so none of those goes away for a moment.
   rowsInSight() {
     const at = this.scrolls.get("list")?.offset().y ?? 0;
-    return at === 0 && this.height > 0 ? Math.ceil(this.height / ROW_LOW) : Infinity;
+    if (at !== 0 || !(this.height > 0)) return {};
+    return { most: Math.ceil(this.height / ROW_LOW), full: () => !this.query.trim() && this.motion.spent >= ROWS_MS };
   }
   // A doc's row, in a view of its own, so the pointer over it draws that row and not the list. What a press on it does is the
   // page's, through `onPage`, as the row's `cx` redraws the row alone.
@@ -7660,7 +7664,7 @@ export default class Docs extends View {
                 .child(
                   this.here() === ACTIVITY
                     ? this.logPage(t, cx)
-                    : this.rowViews.drawing(cx, () => this.list(t, cx), { most: this.rowsInSight() }),
+                    : this.rowViews.drawing(cx, () => this.list(t, cx), this.rowsInSight()),
                 );
     if (this.here() === HOME) this.light = this.home.light;
     return this.withRow(

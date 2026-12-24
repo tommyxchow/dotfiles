@@ -4975,6 +4975,27 @@ test("a row of the list that's kept shows what it would if it were drawn again, 
   }
 });
 
+test("the list's first draw stops on a busy computer and the rest comes a moment later, but nothing a search found goes away", async () => {
+  const files = Object.fromEntries(
+      Array.from({ length: 7 }, (_, i) => [`d${i}.md`, `# Doc number ${i}\n\nThe gate.\n`]),
+    ),
+    { docs, cx, draw } = await open(files),
+    after = [];
+  cx.timer.after = (ms, fn) => void (ms ? null : after.push(fn));
+  docs.height = 1000;
+  Object.defineProperty(docs.motion, "spent", { get: () => 40 });
+  const shown = () => new Set(text(draw()).match(/Doc number \d/g)).size;
+  assert.equal(shown(), 0);
+  const later = () => after.splice(0).forEach((fn) => fn(cx));
+  later();
+  assert.equal(shown(), 7);
+  docs.query = "gate";
+  assert.equal(shown(), 7, "while it's typed");
+  later();
+  docs.typedOut = "gate";
+  assert.equal(shown(), 7, "once the typing paused, before they have views again");
+});
+
 test("a right click on a doc whose card is up takes the card away, though the list never drew it", async () => {
   const { docs, cx, draw } = await open(DOCS),
     after = [];
