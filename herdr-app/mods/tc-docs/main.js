@@ -129,6 +129,7 @@ import {
   staleDocs,
   lookedAt,
   saveNext,
+  saveRead,
 } from "./store.js";
 import { nextOf } from "./next.js";
 import { named as naming, programAt } from "./shared/session-line.js";
@@ -848,6 +849,7 @@ export default class Docs extends View {
       if (playing()) return;
       const began = Date.now();
       saveNext();
+      saveRead();
       retireHome();
       tidyTwins();
       if (this.width) fitPages();

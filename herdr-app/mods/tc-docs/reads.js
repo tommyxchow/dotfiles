@@ -42,6 +42,9 @@ function worthOf(doc) {
   if (!known.has(doc)) known.set(doc, weighed(doc));
   return known.get(doc);
 }
+// The same to save, and to take back later (saved-docs.js).
+export const worthToSave = worthOf;
+export const recallWorth = (doc, worth) => known.set(doc, worth);
 function weighed(doc) {
   const file = doc.key.slice(doc.key.lastIndexOf("/") + 1),
     { kind, line, points: said } = aboutOf(doc);

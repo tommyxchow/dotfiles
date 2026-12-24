@@ -34,10 +34,13 @@ function part(source, from, to, cuts = []) {
     if (a > at) kept.push([at, a]);
     at = Math.max(at, b);
   }
-  const text = kept.map(([a, b]) => source.slice(a, b)).join("");
+  return placed(kept.map(([a, b]) => source.slice(a, b)).join(""), kept);
+}
+function placed(text, kept) {
   const place = (offset) => kept.reduce((n, [a, b]) => n + Math.max(0, Math.min(offset, b) - a), 0);
   return {
     text,
+    kept,
     range: (a, b) => {
       const drawn = [place(a), place(b)];
       return drawn[1] > drawn[0] ? drawn : null;
@@ -280,3 +283,10 @@ function read(doc) {
 export const questionsIn = (doc) => read(doc).found;
 // Whether the doc has choices that couldn't be read as a question, so it may still be asking.
 export const missedSome = (doc) => read(doc).missed;
+// What's read of a doc's questions, to save as JSON and to take back later (tc-docs/saved-docs.js).
+export const questionsToSave = (doc) => read(doc);
+export function recallQuestions(doc, { found, missed }) {
+  const again = ({ text, kept }) => placed(text, kept),
+    option = (o) => ({ ...o, label: again(o.label), body: again(o.body) });
+  known.set(doc, { found: found.map((q) => ({ ...q, options: q.options.map(option) })), missed });
+}

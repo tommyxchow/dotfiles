@@ -6,7 +6,7 @@ import { questionsIn } from "./shared/questions.js";
 import { BARE_ASK, numbered, withoutLead } from "./docs.js";
 
 export { isAnswered, answerText } from "./shared/answer-text.js";
-export { questionsIn, missedSome } from "./shared/questions.js";
+export { questionsIn, missedSome, questionsToSave, recallQuestions } from "./shared/questions.js";
 
 // Where a question's own words are: at its title, or at its first choice where the title is over the
 // question before it too, as one "## Picks" is over 1a, 1b, 2a and 2b.

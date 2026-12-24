@@ -263,11 +263,11 @@ test("a page that opens in the middle of the first read has that list at once, a
   clock.ms = 1;
   clock.at += 600;
   const seen = [],
-    late = load((docs) => seen.push(docs[0].title));
-  await finish(first);
-  await first.done;
-  files["a.md"] = "# New\n\nnew\n";
-  await finish(late);
+    late = load((docs) => {
+      seen.push(docs[0].title);
+      files["a.md"] = "# New\n\nnew\n"; // Saved right as that list came, which wakes this one at once.
+    });
+  await finish(first, late);
   assert.deepEqual(seen, ["Old"]);
   assert.equal((await late.done)[0].title, "New");
 });
@@ -372,7 +372,7 @@ test("as Herdr starts, the last list's docs are read while the system still list
     kept = ["a.md", "gone.md"].map((name) => ({ path: `${PLANS}/${name}`, title: name, at: NOW }));
   await open(files);
   host.state.shared["tc.docs.list"] = kept;
-  const { load, finish } = await loads(t, 1),
+  const { load, finish } = await loads(t),
     { exec, readTextFile } = host.state,
     read = [];
   let list;
@@ -382,7 +382,8 @@ test("as Herdr starts, the last list's docs are read while the system still list
   };
   host.state.readTextFile = (path) => (read.push(path.split("/").at(-1)), readTextFile(path));
   const one = load();
-  await finish(one);
+  for (const until = performance.now() + 5000; !one.waits.length && performance.now() < until;) await settle();
+  assert.ok((await finish(one)) > 0, "it's worked out meanwhile too");
   assert.deepEqual(
     read.filter((name) => name.endsWith(".md")),
     ["a.md", "gone.md"],

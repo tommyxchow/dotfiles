@@ -102,6 +102,10 @@ const summaryOf = (doc, points) => capital(brief(points.join(" ") || opening(doc
 // { kind, line, sign, about, points } for a doc. Reading one takes longer than a draw allows for a whole list, so it's
 // kept for each version of a doc, and the page asks for all of them as they load.
 const known = new WeakMap();
+// The same to save and to take back later (saved-docs.js), with the kind by its name.
+export const aboutToSave = (doc) => ({ ...aboutOf(doc), kind: aboutOf(doc).kind.id });
+export const recallAbout = (doc, about) =>
+  known.set(doc, { ...about, kind: KINDS.find(({ id }) => id === about.kind) });
 export function aboutOf(doc) {
   if (!known.has(doc)) {
     const points = summary(doc),

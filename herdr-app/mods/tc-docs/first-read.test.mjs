@@ -48,7 +48,7 @@ test("a page that opens while the docs are first read goes to your place as they
 });
 
 test("with more docs than Herdr lets a panel ask for at once, all are read", async () => {
-  const names = Array.from({ length: 300 }, (_, i) => `d${i}.md`);
+  const names = Array.from({ length: 1100 }, (_, i) => `d${i}.md`);
   let asked = 0,
     most = 0;
   host.reset({
@@ -70,9 +70,9 @@ test("with more docs than Herdr lets a panel ask for at once, all are read", asy
   const { default: Docs } = await loadMod("tc-docs/main.js"),
     page = new Docs();
   page.init(null, cx);
-  for (const until = performance.now() + 9000; page.docs?.length !== 300 && performance.now() < until;) await settle();
-  assert.equal(page.docs?.length, 300);
-  assert.ok(most > 10 && most <= 101, `${most} at once`);
+  for (const until = performance.now() + 9000; page.docs?.length !== 1100 && performance.now() < until;) await settle();
+  assert.equal(page.docs?.length, 1100);
+  assert.ok(most > 10 && most <= 400, `${most} at once`);
 });
 
 const heard = (copy, times) => {
@@ -190,4 +190,21 @@ test("each page on a copy that let go by mistake reads its docs again", async ()
     pages.map((page) => page.docs[0].title),
     ["One, said anew", "One, said anew"],
   );
+});
+
+test("a page that waits for the row's list has it as soon as it's in, with no timer in between", async () => {
+  const store = await import("./store.js?wakes");
+  host.reset({
+    window: { platform: "macos", visible: true },
+    readTextFile: async (path) => (path.endsWith("/a.md") ? "# A\n" : null),
+    exec: async () => ({ code: 0, stdout: `1700000000000 4 ${host.state.home}/.claude/plans/a.md`, stderr: "" }),
+  });
+  store.holdDocs();
+  const row = store.loadDocs(async () => {}, { opens: true });
+  let got = null;
+  store.loadDocs(() => new Promise(() => {}), { opens: true }).then((docs) => (got = docs));
+  const docs = await row;
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(docs.length, 1);
+  assert.equal(got, docs);
 });

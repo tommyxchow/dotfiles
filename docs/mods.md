@@ -290,6 +290,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   - **Starting a program is the slow part of a refresh**: about 1s for PowerShell or Node on a busy PC and 0.2s for git. Ask git one
     question that answers two, start what doesn't depend on the rest at the same time, and read a folder with `readdir` from
     `fs/promises`, which starts none. It reads only inside the home folder and calls a link to a folder a file.
+    To have times too, `robocopy /L` lists a folder in a quarter of PowerShell's time (`tc-docs/listing.js`).
+  - **What's slow to work out from a file is saved between starts** with the text it came from, and counts only while the file and the
+    code that reads it are the same to the letter (`tc-docs/saved-docs.js`). So nothing old is ever shown, and nothing has to be corrected.
+  - **The engine cuts a text without copying it**, so a short piece that's kept keeps all of the text it came from. Keep a hash or a copy
+    instead (`copied` in `tc-docs/saved-docs.js`): that was 8 MB.
   - **Splitting a long text by a pattern takes about seven times as long** as one `replace` pass and then a split by a plain string.
   - **A window that isn't in front moves things at about 30 frames a second**, a private one included, so judge a motion there by how long a
     frame takes and not by how many there are.

@@ -1,6 +1,6 @@
 // Where the docs come from, and what this machine remembers about reading them.
 
-import { exec, home, readTextFile, shared, setShared, window, appHome } from "herdr";
+import { home, readTextFile, shared, setShared, appHome } from "herdr";
 import * as fs from "fs/promises";
 import { aboutOf } from "./about.js";
 import { capital } from "./shared/decision.js";
@@ -10,7 +10,6 @@ import { plain } from "./shared/markdown.js";
 import {
   brief,
   readingDoc,
-  parseListing,
   lineKeys,
   changedLines,
   changedPieces,
@@ -19,7 +18,9 @@ import {
   findRepeats,
   lastAsked,
 } from "./docs.js";
+import { listing, trustNoMore } from "./listing.js";
 import { askOf, questionsIn } from "./questions.js";
+import { copyLong, forgetSaved, savedDocs, saveOne, stampOf } from "./saved-docs.js";
 import { isAllOnWay } from "./answers.js";
 import { ANSWERS, answersTo, askedAt, keepAnswers } from "./shared/doc-answers.js";
 import { COMMENTS } from "./comment-store.js";
@@ -47,32 +48,12 @@ export async function stillAsRead({ path }) {
   }
 }
 
-const windows = () => window()?.platform === "windows" || /^[a-z]:/i.test(home());
-
-// Both scripts end in `exit 0`, so any other code means the system didn't run them.
-function listed({ code, stdout, stderr }) {
-  if (code !== 0) throw new Error(stderr.trim().split("\n")[0] || `Listing the files ended with code ${code}.`);
-  return parseListing(stdout);
-}
-
-// Herdr's fs has no modified time, so the system lists the files.
-async function listing(dirs) {
-  if (windows()) {
-    const list = dirs.map((d) => `'${d.replace(/'/g, "''")}'`).join(",");
-    const script = `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-ChildItem -LiteralPath ${list} -Filter *.md -File -Recurse -Depth 1 -ErrorAction SilentlyContinue | ForEach-Object { "$([DateTimeOffset]::new($_.LastWriteTimeUtc).ToUnixTimeMilliseconds()) $($_.Length) $($_.FullName)" }; exit 0`;
-    return listed(await exec("powershell", ["-NoProfile", "-Command", script]));
-  }
-  // BSD stat on macOS, GNU's elsewhere; both give whole seconds.
-  const script =
-    'for d; do for f in "$d"/*.md "$d"/*/*.md; do [ -f "$f" ] || continue; stat -f "%m000 %z %N" "$f" 2>/dev/null || stat -c "%Y000 %s %n" "$f"; done; done; exit 0';
-  return listed(await exec("sh", ["-c", script, "docs", ...dirs]));
-}
-
 // The last list any copy loaded. Listing takes up to a second on Windows, so a page that
 // opens starts from the sidebar row's.
 let latest = null,
   asked = 0,
-  landed = 0;
+  landed = 0,
+  unsaved = false; // Whether what's saved for the next start may not have all of it.
 export const lastDocs = () => latest;
 
 // Herdr keeps the code of every load of a panel in memory until the engine all panels share is replaced, along with all that
@@ -95,6 +76,7 @@ const mine = {
     parsed.clear();
     reading.clear();
     latest = null;
+    forgetSaved();
   },
 };
 // Says that a panel on this copy runs, and gives how often the copy let go: a panel that sees that change reads its docs again.
@@ -105,6 +87,7 @@ export function holdDocs(now = performance.now()) {
   out = false;
   if (now - said < HEARD_MS * 0.9) return life; // Many pages of one copy count as one, or they'd outrun another's.
   said = now;
+  copyLong();
   for (const copy of copies)
     if (copy !== mine && ++copy.missed > UNHEARD) {
       copies.delete(copy);
@@ -137,6 +120,16 @@ async function readInSteps(path, text, rest) {
   }
   if (reading.get(path) === mine) reading.delete(path);
   return mine.read;
+}
+
+// Saves a part of what was read for the next start, if any changed, and gives whether more is left. The sidebar row asks each second.
+export function saveRead(now) {
+  if (unsaved && latest)
+    unsaved = saveOne(
+      latest.flatMap(({ path }) => parsed.get(path) ?? []),
+      now,
+    );
+  return unsaved;
 }
 
 // Its questions and summary, kept from here on, since the sidebar asks for every doc's at once, which would be too long a step.
@@ -181,30 +174,38 @@ function paced(wait, busy = BUSY) {
 const STUCK = 5000,
   TOGETHER = 500;
 let firstAt = null, // When the first read last got on, while there's one.
-  firstFrom = 0;
+  firstFrom = 0,
+  firstIn = null; // Until its list is in.
 export async function loadDocs(wait = async () => {}, { opens = false, meanwhile = () => {} } = {}) {
   const had = latest,
     together = opens && firstAt !== null && Date.now() - firstFrom < TOGETHER;
-  while (!latest && firstAt !== null && Date.now() - firstAt < STUCK) await wait();
+  // Woken by the list itself too: as Herdr starts, no timer runs for most of a second after it's in.
+  while (!latest && firstAt !== null && Date.now() - firstAt < STUCK)
+    await (firstIn ? Promise.race([wait(), firstIn]) : wait());
   if (latest && together) return latest;
   if (latest) {
     if (!had) meanwhile(latest);
     return readDocs(wait);
   }
+  let done;
+  const came = new Promise((is) => (done = is));
   try {
     firstAt = firstFrom = Date.now();
+    firstIn = came;
     return await readDocs(async () => {
       await wait();
       firstAt = Date.now();
     }, FIRST);
   } finally {
     firstAt = null;
+    if (firstIn === came) firstIn = null; // One that's over would wake them without end.
+    done();
   }
 }
 
 // One doc before the list says anything of it, from `known`, what the last list said, as Herdr can't say when it was saved.
-async function readKnown({ path, at }, rest) {
-  const text = await readTextFile(path);
+async function readKnown({ path, at }, rest, coming = readTextFile(path)) {
+  const text = await coming;
   rest.ended();
   if (text == null) return null;
   const same = () => (parsed.get(path)?.text === text ? parsed.get(path).doc : null);
@@ -212,7 +213,7 @@ async function readKnown({ path, at }, rest) {
   const read = await readInSteps(path, text, rest);
   if (same()) return same(); // Read by another meanwhile, and two copies would be two docs to the page.
   const doc = { ...read, path, key: keyOf(path), task: taskOf(path, slash(home())), at, size: null };
-  if (!parsed.has(path)) parsed.set(path, { doc, text, turn: 0, whole: false }); // A load's own is newer.
+  if (!parsed.has(path)) parsed.set(path, { doc, text, turn: 0, from: 0, whole: false }); // A load's own is newer.
   return doc;
 }
 // The doc a page comes up on, before the others.
@@ -222,32 +223,60 @@ export async function readAlone(key, wait) {
   await loadLines();
   return readKnown(known, paced(wait, FIRST)).catch(() => null); // The list says what's wrong with it.
 }
-// As Herdr starts, the docs of the last list are read while the system still lists them, which takes one to three seconds there.
-async function readAhead(rest) {
-  for (const known of shared(DOC_LIST) ?? []) await readKnown(known, rest).catch(() => null);
+// The first time there's nothing saved, or new code reads docs another way, so the docs of the last list are read while the system
+// still lists them.
+async function readAhead(texts, rest) {
+  for (const known of shared(DOC_LIST) ?? []) await readKnown(known, rest, texts.get(known.path)).catch(() => null);
 }
 
-const AHEAD = 100; // How many files are asked for at a time.
+const AHEAD = 300; // How many files are asked for at a time.
+// The texts of the last list's docs, asked for before the system says which there are, since a start keeps the window busy for a
+// while and they come meanwhile.
+function askEarly() {
+  const texts = new Map();
+  for (const { path } of (shared(DOC_LIST) ?? []).slice(0, AHEAD)) {
+    const text = readTextFile(path);
+    text.catch(() => {});
+    texts.set(path, text);
+  }
+  return texts;
+}
 async function readDocs(wait, busy) {
   const turn = ++asked,
-    first = !latest,
-    rest = paced(wait, busy);
-  const [files] = await Promise.all([listing(folders()), loadLines(), first && readAhead(rest)]);
+    from = Date.now(),
+    first = !latest;
+  let rest = paced(wait, busy);
+  const before = async () => {
+    const saved = await savedDocs();
+    if (!saved.size) await readAhead(early, rest);
+    return saved;
+  };
+  // They come in the order they're asked for, and the texts are many.
+  const underWay = [first ? before() : null, listing(folders()), loadLines()],
+    early = first ? askEarly() : new Map(),
+    [saved, { files, sure }] = await Promise.all(underWay);
   rest.ended();
-  // On macOS the times are whole seconds, so a save in the same second as the last, at the same size,
-  // looks like no save at all. A file saved this lately is read again.
-  const kept = (known, { at, size }) => known?.at === at && known.size === size && Date.now() - at > SAME_SECOND;
+  if (saved?.size) rest = paced(wait, busy); // Nothing was worked out yet, and one pause here is a tenth of a second.
+  // The times are whole seconds, so a save in the same second as the last, at the same size,
+  // looks like no save at all. A file that was read this soon after its save is read again.
+  const kept = (last, { at, size }) => last?.doc.at === at && last.doc.size === size && last.from - at > SAME_SECOND;
   // Asked for well ahead, since each takes a while to come and none of that holds the window up. Not all at once: Herdr refuses
   // the 1025th thing a mod waits for, and the rest of what our panels do then too.
+  // One that came early counts only while its file is still as it was saved, or it could be from before a change.
+  const soon = (file) =>
+    saved?.get(file.path)?.stamp === stampOf(file) && from - file.at > SAME_SECOND
+      ? early.get(file.path)?.then((text) => text ?? readTextFile(file.path))
+      : undefined;
   const texts = [];
   const askTo = (end) => {
     for (const file of files.slice(texts.length, end)) {
-      const text = kept(parsed.get(file.path)?.doc, file) ? null : (async () => readTextFile(file.path))();
+      const text = kept(parsed.get(file.path), file) ? null : (async () => soon(file) ?? readTextFile(file.path))();
       text?.catch(() => {});
       texts.push(text);
     }
   };
   const docs = [];
+  let missing = false;
   const load = async ({ path, at, size }, coming) => {
     const last = parsed.get(path),
       known = last?.doc;
@@ -258,24 +287,27 @@ async function readDocs(wait, busy) {
       }
       const text = await coming;
       rest.ended();
-      if (text == null) return null; // Deleted since the listing.
+      if (text == null) {
+        missing = true; // Deleted since the listing, or listed under a name that isn't quite its own.
+        return null;
+      }
       // With the same text it keeps the same blocks, which is how a page knows that nothing changed, so what was read last
       // is asked for only now.
       const same = () => {
         const one = parsed.get(path);
         return one?.text === text ? one.doc : null;
       };
-      const read = same() ?? (await readInSteps(path, text, rest));
+      const had = saved?.get(path)?.text === text && !same() ? saved.get(path) : null,
+        where = { path, key: keyOf(path), task: taskOf(path, slash(home())), at, size };
+      const doc = had ? had.docAt(where) : { ...(same() ?? (await readInSteps(path, text, rest))), ...where };
       const now = parsed.get(path);
-      if (now?.text === text && now.doc.at === at && now.doc.size === size) return await whole(now, rest); // Another page's, from the same save.
-      const one = {
-        doc: { ...read, path, key: keyOf(path), task: taskOf(path, slash(home())), at, size },
-        text,
-        turn,
-        whole: false,
-      };
-      if (!(now?.turn > turn)) parsed.set(path, one); // A newer load can have ended first, with what it says now.
-      return await whole(one, rest);
+      if (now?.text === text && now.doc.at === at && now.doc.size === size) {
+        now.from = Math.max(now.from, from);
+        return await whole(now, rest);
+      } // Another page's, from the same save.
+      const fresh = { doc, text, turn, from, whole: Boolean(had) };
+      if (!(now?.turn > turn)) parsed.set(path, fresh); // A newer load can have ended first, with what it says now.
+      return await whole(fresh, rest);
     } catch (e) {
       if (e === LET_GO) throw e;
       console.log(`tc-docs: can't read ${path}: ${e?.message ?? e}`);
@@ -286,11 +318,16 @@ async function readDocs(wait, busy) {
     askTo(i + AHEAD);
     docs.push(await load(file, texts[i]));
   }
+  if (missing && !sure) {
+    trustNoMore();
+    return readDocs(wait, busy);
+  }
   await rest();
   // Two saves close together list twice, and the older list can land last.
   if (turn > landed) {
     landed = turn;
     latest = docs.filter(Boolean);
+    unsaved = true;
     findRepeats(latest);
     followMoves(latest);
     noteAsks(latest);

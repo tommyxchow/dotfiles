@@ -21,6 +21,9 @@ const resolver = `
 const map = { "gpui-kit": "${fakes}gpui-kit.mjs", "gpui-base": "${fakes}gpui-base.mjs", "herdr": "${fakes}herdr.mjs" };
 export async function resolve(specifier, context, next) {
   if (specifier in map) return { url: map[specifier], shortCircuit: true };
+  if (specifier === "fs/promises" && context.parentURL?.includes("/tc-docs/saved-docs.js")) {
+    return { url: "${fakes}fs-at-once.mjs", shortCircuit: true };
+  }
   if (specifier.startsWith("./shared/") && ["${modsDir}", "${partsDir}"].some((dir) => context.parentURL?.startsWith(dir))) {
     return { url: new URL(specifier.slice("./shared/".length), "${sharedDir}").href, shortCircuit: true };
   }
