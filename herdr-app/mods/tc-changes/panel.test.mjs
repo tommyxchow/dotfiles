@@ -138,6 +138,152 @@ async function panelOnRepo(files, state = {}) {
   return panel;
 }
 
+test("a diff longer than the list takes heights for still shows every line, in color, and scrolls to the right one", async () => {
+  const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 10500, del: 0 }]);
+  panel.open = "src/a.js";
+  const code = Array.from({ length: 10500 }, (_, i) => `+const a${i} = 1;`);
+  panel.setLines(["@@ -0,0 +1,10500 @@", ...code], "slash");
+  panel.sel = { a: 7000, b: 7000 }; // Its comment box makes one row taller than the rest.
+  const drawn = panel.render(cx),
+    list = find(drawn, (n) => n.kind === "v_virtual_list" && n.args?.[0]?.id === "changes-diff") ?? drawn;
+  for (const i of [0, 6999, 7000, 10499]) assert.ok(text(list).includes(`a${i} = 1`), `line ${i + 1}`);
+  assert.equal(panel.rows.at(-1).tokens[0].kind, "keyword");
+  // Herdr scrolls to a whole item, so the row that's wanted is the last of one below, the first of one above, or the middle.
+  const listOf = () => findAll(panel.render(cx), (n) => n.kind === "v_virtual_list" && n.arg?.id === "changes-diff")[0];
+  const wanted = (index, strategy) => {
+    panel.scrollToRow(index, strategy);
+    const its = text(kids(listOf())[panel.diffScroll.scrolledTo.at(-1)]).match(/a\d+(?= = 1)/g);
+    return [its[0], its[its.length >> 1], its.at(-1)];
+  };
+  panel.sel = null;
+  assert.equal(wanted(7001)[2], "a7000");
+  assert.equal(wanted(7001, "center")[1], "a7000");
+  panel.diffScroll.y = panel.spans().top(8000);
+  assert.equal(wanted(7003)[0], "a7002");
+  const all = text(listOf()).match(/a\d+(?= = 1)/g);
+  assert.deepEqual(
+    [all.length, new Set(all).size, all[0], all.at(-1)],
+    [10500, 10500, "a0", "a10499"],
+    "each line once",
+  );
+});
+
+test("the line you read in a very long diff stays put as well as in a short one while lines come and go above it", async () => {
+  // How far that line has moved after each of a dozen edits.
+  const moves = async (count) => {
+    let lines = Array.from({ length: count }, (_, i) => `line ${i}`);
+    const head = ["diff --git a/src/a.js b/src/a.js", "--- a/src/a.js", "+++ b/src/a.js"],
+      diff = () => [...head, `@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => `+${l}`), ""].join("\n"),
+      panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: count, del: 0 }], {
+        exec: async () => ({ code: 0, stdout: diff(), stderr: "" }),
+      }),
+      { diffScroll } = panel,
+      live = { ...cx, sleep: async () => {} };
+    panel.open = "src/a.js";
+    panel.revealed.add("src/a.js");
+    // As Herdr does it, once the draw that follows has the sizes: to the item's nearer edge.
+    let asked = null;
+    diffScroll.scroll_to_item = (i) => (asked = i);
+    const draw = () => {
+      panel.render(live);
+      if (asked === null) return;
+      const { sizes } = panel.inline.spans,
+        size = (i) => sizes[i] ?? sizes,
+        top = Array.from({ length: asked }, (_, i) => size(i)).reduce((sum, one) => sum + one, 0);
+      if (top < diffScroll.y) diffScroll.y = top;
+      else diffScroll.y = Math.max(diffScroll.y, top + size(asked) - diffScroll.viewport);
+      asked = null;
+    };
+    await panel.load("src/a.js", panel.context, live);
+    draw();
+    diffScroll.y = panel.inline.spans.top(1000);
+    const from = () => panel.inline.spans.top(panel.rows.findIndex((row) => row.text === "line 1003")) - diffScroll.y,
+      was = from(),
+      moved = [];
+    for (let i = 0; i < 12; i++) {
+      lines = i % 3 === 2 ? lines.slice(2) : [`new ${i}`, ...lines];
+      await panel.load("src/a.js", panel.context, live);
+      draw();
+      moved.push(from() - was);
+    }
+    return { moved, row: panel.inline.spans.row };
+  };
+  const [short, long] = [await moves(1500), await moves(9900)];
+  assert.deepEqual(long.moved, short.moved);
+  assert.ok(Math.max(...long.moved.map(Math.abs)) <= long.row / 2, `${long.moved}`);
+});
+
+test("a long diff at another width keeps its breaks for that draw, and is wrapped again once the width has settled", async () => {
+  const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 900, del: 0 }]),
+    after = [];
+  const live = {
+    ...cx,
+    timer: { every() {}, after: (_ms, fn) => after.push(fn) },
+    spawn: (fn) => void fn(live),
+    sleep: (ms) => new Promise((done) => ms === 1 && setImmediate(done)), // The panel's own watching waits longer, and here for good.
+  };
+  const settle = async () => {
+    for (const fn of after.splice(0)) fn(live);
+    for (let i = 0; i < 50 && panel.wrapsTo; i++) await new Promise((done) => setImmediate(done));
+  };
+  const long = "word ".repeat(40).trim();
+  panel.open = "src/a.js";
+  panel.width = 700;
+  panel.setLines(["@@ -0,0 +1,900 @@", ...Array.from({ length: 900 }, () => `+${long}`)], "slash");
+  const drawn = () => panel.wraps.lines.get(5);
+  panel.render(live);
+  const at700 = drawn(),
+    { spans } = panel.inline;
+  assert.ok(at700 > 1);
+  panel.width = 460;
+  panel.render(live);
+  panel.width = 420;
+  panel.render(live);
+  assert.equal(drawn(), at700, "not in the draw");
+  assert.equal(panel.inline.spans, spans, "nor are its lines placed again");
+  await settle();
+  panel.render(live);
+  assert.ok(drawn() > at700, `${drawn()} lines at 420px and ${at700} at 700px`);
+  assert.equal(panel.wraps.columns, panel.wrapColumns(panel.inline.size));
+  assert.equal(panel.inline.spans.line(5), drawn() * panel.inline.spans.row);
+  panel.render(live);
+  await settle();
+  assert.equal(panel.wrapsTo ?? null, null, "and that's the end of it");
+});
+
+test("of two loads that overlap, the later one is what shows, even where it is much the shorter", async () => {
+  const files = [{ path: "src/a.js", status: "M", add: 800, del: 0 }],
+    diff = (word, length = word === "new" ? 1 : 800) =>
+      [
+        "diff --git a/src/a.js b/src/a.js",
+        "--- a/src/a.js",
+        "+++ b/src/a.js",
+        `@@ -0,0 +1,${length} @@`,
+        ...Array.from({ length }, (_, i) => `+${word}${i}`),
+      ].join("\n") + "\n";
+  let word = "old";
+  const panel = await panelOnRepo(files, { exec: async () => ({ code: 0, stdout: diff(word), stderr: "" }) }),
+    held = [],
+    slow = { ...cx, sleep: () => new Promise((go) => held.push(go)) },
+    was = Date.now;
+  let now = was();
+  Date.now = () => (now += 9); // Every row takes longer than a slice.
+  try {
+    panel.open = "src/a.js";
+    const first = panel.load("src/a.js", panel.context, slow);
+    while (!held.length) await new Promise((done) => setImmediate(done));
+    word = "new";
+    await panel.load("src/a.js", panel.context, { ...cx, sleep: async () => {} });
+    assert.equal(panel.rows[1].text, "new0");
+    slow.sleep = async () => {};
+    for (const go of held.splice(0)) go();
+    await first;
+  } finally {
+    Date.now = was;
+  }
+  assert.equal(panel.rows[1].text, "new0");
+});
+
 // Whether a View row's switch draws on: the knob at the right, on the accent color.
 const isOn = (row) =>
   findAll(row, (n) => style(n, "bg") === theme().picked && style(n, "justify_end") === true).length === 1;

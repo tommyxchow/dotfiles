@@ -1,7 +1,7 @@
 // The Changes panel's pure diff logic: no Herdr imports, so Node can test it (diff.test.mjs).
 
 import { count, thousands } from "./shared/format.js";
-import { tokenize } from "./shared/syntax.js";
+import { TOKEN_CHARS, tokenize } from "./shared/syntax.js";
 
 export { syntaxFor, tokenize } from "./shared/syntax.js";
 
@@ -539,11 +539,17 @@ export function colorRows(rows, family) {
     }
     row.tokens = undefined;
     row.colors = { family, inBlock };
-    if (!inBlock && !(family === "slash" && row.text.includes("/*"))) continue;
-    const read = tokenize(row.text, family, inBlock);
-    row.tokens = read.tokens;
-    inBlock = read.inBlock;
+    if (family === "slash") inBlock = goesOn(row.text, inBlock);
   }
+}
+// tokenize's inBlock for a line, read without cutting the line up unless a comment's start might be inside a string.
+function goesOn(text, inBlock) {
+  if (text.length > TOKEN_CHARS) return false;
+  const open = text.lastIndexOf("/*");
+  // Whatever opened has closed by the last end, when no start comes after it.
+  if (text.indexOf("*/", open < 0 ? 0 : open + 2) >= 0) return false;
+  if (open < 0 || (inBlock && !text.includes("*/"))) return inBlock;
+  return tokenize(text, "slash", inBlock).inBlock;
 }
 export function tokensOf(row) {
   const { family, inBlock } = row.colors ?? {};
@@ -750,58 +756,66 @@ export function parseNumstat(stdout, stats = {}) {
 
 // The row under the pointer. `y` is window px from the list's top edge, which
 // is in zoomed px, while the scroll offset and row height are written px.
+// Herdr's list asks about each of its items as it's first drawn, which with 10,000 of them took longer than a draw may, and
+// it takes no more heights than that, so a longer diff stayed blank. So in a long one each of the list's items holds a few
+// rows, by the count alone: a scroll asked for before a draw then means the same row after it.
+const LIST_MOST = 2000;
+export const rowsPerItem = (count) => Math.max(1, Math.ceil(count / LIST_MOST));
+// Herdr scrolls to a whole item, so for one row to be where an item starts or ends, the first item holds `short` rows fewer.
+export const itemOf = (index, count, short) => Math.floor((index + short) / rowsPerItem(count));
+
 // Where each diff list row sits once some rows carry inline comments under them. `extras`
 // maps a list row to the height drawn under its line, and `lines` maps a row whose text wraps to
 // how many lines it draws; every other row's line is `row` tall, and `line(i)` says how tall.
 // `at(y)` takes a written-px offset from the list's top and names the row there, with
 // `below` set to how far into that row's comment space it is, or null on the line itself.
-// Rows past each taller one are found by binary search, since a wrapped minified file can
-// make every row a taller one.
-export function rowSpans(count, row, extras = new Map(), lines = new Map()) {
+// `plain` is what this gave for the same rows with nothing under them. With it only the few in `extras` are gone through, since
+// with thousands of wrapped lines all of them took longer than a draw may.
+export function rowSpans(count, row, extras = new Map(), lines = new Map(), plain = null, short = 0) {
   const lineOf = (i) => row * Math.max(1, lines.get(i) ?? 1);
-  const keys = [...new Set([...extras.keys(), ...lines.keys()])]
-    .filter((i) => i >= 0 && i < count && ((extras.get(i) ?? 0) > 0 || lineOf(i) > row))
-    .sort((a, b) => a - b);
-  // added[j]: how much taller than plain rows the first j of those rows are, together.
-  const added = [0];
-  for (const k of keys) added.push(added[added.length - 1] + lineOf(k) - row + (extras.get(k) ?? 0));
-  // How many of those rows come before row i.
-  const before = (i) => {
-    let lo = 0,
-      hi = keys.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (keys[mid] < i) lo = mid + 1;
-      else hi = mid;
+  // How many lines are drawn before each row, once any of them wraps.
+  let above = plain?.above ?? null;
+  if (!plain && lines.size) {
+    above = [0];
+    for (let i = 0, n = 0; i < count; i++) above.push((n += Math.max(1, lines.get(i) ?? 1)));
+  }
+  const keys = [...extras.keys()].filter((i) => i >= 0 && i < count && extras.get(i) > 0).sort((a, b) => a - b);
+  const top = (i) => {
+    let y = row * (above ? above[i] : i);
+    for (const k of keys) {
+      if (k >= i) break;
+      y += extras.get(k);
     }
-    return lo;
+    return y;
   };
-  const top = (i) => i * row + added[before(i)];
-  const total = top(count);
   const at = (y) => {
     if (count <= 0) return { index: -1, below: null };
-    // The last taller row starting at or above y; any row between it and the next is plain.
+    // The last row starting at or above y.
     let lo = 0,
-      hi = keys.length - 1,
-      found = -1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      if (keys[mid] * row + added[mid] <= y) {
-        found = mid;
-        lo = mid + 1;
-      } else hi = mid - 1;
+      hi = count - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (top(mid) <= y) lo = mid;
+      else hi = mid - 1;
     }
-    if (found < 0) return { index: Math.max(0, Math.min(count - 1, Math.floor(y / row))), below: null };
-    const k = keys[found],
-      lineEnd = k * row + added[found] + lineOf(k),
-      extra = extras.get(k) ?? 0;
-    if (y < lineEnd) return { index: k, below: null };
-    if (y < lineEnd + extra) return { index: k, below: y - lineEnd };
-    return { index: Math.min(count - 1, k + 1 + Math.floor((y - lineEnd - extra) / row)), below: null };
+    const below = y - top(lo) - lineOf(lo);
+    return { index: lo, below: below >= 0 && below < (extras.get(lo) ?? 0) ? below : null };
   };
-  // One number while nothing sits under a line, so a long diff doesn't pass a size per row.
-  const sizes = keys.length ? Array.from({ length: count }, (_, i) => lineOf(i) + (extras.get(i) ?? 0)) : row;
-  return { top, at, total, sizes, line: lineOf };
+  // One number while every row is as tall, so a long diff doesn't pass a size per row.
+  const each = rowsPerItem(count);
+  let sizes = row;
+  if (each > 1 || above || keys.length) {
+    const start = (item) => {
+      const i = Math.min(count, Math.max(0, item * each - short));
+      return row * (above ? above[i] : i);
+    };
+    sizes =
+      plain?.row === row && plain.short === short && Array.isArray(plain.sizes)
+        ? plain.sizes.slice()
+        : Array.from({ length: Math.ceil((count + short) / each) }, (_, item) => start(item + 1) - start(item));
+    for (const k of keys) sizes[itemOf(k, count, short)] += extras.get(k);
+  }
+  return { top, at, total: top(count), sizes, line: lineOf, above, row, short };
 }
 
 // The columns a glyph takes when wrapping. A wide glyph drawn from a fallback font is narrower than

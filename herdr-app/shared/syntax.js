@@ -2,7 +2,7 @@
 // theme. Changes, its Reader and the code in a doc all go by this, and Files has the same colors in Herdr's own editor.
 
 // Longer lines are plain: thousands of colored pieces in a line would cost every frame.
-const TOKEN_CHARS = 500;
+export const TOKEN_CHARS = 500;
 
 // Which syntax a file gets, by extension; null means drawn plain.
 const FAMILY = {

@@ -25,6 +25,8 @@ const {
   mark,
   changedRange,
   tokenize,
+  colorRows,
+  tokensOf,
   segments,
   findMatches,
   filterFiles,
@@ -32,6 +34,8 @@ const {
   parseNameStatus,
   parseNumstat,
   rowSpans,
+  itemOf,
+  rowsPerItem,
   wrapBreaks,
   wrapWidth,
   wrapIndent,
@@ -1177,6 +1181,59 @@ test("a wrapped line's lines put back together are the line, each within its col
   );
 });
 
+test("a line colored on its own gets the colors it has when every line before it is read", (t) => {
+  const bits = ["/*", "*/", "/", "*", "//", '"', "'", "`", "\\\\", " ", "a", "let", "x".repeat(501)];
+  holds(
+    t,
+    CASES,
+    (r) => ({
+      of: r.int(4), // By number, since a shrunk name would be none.
+      lines: Array.from({ length: r.int(12) }, () => Array.from({ length: r.int(9) }, () => r.pick(bits)).join("")),
+    }),
+    ({ of, lines }) => {
+      const family = ["slash", "slash", "hash", "json"][of],
+        rows = lines.map((text, i) => (text ? { text, number: i } : { text: "@@" }));
+      colorRows(rows, family);
+      let inBlock = false;
+      for (const row of rows) {
+        const read = row.number === undefined ? { inBlock: false } : tokenize(row.text, family, inBlock);
+        if (read.tokens) assert.deepEqual(tokensOf(row), read.tokens, row.text);
+        ({ inBlock } = read);
+      }
+    },
+  );
+});
+
+test("a very long diff's list items cover the same rows at the same heights, within the count Herdr takes", () => {
+  const extras = new Map([
+      [0, 50],
+      [12345, 80],
+      [25000, 7],
+    ]),
+    lines = new Map([
+      [12344, 3],
+      [24999, 2],
+    ]),
+    each = rowsPerItem(25001),
+    plain = rowSpans(25001, 20, undefined, lines),
+    spans = rowSpans(25001, 20, extras, lines);
+  assert.ok(each > 1 && spans.sizes.length === Math.ceil(25001 / each) && spans.sizes.length <= 10000);
+  assert.deepEqual(rowSpans(25001, 20, extras, lines, plain).sizes, spans.sizes, "from the wrapped lines alone");
+  for (let short = 1; short < each; short++) {
+    const cut = rowSpans(25001, 20, extras, lines, plain, short),
+      sums = new Map();
+    assert.equal(cut.sizes.length, Math.ceil((25001 + short) / each));
+    for (let i = 0; i < 25001; i++) {
+      const item = itemOf(i, 25001, short);
+      sums.set(item, (sums.get(item) ?? 0) + spans.top(i + 1) - spans.top(i));
+    }
+    assert.deepEqual(cut.sizes, [...sums.values()], `the first ${short} fewer`);
+  }
+  spans.sizes.forEach((size, i) =>
+    assert.equal(size, spans.top(Math.min(25001, (i + 1) * each)) - spans.top(i * each), `item ${i}`),
+  );
+});
+
 test("with wrapped lines and comments, every row's lines and comment space lead back to that row", (t) => {
   holds(
     t,
@@ -1192,7 +1249,8 @@ test("with wrapped lines and comments, every row's lines and comment space lead 
       };
     },
     ({ count, row, tall, extra }) => {
-      const spans = rowSpans(count, row, new Map(extra), new Map(tall));
+      const plain = rowSpans(count, row, undefined, new Map(tall)),
+        spans = rowSpans(count, row, new Map(extra), new Map(tall), plain);
       if (count <= 0) {
         assert.equal(spans.at(0).index, -1);
         return;

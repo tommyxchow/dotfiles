@@ -246,7 +246,9 @@ import {
   syntaxFor,
   hiddenReason,
   filterFiles,
+  itemOf,
   rowSpans,
+  rowsPerItem,
   wrapBreaks,
   readWrap,
   WRAP_KEY,
@@ -494,8 +496,32 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
 // Herdr cuts a draw off after about this many milliseconds.
 const DRAW_MOST = 50;
 
-// Syntax coloring needs every row before it (block comments), so very long diffs stay plain.
-const TOKEN_ROWS = 3000;
+// A diff of more rows than this is measured for wrapping a few milliseconds at a time (`SLICE`), and at another width a moment
+// after that settles, both in ms: all at once it takes longer than a draw may, and in the longest than Herdr lets anything run.
+const WRAP_NOW = 700,
+  WRAP_WAITS = 120,
+  SLICE = 8;
+const UNBROKEN = [];
+// Where a row's line breaks, kept on the row.
+function breaksOf(row, columns) {
+  row.columns ??= displayColumns(row.text);
+  if (row.wraps?.columns !== columns)
+    row.wraps = {
+      columns,
+      at: !columns || row.number === undefined || row.columns <= columns ? UNBROKEN : wrapBreaks(row.text, columns),
+    };
+  return row.wraps.at;
+}
+async function measured(rows, columns, cx) {
+  let since = Date.now();
+  for (const row of rows) {
+    breaksOf(row, columns);
+    if (Date.now() - since < SLICE) continue;
+    await cx.sleep(1);
+    since = Date.now();
+  }
+}
+
 // Over the diff, the list shrinks to five rows while a file is open, so the diff gets the height. A
 // longer list shows half of the next row, since one that ends between two looks like all there is.
 const LIST_ROWS = 10,
@@ -1062,7 +1088,7 @@ export default class Changes extends View {
     const reading = (this.rereading = { path, context });
     cx.spawn(async (cx) => {
       try {
-        await this.load(path, context);
+        await this.load(path, context, cx);
         if (shows() && this.view() === "list") {
           this.stale = false;
           this.jumpToMark();
@@ -1310,10 +1336,29 @@ export default class Changes extends View {
     this.scrollFloating(this.split ? (this.cellAt[index] ?? index) : index, strategy);
   }
 
+  // Scrolls to one of listCount()'s rows. In a very long diff a list item holds a few of them, so the items are cut anew for this
+  // row to be the middle of one, or its last, or its first where the row is at the top of what shows or above it. Otherwise the
+  // line you read would move by up to an item each time the diff changed.
+  scrollList(index, strategy) {
+    const count = this.listCount(),
+      each = rowsPerItem(count);
+    if (each > 1) {
+      const spans = this.spans(),
+        down = spans.top(Math.max(0, index - each + 1)) >= this.diffScroll.offset().y,
+        first = strategy === "center" ? index - (each >> 1) : down ? index + 1 : index;
+      this.shorter = (each - (((first % each) + each) % each)) % each;
+    }
+    this.diffScroll.scroll_to_item(itemOf(index, count, this.short()), strategy);
+  }
+  // How many rows the list's first item is short of the others.
+  short() {
+    return (this.shorter ?? 0) % rowsPerItem(this.listCount());
+  }
+
   // A scroll asked for in code shows in offset() only once it has run, after the draw that
   // follows, so while the comment box floats over the list one more draw puts it back in place.
   scrollFloating(item, strategy) {
-    this.diffScroll.scroll_to_item(item, strategy);
+    this.scrollList(item, strategy);
     if (this.inline.box !== null) this.redrawSoon = true;
   }
 
@@ -1344,6 +1389,8 @@ export default class Changes extends View {
       const kept = this.matches.findIndex((m) => mark(this.rows[m.row]) === at.key && m.from === at.from);
       if (kept >= 0) this.findAt = kept;
     }
+    this.wrapped(settings().font_size, true); // Here, since thousands of lines take longer than a draw may.
+    this.placeRows();
   }
 
   pressRow(event, cx) {
@@ -1430,7 +1477,7 @@ export default class Changes extends View {
     const at = spans.top(index),
       line = spans.line(index),
       seen = at < top + height && at + line > top;
-    if (line >= height ? !seen : at < top || at + line > top + height) this.diffScroll.scroll_to_item(index);
+    if (line >= height ? !seen : at < top || at + line > top + height) this.scrollList(index);
     cx.notify();
   }
 
@@ -1438,7 +1485,7 @@ export default class Changes extends View {
   // the lines it takes away would leave you far down the file.
   foldComment(id, index, cx) {
     if (!this.whole.delete(id)) this.whole.add(id);
-    else if (this.inline.spans.top(index) < this.diffScroll.offset().y) this.diffScroll.scroll_to_item(index, "top");
+    else if (this.inline.spans.top(index) < this.diffScroll.offset().y) this.scrollList(index, "top");
     this.layoutInline();
     cx.notify();
   }
@@ -2406,38 +2453,71 @@ export default class Changes extends View {
   // How many columns of code fit beside the numbers while wrapping, each half's side by side, with
   // WRAP_MARGIN clear at the right under the scrollbar; 0, so nothing wraps, while off or before
   // the panel is measured.
-  wrapColumns(size) {
+  // `rows` are those of a diff that isn't shown yet, whose numbers can take another width.
+  wrapColumns(size, rows = null) {
     if (!this.wrapping() || !this.width) return 0;
     // At the readable width only the words stop short: the rows and their colors still run to the panel's edge, so
     // the space past the words reads as room left over rather than as a diff cut off.
     const room = this.split ? (this.diffWidth() - 1) / 2 : this.diffWidth();
     const code =
       (this.wide("list") ? room : Math.min(room, codeCap(settings().font_size))) -
-      this.codeInset(this.split ? 1 : this.numberColumns.length, size);
+      this.codeInset(
+        this.split ? 1 : (rows ? numberColumns(rows) : this.numberColumns).length,
+        size,
+        rows ? lineNumberDigits(rows) : undefined,
+      );
     return Math.max(8, Math.floor((code - WRAP_MARGIN) / charWidth(size)));
   }
 
   // Where each long line breaks, by row, and how many lines each list row draws (a side-by-side
   // cell as many as its taller half). Kept until the rows, the view or the width change, since a
-  // long diff takes a while to measure.
-  wrapped(size) {
-    const columns = this.wrapColumns(size),
-      kept = this.wraps;
-    if (kept && kept.rows === this.rows && kept.split === this.split && kept.columns === columns) return kept;
-    const breaks = new Map(),
-      lines = new Map();
-    if (columns)
-      this.rows.forEach((row, i) => {
-        if (row.number === undefined || row.columns <= columns) return;
-        const at = wrapBreaks(row.text, columns);
-        if (at.length) breaks.set(i, at);
-      });
-    for (const [i, at] of breaks) {
-      const k = this.split ? (this.cellAt[i] ?? i) : i;
-      lines.set(k, Math.max(lines.get(k) ?? 1, at.length + 1));
+  // long diff takes a while to measure: longer than a draw may, so at another width one keeps the breaks it has
+  // until `wrapSoon`, which measures it `now`, outside a draw, as a load does.
+  wrapped(size, now = false) {
+    const wanted = this.wrapColumns(size),
+      kept = this.wraps,
+      same = kept?.rows === this.rows;
+    if (same && kept.split === this.split && kept.columns === wanted) return kept;
+    const waits = same && !now && Boolean(wanted) && this.rows.length > WRAP_NOW,
+      columns = waits ? kept.columns : wanted;
+    if (waits && kept.split === this.split) return kept;
+    const breaks = waits ? kept.breaks : new Map(),
+      lines = new Map(),
+      { rows, split, cellAt } = this;
+    for (let i = 0; columns && i < rows.length; i++) {
+      const at = waits ? breaks.get(i) : breaksOf(rows[i], columns);
+      if (!at?.length) continue;
+      if (!waits) breaks.set(i, at);
+      const k = split ? (cellAt[i] ?? i) : i;
+      lines.set(k, split ? Math.max(lines.get(k) ?? 1, at.length + 1) : at.length + 1);
     }
     this.wraps = { rows: this.rows, split: this.split, columns, breaks, lines };
     return this.wraps;
+  }
+  // Asked for by a draw at another width than its long diff is wrapped for, and done once the width has stopped changing.
+  wrapSoon(cx) {
+    const columns = this.wrapColumns(settings().font_size);
+    if (this.wrapsTo === columns || columns === this.wraps.columns) return;
+    this.wrapsTo = columns;
+    cx.timer.after(WRAP_WAITS, (cx) => {
+      if (this.wrapsTo !== columns) return; // Another one waits.
+      cx.spawn(async (cx) => {
+        const { rows } = this;
+        await measured(rows, columns, cx);
+        if (this.wrapsTo !== columns) return;
+        this.wrapsTo = null; // For other rows the next draw asks again.
+        if (this.rows === rows) {
+          this.wrapped(settings().font_size, true);
+          this.placeRows();
+        }
+        cx.notify();
+      });
+    });
+  }
+  // Where each row goes, outside a draw too.
+  placeRows() {
+    const size = settings().font_size;
+    this.plainSpans(this.listCount(), rowHeight(size), this.wrapped(size).lines);
   }
 
   // The same for drawing a row, which asks several times a row on every frame: what the draw worked out, while the rows
@@ -3060,7 +3140,7 @@ export default class Changes extends View {
           if (this.reader.missed) context.seen = null;
         } else if (this.open) {
           try {
-            await this.load(this.open, context);
+            await this.load(this.open, context, cx);
           } catch {
             if (this.current(context)) this.setLines(["Couldn't show these changes. They may be too large."]);
           }
@@ -3143,11 +3223,12 @@ export default class Changes extends View {
     if (!hiddenReason(next)) this.readDiff(next, context, this.options).catch(() => {});
   }
 
-  async load(path, context) {
+  async load(path, context, cx = null) {
     const file = this.files.find((f) => f.path === path),
       root = this.root,
       on = this.on,
-      options = this.options;
+      options = this.options,
+      turn = (this.loads = (this.loads ?? 0) + 1);
     if (!file) return;
     if (this.open === path) this.note = null; // What went wrong last time.
     const shown = this.revealed.has(path);
@@ -3223,9 +3304,17 @@ export default class Changes extends View {
         if (text !== null && !text.includes("\0")) fileLines = splitLines(text);
       }
     }
+    lines = lines.slice(0, LIMITS.maxRows + 1).map(capLine);
+    const cut = lines.length > LIMITS.maxRows;
+    if (cut) lines.pop();
+    const rows = diffRows(lines);
+    if (cx && rows.length > WRAP_NOW) {
+      await measured(rows, this.wrapColumns(settings().font_size, rows), cx);
+      if (turn !== this.loads) return; // A later look at it, or another file, began meanwhile.
+    }
     if (this.current(context) && this.open === path && this.options === options) {
       this.hidden = null;
-      this.truncated = lines.length > LIMITS.maxRows;
+      this.truncated = cut;
       const anchor = this.topLine();
       // The view this file's comments were last placed in, when its diff, or its diff before a rename, is on screen.
       const { diffLines, viewLines } = this;
@@ -3236,8 +3325,9 @@ export default class Changes extends View {
       // The old file this diff starts from, which old-side line numbers count in.
       this.diffBase = `${this.base?.sha ?? ""}:${file.oldPath ?? path}`;
       const held = before && [this.sel, this.stash?.sel].map((sel) => this.quotedLines(sel));
-      this.setLines(lines.slice(0, LIMITS.maxRows).map(capLine), syntaxFor(path), fileLines);
-      this.wrapped(settings().font_size); // Here, since a long diff's takes longer than a draw may.
+      this.setLines(lines, syntaxFor(path), fileLines, rows);
+      this.wrapped(settings().font_size, true);
+      this.placeRows();
       this.drawnFrom = answer;
       this.viewLines = textLines ?? fileLines;
       this.followComments(path, before);
@@ -3331,14 +3421,14 @@ export default class Changes extends View {
   }
 
   // `fileLines` is the new side's text by line, which the gaps between hunks show; null means no gaps.
-  setLines(lines, family = null, fileLines = null) {
+  setLines(lines, family = null, fileLines = null, rows = diffRows(lines)) {
     // A selection points at row numbers, so it only survives a reload that changed nothing. load() puts it back on its lines.
     // The file's length counts, since it sets how many lines the end row shows.
     const text = lines.join("\n") + (fileLines ? `\0${fileLines.length}` : "");
     const changed = text !== this.linesText;
     // Whatever drew the diff before, load() names the answer this one came from after this call.
     this.drawnFrom = null;
-    this.diffLines = diffRows(lines);
+    this.diffLines = rows;
     this.fileLines = fileLines;
     this.family = family;
     this.buildRows(changed);
@@ -3377,15 +3467,14 @@ export default class Changes extends View {
       if (changed) this.findFrom(this.visibleRows(this.newFile ? 0 : undefined), false);
     }
     const family = this.family;
-    if (family && this.rows.length <= TOKEN_ROWS) colorRows(this.rows, family);
+    if (family) colorRows(this.rows, family);
     // A loop, not Math.max(...rows): an open gap can hold more rows than a call takes arguments.
     // Side by side shifts only code, not hunk headers or notes, so its sideways range counts
     // numbered lines alone.
     this.longest = 0;
     this.longestCode = 0;
     for (const row of this.rows) {
-      const columns = displayColumns(row.text);
-      row.columns = columns;
+      const columns = (row.columns ??= displayColumns(row.text));
       this.longest = Math.max(this.longest, columns);
       if (row.number !== undefined) this.longestCode = Math.max(this.longestCode, columns);
     }
@@ -3435,10 +3524,9 @@ export default class Changes extends View {
     // A comment above that came or went moves the lines with no change in rows, so it's px that count.
     if (want === anchor.offset) return;
     // scroll_to_item only brings a row to the nearer edge. Moving down, pick the row whose
-    // bottom edge alignment lands closest to the wanted offset; moving up, the new top row.
-    if (want > anchor.offset)
-      this.diffScroll.scroll_to_item(Math.min(this.listCount() - 1, spans.at(want + height - row / 2).index));
-    else this.diffScroll.scroll_to_item(spans.at(want).index);
+    // bottom edge alignment lands closest to the wanted offset; moving up, the one whose top does.
+    if (want > anchor.offset) this.scrollList(Math.min(this.listCount() - 1, spans.at(want + height - row / 2).index));
+    else this.scrollList(spans.at(want + row / 2).index);
   }
 
   // The list is only five rows while a file is open, so it scrolls to keep that file in view.
@@ -3464,7 +3552,7 @@ export default class Changes extends View {
     cx.spawn(async (cx) => {
       try {
         if (debugDelay()) await cx.sleep(debugDelay());
-        await this.load(path, context);
+        await this.load(path, context, cx);
         if (this.current(context) && this.open === path) this.readAhead(path, by, context);
       } catch (e) {
         if (this.current(context) && this.open === path) this.note = failed("Couldn't show these changes", e);
@@ -3509,8 +3597,8 @@ export default class Changes extends View {
     );
   }
 
-  gutter(size) {
-    return gutterWidth(this.gutterChars, size);
+  gutter(size, digits = this.gutterChars) {
+    return gutterWidth(digits, size);
   }
 
   // A row's code, with the find matches in it.
@@ -3544,8 +3632,8 @@ export default class Changes extends View {
 
   // Where a line's code starts: after 10px, each number column with the
   // 10px that follows it, and the column of + and − signs.
-  codeInset(columns, size) {
-    return 10 + columns * (this.gutter(size) + 10) + Math.ceil(charWidth(size));
+  codeInset(columns, size, digits) {
+    return 10 + columns * (this.gutter(size, digits) + 10) + Math.ceil(charWidth(size));
   }
 
   // A hunk header, or the row after the last hunk, as a band inset from the rows around it: a
@@ -3674,19 +3762,29 @@ export default class Changes extends View {
     return lines;
   }
 
+  // The rows' places with nothing between them, kept while they and their height are the same.
+  plainSpans(count, height, lines) {
+    const kept = this.spansKept,
+      short = this.short();
+    if (kept?.count === count && kept.height === height && kept.lines === lines && kept.spans.short === short)
+      return kept.spans;
+    const spans = rowSpans(
+      count,
+      height,
+      undefined,
+      lines,
+      kept?.count === count && kept.lines === lines ? kept.spans : null,
+      short,
+    );
+    this.spansKept = { count, height, lines, spans };
+    return spans;
+  }
+
   // Where the open file's pending comments go: each under the last of its lines that still reads
   // as quoted (one with no such line left shows only in the list at the panel's foot), stacked in
   // the order they were added, and the comment box under the selection's last row, after them,
   // or in place of the card it edits. Side by side, each goes under its own side's half. Also
   // places the rows around them. The box is a { box: true } entry among its row's cards.
-  // The rows' places with nothing between them, kept while they and their height are the same.
-  plainSpans(count, height, lines) {
-    const kept = this.spansKept;
-    if (kept?.count === count && kept.height === height && kept.lines === lines) return kept.spans;
-    const spans = rowSpans(count, height, undefined, lines);
-    this.spansKept = { count, height, lines, spans };
-    return spans;
-  }
   layoutInline(comments = this.shownComments(), selRows = this.selectedRows()) {
     const size = settings().font_size,
       cards = new Map(),
@@ -3766,15 +3864,14 @@ export default class Changes extends View {
     }
     const held = this.dragging ? (this.heldBox ?? null) : null;
     if (box === null && held !== null && held < this.listCount()) add(held, INLINE_GAP + this.boxHeight);
-    const { lines, columns } = this.wrapped(size);
+    const { lines, columns } = this.wrapped(size),
+      plain = this.plainSpans(this.listCount(), rowHeight(size), lines);
     this.inline = {
       cards,
       box,
       held,
       side: boxSide,
-      spans: extras.size
-        ? rowSpans(this.listCount(), rowHeight(size), extras, lines)
-        : this.plainSpans(this.listCount(), rowHeight(size), lines),
+      spans: extras.size ? rowSpans(this.listCount(), rowHeight(size), extras, lines, plain, this.short()) : plain,
       drawnAt: this.inline.drawnAt,
       rows: this.rows,
       split: this.split,
@@ -3811,7 +3908,7 @@ export default class Changes extends View {
     return rows === this.rows &&
       split === this.split &&
       size === settings().font_size &&
-      columns === this.wrapColumns(size)
+      columns === this.wrapped(size).columns
       ? spans
       : this.layoutInline().spans;
   }
@@ -4947,13 +5044,16 @@ export default class Changes extends View {
     if (
       drawnRows === this.rows &&
       drawnSplit === this.split &&
-      drawnColumns !== this.wrapColumns(size) &&
+      drawnColumns !== this.wrapped(size).columns &&
       this.rows.length
     ) {
       const top = drawnSpans.at(this.diffScroll.offset().y).index;
       if (top > 0) this.scrollFloating(top, "top");
     }
     this.layoutInline(comments, selRows);
+    this.wrapSoon(cx);
+    const each = rowsPerItem(this.listCount()),
+      short = this.short();
     const canAdd = Boolean((this.editing || selRows.length) && this.draft.trim());
     this.drawnSending = this.sending;
     const late = this.lateComments();
@@ -5594,31 +5694,27 @@ export default class Changes extends View {
                   .child(
                     v_virtual_list(
                       "changes-diff",
-                      this.listCount(),
+                      Math.ceil((this.listCount() + short) / each),
                       this.inline.spans.sizes,
                       (i) => `${this.split ? "s" : "u"}${i}`,
-                      (range) =>
-                        this.split
-                          ? this.cells
-                              .slice(range.start, range.end)
-                              .map((cell, k) =>
-                                this.withInline(
-                                  this.splitRow(cell, range.start + k, t, size, marked),
-                                  range.start + k,
-                                  t,
-                                  size,
-                                ),
-                              )
-                          : this.rows
-                              .slice(range.start, range.end)
-                              .map((row, k) =>
-                                this.withInline(
-                                  this.diffRow(row, range.start + k, t, size, marked),
-                                  range.start + k,
-                                  t,
-                                  size,
-                                ),
-                              ),
+                      ({ start, end }) => {
+                        const from = (item) => Math.max(0, item * each - short),
+                          drawn = (this.split ? this.cells : this.rows).slice(from(start), from(end)).map((it, k) => {
+                            const i = from(start) + k;
+                            return this.withInline(
+                              this.split ? this.splitRow(it, i, t, size, marked) : this.diffRow(it, i, t, size, marked),
+                              i,
+                              t,
+                              size,
+                            );
+                          });
+                        if (each === 1) return drawn;
+                        return Array.from({ length: end - start }, (_, k) =>
+                          v_flex()
+                            .w_full()
+                            .children(drawn.slice(from(start + k) - from(start), from(start + k + 1) - from(start))),
+                        );
+                      },
                     )
                       .size_full()
                       .track_scroll(this.diffScroll),
