@@ -133,14 +133,21 @@ if [ -n "$OPENCODE_SESSION_ID" ]; then
   line="opencode -s $session"
 else
   app=claude
-  # What it was started with, apart from its name and first words. A model or
-  # effort picked since is saved as the default, unless one of these is there.
+  # The model it was started with. One picked since is saved as the default,
+  # unless this is there.
   flags=$(hc get "$me" --json 2>/dev/null </dev/null | jq -r '.foreground.argv // [] | . as $a
-    | [range(0; length) | select($a[.] == "--model" or $a[.] == "--effort") | "\($a[.]) \($a[. + 1] // "")" | select(test("^--[a-z]+ [][A-Za-z0-9._:/-]+$")) | sub(" (?<v>.*[[].*)$"; " \u0027\(.v)\u0027")] | join(" ")' | tr -d '\r')
+    | [range(0; length) | select($a[.] == "--model") | "\($a[.]) \($a[. + 1] // "")" | select(test("^--[a-z]+ [][A-Za-z0-9._:/-]+$")) | sub(" (?<v>.*[[].*)$"; " \u0027\(.v)\u0027")] | join(" ")' | tr -d '\r')
+  # HQ runs on high. The status line's label says what it runs on now, so an
+  # effort Tommy picked by hand stays. Medium counts as picked only where HQ was
+  # started on an effort, since with none it's only the saved default.
+  given=$(field "$me" '.foreground.argv // [] | (index("--effort") // empty) as $i | .[$i + 1] | strings | select(test("^[a-z]+$"))')
+  effort=$(field "$me" .labels.effort)
+  case "$effort" in low | medium | high | xhigh | max) ;; *) effort=$given ;; esac
+  [ -n "$effort" ] && [ "$effort$given" != medium ] || effort=high
   # Git Bash would turn /hq into a Windows path.
   first=/hq
   case "$(field "$me" '.argv[0]')" in *bash* | sh | */sh) [ -z "$WINDIR" ] || first=//hq ;; esac
-  line="claude --name hq${flags:+ $flags} $first"
+  line="claude --name hq${flags:+ $flags} --effort $effort $first"
 fi
 
 turn=$(field "$me" .turn)

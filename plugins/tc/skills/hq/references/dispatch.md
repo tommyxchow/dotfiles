@@ -8,7 +8,7 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
 2. **Pick where it works.** A task gets a new worktree, which step 4 makes. A worker that only discusses or researches runs in the repo's main checkout. So does a one-line instruction edit in a repo of mine, other than a rule or setting under step 5, which goes to that repo's one standing edit worker, named like `dotfiles-edits`, whose board line says `standing` so it stays up for the next one.
 3. **Pick the model and effort**, unless I named them. These are my standing calls, by role, with today's Claude model beside each:
    - The daily driver (Opus) for every worker, at `medium` unless the work says otherwise. `low` is fine for something small and mechanical, like a one-line edit, a lookup, or a rename. `high` is for research, planning, access or migration work, and a design-shaped frontend task, where the worker decides how a screen looks. The final review runs at `high` whatever the worker is on. When a kind of work comes back for rework at a lower level, start the next one a level up.
-   - The top model (Fable) is only for a worker I name it for, or a task that fell short on the daily driver. HQ itself runs on the daily driver.
+   - The top model (Fable) is only for a worker I name it for, or a task that fell short on the daily driver. HQ itself runs on the daily driver at `high`.
    - The cheapest model (Haiku) at `high` for the standing one-line edit worker.
    - Step the daily driver up a level, to `high`, `xhigh`, or `max`, when it would help, such as for deep research, a long unattended run, or a task that fell short a level down.
 

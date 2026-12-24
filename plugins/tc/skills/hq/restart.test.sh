@@ -38,8 +38,8 @@ case "$1" in
   get)
     [ ! -f "$FAKE/blink" ] || { rm "$FAKE/blink"; exit 1; }
     pid=$(cat "$FAKE/pid")
-    jq -n --argjson pid "$pid" --argjson shell "$(cat "$FAKE/shell")" --arg label "$(cat "$FAKE/label")" --arg app "$(cat "$FAKE/app")" --argjson argv "$(cat "$FAKE/argv")" --argjson turn "$(cat "$FAKE/turn")" \
-      '{pid: $shell, argv: ["pwsh.exe"], state: "live", turn: $turn, labels: {"tc.agent": $label}, foreground: {pid: $pid, argv: $argv}, status: {state: "idle", app: $app}}' ;;
+    jq -n --argjson pid "$pid" --argjson shell "$(cat "$FAKE/shell")" --arg label "$(cat "$FAKE/label")" --arg effort "$(cat "$FAKE/effort")" --arg app "$(cat "$FAKE/app")" --argjson argv "$(cat "$FAKE/argv")" --argjson turn "$(cat "$FAKE/turn")" \
+      '{pid: $shell, argv: ["pwsh.exe"], state: "live", turn: $turn, labels: {"tc.agent": $label, effort: $effort}, foreground: {pid: $pid, argv: $argv}, status: {state: "idle", app: $app}}' ;;
   keys)
     [ ! -f "$FAKE/late" ] || : >"$FAKE/blink"
     case "$*" in *enter) ! grep -q '^keys t1 / r' "$FAKE/log" || { [ -f "$FAKE/stuck" ] || grep '^keys t1 / r' "$FAKE/log" | tail -1 | sed 's/.*space //; s/ //g' >"$FAKE/name"; exit 0; } ;; esac
@@ -86,7 +86,7 @@ fresh() {
   echo 20 >"$tmp/pid"; echo 10 >"$tmp/shell"; echo hq >"$tmp/label"; echo claude-code >"$tmp/app"
   echo '["claude.exe", "--name", "hqv", "--model", "fable", "--resume", "x"]' >"$tmp/argv"
   printf '# HQ board\n\n## Handoff, 9:00pm\nx\n' >"$state/board.md"
-  echo hq >"$tmp/name"; echo 40 >"$tmp/new"
+  echo hq >"$tmp/name"; echo medium >"$tmp/effort"; echo 40 >"$tmp/new"
   echo 0 >"$tmp/waits"; echo 3 >"$tmp/turn"; rm -f "$tmp/nosend" "$tmp/typed" "$tmp/stuck" "$tmp/late" "$tmp/blink" "$tmp/clock" "$state/restarting" "$state/restart.log"; : >"$tmp/log"
 }
 ask() { said=$(bash "$tmp/hq/restart.sh" 2>&1); code=$?; }
@@ -104,12 +104,25 @@ fresh; touch -t 202601010000 "$state/board.md"; refused "no handoff note" "an ol
 fresh; echo 1 >"$tmp/waits"; refused "background wait" "a wait still running stops it"
 
 fresh; ask
-[ "$code" = 0 ] && grep -q -- '--no-parent .*--name hq-restart .*restart.sh --now t1 20 3 claude claude --name hq --model fable /hq$' "$tmp/log" ||
-  fail "the helper gets the line to type, with the model HQ was started on: $code $said $(cat "$tmp/log")"
+[ "$code" = 0 ] && grep -q -- '--no-parent .*--name hq-restart .*restart.sh --now t1 20 3 claude claude --name hq --model fable --effort high /hq$' "$tmp/log" ||
+  fail "the helper gets the line to type, with the model HQ was started on, and high effort: $code $said $(cat "$tmp/log")"
 
 [ -f "$state/restarting" ] || fail "the stop hook is told a restart is on its way"
 echo '["claude.exe", "--model", "fable[1m]"]' >"$tmp/argv"; ask
-grep -q -- "claude --name hq --model 'fable\[1m\]' /hq$" "$tmp/log" || fail "a model with brackets is kept, in quotes: $(tail -1 "$tmp/log")"
+grep -q -- "claude --name hq --model 'fable\[1m\]' --effort high /hq$" "$tmp/log" || fail "a model with brackets is kept, in quotes: $(tail -1 "$tmp/log")"
+# effort <what HQ was started on, or -> <what it runs on now> <what the new one gets> <what the case shows>
+effort() {
+  fresh; echo "$2" >"$tmp/effort"
+  if [ "$1" = - ]; then echo '["claude.exe", "--name", "hq", "/hq"]'; else echo "[\"claude.exe\", \"--effort\", \"$1\", \"/hq\"]"; fi >"$tmp/argv"
+  ask
+  grep -q -- "claude --name hq --effort $3 /hq$" "$tmp/log" || fail "$4: $code $(tail -1 "$tmp/log")"
+}
+effort - medium high "an HQ on the saved default comes back on high"
+effort - "" high "so does one whose effort can't be read"
+effort - max max "an effort picked by hand stays"
+effort high medium medium "a lower one picked by hand too"
+effort medium medium medium "and it stays through the next restart"
+effort xhigh "" xhigh "with no label, what it was started on counts"
 
 now() { bash "$tmp/hq/restart.sh" --now t1 20 3 "$@" >/dev/null 2>&1; code=$?; }
 fresh; now claude "claude --name hq /hq"
