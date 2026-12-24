@@ -14,6 +14,8 @@ const {
   lineLabel,
   readOptions,
   parseNameStatus,
+  parseNumstat,
+  splitRaw,
   changedFiles,
   defaultBranch,
   withGaps,
@@ -170,7 +172,9 @@ test("a file git rm --cached took out of the index but left on disk is listed on
   writeFileSync(join(repo, "app.js"), "let a = 2;\n");
   writeFileSync(join(repo, "notes.md"), "new\n");
 
-  const tracked = parseNameStatus(git("diff", "HEAD", "--name-status", "-z"));
+  const { names } = splitRaw(git("diff", "HEAD", "--raw", "--numstat", "-z"));
+  assert.equal(names, git("diff", "HEAD", "--name-status", "-z"));
+  const tracked = parseNameStatus(names);
   const status = git("status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all")
     .split("\0")
     .filter(Boolean);
@@ -184,6 +188,35 @@ test("a file git rm --cached took out of the index but left on disk is listed on
       ["notes.md", "A", true, false],
     ],
   );
+});
+
+test("files and their counts asked for at once are the ones git gives apart, moved ones and odd names too", (t) => {
+  const repo = mkdtempSync(join(tmpdir(), "tc-changes-"));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const git = (...args) =>
+    spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.autocrlf=false", ...args], {
+      cwd: repo,
+      encoding: "utf8",
+    }).stdout;
+  const lines = Array.from({ length: 20 }, (_, i) => `line ${i}\n`).join("");
+  git("init", "-q", "-b", "main");
+  for (const name of ["moved.js", "same.js", "é [x].js", "gone.js"])
+    writeFileSync(join(repo, name), `${name}\n${lines}`);
+  writeFileSync(join(repo, "logo.png"), "\0one");
+  git("add", ".");
+  git("commit", "-q", "-m", "one");
+  assert.deepEqual(splitRaw(git("diff", "HEAD", "--raw", "--numstat", "-z")), { names: "", counts: "" });
+  git("mv", "moved.js", "1 2 new.js");
+  writeFileSync(join(repo, "é [x].js"), "two\n");
+  writeFileSync(join(repo, "logo.png"), "\0two");
+  rmSync(join(repo, "gone.js"));
+
+  const { names, counts } = splitRaw(git("diff", "HEAD", "--raw", "--numstat", "-z"));
+
+  assert.equal(names, git("diff", "HEAD", "--name-status", "-z"));
+  assert.match(names, /^R\d+\0moved\.js\0/m);
+  assert.deepEqual(parseNumstat(counts), parseNumstat(git("diff", "HEAD", "--numstat", "-z")));
+  assert.equal(Object.keys(parseNumstat(counts)).length, 4);
 });
 
 test("a comment on a new file's last closing brace stays on it when the agent adds lines above", () => {

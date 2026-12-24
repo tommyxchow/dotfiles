@@ -1561,13 +1561,11 @@ async function followingPanel(shared = {}) {
       ? `${cwd.replace(/\/src$/, "")}\n`
       : args.includes("--abbrev-ref")
         ? "abc123\nmain\n"
-        : args.includes("--name-status")
-          ? "M\0src/a.js\0"
-          : args.includes("--numstat")
-            ? "2\t1\tsrc/a.js\0"
-            : args.includes("--no-color")
-              ? `diff --git a/src/a.js b/src/a.js\n${HUNK.join("\n")}\n`
-              : "";
+        : args.includes("--numstat")
+          ? `${args.includes("--raw") ? ":100644 100644 1a2b3c4 0000000 M\0src/a.js\0" : ""}2\t1\tsrc/a.js\0`
+          : args.includes("--no-color")
+            ? `diff --git a/src/a.js b/src/a.js\n${HUNK.join("\n")}\n`
+            : "";
   const terminals = ["api", "web"].map((name) => ({
     address: name,
     agent: "claude-code",
@@ -1604,6 +1602,112 @@ async function followingPanel(shared = {}) {
   assert.equal(panel.root, "C:/repos/api", panel.error);
   return { panel, goTo, settle, live };
 }
+
+// That panel with two files changed, whose folder is watched. `git` has what each says now, and every diff it was asked for.
+async function watchedPanel() {
+  const { panel, live, settle } = await followingPanel(),
+    git = { words: "one", diffs: [], during: () => {} },
+    { exec } = host.state;
+  host.state.exec = async (cmd, args, options) => {
+    const said = (stdout) => ({ code: 0, stdout, stderr: "" });
+    if (args.includes("--porcelain=v1")) {
+      git.during();
+      return said(" M src/a.js\0 M src/b.js\0");
+    }
+    if (args.includes("--raw")) {
+      git.diffs.push("all");
+      const raw = (path) => `:100644 100644 1a2b3c4 0000000 M\0${path}\0`;
+      return said(`${raw("src/a.js")}${raw("src/b.js")}1\t0\tsrc/a.js\0${"1\t0\tsrc/b.js\0"}`);
+    }
+    if (args.includes("--no-color")) {
+      const path = args.at(-1);
+      git.diffs.push(path);
+      if (git.fails) return git.fails();
+      return said(`diff --git a/${path} b/${path}\n@@ -0,0 +1,1 @@\n+${path} ${git.words}\n`);
+    }
+    return exec(cmd, args, options);
+  };
+  host.state.readTextFile = async () => `${git.words}\n`;
+  const look = async ({ changed = false } = {}) => {
+    await new Promise((resolve) => setTimeout(resolve, 3)); // So it's later than the look before it.
+    Object.assign(panel.context, {
+      dirtyAt: changed ? Date.now() : 0,
+      watch: panel.context.watch ?? { root: panel.root },
+    });
+    git.diffs = [];
+    panel.refresh(live);
+    await settle();
+  };
+  const pick = async (path) => {
+    git.diffs = [];
+    panel.pick(path, live);
+    await settle();
+  };
+  const shown = () => panel.rows.at(-1).text;
+  await look({ changed: true });
+  return { panel, git, look, pick, shown };
+}
+
+test("a look by the timer alone leaves the files as they are, and a save that lands as it starts still shows", async () => {
+  const { panel, git, look, shown } = await watchedPanel();
+  assert.equal(shown(), "src/a.js one");
+  await look();
+  assert.deepEqual(git.diffs, [], "nothing changed, so there's nothing to read");
+
+  // Git's list says the same, since the file had changed before.
+  git.words = "two";
+  git.during = () => {
+    panel.context.dirtyAt = 1;
+  };
+  await look();
+  assert.equal(shown(), "src/a.js two");
+
+  assert.ok(panel.context.dirtyAt, "and the branch was asked for before it landed, so there's another look");
+
+  git.words = "three";
+  git.during = () => {};
+  panel.context.seen.at -= 61_000;
+  await look();
+  assert.equal(shown(), "src/a.js three", "and in case the watch missed one, it's read in full once a minute");
+});
+
+test("a diff that couldn't be read once is read again at the timer's next look", async () => {
+  const { panel, git, look, pick, shown } = await watchedPanel();
+  const failures = [
+    async () => ({ code: 128, stdout: "", stderr: "fatal" }),
+    () => Promise.reject(new Error("timed out")),
+  ];
+  for (const [i, fails] of failures.entries()) {
+    const path = ["src/b.js", "src/a.js"][i];
+    if (i) await look({ changed: true }); // So the diff kept from before is gone.
+    git.fails = fails;
+    await pick(path);
+    assert.match(text(panel.render(cx)), /Couldn't show these changes/);
+    git.fails = null;
+    await look();
+    assert.equal(shown(), `${path} one`);
+  }
+});
+
+test("going back to a file doesn't ask git again, until something changes or when nothing watches the folder", async () => {
+  const { panel, git, look, pick, shown } = await watchedPanel();
+  await pick("src/b.js");
+  await pick("src/a.js");
+  assert.deepEqual([shown(), git.diffs], ["src/a.js one", []]);
+
+  git.words = "two";
+  panel.context.dirtyAt = 1;
+  await pick("src/b.js");
+  assert.equal(shown(), "src/b.js two", "changed, though the list hasn't been read again yet");
+  await look({ changed: true });
+  await pick("src/a.js");
+  assert.equal(shown(), "src/a.js two");
+
+  git.words = "three";
+  panel.context.watch = null;
+  await pick("src/b.js");
+  assert.equal(shown(), "src/b.js three");
+});
 
 test("a comment being written is there again after a look at another checkout, and never shows in that one", async () => {
   const { panel, goTo } = await followingPanel();

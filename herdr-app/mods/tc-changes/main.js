@@ -28,6 +28,10 @@
 //   files, and diffs over 4,000 changed lines start hidden, as one line with a
 //   "Show changes" beside it; a shown diff
 //   draws up to 20,000 lines and says when it stops.
+// - Speed: a refresh asks git for the names and counts at once, and one due only to the timer stops after git
+//   status when it says the same and the folder watch is live, for up to a minute. A file's diff is kept until
+//   something changes, and the next one is read ahead (readDiff). A line's colors are worked out as it's drawn
+//   (tokensOf in diff.js), and what's slow is done before a draw, since Herdr cuts one off at about 50ms.
 // - Reading: a file header with the file's name, then its folder, dim, which goes first when the row
 //   is tight, as a file list row's does; previous/next file buttons with the open file's place as a
 //   short "3 of 27" between them while the list sits over the diff; a + or − beside each changed line's
@@ -259,6 +263,7 @@ import {
   applyViewed,
   parseNameStatus,
   parseNumstat,
+  splitRaw,
   changedFiles,
   defaultBranch,
   DEFAULT_BRANCH_REFS,
@@ -418,6 +423,12 @@ function firstCopy(last, within = 1000) {
   last.at = Date.now();
   return true;
 }
+
+// A checkout nothing has been reported to change in is still compared in full this often.
+const FULL_AGAIN = 60_000;
+// How many files' diffs are kept until something changes, and the longest one worth keeping.
+const DIFFS_KEPT = 40,
+  DIFF_KEPT_MOST = 1_000_000;
 
 async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, cx, current) {
   const repo = JSON.stringify([on, root]),
@@ -1118,7 +1129,9 @@ export default class Changes extends View {
     cx.spawn(async (cx) => {
       try {
         await this.reader.load(context, cx);
+        if (this.reader.missed) context.seen = null;
       } catch (e) {
+        context.seen = null;
         if (this.current(context)) this.error = String(e);
       }
       cx.notify();
@@ -2173,7 +2186,7 @@ export default class Changes extends View {
     if (!shown.length) return;
     const at = shown.findIndex((f) => f.path === this.open);
     const next = at < 0 ? (by > 0 ? 0 : shown.length - 1) : Math.max(0, Math.min(shown.length - 1, at + by));
-    if (shown[next].path !== this.open) this.pick(shown[next].path, cx);
+    if (shown[next].path !== this.open) this.pick(shown[next].path, cx, by);
     else this.fileScroll.scroll_to_item(next);
   }
 
@@ -2878,6 +2891,7 @@ export default class Changes extends View {
     context.pollAt = context.watchAt = now + 10000;
     this.loading = true;
     const options = this.options;
+    let same = false;
     // A folder's checkout is looked up once per visit, so a repo made inside the folder shows on
     // the next visit. A failed reload on the kept root looks it up again at once, so a repo that
     // went away reads as no repo, not git's own error.
@@ -2901,46 +2915,68 @@ export default class Changes extends View {
         const root = top.stdout.trim(),
           git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
         this.watch(root, context, cx);
+        const dirtyFrom = context.dirtyAt; // What changes from here on may be missing from the branch and base.
+        const asked = git(["rev-parse", "HEAD", "--abbrev-ref", "HEAD"]).then(async (head) => {
+          const [commit, branch] = head.stdout.trim().split(/\r?\n/),
+            hasHead = head.code === 0;
+          return {
+            hasHead,
+            commit,
+            branch,
+            base: hasHead ? await compareBase(git, options.compare, commit, (context.branchBase ??= {})) : null,
+          };
+        });
+        asked.catch(() => {}); // Thrown where it's awaited, if this look gets that far.
         const scan = await repoStatus(root, on, request, cx, () => this.context === context);
         if (!scan || !this.current(context)) return;
         const { status, started, pollAt, watchAt } = scan;
         context.lastStatus = started;
         context.pollAt = pollAt;
         context.watchAt = watchAt;
+        // Only the timer asked, and nothing on disk was reported to change, up to this scan too.
+        const quiet = !visiting && !force && !context.dirtyAt && Boolean(context.watch);
         // A failed scan still answers the edit that asked for it: retrying at once would spin.
-        if (context.dirtyAt <= started) context.dirtyAt = 0;
+        if (context.dirtyAt <= Math.min(dirtyFrom, started)) context.dirtyAt = 0;
         if (scan.error) throw scan.error;
         if (status.code !== 0) throw new Error(status.stderr);
         if (request.urgent && request.after > started) context.catchUp = true;
-        const entries = status.stdout.split("\0").filter(Boolean);
-        const head = await git(["rev-parse", "HEAD", "--abbrev-ref", "HEAD"]),
-          hasHead = head.code === 0;
-        const [commit, branch] = head.stdout.trim().split(/\r?\n/);
-        const base = hasHead ? await compareBase(git, options.compare, commit, (context.branchBase ??= {})) : null;
+        const entries = status.stdout.split("\0").filter(Boolean),
+          { hasHead, commit, branch, base } = await asked;
+        // Git says what it said last time, and so do the marks and options: the files and their changes still stand.
+        // Asked in full at least once a minute, in case the watch missed something.
+        const viewedKey = this.viewedKey(root, on, options.compare),
+          says = () => JSON.stringify([status.stdout, commit, branch, base, localStorage.getItem(viewedKey)]);
+        same =
+          quiet &&
+          context.seen?.said === says() &&
+          context.seen.options === options &&
+          context.seen.view === this.view() &&
+          started - context.seen.at < FULL_AGAIN &&
+          !this.wantOpen;
+        if (same) {
+          if (this.view() === "reader") await this.reader.load(context, cx, true);
+          return;
+        }
+        context.seen = null;
         const flags = diffFlags(options);
         // Tracked changes: from the base to the working tree, or with no commit yet, what's staged and not.
-        const tracked = [];
+        const tracked = [],
+          stats = {};
         if (base) {
-          const names = await git(["diff", base.sha, "--name-status", "-z", ...flags]);
-          if (names.code !== 0) throw new Error(names.stderr);
-          tracked.push(...parseNameStatus(names.stdout));
+          const listed = await git(["diff", base.sha, "--raw", "--numstat", "-z", ...flags]);
+          if (listed.code !== 0) throw new Error(listed.stderr);
+          const { names, counts } = splitRaw(listed.stdout);
+          tracked.push(...parseNameStatus(names));
+          parseNumstat(counts, stats);
         } else {
           for (const entry of entries)
             if (!entry.startsWith("??"))
               tracked.push({ letter: entry.slice(0, 2).includes("D") ? "D" : "A", path: entry.slice(3) });
-        }
-        const stats = {};
-        const results = !tracked.length
-          ? []
-          : base
-            ? [await git(["diff", base.sha, "--numstat", "-z", ...flags])]
-            : [
-                await git(["diff", "--cached", "--numstat", "-z", "--no-renames", ...flags]),
-                await git(["diff", "--numstat", "-z", "--no-renames", ...flags]),
-              ];
-        for (const result of results) {
-          if (result.code !== 0) throw new Error(result.stderr);
-          parseNumstat(result.stdout, stats);
+          for (const side of tracked.length ? [["--cached"], []] : []) {
+            const result = await git(["diff", ...side, "--numstat", "-z", "--no-renames", ...flags]);
+            if (result.code !== 0) throw new Error(result.stderr);
+            parseNumstat(result.stdout, stats);
+          }
         }
         // Git before 2.52 keeps files whose only changes are the hidden whitespace in the names, though not in the counts.
         const spaceOnly = ({ path, status, fresh }) =>
@@ -2964,9 +3000,10 @@ export default class Changes extends View {
               });
         }
         // -w leaves out files whose only changes are whitespace, so their marks are pruned against
-        // the list git gives without it, and kept for when whitespace shows again.
+        // the list git gives without it, and kept for when whitespace shows again. With no marks, that list is only
+        // needed to tell whether whitespace is all that changed.
         const unhidden =
-          options.hideWhitespace && base && all.length <= LIMITS.maxFiles
+          options.hideWhitespace && base && all.length <= LIMITS.maxFiles && (Object.keys(stored).length || !all.length)
             ? await git(["diff", base.sha, "--name-only", "-z"])
             : null;
         if (!this.current(context)) return;
@@ -2992,6 +3029,7 @@ export default class Changes extends View {
         this.loose = entries.length;
         this.limited = all.length > LIMITS.maxFiles;
         this.error = null;
+        context.seen = { said: says(), options, view: this.view(), at: started };
         this.restoreTyped();
         this.showUntracked(files, context, root, cx);
         const openBefore = this.open;
@@ -3014,6 +3052,7 @@ export default class Changes extends View {
         this.stale = this.shownView === "reader";
         if (this.stale) {
           await this.reader.load(context, cx);
+          if (this.reader.missed) context.seen = null;
         } else if (this.open) {
           try {
             await this.load(this.open, context);
@@ -3022,7 +3061,7 @@ export default class Changes extends View {
           }
         }
       } catch (e) {
-        context.top = null;
+        context.top = context.seen = null;
         if (keptTop && this.current(context)) lookAgain = true;
         else if (this.current(context)) this.error = String(e);
       } finally {
@@ -3030,7 +3069,7 @@ export default class Changes extends View {
         if (lookAgain) this.refresh(cx, true);
         // An option changed at any point in this load (setOption's own refresh found it busy): run again under the new one.
         if (this.options !== options && this.current(context)) this.refresh(cx, true);
-        cx.notify();
+        if (!same) cx.notify();
       }
     });
   }
@@ -3059,6 +3098,46 @@ export default class Changes extends View {
     return this.files.find((f) => f.oldPath === c.path)?.path ?? c.path;
   }
 
+  // Git's diff of one file, kept until the files are read again, so going back to one is at once. Only while the
+  // folder is watched and nothing in it has changed. It's the promise that's kept, so a file picked while it's still
+  // being read ahead waits for that one.
+  readDiff(file, context, options) {
+    const { files, root, on, base } = this;
+    if (this.diffsKept?.files !== files || this.diffsKept.options !== options)
+      this.diffsKept = { files, options, by: new Map() };
+    const { by } = this.diffsKept,
+      { path, oldPath } = file;
+    if (by.has(path) && context.watch && !context.dirtyAt) return by.get(path);
+    const asked = exec(
+      "git",
+      [
+        ...READ,
+        "-c",
+        "core.quotePath=false",
+        "--literal-pathspecs",
+        "diff",
+        ...(base ? [base.sha] : []),
+        ...diffFlags(options, { file: true }),
+        ...DIFF_FORMAT,
+        "--",
+        ...(oldPath ? [oldPath, path] : [path]),
+      ],
+      { cwd: root, on, timeout: 120000 },
+    );
+    by.set(path, asked);
+    if (by.size > DIFFS_KEPT) by.delete(by.keys().next().value);
+    const drop = () => by.get(path) === asked && by.delete(path);
+    asked.then((r) => (r.code !== 0 || r.stdout.length > DIFF_KEPT_MOST) && drop(), drop);
+    return asked;
+  }
+  // The file after the one just picked, going the way you're going, so stepping through them doesn't wait for git.
+  readAhead(path, by, context) {
+    const shown = this.shownFiles(),
+      next = shown[shown.findIndex((f) => f.path === path) + by];
+    if (!next || next.fresh || !this.hasHead || !context.watch || context.dirtyAt) return;
+    if (!hiddenReason(next)) this.readDiff(next, context, this.options).catch(() => {});
+  }
+
   async load(path, context) {
     const file = this.files.find((f) => f.path === path),
       root = this.root,
@@ -3083,8 +3162,10 @@ export default class Changes extends View {
       answer = null;
     if (file.fresh || (!this.hasHead && file.status === "A")) {
       const text = await readTextFile(under(root, path), { on }).catch(() => null);
-      if (text === null) lines = ["Couldn't show this file. It may be binary or too large."];
-      else if (text.includes("\0")) lines = ["Binary file, no text to show"];
+      if (text === null) {
+        context.seen = null; // Maybe only locked while it's written, so the next look tries again.
+        lines = ["Couldn't show this file. It may be binary or too large."];
+      } else if (text.includes("\0")) lines = ["Binary file, no text to show"];
       else {
         file.add = countLines(text);
         context.untracked?.set(path, file.add);
@@ -3103,23 +3184,11 @@ export default class Changes extends View {
         lines = [`@@ -0,0 +1,${file.add} @@`, ...textLines.slice(0, LIMITS.maxRows).map((l) => `+${l}`)];
       }
     } else {
-      const r = await exec(
-        "git",
-        [
-          ...READ,
-          "-c",
-          "core.quotePath=false",
-          "--literal-pathspecs",
-          "diff",
-          ...(this.base ? [this.base.sha] : []),
-          ...diffFlags(options, { file: true }),
-          ...DIFF_FORMAT,
-          "--",
-          ...(file.oldPath ? [file.oldPath, path] : [path]),
-        ],
-        { cwd: root, on, timeout: 120000 },
-      );
-      if (r.code !== 0) throw new Error(r.stderr);
+      const r = await this.readDiff(file, context, options).catch((e) => ({ stderr: e?.message ?? e }));
+      if (r.code !== 0) {
+        context.seen = null; // So the next look tries again.
+        throw new Error(r.stderr);
+      }
       answer = { path, oldPath: file.oldPath, base: this.base?.sha, options, output: r.stdout };
       if (this.showsAnswer(answer)) return;
       // Only this file's part: where a folder took a file's name, git answers with what's in the folder too.
@@ -3373,7 +3442,7 @@ export default class Changes extends View {
     if (at >= 0) this.fileScroll.scroll_to_item(at);
   }
 
-  pick(path, cx) {
+  pick(path, cx, by = 1) {
     // The list at the foot covers every file, so only a card's Undo goes with its file.
     if (path !== this.open) this.removed = this.removed.filter((r) => r.from === "list");
     this.open = path;
@@ -3391,6 +3460,7 @@ export default class Changes extends View {
       try {
         if (debugDelay()) await cx.sleep(debugDelay());
         await this.load(path, context);
+        if (this.current(context) && this.open === path) this.readAhead(path, by, context);
       } catch (e) {
         if (this.current(context) && this.open === path) this.note = failed("Couldn't show these changes", e);
       }

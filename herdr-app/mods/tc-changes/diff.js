@@ -820,6 +820,21 @@ export function parseNameStatus(stdout) {
   return entries;
 }
 
+// What `git diff --raw --numstat -z` prints, apart: the files as --name-status prints them, then their counts. One
+// program for both, since each is a walk through the whole checkout.
+export function splitRaw(stdout) {
+  const parts = stdout.split("\0"),
+    names = [];
+  let i = 0;
+  while (parts[i]?.startsWith(":")) {
+    const letter = parts[i].slice(parts[i].lastIndexOf(" ") + 1),
+      end = i + (/^[RC]/.test(letter) ? 3 : 2);
+    names.push(letter, ...parts.slice(i + 1, end));
+    i = end;
+  }
+  return { names: names.map((part) => `${part}\0`).join(""), counts: parts.slice(i).join("\0") };
+}
+
 // The file list: the tracked diff's entries (parseNameStatus) and the untracked files from
 // `git status --porcelain=v1 -z --no-renames` (its entries, split on NUL), sorted by path. After
 // `git rm --cached`, a file is both a deletion and untracked: it's listed once, as the deletion a

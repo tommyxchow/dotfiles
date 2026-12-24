@@ -523,6 +523,24 @@ test("a comment half typed in List is still there after a look at Reader", async
   assert.equal(panel.draft, "Half typed");
 });
 
+test("a new file that's emptied stops counting the lines it had, with nothing else changed", async () => {
+  const { panel, cx, settle, draw } = await open();
+  panel.setOption("compare", "uncommitted", cx);
+  await settle();
+  assert.deepEqual(lines(draw()), ["Anotes.mdNew+3"]);
+  const was = readFileSync(join(root, "notes.md"), "utf8");
+  write("notes.md", "");
+  try {
+    panel.context.dirtyAt = Date.now() + 1;
+    panel.refresh(cx);
+    await settle();
+    assert.equal(panel.files[0].add, 0);
+    assert.doesNotMatch(lines(draw())[0], /3/);
+  } finally {
+    write("notes.md", was);
+  }
+});
+
 test("a git answer that never came is said to be unread, and keeps what was there", async () => {
   let broken = true;
   const exec = (cmd, args, options) =>
@@ -663,7 +681,20 @@ test("with whitespace hidden, a file with only that changed isn't listed, by an 
   const exec = (cmd, args, options) =>
     cmd !== "git"
       ? Promise.resolve({ code: 1, stdout: "", stderr: "" })
-      : real(cmd, args.includes("--name-status") ? args.filter((arg) => arg !== "-w") : args, options);
+      : args.includes("--raw")
+        ? Promise.all([
+            real(
+              cmd,
+              args.filter((arg) => arg !== "--numstat" && arg !== "-w"),
+              options,
+            ),
+            real(
+              cmd,
+              args.filter((arg) => arg !== "--raw"),
+              options,
+            ),
+          ]).then(([names, counts]) => ({ ...counts, stdout: names.stdout + counts.stdout }))
+        : real(cmd, args, options);
   try {
     const { panel, cx, settle } = await open({ exec }),
       listed = () => panel.files.map((file) => file.path);

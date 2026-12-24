@@ -102,6 +102,7 @@ export class Reader {
     this.scrolledAt = 0;
     this.learning = false;
     this.pulls = new Map();
+    this.missed = false; // Whether a file couldn't be read, so the next look has to try again.
     this.tokens = new WeakSet();
     this.height = 0;
   }
@@ -118,7 +119,8 @@ export class Reader {
 
   // Lists the files at once, then fills in their changes. `context` is the visit it's for, and a file
   // whose diff is the one already here is left as it is.
-  async load(context, cx) {
+  // `same` is when the files and their changes are known to be the ones here, so only the words over them are read.
+  async load(context, cx, same = false) {
     const { panel } = this,
       { files, options } = panel,
       turn = ++this.turn;
@@ -126,6 +128,13 @@ export class Reader {
       panel.current(context) && panel.files === files && panel.options === options && this.turn === turn;
     let page = this.page,
       summary;
+    const known = same && page?.files === files;
+    // A new file's size is only known once it's read, so until then it's what it was.
+    for (const file of files)
+      if (file.fresh) file.add ||= page?.files?.find((each) => each.path === file.path)?.add ?? 0;
+    // Beside the words, which take a program or two of their own.
+    const reading = known ? null : this.readSections(files, page?.sections ?? new Map(), options, still, cx);
+    reading?.catch(() => {}); // Thrown where it's awaited, if this look gets that far.
     // Focus can move to another session here while this one's words are read, so then they're read again.
     do {
       this.askedOf = panel.location().target;
@@ -133,6 +142,7 @@ export class Reader {
       if (!still()) return;
     } while (this.quotesAnother(summary));
     this.askedOf = null; // Answered, by whichever session was the one shown by then.
+    if (known && JSON.stringify(summary) === JSON.stringify(page.summary)) return;
     // Herdr reports a size only when it isn't what that id's last was, so a new page needs ids of its own.
     if (!page)
       page = this.page = {
@@ -146,15 +156,12 @@ export class Reader {
         items: [],
       };
     for (const picture of page.images.values()) picture.old = true;
-    // A new file's size is only known once it's read, so until then it's what it was.
-    for (const file of files)
-      if (file.fresh) file.add ||= page.files?.find((each) => each.path === file.path)?.add ?? 0;
     page.summary = summary;
     page.files = files;
     this.holdPlace();
     this.compose();
     cx.notify();
-    const sections = await this.readSections(files, page.sections, options, still, cx);
+    const sections = await reading;
     if (!sections) return;
     page.sections = sections;
     this.holdPlace();
@@ -222,6 +229,7 @@ export class Reader {
     };
     const answers = (await Promise.all(chunks.filter((chunk) => chunk.length).map(ask))).flat();
     if (!still()) return null;
+    this.missed = false;
     for (const [chunk, output] of answers) {
       if (output === null) for (const file of chunk) unread.add(file.path);
       else for (const [path, lines] of splitDiff(output, chunk, versions)) diffs.set(path, lines);
@@ -250,6 +258,7 @@ export class Reader {
       if (!still()) return null;
       for (const [k, file] of some.entries()) {
         const known = before.get(file.path);
+        if (unread.has(file.path) || texts[k] === null) this.missed = true;
         if (unread.has(file.path)) {
           out.set(file.path, known ?? { note: UNREAD });
           continue;
