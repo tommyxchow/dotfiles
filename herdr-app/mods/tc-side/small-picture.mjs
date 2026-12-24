@@ -10,6 +10,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { cutPng, openPng, tooBig } from "../tc-docs/png.mjs";
 
 const WAITS_MS = 14_000; // For the browser. The Inbox waits a little longer than this for all of it.
 
@@ -17,9 +18,22 @@ export async function smaller(pictures, launch, waits = WAITS_MS) {
   let browser = null,
     late = null;
   const make = async () => {
+    // A PNG needs no browser, which on a full computer can take longer than the Inbox waits.
+    const left = [];
+    for (const one of pictures)
+      try {
+        const bytes = await readFile(one.from);
+        if (tooBig(bytes)) continue;
+        const png = openPng(bytes),
+          { width, height } = png;
+        await writeFile(one.to, cutPng(png, { crop: [0, 0, width, height], of: width, size: [one.width, one.height] }));
+      } catch {
+        left.push(one);
+      }
+    if (!left.length) return;
     browser = await launch({ width: 800, height: 800, waits: waits - 2000 });
     const { cdp } = await browser.newPage();
-    for (const { from, to, width, height } of pictures)
+    for (const { from, to, width, height } of left)
       try {
         const kind = from.split(".").at(-1).toLowerCase().replace("jpg", "jpeg").replace("svg", "svg+xml"),
           src = `data:image/${kind};base64,${(await readFile(from)).toString("base64")}`;

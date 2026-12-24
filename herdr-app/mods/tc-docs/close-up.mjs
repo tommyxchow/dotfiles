@@ -16,6 +16,7 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { cutPng, openPng, tooBig } from "./png.mjs";
 
 const WAITS_MS = 14_000; // For the browser. The page waits a little longer than this for all of it (pins.js), so the names get there without the close-ups.
 const KEPT_MS = 30 * 86_400_000; // A close-up is for the session that gets it, and nobody reads one again after a month.
@@ -116,16 +117,18 @@ async function clearOld(folder) {
 }
 
 const RING = "#ff4713"; // An orange no theme here uses, and not the violet of a mark in a mock-up. The white beside it shows on a dark picture and an orange one.
+// Where the line around an area goes on its crop: around it, so nothing in it is covered, but for a side where the picture ends.
+const edges = (area, [left, top, across, down], scale) =>
+  area.map((at, i) => {
+    const from = i % 2 ? top : left,
+      out = (at - from) * scale + (i < 2 ? -6 : 6);
+    return Math.max(0, Math.min((i % 2 ? down : across) * scale, out));
+  });
 const kindOf = (file) => file.split(".").at(-1).toLowerCase().replace("jpg", "jpeg");
 function pageOf({ x, y, area, shape, of: [wide] }, [left, top, across, down], bytes, kind, scale = 1) {
   const shown = `<body style="margin:0;overflow:hidden"><img src="data:image/${kind};base64,${bytes.toString("base64")}" style="position:absolute;left:${-left * scale}px;top:${-top * scale}px;width:${wide * scale}px;max-width:none;image-orientation:none">`;
   if (area) {
-    // Around it, so nothing in it is covered, but for a side where the picture ends.
-    const [x1, y1, x2, y2] = area.map((at, i) => {
-      const from = i % 2 ? top : left,
-        out = (at - from) * scale + (i < 2 ? -6 : 6);
-      return Math.max(0, Math.min((i % 2 ? down : across) * scale, out));
-    });
+    const [x1, y1, x2, y2] = edges(area, [left, top, across, down], scale);
     return `${shown}<div style="position:absolute;box-sizing:border-box;left:${x1}px;top:${y1}px;width:${x2 - x1}px;height:${y2 - y1}px;border:4px solid ${RING};border-radius:${shape === "circle" ? "50%" : "6px"};box-shadow:0 0 0 2px #fff,inset 0 0 0 2px #fff"></div>`;
   }
   const at = `position:absolute;left:${x - left}px;top:${y - top}px;transform:translate(-50%,-50%);border-radius:50%;box-sizing:border-box`;
@@ -133,13 +136,75 @@ function pageOf({ x, y, area, shape, of: [wide] }, [left, top, across, down], by
 <div style="${at};width:72px;height:72px;border:4px solid ${RING};box-shadow:0 0 0 2px #fff,inset 0 0 0 2px #fff"></div><div style="${at};width:6px;height:6px;background:${RING};box-shadow:0 0 0 1.5px #fff"></div>`;
 }
 
-// `launch` opens the browser that cuts them. Without one the spots still go, in words alone.
+// The same line drawn on a crop's own pixels: `far` is how far a pixel is outside the shape's edge, below 0 within it.
+const ORANGE = [1, 3, 5].map((at) => parseInt(RING.slice(at, at + 2), 16)),
+  WHITE = [255, 255, 255];
+function draws(pixels, [across, down], far, layers) {
+  const upTo = (d, edge) => Math.max(0, Math.min(1, edge - d + 0.5));
+  for (let y = 0, at = 0; y < down; y++)
+    for (let x = 0; x < across; x++, at += 4) {
+      const d = far(x + 0.5, y + 0.5);
+      if (d > 3) continue;
+      for (const [color, from, to] of layers) {
+        const much = upTo(d, to) - upTo(d, from);
+        if (much <= 0) continue;
+        for (let i = 0; i < 3; i++) pixels[at + i] = Math.round(pixels[at + i] * (1 - much) + color[i] * much);
+        pixels[at + 3] = Math.max(pixels[at + 3], Math.round(255 * much));
+      }
+    }
+}
+const LINE = [
+  [WHITE, -6, 2],
+  [ORANGE, -4, 0],
+];
+const lineOn =
+  ({ x, y, area, shape }, [left, top, across, down], scale) =>
+  (pixels, size) => {
+    if (!area) {
+      const from = (px, py) => Math.hypot(px - (x - left), py - (y - top));
+      draws(pixels, size, (px, py) => from(px, py) - 36, LINE);
+      draws(pixels, size, (px, py) => from(px, py) - 3, [
+        [WHITE, -Infinity, 1.5],
+        [ORANGE, -Infinity, 0],
+      ]);
+      return;
+    }
+    const [x1, y1, x2, y2] = edges(area, [left, top, across, down], scale),
+      [wide, high] = [(x2 - x1) / 2, (y2 - y1) / 2],
+      [midX, midY] = [x1 + wide, y1 + high];
+    draws(
+      pixels,
+      size,
+      shape === "circle"
+        ? (px, py) => {
+            const [u, v] = [(px - midX) / wide, (py - midY) / high],
+              k = Math.hypot(u, v);
+            return k ? (k * (k - 1)) / Math.hypot(u / wide, v / high) : -Math.min(wide, high);
+          }
+        : (px, py) => {
+            const [u, v] = [Math.abs(px - midX) - wide + 6, Math.abs(py - midY) - high + 6];
+            return Math.hypot(Math.max(u, 0), Math.max(v, 0)) + Math.min(Math.max(u, v), 0) - 6;
+          },
+      LINE,
+    );
+  };
+
+// A PNG is cut here, which takes well under a second. `launch` opens the browser that cuts any other. Without one the spots still go, in words alone.
 export async function closeUps({ folder, pins }, launch, waits = WAITS_MS) {
   const found = {},
     cuts = [],
     say = (what, e) => console.error(`close-up.mjs: ${what}: ${e?.message ?? e}`);
+  const files = new Map(), // A picture with ten pins is read once.
+    read = (file) =>
+      files.get(file) ??
+      files
+        .set(
+          file,
+          readFile(file).catch(() => null),
+        )
+        .get(file);
   for (const pin of pins) {
-    const all = await Promise.all(pin.files.map((file) => readFile(file).catch(() => null))),
+    const all = await Promise.all(pin.files.map(read)),
       at = all.findIndex(Boolean),
       bytes = all[at];
     if (!bytes) continue;
@@ -157,16 +222,47 @@ export async function closeUps({ folder, pins }, launch, waits = WAITS_MS) {
   if (!cuts.length) return found;
   let browser = null,
     late = null;
+  for (const one of cuts) {
+    one.crop = one.pin.area ? cropOf(one.pin.area, one.pin.of) : cropAt(one.pin, one.pin.of);
+    one.scale = scaleOf(one.crop[2], one.crop[3]);
+    one.size = one.crop.slice(2).map((long) => Math.round(long * one.scale));
+  }
+  const save = async ({ pin, crop, size }, bytes) => {
+    const file = join(folder, `${pin.id}.png`);
+    await writeFile(file, bytes);
+    Object.assign(
+      found[pin.id],
+      { closeUp: file.replaceAll("\\", "/") },
+      pin.area && { crop: [crop[0], crop[1], crop[0] + crop[2], crop[1] + crop[3]], size },
+    );
+  };
   const cut = async () => {
     await mkdir(folder, { recursive: true });
     await clearOld(folder);
+    const left = [];
+    let png = null, // Only the last one is kept open, since a big one takes 200 MB.
+      from = null;
+    for (const one of cuts) {
+      const { pin, bytes, crop, size, scale } = one;
+      if (tooBig(bytes)) {
+        say(pin.files[0], "too big to cut");
+        continue;
+      }
+      try {
+        if (from !== bytes) [png, from] = [null, bytes];
+        png ??= openPng(bytes);
+        await save(one, cutPng(png, { crop, of: pin.of[0], size, onWhite: true, paint: lineOn(pin, crop, scale) }));
+      } catch {
+        left.push(one); // A JPEG, or a kind of PNG it doesn't read.
+      }
+    }
+    png = null;
+    if (!left.length) return;
     browser = await launch({ width: MOST, height: MOST, waits: waits - 2000 });
     const { cdp } = await browser.newPage();
-    for (const { pin, bytes, kind } of cuts) {
-      const crop = pin.area ? cropOf(pin.area, pin.of) : cropAt(pin, pin.of),
-        scale = scaleOf(crop[2], crop[3]),
-        [width, height] = crop.slice(2).map((long) => Math.round(long * scale)),
-        file = join(folder, `${pin.id}.png`);
+    for (const one of left) {
+      const { pin, bytes, kind, crop, scale, size } = one,
+        [width, height] = size;
       try {
         await cdp.evaluate(
           `document.documentElement.innerHTML = ${JSON.stringify(pageOf(pin, crop, bytes, kind, scale))}; document.images[0].decode()`,
@@ -174,12 +270,7 @@ export async function closeUps({ folder, pins }, launch, waits = WAITS_MS) {
         );
         await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
         const { data } = await cdp.send("Page.captureScreenshot", { format: "png" }, 30000);
-        await writeFile(file, Buffer.from(data, "base64"));
-        Object.assign(
-          found[pin.id],
-          { closeUp: file.replaceAll("\\", "/") },
-          pin.area && { crop: [crop[0], crop[1], crop[0] + crop[2], crop[1] + crop[3]], size: [width, height] },
-        );
+        await save(one, Buffer.from(data, "base64"));
       } catch (e) {
         say(pin.files[0], e);
       }

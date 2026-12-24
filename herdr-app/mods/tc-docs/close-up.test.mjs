@@ -71,8 +71,21 @@ test("a picture drawn by picture.mjs says its marks, and its close-up has a ring
     i = ((spot.y - top) * width + spot.x - left) * step;
   assert.deepEqual([width, height, [...data.subarray(i, i + 3)]], [wide, high, [0xff, 0x47, 0x13]]);
   assert.ok(bytes.equals(await readFile(out)));
+  // One the cutter leaves to a browser: the same picture with a color in it that's see-through, which none of it is.
+  const other = join(dir, "other.png"),
+    clear = Buffer.from("0000000674524e5300010002000300000000", "hex");
+  await writeFile(other, Buffer.concat([bytes.subarray(0, 33), clear, bytes.subarray(33)]));
+  const byChrome = await closeUps(
+      { folder: join(dir, "cut"), pins: [{ id: "c", files: [other], ...spot, of }] },
+      launchChrome,
+    ),
+    own = decodePng(await readFile(byChrome.c.closeUp));
+  assert.deepEqual([own.width, own.height], [width, height]);
+  let off = 0;
+  for (let at = 0; at < data.length; at++) off += Math.abs(data[at] - own.data[at]);
+  assert.ok(off / data.length < 0.5, `cut by us it looks as Chrome cuts it: ${off / data.length} a color`);
   const none = await closeUps(
-    { folder: join(dir, "cut"), pins: [{ id: "r", files: [out], ...spot, of }] },
+    { folder: join(dir, "cut"), pins: [{ id: "r", files: [other], ...spot, of }] },
     async () => {
       throw new Error("no browser");
     },
@@ -80,7 +93,7 @@ test("a picture drawn by picture.mjs says its marks, and its close-up has a ring
   assert.deepEqual([none.r.mark.says, none.r.closeUp], ["Send moved.", undefined]);
   const half = { x: spot.x / 2, y: spot.y / 2, of: of.map((side) => side / 2) },
     late = await closeUps(
-      { folder: join(dir, "cut"), pins: [{ id: "s", files: [out], ...half }] },
+      { folder: join(dir, "cut"), pins: [{ id: "s", files: [other], ...half }] },
       () => new Promise(() => {}),
       20,
     );
