@@ -137,7 +137,8 @@ test("the first reading can't say how fast, the next one can, and one from befor
 
 test("on this computer it finds the programs, the memory and the disk", async () => {
   const file = join(tempFolder("vitals-real-"), "vitals.json");
-  await vitals(file);
+  // PowerShell's first start on a busy CI machine can take longer than a reading may, and then the card reads again too.
+  for (let left = 3; left-- && (await vitals(file)).count === null;);
   await new Promise((resolve) => setTimeout(resolve, 1100));
   const it = await vitals(file);
   assert.ok(it.cpu >= 0 && it.cpu <= 100, `CPU ${it.cpu}`);
