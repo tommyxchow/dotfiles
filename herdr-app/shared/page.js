@@ -220,8 +220,6 @@ export const BUTTON = 24;
 const AFTER_WORDS = 4,
   NEW = textPx("New", TEXT) + 10;
 export const BESIDE_WORDS = BUTTON + AFTER_WORDS; // What the button takes of its title's width.
-export const TWO_BUTTONS = 2 * BUTTON + 2, // For a pair of them.
-  BESIDE_PAIR = TWO_BUTTONS + AFTER_WORDS;
 // Where Herdr breaks a line, by the Unicode rules it follows: after a space, after these marks inside a word, and
 // beside a Chinese or Japanese letter or an emoji.
 const WIDE_LETTER = "\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Emoji_Presentation}";
@@ -870,12 +868,12 @@ export function drawPiece(
 // Copies where something is, for pasting to a session: a doc, a section of one. It keeps its place while
 // hidden, so nothing moves as the pointer comes, and turns to a green check once pressed, as Copy on code does.
 // Beside a title it grows with the letters, or it would look like a speck there.
+// `among` is for one in a row with other buttons, which is as dark as they are.
 export const besideTitle = (size) => ({ icon: Math.round(size / 1.5), box: Math.round(size / 1.5) + 12 });
-// `glyph` is for the one beside it that does something else with the same words.
 export function copyButton(
   t,
   id,
-  { on = true, done, click, icon = ICON, box = BUTTON, radius, glyph = "mods/tc-docs/copy.svg" },
+  { on = true, done, click, icon = ICON, box = BUTTON, radius, among = false },
   tip,
   side,
 ) {
@@ -888,7 +886,7 @@ export function copyButton(
     .cursor_pointer()
     .opacity(on || done ? 1 : 0)
     .transition("opacity", 120)
-    .text_color(done ? t.finished : t.dim)
+    .text_color(done ? t.finished : among ? t.muted : t.dim)
     .map(tipOn(t, id, done ? "Copied" : tip, side))
     .hover((s) => s.text_color(done ? t.finished : t.foreground))
     .on_click((_e, cx) => {
@@ -896,7 +894,7 @@ export function copyButton(
       click(cx);
       cx.notify();
     })
-    .child(checkOver(t, id, glyph, done, undefined, icon));
+    .child(checkOver(t, id, "mods/tc-docs/copy.svg", done, undefined, icon));
 }
 
 // The heading the pointer is on and the one just copied, for `copy` above. One for each page.

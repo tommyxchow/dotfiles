@@ -35,7 +35,7 @@
 //   tinted on the page, or opens as code when the page leaves its words out, like ones in a comment.
 //   A page follows its file as it changes, and says so when the file goes away. Pictures on the web are links,
 //   so opening a file fetches nothing. A file over PAGE_LIMIT characters or PAGE_BLOCKS pieces opens as Code.
-// - Code whose file changes keeps its words, under a "Reload changed file" button that brings in the new ones at
+// - Code whose file changes keeps its words, under a "Reload" button that brings in the new ones at
 //   the same place. It never reloads by itself, since an editor can't be asked how far it's scrolled.
 // - Wrap lines: a switch in View wraps lines too long for the preview instead of
 //   scrolling sideways, through the editor's own soft wrap, so line numbers and selection follow
@@ -2194,12 +2194,12 @@ export default class Files extends View {
         h_flex().child(
           textButton(
             "reload-file",
-            "Reload changed file",
+            "Reload",
             t,
             (cx) => cx.spawn((cx) => this.reloadCode(cx)),
             "mods/tc-files/refresh-cw.svg",
             true,
-          ),
+          ).map(tipOn(t, "reload-file", "The file has changed since you opened it")),
         ),
       ],
       { put: (el) => pop(el, this.file.offered), through: true },
@@ -2294,7 +2294,7 @@ export default class Files extends View {
             ? notice(
                 `No files match ${quoted(quick)}`,
                 t.muted,
-                textButton("quick-none", "Clear the search", t, (cx) => this.clearQuick(cx)),
+                textButton("quick-none", "Clear", t, (cx) => this.clearQuick(cx)),
               )
             : matches.length
               ? this.scrollList(
@@ -2432,7 +2432,7 @@ export default class Files extends View {
               ? notice(
                   `Nothing in these files matches ${quoted(r.query)}`,
                   t.muted,
-                  textButton("search-none", "Clear the search", t, (cx) => this.clearSearch(cx)),
+                  textButton("search-none", "Clear", t, (cx) => this.clearSearch(cx)),
                 )
               : notice(
                   !r

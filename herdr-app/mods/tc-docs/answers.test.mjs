@@ -1228,7 +1228,7 @@ test("what you wrote stays with the words it was for when its question asks for 
     assert.deepEqual(page.sent, []);
     assert.equal(
       text(page.at(`left-${first}`)),
-      `Not sent, from when it asked “Deploy to staging?”${typing ? "" : "A: Today"}Approved for tonightUse the note hereDismiss`,
+      `Not sent, from when it asked “Deploy to staging?”${typing ? "" : "A: Today"}Approved for tonightUseDismiss`,
     );
     await page.click(`use-${page.q[0]}`);
     assert.equal(page.docs.answers.notes.get(`${KEY}|${first}`).input.value(), "Approved for tonight");

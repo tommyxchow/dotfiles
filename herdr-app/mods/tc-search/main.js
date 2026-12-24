@@ -457,7 +457,7 @@ export default class Search extends View {
                 notice(
                   `Nothing matches ${quoted(typed)}`,
                   t.muted,
-                  textButton("search-clear", "Clear the search", t, (cx) => this.clear(cx)),
+                  textButton("search-clear", "Clear", t, (cx) => this.clear(cx)),
                 ),
               ),
       )

@@ -347,9 +347,7 @@ const BUTTONS = {
       ...v.held((end) => linkTo(t, `link${end}`, "7f417ed", "Open the commit", none)),
       [
         "Several",
-        linkRow(
-          ["Open the report", "Go to session", "7f417ed"].map((says, i) => linkTo(t, `row-${i}`, says, "", none)),
-        )[0],
+        linkRow(["Report", "Session", "Reply", "7f417ed"].map((says, i) => linkTo(t, `row-${i}`, says, "", none)))[0],
       ],
     ]),
     part("Over a draft", (t) => [["", bothButton(t, "both", "t9", 0)]]),
@@ -872,7 +870,7 @@ const ROWS = {
       ["Empty", wide(280, notice("No files here", t.dim))],
       [
         "Nothing matches",
-        wide(280, notice(`No docs match ${quoted(LONG)}`, t.dim, textButton("clear", "Clear the search", t, none))),
+        wide(280, notice(`No docs match ${quoted(LONG)}`, t.dim, textButton("clear", "Clear", t, none))),
       ],
       [
         "Failed",

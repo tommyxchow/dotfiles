@@ -565,7 +565,13 @@ export class Comments {
       .when(starts || under.length > 0, (e) => e.pt(28))
       .children(under.map((entry) => (entry.removed ? this.gone(t, doc, entry.c) : this.card(t, doc, entry, room))))
       .when(starts, (e) =>
-        e.child(h_flex().child(textButton("comment-end", ON_ALL, t, () => this.open(doc, WHOLE), BUBBLE))),
+        e.child(
+          h_flex().child(
+            textButton("comment-end", "Comment", t, () => this.open(doc, WHOLE), BUBBLE).map(
+              tipOn(t, "comment-end", ON_ALL),
+            ),
+          ),
+        ),
       );
   }
   // A box for a new comment rises in under its part. One that opens over a comment is there at once, in its place.

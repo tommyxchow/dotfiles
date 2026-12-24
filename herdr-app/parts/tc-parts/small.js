@@ -74,7 +74,6 @@ export const SMALL_THINGS = {
     icon("tc-docs/message-square"),
     icon("tc-docs/message-square-fill", "unread"),
     icon("tc-docs/maximize-2"),
-    icon("tc-docs/reply"),
     icon("tc-side/triangle-alert", "wrong"),
   ],
 };

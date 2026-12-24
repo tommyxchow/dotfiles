@@ -693,7 +693,7 @@ test("code whose file changed keeps its words until the button brings the new on
   files[path] = ["// new", ...lines, "// end"].join("\n");
   await follow();
   assert.equal(panel.codeText, old);
-  assert.ok(text(find(draw(), "reload-file")).includes("Reload changed file"));
+  assert.ok(text(find(draw(), "reload-file")).includes("Reload"));
   files[path] = old;
   await follow();
   assert.ok(!find(draw(), "reload-file"), "put back as it was");

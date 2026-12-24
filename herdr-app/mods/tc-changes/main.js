@@ -26,7 +26,7 @@
 //   "Filter files" box past 8, its match count inside at the right
 //   as in tc-files' boxes; lockfiles, minified, map and snapshot files, deleted
 //   files, and diffs over 4,000 changed lines start hidden, as one line with a
-//   "Show changes" beside it; a shown diff
+//   "Show" beside it; a shown diff
 //   draws up to 20,000 lines and says when it stops.
 // - Speed: a refresh asks git for the names and counts at once, and one due only to the timer stops after git
 //   status when it says the same and the folder watch is live, for up to a minute. A file's diff is kept until
@@ -56,7 +56,7 @@
 // - Comments: press and drag across diff lines to select them, Shift-click to
 //   extend; Copy puts the selected lines on the clipboard, as does Ctrl/Cmd+C
 //   while the panel has the keyboard. On release the comment box opens right under the
-//   selected lines, as GitHub's does, with Copy lines, Cancel and Add comment, and Escape
+//   selected lines, as GitHub's does, with a copy icon, Cancel and Add comment, and Escape
 //   closes it, leaving any words with Undo as a removed comment's are. Its field takes several lines: Enter starts a new one, Ctrl/Cmd+Enter
 //   adds, and it grows to 10 lines before it scrolls. Each pending comment then shows as a card
 //   under the last of its lines (under its own side's half side by side), with Edit and remove
@@ -364,6 +364,7 @@ import {
 import { CHANGES_SENDING as SENDING, changesSending, nameTabPane, openedOn } from "./shared/panel-tab.js";
 import { pastes } from "./shared/paste.js";
 import { findKey, findKeys } from "./shared/shortcut.js";
+import { copyButton } from "./shared/page.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { watchedPath } from "./shared/watched-path.js";
@@ -531,7 +532,7 @@ const CARD_LINES = 12,
   BOX_HEIGHT = PAD + LINE + 6 + ROW + TUCK,
   BOX_ROWS = 10,
   INLINE_MAX = 720;
-// The least width that fits the box's lines label beside Copy lines.
+// The least width that fits the box's lines label beside the copy icon.
 const BOX_MIN_WIDTH = 300;
 // A card's two buttons, side by side at the end of its line, the last one this far from its edge, as on a doc.
 const CARD_BUTTON = 24,
@@ -544,7 +545,7 @@ const cardRoom = (label, width) => {
 };
 const SEND_MOST = 174; // The most room the comments' Send gives who they go to.
 // What the box's first line of buttons takes, a quiet button being 10px wider than its words on each side.
-const COPY = "Copy lines",
+const COPY = "Copy lines", // Its icon's tooltip.
   KEPT = "Your new comment is kept",
   px = (words) => Math.ceil(textPx(words, TEXT)),
   copiedWords = (n) => `Copied ${count(n, "line", "lines")}`;
@@ -3146,7 +3147,7 @@ export default class Changes extends View {
     if (!file) return;
     if (this.open === path) this.note = null; // What went wrong last time.
     const shown = this.revealed.has(path);
-    // Known-heavy diffs wait for "Show changes" before any git work.
+    // Known-heavy diffs wait for "Show" before any git work.
     const reason = shown ? null : hiddenReason(file);
     if (reason) {
       if (this.current(context) && this.open === path) {
@@ -3850,8 +3851,7 @@ export default class Changes extends View {
       ? px(linesText(edited.lines)) + (this.stash?.draft?.trim() ? 8 + px(KEPT) : 0)
       : Math.max(px(linesText(lineLabel(selRows, sideOf(this.sel)))), px(copiedWords(selRows.length))) +
         4 +
-        px(COPY) +
-        20;
+        CARD_BUTTON;
     return left + 12 + BOX_BUTTONS > width - WORDS_AT - TUCK;
   }
   emptyBox(size, side, selRows, edited) {
@@ -4183,7 +4183,19 @@ export default class Changes extends View {
                         .child(label),
                     )
                     .when(!edited, (e) =>
-                      e.child(textButton("selection-copy", COPY, t, (cx) => this.copySelection(cx), null, true).h(24)),
+                      e.child(
+                        copyButton(
+                          t,
+                          "selection-copy",
+                          {
+                            done: Boolean(this.copied),
+                            click: (cx) => this.copySelection(cx),
+                            box: CARD_BUTTON,
+                            among: true,
+                          },
+                          COPY,
+                        ),
+                      ),
                     )
                     // A new comment set aside for this edit comes back when it ends; say so, or it reads as lost.
                     .when(Boolean(edited && this.stash?.draft?.trim()), (e) =>
@@ -4823,7 +4835,7 @@ export default class Changes extends View {
         div()
           .flex_none()
           .py(6)
-          .child(textButton("show-diff", "Show changes", t, (cx) => this.reveal(cx))),
+          .child(textButton("show-diff", "Show", t, (cx) => this.reveal(cx))),
       );
   }
 
@@ -5516,7 +5528,7 @@ export default class Changes extends View {
             notice(
               `No files match ${quoted(filtered)}`,
               t.muted,
-              textButton("filter-none", "Clear the filter", t, (cx) => this.clearFilter(cx)),
+              textButton("filter-none", "Clear", t, (cx) => this.clearFilter(cx)),
             ),
           ),
         ),

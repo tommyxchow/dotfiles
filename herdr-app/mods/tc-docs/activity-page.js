@@ -243,6 +243,7 @@ export class ActivityPage {
     }
     cx.notify();
   }
+  // Folds the search back to its icon. One with nothing typed leaves the page at the week it's on.
   clear(cx) {
     this.finder.shut();
     this.handBack?.(); // The page's own, for the keyboard to go to.
@@ -482,12 +483,18 @@ export class ActivityPage {
               .child(
                 h_flex()
                   .pt(12)
-                  .child(textButton("activity-none", "Clear the search", t, (cx) => this.clear(cx))),
+                  .child(textButton("activity-none", "Clear", t, (cx) => this.clear(cx))),
               ),
           ),
         )
         .when(this.before !== null, (el) =>
-          el.child(h_flex().child(textButton("activity-latest", "Back to the latest", t, (cx) => this.goTo(null, cx)))),
+          el.child(
+            h_flex().child(
+              textButton("activity-latest", "Latest", t, (cx) => this.goTo(null, cx)).map(
+                tipOn(t, "activity-latest", "Back to the newest day"),
+              ),
+            ),
+          ),
         );
     const foot = () =>
       h_flex()
@@ -513,8 +520,8 @@ export class ActivityPage {
         })
         .when(more, (el) =>
           el.child(
-            textButton("activity-earlier", searching ? "Show earlier ones" : "Show the week before", t, (cx) =>
-              this.earlier(cx),
+            textButton("activity-earlier", "Earlier", t, (cx) => this.earlier(cx)).map(
+              tipOn(t, "activity-earlier", searching ? "Show older matches" : "Show the week before"),
             ),
           ),
         );
@@ -873,12 +880,8 @@ export class ActivityPage {
     const width = column - text,
       report =
         entry.report &&
-        linkTo(
-          t,
-          `${id}-report`,
-          this.reading === entry.id ? "Hide the report" : "Open the report",
-          reportPath(entry),
-          () => this.onPage((cx) => this.read(entry, cx)),
+        linkTo(t, `${id}-report`, this.reading === entry.id ? "Hide report" : "Report", reportPath(entry), () =>
+          this.onPage((cx) => this.read(entry, cx)),
         ).flex_none();
     // The report says the same at length, so it takes the story's place, but not how long it took.
     const reading = this.reading === entry.id;

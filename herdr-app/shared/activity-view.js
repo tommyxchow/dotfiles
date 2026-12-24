@@ -18,7 +18,7 @@ import { codeWords } from "./code-font.js";
 import { inDocs } from "./docs-open.js";
 import { appsIn } from "./harness.js";
 import { ICON, TEXT, lookOf } from "./look.js";
-import { TWO_BUTTONS, copyButton, withButton } from "./page.js";
+import { copyButton, withButton } from "./page.js";
 import { NAME_GAP } from "./session-line.js";
 import { inRepo, projectIn, withProject } from "./projects.js";
 import { tipOn } from "./tip.js";
@@ -249,16 +249,30 @@ export function linksOf(t, id, entry, address = null, leaving = () => {}) {
         .max_w(160)
         .text_ellipsis_middle(),
     );
-  // The faint proof stays last.
-  if (address)
-    drawn.splice(
-      entry.kind === "wrong" ? drawn.length : drawn.length - proof.length,
-      0,
-      linkTo(t, `${id}-session`, "Go to session", null, (cx) => {
-        leaving(cx);
-        goToSession(address);
-      }).flex_none(),
+  const ways = address
+      ? [
+          linkTo(t, `${id}-session`, "Session", "Go to session", (cx) => {
+            leaving(cx);
+            goToSession(address);
+          }).flex_none(),
+        ]
+      : [],
+    to = answers(entry);
+  if (to)
+    ways.push(
+      linkTo(
+        t,
+        `${id}-reply`,
+        "Reply",
+        `Type it to ${called(to.name, to.address)}, for you to add to and send`,
+        (cx) => {
+          leaving(cx);
+          cx.spawn((cx) => typeInto(to, `${entryForChat(entry)}\n\n`, null, cx)); // What you add starts on a line of its own.
+        },
+      ).flex_none(),
     );
+  // The faint proof stays last.
+  drawn.splice(entry.kind === "wrong" ? drawn.length : drawn.length - proof.length, 0, ...ways);
   return drawn;
 }
 
@@ -307,28 +321,13 @@ export class ChatCopy {
         cx.notify();
       });
     };
-    // What you add starts on a line of its own.
-    const to = answers(entry),
-      reply = (cx) => cx.spawn((cx) => typeInto(to, `${entryForChat(entry)}\n\n`, null, cx));
     return withButton(
       id,
       text,
       [],
-      { width, size, fixed: true, box: TWO_BUTTONS }, // Room for both with nobody to reply to as well, so a title wraps the same open or not.
-      h_flex()
-        .w(TWO_BUTTONS)
+      { width, size, fixed: true },
+      div()
         .my(-4)
-        .gap(2)
-        .when(Boolean(to), (el) =>
-          el.child(
-            copyButton(
-              t,
-              `${id}-reply`,
-              { done: false, click: reply, glyph: "mods/tc-docs/reply.svg" },
-              `Reply to ${called(to.name, to.address)}`,
-            ),
-          ),
-        )
         .child(copyButton(t, id, { done: this.copied === entry.id, click }, "Copy for chat")),
     );
   }

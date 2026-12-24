@@ -1737,7 +1737,11 @@ export class Answers {
                       .pt(4)
                       .gap(8)
                       .when(one.own && Boolean(one.answer.note?.trim()), (e) =>
-                        e.child(textButton(`use-${one.key}`, "Use the note here", t, () => this.use(doc, q, one))),
+                        e.child(
+                          textButton(`use-${one.key}`, "Use", t, () => this.use(doc, q, one)).map(
+                            tipOn(t, `use-${one.key}`, "Put it in the note below"),
+                          ),
+                        ),
                       )
                       .child(textButton(`drop-${one.key}`, "Dismiss", t, () => this.drop(doc, one))),
                   ),

@@ -167,15 +167,11 @@ test("an entry opens in place with its story and its whole report, and closes ag
   page.docs.showPage("activity", page.cx);
   await page.click("entry-c");
   const box = () => seen(page.at("entry-c-box"));
-  assert.equal(
-    box(),
-    "Work cin app12:02pmAll of it, with bold wordsOpen the report",
-    "in the few words that say what it means",
-  );
+  assert.equal(box(), "Work cin app12:02pmAll of it, with bold wordsReport", "in the few words that say what it means");
   await page.click("entry-c-report");
   assert.equal(
     box(),
-    "Work cin app12:02pmHide the reportAll of it, with **bold** words.CheckedYes.",
+    "Work cin app12:02pmHide reportAll of it, with **bold** words.CheckedYes.",
     "which takes the story's place",
   );
   assert.deepEqual(report(page), ["All of it, with **bold** words.", "Yes."]);

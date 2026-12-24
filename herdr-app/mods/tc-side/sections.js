@@ -701,7 +701,7 @@ export class Sections {
       };
     const report =
       entry.report &&
-      linkTo(t, `${id}-report`, "Open the report", "Open it in Docs", (cx) => {
+      linkTo(t, `${id}-report`, "Report", "Open it in Docs", (cx) => {
         this.cards.hide(cx);
         run(`tc-docs.report=${entry.id}`);
       }).flex_none();

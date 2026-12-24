@@ -3586,7 +3586,7 @@ test("pressing the button by a selection copies it though the press clears it, a
   select(at + 1, null); // As Herdr does on the press.
   click(button(), copy);
   assert.equal(copied, `"quick It" (${key("a.md")}, "Why")`);
-  assert.equal(text(button()), "Copied");
+  assert.equal(button().tip, "Copied");
   wake();
   await settle();
   assert.equal(button(), null);

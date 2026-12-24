@@ -519,9 +519,8 @@ const CARD = 400,
 // The buttons by selected words, each its icon and words in a text button.
 // The icon before a line that says how something came out, with its gap.
 const SIGN_PX = ICON_PX + 6;
-const wideAs = (label) => Math.ceil(textPx(label, TEXT_PX)) + ICON_PX + 26,
-  COPY_WIDE = wideAs("Copy with path"),
-  COMMENT_WIDE = wideAs("Comment");
+const COPY_WIDE = ICON_PX + 20;
+const COMMENT_WIDE = Math.ceil(textPx("Comment", TEXT_PX)) + ICON_PX + 26;
 
 const tone = (t, kind) => (kind === "needs" ? t.needs : kind === "good" ? t.finished : t.muted);
 const updatedAt = (doc) => `Updated ${whenIn(doc.at)}`;
@@ -5935,7 +5934,7 @@ export default class Docs extends View {
     );
   }
   // By the end of a selection, a bar that copies it with where it's from or comments on it. It scrolls with the words, and
-  // fades out where it was with what it said. Copy keeps its width as it says Copied, so Comment stays where it is.
+  // fades out where it was with what it said.
   quoteButton(t, doc) {
     const now = this.quoteAt(doc),
       put = this.motion.aside("quote", Boolean(now), doc.key, (el, up) => pop(el, up, { top: 4 }));
@@ -5968,19 +5967,22 @@ export default class Docs extends View {
             .bg(t.popover)
             .map(raised.menu)
             .child(
-              textButton(
-                "copy-quote",
-                done ? "Copied" : "Copy with path",
+              copyButton(
                 t,
-                (cx) => {
-                  if (now) {
-                    picked.copied = true;
-                    copy.click(cx);
-                  }
+                "copy-quote",
+                {
+                  done,
+                  click: (cx) => {
+                    if (now) {
+                      picked.copied = true;
+                      copy.click(cx);
+                    }
+                  },
+                  box: ROW,
+                  among: true,
                 },
-                checkOver(t, "copy-quote", `${ICON}/copy.svg`, done),
-                true,
-              ).w(COPY_WIDE),
+                "Copy with path",
+              ).w(COPY_WIDE), // As much room at its sides as the button beside it has.
             )
             .when(on !== null, (e) =>
               e.child(
