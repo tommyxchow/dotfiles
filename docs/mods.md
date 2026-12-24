@@ -82,7 +82,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   a pixel to a line. The first is the Claude limit nearest its end, off the sessions' labels, and with no limits the budget as Home last counted it, or not there with neither. CPU is the share of
   time the cores weren't idle, never Windows' "Processor Utility", which reads near 100% on a PC that only runs fast. Every window shares one reading in
   `~/.local/state/herdr-machine.json`, taken every 10 seconds and by none that can't be seen. `HIGH` says from where each turns amber.
-  The numbers are in the card, and it alone has the rest: GPU, disk, network and the programs using most CPU. Those come from `vitals.mjs`, asked again about every three seconds and only while
+  Beside each is its number, and its name too, where that fits past the computer's name and its arrow (`fit`), so narrower the names go first and then the numbers. With all three rings the numbers show from a
+  sidebar of 421px, and the names would need 536, past the widest it gets (480), so they show only without a Claude limit or beside a shorter computer name.
+  The card has every number, and it alone has the rest: GPU, disk, network and the programs using most CPU. Those come from `vitals.mjs`, asked again about every three seconds and only while
   the card is up in a window that can be seen, and a reading that changes no word draws nothing. What a computer can't say has no line. On a Mac the GPU's heat and watts need `macmon`
   (`brew install macmon`), and Windows gives CPU heat only through a driver, so it isn't there.
   The list of machines and Settings beside them are Herdr's, copied in `footer` (`main.js`), so take its changes there.

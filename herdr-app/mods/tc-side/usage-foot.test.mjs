@@ -173,6 +173,63 @@ test("the computer's name is cut before the meters are, then goes, and its toolt
   assert.deepEqual(await button(160), ["", 0]);
 });
 
+test("the row says as much as it has room for: names and numbers, then numbers, then the rings alone", async () => {
+  const says = async (width, more) => {
+    const { at } = await foot({ width, ...more });
+    return [text(at("usage")), text(at("sheet-machines"))];
+  };
+  const computer = "This computer";
+  assert.deepEqual(await says(560), ["Claude62%CPU23%RAM71%", computer]);
+  assert.deepEqual(await says(455), ["62%23%71%", computer]);
+  assert.deepEqual(await says(380), ["", computer]);
+  // Wider never says less, and none of it is ever at the cost of the computer's name.
+  let last = 0;
+  for (let width = 320; width <= 620; width += 4) {
+    const { at } = await foot({ width }),
+      long = text(at("usage")).length;
+    assert.ok(long >= last, `at ${width}`);
+    if (long) assert.equal(findAll(at("sheet-machines"), (el) => /chevron-down/.test(el.arg ?? "")).length, 1);
+    last = long;
+  }
+  // Another computer's long name is cut before the numbers go.
+  const spaces = [{ id: "s", name: "app", active: true, tabs: [], machine: "customer-email-staging-build-server" }];
+  assert.equal((await says(455, { spaces }))[0], "62%23%71%");
+  assert.equal((await says(48))[0], "");
+  // And never for the meters' names, which show at a width the sidebar has where there are two meters.
+  const two = { sessions: [session("t1")] };
+  assert.deepEqual(await says(455, two), ["CPU23%RAM71%", computer]);
+  for (let width = 380; width <= 480; width += 4) {
+    const [meters] = await says(width, { ...two, spaces: [{ ...spaces[0], machine: "customer-email-staging" }] });
+    if (width < 464) assert.equal(meters, "23%71%", `at ${width}`);
+  }
+});
+
+test("a number that gets longer or shorter moves nothing, and the one that runs high has the color", async () => {
+  const { dress } = await loadMod("../shared/look.js"),
+    t = dress(theme());
+  const of = async (machine) => {
+    const { at } = await foot({ width: 560, machine });
+    return ["cpu", "memory"].map((id) => {
+      const number = kids(kids(at(`says-${id}`)).at(-1)).at(-1);
+      return [text(number), style(number, "w"), style(number, "text_color")];
+    });
+  };
+  const wide = (await of({ busy: 6, memory: 71 }))[0][1];
+  assert.ok(wide > 0);
+  assert.deepEqual(await of({ busy: 6, memory: 71 }), [
+    ["6%", wide, t.muted],
+    ["71%", wide, t.muted],
+  ]);
+  assert.deepEqual(await of({ busy: 100, memory: 85 }), [
+    ["100%", wide, t.nearly_full_words],
+    ["85%", wide, t.nearly_full_words],
+  ]);
+  assert.deepEqual(await of(null), [
+    ["–", wide, t.dim],
+    ["–", wide, t.dim],
+  ]);
+});
+
 test("the row has the same space on every side, folded too", async () => {
   const { blocksTall } = await import("../../shared/folded.js"),
     { draw, at } = await foot(),
@@ -308,6 +365,16 @@ test("the card says it's measuring until it has, and measures again when the las
   assert.match(await again(), /Measuring each session…Leftover/);
   await settle();
   assert.match(text(at("usage-inside")), /2\.8 GBLeftover/);
+});
+
+test("the first try that fails draws the row anew, since its dashes come only then", async () => {
+  const { side, cx } = await foot({ machine: null });
+  let drawn = 0;
+  side.render(cx);
+  side.usage.tried = false;
+  side.render(cx);
+  await side.usage.look({ ...cx, notify: () => drawn++ });
+  assert.equal(drawn, 1);
 });
 
 test("a reading that fails keeps the last one for a minute, so nothing in an open card moves", async () => {

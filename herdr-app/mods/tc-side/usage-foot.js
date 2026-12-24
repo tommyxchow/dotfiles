@@ -1,7 +1,7 @@
 // The meters at the sidebar's foot: a ring each for the Claude limit that's nearest its end, how busy this computer is, and how
-// full its memory is. They're quiet until one runs high, and then it's amber. The numbers are in the card, with each limit and
-// when it resets, what else this computer is doing (vitals.mjs), the sessions that hold the most memory (heavy-sessions.js), and
-// the programs that ended ones left running (leftover-rows.js).
+// full its memory is. They're quiet until one runs high, and then it's amber. Where the row has room each has its number, and with
+// more room its name too (`fit`). The card has each limit and when it resets, what else this computer is doing (vitals.mjs), the
+// sessions that hold the most memory (heavy-sessions.js), and the programs that ended ones left running (leftover-rows.js).
 //
 // The limits are read off the sessions' own labels, so they cost nothing. The rings' other two are machine.mjs's, every EVERY_MS
 // while the window can be seen and not at all while it can't. Every window shares one reading. All the rest is read only while the
@@ -20,6 +20,7 @@ import { CELL } from "./shared/folded.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
 import { RAIL_W, ROW, TEXT, lookOf } from "./shared/look.js";
 import { count } from "./shared/format.js";
+import { textPx } from "./shared/lines.js";
 import { DRIFT, isStill, lights } from "./shared/motion.js";
 import { BUDGET, NEARLY, SPENT, budgetLimit, limitsIn, paceOf, timeOf, until, whenSoon } from "./shared/usage.js";
 
@@ -52,6 +53,17 @@ const [LIMIT, CPU, MEMORY] = METERS;
 // Between two of them, and around them all, as far from the highlight's ends as from its top.
 const GAP = 6,
   PAD = (ROW - RING) / 2;
+// With numbers: from a ring to what's beside it, from a name to its number, from one meter to the next, and from the last number to
+// the highlight's end. A number has the room two digits take and starts right after its name, so a third, at 100%, runs into the
+// space after it and nothing moves.
+const BESIDE = 5,
+  SPACE = 4,
+  APART_BY = 16,
+  END = 10,
+  NUMBER = figuresPx("88%", TEXT);
+const RINGS = 0,
+  NUMBERS = 1,
+  NAMES = 2;
 // From the row's line to the meters, so their card stands clear of the line.
 const ABOVE = 8;
 
@@ -70,6 +82,7 @@ export class Usage {
     );
     this.vitals = null;
     this.watching = this.failed = false;
+    this.shows = RINGS;
     try {
       this.kept = JSON.parse(localStorage.getItem(KEPT)) ?? [];
     } catch {
@@ -95,7 +108,7 @@ export class Usage {
     if (this.said !== undefined && this.says(this.limits(now), now) !== this.said) cx.notify();
   }
   says(limits, now) {
-    return JSON.stringify([limits, this.level(now)]);
+    return JSON.stringify([limits, this.level(now), this.tried]);
   }
 
   limits(now = Date.now()) {
@@ -188,10 +201,12 @@ export class Usage {
       used = { limit: limits.length ? Math.max(...limits.map((one) => one.used)) : null, cpu: busy, memory };
     return METERS.filter(({ id }) => id !== "limit" || limits.length).map((one) => ({ ...one, used: used[one.id] }));
   }
-  // How much of the row they take.
-  wide() {
-    const n = this.meters(this.limits()).length;
-    return n * RING + (n - 1) * GAP + 2 * PAD;
+  // Says as much as fits: a name and a number each in `names` px, else the numbers in `numbers`, else the rings alone. All of them
+  // say the same much, so they still compare. Returns how much of the row they take.
+  fit({ names, numbers }) {
+    const all = this.meters(this.limits());
+    this.shows = wide(all, NAMES) <= names ? NAMES : wide(all, NUMBERS) <= numbers ? NUMBERS : RINGS;
+    return wide(all, this.shows);
   }
 
   // `narrow` is the folded sidebar, where there's a cell for one: the one furthest over where it runs high, else the first.
@@ -220,16 +235,50 @@ export class Usage {
       )
       .map(lights(t, ID, { on: this.cards.live(ID) }))
       .on_click((_e, cx) => this.cards.now(ID, cx));
-    const drawn = (narrow ? el.relative().w(RAIL_W).h(CELL).justify_center() : el.h(ROW).px(PAD).gap(GAP)).children(
-      (narrow ? [most ?? all[0]] : all).map((one) =>
-        // With the card up a ring is simply at its reading, as the bars are: each frame of a glide would draw the whole card anew.
-        meter(t, one, one.used, this.cards.live(ID) ? one.used : this.easing.at(one.id, one.used, t.motion?.cx)),
-      ),
+    const shows = narrow ? RINGS : this.shows;
+    const ring = (one) =>
+      // With the card up a ring is simply at its reading, as the bars are: each frame of a glide would draw the whole card anew.
+      meter(t, one, one.used, this.cards.live(ID) ? one.used : this.easing.at(one.id, one.used, t.motion?.cx));
+    const drawn = (
+      narrow
+        ? el.relative().w(RAIL_W).h(CELL).justify_center()
+        : shows
+          ? el.h(ROW).pl(PAD).pr(END).gap(APART_BY)
+          : el.h(ROW).px(PAD).gap(GAP)
+    ).children(
+      (narrow ? [most ?? all[0]] : all).map((one) => (shows ? this.beside(t, one, ring(one), shows) : ring(one))),
     );
     return this.cards.card(ID, t, drawn, () => this.card(t, limits, now), {
       tall: TALL,
       ...(narrow ? { beside: true } : { end: true, past: ABOVE }),
     });
+  }
+
+  // A ring with its number, and its name where that shows. The number is there at once: only the ring glides to it.
+  beside(t, { id, name, used, high }, ring, shows) {
+    return h_flex()
+      .id(`says-${id}`)
+      .flex_none()
+      .items_center()
+      .gap(BESIDE)
+      .text_size(TEXT)
+      .child(ring)
+      .child(
+        h_flex()
+          .flex_none()
+          .gap(SPACE)
+          .children(shows === NAMES ? [div().flex_none().text_color(t.dim).child(name)] : [])
+          .child(
+            div()
+              .flex_none()
+              .w(NUMBER)
+              .whitespace_nowrap()
+              .when(used >= high, (el) => el.font_medium())
+              .text_color(used === null ? t.dim : used >= high ? t.nearly_full_words : t.muted)
+              // Until the first try is back there's nothing to say yet.
+              .child(figures(used !== null ? `${used}%` : this.tried ? "–" : "", TEXT)),
+          ),
+      );
   }
 
   card(t, limits, now) {
@@ -330,6 +379,13 @@ export class Usage {
     ];
   }
 }
+
+const besideWide = ({ name }, shows) => BESIDE + (shows === NAMES ? textPx(name, TEXT) + SPACE : 0) + NUMBER;
+const wide = (all, shows) =>
+  all.length * RING +
+  (shows
+    ? all.reduce((sum, one) => sum + besideWide(one, shows), 0) + (all.length - 1) * APART_BY + PAD + END
+    : (all.length - 1) * GAP + 2 * PAD);
 
 const APART = 20,
   HALF = (CARD_ROOM - APART) / 2;

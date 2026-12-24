@@ -98,6 +98,11 @@ const UNDER = GROUP - BETWEEN;
 const HEADING = HEADING_TOP + ROW + 2;
 // The least of a computer's name that still tells which one it is, about ten letters.
 const NAMED = 72;
+// Around the computer's name in the foot, and between it and what's beside it, so it starts where the names in the lists do.
+const NAME_PAD = 8,
+  NAME_GAP = 8;
+// From there to the meters, over what's between two of them, or its arrow looks like a part of the first.
+const METERS_APART = 12;
 // How far over the line under Spaces a press takes hold of it, which is the space its last row has under it.
 const GRIP = 6;
 // How often it's checked whether a panel failed to draw, so the log of it is written soon and in one go.
@@ -378,6 +383,12 @@ export default class SheetSide extends View {
         .child(this.cell(t, "sheet-machines", machine ? "server" : "monitor", label, openMachines))
         .child(settings);
 
+    // The meters say what fits past the computer's name and its arrow, so narrower their names go, then their numbers, and only
+    // then anything of it. One longer than "This computer" is cut before the numbers go, and never for the meters' names.
+    const room = width - 2 * 8 - ROW,
+      past = (name) => room - (2 * NAME_PAD + ICON + name + 2 * NAME_GAP + ICON) - METERS_APART,
+      name = textPx(label, TEXT),
+      meters = this.usage.fit({ names: past(name), numbers: past(Math.min(name, textPx("This computer", TEXT))) });
     // A hairline like the one over Agents: a long list ends here instead of running into the footer.
     return h_flex()
       .size_full()
@@ -385,7 +396,7 @@ export default class SheetSide extends View {
       .items_center()
       .border_t(1)
       .border_color(t.border)
-      .child(this.machineButton(t, machine, label, width - 2 * 8 - ROW - this.usage.wide(), openMachines))
+      .child(this.machineButton(t, machine, label, room - meters, openMachines))
       .child(div().flex_1())
       .child(this.usage.draw(t, { narrow }))
       .child(settings);
@@ -394,8 +405,8 @@ export default class SheetSide extends View {
   // name, which its tooltip says.
   machineButton(t, machine, label, room, action) {
     const id = "sheet-machines",
-      [pad, gap] = [8, 8], // So the name starts where the names in the lists do.
-      name = Math.ceil(textPx(label, TEXT)),
+      [pad, gap] = [NAME_PAD, NAME_GAP],
+      name = textPx(label, TEXT),
       plain = 2 * pad + ICON + gap,
       arrow = room >= plain + name + gap + ICON,
       left = room - plain - (arrow ? gap + ICON : 0),
