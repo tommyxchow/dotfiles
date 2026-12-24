@@ -36,19 +36,20 @@ export function paneRows({ pane, terminal }) {
   const all = terminals(),
     term = all.find((one) => one.address === terminal),
     parent = term?.parent && all.find((one) => one.address === term.parent),
-    inTab = panes().some((one) => one.pane === pane);
+    here = panes().find((one) => one.pane === pane),
+    inTab = Boolean(here);
   // Once they go to the program, Shift+right-click still opens this menu.
   const toProgram = term?.labels?.["herdr.right-click"] === "program";
   return [
     inTab && command("Rename", "square-pen", "pane.rename", { pane }, { go: () => rename("pane", pane) }),
     inTab && command("Split right", "panel-right", "pane.split", { direction: "right", pane }),
     inTab && command("Split down", "panel-bottom", "pane.split", { direction: "down", pane }),
-    inTab && command("Zoom", "square", "pane.zoom", { pane }),
+    inTab && command(here.zoomed ? "Show all panes" : "Zoom", "square", "pane.zoom", { pane }),
     // Only to turn it off, once it's on. With no other row it's here too, since the menu would open empty.
     term &&
       (toProgram || (!inTab && !parent)) &&
       command(
-        toProgram ? "Use Herdr right-click menu" : "Send right-clicks to pane",
+        toProgram ? "Show this menu on right-click" : "Send right-clicks to the terminal",
         "terminal",
         "terminal.right_click",
         { terminal: term.address, to: toProgram ? "menu" : "program" },

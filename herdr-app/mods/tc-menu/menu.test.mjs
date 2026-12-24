@@ -55,7 +55,7 @@ test("a terminal's menu acts on the one that was clicked, and leaves out the pan
   menu.click("menu-pane.split-down");
   assert.deepEqual(menu.ran(), [["pane.split", { direction: "down", pane: "p1" }]]);
   const loose = await open({ tab: "pane", target: { pane: "block", terminal: "k1" } });
-  assert.deepEqual(loose.names(), ["Send right-clicks to pane"], "never an empty menu");
+  assert.deepEqual(loose.names(), ["Send right-clicks to the terminal"], "never an empty menu");
   const helper = await open(
     { tab: "pane", target: { pane: "block", terminal: "k1" } },
     {
@@ -68,12 +68,21 @@ test("a terminal's menu acts on the one that was clicked, and leaves out the pan
   assert.deepEqual(helper.names(), ["Send back to nav"]);
 });
 
+test("the row that zooms a pane says what it does to one that's zoomed already", async () => {
+  const menu = await open(
+    { tab: "pane", target: { pane: "p1", terminal: "k1" } },
+    { panes: [{ ...PANE, zoomed: true }] },
+  );
+  assert.ok(menu.names().includes("Show all panes"));
+  assert.ok(!menu.names().includes("Zoom"));
+});
+
 test("a terminal that sends its right-clicks on keeps the row that turns it off", async () => {
   const menu = await open(
     { tab: "pane", target: { pane: "p1", terminal: "k1" } },
     { terminals: [{ address: "k1", labels: { "herdr.right-click": "program" } }] },
   );
-  assert.ok(menu.names().includes("Use Herdr right-click menu"));
+  assert.ok(menu.names().includes("Show this menu on right-click"));
   menu.click("menu-terminal.right_click-menu");
   assert.deepEqual(menu.ran(), [["terminal.right_click", { terminal: "k1", to: "menu" }]]);
 });

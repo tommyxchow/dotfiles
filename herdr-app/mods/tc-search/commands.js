@@ -9,7 +9,7 @@
 // - Herdr's own list is in here, so nothing it has is out of reach.
 
 import { readdir, readFile } from "fs/promises";
-import { commands, layouts, run, settings, shared, themes, window as win } from "herdr";
+import { commands, focused, layouts, panes, run, settings, shared, themes, window as win } from "herdr";
 import { closeHere } from "./shared/close-tab.js";
 import { renameHere } from "./shared/rename.js";
 import { formatShortcut } from "./shared/shortcut.js";
@@ -257,6 +257,10 @@ export function commandList(mods = []) {
   const list = NAMED.filter(([name]) => known.has(name) && !(mac && name.startsWith("window."))).map(
     ([name, args, group, title, words, icon]) => ({ name, args, group, title, words, icon }),
   );
+  // The same command zooms a pane and brings the others back.
+  const at = focused()?.pane,
+    zoom = list.find(({ name }) => name === "pane.zoom");
+  if (zoom && at && panes().some((one) => one.pane === at && one.zoomed)) zoom.title = "Show all panes";
   const shown = layouts();
   // `app.theme` sets the half of its theme's lightness, so only the themes that can show now are offered: dark ones in a
   // dark window, light ones in a light one. A theme named like a layout is that layout's own (as in Settings).

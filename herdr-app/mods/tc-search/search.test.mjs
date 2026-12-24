@@ -122,6 +122,15 @@ test("with nothing typed it shows the pages, the agents that need you first, the
   assert.ok(rows.includes("Close tab"), "a key that works only in a terminal isn't the command's");
 });
 
+test("the command that zooms a pane says it brings the others back while one is zoomed", async () => {
+  const commands = [...COMMANDS, { name: "pane.zoom", args: [] }];
+  assert.ok((await open({ commands })).rows().includes("Zoom pane"));
+  const panes = STATE.panes.map((pane) => ({ ...pane, zoomed: pane.pane === "p1" }));
+  const rows = (await open({ commands, panes, focused: { pane: "p1" } })).rows();
+  assert.ok(rows.includes("Show all panes"));
+  assert.ok(!rows.includes("Zoom pane"));
+});
+
 test("it lists what Herdr's own list does, new commands too, but none that needs a target and no other layout", async () => {
   const rows = (await open()).rows();
   for (const title of ["Dance terminal", "Herdr's own command list", "Close window"])
