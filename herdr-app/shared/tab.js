@@ -12,7 +12,7 @@ import { MOD, PAGES, gave, pageIn, pageOf } from "./pages.js";
 import { PANELS } from "./panel-tab.js";
 import { ownTitle } from "./titles.js";
 import { waitingOnly } from "./waiting.js";
-import { MARKS, rowMark, stateName, urgency } from "./work-states.js";
+import { MARKS, YOURS, rowMark, stateName, urgency, yoursOf } from "./work-states.js";
 
 // One of our pages, which has no program to take a name or a picture from, by what it shows. It names its own tab too.
 const pageOn = (pane) => (pane?.mod === MOD ? pageOf(pageIn(pane.pane)) : null);
@@ -60,6 +60,7 @@ export function liveTerminals() {
 export function paneState(pane, k) {
   const told = k?.told ?? pane.status,
     status = told === "working" && waitingOnly(k) ? "waiting" : told;
+  if (yoursOf(shared(YOURS), pane.terminal, status)) return "blocked";
   // At rest by its own word, its work can still say more, and only the sidebar knows that (shared/work-states.js).
   // One that only waits on a command can have shipped, or its CI failed.
   if (["done", "idle", "waiting"].includes(status))
@@ -75,9 +76,16 @@ export function markOf(pane, k) {
 }
 
 export const worst = (states) => states.reduce((top, next) => (urgency(next) > urgency(top) ? next : top), null);
+// What one that stopped for something open has for you (YOURS), or null for one stopped on a prompt or an error of its own.
+export const askedOf = (k) =>
+  [k?.told, k?.status].some((status) => status === "blocked" || status === "error")
+    ? null
+    : (shared(YOURS)?.[k?.address]?.says ?? null);
 // What an agent says it's doing or asking, while it is.
 const report = (state, k) => {
-  const says = state === "blocked" || state === "working" ? (k?.report?.msg ?? k?.report ?? k?.says) : null;
+  // One stopped for a question says that, not its last words.
+  const asked = state === "blocked" && askedOf(k);
+  const says = asked || (state === "blocked" || state === "working" ? (k?.report?.msg ?? k?.report ?? k?.says) : null);
   return typeof says === "string" && says ? `: ${says.length > 140 ? `${says.slice(0, 139)}…` : says}` : "";
 };
 

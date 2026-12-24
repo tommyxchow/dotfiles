@@ -452,7 +452,7 @@ test("an idle shell is done with too, and isn't counted among what Close finishe
       shells: "runs 1 1\non 1 1\n1 0 -",
     });
   await card();
-  assert.match(text(at("usage-t1")), /Idle/);
+  assert.match(text(at("usage-t1")), /Nothing running/);
   assert.equal(text(at("heavy-close-all")), "Close 2 finished…");
   assert.deepEqual(
     ran.filter(([what]) => what === "look").map(([, asked]) => JSON.parse(asked).map(({ address }) => address)),

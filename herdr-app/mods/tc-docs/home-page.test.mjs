@@ -590,13 +590,13 @@ test("Agents has every agent, as cards or by their steps, and is on the one it w
     ];
   const facts = { page: "agents", ...shared(CLEAR, work(agents, [PR])) },
     page = await mod(facts);
-  assert.match(text(page.at("agents-stand")), /^1 needs you, 1 went wrong, 1 shipped, 1 idle$/);
+  assert.match(text(page.at("agents-stand")), /^1 needs you, 1 went wrong, 1 shipped, 1 with nothing new$/);
   assert.ok(page.at("agent-scratch-card"));
   page.click("agents-view-steps");
   for (const [id, says] of [
     ["docs", "Pick a red"],
     ["nav", "CI failed"],
-    ["scratch", "Idle"],
+    ["scratch", "Nothing new"],
   ])
     assert.equal(text(page.at(`now-${id}`)), says);
   assert.deepEqual(
@@ -604,7 +604,7 @@ test("Agents has every agent, as cards or by their steps, and is on the one it w
     [t.foreground, stateColor(t, "wrong")],
     "its dot has the red, so its words don't",
   );
-  assert.match(text(page.at("work-scratch")), /A look aroundNo stepsIdle/);
+  assert.match(text(page.at("work-scratch")), /A look aroundNo stepsNothing new/);
   assert.equal(page.at("steps-scratch"), null, "and no bar, which would say none of them is done");
   assert.equal(page.at("work-pr"), null, "a pull request isn't one of the agents");
   assert.equal(text(page.at("section-loose")), "Your pull requests1Fix uploads#3 in review");

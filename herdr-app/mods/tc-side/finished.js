@@ -1,4 +1,4 @@
-// "Close finished", on the Idle heading: which of the sessions under it are done with, and the card its press opens, which
+// "Close finished", on the Nothing new heading: which of the sessions under it are done with, and the card its press opens, which
 // lists them and closes them all on a second press. finish.mjs beside this one does the judging, since a panel can't read
 // files or Git, and judges each again right before it's closed. Whatever it can't be sure of stays open, and the card says why.
 
@@ -25,7 +25,7 @@ export const closePx = (short = false) => textPx(short ? SHORT : CLOSE, TEXT) + 
 const AGAIN_MS = 4 * 60_000;
 const CLOSE_MS = 300_000;
 
-// What's known of the sessions under the Idle heading, kept by the sidebar.
+// What's known of the sessions under the Nothing new heading, kept by the sidebar.
 export class Finished {
   constructor() {
     this.known = new Map();

@@ -12,7 +12,7 @@ import { ICON } from "./shared/look.js";
 import { MOD as PAGES_MOD, PAGES } from "./shared/pages.js";
 import { sessionName } from "./shared/sessions.js";
 import { DEFAULT_COLOR, markFill } from "./shared/space-colors.js";
-import { liveTerminals, paneName, paneState, picture, tabFace } from "./shared/tab.js";
+import { askedOf, liveTerminals, paneName, paneState, picture, tabFace } from "./shared/tab.js";
 import { SHELLS_ONLY } from "./shared/waiting.js";
 import { urgency } from "./shared/work-states.js";
 
@@ -60,7 +60,7 @@ export function agentItems(t) {
       const state = shown === "done" && !told.has(k.address) ? null : shown,
         busy = state === "blocked" || state === "working" || state === "waiting";
       const place = named.get(told.get(k.address)?.space) ?? "",
-        says = busy ? saidBy(k) : "",
+        says = busy ? (state === "blocked" && askedOf(k)) || saidBy(k) : "",
         title = sessionName(k, k.cwd ?? "") || k.address;
       return {
         id: `agent:${k.address}`,

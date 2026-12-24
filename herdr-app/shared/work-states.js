@@ -50,7 +50,9 @@ export const WORK_STATES = [
   { id: "shipped", name: "Shipped", color: (t) => t.finished, icon: "mods/tc-docs/rocket.svg" },
 ];
 // What a row says of an agent with no steps, and a card of any: the six, a finished turn, and one at rest.
-const ENDED = { done: "Finished", idle: "Idle" };
+// At rest once you've seen it, with nothing asked of you. It isn't "Done", as its work can still be partway, nor "Nothing for you", as
+// only its own words can say that of a plain session.
+const ENDED = { done: "Finished", idle: "Nothing new" };
 export const stateName = (id) => ENDED[id] ?? byId.get(id)?.name;
 // A check says something is done or passed, like a finished turn or a CI run, and never that it's live, which is the rocket.
 const DONE = { color: (t) => t.finished, icon: "mods/tc-docs/check.svg" };
@@ -61,14 +63,15 @@ const byId = new Map(WORK_STATES.map((state) => [state.id, state]));
 // Each is short enough for a card with a name of 16 letters beside it.
 const lasts = (at, now) => (now - at < 60_000 ? "" : `for ${duration(now - at, { words: true })}`),
   ago = (at, now) => (now - at < 60_000 ? "just now" : `${duration(now - at, { words: true })} ago`);
+const sinceThen = (at, now) => `since ${now - at < 12 * 3_600_000 ? clock(at) : day(at, { now, within: true })}`;
 const TIMED = {
   working: lasts,
   waiting: lasts,
-  idle: lasts,
+  idle: (at, now) => sinceThen(at, now),
   done: ago,
   shipped: ago,
   wrong: ago,
-  blocked: (at, now) => `since ${now - at < 12 * 3_600_000 ? clock(at) : day(at, { now, within: true })}`,
+  blocked: (at, now) => sinceThen(at, now),
 }; // The clock past midnight too, where "yesterday" would sound long ago.
 export function stateSaid(id, { since = null, finished = null } = {}, now = Date.now()) {
   const at = id !== "shipped" ? since : finished?.kind === "shipped" ? finished.at : null,
@@ -91,6 +94,13 @@ export const urgency = (status) => RANK[status] ?? 0;
 // ended. The sidebar keeps it in Herdr's shared state, so an agent's tab has the mark its row has. One with no tab is in
 // it only as "wrong".
 export const MARKS = "tc.marks";
+// { address: { says, path, question, alone } } for each session at rest that something open is asked for: a question on HQ's board, one in its
+// own doc, or its line there that ends in "me". `says` is what to do, `path` the doc to answer in, if it's in one, and `alone` is set when the Inbox has no other row for it. The Inbox keeps it
+// in Herdr's shared state (inbox.js), and only what's certain is in it, never what a session's last words sound like.
+export const YOURS = "tc.yours";
+// What one has for you while it's at rest, or null. One at work has something else to do, so it isn't stopped yet.
+const AT_REST = new Set(["done", "idle", "waiting"]);
+export const yoursOf = (yours, address, status) => (AT_REST.has(status) ? (yours?.[address] ?? null) : null);
 // How work stands at its step, as the state its mark there goes by (steps-view.js): red while it needs you, amber while
 // someone's on it, orange with an × when it stopped with something wrong, and none of them at rest. Waiting has the same amber as working and
 // holds still, since only what works moves.

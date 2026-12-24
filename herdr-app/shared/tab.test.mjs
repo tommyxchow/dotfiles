@@ -6,7 +6,7 @@ import { host, loadMod } from "../test/fake-host.mjs";
 const heard = ({ says }) => [says.title, says.under].filter(Boolean).join(" · ");
 
 const { MARKS } = await loadMod("../shared/work-states.js"),
-  { paneState, tabFace, tabMark, markPx, folderName, liveTerminals } = await loadMod("../shared/tab.js"),
+  { askedOf, paneState, tabFace, tabMark, markPx, folderName, liveTerminals } = await loadMod("../shared/tab.js"),
   { ICON } = await loadMod("../shared/look.js");
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" },
   shell = { name: "pwsh", shell: true, icon: "shell.svg", tint: true },
@@ -193,4 +193,15 @@ test("an agent that only waits on a command shows what its work came to, like a 
     return paneState(pane(), k);
   };
   assert.deepEqual([as(null), as("wrong"), as("shipped")], ["waiting", "wrong", "shipped"]);
+});
+
+test("a session at rest that waits on you is marked so, and says what for unless it has a prompt or an error of its own", () => {
+  const is = (k) => {
+    const shown = { address: "t1", program: { key: "claude", name: "Claude Code", agent: true }, ...k };
+    host.reset({ shared: { "tc.yours": { t1: { says: "Try it on your phone" } } } });
+    return [paneState({ terminal: "t1", status: shown.status }, shown), askedOf(shown)];
+  };
+  assert.deepEqual(is({ status: "idle" }), ["blocked", "Try it on your phone"]);
+  assert.deepEqual(is({ status: "error" }), ["blocked", null]);
+  assert.equal(is({ status: "working" })[0], "working");
 });

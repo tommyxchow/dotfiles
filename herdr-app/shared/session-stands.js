@@ -7,6 +7,7 @@ import { DOC_QUESTIONS, NEEDS_DOCS, PLANS } from "./docs-page.js";
 import { isHq } from "./hq.js";
 import { idleShells } from "./idle-shells.js";
 import { waitingOnly } from "./waiting.js";
+import { YOURS, yoursOf } from "./work-states.js";
 
 // Why one stays open, by what finish.mjs answers and by what's plain from here, with a short one for a narrow row and beside a ×.
 // `note` in it is the pull request's number, or the program's name.
@@ -85,6 +86,7 @@ export function plainly(k, { tab, helpers = 0, seen = false }) {
   if (isHq(k)) return "hq";
   if (k.labels?.["herdr.pinned"]) return "pinned";
   if (!seen && onScreen(k.address, tab)) return "front";
+  if (yoursOf(shared(YOURS), k.address, k.status)) return "needs";
   if (k.program?.key !== "claude") return "other";
   // A doc of its own with a question still open, or a plan that needs you: what you say to it goes to the session.
   const plan = shared(PLANS)?.find((one) => one.address === k.address)?.path;
@@ -99,7 +101,7 @@ export function plainly(k, { tab, helpers = 0, seen = false }) {
       : "working"
     : helpers
       ? "running"
-      : null; // One that watches CI is under Idle too.
+      : null; // One that watches CI is under Nothing new too.
 }
 
 // The same for one that needn't be at rest, among `all` of them: one that's at work, needs you or has others under it says that first.

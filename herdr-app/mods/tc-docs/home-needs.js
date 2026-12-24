@@ -60,7 +60,7 @@ const STANDS = [
   ["waiting", (n) => `${n} waiting`],
   ["shipped", (n) => `${n} shipped`],
   ["done", (n) => `${n} finished`],
-  ["idle", (n) => `${n} idle`],
+  ["idle", (n) => `${n} with nothing new`],
 ];
 export function agentsLine(work, all = false) {
   if (!work || work.stale) return "";
@@ -84,9 +84,9 @@ const standsIn = (work, toReview) =>
 // What pressing a card opens, and its button's action. That's the one the doc's own card has in Docs, on a doc's card and on
 // one for a doc's only question. Any other answer goes where the question is asked in full, and so does one to a doc that was
 // saved since the sidebar listed it, so a button never answers what its card doesn't ask, or sends another pick than it says.
-function actOf({ kind, path, question, address, title, onBoard, asks, pick }, actionOn) {
+function actOf({ kind, path, question, address, there, title, onBoard, asks, pick }, actionOn) {
   const go =
-    kind === "agent"
+    kind === "agent" || there
       ? () => goTo(address)
       : path
         ? () => run(`tc-docs.read=${path}${question ? `#${question}` : ""}`)
@@ -95,7 +95,10 @@ function actOf({ kind, path, question, address, title, onBoard, asks, pick }, ac
   const same =
     own &&
     (kind === "doc" ? own.ask === title : own.kind === "send" && own.asks === asks && (!pick || own.pick === pick));
-  return { go, action: same ? own : { kind: kind === "agent" ? "session" : path ? "answer" : "hq", press: go } };
+  return {
+    go,
+    action: same ? own : { kind: kind === "agent" || there ? "session" : path ? "answer" : "hq", press: go },
+  };
 }
 
 // Several of a doc's questions in one title, "41. When? 42. Which?".

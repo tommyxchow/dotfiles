@@ -144,7 +144,8 @@ function spokenChoices(words) {
 }
 
 // The sessions HQ is holding, each with what for, from their lines under "## Workers", like
-// "- nav-flicker: tommychow.com, ... push held for the invoice export · worker". One that ends in "· me" waits on you.
+// "- nav-flicker: tommychow.com, ... push held for the invoice export · worker". One that ends in "· me" waits on you: "for you: try it on your phone" in
+// it is what to do, and "waits on 201" the question it's about.
 const HOLD = /\bpush (?:is )?held (for|until) ((?:[^.,;(·]|\.(?=\S))+)/i;
 export function heldOn(board) {
   const lines = (
@@ -158,7 +159,14 @@ export function heldOn(board) {
         return (
           name && [
             name,
-            / · me\s*$/.test(says) ? { you: true } : what && { says: `Waits ${word.toLowerCase()} ${what.trim()}` },
+            / · me\s*$/.test(says)
+              ? {
+                  you: true,
+                  line: says,
+                  what: capital(plain(/\bfor you: ([^·]+)/i.exec(says)?.[1] ?? "").replace(/[\s.]+$/, "")) || null,
+                  on: /\bwaits on \**(\d+)\b/i.exec(says)?.[1] ?? null,
+                }
+              : what && { says: `Waits ${word.toLowerCase()} ${what.trim()}` },
           ]
         );
       })

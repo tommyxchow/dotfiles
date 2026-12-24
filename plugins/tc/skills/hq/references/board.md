@@ -1,9 +1,9 @@
 # The board
 
-Keep a board at `~/.local/state/hq/board.md`, with one line per worker under `## Workers`, one repo's together. A fresh HQ has to be able to pick up from it and `hc ls` alone. It holds only what `hc` doesn't know: the agent name, the repo, the task in a few words with its ticket or PR link, its model and effort, an OpenCode worker's session id, whether you picked it up rather than started it, and who the task waits on, as the line's last ` · <who>`: me, worker, CI, a reviewer by name, or nobody, which `finished-workers.sh` reads to pause a worker. Live state, like working or blocked, comes from `hc ls`.
+Keep a board at `~/.local/state/hq/board.md`, with one line per worker under `## Workers`, one repo's together. A fresh HQ has to be able to pick up from it and `hc ls` alone. It holds only what `hc` doesn't know: the agent name, the repo, the task in a few words with its ticket or PR link, its model and effort, an OpenCode worker's session id, whether you picked it up rather than started it, and who the task waits on, as the line's last ` · <who>`: me, worker, CI, a reviewer by name, or nobody, which `finished-workers.sh` reads to pause a worker. A line that ends in me shows its session as Needs you in my sidebar, so say what I do right before it, as `for you: try it on your phone`, or name the question, as `waits on 201`. Live state comes from `hc ls`.
 
 ```
-- nav-flicker: tommychow.com, fix the nav flicker on sign-in (ABC-123), opus high. Plan approval · me
+- nav-flicker: tommychow.com, fix the nav flicker on sign-in (ABC-123), opus high. For you: approve the plan · me
 - channel-search: frosty, add search to the followed channels list, opus medium · worker
 ```
 

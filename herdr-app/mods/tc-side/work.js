@@ -299,7 +299,7 @@ export class Work {
   }
 
   // What its card says (shared/agent-card.js).
-  facts(t, k, { name, status, since, model, icon, opened }, cx) {
+  facts(t, k, { name, status, since, model, icon, opened, asks = null }, cx) {
     const work = this.of(k),
       { steps, wrong } = work,
       live = status === "idle" && steps && isShipped(steps),
@@ -315,7 +315,7 @@ export class Work {
       time: this.timeOn(k, steps),
       task: this.task(work),
       now: stepState(status, wrong),
-      doing: spoken((status === "waiting" && waitingOn(k)) || sayOf(k)),
+      doing: asks ?? spoken((status === "waiting" && waitingOn(k)) || sayOf(k)),
       said: this.said(k, cx, opened),
       ...drawn(t, more),
     };

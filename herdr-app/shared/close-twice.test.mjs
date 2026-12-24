@@ -10,7 +10,7 @@ const settle = async () => {
 
 // Tab "t" with these sessions, each { address, ...more }, beside another tab. `stands` is what the look finds of each, and
 // `hold` keeps its answer back until `answer()`. `press` is one on the ×, `after` ms later.
-function setUp(t, sessions, { stands = {}, hold = false, pages = [] } = {}) {
+function setUp(t, sessions, { stands = {}, hold = false, pages = [], shared } = {}) {
   let now = 1e9;
   const timers = [],
     looks = [];
@@ -25,6 +25,7 @@ function setUp(t, sessions, { stands = {}, hold = false, pages = [] } = {}) {
     ...one,
   }));
   host.reset({
+    ...(shared && { shared }),
     agents: all,
     terminals: all,
     spaces: [{ id: "s", name: "app", active: true, tabs: [{ id: "t", active: true }, { id: "u" }] }],
@@ -174,4 +175,9 @@ test("a shell at an empty prompt can go, and one that can't be told says so", as
     assert.equal(it.words(), words);
     t.mock.restoreAll();
   }
+});
+
+test("one at rest that something open is asked for isn't done with", async (t) => {
+  const it = setUp(t, [{ address: "a" }], { shared: { "tc.yours": { a: { says: "Try it on your phone" } } } });
+  assert.deepEqual([it.press(), it.words(), it.looks], [[], "Needs you. Close anyway?", []]);
 });

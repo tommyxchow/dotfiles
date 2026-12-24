@@ -81,7 +81,7 @@ import { Menu } from "./shared/menu.js";
 import { Motion, afterScroll, foldArrow, lights, swap } from "./shared/motion.js";
 import { keysFor } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
-import { rowMark } from "./shared/work-states.js";
+import { YOURS, rowMark } from "./shared/work-states.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
@@ -111,7 +111,7 @@ export default class SheetSide extends View {
     if (finished) {
       this.card = new FinishedCard(finished, cx);
       return;
-    } // Opened by the Idle heading's button.
+    } // Opened by the Nothing new heading's button.
     this.part = options?.part ?? props()?.part ?? "lists";
     // All three are Agents' view, with Inbox and Spaces over it as views of their own, so what changes in one of those draws
     // only that one. Agents can't be one in it: Herdr lays out the whole sidebar at each step of a mark that turns in a view
@@ -139,7 +139,8 @@ export default class SheetSide extends View {
     if (this.part === "inbox") {
       this.inbox = new Inbox(cx, persist, this.split, this.told);
       const home = new HomeShare(NEEDS, () => this.inbox.forHome()),
-        leave = new MarkShare(() => this.inbox.forLeave(), LEAVE);
+        leave = new MarkShare(() => this.inbox.forLeave(), LEAVE),
+        yours = new MarkShare(() => this.inbox.forYou(), YOURS);
       if (persist) this.inbox.turned = () => home.tick(Date.now(), true);
       if (persist)
         cx.timer.every(250, (cx) => {
@@ -150,6 +151,7 @@ export default class SheetSide extends View {
             this.inbox.closeIfLeft(cx);
             home.tick();
             leave.tick();
+            yours.tick();
           } else this.inbox.card.without = 0;
         });
     }

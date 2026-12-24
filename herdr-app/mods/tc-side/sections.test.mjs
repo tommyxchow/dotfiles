@@ -6523,3 +6523,151 @@ test("Decided has the shown project's last answers, though a busier one has seve
   host.state.shared["tc.projects.only"] = "shop";
   assert.equal(rows().length, 1);
 });
+
+test("each session at rest hears what's open for it, from HQ's board or its own doc, until it's answered", async () => {
+  const nav = { address: "t7", state: "live", program: claude, name: "nav" },
+    fix = { address: "t5", state: "live", program: claude, name: "fix-sign-in" },
+    board = (needs, workers = "") => `## Needs you\n${needs}\n## Workers\n${workers}`;
+  const of = async (text, terminals = [hq, nav], shared = {}) =>
+    (await answerHQ({ files: { [BOARD]: text }, terminals, shared })).sections.inbox.forYou();
+  const TYPE = '- 197. nav: how do we go on (a, pick: Type "yes, go" here / b: leave it)\n',
+    LOOK_AT = "- 10. nav: menu look (a, pick: x one / b: y one)\n";
+  assert.deepEqual((await of(board(TYPE))).t7, { says: 'Type "yes, go" in the session', path: null, question: null });
+  assert.equal((await of(board(LOOK_AT))).t7.says, "Answer 10: Menu look");
+  const onHome = async (text) => {
+    const { sections } = await answerHQ({ files: { [BOARD]: text }, terminals: [hq, nav] });
+    return sections.inbox
+      .forHome()
+      .items.filter(({ kind }) => kind === "question")
+      .map(({ address, there }) => [address, there]);
+  };
+  assert.deepEqual(await onHome(board(TYPE)), [["t7", true]], "what's to be typed there is one press from Home");
+  assert.deepEqual(await onHome(board(LOOK_AT)), [[hq.address, undefined]]);
+  assert.deepEqual(await of(board(LOOK_AT), [nav]), {}, "with no HQ its board is old");
+  assert.deepEqual(await of(board(LOOK_AT), [hq, nav, { ...nav, address: "t8" }]), {}, "two have the name");
+  assert.deepEqual(
+    await of(board("- 9. hq: save the rule (a, pick: yes / b: no)\n")),
+    {},
+    "HQ's own row says it another way",
+  );
+
+  const waits = "- nav (t7): round two is in, waits on 201 · me\n",
+    asks201 = "- 201. hq: which drawing (a, pick: 1 / b: 2)\n";
+  assert.equal((await of(board(asks201, waits))).t7.says, "Answer 201: Which drawing");
+  assert.deepEqual(await of(board("", waits)), {}, "201 was answered, so the line is behind");
+  const rests = { ...nav, status: "idle" },
+    { sections } = await answerHQ({ files: { [BOARD]: board(asks201, waits) }, terminals: [hq, rests] });
+  assert.deepEqual(sections.inbox.forLeave().stops, [{ name: "nav", number: null }], "HQ's question holds it up");
+  assert.equal(
+    (await of(board("", "- nav (t7): PR 6 is up, for you: try it on your phone · me\n"))).t7.says,
+    "Try it on your phone",
+  );
+  assert.equal((await of(board("", "- nav (t7): PR 6 is up · me\n"))).t7.says, "Waits on you");
+
+  // With no question of its own it's a card in the Inbox, and with one the question is.
+  const counted = async (text) => {
+    const agents = [{ address: "t7", pane: "p7", status: "idle" }],
+      { sections } = await answerHQ({ files: { [BOARD]: text }, agents, terminals: [hq, nav] });
+    host.state.shared["tc.yours"] = sections.inbox.forYou();
+    return sections.inbox.answers().stopped.map(({ address, says }) => [address, says]);
+  };
+  const phone = "- nav (t7): PR 6 is up, for you: try it on your phone · me\n";
+  assert.deepEqual(await counted(board("", phone)), [["t7", "Try it on your phone"]]);
+  assert.deepEqual(await counted(board(LOOK_AT, phone)), []);
+
+  const doc = asking(),
+    inDoc = { "tc.docs.needs": [needs[0]], "tc.docs.questions": [doc] };
+  assert.match((await of(null, [fix], inDoc)).t5.says, /^Answer 1: /, "and without HQ, one in its own doc");
+  const guessed = { ...inDoc, "tc.docs.questions": [{ ...doc, to: { ...doc.to, guessed: true } }] };
+  assert.deepEqual(await of(null, [fix], guessed), {}, "a guess says nothing");
+
+  const page = await answerHQ({ files: { [BOARD]: board(LOOK_AT) }, terminals: [hq, nav] }),
+    { inbox } = page.sections;
+  const { tell } = await import("../../shared/tell.js");
+  tell("tc.side.show", { question: inbox.forYou().t7.question, at: Date.now() });
+  inbox.tick(page.cx);
+  assert.match(page.sections.answering.opened, /^hq\|10\|nav/, "a press on its words opens the question");
+  redraw(inbox, page.cx);
+  click(page.row("choice-10-a"), page.cx);
+  click(page.row("send-10"), page.cx);
+  for (let i = 0; i < 4; i++) await settle();
+  assert.deepEqual(inbox.forYou(), {}, "gone as soon as it's answered");
+
+  // HQ rewrites its line after you answer, so until then the line is behind.
+  for (const line of [
+    "PR 6 is up · me",
+    "waits on 10; for you: pick the drawing · me",
+    "for you: pick the drawing · me",
+  ]) {
+    const page = await answerHQ({
+        files: { [BOARD]: board(LOOK_AT, `- nav (t7): ${line}\n`) },
+        terminals: [hq, nav],
+      }),
+      { inbox } = page.sections;
+    const { says, question } = inbox.forYou().t7;
+    assert.equal(says, "Answer 10: Menu look");
+    tell("tc.side.show", { question, at: Date.now() });
+    inbox.tick(page.cx);
+    redraw(inbox, page.cx);
+    click(page.row("choice-10-a"), page.cx);
+    click(page.row("send-10"), page.cx);
+    for (let i = 0; i < 4; i++) await settle();
+    assert.deepEqual(inbox.forYou(), {}, line);
+  }
+
+  // With the projects' switch on another one, its question is out of the list.
+  const away = await answerHQ({
+    files: { [BOARD]: board(LOOK_AT) },
+    terminals: [hq, nav],
+    shared: {
+      "tc.projects": { active: ["app", "shop"], of: { t7: "app" }, names: {}, spaces: {} },
+      "tc.projects.only": "shop",
+    },
+  });
+  tell("tc.side.show", { question: away.sections.inbox.forYou().t7.question, at: Date.now() });
+  away.sections.inbox.tick(away.cx);
+  redraw(away.sections.inbox, away.cx);
+  assert.ok(away.row("choice-10-a"), "a press on its words brings it back");
+
+  // An answered doc leaves the list a minute later, and its line on the board is still behind, through a reload too.
+  const files = { [BOARD]: board("", "- fix-sign-in (t5): Plan approval · me\n") },
+    plan = await answerHQ({ files, terminals: [hq, fix], shared: inDoc }),
+    own = plan.sections.inbox;
+  assert.match(own.forYou().t5.says, /^Answer 1: /);
+  const { shown } = own.answering,
+    kept = () => ({ localStorage: { "inbox.behind": localStorage.getItem("inbox.behind") } });
+  own.answering.shown = (...of) => ({ ...shown.apply(own.answering, of), sent: true });
+  assert.deepEqual(own.forYou(), {}, "answered");
+  const after = async (text, more = kept()) =>
+    (await answerHQ({ files: { [BOARD]: text }, terminals: [hq, fix], ...more })).sections.inbox.forYou();
+  assert.deepEqual(await after(files[BOARD]), {});
+  assert.deepEqual(await after(board("", "- fix-sign-in (t5): building · worker\n")), {});
+  assert.equal((await after(files[BOARD])).t5.says, "Waits on you", "the same words, for a second round");
+
+  // HQ can write what's next while the question you answered is still on the board, and a second window reads the same.
+  const phoneNext = "- nav (t7): built, for you: try it on your phone · me\n",
+    { heldOn } = await loadMod("tc-side/asks.js"),
+    first = await answerHQ({
+      files: { [BOARD]: board(LOOK_AT, "- nav (t7): PR 6 is up · me\n") },
+      terminals: [hq, nav],
+    }),
+    { answering, inbox: one } = first.sections,
+    { shown: whole } = answering;
+  answering.shown = (...of) => ({ ...whole.apply(answering, of), sent: true });
+  assert.deepEqual(one.forYou(), {});
+  const other = localStorage.getItem("inbox.behind");
+  one.held = heldOn(board(LOOK_AT, phoneNext));
+  assert.equal(one.forYou().t7.says, "Try it on your phone", "what's new isn't behind");
+  one.held = heldOn(board("", "- nav (t7): PR 6 is up · me\n"));
+  localStorage.setItem("inbox.behind", other);
+  assert.deepEqual(one.forYou(), {}, "read again, as another window left it");
+
+  const TRY = "- 10. nav: menu look (a, pick: Try it on a throwaway branch / b: y one)\n";
+  assert.equal(
+    (await of(board(TRY))).t7.says,
+    "Answer 10: Menu look",
+    "an answer that only sounds like something to do",
+  );
+  const two = await answerHQ({ files: { [BOARD]: board(TYPE) }, terminals: [hq, nav, { ...nav, address: "t8" }] });
+  assert.equal(two.sections.inbox.answeredAt(two.sections.inbox.questions[0]).address, hq.address, "two have the name");
+});

@@ -101,7 +101,7 @@ const HQ_WAITING = {
   records: { b4foqi6pe: { app: "claude-code", state: "working", title: "Wait on the two workers still running" } },
 };
 
-test("by priority, Waiting sits between Working and Idle and counts its own agents", async () => {
+test("by priority, Waiting sits between Working and Nothing new and counts its own agents", async () => {
   reset({
     agents: [agent("t1", "working"), agent("t2", "working"), agent("t3", "idle")],
     terminals: [
@@ -545,4 +545,15 @@ test("a folded group is still folded after a restart, except the two not to miss
     "agent-t1",
     "agent-section-status-waiting",
   ]);
+});
+
+test("a session with only a command running that waits on you counts as its row says", async () => {
+  const count = async (it) => {
+    const nav = { address: "t1", state: "live", status: "working", ...HQ_WAITING };
+    reset({ agents: [agent("t1", "working")], terminals: [nav], shared: { "tc.yours": { t1: it } } });
+    const { needingYou, needsYouCount, listedAgents } = await loadMod("tc-side/agents.js");
+    return [needingYou(listedAgents([nav]), [nav]), needsYouCount(listedAgents([nav]), [nav])];
+  };
+  assert.deepEqual(await count({ says: "Try it on your phone", alone: true }), [["t1"], 1]);
+  assert.deepEqual(await count({ says: "Answer 10: Menu look", question: "10" }), [[], 1]);
 });

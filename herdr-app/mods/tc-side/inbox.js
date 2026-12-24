@@ -24,7 +24,7 @@ import { heldOn, questionsOn, unreadable } from "./asks.js";
 import { Answering, idOf, isAskedOn } from "./answering.js";
 import { Confetti } from "./confetti.js";
 import { RowViews } from "./shared/row-views.js";
-import { listedAgents, needingYou } from "./agents.js";
+import { kidStatus, listedAgents, needingYou } from "./agents.js";
 import { OwnWords, keeps, opens } from "./own-words.js";
 import {
   ARROW_PX,
@@ -42,7 +42,7 @@ import {
   RETRY_MS,
   SIDES_PX,
   TICK_MS,
-  YOU,
+  SHOW,
   CardRows,
   dayHeading,
   firstFew,
@@ -70,7 +70,7 @@ import { asksStill, isDealtWith, taskOf, DOC_LIST, DOC_QUESTIONS, NEEDS_DOCS } f
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { LogReader } from "./shared/activity-view.js";
 import { NAME_GAP, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
-import { elsewhere, here, inProject, projectIn, projectOf, showOnly, usualIn } from "./shared/projects.js";
+import { elsewhere, here, inProject, isElsewhere, projectIn, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { answersOf, dayOf } from "./shared/activity.js";
 import { isAnswered, sameQuestion } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
@@ -115,6 +115,8 @@ import { goalOf } from "./work.js";
 import { TEXT, ROW, ICON, lookOf, nested } from "./shared/look.js";
 import { Motion, NEXT, NO_FILL, PICK, SEEN_IN_A_ROW, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
+import { told } from "./shared/tell.js";
+import { YOURS } from "./shared/work-states.js";
 import { lamp, needsHue } from "./shared/lamp.js";
 import { metal } from "./shared/metal.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -199,9 +201,14 @@ const hqTerminal = () => terminals().find((k) => isHq(k) && !isRemote(k));
 // What a question recommends, for Home's card of it: the choice's letter and own words, and why.
 const recommends = ({ options = [] }) => {
   const best = options.find((option) => option.recommended);
-  return { letter: best?.letter ?? null, pick: named(best) || null, why: best?.label ? best.why || null : null };
+  return {
+    letter: best?.letter ?? null,
+    pick: named(best) || null,
+    why: best?.label ? best.why || null : null,
+  };
 };
 
+const BEHIND = "inbox.behind";
 const COPIED_MS = 1500; // Long enough to see that it was.
 const LEFT = {
   gone: () => "No longer asked, never sent",
@@ -272,11 +279,11 @@ export class Inbox {
     cx.timer.every(TICK_MS, () => {
       this.answering.renew();
       if (hqTerminal() && this.answering.waitsToHear()) this.hear();
-      const { groups, waiting } = this.answers();
+      const { groups } = this.answers();
       this.answering.link(groups);
       this.answering.follow(groups);
       this.answering.bringBack(groups);
-      this.holds(waiting);
+      this.holds();
     });
     cx.timer.every(TICK_MS, (cx) => this.answering.resume(cx));
     cx.timer.every(NOTICED, (cx) => {
@@ -355,13 +362,75 @@ export class Inbox {
     cx.notify();
   }
 
-  // What HQ holds each session's push for, which its row says in place of "Ready to push" (agents.js). A question of its own
-  // comes first, until you've answered it. Without HQ nothing is held.
-  holds(waiting) {
-    const named = waiting.filter((ask) => ask.boardKey && ask.who).map((ask) => [ask.who, YOU]),
-      lines = [...(this.held ?? [])].map(([name, { you, says }]) => [name, you ? YOU : says]);
-    const held = hqTerminal() ? Object.fromEntries([...lines, ...named]) : {};
+  // What HQ holds each session's push for, which its row says in place of "Ready to push" (agents.js). Without HQ nothing is held.
+  holds() {
+    const held = hqTerminal()
+      ? Object.fromEntries([...(this.held ?? [])].filter(([, { you }]) => !you).map(([name, { says }]) => [name, says]))
+      : {};
     if (JSON.stringify(held) !== JSON.stringify(shared(HELD) ?? {})) setShared(HELD, held);
+  }
+
+  // What each session at rest waits on you for (`YOURS` in shared/work-states.js), until it's answered or HQ takes it off. Only what's
+  // certain: a name on HQ's board counts when one session here has it, and a doc only where it's known whose it is. HQ itself is never
+  // one, since what it waits on is all of the Inbox. Null while that can't be told.
+  forYou() {
+    if (loading() || (hqTerminal() && this.board === undefined)) return null;
+    const { groups, waiting, docs } = this.answers(),
+      live = workers(),
+      out = {};
+    const add = (address, it) => {
+      if (live.some((k) => k.address === address) && !out[address]) out[address] = it;
+    };
+    const whose = ({ group, ask }) => (ask.boardKey ? oneNamed(ask.who) : group.to?.address);
+    // What it's told to type goes in the session itself, which its row opens.
+    const its = (ask) =>
+      doesOf(ask)
+        ? { says: doesOf(ask), path: null, question: null }
+        : {
+            says: `Answer${ask.id ? ` ${ask.id}` : ""}: ${ask.title}`,
+            path: ask.path ?? null,
+            question: ask.path ? String(ask.id ?? ask.key) : (ask.boardKey ?? null),
+          };
+    const all = groups.flatMap((group) => group.asks.map((ask) => ({ group, ask }))),
+      asks = all.filter(({ ask }) => waiting.includes(ask));
+    for (const one of asks) add(whose(one), its(one.ask));
+    const from = new Map((shared(DOC_QUESTIONS) ?? []).map((doc) => [doc.path, doc.to]));
+    for (const doc of docs) {
+      const to = from.get(doc.path);
+      if (to && !to.guessed) add(to.address, { says: doc.ask.replaceAll("`", ""), path: doc.path, question: null });
+    }
+    if (hqTerminal()) {
+      // Read each time, since another window's sidebar keeps it too.
+      const was = localStorage.getItem(BEHIND) ?? "{}",
+        behind = behindNow(
+          JSON.parse(was),
+          this.held ?? new Map(),
+          all.map((one) => ({ id: idOf(one.group, one.ask), of: whose(one), open: asks.includes(one) })),
+        );
+      if (JSON.stringify(behind) !== was) localStorage.setItem(BEHIND, JSON.stringify(behind));
+      for (const [name, { you, what, on, line }] of this.held ?? []) {
+        const about = on && asks.find(({ ask }) => ask.boardKey && String(ask.id) === on);
+        // Once the question it waited on is answered, or one of its own, HQ's line is behind.
+        if (you && (about || (!on && behind[name]?.line !== line)))
+          add(
+            oneNamed(name),
+            about ? its(about.ask) : { says: what ?? "Waits on you", path: null, question: null, alone: true },
+          );
+      }
+    }
+    return out;
+  }
+  // Opens the question a session's row was pressed for.
+  shows() {
+    const asked = told(SHOW);
+    if (!asked || asked.at === this.showed) return;
+    this.showed = asked.at;
+    const found =
+      Date.now() - asked.at < 5000 &&
+      this.answers()
+        .groups.flatMap((group) => group.asks.map((ask) => ({ group, ask })))
+        .find(({ ask }) => ask.boardKey === asked.question);
+    return found || null;
   }
 
   // Answers typed in chat. One to a question on HQ's board can only be taken once that has been read, and while HQ
@@ -426,7 +495,7 @@ export class Inbox {
         address: k.address,
         app: k.program,
         name: called(nameOf(k), k.address) || "An agent",
-        says: sayOf(k)?.replace(/\s+/g, " "),
+        says: (kidStatus(k) !== "blocked" && shared(YOURS)?.[k.address]?.says) || sayOf(k)?.replace(/\s+/g, " "),
       }));
     const left = loading()
       ? []
@@ -474,13 +543,7 @@ export class Inbox {
       this.answers()
         .groups.flatMap((group) => group.asks.map((ask) => ({ group, ask })))
         .find(({ ask }) => opens(ask) && isAsk(one, ask));
-    if (asked) {
-      this.answering.opened = idOf(asked.group, asked.ask);
-      this.reveal = rowOf(asked.group, asked.ask);
-      localStorage.setItem(FOLDED, "false");
-      this.cards.reset();
-      return cx.notify();
-    }
+    if (asked) return this.openAsk(asked, cx);
     this.leave(cx, () =>
       cx.spawn(async () =>
         one.doc && (await this.onDocsPage(slash(one.doc)))
@@ -488,6 +551,16 @@ export class Inbox {
           : run(`tc-docs.activity=${one.entry}`),
       ),
     );
+  }
+
+  openAsk({ group, ask }, cx) {
+    this.sessions = this.agents(); // A row can be pressed before this has drawn.
+    if (isElsewhere(this.projectOf({ ask }))) showOnly(null); // The switch kept it out of the list.
+    this.answering.opened = idOf(group, ask);
+    this.reveal = rowOf(group, ask);
+    localStorage.setItem(FOLDED, "false");
+    this.cards.reset();
+    cx.notify();
   }
 
   // The questions you answered lately, whatever else waits. One that's still in the list, on its way out or open to be
@@ -580,10 +653,10 @@ export class Inbox {
           doc: titles.get(ask.path) ?? null,
           path: ask.path ?? null,
           question: ask.path ? String(ask.id ?? ask.key) : null,
-          address: hqTerminal()?.address ?? null,
           onBoard: Boolean(ask.boardKey),
           asks: ask.key ?? null,
           ...recommends(ask),
+          ...this.answeredAt(ask), // Last, since it can say the pick another way.
         })),
         ...docs.map((doc) => ({
           id: `doc ${doc.path}`,
@@ -597,6 +670,12 @@ export class Inbox {
         })),
       ],
     };
+  }
+
+  // Where Home's button for one goes: HQ, or for what's to be typed in a session, there (`there`).
+  answeredAt(ask) {
+    const its = ask.boardKey && doesOf(ask) && oneNamed(ask.who);
+    return its ? { address: its, there: true, pick: doesOf(ask) } : { address: hqTerminal()?.address ?? null };
   }
 
   // What says whether you can leave (shared/leave.js). A question only stops its session once that has nothing else to do.
@@ -616,6 +695,12 @@ export class Inbox {
           : [];
       }),
     ];
+    // One that waits on a question of HQ's own is stuck on it too.
+    const also = Object.entries(this.forYou() ?? {})
+      .filter(([, { path }]) => !path)
+      .map(([address]) => terminals().find((k) => k.address === address))
+      .filter((k) => ["idle", "done"].includes(k?.status) && !stops.some(({ name }) => name === nameOf(k)));
+    stops.push(...also.map((k) => ({ name: nameOf(k), number: null })));
     // One that asks more than one thing goes on after the last answer, so no number is the one.
     const names = [...new Set(stops.map(({ name }) => name))],
       numberOf = (all) => (all.length === 1 ? all[0].number : null);
@@ -927,6 +1012,8 @@ export class Inbox {
   // Between draws only words that are due to be kept need it. Everything else that moves the box comes with a draw.
   tick(cx) {
     if (this.wasTyping || this.own.rested) this.write(cx);
+    const asked = this.shows();
+    if (asked) this.openAsk(asked, cx);
   }
   // Decided's rows, none while it's closed, or null with nothing in it.
   pastRows(t, width) {
@@ -2888,6 +2975,34 @@ const place = () => {
   return JSON.stringify([space, tab, pane, terminal]);
 };
 
+// The sessions but HQ, and the address of the one with this name, or null when none or two have it.
+const workers = () => terminals().filter((k) => k.state === "live" && k.program?.agent && !isHq(k));
+const oneNamed = (name) => {
+  const its = workers().filter((k) => name && nameOf(k)?.toLowerCase() === name.toLowerCase());
+  return its.length === 1 ? its[0].address : null;
+};
+// HQ's lines that end in "me" and are older than your answer, as { name: { line, asks } }: the one there when a question of that session
+// (`of`, in `all`) was first seen answered, until HQ changes it. `asks` is the ones seen, so none marks a line HQ writes after it. It's
+// kept past a question leaving the board and a reload, since HQ can take that off before it writes the line.
+const behindNow = (was, held, all) =>
+  Object.fromEntries(
+    [...new Set([...held.keys(), ...Object.keys(was)])]
+      .map((name) => {
+        const line = held.get(name)?.line ?? null,
+          its = all.filter(({ of }) => of && of === oneNamed(name)),
+          seen = (was[name]?.asks ?? []).filter((id) => !its.some((one) => one.id === id && one.open)),
+          news = its.filter(({ id, open }) => !open && !seen.includes(id)).map(({ id }) => id);
+        return [name, { line: news.length || was[name]?.line === line ? line : null, asks: [...seen, ...news] }];
+      })
+      .filter(([, { line, asks }]) => line || asks.some((id) => all.some((one) => one.id === id))),
+  );
+// What the recommended choice has you do in the session itself, like "Type yes here", or null for one that's only an answer.
+const DO = /^(?:type|say|paste)\b.*\bhere\b/i;
+const doesOf = (ask) => {
+  const label = ask.options.find((o) => o.recommended)?.label;
+  // Its row isn't the only place that says this, and on Home "here" would be nowhere.
+  return label && DO.test(label) ? label.replace(/\bhere\b(?!.*\bhere\b)/i, "in the session") : null;
+};
 // What HQ says in its `holding` file while it starts nothing new, like "until 3:40pm". Null without one.
 export const heldFor = (file) => file?.split("\n")[0].trim().slice(0, 80) || null;
 // Opens the folded sidebar with the Inbox open.

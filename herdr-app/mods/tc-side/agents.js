@@ -19,7 +19,7 @@
 // - The state headings are quiet, with only the count of what needs you or went wrong in color (Herdr colors the
 //   whole heading). Working folds like Idle, though it starts open, and its choice is kept as working.open. Every
 //   group folds all its rows, whatever is in them, to its name, its count and an arrow, and says who's in it on hover.
-//   Folded, Idle says at its right end how many in it left work partway, or by its name when they all did, like "Idle 2 unfinished",
+//   Folded, Nothing new says at its right end how many in it left work partway, or by its name when they all did, like "Nothing new 2 unfinished",
 //   so two counts never read as one number. Its card says the same, and has those first.
 // - A helper has the same row, its icon under its parent's name, one step in per level,
 //   with no tree lines. One that is a plain program, like a shell, takes the name line alone.
@@ -40,7 +40,7 @@
 //   view leads with the space); two rows in one space that would read the same get
 //   their tab number.
 // - A sub-agent with a row of its own isn't repeated under its parent; the rest are
-//   sorted needs you, went wrong, working, waiting, idle. The Idle heading counts helpers too, folded or not
+//   sorted needs you, went wrong, working, waiting, idle. The Nothing new heading counts helpers too, folded or not
 //   (Herdr counts top-level agents); a space counts all of its own.
 // - Idle draws no mark, in a slot of Herdr's width (Tommy's choice in 37d5f71), except a rocket on work that's live.
 // - A session out of its turn that only waits on a background shell command, like HQ's
@@ -48,7 +48,7 @@
 //   and its line says what it waits on (shared/waiting.js).
 //   Herdr spins it, since Claude Code still reports it working.
 // - No row moves, comes or goes while the pointer is on the list, for up to five seconds after its last move (sidebar.js).
-// - The Idle heading has "Close finished" once a session under it is done with (finished.js).
+// - The Nothing new heading has "Close finished" once a session under it is done with (finished.js).
 // - An OpenCode row's title drops OpenCode's leading "OC | ", since its icon says so.
 // - A worker's branch cuts at the start, keeping the end that differs.
 
@@ -57,7 +57,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { agents, terminals, focused, spaces, machines, hc, run, shared, setAgentOrder, window } from "herdr";
 import { beingRedone } from "./answering.js";
 import { Finished, closePx } from "./finished.js";
-import { GROUP_H, GROUP_TOP, HELD, HOLDING, SIDES_PX, YOU, isHq, nameOf, spoken } from "./parts.js";
+import { GROUP_H, GROUP_TOP, HELD, HOLDING, SHOW, SIDES_PX, isHq, nameOf, spoken } from "./parts.js";
 import { ownTitle } from "./shared/titles.js";
 import { codeWords } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -83,7 +83,9 @@ import {
   stepLine,
 } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
-import { rowMark, stateColor, stateMark, stateName, stepState, urgency } from "./shared/work-states.js";
+import { goToSession } from "./shared/doc-session.js";
+import { tell } from "./shared/tell.js";
+import { YOURS, rowMark, stateColor, stateMark, stateName, stepState, urgency, yoursOf } from "./shared/work-states.js";
 import { holdsOf, spelled, wordsOf } from "./pipeline.js";
 import { shippedCard, shippedWidth } from "./shipped-card.js";
 
@@ -152,7 +154,7 @@ export function listedAgents(all = terminals()) {
 }
 
 // A helper's status as its row draws it.
-const kidStatus = (k) => {
+export const kidStatus = (k) => {
   const s = shownStatus(k);
   return s === "error" ? "blocked" : s === "done" ? "idle" : s;
 };
@@ -232,7 +234,7 @@ function labelsFor(list, ownName) {
   return labels;
 }
 
-// How many of a folded Idle have work left, after its count.
+// How many of a folded Nothing new have work left, after its count.
 // `CLEAR` is what keeps those words off the button after them, or the two read as one phrase.
 const UNFINISHED = "unfinished",
   CLEAR = 8,
@@ -320,15 +322,29 @@ export function agentCount(list, all) {
 }
 
 // The addresses of the agents that need you, helpers included: one for each Needs you mark. A helper
-// that needs you is never folded away, so each of these shows its mark.
-export function needingYou(list, all) {
-  const helpers = [...helperTrees(list, all).values()]
-    .flat()
-    .filter((k) => k.status === "blocked")
-    .map((k) => k.terminal.address);
-  return [...list.filter((a) => a.status === "blocked").map((a) => a.address), ...helpers];
+// that needs you is never folded away, so each of these shows its mark. One that waits on you with no question or doc of
+// its own (`alone` in YOURS) is one of them, since nothing else in the Inbox would say so.
+export const needingYou = (list, all) =>
+  statusesOf(list, all)
+    .filter(({ status, yours }) => status === "blocked" || yours?.alone)
+    .map(({ address }) => address);
+// With those that something open is asked for (YOURS), as the list marks them. The Inbox counts the question itself, so it goes by the
+// ones above, and never counts one twice.
+export const needsYouCount = (list, all) =>
+  statusesOf(list, all).filter(({ status, yours }) => status === "blocked" || yours).length;
+// Every listed agent and helper with its status as its row draws it, so one that only has a command running is at rest, and
+// what it has for you there.
+function statusesOf(list, all) {
+  const asked = shared(YOURS), // Once, since each look copies it.
+    byAddr = new Map(all.map((k) => [k.address, k]));
+  return [
+    ...list.map(({ address, status }) => ({
+      address,
+      status: status === "working" && waitingOnly(byAddr.get(address)) ? "waiting" : status,
+    })),
+    ...[...helperTrees(list, all).values()].flat().map((k) => ({ address: k.terminal.address, status: k.status })),
+  ].map((one) => ({ ...one, yours: yoursOf(asked, one.address, one.status) }));
 }
-export const needsYouCount = (list, all) => needingYou(list, all).length;
 
 export class AgentList {
   constructor(cx, persist) {
@@ -441,7 +457,9 @@ export class AgentList {
   // One that stopped with its work in trouble, like a failed CI run, isn't finished, and one whose CI or review is
   // still going, or that's approved and not merged, or whose commits only wait to be pushed, waits.
   // One whose work is live and that only has a command running, like the watch on its CI, is at rest too: what's left is GitHub's part, which its last step shows.
+  // One at rest that something open is asked for needs you, whatever its commits are.
   shownAs(k, status) {
+    if (yoursOf(this.yours, k?.address, status)) return "blocked";
     if (!this.work || !["done", "idle", "waiting"].includes(status)) return status;
     const { row, steps, wrong, ready } = this.work.of(k);
     if (status === "waiting") return !steps || !isShipped(steps) ? status : wrong ? "wrong" : "idle";
@@ -450,6 +468,10 @@ export class AgentList {
       : ready || ["running", "open", "rereview", "approved"].includes(row?.state)
         ? "waiting"
         : status;
+  }
+  // What it stopped for, where that isn't a prompt of its own: { says, path, question }, or null.
+  waitsOnYou(k, status) {
+    return status === "blocked" && k && kidStatus(k) !== "blocked" ? (this.yours?.[k.address] ?? null) : null;
   }
   // Its mark: work that's live keeps its check once the session rests.
   // One that just ended has it too until you've opened it, for the bead to leave.
@@ -480,12 +502,13 @@ export class AgentList {
 
   // What it says it's doing, after the question you sent back to it, while it's on that.
   says(k, status) {
+    const yours = this.waitsOnYou(k, status);
+    if (yours) return yours.says;
     // At rest, where its work stands is newer than what it said last.
     const { row = null, ready = false } =
       (status === "wrong" || (status === "waiting" && !waitingOnly(k))) && this.work ? this.work.of(k) : {};
     // HQ can be holding it, and only then is there more to say than that it's ready.
-    const held = ready && shared(HELD)?.[nameOf(k)];
-    if (ready) return held === YOU ? "Needs your yes" : held || "Ready to push";
+    if (ready) return shared(HELD)?.[nameOf(k)] || "Ready to push";
     if (row) return row.state === "running" ? "Waiting on CI" : wordsOf(row);
     const says = spoken((status === "waiting" && waitingOn(k)) || activity(k)),
       ids =
@@ -595,7 +618,9 @@ export class AgentList {
       where && div().min_w(0).truncate().child(where),
     ].filter(Boolean);
     const can = leave && leaveWords(leave, room - (end ? end.px + GAP : 0), TEXT),
-      says = can ? `${can.lead} ${can.rest}` : this.says(k, status),
+      yours = this.waitsOnYou(k, status),
+      left = status === "idle" ? this.unfinished(k) : null, // Why it's still here.
+      says = can ? `${can.lead} ${can.rest}` : [left, this.says(k, status)].filter(Boolean).join(" · ") || null,
       model = !says && !place.length ? modelLine(k) : null;
     // On a narrow sidebar what needs you or went wrong is said whole before anything is drawn beside it, `px` wide.
     const fits = (px) =>
@@ -637,7 +662,23 @@ export class AgentList {
                     .child(div().min_w(0).truncate().child(can.rest)),
                 ]
               : words
-                ? [div().min_w(0).truncate().child(words)]
+                ? [
+                    div()
+                      .id(`says-${id}`)
+                      .min_w(0)
+                      .truncate()
+                      .when(Boolean(yours), (el) => el.text_color(t.foreground))
+                      .when(Boolean(yours?.question || yours?.path), (el) =>
+                        el
+                          .cursor_pointer()
+                          .hover((s) => s.underline())
+                          .on_click((_e, cx) => {
+                            cx.stop_propagation();
+                            this.answer(cx, yours);
+                          }),
+                      )
+                      .child(words),
+                  ]
                 : place,
           ),
       )
@@ -655,6 +696,7 @@ export class AgentList {
           name,
           status,
           model: modelLine(k),
+          asks: this.waitsOnYou(k, status)?.says,
           since: since == null ? null : Date.now() - since,
           icon: appIcon(k.program, ICON, t),
           opened: this.cards.openingOf(`agent-${k.address}`),
@@ -732,6 +774,16 @@ export class AgentList {
       );
   }
 
+  // Goes to where the question a session waits on is answered: its doc, or the Inbox over this list. Folded, the Inbox isn't there, and HQ
+  // has it.
+  answer(cx, { path, question }) {
+    const hq = [...this.byAddr.values()].find(isHq);
+    this.go(cx, () => {
+      if (path) run(`tc-docs.read=${path}${question ? `#${question}` : ""}`);
+      else if (this.within) hq && goToSession(hq.address);
+      else tell(SHOW, { question, at: Date.now() });
+    });
+  }
   // Shows an agent, and closes its row's card, or the one the row is in, which would cover it.
   go(cx, show) {
     this.cards.hide(cx);
@@ -1016,6 +1068,7 @@ export class AgentList {
   // Every agent with a row as it's shown now, and the helpers of each.
   current(all) {
     this.redone = beingRedone();
+    this.yours = shared(YOURS) ?? {};
     this.byAddr = new Map(all.map((k) => [k.address, k]));
     const found = listedAgents(all);
     this.work?.look(
@@ -1096,9 +1149,12 @@ export class AgentList {
       .sort((a, b) => urgency(b.state) - urgency(a.state) || (b.since ?? 0) - (a.since ?? 0) || b.born - a.born);
   }
 
-  // Those stopped on a prompt, for the Inbox's cards.
+  // Those the Inbox has a card for: stopped on a prompt, or waiting on you with nothing else there to say so.
   stopped() {
-    return this.forHome(({ status }) => status === "blocked");
+    return this.forHome(({ address, status }) => {
+      const yours = this.waitsOnYou(this.byAddr.get(address), status);
+      return status === "blocked" && (!yours || Boolean(yours.alone));
+    });
   }
 
   // For the tab bar (home.js): the marks it can't work out from what Herdr knows. One with no tab, as HQ's workers have
@@ -1109,7 +1165,10 @@ export class AgentList {
     const tabbed = now.list
       .filter((a) => a.pane)
       .map((a) => marked(a.address, a.status))
-      .filter(([, state]) => ["wrong", "waiting", "shipped"].includes(state));
+      .filter(
+        ([address, state]) =>
+          ["wrong", "waiting", "shipped"].includes(state) || this.waitsOnYou(this.byAddr.get(address), state),
+      );
     const others = [
       ...now.list.filter((a) => !a.pane),
       ...this.hqs(now).map(({ terminal: k, status }) => ({ address: k.address, status })),
@@ -1202,7 +1261,7 @@ export class AgentList {
     return { leads: held.leads.map(place), rest: held.rest.map(place) };
   }
 
-  // Which of those under Idle are done with, for the heading's button. By space there's no Idle heading.
+  // Which of those under Nothing new are done with, for the heading's button. By space there's no such heading.
   lookFinished(cx, idle, helpers) {
     const titles = labelsFor(idle, (a) => this.ownName(a));
     this.finished.look(

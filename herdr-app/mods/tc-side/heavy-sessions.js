@@ -267,7 +267,7 @@ export class HeavySessions {
           : why
             ? reason
             : isShell(k)
-              ? "Idle"
+              ? "Nothing running"
               : `Finished${k.status_ms ? ` ${duration(now - k.status_ms)} ago` : ""}`;
     const row = h_flex().id(id).h(ROW).pl(8).pr(2).gap(8).items_center().rounded(lookOf(t).corner);
     return (

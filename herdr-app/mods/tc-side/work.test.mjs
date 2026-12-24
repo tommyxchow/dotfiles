@@ -272,7 +272,7 @@ test("work another session took to land has nothing left, so it rests under Idle
   const some = { workers: [worker("nav", { turn: 1 })], folders: { nav: { ahead: 3, joined: "landing" } } },
     page = await sidebar(some),
     idle = "agent-section-status-idle";
-  assert.deepEqual([page.row("agent-section-status-waiting"), text(page.row(idle))], [null, "Idle1"]);
+  assert.deepEqual([page.row("agent-section-status-waiting"), text(page.row(idle))], [null, "Nothing new1"]);
   assert.equal(text(page.row("mark-nav")), "To ship");
   assert.match(text(page.rest("nav")), /3 commits in\slanding/);
   // It went through its steps while the sidebar ran, as nearly every one does.
@@ -285,7 +285,7 @@ test("work another session took to land has nothing left, so it rests under Idle
   assert.equal(text(been.row("mark-nav")), "To ship");
   assert.equal(
     text((await sidebar({ ...some, localStorageMore: { "idle.open": "false" } })).row(idle)),
-    "Idle1",
+    "Nothing new1",
     "and isn't called unfinished",
   );
 });
@@ -495,7 +495,7 @@ test("Idle folds every row it has, and its heading says how many of them are unf
     localStorageMore: folded,
   });
   assert.deepEqual(listed(some.row, names), []);
-  assert.equal(text(some.row(IDLE)), "Idle64unfinished");
+  assert.equal(text(some.row(IDLE)), "Nothing new64unfinished");
   assert.doesNotMatch(text(some.row(IDLE)), /Close/);
 
   const press = () => {
@@ -503,7 +503,11 @@ test("Idle folds every row it has, and its heading says how many of them are unf
     for (let i = 0; i < 3; i++) some.fire();
   };
   press();
-  assert.deepEqual([listed(some.row, names), text(some.row(IDLE))], [names, "Idle6"], "open, each row says it itself");
+  assert.deepEqual(
+    [listed(some.row, names), text(some.row(IDLE))],
+    [names, "Nothing new6"],
+    "open, each row says it itself",
+  );
   press();
   assert.deepEqual(listed(some.row, names), []);
 
@@ -512,13 +516,13 @@ test("Idle folds every row it has, and its heading says how many of them are unf
     folders: { lines: { added: "+9" }, both: { added: "+9", ahead: 3 } },
     localStorageMore: folded,
   });
-  assert.deepEqual([listed(every.row, names), text(every.row(IDLE))], [[], "Idle2unfinished"]);
+  assert.deepEqual([listed(every.row, names), text(every.row(IDLE))], [[], "Nothing new2unfinished"]);
   const none = await sidebar({
     workers: ["plain", "live"].map((name) => worker(name)),
     pushes: [push("live", "passed")],
     localStorageMore: folded,
   });
-  assert.deepEqual([listed(none.row, names), text(none.row(IDLE))], [[], "Idle2"]);
+  assert.deepEqual([listed(none.row, names), text(none.row(IDLE))], [[], "Nothing new2"]);
 });
 
 test("a branch merged since its push, and a tag on a commit main has, are finished", async () => {
@@ -540,14 +544,14 @@ test("a branch merged since its push, and a tag on a commit main has, are finish
       pushes: [tag, side, push("live", "passed")],
       merged: [{ branch: "side", at: at - 3e5, title: "side", url: "https://pr/1" }],
     }),
-    "Idle2",
+    "Nothing new2",
   );
   assert.equal(
     await heading({
       pushes: [side, push("live", "passed")],
       merged: [{ branch: "side", at: at - 2e6, title: "side", url: "https://pr/1" }],
     }),
-    "Idle21unfinished",
+    "Nothing new21unfinished",
     "pushed again after that merge",
   );
 });
@@ -607,7 +611,7 @@ test("a session whose turn is over and whose commits only wait to be pushed says
       workers: [rested("nav", { report: { msg: "The nav holds still now" } }), worker("plain")],
       folders: { nav: { ahead: 3 } },
     });
-  assert.deepEqual([text(row(WAITING)), text(row("agent-section-status-idle"))], ["Waiting1", "Idle1"]);
+  assert.deepEqual([text(row(WAITING)), text(row("agent-section-status-idle"))], ["Waiting1", "Nothing new1"]);
   assert.equal(text(row("status-nav")), READY);
   assert.equal(markOf("nav")[0], "mods/tc-side/circle-dashed.svg");
   assert.equal(text(row("mark-nav")), "To ship");
@@ -639,20 +643,69 @@ test("only a session at rest, with nothing loose and nothing sooner in the way, 
   assert.deepEqual(await says({ prs: [pull("changes")] }), no);
 });
 
-test("a session with something to push says what HQ holds it for, and that it needs your yes when that's what it is", async () => {
+test("a session with something to push says what HQ holds it for, and one back at work isn't held", async () => {
   const says = async (held, folders = { nav: { ahead: 3 } }, k = {}) => {
     const page = await sidebar({ workers: [rested("nav", k)], folders, shared: { "tc.side.held": held } }),
       line = page.row("status-nav");
     return line && text(line);
   };
-  assert.equal(await says({ nav: "you" }), "Needs your yes");
   assert.equal(await says({ nav: "Waits for the invoice export" }), "Waits for the invoice export");
-  assert.equal(await says({ other: "you" }), READY, "another session's hold isn't its own");
+  assert.equal(await says({ other: "Waits for the invoice export" }), READY, "another session's hold isn't its own");
   assert.equal(
-    await says({ nav: "you" }, { nav: { ahead: 3 } }, { status: "working", report: { msg: "Fixing the last nit" } }),
+    await says(
+      { nav: "Waits for the invoice export" },
+      { nav: { ahead: 3 } },
+      { status: "working", report: { msg: "Fixing the last nit" } },
+    ),
     "Fixing the last nit",
     "one back at work isn't held",
   );
+});
+
+// Tommy, 12/24: the session everything waited on said Idle for half an hour, as it works on main and has no commits of its own.
+test("a session at rest that a question is open for needs you, whatever its commits are, until it's answered", async () => {
+  const NEEDS = "agent-section-status-blocked",
+    REST = "agent-section-status-idle",
+    yours = { nav: { says: "Type yes here", path: null, question: "197|nav" } };
+  for (const [folder, more] of [
+    [{}, {}],
+    [{ ahead: 3 }, {}],
+    [{ added: "+3" }, {}],
+    [{}, { status: "done" }],
+  ]) {
+    const { row } = await sidebar({
+      workers: [rested("nav", more)],
+      folders: { nav: folder },
+      shared: { "tc.yours": yours },
+    });
+    assert.deepEqual([text(row(NEEDS)), row(REST), text(row("says-nav"))], ["Needs you1", null, "Type yes here"]);
+  }
+  const at = async (state) => {
+    const { row, side } = await sidebar({ workers: [state], shared: { "tc.yours": yours } });
+    return [Boolean(row(NEEDS)), text(row("says-nav")), side.agents.tabMarks(), side.agents.stopped().length];
+  };
+  assert.deepEqual(await at(worker("nav", { status: "working", report: { msg: "Fixing it" } })), [
+    false,
+    "Fixing it",
+    {},
+    0,
+  ]);
+  const asked = await at(worker("nav", { status: "blocked", report: { msg: "Run this?" } }));
+  assert.deepEqual([asked[1], asked[3]], ["Run this?", 1], "a prompt of its own says itself");
+  const { row, side } = await sidebar({ workers: [rested("nav")], shared: { "tc.yours": yours } });
+  assert.equal(side.agents.stopped().length, 0, "the Inbox has the question, so the session isn't there too");
+  assert.equal(side.agentsSays(true).needs, 1);
+  assert.equal(side.agents.forHome().find(({ address }) => address === "nav").says, "Type yes here");
+  host.state.shared["tc.yours"] = {};
+  assert.deepEqual([row(NEEDS), text(row(REST))], [null, "Nothing new1"]);
+});
+
+test("a session at rest says why it's still here before its last words", async () => {
+  const { row } = await sidebar({
+    workers: [rested("nav", { report: { state: "done", msg: "All set" } })],
+    folders: { nav: { added: "+3" } },
+  });
+  assert.equal(text(row("says-nav")), "Not committed · All set");
 });
 
 test("what was in the folder before a session's first turn doesn't put it at Build", async () => {
@@ -671,7 +724,7 @@ test("what was in the folder before a session's first turn doesn't put it at Bui
 test("a changed picture, which has no lines, is work left like any other change", async () => {
   for (const at of [{ loose: true }, { loose: true, ahead: 3 }]) {
     const { row, rest } = await sidebar({ workers: [rested("nav")], folders: { nav: at } });
-    assert.deepEqual([text(row("agent-section-status-idle")), text(row("mark-nav"))], ["Idle1", "Build2 of 5"]);
+    assert.deepEqual([text(row("agent-section-status-idle")), text(row("mark-nav"))], ["Nothing new1", "Build2 of 5"]);
     assert.match(text(rest("nav")), /not committed/);
   }
 });

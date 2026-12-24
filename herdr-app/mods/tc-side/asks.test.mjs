@@ -43,6 +43,18 @@ test("the board's numbered questions keep its order, the most urgent first, each
   ]);
 });
 
+test("a worker's line that waits on you can say what to do, or which question it's about", () => {
+  const of = (line) => heldOn(`## Workers\n- ${line}\n`).values().next().value;
+  assert.deepEqual(of("deps (t1, app): PR 614 is up; for you: try it on your phone. · me"), {
+    you: true,
+    line: "PR 614 is up; for you: try it on your phone. · me",
+    what: "Try it on your phone",
+    on: null,
+  });
+  assert.equal(of("ship-fun (t1pb, Opus high): round two is in, waits on 201; then builds the pick · me").on, "201");
+  assert.equal(of("ship-fun (t1pb, Opus high): waits on 201 · worker"), undefined);
+});
+
 test("a worker's line says what its push is held for, or that it waits on you, and nothing else on it does", () => {
   const held = (...lines) =>
     Object.fromEntries(
@@ -61,11 +73,14 @@ test("a worker's line says what its push is held for, or that it waits on you, a
       "- nav: app, the nav. Push held until the export is live · CI",
       "- docs (t7): app, the docs. **Push held for** the 2:30pm picks · me",
     ),
-    { nav: { says: "Waits until the export is live" }, docs: { you: true } },
+    {
+      nav: { says: "Waits until the export is live" },
+      docs: { you: true, line: "app, the docs. **Push held for** the 2:30pm picks · me", what: null, on: null },
+    },
   );
   assert.deepEqual(
     held("- search: app, a search for the held orders, opus medium · worker", "- list: app, plan approval · me"),
-    { list: { you: true } },
+    { list: { you: true, line: "app, plan approval · me", what: null, on: null } },
   );
   assert.deepEqual(
     held(
