@@ -115,6 +115,8 @@ import {
   linesAbove,
   readVisitor,
   state,
+  grouped,
+  reads,
   firstRun,
   setDone,
   setAllDone,
@@ -656,7 +658,7 @@ export default class Docs extends View {
       this.activity = new ActivityPage(cx);
       this.activity.pieces.waits = () => this.comingIn() && !this.activity.aim;
       this.activity.handBack = () => this.handle.focus();
-      this.home = new HomePage(this.activity.log, this.activity.onPage);
+      this.home = new HomePage(this.activity.log, this.activity.onPage, this.onlyPicture ? null : cx);
       this.rowViews = new RowViews(); // The list's.
       this.topRow = cx.new(PageRow, { own: this }); // For when it's alone in its tab, with no header over it.
       // Herdr makes scroll handles only outside a render, so each is made as its doc opens.
@@ -1177,6 +1179,8 @@ export default class Docs extends View {
         meanwhile: (docs) => {
           if (this.docs) return;
           this.docs = docs;
+          grouped(docs); // Both go through every doc, the first time by its words, which is too long for a draw.
+          reads(docs);
           if (!this.row && !this.onlyPicture) {
             this.tidyOpen(cx);
             this.listIn(cx);
@@ -3408,7 +3412,7 @@ export default class Docs extends View {
 
   sidebarRow(t, cx) {
     // The ones that need you are in the sidebar's Inbox section, with a count of their own.
-    this.unread = (this.docs && groupDocs(this.docs, state()).updated.length) || 0;
+    this.unread = (this.docs && grouped(this.docs).updated.length) || 0;
     // After the draw, since both draw again. macOS's own buttons come and go with full screen, which changes no size here.
     this.saying ??= cx.timer.after(0, () => {
       this.saying = null;

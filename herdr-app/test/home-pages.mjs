@@ -1,6 +1,7 @@
 // Home or Agents as Docs draws it, with nothing real behind it. The clock stands still, so how long a computer takes over
 // a test never counts as time gone by.
 import { host, find, loadMod, nested } from "./fake-host.mjs";
+import { RAW } from "./fake-modules/gpui-kit.mjs";
 
 export const TERMINAL = { pane: "p1", tab: "t1", terminal: "k1" },
   PAGE = { pane: "p2", tab: "t1", mod: "tc-docs" };
@@ -65,8 +66,17 @@ export async function homePage({ page = "home", width = 1490, height = 1000, ...
   const settle = async () => {
       for (let i = 0; i < 8; i++) await new Promise((resolve) => setImmediate(resolve));
     },
-    draw = () => docs.render(cx);
+    // Each part is a view of its own, told of what it shows right after the page's draw, and drawn then.
+    draw = () => {
+      const el = docs.render(cx),
+        { views } = docs.home;
+      views.settle(cx);
+      for (const id of views.draws.keys()) void views.views.get(id)?.entity[RAW].children;
+      return el;
+    };
   await settle();
+  // A press in a part runs as if on the page, which Herdr does a moment later, and a test would have to wait for each.
+  docs.home.onPage = (press) => press(cx);
   host.ran = [];
   return {
     docs,

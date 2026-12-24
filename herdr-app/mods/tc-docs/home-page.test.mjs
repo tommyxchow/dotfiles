@@ -1153,11 +1153,11 @@ test("Home's cards don't close up while the pointer is on the page, however long
   later(1400, () => over(true));
   for (const ms of [1600, 2200, 60_000]) {
     card(ms);
-    assert.ok(!page.docs.motion.folds.has("home-needs-question 1"), `still there after ${ms}`);
+    assert.ok(!page.it.needsMotion.folds.has("home-needs-question 1"), `still there after ${ms}`);
   }
   over(false);
   card(60_100);
-  assert.ok(page.docs.motion.folds.has("home-needs-question 1"), "once the pointer has gone, it goes");
+  assert.ok(page.it.needsMotion.folds.has("home-needs-question 1"), "once the pointer has gone, it goes");
 });
 
 // The pointer comes onto Home, or goes.
@@ -1384,7 +1384,7 @@ test("a card waiting under a pointer that went without a word goes at the next l
   later(100, () => page.draw());
   later(2000, () => {
     page.draw();
-    assert.ok(!page.docs.motion.folds.has("home-needs-question 1"));
+    assert.ok(!page.it.needsMotion.folds.has("home-needs-question 1"));
     const before = page.drew();
     page.soon();
     assert.equal(page.drew(), before, "nothing while it's there");
@@ -1398,7 +1398,7 @@ test("a card waiting under a pointer that went without a word goes at the next l
     page.draw();
   });
   host.state.window = was;
-  assert.ok(page.docs.motion.folds.has("home-needs-question 1"));
+  assert.ok(page.it.needsMotion.folds.has("home-needs-question 1"));
 });
 
 test("work a helper has, or agents that share a folder, says whose it could be, with what isn't pushed under a heading of its own", async () => {
@@ -2802,3 +2802,107 @@ test("a section that empties under the pointer comes back unlit, with no tooltip
   }
   assert.equal(page.views.get("docs").motion, motion);
 });
+
+// Herdr stops a draw at about 50ms, and shows an error over the page until one makes it. Here each look at the clock and at a doc takes a
+// while, so the page's draws are several times that long in all, as they are on a full processor.
+// The narrower page has its docs in one of two halves, with nothing for the other.
+for (const [width, more] of [
+  [1490, true],
+  [800, false],
+])
+  test(`on a computer many times too slow, Home still draws whole with 400 docs at ${width}, and no draw of it is stopped`, async () => {
+    const page = await mod({
+        width,
+        ...shared(
+          more ? asks([doc(1), doc(2)]) : CLEAR,
+          work(["ada", "bob", "cy"].map((name) => agent(name, "working"))),
+          {
+            "tc.docs": { since: 0, seen: {}, done: {}, opened: {} },
+          },
+        ),
+        entries: [
+          more && {
+            id: "s",
+            at: Date.now(),
+            kind: "shipped",
+            title: "The list is live",
+            more: "",
+            by: "hq",
+            repo: "",
+            links: [],
+          },
+        ].filter(Boolean),
+      }),
+      { docs, cx } = page,
+      waits = [],
+      stopped = [],
+      [clock, still] = [Date.now, Date.now()];
+    let now = still,
+      until = Infinity;
+    const takes = (ms) => {
+      now += ms;
+      if (now > until) throw new Error("interrupted");
+      return now;
+    };
+    docs.docs = Array.from({ length: 400 }, (_, n) => {
+      const verdict = { kind: "good", label: "Good", text: "it works" };
+      return Object.defineProperty(
+        {
+          key: `~/docs/d${n}/plan.md`,
+          path: `/fake/home/docs/d${n}/plan.md`,
+          title: `Doc ${n}`,
+          task: `d${n}`,
+          hash: `h${n}`,
+          at: still - n * 60_000,
+          blocks: [],
+          body: "",
+          words: 400,
+          minutes: 2,
+        },
+        "verdict",
+        { get: () => (takes(0.002), verdict) },
+      );
+    });
+    Object.defineProperty(page.it.log, "ready", { get: () => true, set() {} });
+    page.tick();
+    await page.settle();
+    cx.timer.after = (_ms, then) => waits.push(then);
+    const timed = (name, draw) => {
+      until = now + 50;
+      try {
+        return draw();
+      } catch (error) {
+        if (error.message !== "interrupted") throw error;
+        stopped.push(name);
+        return null;
+      } finally {
+        until = Infinity;
+      }
+    };
+    // Only what's on the page is drawn, as Herdr does.
+    const parts = (node) =>
+      !node || typeof node !== "object" ? [] : "released" in node ? [node] : (node[RAW]?.children ?? []).flatMap(parts);
+    Date.now = () => takes(0.3);
+    host.slow = true;
+    try {
+      let whole = null,
+        asked = true,
+        drawn = 0;
+      cx.notify = (one) => (asked ||= !one);
+      while (asked && drawn++ < 60) {
+        asked = false;
+        const page = timed("the page", () => docs.render(cx));
+        for (const { view } of parts(page)) timed("a part", () => view.render(cx));
+        whole = page ?? whole;
+        for (const then of waits.splice(0)) then(cx);
+      }
+      assert.deepEqual(stopped, []);
+      assert.ok(!asked, "and it comes to rest");
+      const says = text(whole);
+      for (const words of ["Doc 0", ...(more ? ["The list is live", "Pick 1"] : [])])
+        assert.ok(says.includes(words), words);
+    } finally {
+      Date.now = clock;
+      host.slow = false;
+    }
+  });

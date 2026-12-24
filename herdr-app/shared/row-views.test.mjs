@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, nested, text } from "../test/fake-host.mjs";
 
-const { RowViews, onView } = await loadMod("../shared/row-views.js"),
+const { Round, RowViews, onView } = await loadMod("../shared/row-views.js"),
   { HoverCards } = await loadMod("../shared/hover-card.js"),
   { tipOn } = await loadMod("../shared/tip.js");
 const { Motion } = await import("./motion.js"),
@@ -104,6 +104,7 @@ test("the list draws none of its rows again once each is a view of its own", () 
   it.draw();
   assert.deepEqual(it.drew, []);
   assert.equal(text(it.draw()), "ab");
+  it.draw();
   it.pass(0);
   assert.deepEqual([...new Set(it.told)], ["a", "b"], "but tells each one, since what it shows can have changed");
 });
@@ -200,4 +201,68 @@ test("what a press on the view puts off is run on the view too, and drawn", asyn
   await turn();
   await turn();
   assert.deepEqual(drawn, ["view", "view"], "and what it read shows");
+});
+
+// Four parts, of which `cut` ones are always cut off as they're drawn, on a computer where each takes all the time there is.
+for (const cut of [null, "a", "c", "d"])
+  test(`each part of a page gets its turn and then the page rests${cut ? `, also with ${cut} cut off each time` : ""}`, () => {
+    const round = new Round(),
+      had = new Map(),
+      waits = [];
+    let asked = true,
+      drawn = 0;
+    const cx = { timer: { after: (_ms, then) => waits.push(then) }, notify: () => (asked = true) };
+    while (asked && drawn < 60) {
+      asked = false;
+      drawn++;
+      const motion = { spent: 0 };
+      try {
+        round.draw(cx, () => {
+          for (const id of ["a", "b", "c", "d"]) {
+            if (!round.has(id, motion)) continue;
+            motion.spent += 25;
+            if (id === cut) throw new Error("interrupted");
+            had.set(id, drawn);
+          }
+        });
+      } catch {
+        asked = true; // As a look a moment later asks, for one that was cut off (motion.js).
+      }
+      for (const then of waits.splice(0)) then(cx);
+    }
+    assert.ok(!asked, "it comes to rest");
+    assert.deepEqual(
+      [...had.keys()].sort(),
+      ["a", "b", "c", "d"].filter((id) => id !== cut),
+    );
+    assert.ok(Math.min(...had.values()) > 4, "and each is drawn again after a round that took several draws");
+  });
+
+test("one put out as its page went is drawn again on the way back, also when the first draw has no time for it", () => {
+  host.reset({});
+  const views = new RowViews(["a"]),
+    waits = [],
+    told = [];
+  const cx = {
+    new: (View, props) => nested(View, props, cx),
+    notify: (one) => told.push(one),
+    spawn() {},
+    timer: { after: (_ms, fn) => waits.push(fn) },
+  };
+  views.ahead(cx);
+  const { entity } = views.views.get("a");
+  const draw = (row) => {
+    const t = new Motion().on(theme(), cx);
+    const el = views.drawing(cx, () => div().children([row(t)].filter(Boolean)));
+    text(el);
+    waits.splice(0).forEach((fn) => fn(cx));
+  };
+  const whole = (t) => views.row(t, "a", () => div().child("a"), { look: "1" });
+  draw(whole);
+  views.views.get("a").motion.over.add("lit");
+  views.putOut();
+  draw(() => views.still("a"));
+  told.length = 0;
+  draw(whole);
+  assert.deepEqual(told, [entity]);
 });

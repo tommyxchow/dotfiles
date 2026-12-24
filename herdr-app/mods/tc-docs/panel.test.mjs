@@ -117,7 +117,7 @@ async function page(width = 1400) {
   docs.pieces.ahead = Infinity; // The whole doc, so a test finds any piece of it.
   // A slow draw leaves rows of the list for the next one, which a test on a busy computer would miss.
   Object.defineProperty(docs.motion, "spent", { get: () => 0, configurable: true });
-  if (docs.activity) docs.activity.onPage = (press) => press(cx); // A press on a row runs at once.
+  for (const page of [docs.activity, docs.home]) if (page) page.onPage = (press) => press(cx); // A press on a row runs at once.
   await settle();
   docs.width = width;
   const { PageBar } = await loadMod("../shared/page-bar.js"),
@@ -129,6 +129,7 @@ async function page(width = 1400) {
 function withRow(docs, row, cx) {
   const page = docs.render(cx);
   if (docs.row || docs.sender) return page; // Neither has one.
+  docs.home.views.settle(cx); // Which Herdr does a moment after the draw.
   row.width = docs.width;
   row.press = (command) => docs.runCommand(`press=${command}`, cx);
   const drawn = row.draw(row.motion.on(theme(), cx), { pane: docs.me ?? "p2", tab: docs.at }, docs.bar(), cx);

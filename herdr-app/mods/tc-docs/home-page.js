@@ -51,7 +51,7 @@ import {
   usualIn,
   withNone,
 } from "./shared/projects.js";
-import { RowViews } from "./shared/row-views.js";
+import { Round, RowViews } from "./shared/row-views.js";
 import { changeKey } from "./shared/changed.js";
 import { Clicks } from "./shared/work-rows.js";
 import { scrollAnchor } from "./shared/page.js";
@@ -106,11 +106,12 @@ const workIn = ({ url, address, by }) => {
 };
 // A list as the project shown has it. One that needs you shows with no project known too, and says so.
 function shownIn(list, projectOf, loose, needsYou) {
-  if (!only()) return list;
+  const shown = only();
+  if (!shown) return list;
   return oneRead(() =>
     list.filter((one) => {
       const project = projectOf(one);
-      return isOurs(project, loose) || (!project && needsYou(one));
+      return isOurs(project, loose, shown) || (!project && needsYou(one));
     }),
   );
 }
@@ -169,8 +170,9 @@ const sidebarOpen = () => {
 };
 
 export class HomePage {
-  // `log` is the activity log, which the Activity page reads too, and `onPage` runs a press as if on the page (row-views.js).
-  constructor(log, onPage = () => {}) {
+  // `log` is the activity log, which the Activity page reads too, `onPage` runs a press as if on the page (row-views.js), and `cx` can
+  // make views, as in the page's `init`.
+  constructor(log, onPage = () => {}, cx = null) {
     this.log = log;
     this.onPage = onPage;
     // For what a section starts that outlasts its own view, like a picture being read.
@@ -185,7 +187,10 @@ export class HomePage {
         .concat(SECTIONS.halves.flat().map(wideName), ON_AGENTS)
         .concat([HOME, AGENTS].flatMap((id) => [`bar-${id}`, `unplaced-${id}`])),
     );
+    if (cx) this.views.ahead(cx); // So each part has a draw of its own from the first one on.
+    this.round = new Round();
     this.parts = new Map();
+    this.had = new Map(); // By a part's id: whether the last draw of it had anything, and how many of the lines to spare it took.
     this.lines = new Map(); // How many of the lines to spare each of LISTS has on screen.
     this.clicks = new Clicks();
     this.looked = new LastLook();
@@ -326,7 +331,25 @@ export class HomePage {
 
   // `id` is its view's name. One out of the activity log or the docs has a skeleton over it until those are read.
   part(t, view, part, cx, id = part.name) {
+    const { spare } = view,
+      { used } = spare;
+    if (!this.round.has(id, view.motion)) return this.asItWas(t, view, part, id);
     const el = this.drawn(t, view, part, cx, id);
+    this.had.set(id, { any: Boolean(el), used: spare.used - used });
+    return this.lateIn(t, view, part, el);
+  }
+  // One this draw has no time for, with the lines to spare it took. One never drawn has only the room it had the last time Herdr ran.
+  asItWas(t, view, part, id) {
+    const { any = true, used = 0 } = this.had.get(id) ?? {};
+    if (!any) return this.lateIn(t, view, part, null);
+    view.spare.used += used;
+    view.spare.left -= used;
+    const el = this.views.still(id);
+    if (el) return this.lateIn(t, view, part, el);
+    const px = this.skeleton.tall(part.name);
+    return px ? div().h(px).flex_none() : div(); // It still counts, as which columns there are goes by what has something.
+  }
+  lateIn(t, view, part, el) {
     if (!isLate(part.name)) return el;
     return this.skeleton.part(t, part.name, el, {
       ready: view.log.ready,
@@ -547,7 +570,7 @@ export class HomePage {
   // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, docs, chip, show(id), actionOn(path), follow(link) }, where `top` is
   // how far under the bar a page starts and `docs` every doc, or null until they've been read, `cheer()` the line under an all clear, `chip(t, doc)` says what kind one is, and `looking` whether the page is on screen in the window in front.
   draw(t, id, page, cx) {
-    return this.views.drawing(cx, () => this.whole(t, id, page, cx));
+    return this.views.drawing(cx, () => this.round.draw(cx, () => this.whole(t, id, page, cx)));
   }
   whole(
     t,
@@ -573,23 +596,28 @@ export class HomePage {
     if (window()?.visible) this.look();
     this.staleDrawn = this.isStale();
     this.minute = Math.floor(Date.now() / 60_000);
-    this.rest.waits = false;
+    const { goesOn } = this.round; // Then what the parts before it asked for still counts.
+    if (!goesOn) this.rest.waits = false;
     const at = layoutOf(width, height),
       now = Date.now(),
       { data } = this,
       scroll = this.scrolls.get(id);
     this.skeleton.lies(at);
     motion.back = Math.max(motion.back, this.awake); // A step that changed while the page was away isn't walked to.
-    this.looks.want([]);
+    if (!goesOn) {
+      // For this draw only.
+      this.looks.want([]);
+      this.pictures.want([]);
+    }
     this.looks.cx = cx;
-    this.pictures.want([]); // For this draw only.
     const work = this.fresh(WORK, now),
       kept = work && !work.stale ? this.heldRows.asks : null,
       beside = new Set(sidebarOpen() ? (kept ?? work)?.listed : []),
       unlisted = (rows) => rows.filter(({ id }) => !beside.has(id)),
       crew = crewOf(work, kept?.agents, kept ? kept.needs : this.fresh(NEEDS, now)?.items),
       loose = Boolean(only()) && this.looseIn === only(),
-      isShown = (project) => isOurs(project, loose),
+      onlyOne = only(),
+      isShown = (project) => isOurs(project, loose, onlyOne),
       isStuck = (agent) => agent.state === "blocked",
       ours = (agents) => shownIn(agents, projectOf, loose, isStuck),
       reviews = shownIn(kept?.reviews ?? work?.reviews ?? [], workIn, loose, () => true), // Each waits for you.

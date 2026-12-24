@@ -88,22 +88,28 @@ export const noneHere = () => `Nothing${inOnly()} needs you`;
 
 // Whether it's known to be another project's than the one shown. For what needs you, and for the Inbox, that's all that's kept
 // out of sight, so one that no project is known for shows, and says so with `placeOf`.
-export const isElsewhere = (project) => Boolean(project && only() && project !== only());
+export const isElsewhere = (project, shown = only()) => Boolean(project && shown && project !== shown);
 // In one reading, since a click has a long list go through it too, and outside a draw each look copies what was shared.
 export const here = (list, projectOf) =>
-  oneRead(() => (only() ? list.filter((one) => !isElsewhere(projectOf(one))) : list));
+  oneRead(() => {
+    const shown = only(); // Once for them all, here and below: looking it up for each of several hundred docs is most of a draw.
+    return shown ? list.filter((one) => !isElsewhere(projectOf(one), shown)) : list;
+  });
 // The same for everything else, where only the project's own shows. What none is known for is `unplaced`, and goes behind one
 // quiet line at the end of the list, so nothing is lost and nothing is passed off as the project's. `loose` is once that was pressed.
-export const isOurs = (project, loose = false) => !only() || project === only() || (loose && !project);
+export const isOurs = (project, loose = false, shown = only()) => !shown || project === shown || (loose && !project);
 export const ours = (list, projectOf, loose = false) =>
-  oneRead(() => (only() ? list.filter((one) => isOurs(projectOf(one), loose)) : list));
+  oneRead(() => {
+    const shown = only();
+    return shown ? list.filter((one) => isOurs(projectOf(one), loose, shown)) : list;
+  });
 export const unplaced = (list, projectOf) => oneRead(() => (only() ? list.filter((one) => !projectOf(one)) : []));
 export const withNone = (many) => `${many} with no project`;
 export const placeOf = (project) => (project ? inProject(project) : only() ? "no project" : "");
 // What needs you in the others, for the line that brings it back: "3 more in billing and blog", without
 // the "more" where nothing else is listed, or null with none.
 export function elsewhere(list, projectOf) {
-  const names = [...new Set(list.map(projectOf).filter(isElsewhere))],
+  const names = [...new Set(list.map(projectOf).filter((project) => isElsewhere(project)))],
     many = list.filter((one) => isElsewhere(projectOf(one))).length;
   return many
     ? `${many}${many < list.length ? " more" : ""} in ${names.length > 2 ? `${names.length} other projects` : names.join(" and ")}`

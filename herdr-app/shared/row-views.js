@@ -9,6 +9,9 @@ import { dress } from "./look.js";
 import { Motion, NEXT } from "./motion.js";
 import { Tips } from "./tip.js";
 
+// How much of its 50ms a draw may take before what's left of it waits, as a page's pieces have it (page.js).
+const ENOUGH = 20;
+
 export class Row extends View {
   init({ own }) {
     this.own = own;
@@ -16,6 +19,8 @@ export class Row extends View {
     this.motion.own = own;
   } // Which is how a card knows its row's view.
   render(cx) {
+    if (!this.own.list) return div(); // Made ahead, and nothing to show yet.
+    this.own.drawn = true;
     return this.motion.drawing(cx, () => this.draw(cx));
   }
   draw(cx) {
@@ -71,6 +76,8 @@ export function onView(cx) {
   return run;
 }
 
+const boxOf = (id, { entity }) => v_flex().id(`view-${id}`).relative().flex_none().child(entity);
+
 // One view's rows. It draws itself in `drawing`, and each row through `row`.
 export class RowViews {
   // `keeps` are ids whose views stay while the view shows something else, so coming back isn't drawn twice to make them again.
@@ -80,6 +87,18 @@ export class RowViews {
     this.draws = new Map();
     this.keeps = new Set(keeps);
   } // By a row's id: { entity, draw, list }, and what the last whole draw drew.
+
+  // Makes the views of the kept ones before the first draw, from where a view can be made, like `init`. Otherwise that draw has all of them
+  // in it, and where Herdr cuts it off none is ever made, so every draw after it is as long and is cut off too (Home, 2026-12-24).
+  ahead(cx) {
+    if (checking()) return;
+    for (const id of this.keeps) if (!this.views.has(id)) this.make(cx, id, {});
+  }
+  make(cx, id, now) {
+    const own = { ...now, told: now };
+    own.entity = cx.new(Row, { own });
+    this.views.set(id, own);
+  }
 
   // `most` is how many rows with no view yet are drawn here, about as many as are in sight. A row past those that says how `tall` it
   // is leaves only its room until its view is there, a moment later, or a long list would draw each row twice as it first shows.
@@ -105,11 +124,9 @@ export class RowViews {
     if (checking()) return draw(t);
     if (this.now.has(id)) return draw(t); // A second one called the same: a view is one row's.
     this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}` });
-    const own = this.views.get(id);
+    const own = this.first(id);
     if (!own && (--this.left < 0 || this.full()) && tall !== null) return div().h(tall).flex_none();
-    return own
-      ? v_flex().id(`view-${id}`).relative().flex_none().child(own.entity).children([over].flat().filter(Boolean))
-      : draw(t);
+    return own ? boxOf(id, own).children([over].flat().filter(Boolean)) : draw(t);
   }
 
   // Any other part of the view as one of its own, in `box`, which says where it is: a scroll bar or a menu's button, beside a
@@ -118,7 +135,26 @@ export class RowViews {
   part(t, id, draw, box, { look = null } = {}) {
     if (checking()) return box.child(draw(t));
     this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}` });
-    return box.child(this.views.get(id)?.entity ?? draw(t));
+    return box.child(this.first(id)?.entity ?? draw(t));
+  }
+  // A row's view. One made ahead draws right after the list does, so it's told what already here.
+  first(id) {
+    const own = this.views.get(id);
+    if (own && !own.drawn) this.tell(own, this.now.get(id));
+    return own;
+  }
+
+  tell(own, now) {
+    own.told = now;
+    Object.assign(own, now);
+  }
+
+  // For a draw with no time left for this one: its view as it is, or null where it has drawn nothing yet.
+  still(id) {
+    const own = this.views.get(id);
+    if (!own?.drawn || this.now.has(id)) return null;
+    this.now.set(id, own.told); // So it isn't drawn again for this.
+    return boxOf(id, own);
   }
 
   // For when the view shows something else in the rows' place. They're made again after it, since Herdr never says the pointer
@@ -147,14 +183,12 @@ export class RowViews {
     for (const [id, now] of this.draws) {
       const own = this.views.get(id);
       if (own) {
-        const same = now.look !== null && now.look === own.look;
-        Object.assign(own, now);
+        const same = now === own.told || (now.look !== null && now.look === own.look);
+        if (now !== own.told) this.tell(own, now); // Or one left as it was would take back a look that was put out.
         if (!same) cx.notify(own.entity);
         continue;
       }
-      const next = { ...now };
-      next.entity = cx.new(Row, { own: next });
-      this.views.set(id, next);
+      this.make(cx, id, now);
       made = true;
     }
     for (const [id, own] of this.views) {
@@ -175,5 +209,51 @@ export class RowViews {
       this.views.delete(id);
     }
     if (made) cx.notify();
+  }
+}
+
+// The parts of a page whose draw may run out of time, as Herdr cuts a long one off and lays an error over the page. Once a draw has
+// taken ENOUGH, the parts left stay as they were, and the draw right after goes on from there, so each gets its turn however slow the
+// computer is. One that was being drawn as Herdr cut it off stays as it was too, and has another go once the others had theirs.
+export class Round {
+  constructor() {
+    this.left = null; // The part to go on from: the first with no time left for it, or the one that was cut off.
+    this.goesOn = false; // Whether the draw to come goes on from it.
+    this.again = false; // Whether this is the last pass, after a round that took several draws.
+    this.at = null; // The part being drawn, until the draw is whole.
+  }
+  draw(cx, draw) {
+    this.skips = this.at;
+    if (this.at !== null) Object.assign(this, { left: this.at, goesOn: true });
+    const from = this.goesOn ? this.left : null;
+    // Anything else that draws the page meanwhile starts a round of its own.
+    if (from === null && !this.asked) this.again = false;
+    Object.assign(this, { from, any: false, asked: false, goesOn: from !== null, left: null, at: null });
+    const el = draw();
+    this.at = null;
+    this.goesOn = false;
+    const next = (change) =>
+      cx.timer.after(0, (cx) => {
+        Object.assign(this, change);
+        cx.notify();
+      });
+    if (this.left !== null) next({ goesOn: true });
+    // What was asked for while a round went on may be about a part that had its turn by then, or the round went on from one that has gone.
+    else if (from !== null && (!this.again || this.from !== null)) next({ again: true, asked: true });
+    return el;
+  }
+  // Whether the part `id` is drawn now. The first that's due always is, however late, or none ever would be.
+  has(id, motion) {
+    if (this.from === id) {
+      this.from = null;
+      if (this.skips === id) return false;
+    }
+    if (this.from !== null || this.left !== null) return false;
+    if (this.any && motion.spent >= ENOUGH) {
+      this.left = id;
+      return false;
+    }
+    this.at = id;
+    return (this.any = true);
   }
 }

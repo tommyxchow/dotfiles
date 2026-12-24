@@ -5,7 +5,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { aboutOf } from "./about.js";
-import { gist, groupDocs, isReport } from "./docs.js";
+import { gist, isReport } from "./docs.js";
 import { count, day } from "./shared/format.js";
 import { drawnPx, textPx, wide } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
@@ -24,7 +24,7 @@ import {
 } from "./home-parts.js";
 import { KIND_AT, LEAD } from "./home-style.js";
 import { readFirst } from "./reads.js";
-import { reads, state } from "./store.js";
+import { grouped, reads } from "./store.js";
 import { inProject } from "./shared/projects.js";
 
 // The first line of a doc's own TL;DR, or where it stands for one with none.
@@ -32,7 +32,7 @@ const saysOf = (doc) => aboutOf(doc).line || gist(doc);
 
 // What Home can list of `docs`: the unread ones, and the rest without those only there to look up.
 const listed = (docs) => {
-  const { updated, rest } = groupDocs(docs, state());
+  const { updated, rest } = grouped(docs);
   return { updated, rest: rest.filter((doc) => !["report", "guide"].includes(aboutOf(doc).kind.id)) };
 };
 export const canList = (docs, one) => {

@@ -40,6 +40,7 @@ const shape = (node) => JSON.stringify(plain(node));
 // Has the views made with `cx` from here on keep their draws. The function it gives settles the list, as `draw` and what its
 // draw put off do together, and names the rows that then don't show what they would if they were drawn now.
 export function keepRows(cx, views, settle) {
+  views.views.clear(); // Those made ahead, with another `cx`.
   const kept = new Map(),
     own = new Map(),
     { notify } = cx;

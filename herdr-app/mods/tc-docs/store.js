@@ -16,6 +16,7 @@ import {
   changedPieces,
   needsYou,
   isReport,
+  groupDocs,
   findRepeats,
   lastAsked,
   verdictIn,
@@ -80,6 +81,7 @@ const mine = {
     out = true;
     parsed.clear();
     reading.clear();
+    worked.clear();
     latest = null;
     forgetSaved();
   },
@@ -589,7 +591,27 @@ export function picturesNew(doc) {
   pictured.set(doc, { before, many });
   return many;
 }
-export const reads = (docs = latest ?? []) => readsIn(docs, state(), isRewritten);
+// Both of these go through every doc, and Home and the sidebar's row ask at each draw. So what came out is kept until the docs are read
+// again, one is opened, read or waved off, or the hour is another, as a doc gets too old by the day.
+const HOUR = DAY / 24,
+  worked = new Map(); // By what works it out: { now, made }.
+function keptWhile(make) {
+  return (docs) => {
+    const now = [docs, JSON.stringify(readShared(STATE) ?? null), readLines, Math.floor(Date.now() / HOUR)],
+      was = worked.get(make);
+    if (was && now.every((one, i) => one === was.now[i])) return was.made;
+    const made = make(docs, state());
+    worked.set(make, { now, made });
+    return made;
+  };
+}
+const readsNow = keptWhile((docs, s) => readsIn(docs, s, isRewritten));
+export const reads = (docs = latest ?? []) => readsNow(docs);
+// Not those that need you, since which of them asked last changes with the answers.
+export const grouped = keptWhile((docs, s) => {
+  const { updated, rest } = groupDocs(docs, s);
+  return { updated, rest };
+});
 function publishReads() {
   if (!latest) return; // A page can have a doc up before the list is read, and the Inbox would lose its row till then.
   const list = reads()
@@ -656,8 +678,12 @@ const loadLines = async () => {
   try {
     const kept = JSON.parse((await readTextFile(`${slash(appHome())}/${LINES}`)) ?? "{}");
     if (!linesHere)
-      for (const key of new Set([...Object.keys(kept), ...Object.keys(readLines)]))
-        readLines[key] = { ...kept[key], ...readLines[key] };
+      readLines = Object.fromEntries(
+        [...new Set([...Object.keys(kept), ...Object.keys(readLines)])].map((key) => [
+          key,
+          { ...kept[key], ...readLines[key] },
+        ]),
+      );
   } catch {} // None yet.
   linesHere = true;
 };
