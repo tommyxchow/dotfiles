@@ -28,7 +28,14 @@ const linksOf = (file) => {
     const beside = /readdirSync\((?:here|HERE)\)/.test(text)
       ? files.filter((one) => path.posix.dirname(one) === path.posix.dirname(file))
       : [];
-    links.set(file, new Set([...beside, ...[...text.matchAll(QUOTED)].flatMap(([, , name]) => named(file, name))]));
+    // One that reads every file of a kind covers each of them.
+    const globbed = [...text.matchAll(/globSync\("([^"]+)"/g)].flatMap(([, glob]) =>
+      files.filter((one) => path.posix.matchesGlob(one, `**/${glob}`)),
+    );
+    links.set(
+      file,
+      new Set([...beside, ...globbed, ...[...text.matchAll(QUOTED)].flatMap(([, , name]) => named(file, name))]),
+    );
   }
   return links.get(file);
 };

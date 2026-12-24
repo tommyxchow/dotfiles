@@ -1316,9 +1316,9 @@ export default class Docs extends View {
     const turns = Boolean(want.pane) && !want.path && !want.stays; // A press on a page's button, which the fill slides for.
     if (turns) hush(SLIDES);
     // The first list can take longer than a request stays good for, and one you made in that time is still what you want.
-    const fresh = Date.now() - want.at <= HANDOFF_MS || this.waited === want.at;
+    const fresh = Date.now() - want.at <= HANDOFF_MS || this.waitsFor === want.at;
     if (want.path && !this.docs) {
-      if (fresh) this.waited = want.at;
+      if (fresh) this.waitsFor = want.at;
       if (this.error && fresh) this.readSince(want.at, cx); // They may be readable now.
       return;
     }

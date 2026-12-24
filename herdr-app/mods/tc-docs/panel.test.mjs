@@ -365,6 +365,8 @@ test("a doc pressed while the first list loads opens however long that takes, an
   };
   assert.equal(await waits(false), null, "one from before the page was there");
   assert.equal(await waits(true), "The report");
+  Object.assign(docs, { width: 900, height: 900 });
+  assert.match(text(docs.render(cx)), /The report/, "and its page still draws");
 });
 
 test("as Herdr starts, the last list's docs are read while the system still lists them, and one that's gone stays out", async (t) => {
