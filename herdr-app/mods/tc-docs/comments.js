@@ -6,6 +6,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
 import { whenIn } from "./docs.js";
 import { WHOLE, anchorOf, followParts, followed, placeOf, saidOf } from "./comment-store.js";
+import { caretInSight, setWords } from "./shared/caret-in-sight.js";
 import { commentsOn, keepComments, received } from "./shared/doc-comments.js";
 import { keyNow } from "./store.js";
 import {
@@ -91,6 +92,7 @@ export class Comments {
         return { page: this.box?.key ?? null, box: "comment", comment: this.box, held: this.stands?.() };
       });
     input.on("change", (_e, cx) => {
+      caretInSight(input, cx);
       const text = input.value(),
         box = this.box;
       if (!box || input !== this.input || text === box.text) return;
@@ -106,6 +108,7 @@ export class Comments {
       cx.notify();
     });
     input.on("focus", (_e, cx) => {
+      caretInSight(input, cx);
       this.focused = true;
       typing();
       cx.notify();
@@ -178,14 +181,14 @@ export class Comments {
       if (!saved || (saved.text === box.text && !moved)) return false;
       if (moved) box.on = saved.on;
       box.text = saved.text;
-      this.input.set_value(saved.text);
+      setWords(this.input, saved.text);
       return true;
     }
     if (box && (box.typed || (own ? own.text === box.text : !box.kept))) return false;
     const next = own ?? (opens ? drafts.findLast(({ on }) => on.kind !== "doc") : null); // One on the whole doc would take the bar's place, so it waits at the end.
     if (!next && !box) return false;
     this.box = next ? { ...next, key: doc.key, kept: true, typed: 0 } : null;
-    if (next) this.input.set_value(next.text);
+    if (next) setWords(this.input, next.text);
     return true;
   }
   tick(doc) {
@@ -209,7 +212,7 @@ export class Comments {
   start(doc, box) {
     this.settle(doc);
     this.box = { key: doc.key, kept: false, typed: 0, fresh: true, ...box };
-    this.input.set_value(box.text);
+    setWords(this.input, box.text);
     this.goOn();
   }
   // The one typed in as Docs was reloaded goes on, an empty one too.
@@ -283,7 +286,7 @@ export class Comments {
       return;
     }
     Object.assign(box, { text: `${box.text.trimEnd()}\n${quote}`, typed: Date.now(), fresh: true });
-    this.input.set_value(box.text);
+    setWords(this.input, box.text);
     this.goOn();
   }
   edit(doc, id) {

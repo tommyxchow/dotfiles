@@ -7,6 +7,7 @@
 
 import { TextareaState } from "gpui-base";
 import { briefly, idOf } from "./answering.js";
+import { caretInSight, setWords } from "./shared/caret-in-sight.js";
 import { KeepTyping } from "./shared/keep-typing.js";
 
 const ROWS = 8;
@@ -39,6 +40,7 @@ export class OwnWords {
   }
 
   came(cx) {
+    caretInSight(this.input, cx);
     this.focused = true;
     keeps.on(this.input, () => {
       this.keep();
@@ -70,6 +72,7 @@ export class OwnWords {
     return this.answering.kept(this.at.ask).note ?? "";
   }
   changed(cx) {
+    caretInSight(this.input, cx);
     const words = this.input.value();
     if (words === this.words) return;
     this.before = this.words;
@@ -93,7 +96,7 @@ export class OwnWords {
     if (words[start - 1] !== "\n") return;
     const without = words.slice(0, start - 1) + words.slice(start),
       back = had.length > without.length ? had : without;
-    this.input.set_value(back);
+    setWords(this.input, back);
     this.input.set_selected_range({ start: start - 1, end: start - 1 });
     this.words = back;
     if (this.untouched && back === this.before) this.typed = 0; // Enter alone typed nothing.
@@ -171,7 +174,7 @@ export class OwnWords {
   }
   put(words) {
     if (this.input.value() !== words) {
-      this.input.set_value(words);
+      setWords(this.input, words);
       this.input.set_selected_range({ start: words.length, end: words.length });
     } // To go on at their end.
     this.words = this.before = this.had = words;
@@ -195,7 +198,7 @@ export class OwnWords {
   comeBack(back) {
     const { words: had } = back.was,
       kept = this.kept();
-    if (back.input.value() === had && kept !== had) back.input.set_value(kept); // It went, or was changed in its doc, meanwhile.
+    if (back.input.value() === had && kept !== had) setWords(back.input, kept); // It went, or was changed in its doc, meanwhile.
     this.had = had;
     keeps.give(
       back,

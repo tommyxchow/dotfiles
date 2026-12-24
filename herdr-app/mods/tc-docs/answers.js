@@ -8,6 +8,7 @@ import { home, run, shared, setShared, terminals } from "herdr";
 import { isFinished, needsYou, taskName, whenIn } from "./docs.js";
 import { questionsIn, missedSome, pictureOf, isAnswered, leavesOut, answerText } from "./questions.js";
 import { commentsText } from "./comment-store.js";
+import { caretInSight, setWords } from "./shared/caret-in-sight.js";
 import { COMMENTED, COMMENTS, commentsOn, commentsWent, countOf, unsentOn, wayOf } from "./shared/doc-comments.js";
 import { lookClose } from "./pins.js";
 import { copyImage, state, setDone, askAgain, followSends, keyNow, stillAsRead } from "./store.js";
@@ -1154,7 +1155,7 @@ export class Answers {
             known.input.value().trim() === (isOut(said[q.key]) ? said[q.key].note.trim() : said[q.key]?.told?.text)) &&
           known.input.value() !== kept
         )
-          known.input.set_value(kept);
+          setWords(known.input, kept);
         continue;
       }
       const input = TextareaState.new({ placeholder: NOTE_HINT, value: kept }),
@@ -1166,6 +1167,7 @@ export class Answers {
           return { page: note.doc.key, box: "note", key: note.q.key, words: input.value(), held: this.stands?.() };
         });
       input.on("change", (_e, cx) => {
+        caretInSight(input, cx);
         const value = input.value(),
           filled = Boolean(value.trim());
         if (!note.typed) {
@@ -1184,6 +1186,7 @@ export class Answers {
         cx.notify();
       });
       input.on("focus", (_e, cx) => {
+        caretInSight(input, cx);
         note.focused = true;
         typing();
         this.grew?.(cx);
@@ -1207,7 +1210,7 @@ export class Answers {
     const { key, words: had } = typed.was,
       note = this.notes.get(this.noteKey(doc, { key })),
       kept = this.boxed(doc, { key });
-    if (typed.input.value() === had && kept !== had) typed.input.set_value(kept); // It went, or was reworded elsewhere, meanwhile.
+    if (typed.input.value() === had && kept !== had) setWords(typed.input, kept); // It went, or was reworded elsewhere, meanwhile.
     if (note) {
       this.writing = { key: note.key, question: key };
       note.focused = keeps.has(typed);
@@ -1315,7 +1318,8 @@ export class Answers {
         [q.key]: { ...said[q.key], note, returned: false, asked: this.about(doc, q) },
       },
     });
-    this.notes.get(this.noteKey(doc, q))?.input.set_value(note);
+    const box = this.notes.get(this.noteKey(doc, q));
+    if (box) setWords(box.input, note);
   }
   // Who was told of its last round stays with it.
   about(doc, q) {

@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { paste } from "../../test/paste.mjs";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7585,4 +7586,11 @@ test("a doc's bar hears every question with its answer, and one Send takes just 
   assert.match(sent.find(([, to]) => to === "t1")[2], /^10b[^]*More room, please/, "with the comment on its doc");
   assert.notEqual(rows()[10]?.sent, false);
   assert.ok(kept(REPORT).list.every((one) => one.sent));
+});
+
+test("a long dictation into the box under a question ends with its last words in sight", async () => {
+  const { row, cx } = await answerHQ();
+  unfold(row, "10", cx);
+  assert.ok(paste(ownBox(), "word ".repeat(700), cx) > 0);
+  assert.ok(paste(ownBox(), "word ".repeat(700), cx, "focus") > 0);
 });

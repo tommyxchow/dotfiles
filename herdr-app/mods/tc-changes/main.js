@@ -294,6 +294,7 @@ import { Reader } from "./reader-view.js";
 import { DIFF_FORMAT, isLink, shortNames, splitDiff } from "./reader.js";
 import { rowText, rowTint } from "./row-text.js";
 import { GUESS_FILES, namesCheckout, planProgress, planCount } from "./plan.js";
+import { caretInSight, setWords } from "./shared/caret-in-sight.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
 import { closeTab } from "./shared/close-tab.js";
@@ -855,6 +856,7 @@ export default class Changes extends View {
     this.comment = TextareaState.new({ placeholder: "Comment on these lines" });
     this.comment.set_auto_grow(1, BOX_ROWS);
     this.comment.on("change", (_e, cx) => {
+      caretInSight(this.comment, cx);
       const hadDraft = Boolean(this.draft.trim()),
         words = this.comment.value();
       if (words === this.draft) return;
@@ -887,6 +889,7 @@ export default class Changes extends View {
         machine: this.on,
       }));
     this.comment.on("focus", (_e, cx) => {
+      caretInSight(this.comment, cx);
       this.commenting = true;
       typing(this.comment, "comment");
       cx.notify();
@@ -1648,7 +1651,7 @@ export default class Changes extends View {
   // The box's text and the field's, with the cursor at its end.
   setDraft(text) {
     this.draft = text;
-    this.comment.set_value(text);
+    setWords(this.comment, text);
     this.comment.set_selected_range({ start: text.length, end: text.length });
   }
 
@@ -1769,7 +1772,7 @@ export default class Changes extends View {
       } else if (editing) {
         words = [stash?.draft, words].filter(Boolean).join("\n\n");
         if (box === "comment") {
-          typed.input.set_value(words);
+          setWords(typed.input, words);
           typed.input.set_selected_range({ start: words.length, end: words.length });
         }
       }
@@ -2950,7 +2953,7 @@ export default class Changes extends View {
       this.editing = null;
       this.stash = null;
       this.draft = "";
-      this.comment.set_value("");
+      setWords(this.comment, "");
       this.filter = "";
       this.filterInput.set_value("");
       this.revealed = new Set();

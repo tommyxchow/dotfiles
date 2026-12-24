@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod as load, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
 import { InputState } from "../../test/fake-modules/gpui-base.mjs";
+import { paste } from "../../test/paste.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { ROW } from "../../shared/look.js";
 
@@ -3181,4 +3182,11 @@ test("with another checkout gone to while Changes loads, what was typed waits in
       editing ? ["double it here", "half a"] : ["Old words", "double it here"],
     );
   }
+});
+
+test("a long dictation into a comment ends with its last words in sight, and one opened again goes on there", async () => {
+  const { panel } = await followingPanel();
+  panel.sel = { path: "src/a.js", a: 3, b: 4 };
+  assert.ok(paste(panel.comment, "word ".repeat(700), cx) > 0);
+  assert.ok(paste(panel.comment, "word ".repeat(700), cx, "focus") > 0);
 });

@@ -1,4 +1,5 @@
 import { InputState } from "../../test/fake-modules/gpui-base.mjs";
+import { paste } from "../../test/paste.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, nested, find, icons, text, style } from "../../test/fake-host.mjs";
@@ -3188,4 +3189,10 @@ test("a session's one doc is the one it named, whatever the file, else its newes
   publishPlans([docs[0], over]);
   const [{ path, settled }] = host.state.shared["tc.docs.plans"];
   assert.deepEqual([path, settled], [over.path, true], "an open doc that only has its name doesn't keep its own open");
+});
+
+test("a long dictation into a question's note ends with its last words in sight", async () => {
+  const page = await open(),
+    { input } = page.docs.answers.notes.get(`${KEY}|${page.q[0]}`);
+  assert.ok(paste(input, "word ".repeat(700), page.cx) > 0);
 });

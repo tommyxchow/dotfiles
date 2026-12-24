@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, nested, find, findAll, icons, kids, style, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { paste } from "../../test/paste.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const DIR = "/fake/home/.claude/plans",
@@ -1822,4 +1823,21 @@ test("the one press that answers a doc from its card takes the comments on it, b
   assert.match(page.sent[0][2], /^20a[^]*Say more\.$/);
   assert.doesNotMatch(page.sent[0][2], /Half a/);
   assert.equal(kept().drafts.length, 1);
+});
+
+test("a long dictation into a comment ends with its last words in sight, on the whole doc and on a part", async () => {
+  const page = await open(),
+    { comments } = page.docs;
+  comments.open(page.docs.doc(), -2);
+  for (const input of [comments.inputs.doc, comments.inputs.part]) {
+    assert.ok(paste(input, "word ".repeat(700), page.cx) > 0);
+    assert.equal(paste(input, "a", page.cx), 0, "a key needs no help");
+  }
+});
+
+test("a comment opened again goes on at the end of its words", async () => {
+  const page = await open(),
+    { input } = page.docs.comments;
+  assert.ok(paste(input, "word ".repeat(700), page.cx, "focus") > 0);
+  assert.equal(paste(input, "", page.cx, "focus"), 0, "not as the window comes back");
 });
