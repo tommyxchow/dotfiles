@@ -26,16 +26,19 @@ const CLOSER_MS = 20_000,
   LATE_MS = 7000;
 // How long what was found out stands. A merge or a commit doesn't show in a terminal.
 export const OLD_MS = 60_000;
-const CLOSE = "mods/workspace-chrome/x.svg",
-  CHECK = "mods/tc-side/check-bold.svg";
+export const ENDS = "mods/workspace-chrome/x.svg";
+const CHECK = "mods/tc-side/check-bold.svg";
 
 const GB = 2 ** 30;
 export const gigabytes = (bytes) => {
   const n = bytes / GB;
   return n >= 10 ? String(Math.round(n)) : n.toFixed(1);
 };
-const sized = (bytes) => (bytes >= GB / 10 ? `${gigabytes(bytes)} GB` : `${Math.round(bytes / 2 ** 20)} MB`);
-const SIZE_PX = figuresPx("0.0 GB", TEXT); // So the words before it end on one line, whatever it holds.
+export const sized = (bytes) => {
+  const mb = bytes / 2 ** 20;
+  return mb >= 999.5 ? `${gigabytes(Math.max(bytes, GB))} GB` : `${mb < 1 ? mb.toFixed(1) : Math.round(mb)} MB`;
+};
+export const SIZE_PX = figuresPx("000 MB", TEXT); // So the words before it end on one line, whatever it holds.
 
 // The one a session is in, if any, and what it's called there. A plain shell has no name of its own.
 const paneOf = (address) => panes().find((one) => one.terminal === address);
@@ -190,7 +193,7 @@ export class HeavySessions {
           .h(20)
           .mb(3)
           .justify_between()
-          .child(div().font_medium().text_color(t.muted).child("Using the most RAM"))
+          .child(div().font_medium().text_color(t.muted).child("Sessions using the most RAM"))
           .children(this.closeAll(t, all)),
       )
       .child(
@@ -325,7 +328,7 @@ export class HeavySessions {
           k
             ? iconButton(
                 `${id}-close`,
-                CLOSE,
+                ENDS,
                 true,
                 t,
                 (cx) => {

@@ -57,7 +57,7 @@ export function since(kept, at) {
 }
 
 // macOS says how much is free as its own pressure gauge does. What Node calls free there leaves out all it could free at once.
-async function memoryNow() {
+export async function memoryNow() {
   if (process.platform === "darwin") {
     const free = Number(await run("sysctl", ["-n", "kern.memorystatus_level"]).catch(() => NaN));
     return Number.isFinite(free) ? Math.round(100 - free) : null;

@@ -77,10 +77,17 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   a pixel to a line. The first is the Claude limit nearest its end, off the sessions' labels, and with no limits the budget as Home last counted it, or not there with neither. CPU is the share of
   time the cores weren't idle, never Windows' "Processor Utility", which reads near 100% on a PC that only runs fast. Every window shares one reading in
   `~/.local/state/herdr-machine.json`, taken every 10 seconds and by none that can't be seen. `HIGH` says from where each turns amber.
-  The numbers are in the card. The list of machines and Settings beside them are Herdr's, copied in `footer` (`main.js`), so take its changes there.
+  The numbers are in the card, and it alone has the rest: GPU, disk, network and the programs using most CPU. Those come from `vitals.mjs`, asked again about every three seconds and only while
+  the card is up in a window that can be seen, and a reading that changes no word draws nothing. What a computer can't say has no line. On a Mac the GPU's heat and watts need `macmon`
+  (`brew install macmon`), and Windows gives CPU heat only through a driver, so it isn't there.
+  The list of machines and Settings beside them are Herdr's, copied in `footer` (`main.js`), so take its changes there.
 - **The sessions in that card are `heavy-sessions.js`**, read only as it opens. "Finished" there is `finish.mjs`'s word, as on "Close finished", and its short reasons are beside the long ones in
   `WHY` (`shared/session-stands.js`). Its × is the one on a tab, below. A closed one keeps its row
   while the card is up, so the next press can't hit another.
+- **Leftover programs in that card are `leftover-rows.js`, and `leftovers.mjs` says which there are and ends them.** It goes by the names an agent leaves in the environment of what it starts,
+  never by a program's name alone, and lists one only when its session is over, nothing alive started it, no live terminal works in its folder, and all of that holds for everything it started
+  too. What it can't tell, it leaves out. Ending looks again and kills only the same number with the same start time. `leftovers.ps1` reads other programs' environments, which can hold keys,
+  so it hands on only the names in `MARKS`. Herdr's own `hc` is never listed.
 - **"Close finished" on the sidebar's Idle heading is `finished.js` and `finish.mjs` in `tc-side`.** The script judges and closes, and
   the other draws. The reasons a session stays open are `WHY` in `shared/session-stands.js`, and what counts as finished is in the header of `finish.mjs`,
   which asks as `finished-workers.sh` in the `hq` skill does, so a change to one is worth making in both. Try it on sessions you start in a private window.

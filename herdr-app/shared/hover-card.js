@@ -27,10 +27,10 @@ const TALL = 480,
   PAD_Y = 12;
 export const CARD_SIDE = PAD_X + 1; // What the padding and the edge take of its width on each side.
 export const CARD_ROOM = WIDTH - 2 * CARD_SIDE; // And what that leaves for what it says.
-// `over` is how tall what stands above the words is.
-const tallest = (over = 0) => {
+// `over` is how tall what stands above the words is, and `tall` how tall this one gets.
+const tallest = (over = 0, tall = TALL) => {
   const high = globalThis.window?.viewport_size?.().height;
-  return high ? Math.max(120, Math.min(TALL, Math.floor(high / (settings()?.zoom ?? 1)) - 2 * CLEAR - over)) : TALL;
+  return high ? Math.max(120, Math.min(tall, Math.floor(high / (settings()?.zoom ?? 1)) - 2 * CLEAR - over)) : tall;
 };
 
 export const within = (at, box) =>
@@ -122,6 +122,7 @@ export class HoverCards {
   // `head` is what stands over the words from edge to edge, like a picture: { el, high }, or null. `hovers` hears the pointer come onto the card and leave it, and
   // `outside` a press anywhere else while the card is kept (`keeps`). `keys` puts what hears the keyboard on the card. Content that's
   // a list is one child of what scrolls for each part, so `scroll.scroll_to_item` finds one.
+  // `tall` is for one that says more than a card should, and is asked for by a press.
   // `end` lines its right edge up with the trigger's, for one at the right of a part it should stay over.
   // `inside` is the id of the row this trigger is a part of, for one with a card of its own: over it, this one is up in place of
   // the row's, and back on the row it's the row's again. `past` is how much further that row reaches, so both cards stand as far off.
@@ -132,6 +133,7 @@ export class HoverCards {
     content,
     {
       width = WIDTH,
+      tall = TALL,
       inside: outer = null,
       past = 0,
       beside = false,
@@ -161,7 +163,7 @@ export class HoverCards {
     const at = last
       ? last.at
       : inside && this.warm
-        ? this.place.at(id, this.rowBox(id), width, tallest(head?.high) + (head?.high ?? 0), want, { end, gap })
+        ? this.place.at(id, this.rowBox(id), width, tallest(head?.high, tall) + (head?.high ?? 0), want, { end, gap })
         : { side: want, end, sure: true };
     const drawn =
       inside &&
@@ -200,7 +202,7 @@ export class HoverCards {
             ),
           )
           .when(Boolean(head), (el) => el.child(head.el))
-          .child(this.within(id, t, inside, head?.high, last?.scroll)));
+          .child(this.within(id, t, inside, head?.high, last?.scroll, tall)));
     // The gap over or left of a row is padding around it, since a margin there isn't counted in where it opens. One whose
     // height isn't known yet, or that another still stands in for, is out of sight.
     const around = at.side === "above" || at.side === "left",
@@ -255,7 +257,7 @@ export class HoverCards {
   }
 
   // What a card says, which scrolls once it's taller than a card gets.
-  within(id, t, inside, over, scroll = this.scroll) {
+  within(id, t, inside, over, scroll = this.scroll, tall = TALL) {
     // It runs to the card's own line, so a row that's cut is cut there and nothing blank is under it.
     return v_flex()
       .relative()
@@ -263,7 +265,7 @@ export class HoverCards {
       .child(
         v_flex()
           .id(`${id}-says`)
-          .max_h(tallest(over) - 2)
+          .max_h(tallest(over, tall) - 2)
           .overflow_y_scroll()
           .track_scroll(scroll)
           // Kept at its own height, or it's squeezed to the card's and there's nothing to scroll.

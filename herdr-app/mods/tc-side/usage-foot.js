@@ -1,20 +1,24 @@
 // The meters at the sidebar's foot: a ring each for the Claude limit that's nearest its end, how busy this computer is, and how
 // full its memory is. They're quiet until one runs high, and then it's amber. The numbers are in the card, with each limit and
-// when it resets, the memory the system moved to disk, and the sessions that hold the most (heavy-sessions.js).
+// when it resets, what else this computer is doing (vitals.mjs), the sessions that hold the most memory (heavy-sessions.js), and
+// the programs that ended ones left running (leftover-rows.js).
 //
-// The limits are read off the sessions' own labels, so they cost nothing. The rest is machine.mjs's, every EVERY_MS while the
-// window can be seen and not at all while it can't. Every window shares one reading. What the sessions hold is read only as the card opens.
+// The limits are read off the sessions' own labels, so they cost nothing. The rings' other two are machine.mjs's, every EVERY_MS
+// while the window can be seen and not at all while it can't. Every window shares one reading. All the rest is read only while the
+// card is up: the vitals again and again, and the two lists as it opens.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { appHome, checking, exec, home, readTextFile, shared, terminals, window } from "herdr";
 import { HeavySessions, OLD_MS, gigabytes } from "./heavy-sessions.js";
+import { LeftoverRows } from "./leftover-rows.js";
 import { Easing, RING, meter } from "./meters.js";
 import { warn } from "./tc.js";
-import { figures } from "./shared/figures.js";
+import { figures, figuresPx } from "./shared/figures.js";
 import { CELL } from "./shared/folded.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
 import { RAIL_W, ROW, TEXT, lookOf } from "./shared/look.js";
+import { count } from "./shared/format.js";
 import { DRIFT, isStill, lights } from "./shared/motion.js";
 import { BUDGET, NEARLY, SPENT, budgetLimit, limitsIn, paceOf, timeOf, until, whenSoon } from "./shared/usage.js";
 
@@ -33,6 +37,16 @@ const METERS = [
   { id: "cpu", icon: "mods/tc-side/chip.svg", name: "CPU", high: HIGH.cpu },
   { id: "memory", icon: "mods/tc-side/memory.svg", name: "RAM", high: HIGH.memory },
 ];
+// Two more that only the card has. A graphics card at full use is only doing its job, so it never turns amber.
+const GPU = { id: "gpu", icon: "mods/tc-side/gpu.svg", name: "GPU", high: Infinity },
+  DISK = { id: "disk", icon: "mods/tc-side/disk.svg", name: "Disk", high: 90 };
+// How long the vitals rest between two readings, which take over a second each, and how old one can be to still be shown.
+const REST_MS = 1500,
+  STALE_MS = 15_000,
+  VITALS_MS = 12_000;
+const HAS = "has-gpu";
+// As tall as the card gets: all of it, with three limits and a few leftover programs.
+const TALL = 900;
 const [LIMIT, CPU, MEMORY] = METERS;
 // Between two of them, and around them all, as far from the highlight's ends as from its top.
 const GAP = 6,
@@ -50,6 +64,11 @@ export class Usage {
     this.asked = 0;
     this.easing = new Easing();
     this.heavy = new HeavySessions(this.cards, ID, (...args) => this.run(...args));
+    this.leftovers = new LeftoverRows(this.cards, ID, (what, args, timeout) =>
+      this.run(what, args, timeout, "leftovers"),
+    );
+    this.vitals = null;
+    this.watching = this.failed = false;
     try {
       this.kept = JSON.parse(localStorage.getItem(KEPT)) ?? [];
     } catch {
@@ -63,14 +82,19 @@ export class Usage {
 
   tick(cx, now = Date.now()) {
     if (!window()?.visible) return;
-    const says = JSON.stringify(this.limits(now));
-    if (says !== this.said) {
-      if (this.said !== undefined) cx.notify();
-      this.said = says;
-    }
+    if (this.opened != null && this.cards.live(ID)) this.watch(cx); // It stops while the window can't be seen.
+    this.tell(cx, now);
     if (now - this.asked < EVERY_MS && now >= this.asked) return;
     this.asked = now;
     cx.spawn((cx) => this.look(cx));
+  }
+
+  // Draws the rings anew only when they'd say something else than they do.
+  tell(cx, now = Date.now()) {
+    if (this.said !== undefined && this.says(this.limits(now), now) !== this.said) cx.notify();
+  }
+  says(limits, now) {
+    return JSON.stringify([limits, this.level(now)]);
   }
 
   limits(now = Date.now()) {
@@ -97,33 +121,69 @@ export class Usage {
     // One that failed says nothing new, so what's there stays for a while.
     if (!it && this.machine && Date.now() - this.read < OLD_MS) return;
     if (it) this.read = it.at;
-    const machine = it && { busy: it.busy, memory: it.memory },
-      changed = JSON.stringify(machine) !== JSON.stringify(this.machine);
-    this.machine = machine;
-    if (changed) cx.notify();
+    this.machine = it && { busy: it.busy, memory: it.memory };
+    this.tell(cx);
   }
 
-  async run(what, args, timeout) {
-    const r = await exec("node", [`${appHome()}/mods/tc-side/machine.mjs`, what, ...args], { timeout }).catch((err) =>
-      warn("node machine.mjs", err),
-    );
+  // One reading after another for as long as the card is up. Each comes from a program of its own, so no draw waits for it, and
+  // only one that changes a word or a bar draws anything.
+  watch(cx) {
+    if (!cx || this.watching) return;
+    this.watching = true;
+    cx.spawn(async (cx) => {
+      try {
+        for (let first = true; this.cards.live(ID) && window()?.visible; first = false) {
+          const it = await this.run("now", [], VITALS_MS, "vitals");
+          const was = JSON.stringify(this.shown(Date.now()));
+          this.failed = !it;
+          if (it) {
+            // The first in a while can't say how fast anything goes, so the next one comes right after it.
+            this.vitals = it;
+            localStorage.setItem(HAS, it.gpu ? "yes" : "no");
+          }
+          if (JSON.stringify(this.shown(Date.now())) !== was) cx.notify();
+          if (!first || !it || it.programs) await new Promise((resolve) => cx.timer.after(REST_MS, resolve));
+        }
+      } finally {
+        this.watching = false;
+      }
+    });
+  }
+
+  async run(what, args, timeout, script = "machine") {
+    const name = `node ${script}.mjs`,
+      r = await exec("node", [`${appHome()}/mods/tc-side/${script}.mjs`, what, ...args], { timeout }).catch((err) =>
+        warn(name, err),
+      );
     if (r?.code !== 0) {
-      if (r) warn("node machine.mjs", r.stderr);
+      if (r) warn(name, r.stderr);
       return null;
     }
     try {
       return JSON.parse(r.stdout);
     } catch (err) {
-      warn("node machine.mjs", err);
+      warn(name, err);
       return null;
     }
   }
 
   // ---- what it draws
 
+  // How full CPU and RAM are. The card's own reading is the newer one, so the rings go by it too while it's fresh.
+  level(now) {
+    const { machine } = this,
+      it = this.fresh(now);
+    return {
+      busy: it?.cpu ?? machine?.busy ?? null,
+      memory: it?.ram ? Math.round(percent(it.ram)) : (machine?.memory ?? null),
+    };
+  }
+  fresh(now) {
+    return this.vitals && now - this.vitals.at <= STALE_MS ? this.vitals : null;
+  }
   // Each meter with how much of it is used, null while that isn't known.
   meters(limits) {
-    const { busy = null, memory = null } = this.machine ?? {},
+    const { busy, memory } = this.level(Date.now()),
       used = { limit: limits.length ? Math.max(...limits.map((one) => one.used)) : null, cpu: busy, memory };
     return METERS.filter(({ id }) => id !== "limit" || limits.length).map((one) => ({ ...one, used: used[one.id] }));
   }
@@ -139,9 +199,14 @@ export class Usage {
       limits = this.limits(now),
       all = this.meters(limits),
       [most] = all.filter(({ used, high }) => used >= high).sort((a, b) => b.used - b.high - (a.used - a.high));
+    this.said = this.says(limits, now);
     if (this.cards.openingOf(ID) !== this.opened) {
       this.opened = this.cards.openingOf(ID);
-      if (this.opened !== null) this.heavy.opened(t.motion?.cx, now);
+      if (this.opened !== null) {
+        this.watch(t.motion?.cx);
+        this.heavy.opened(t.motion?.cx, now);
+        this.leftovers.opened(t.motion?.cx, now);
+      }
     }
     const el = h_flex()
       .id(ID)
@@ -156,41 +221,19 @@ export class Usage {
       .on_click((_e, cx) => this.cards.now(ID, cx));
     const drawn = (narrow ? el.relative().w(RAIL_W).h(CELL).justify_center() : el.h(ROW).px(PAD).gap(GAP)).children(
       (narrow ? [most ?? all[0]] : all).map((one) =>
-        meter(t, one, one.used, this.easing.at(one.id, one.used, t.motion?.cx)),
+        // With the card up a ring is simply at its reading, as the bars are: each frame of a glide would draw the whole card anew.
+        meter(t, one, one.used, this.cards.live(ID) ? one.used : this.easing.at(one.id, one.used, t.motion?.cx)),
       ),
     );
-    return this.cards.card(
-      ID,
-      t,
-      drawn,
-      () => this.card(t, limits, now),
-      narrow ? { beside: true } : { end: true, past: ABOVE },
-    );
+    return this.cards.card(ID, t, drawn, () => this.card(t, limits, now), {
+      tall: TALL,
+      ...(narrow ? { beside: true } : { end: true, past: ABOVE }),
+    });
   }
 
   card(t, limits, now) {
-    const { busy = null, memory = null } = this.machine ?? {},
-      { held } = this.heavy,
-      { swap = null, failed = false } = held ?? {};
-    const machine = [
-      busy !== null && bar(t, CPU, busy),
-      memory !== null &&
-        bar(
-          t,
-          MEMORY,
-          memory,
-          // Said from the start, so the card doesn't grow a line once it's known.
-          swap
-            ? `${gigabytes(swap.used)} of ${gigabytes(swap.total)} GB of swap used`
-            : held
-              ? failed
-                ? "Couldn't measure swap"
-                : "No swap in use"
-              : "Measuring swap…",
-        ),
-    ].filter(Boolean);
     return v_flex()
-      .gap(14)
+      .gap(20)
       .when(limits.length > 0, (el) =>
         el.child(
           v_flex()
@@ -203,23 +246,123 @@ export class Usage {
             ),
         ),
       )
-      .child(
-        v_flex()
-          .gap(10)
-          .child(title(t, "This computer"))
-          .children(
-            machine.length
-              ? machine
-              : [
-                  div()
-                    .text_color(t.dim)
-                    .child(this.tried ? "Couldn't read CPU and RAM" : "Reading CPU and RAM…"),
-                ],
+      .child(v_flex().gap(10).child(title(t, "This computer")).children(this.computer(t, now)))
+      .child(this.heavy.draw(t, now))
+      .child(this.leftovers.draw(t, now));
+  }
+
+  // The four that fill up, and what has no end to fill to, each as it's drawn. What isn't known yet has its room, and what this
+  // computer can't say has none. Null with nothing at all to say.
+  shown(now) {
+    const it = this.fresh(now),
+      waits = !it && !this.failed,
+      { busy, memory } = this.level(now),
+      { gpu = null, disk = null } = it ?? {};
+    if (busy === null && memory === null && !it) return null;
+    const tiles = [
+      busy !== null && [CPU, busy, it?.count ? count(it.count, "process", "processes") : WAITS],
+      memory !== null && [MEMORY, memory, it?.ram ? ofAll(it.ram) : WAITS],
+      gpu
+        ? [GPU, gpu.used, gpu.memory ? `${ofAll(gpu.memory)} memory` : ""]
+        : waits && localStorage.getItem(HAS) === "yes" && [GPU, null, WAITS],
+      disk
+        ? [
+            DISK,
+            Math.floor(percent({ used: disk.total - disk.free, total: disk.total })),
+            `${gigabytes(disk.free)} GB free`,
+          ]
+        : waits && [DISK, null, WAITS],
+    ].filter(Boolean);
+    const { held } = this.heavy,
+      swap = held?.swap;
+    // The room each has for what it says, past its name.
+    const room = (name) => CARD_ROOM - figuresPx(name, TEXT) - 12;
+    const facts = [
+      it?.programs
+        ? ["Most CPU", topOf(it.programs, room("Most CPU"))]
+        : (waits || (it && !it.programs)) && ["Most CPU", WAITS],
+      gpu
+        ? (gpu.heat ?? gpu.watts) !== null && [
+            "GPU heat and power",
+            [gpu.heat !== null && `${Math.round(gpu.heat)}°C`, gpu.watts !== null && `${Math.round(gpu.watts)} W`]
+              .filter(Boolean)
+              .join("  "),
+          ]
+        : waits && localStorage.getItem(HAS) === "yes" && ["GPU heat and power", WAITS],
+      it?.network
+        ? ["Network", `↓ ${speed(it.network.down)}  ↑ ${speed(it.network.up)}`]
+        : (waits || (it && !it.programs)) && ["Network", WAITS],
+      [
+        "Swap",
+        swap
+          ? `${gigabytes(swap.used)} of ${gigabytes(swap.total)} GB`
+          : held
+            ? held.failed
+              ? "Couldn't measure it"
+              : "None in use"
+            : WAITS,
+      ],
+    ].filter(Boolean);
+    return { tiles, facts };
+  }
+  // The bars two by two, and the rest under them.
+  computer(t, now) {
+    const shown = this.shown(now);
+    if (!shown)
+      return [
+        div()
+          .text_color(t.dim)
+          .child(this.tried ? "Couldn't read CPU and RAM" : "Reading CPU and RAM…"),
+      ];
+    const { tiles, facts } = shown;
+    return [
+      h_flex()
+        .flex_wrap()
+        .gap_x(APART)
+        .gap_y(12)
+        .children(
+          tiles.map(([one, used, says], i) =>
+            bar(t, one, used, says, "", "", i === tiles.length - 1 && i % 2 === 0 ? CARD_ROOM : HALF),
           ),
-      )
-      .child(this.heavy.draw(t, now));
+        ),
+      v_flex().children(facts.map(([name, says]) => fact(t, name, says))),
+    ];
   }
 }
+
+const APART = 20,
+  HALF = (CARD_ROOM - APART) / 2;
+const WAITS = "…";
+const percent = ({ used, total }) => (100 * used) / total;
+const ofAll = ({ used, total }) => `${gigabytes(used)}${total ? ` of ${gigabytes(total)}` : ""} GB`;
+const speed = (bytes) => (bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB/s` : `${Math.round(bytes / 1000)} KB/s`);
+// As many of the busiest as fit on the line, whole, and the first of them cut short before its number is.
+function topOf(programs, room) {
+  if (!programs.length) return "Nothing over 1%";
+  let says = "",
+    [{ name: first, cpu: most }] = programs;
+  while (first.length > 1 && figuresPx(`${first} ${most}%`, TEXT) > room)
+    first = `${first.replace(/…$/, "").slice(0, -1).trimEnd()}…`;
+  for (const { name, cpu } of [{ name: first, cpu: most }, ...programs.slice(1)]) {
+    const more = `${says}${says && "  "}${name} ${cpu}%`;
+    if (says && figuresPx(more, TEXT) > room) break;
+    says = more;
+  }
+  return says;
+}
+const fact = (t, name, says) =>
+  h_flex()
+    .h(20)
+    .gap(12)
+    .justify_between()
+    .child(div().flex_none().text_color(t.dim).child(name))
+    .child(
+      div()
+        .min_w(0)
+        .truncate()
+        .when(says === WAITS, (el) => el.text_color(t.dim))
+        .child(figures(says, TEXT)),
+    );
 
 // The same icon as in the row, so the card says what each ring is.
 const named = (words, icon) =>
@@ -236,11 +379,12 @@ function warns(one, now) {
     out = time && paceOf({ used: one.used, ...time }, now)?.out;
   return out ? `On pace to run out ${whenSoon(out)}` : "";
 }
-// A name and its number, the bar, and a quiet line under it, with what's wrong at its end.
-function bar(t, { id, name, icon, high }, used, says = "", warning = "", unit = "") {
+// A name and its number, the bar, and a quiet line under it, with what's wrong at its end. `used` is null while it isn't known.
+function bar(t, { id, name, icon, high }, used, says = "", warning = "", unit = "", width = CARD_ROOM) {
   const over = used >= high;
   return v_flex()
     .id(`usage-bar-${id}`)
+    .w(width)
     .gap(5)
     .child(
       h_flex()
@@ -253,7 +397,7 @@ function bar(t, { id, name, icon, high }, used, says = "", warning = "", unit = 
             .child(
               h_flex()
                 .gap(4)
-                .child(figures(`${used}%`, TEXT))
+                .child(figures(used === null ? "" : `${used}%`, TEXT))
                 .children(unit ? [unit] : []),
             ),
         ),
@@ -261,13 +405,13 @@ function bar(t, { id, name, icon, high }, used, says = "", warning = "", unit = 
     .child(
       div()
         .h(4)
-        .w(CARD_ROOM)
+        .w(width)
         .rounded(2)
         .bg(lookOf(t).rule)
         .child(
           div()
             .h(4)
-            .w(used > 0 ? Math.max(4, Math.round((CARD_ROOM * Math.min(used, 100)) / 100)) : 0)
+            .w(used > 0 ? Math.max(4, Math.round((width * Math.min(used, 100)) / 100)) : 0)
             .id(`usage-fill-${id}`)
             .rounded(2)
             .bg(over ? t.nearly_full : t.muted)

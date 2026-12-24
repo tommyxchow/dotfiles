@@ -21,6 +21,20 @@ const settle = async () => {
 const label = (el) => style(el, "accessibility_label");
 const hours = (n) => Math.round((Date.now() + n * 3_600_000) / 1000);
 
+const GB = 2 ** 30;
+const VITALS = {
+  cpu: 34,
+  count: 614,
+  programs: [
+    { name: "node", cpu: 12 },
+    { name: "chrome", cpu: 4 },
+    { name: "Code", cpu: 3 },
+  ],
+  ram: { used: 20 * GB, total: 32 * GB },
+  disk: { free: 521 * GB, total: 1862 * GB },
+  network: { down: 1_240_000, up: 40_000 },
+  gpu: { used: 9, memory: { used: 6.4 * GB, total: 32 * GB }, heat: 39.4, watts: 56.2 },
+};
 // The foot at `width`, on a computer that reads as `machine`. `ran` is what was started to find that out.
 async function foot({
   width = 430,
@@ -32,9 +46,13 @@ async function foot({
   stands = {},
   shells = "",
   sessions = [session("t1", { labels: { limits: `5h:41:${hours(2)} 7d:62:${hours(80)}` } })],
+  vitals = null,
+  left = [],
+  ends = (which) => which,
   ...state
 } = {}) {
   const every = [],
+    looks = [],
     ran = [],
     tasks = [];
   host.reset({
@@ -46,8 +64,20 @@ async function foot({
     spaces: [{ id: "s", name: "app", active: true, tabs: [] }],
     readTextFile: async (path) => (path.endsWith("herdr-machine.json") ? kept && JSON.stringify(kept) : null),
     hc: async ([, address]) => ({ code: 0, stdout: JSON.stringify({ pid: Number(address.slice(1)) }), stderr: "" }),
-    exec: async (command, [, what, ...args]) => {
+    exec: async (command, [path, what, ...args]) => {
       if (command === "powershell.exe") return { code: 0, stderr: "", stdout: shells };
+      const says = (it) =>
+        it ? { code: 0, stderr: "", stdout: JSON.stringify(it) } : { code: 1, stdout: "", stderr: "no" };
+      if (path.endsWith("/vitals.mjs")) {
+        looks.push(what);
+        return says(
+          vitals && { at: Date.now(), ...VITALS, ...(typeof vitals === "function" ? vitals(looks.length) : vitals) },
+        );
+      }
+      if (path.endsWith("/leftovers.mjs")) {
+        ran.push([what, ...args]);
+        return says(what === "end" ? ends(JSON.parse(args[1])) : left);
+      }
       ran.push([what, ...args]);
       // What finish.mjs says of each session it's asked about, null being done.
       if (what === "look")
@@ -107,7 +137,7 @@ async function foot({
     await settle();
     return at("usage-inside");
   };
-  return { side, draw, at, card, ran, later, cx };
+  return { side, draw, at, card, ran, looks, tasks, later, cx };
 }
 // Each meter's id and color: "high" once it's amber, "none" where nothing is known.
 async function metersOf(more) {
@@ -178,14 +208,14 @@ test("the card has each limit with its reset, the memory moved to disk, and the 
     words = text(it);
   assert.match(
     words,
-    /Claude limits.*5 hours41%usedResets in 2h.*7 days62%usedResets in 3d.*This computer.*CPU23%.*RAM71%2\.9 of 22 GB of swap used/,
+    /Claude limits.*5 hours41%usedResets in 2h.*7 days62%usedResets in 3d.*This computer.*CPU23%.*RAM71%.*Swap2\.9 of 22 GB/,
   );
   assert.deepEqual(rowsOf(it), [
     "t5Finished 3h ago14 GB",
     "t2Working2.8 GB",
-    "t6Finished 3h ago0.6 GB",
-    "t1Finished 3h ago0.5 GB",
-    "t4Finished 3h ago0.4 GB",
+    "t6Finished 3h ago572 MB",
+    "t1Finished 3h ago477 MB",
+    "t4Finished 3h ago381 MB",
   ]);
   assert.deepEqual(
     ran.find(([what]) => what === "closer"),
@@ -252,16 +282,19 @@ test("a window reads what another one has read, reads nothing while it can't be 
 test("without Node, or with nothing measured, the ring still stands, and the card says so", async () => {
   const { at, card } = await foot({ machine: null });
   assert.equal(label(at("usage")), "Claude 62%, CPU not known, RAM not known");
-  assert.match(text(await card()), /5 hours41%.*Couldn't read CPU and RAM.*Couldn't measure the sessions$/);
+  assert.match(
+    text(await card()),
+    /5 hours41%.*Couldn't read CPU and RAM.*Couldn't measure the sessions.*Leftover programsNone$/,
+  );
 });
 
 test("the card says it's measuring until it has, and measures again when the last time was over a minute ago", async () => {
   const held = { 1: 5e8 },
     { at, card, side, cx, draw } = await foot({ held });
   at("usage").handlers.on_click({}, cx);
-  assert.match(text(at("usage-inside")), /Measuring swap….*Measuring each session…$/);
+  assert.match(text(at("usage-inside")), /Swap….*Measuring each session…Leftover programsLooking…$/);
   await settle();
-  assert.match(text(at("usage-inside")), /swap used.*0\.5 GB$/);
+  assert.match(text(at("usage-inside")), /Swap2\.9 of 22 GB.*477 MBLeftover programsNone$/);
   const again = async () => {
     side.usage.cards.hide(cx);
     draw();
@@ -269,12 +302,12 @@ test("the card says it's measuring until it has, and measures again when the las
     at("usage").handlers.on_click({}, cx);
     return text(at("usage-inside"));
   };
-  assert.match(await again(), /0\.5 GB$/, "a moment later it opens with what it had");
+  assert.match(await again(), /477 MBLeftover/, "a moment later it opens with what it had");
   await settle();
   side.usage.heavy.held.at -= 61_000;
-  assert.match(await again(), /Measuring each session…$/);
+  assert.match(await again(), /Measuring each session…Leftover/);
   await settle();
-  assert.match(text(at("usage-inside")), /2\.8 GB$/);
+  assert.match(text(at("usage-inside")), /2\.8 GBLeftover/);
 });
 
 test("a reading that fails keeps the last one for a minute, so nothing in an open card moves", async () => {
@@ -290,15 +323,18 @@ test("a reading that fails keeps the last one for a minute, so nothing in an ope
 
 test("the line about swap is there whatever comes of it, and with no sessions here the card says that", async () => {
   const { at, cx } = await foot({ held: { 1: 5e8 }, swap: null }),
-    lines = () => findAll(at("usage-bar-memory"), () => true).length;
+    lines = () => text(at("usage-inside")).match(/Swap/g).length;
   at("usage").handlers.on_click({}, cx);
   const before = lines();
   await settle();
-  assert.match(text(at("usage-inside")), /No swap in use/);
+  assert.match(text(at("usage-inside")), /SwapNone in use/);
   assert.equal(lines(), before);
   const { card, ran } = await foot({ sessions: [] });
-  assert.match(text(await card()), /2\.9 of 22 GB of swap used.*No sessions on this computer$/);
-  assert.deepEqual(ran.at(-1), ["closer"]);
+  assert.match(text(await card()), /Swap2\.9 of 22 GB.*No sessions on this computerLeftover/);
+  assert.deepEqual(
+    ran.find(([what]) => what === "closer"),
+    ["closer"],
+  );
 });
 
 test("each session says whether closing it loses anything, and what can't be told never looks done", async () => {
@@ -392,7 +428,7 @@ test("a session Herdr never answers for doesn't hold up the rest", async () => {
   assert.match(text(await card()), /Measuring each session/);
   for (const fn of late) fn(cx);
   await settle();
-  assert.deepEqual(rowsOf(at("usage-inside")), ["t2Finished 3h ago0.4 GB"]);
+  assert.deepEqual(rowsOf(at("usage-inside")), ["t2Finished 3h ago381 MB"]);
 });
 
 test("an idle shell is done with too, and isn't counted among what Close finished would close", async () => {
@@ -525,4 +561,128 @@ test("a first press says again what closing would lose, and never ends a shell t
   assert.deepEqual(press("t2"), []);
   assert.match(text(at("usage-t2")), /Can't tell\. Close anyway\?$/);
   assert.match(JSON.stringify(press("t2")), /look=tab y/);
+});
+
+test("the card says what the whole computer is doing, two bars a row, and leaves out what it can't say", async () => {
+  const all = await foot({ vitals: {} }),
+    words = text(await all.card());
+  assert.match(
+    words,
+    /This computerCPU34%614 processesRAM63%20 of 32 GBGPU9%6\.4 of 32 GB memoryDisk72%521 GB freeMost CPUnode 12% {2}chrome 4% {2}Code 3%GPU heat and power39°C {2}56 WNetwork↓ 1\.2 MB\/s {2}↑ 40 KB\/sSwap2\.9 of 22 GB/,
+  );
+  const wide = (it, id) => style(find(it.at("usage-inside"), `usage-bar-${id}`), "w");
+  assert.equal(wide(all, "cpu"), wide(all, "disk"));
+
+  const mac = await foot({
+      vitals: { gpu: { used: 9, memory: { used: 2 * GB, total: null }, heat: null, watts: null } },
+    }),
+    said = text(await mac.card());
+  assert.match(said, /GPU9%2\.0 GB memoryDisk/);
+  assert.doesNotMatch(said, /heat|null/);
+
+  const none = await foot({ vitals: { gpu: null, network: null } });
+  assert.doesNotMatch(text(await none.card()), /GPU|Network/);
+  assert.ok(wide(none, "disk") > 2 * wide(none, "cpu"), "one on its own takes the whole row");
+
+  const long = await foot({ vitals: { programs: [{ name: "Microsoft Defender Antivirus Service", cpu: 62 }] } });
+  assert.match(text(await long.card()), /Most CPUMicrosoft [^%]*… 62%/, "a long name is cut, never its number");
+});
+
+test("the readings go on only while the card is up, and the first is followed at once, since it can't say how fast", async () => {
+  const { side, looks, tasks, card, cx } = await foot({
+    vitals: (n) => (n === 1 ? { programs: null, cpu: null, network: null } : {}),
+  });
+  assert.equal(looks.length, 0, "none before it's opened");
+  await card();
+  assert.equal(looks.length, 2);
+  side.usage.cards.hide(cx);
+  for (const fn of tasks.splice(0)) fn(cx);
+  await settle();
+  assert.equal(looks.length, 2, "and none once it's gone");
+});
+
+test("the rings go by the card's fresher reading and draw anew only when they'd say something else", async (test) => {
+  const { side, card, draw, cx } = await foot({ vitals: { cpu: 90 } });
+  let drawn = 0;
+  const count = { ...cx, notify: () => drawn++ },
+    rings = () => side.usage.meters([]).map(({ used }) => used);
+  await card();
+  assert.deepEqual(rings(), [90, 63]);
+  draw();
+  side.usage.machine = { busy: 24, memory: 71 };
+  side.usage.tell(count);
+  assert.equal(drawn, 0, "the other reading changed, and none of it shows");
+  const now = Date.now() + 16_000;
+  test.mock.method(Date, "now", () => now);
+  side.usage.tell(count);
+  assert.equal(drawn, 1, "the card's is too old by now");
+  assert.deepEqual(rings(), [24, 71]);
+  draw();
+  side.usage.tell(count);
+  assert.equal(drawn, 1);
+});
+
+test("a ring glides to a new reading, but not while the card is up, which every frame would draw anew", async () => {
+  const { side, card, draw } = await foot({ vitals: { cpu: 90 } });
+  let glides = 0;
+  side.usage.easing.at = (_id, to) => (glides++, to);
+  draw();
+  assert.ok(glides > 0);
+  await card();
+  glides = 0;
+  side.usage.vitals = { ...side.usage.vitals, cpu: 20 };
+  draw();
+  assert.equal(glides, 0);
+});
+
+test("before the first reading everything has its room, with the last look at whether there's a graphics card", async () => {
+  const { at, cx } = await foot({ vitals: {}, localStorage: { "has-gpu": "yes" } });
+  at("usage").handlers.on_click({}, cx);
+  assert.match(text(at("usage-inside")), /CPU23%…RAM71%…GPU…Disk…Most CPU…GPU heat and power…Network…Swap…/);
+});
+
+test("a leftover program says what it is, for how long and how much, and ends on a second press", async () => {
+  const left = [
+      { pid: 7, at: Date.now() - 3 * 3_600_000, what: "next dev", folder: "my-app", bytes: 1.2 * GB },
+      { pid: 8, at: Date.now() - 20 * 60_000, what: "jq", folder: "herdr-app", bytes: 400_000 },
+    ],
+    { at, card, side, ran, cx, draw } = await foot({ left, ends: (which) => which.filter(({ pid }) => pid === 7) });
+  const rows = () => findAll(at("usage-inside"), (el) => /^leftover-\d+-\d+$/.test(el.elementId ?? "")).map(text),
+    press = (id) => at(id).handlers.on_click({}, cx);
+  await card();
+  assert.deepEqual(rows(), ["next devmy-app3h1.2 GB", "jqherdr-app20m0.4 MB"]);
+  assert.match(text(at("leftover-all")), /End all 2/);
+  assert.deepEqual(JSON.parse(ran.find(([what]) => what === "list")[1]), [["t1", "/code"]]);
+
+  const one = `leftover-7-${left[0].at}-end`,
+    real = Date.now;
+  press(one);
+  assert.equal(rows()[0], "next devmy-appPress again to end1.2 GB");
+  press(one);
+  assert.ok(!ran.some(([what]) => what === "end"), "a double click is one press");
+  Date.now = () => real() + 1000;
+  try {
+    press(one);
+  } finally {
+    Date.now = real;
+  }
+  assert.match(rows()[0], /Ending…/);
+  await settle();
+  draw();
+  assert.deepEqual(JSON.parse(ran.find(([what]) => what === "end")[2]), [{ pid: 7, at: left[0].at }]);
+  assert.equal(rows()[0], "next devmy-appEnded1.2 GB", "its row stays, so nothing moves under the pointer");
+  assert.equal(at(one), null);
+  side.usage.cards.hide(cx);
+  draw();
+  at("usage").handlers.on_click({}, cx);
+  assert.deepEqual(rows(), ["jqherdr-app20m0.4 MB"], "gone the next time it opens");
+});
+
+test("one that wouldn't end, or that turned out to be somebody's, says it still runs", async () => {
+  const left = [{ pid: 7, at: Date.now() - 3 * 3_600_000, what: "bash", folder: "x", bytes: 1e6 }],
+    { at, card, side, cx } = await foot({ left, ends: () => [] });
+  await card();
+  side.usage.leftovers.end(left, cx);
+  await settle();
+  assert.match(text(at("usage-inside")), /bashxStill running/);
 });
