@@ -6921,7 +6921,7 @@ export default class Docs extends View {
     const { box } = this.comments;
     return Boolean(view?.writes) && view.writes === box?.id && this.doc()?.key === box.key;
   }
-  // Whether the box over it is for the whole picture and not a pin's.
+  // Whether the box over it is for the whole image and not a pin's.
   writesOnAll(view) {
     return this.writesOn(view) && !this.comments.box.on.spot;
   }
@@ -6945,7 +6945,7 @@ export default class Docs extends View {
       on,
       on
         ? { title: "Stop commenting", keys: ["Esc"] }
-        : { title: "Comment on part of the picture", under: "Click a spot, or drag over an area", picture: DRAGGED },
+        : { title: "Comment on part of the image", under: "Click a spot, or drag over an area", picture: DRAGGED },
       t,
       (cx) => {
         cx.stop_propagation();
@@ -6994,9 +6994,9 @@ export default class Docs extends View {
           ? "Close the comment"
           : last
             ? last.sent
-              ? "Edit the comment on the whole picture"
-              : "Edit the comment on the whole picture, not sent yet"
-            : "Comment on the whole picture",
+              ? "Edit the comment on the whole image"
+              : "Edit the comment on the whole image, not sent yet"
+            : "Comment on the whole image",
         t,
         (cx) => {
           cx.stop_propagation();

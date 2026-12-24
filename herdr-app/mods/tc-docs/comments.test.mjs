@@ -785,7 +785,7 @@ test("a comment written on an enlarged picture is the page's own, and leaves the
     kept().list.map((c) => [c.text, c.on.kind]),
     [["Too dark", "image"]],
   );
-  assert.equal(page.at("zoomed-whole").tip, "Edit the comment on the whole picture, not sent yet");
+  assert.equal(page.at("zoomed-whole").tip, "Edit the comment on the whole image, not sent yet");
   await page.click("zoomed-whole");
   assert.equal(docs.comments.input.value(), "Too dark");
   assert.match(text(page.at("comment-add")), /Save/);
@@ -1002,7 +1002,7 @@ test("a click on an enlarged picture pins a comment to that pixel, and what's se
   assert.deepEqual([page.pins().length, page.at("comment-box")], [1, null], "the pin stays, sent");
 });
 
-test("each spot has its own comment, apart from the one on the whole picture, and an empty pin goes with the next click", async () => {
+test("each spot has its own comment, apart from the one on the whole image, and an empty pin goes with the next click", async () => {
   const page = await pinning(),
     { docs } = page;
   await page.press(100, 100);
@@ -1061,7 +1061,7 @@ test("the wheel zooms the picture with the pointer over a comment's box too", as
   was = scale();
   await page.click("zoomed-whole");
   wheelOver(page, "comment-box");
-  assert.ok(scale() > was, "one on the whole picture");
+  assert.ok(scale() > was, "one on the whole image");
 });
 
 test("a pin is removed from its own box, and Undo brings it back", async () => {
