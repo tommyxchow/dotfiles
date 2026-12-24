@@ -66,21 +66,7 @@ import { keysFor } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { rename, renameHere } from "./shared/rename.js";
 import { TabStrip, evenly, widest } from "./shared/tab-strip.js";
-import {
-  SIDEBAR,
-  DEFAULT_SIDEBAR_WIDTH,
-  expanded,
-  findNode,
-  lightsRoom,
-  railWidth,
-  sidebarMode,
-  sidebarWidthKey,
-  resizeSidebar,
-  rememberWidth,
-  toggleSidebar,
-  hideSidebar,
-  showSidebar,
-} from "./shared/sidebar.js";
+import { SIDEBAR, findNode, lightsRoom, rememberWidth, toggleSidebar } from "./shared/sidebar.js";
 import { needsTint, rowMark } from "./shared/work-states.js";
 
 const TAB_HEIGHT = 35;
@@ -444,24 +430,6 @@ export default class Tabs extends View {
     this.showPanel(value, cx);
   }
 
-  syncSidebar(sidebar) {
-    const previous = this.sidebarMode;
-    const mode = (this.sidebarMode = sidebarMode());
-    if (!sidebar) return;
-
-    const width = sidebar.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
-    // Only on a switch from rail, or while hidden: a visible sidebar being dragged narrow is the user's.
-    if (mode === "hide" && !expanded(width) && (previous === "rail" || sidebar.hidden)) {
-      if (previous === "rail" && !sidebar.hidden) hideSidebar();
-      const remembered = shared(sidebarWidthKey());
-      resizeSidebar(expanded(remembered) ? remembered : DEFAULT_SIDEBAR_WIDTH);
-    } else if (mode === "rail" && previous === "hide" && sidebar.hidden) {
-      if (expanded(width)) setShared(sidebarWidthKey(), width);
-      resizeSidebar(railWidth());
-      showSidebar();
-    }
-  }
-
   // One tab per wheel notch. A touchpad or smooth-scrolling mouse sends many
   // small events per gesture: a short swipe or one smoothed notch (about
   // 25 px) switches one tab, a longer swipe keeps going a tab per 60 px, at
@@ -758,7 +726,6 @@ export default class Tabs extends View {
       w = window(),
       zoom = settings().zoom;
     rememberWidth(root, sidebar);
-    this.syncSidebar(sidebar);
     // With the sidebar gone the sheet would touch the window's edge: give it the same margin as on the right.
     const leftMargin = findNode(root, "sheet-left-margin");
     if (leftMargin && Boolean(leftMargin.hidden) === Boolean(sidebar?.hidden))

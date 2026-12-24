@@ -15,15 +15,14 @@ const settle = async () => {
 };
 
 // A window with one tab, `panes` in it. Each page of ours in there is really run.
-async function desk(panes = [{ pane: "k", tab: "t", terminal: "session" }], { docs_open = "below", shared = {} } = {}) {
+async function desk(panes = [{ pane: "k", tab: "t", terminal: "session" }], { opens = "below", shared = {} } = {}) {
   host.reset({
     appHome: tempFolder("apart-"),
     window: { platform: "macos", visible: true },
     spaces: [{ id: "s", active: true, tabs: [{ id: "t", name: "Docs", named: true }] }],
     panes,
     focused: { tab: "t", pane: panes[0].pane },
-    layoutOptions: { docs_open },
-    shared,
+    shared: { "tc.docs.opens-in": opens, ...shared },
     exec: async () => ({
       code: 0,
       stdout: Object.entries(FILES)

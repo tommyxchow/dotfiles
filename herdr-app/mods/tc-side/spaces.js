@@ -51,7 +51,7 @@ import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { foldArrow, lights } from "./shared/motion.js";
-import { DEFAULT_COLOR, PALETTE, STRONG, lettersOn, markFill } from "./shared/space-colors.js";
+import { DEFAULT_COLOR, PALETTE, markFill } from "./shared/space-colors.js";
 import { watchedPath } from "./shared/watched-path.js";
 import { DRAWN, tipOn } from "./shared/tip.js";
 import { BETWEEN, CELL } from "./shared/folded.js";
@@ -172,30 +172,26 @@ async function both(a, b) {
   return done.map((d) => d.value);
 }
 
-// A colored square with the space's first letter, or its leading emoji.
+// A colored square with the space's first letter.
 const luminance = (hex) => {
   const [r, g, b] = [1, 3, 5]
     .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-const letterMark = (name, fill, size, text) =>
+const letterMark = (name, fill) =>
   div()
     .relative()
-    .size(size)
+    .size(18)
     .flex_none()
     .rounded(5)
     .bg(fill)
     .font_bold()
-    // White on the strong colors; on a custom color, whichever of white or near-black reads better.
-    .text_color(
-      /^#[0-9a-f]{6}$/i.test(fill) && !Object.values(STRONG).includes(fill) && luminance(fill) > 0.18
-        ? "#1b1b1b"
-        : "#ffffff",
-    )
-    .child(centered(EMOJI.exec(name)?.[0] ?? [...name][0]?.toUpperCase() ?? "?", size, text));
+    // Whichever of white or near-black reads better on it.
+    .text_color(/^#[0-9a-f]{6}$/i.test(fill) && luminance(fill) > 0.18 ? "#1b1b1b" : "#ffffff")
+    .child(centered([...name][0]?.toUpperCase() ?? "?", 18, 10.5));
 
-// Keep the whole leading emoji in the avatar (same rule in spaces and picker).
+// The whole leading emoji, which stands in for the mark (same rule in the picker).
 // Newer pictographs such as 🖥 may be drawn as emoji without VS16. A trailing
 // selector, modifier or joiner can signal that we matched only part of a glyph.
 const EMOJI =
@@ -1113,11 +1109,10 @@ export class SpaceList {
   row({ w, i, g, known, b, tree }, t, fill, fromIndex, sp) {
     const on = w.active;
     const emoji = EMOJI.exec(w.name)?.[0];
-    const letters = lettersOn();
     const shown = emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name;
     // The icon before the name and the row's gap after it: a worktree's indent and branch
-    // glyph, the letter mark, or the dot or emoji in an icon's slot.
-    const lead = (tree ? ICON + GAP + ICON : letters ? 18 : ICON) + GAP;
+    // glyph, or the dot or emoji in an icon's slot.
+    const lead = (tree ? ICON + GAP + ICON : ICON) + GAP;
     const tail = g ? this.gitTail(w.id, g, tree, w.name, t, b, lead, shown) : [];
     return v_flex()
       .relative()
@@ -1176,8 +1171,7 @@ export class SpaceList {
           .when(Boolean(tree), (el) =>
             el.pl(ICON + GAP).child(svg("mods/workspace-chrome/branch.svg").size(ICON).flex_none().text_color(t.dim)),
           )
-          .when(!tree && letters, (el) => el.child(letterMark(w.name, fill, 18, 10.5)))
-          .when(!tree && !letters, (el) =>
+          .when(!tree, (el) =>
             el.child(
               h_flex()
                 .w(ICON)
@@ -1221,7 +1215,7 @@ export class SpaceList {
         .on_click(() => run("space.select", { id: w.id }))
         .on_mouse_down("right", (e) => this.menu(w, e, known ? g : undefined))
         .map(tipOn(t, `space-${w.id}`, w.name))
-        .child(emoji && !lettersOn() ? div().text_size(14).child(emoji) : letterMark(w.name, fill, 18, 10.5)),
+        .child(emoji ? div().text_size(14).child(emoji) : letterMark(w.name, fill)),
     );
   }
 

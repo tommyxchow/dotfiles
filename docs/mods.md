@@ -275,7 +275,7 @@ Every part can be left out. To change something:
   it looks like the rest, and it's hidden while the sidebar is folded.
 - **Colors:** a theme file of its own in `herdr-app/themes`, picked in the theme menu.
 - **What a month may cost:** `herdr-app do "tc-docs.budget=300 month"`, kept on each computer.
-- **Where pages open:** Settings, under Look, kept on each computer.
+- **Where pages open:** the button at a page's top right, kept on each computer.
 
 Anything else is a change to our code, so it's better made here and synced (`docs/upstream.md`). `custom.mjs` reads the file, and
 its test holds the names above to the ones the panels have.

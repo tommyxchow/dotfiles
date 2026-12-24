@@ -40,7 +40,7 @@
 //   windows, for the usage bars. `budget=300 month` is a month's, `budget=300 500 month` one with a limit past what you aim for, and `budget=0` takes it away.
 //   `wait=<path> from <terminal>` is how a session says a doc is finished, and its answers go to that terminal's session.
 //   It opens nothing: one that needs you joins those that do, and any other is unread in the list.
-//   `read=<path>` opens a doc right away where Settings > Look says,
+//   `read=<path>` opens a doc right away where pages open,
 //   for a click elsewhere or when you ask a session to see it, and `read=<path>#<question or section>` at that place.
 //   `activity` opens Activity there, `activity=<id>` with that entry open or `activity=<kind>` with only those, like
 //   decided, and `report=<id>` with its whole report.
@@ -144,7 +144,6 @@ import {
   showOnly,
   withProject,
 } from "./shared/projects.js";
-import { choose } from "./setting.js";
 import { SERIFS } from "./shared/serifs.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { AGENTS, HOME, HomePage } from "./home-page.js";
@@ -214,6 +213,8 @@ import {
   onHalf,
   tidyTwins,
   turnTo,
+  setUsual,
+  takeOverPlace,
 } from "./shared/docs-open.js";
 import { docIn, docShown, leftIn, sayDoc } from "./shared/doc-tab.js";
 import {
@@ -524,7 +525,10 @@ export default class Docs extends View {
   init(_props, cx) {
     this.row = props()?.part === "row";
     this.onlyPicture = props()?.part === "picture" ? props() : null;
-    if (!checking()) takeOverFont();
+    if (!checking()) {
+      takeOverFont();
+      takeOverPlace();
+    }
     this.motion = new Motion();
     this.motion.changed = new ChangeCards();
     this.widening = new Widths(); // Its width, while an edge beside it is dragged.
@@ -1147,7 +1151,7 @@ export default class Docs extends View {
     else if (command.startsWith("font=")) this.pickFont(command.slice(5));
     else if (command.startsWith("project=")) showOnly(command === "project=all" ? null : command.slice(8));
     else if (command.startsWith("move=") && command.slice(5) in PLACES) {
-      if (clicked) this.moveTo(command.slice(5), cx);
+      if (clicked) this.moveTo(command.slice(5));
       else this.move(command.slice(5));
     } else if (command === "wide" && this.doc()) this.setWide(this.doc(), !this.isWide(this.doc()));
     // For looking at a state with no pointer, as in a test window.
@@ -2346,12 +2350,10 @@ export default class Docs extends View {
     );
     this.taken = shared(HANDOFF)?.at ?? this.taken; // For the page that takes over, and this one can run once more before it closes.
   }
-  // From the menu, which also makes it where a page opens from then on. Saved first, since moving ends this script.
-  moveTo(place, cx) {
-    cx.spawn(async () => {
-      if (!this.answers.busy) await choose("docs_open", place, "place pages open");
-      this.move(place);
-    });
+  // From the menu, which also makes it where a page opens from then on. Kept first, since moving ends this script.
+  moveTo(place) {
+    if (!this.answers.busy) setUsual(place);
+    this.move(place);
   }
   // Sans, or one of the serifs, which is also what Serif means from then on.
   pickFont(value) {

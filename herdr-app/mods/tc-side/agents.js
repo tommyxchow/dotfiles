@@ -54,19 +54,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import {
-  agents,
-  terminals,
-  focused,
-  spaces,
-  machines,
-  hc,
-  run,
-  shared,
-  setAgentOrder,
-  window,
-  layoutOptions,
-} from "herdr";
+import { agents, terminals, focused, spaces, machines, hc, run, shared, setAgentOrder, window } from "herdr";
 import { beingRedone } from "./answering.js";
 import { Finished, closePx } from "./finished.js";
 import { GROUP_H, GROUP_TOP, HELD, HOLDING, SIDES_PX, YOU, isHq, nameOf, spoken } from "./parts.js";
@@ -303,10 +291,10 @@ const foldedGroups = () => {
 };
 const saveHelperChoices = (choices) => localStorage.setItem("helpers.folded", JSON.stringify(choices));
 
-// Until the person chooses, the layout's option decides; a helper that needs you always shows.
+// They show until the person folds them, and a helper that needs you always shows.
 function helpersFolded(address, kids, choices) {
   const forced = kids.some((k) => k.status === "blocked");
-  return { forced, folded: (choices[address] ?? layoutOptions().helpers === "folded") && !forced };
+  return { forced, folded: Boolean(choices[address]) && !forced };
 }
 
 // A helper that runs an ordinary program, like a shell, and reports nothing: not an agent.

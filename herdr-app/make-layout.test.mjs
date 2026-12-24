@@ -38,12 +38,12 @@ test("a doc's path clicked in a terminal goes to tc-docs first, then to whatever
   assert.deepEqual(tcLayout({ ...main(), link_handlers: ["viewer"] }, "0.1.20").link_handlers, ["tc-docs", "viewer"]);
 });
 
-test("everything else is main's own, so saved sizes and Look choices keep applying", () => {
+test("everything else is main's own, so saved sizes keep applying, but of its Look choices only Pane gaps is left", () => {
   const tc = tcLayout(main(), "0.1.20");
 
   assert.equal(tc.id, "root");
   assert.equal(at(tc, 0).size, 268);
-  assert.deepEqual(tc.options.space_marks, { kind: "choice", default: "dot" });
+  assert.deepEqual(tc.options, { pane_gaps: { kind: "choice", default: "off" } });
   assert.deepEqual({ ...at(tc, 1, 1).content, pane: null }, { kind: "workspace", pane: null });
   assert.deepEqual(tc.cloned_from, { name: "main", version: "0.1.20" });
 });

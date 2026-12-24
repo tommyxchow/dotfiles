@@ -135,24 +135,25 @@ test("by priority, Waiting sits between Working and Idle and counts its own agen
   assert.equal(text(rows[2]), "Waiting1");
 });
 
-test("helpers start folded under the layout's Helpers option, except one that needs you", async () => {
-  const state = (status) => ({
+test("helpers show until you fold them, except one that needs you, which always does", async () => {
+  const state = (status, folded) => ({
     agents: [agent("t1", "working")],
     terminals: [
       { address: "t1", state: "live" },
       { address: "t2", state: "live", parent: "t1", status },
     ],
     spaces: space(["tab-t1"]),
-    layoutOptions: { helpers: "folded" },
+    localStorage: folded ? { "helpers.folded": JSON.stringify({ t1: true }) } : {},
   });
-  reset(state("working"));
   const { AgentList } = await loadMod("tc-side/agents.js");
-  const quiet = new AgentList(context().cx, false).rows(theme()).map((r) => r.elementId);
-  reset(state("blocked"));
-  const stuck = new AgentList(context().cx, false).rows(theme()).map((r) => r.elementId);
+  const rows = (...of) => {
+    reset(state(...of));
+    return new AgentList(context().cx, false).rows(theme()).map((r) => r.elementId);
+  };
 
-  assert.deepEqual(quiet, ["agent-section-status-working", "agent-t1"]);
-  assert.ok(stuck.includes("helper-t1-t2"));
+  assert.ok(rows("working").includes("helper-t1-t2"));
+  assert.deepEqual(rows("working", true), ["agent-section-status-working", "agent-t1"]);
+  assert.ok(rows("blocked", true).includes("helper-t1-t2"));
 });
 
 // A second space, with no agent in it, so there is something to group by.

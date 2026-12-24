@@ -29,7 +29,6 @@ function defaults() {
     machines: [],
     focused: null,
     sidebarWidth: 268,
-    layoutOptions: {},
     shared: {},
     props: {},
     settings: { font_size: 14, font_family: "Nordwand Mono" },
@@ -88,7 +87,6 @@ export const focused = () => host.state.focused;
 // A test can give the whole tree as `layout`; otherwise only the sidebar, at sidebarWidth.
 export const layout = () =>
   host.state.layout ?? { id: "root", children: [{ id: "sidebar", size: { px: host.state.sidebarWidth } }] };
-export const layoutOptions = () => host.state.layoutOptions;
 export const layouts = () => host.state.layouts ?? [];
 export const shared = (key) => host.state.shared[key];
 export const setShared = (key, value) => {

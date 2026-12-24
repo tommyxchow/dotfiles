@@ -903,7 +903,7 @@ test("a page's button opens it in its own tab, or under the session, which keeps
   }
 
   host.ran.length = 0;
-  host.state.layoutOptions = { docs_open: "below" };
+  host.state.shared["tc.docs.opens-in"] = "below";
   click(button(draw(), "docs"), cx);
   assert.deepEqual(host.ran, [
     ["pane.split", { direction: "down", mod: "tc-docs", pane: "p1" }],
@@ -1085,17 +1085,17 @@ test("a second tab of one page closes once it's out of sight", async () => {
   );
 });
 
-test("the Pages open setting puts the page beside the session, or in one tab of its own per space", async () => {
+test("where pages open puts the page beside the session, or in one tab of its own per space", async () => {
   const { draw, cx } = await open(DOCS, {
     props: ROW,
     ...SESSION,
     spaces: [{ active: true, tabs: [{ id: "tab1" }, { id: "tab2" }] }],
   });
-  host.state.layoutOptions = { docs_open: "beside" };
+  host.state.shared["tc.docs.opens-in"] = "beside";
   click(button(draw(), "docs"), cx);
   assert.deepEqual(host.ran[0], ["pane.split", { direction: "right", mod: "tc-docs", pane: "p1" }]);
 
-  host.state.layoutOptions = { docs_open: "tab" };
+  host.state.shared["tc.docs.opens-in"] = "tab";
   click(button(draw(), "docs"), cx);
   assert.deepEqual(host.ran.at(-1), ["tab.new", { mod: "tc-docs", name: "Docs" }]);
 
@@ -1127,19 +1127,12 @@ const moveTo = async (page, place) => {
 };
 
 test("the menu at the page's top right moves it, and where it went is where pages open from then on", async () => {
-  // Only the settings are empty: a doc read as "{}" stays that way for later tests once it is 5 seconds old.
-  const saved = [],
-    page = await open(DOCS, {
-      ...SESSION,
-      panes: [TERM, { pane: "p2", mod: "tc-docs", tab: "tab1" }],
-      spaces: TWO,
-      shared: { layout: "tc", "tc.docs.keys": { p2: { pane: "p2", place: "beside", beside: "p1" } } },
-      readTextFile: async (path) => DOCS[path.slice(PLANS.length + 1)] ?? "{}",
-      writeTextFile: async (_path, body) => {
-        saved.push(JSON.parse(body).layouts.tc);
-        host.ran.push(["saved"]);
-      },
-    });
+  const page = await open(DOCS, {
+    ...SESSION,
+    panes: [TERM, { pane: "p2", mod: "tc-docs", tab: "tab1" }],
+    spaces: TWO,
+    shared: { layout: "tc", "tc.docs.keys": { p2: { pane: "p2", place: "beside", beside: "p1" } } },
+  });
   for (const at of ["home", "agents", null, key("report.md")]) {
     page.docs.show(at, page.cx);
     assert.deepEqual(
@@ -1150,12 +1143,12 @@ test("the menu at the page's top right moves it, and where it went is where page
   page.docs.show("home", page.cx);
   host.ran.length = 0;
   await moveTo(page, "tab");
-  assert.deepEqual(saved, [{ docs_open: "tab" }]);
-  assert.deepEqual(
-    host.ran,
-    [["page.focus"], ["saved"], ["tab.new", { mod: "tc-docs", name: "Home" }], ["pane.close", { pane: "p2" }]],
-    "saved before the page that saves it closes",
-  );
+  assert.equal(host.state.shared["tc.docs.opens-in"], "tab");
+  assert.deepEqual(host.ran, [
+    ["page.focus"],
+    ["tab.new", { mod: "tc-docs", name: "Home" }],
+    ["pane.close", { pane: "p2" }],
+  ]);
   assert.equal(host.state.shared["tc.docs.open"].page, "home");
 });
 
@@ -1313,38 +1306,20 @@ test("a page opened in its own tab moves back to the terminal it was opened from
   assert.deepEqual(host.ran[0], ["tab.select", { id: "tab1" }]);
 });
 
-test("where pages open is saved beside every other choice, and one that can't be saved says so", async () => {
-  const said = [],
-    was = JSON.stringify({ theme: "x", layouts: { tc: { font: "a" }, other: { docs_open: "below" } } }),
-    wrote = [];
-  let settings = was,
-    fail = false;
-  const page = await open(DOCS, {
-    ...SESSION,
-    spaces: TWO,
-    shared: { layout: "tc" },
-    panes: [TERM, { pane: "p2", mod: "tc-docs", tab: "tab1" }],
-    notify: (note) => said.push(note.title),
-    readTextFile: async (path) => DOCS[path.slice(PLANS.length + 1)] ?? settings,
-    writeTextFile: async (path, body, expected) => {
-      wrote.push([path.endsWith("/settings.json"), JSON.parse(body), expected]);
-      if (fail) throw new Error("changed meanwhile");
-    },
-  });
-  await moveTo(page, "tab");
-  assert.deepEqual(
-    wrote,
-    [[true, { theme: "x", layouts: { tc: { font: "a", docs_open: "tab" }, other: { docs_open: "below" } } }, was]],
-    "a change made meanwhile isn't overwritten",
-  );
-  assert.deepEqual(said, []);
-  settings = "{ not json";
-  await moveTo(page, "tab");
-  assert.deepEqual([said, wrote.length], [["Couldn't change the place pages open"], 1]);
-  settings = "{}";
-  fail = true;
-  await moveTo(page, "tab");
-  assert.equal(said.length, 2, "and one that fails to save");
+test("what was picked in Settings before the choice left it is taken over once, and never over one made on the page", async () => {
+  const after = async (shared, settings) => {
+    // Only the settings are given here: a doc read as "{}" stays that way for later tests once it is 5 seconds old.
+    const readTextFile = async (path) =>
+      path.endsWith("/settings.json") ? settings : DOCS[path.slice(PLANS.length + 1)];
+    await open(DOCS, { props: ROW, ...SESSION, shared: { layout: "tc", ...shared }, readTextFile });
+    await settle();
+    return host.state.shared["tc.docs.opens-in"];
+  };
+  const below = JSON.stringify({ layouts: { tc: { docs_open: "below" }, other: { docs_open: "beside" } } });
+  assert.equal(await after({}, below), "below");
+  assert.equal(await after({ "tc.docs.opens-in": "tab" }, below), "tab");
+  assert.equal(await after({}, "{}"), "tab");
+  assert.equal(await after({}, "{ not json"), undefined, "tried again next time");
 });
 
 test("the page stays put and says so while its answers are being sent", async () => {
@@ -1352,8 +1327,7 @@ test("the page stays put and says so while its answers are being sent", async ()
     page = await open(DOCS, {
       ...SESSION,
       spaces: TWO,
-      shared: { layout: "tc" },
-      writeTextFile: async () => said.push("saved"),
+      shared: { layout: "tc", "tc.docs.opens-in": "below" },
       panes: [TERM, { pane: "p2", mod: "tc-docs", tab: "tab1" }],
       notify: (note) => said.push(note.title),
     });
@@ -1362,6 +1336,7 @@ test("the page stays put and says so while its answers are being sent", async ()
   host.ran.length = 0;
   await moveTo(page, "tab");
   assert.deepEqual([host.ran, said], [[["page.focus"]], ["Docs is still sending"]]);
+  assert.equal(host.state.shared["tc.docs.opens-in"], "below"); // Where pages open is as it was, too.
 });
 
 test("the page stays put until a doc whose answers just went is marked done", async () => {

@@ -5,7 +5,7 @@ import { HeldList, Resting } from "./shared/held-list.js";
 import { NEXT, windowTall } from "./shared/motion.js";
 import { SIDEBAR, findNode, fitBlocks, railWidth, resizeSidebar } from "./shared/sidebar.js";
 
-// Its width, and folding or hiding it, which the tab bar does too.
+// Its width, and folding it, which the tab bar does too.
 export * from "./shared/sidebar.js";
 
 // The Inbox and the agents hold still together while the pointer is on either, since the Inbox growing pushes the agents

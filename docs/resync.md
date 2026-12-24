@@ -423,7 +423,7 @@ and `new-menu`, the small menus for a right-click and the + beside the tabs. `tc
 command list, `tc-pane` of `sheet-pane`, the strip over each terminal, and `tc-notice` of `toast`, the notices in the corner. `tc-ask` is our own box for a question or a name. `tc-search` also finds pages, agents, docs, spaces and tabs. Last, it copies `tc-docs`, our own page, which is Home, Agents, Docs or Activity. Docs has the plans and reports in
 `~/docs`, where each task has a folder, `~/.claude/plans` and this repo's
 `docs/`, with the ones that need me first. Four buttons at the sidebar's top open them in a tab, or on a side of the
-session as Pages open says under Settings > Look. A right click on one opens it on any side of the pane you're in, so several can be up at once, and the button at a page's top right moves it. The installer copies
+session, wherever the button at a page's top right last put one. A right click on one opens it on any side of the pane you're in, so several can be up at once. The installer copies
 every file in a mod's folder except its Node tests and the `gpui-kit.d.ts` and
 `jsconfig.json` that `herdr-app check` writes, plus the `herdr-app/shared/`
 files each mod imports into its `shared/` folder, since Herdr refuses an import
@@ -435,9 +435,10 @@ when a file in its own folder changes, so rerun it after editing a mod.
 The installer also writes the `tc` layout that shows them, with
 `herdr-app/make-layout.mjs`: it reads the app's own `layouts/main.json` and
 swaps in `tc-files`, `tc-changes`, `tc-tabs` for the row of tabs, `tc-pane` for the strip over each terminal, `tc-menu` for a right-click in one, `tc-notice` for the notices, and `tc-side` for the
-sidebar's top, spaces and agents parts and its foot, and adds the `tc-docs` part for the page buttons and its setting, Pages open, so the
+sidebar's top, spaces and agents parts and its foot, and adds the `tc-docs` part for the page buttons, so the
 layout follows Herdr's `main` after every update. Node ids stay the same, so sizes in `layouts/.state/` and the
-Look choices saved under `layouts.tc` in `settings.json` keep applying. It
+choice saved under `layouts.tc` in `settings.json` keep applying. That's Pane gaps, the only one of Herdr's Look choices the
+layout offers (`OPTIONS` there), so look at a new one Herdr adds and say whether ours should have it. It
 waits while the version gate holds a mod back, and only after writing does it
 remove the retired `tc-agents`, `tc-spaces` and `tc-home` mods. Writing the file doesn't
 switch the window, so when `herdr-app status` shows a `"layout"` other than

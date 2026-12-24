@@ -7,7 +7,7 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { run } from "herdr";
 import { EDGE, ENDS, TALL, buttonPx, pageRow, pagesPlace, rowStart } from "./shared/page-buttons.js";
-import { lightsRoom, sidebarMode, toggleSidebar } from "./sidebar.js";
+import { lightsRoom, toggleSidebar } from "./sidebar.js";
 import { iconButton } from "./shared/buttons.js";
 import { ROW } from "./shared/look.js";
 import { SEARCH } from "./shared/search.js";
@@ -21,7 +21,7 @@ export function topRow(t, { narrow, width }) {
   // Folded, they take the whole row, so the button that unfolds it is at the foot of the agents (main.js). Left before the
   // button is made, or its highlight would think it was still drawn, and be lit when the sidebar opens.
   if (narrow && lights) return h_flex().size_full();
-  const label = narrow ? "Expand sidebar" : sidebarMode() === "hide" ? "Hide sidebar" : "Collapse sidebar";
+  const label = narrow ? "Expand sidebar" : "Collapse sidebar";
   const toggle = pressed(
     iconButton("sheet-sidebar-toggle", "mods/workspace-chrome/sidebar.svg", true, t, () => toggleSidebar(), {
       title: label,

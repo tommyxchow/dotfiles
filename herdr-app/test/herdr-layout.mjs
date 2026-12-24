@@ -4,7 +4,7 @@ export function main() {
   return {
     id: "root",
     type: "row",
-    options: { space_marks: { kind: "choice", default: "dot" } },
+    options: { pane_gaps: { kind: "choice", default: "off" }, space_marks: { kind: "choice", default: "dot" } },
     background: "sidebar",
     children: [
       {

@@ -1,25 +1,13 @@
 // Opens Home, Agents, Docs and Activity (pages.js). One that's up in the shown tab is gone to there. Else the page you used last
 // there turns to it, and with none up it opens in a tab of its own or next to the session, so it can be read while that works,
-// as Settings > Look says. `openAt` puts one on the side you pick. What to show travels through shared state, since a command only
+// wherever the menu on a page last put one. `openAt` puts one on the side you pick. What to show travels through shared state, since a command only
 // reaches a page on screen.
 
-import {
-  appHome,
-  exec,
-  panes,
-  spaces,
-  machines,
-  focused,
-  run,
-  shared,
-  setShared,
-  layoutOptions,
-  home,
-  notify,
-} from "herdr";
+import { appHome, exec, panes, spaces, machines, focused, run, shared, setShared, home, notify } from "herdr";
 import { DOC_FOLDERS, taskOf } from "./docs-page.js";
 import { pageSending } from "./doc-answers.js";
 import { leftIn, sayDoc, titleAt } from "./doc-tab.js";
+import { takeOver } from "./once-in-settings.js";
 import {
   HANDOFF,
   MOD,
@@ -55,7 +43,8 @@ export const inDocs = (path) => taskOf(slash(path), slash(home())) !== null;
 // "this doc" means. Herdr keeps its shared state in shared.json, which any program can read.
 export const HERE = "tc.docs.here";
 
-// The places Settings > Look offers, as the menu at a page's top right and a right click on its button name them.
+// Where a page can go, as the menu at its top right and a right click on its button name them. The one picked in that menu is where
+// they open from then on.
 export const PLACES = {
   tab: ["app-window", "In its own tab"],
   below: ["panel-bottom", "Below"],
@@ -71,7 +60,10 @@ const SIDES = {
   below: { direction: "down" },
   above: { direction: "down", swap: true },
 };
-export const usual = () => layoutOptions().docs_open ?? "tab";
+const OPENS = "tc.docs.opens-in";
+export const usual = () => (shared(OPENS) in PLACES ? shared(OPENS) : "tab");
+export const setUsual = (place) => setShared(OPENS, place);
+export const takeOverPlace = () => takeOver(OPENS, ({ docs_open: place }) => place ?? "tab");
 const side = () => (usual() === "tab" ? "below" : usual()); // With nowhere to go back to.
 const allTabs = () => spaces().flatMap((s) => s.tabs);
 const within = (tab) => panes().filter((p) => p.tab === tab);

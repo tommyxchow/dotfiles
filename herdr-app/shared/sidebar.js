@@ -1,8 +1,8 @@
-// The sidebar's width, and folding or hiding it, for the two mods that do either: the sidebar itself (tc-side) and
-// the tab bar (tc-tabs), whose button brings a hidden one back. Out of Herdr's sheet-side and sheet-tabs, which
+// The sidebar's width, and folding it, for the two mods that do: the sidebar itself (tc-side) and
+// the tab bar (tc-tabs), whose button brings back one that Herdr's own key hid. Out of Herdr's sheet-side and sheet-tabs, which
 // each have their own copy (Apache License 2.0, herdr-app/LICENSE in the dotfiles repo).
 
-import { layout, layoutOptions, run, setShared, settings, shared, window } from "herdr";
+import { layout, run, setShared, settings, shared, window } from "herdr";
 import { blocksTall } from "./folded.js";
 
 export const SIDEBAR = { id: "sidebar" };
@@ -22,7 +22,6 @@ export function lightsRoom(root = layout()) {
     ? (at[0] + 1 + 52) / (settings().zoom ?? 1) + 12
     : 0;
 }
-export const sidebarMode = () => (layoutOptions().sidebar_button === "hide" ? "hide" : "rail");
 export const sidebarWidthKey = (name = shared("layout")) => JSON.stringify(["sidebar.width", name]);
 // The blocks in it that are another height with it folded go in the same go, or for a frame each would be drawn in the other's room.
 export function resizeSidebar(px) {
@@ -37,17 +36,6 @@ export function fitBlocks(width, only = null) {
     if (now !== undefined && now !== px) run("layout.resize", { id, px });
   }
 }
-// A hidden sidebar leaves the sheet at the window's edge, so a margin takes its place.
-// Both changes go out together: one resize for the terminals, not two.
-const MARGIN = { id: "sheet-left-margin" };
-export const hideSidebar = () => {
-  run("layout.hide", SIDEBAR);
-  run("layout.show", MARGIN);
-};
-export const showSidebar = () => {
-  run("layout.show", SIDEBAR);
-  run("layout.hide", MARGIN);
-};
 
 export function rememberWidth(root, sidebar) {
   if (!sidebar || (!sidebar.hidden && expanded(sidebar.size?.px))) return;
@@ -78,10 +66,13 @@ export function toggleSidebar() {
     rememberWidth(root, sidebar);
     const remembered = shared(sidebarWidthKey());
     resizeSidebar(expanded(width) ? width : expanded(remembered) ? remembered : DEFAULT_SIDEBAR_WIDTH);
-    if (sidebar.hidden) showSidebar();
+    if (sidebar.hidden) {
+      // With the margin that stood in for it (tc-tabs). Both go out together: one resize for the terminals, not two.
+      run("layout.show", SIDEBAR);
+      run("layout.hide", { id: "sheet-left-margin" });
+    }
     return;
   }
   setShared(sidebarWidthKey(), width);
-  if (sidebarMode() === "hide") hideSidebar();
-  else resizeSidebar(railWidth());
+  resizeSidebar(railWidth());
 }

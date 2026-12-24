@@ -7,8 +7,8 @@
 // layout arrives on the next install, and swaps in tc-files and tc-changes for the
 // panels, tc-tabs for the row of tabs over the sheet, tc-pane for the strip over each terminal, tc-menu for a right-click in one, tc-notice for the notices, and tc-side for the sidebar: its top, its lists, which are Inbox, spaces and agents, and its foot. tc-docs is ours alone: its
 // part for the page buttons goes under the sidebar's top row, and it answers clicks on its docs in terminals.
-// Node ids and the layout's options stay the same, so the sizes Herdr saved for `tc` in
-// layouts/.state and the Look choices in settings.json keep applying. This replaces
+// Node ids stay the same, and so does the one option kept, so the sizes Herdr saved for `tc` in
+// layouts/.state and the choice in settings.json keep applying. This replaces
 // `layout.clone`, which refuses a name that already has saved choices.
 //
 // The root also sets `ui_font` to Allo, whose files the installer copies into the
@@ -82,21 +82,9 @@ const panelsAt = (panels, at) =>
 // place, so zoomed in or out they leave that line: from about 60% down they cover what's under it.
 const LIGHTS = [15, 20.5];
 
-// Where the page buttons open a page, under Settings > Look. tc-docs reads it, and the menu on the page writes it.
-const DOCS_OPEN = {
-  kind: "choice",
-  label: "Pages open",
-  description:
-    "Where Home, Agents, Docs and Activity open. The button at a page's top right moves it, and changes this too.",
-  default: "tab",
-  choices: [
-    { value: "tab", label: "In its own tab" },
-    { value: "below", label: "Below" },
-    { value: "above", label: "Above" },
-    { value: "beside", label: "To the right" },
-    { value: "left", label: "To the left" },
-  ],
-};
+// Which of Herdr's choices for its layout ours offers, under Settings > Look. Our sidebar does only what its other ones
+// start at, so they'd change nothing here (Tommy, 12/23: "Keep only Pane gaps").
+const OPTIONS = ["pane_gaps"];
 
 // The line around the pane you're in. Herdr's is a full blue frame, which ran along a page's light and cut it. Gray says it too, with the others dimmed.
 const FOCUS = { width: 1, color: "input" };
@@ -137,7 +125,7 @@ export function tcLayout(main, version, { panels } = CUSTOM) {
     terminal_menu: "tc-menu",
     toast: "tc-notice",
     tc_fonts: FONT_FILES,
-    options: { ...main.options, docs_open: DOCS_OPEN },
+    options: Object.fromEntries(Object.entries(main.options ?? {}).filter(([name]) => OPTIONS.includes(name))),
     link_handlers: ["tc-docs", ...(main.link_handlers ?? [])],
     cloned_from: { name: "main", version },
   };
