@@ -36,7 +36,8 @@ export function sectionHashes(app, look = "") {
   const at = (...path) => slash(join(app, ...path)),
     kept = new Map();
   const text = (file) => {
-    if (!kept.has(file)) kept.set(file, existsSync(file) ? readFileSync(file, "utf8") : "");
+    // One checkout can have a file with Windows line ends where another hasn't.
+    if (!kept.has(file)) kept.set(file, existsSync(file) ? readFileSync(file, "utf8").replaceAll("\r\n", "\n") : "");
     return kept.get(file);
   };
   // Where an import goes: to what's shared, to a panel's own copy beside the parts, or to a file beside this one.
@@ -75,7 +76,7 @@ export function sectionHashes(app, look = "") {
     ...folder("themes"),
     ...folder("mods", (name) => name.endsWith(".svg")),
     ...folder("../fonts", (name) => /\.(ttf|otf)$/.test(name)),
-  ].map((file) => hashOf(file.slice(slash(app).length), readFileSync(file)));
+  ].map((file) => hashOf(file.slice(slash(app).length), /\.(ttf|otf)$/.test(file) ? readFileSync(file) : text(file)));
   const lists = ["pages.js", "sections.js"].map((name) => at("parts/tc-parts", name)),
     ours = folder("parts/tc-parts", (name) => name.endsWith(".js")).filter((file) => !lists.includes(file)),
     base = [...all([...ours.filter((file) => !/\/(main|small)\.js$/.test(file)), at("stand-ins.mjs")])],

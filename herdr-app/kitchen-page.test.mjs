@@ -48,7 +48,7 @@ ${section("C", "files-page", "files()")}${section("D", "tabs-page", "tabs()")}`,
   "shared/look.js": "export const look = 1;\n",
   "mods/tc-files/main.js": `import { tree } from "./tree.js";\n`,
   "mods/tc-files/tree.js": `import { look } from "./shared/look.js";\n`,
-  "themes/ink.json": "{}",
+  "themes/ink.json": "{}\n",
 };
 
 test("only the sections that draw with a changed file are out of date", (t) => {
@@ -70,6 +70,8 @@ test("only the sections that draw with a changed file are out of date", (t) => {
   assert.deepEqual(after("shared/buttons.js", "export const button = 2;\n"), ["buttons"]);
   assert.deepEqual(after("shared/look.js", "export const look = 2;\n"), ["buttons", "files", "files-page"]);
   assert.deepEqual(after("themes/ink.json", '{ "a": 1 }'), ["buttons", "files", "files-page", "tabs-page"]);
+  const windows = Object.fromEntries(Object.entries(APP).map(([file, text]) => [file, text.replaceAll("\n", "\r\n")]));
+  assert.deepEqual(sectionHashes(app(room(t), windows)), was, "another checkout, with Windows line ends");
   assert.deepEqual(after("mods/tc-tabs/main.js", "1;\n"), ["tabs-page"], "one that only another's helper takes");
   const pages = APP["parts/tc-parts/pages.js"];
   assert.deepEqual(after("parts/tc-parts/pages.js", pages.replace("page(Tabs)", "page(Tabs, 2)")), ["tabs-page"]);
