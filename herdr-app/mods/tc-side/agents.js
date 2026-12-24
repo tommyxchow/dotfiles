@@ -69,6 +69,7 @@ import { TEXT, ICON, lookOf, nested } from "./shared/look.js";
 import { inProject, isMany, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
 import { openSession } from "./shared/session-window.js";
+import { Slides } from "./shared/slides.js";
 import { NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { agentsNow, isLimited, shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { failureFoot } from "./shared/failure-view.js";
@@ -245,6 +246,7 @@ const UNFINISHED = "unfinished",
   CLEAR = 8,
   leftOver = (t, n) => h_flex().flex_none().gap(4).text_color(t.dim).child(figures(n, TEXT)).child(UNFINISHED);
 // How many a folded group's card names, and one line of a card's words.
+const SCROLLS = 150; // How long after a turn of the wheel the list may still be on its way.
 const GROUP_MOST = 8,
   CARD_LINE = 19;
 
@@ -371,6 +373,9 @@ export class AgentList {
     this.finished = new Finished();
     this.views = null; // each row's own (shared/row-views.js), set by the view
     this.finishes = new Finishes(); // which just finished
+    this.slides = new Slides(); // which are on their way to another group
+    this.pointed = false; // whether the pointer is on them, also once it has rested there so long that the list goes on
+    this.scrolled = -Infinity; // when the sidebar last scrolled
     this.redraw = (cx) => cx.notify(); // for what a row changes in the list, set by the view
     this.still = null; // what holds the list still under the pointer (sidebar.js), set by the view
     this.work = null; // whose work is whose (work.js), set by the view before each draw
@@ -555,7 +560,7 @@ export class AgentList {
   }
   // The working ring of a row that's a view of its own, where `stands` or HQ's mark leaves its place empty, or null for one
   // that isn't at work.
-  ringOver(t, a) {
+  ringOver(t, a, still = false) {
     if (this.marked(this.byAddr.get(a.address), a.status) !== "working") return null;
     const { room, beside } = this.roomIn(a, []),
       words = !this.isHq(a) && room - beside >= WORDS_FROM_PX;
@@ -563,7 +568,7 @@ export class AgentList {
       .absolute()
       .top(ROW_Y + (LINE_PX - RING_PX) / 2)
       .right(ROW_X + (words ? statusPx(room - beside) - MARK_PX : 0) + (MARK_PX - RING_PX) / 2)
-      .child(stateMark(t, "working"));
+      .child(stateMark(t, "working", still));
   }
   // The light that travels along its steps, on the place `status` has them: at the end of the line under the name.
   lightOver(t, a) {
@@ -1370,6 +1375,7 @@ export class AgentList {
 
   // Folded, no row is drawn to say which of them you've opened.
   folds({ ordered }) {
+    this.slides.forget();
     this.finishes.folds(new Map(ordered.map(({ agent: a }) => [a.address, this.ended(a)])));
   }
 
@@ -1406,33 +1412,68 @@ export class AgentList {
           state: byPriority ? section : null,
         });
     }
-    return groups.flatMap(({ id, label, members, state }) => {
-      const idle = state === "idle",
+    const isOpen = ({ id, state }) =>
+      Boolean(this.within) || // The card is the whole list, so nothing in it is folded.
+      (state === "idle"
+        ? groups.length === 1
+          ? this.onlyIdleOpen
+          : this.idleOpen
+        : state === "working"
+          ? this.workingOpen
+          : !this.folded.has(id));
+    // Only the sidebar's own list has rows that slide.
+    const slides = this.views && !this.within ? this.slides : null;
+    if (slides) {
+      const order = [],
+        heads = new Set(),
+        inside = new Map();
+      for (const group of groups) {
+        const leads = group.id === "leads";
+        if (!leads) {
+          order.push(group.id);
+          heads.add(group.id);
+        }
+        for (const { agent: a } of group.members)
+          if (leads || isOpen(group)) order.push(a.address);
+          else inside.set(a.address, group.id);
+      }
+      const folds = groups.some(({ id }) => t.motion.folds.has(`rows-${id}`)) || t.motion.folds.has("agents");
+      const busy = this.pointed || Date.now() - this.scrolled < SCROLLS;
+      slides.look(order, inside, heads, t.motion.cx, missed || folds || busy);
+    }
+    const byAddress = new Map(ordered.map((item) => [item.agent.address, item]));
+    return groups.flatMap((group) => {
+      const { id, label, members, state } = group,
+        idle = state === "idle",
         working = state === "working",
         only = idle && groups.length === 1;
-      const rowsOf = ({ agent: a }) => {
+      const fills = { page: t.chrome, lit: lookOf(t).over, corner: lookOf(t).corner };
+      const placed = (one, what) =>
+        slides ? [slides.place(one, what, fills, (gone) => rowsOf(byAddress.get(gone), true))] : what;
+      const rowsOf = ({ agent: a }, gone = false) => {
         const kids = helpers.get(a.address);
         const { forced, folded } = foldedOf(a);
         // One with helpers folds them, which is the list's to draw, and so is a card's.
         const list = t,
           draw = (t) => this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced, t === list);
-        return [
+        // One on its way into a folded group is drawn again there, so it's no view.
+        if (gone) return [draw(t)];
+        return placed(a.address, [
           kids.length || this.within || !this.views
             ? draw(t)
             : this.views.row(t, `agent-${a.address}`, draw, {
-                over: [this.ringOver(t, a), this.lightOver(t, a)],
+                // What turns shows through whatever covers it, so it holds still for as long as rows pass each other.
+                over: slides?.moves ? [this.ringOver(t, a, true)] : [this.ringOver(t, a), this.lightOver(t, a)],
                 look: this.lookOfRow(a, titles.get(a.address), byPriority),
               }),
           ...t.motion.folded(`helpers-${a.address}`, !folded, () =>
             kids.map((k) => this.subRow(t, a.address, k, shown, listed)),
           ),
-        ];
+        ]);
       };
-      if (id === "leads") return members.flatMap(rowsOf);
-      // The card is the whole list, so nothing in it is folded.
+      if (id === "leads") return members.flatMap((item) => rowsOf(item));
       const all = Boolean(this.within),
-        open =
-          all || (only ? this.onlyIdleOpen : idle ? this.idleOpen : working ? this.workingOpen : !this.folded.has(id));
+        open = isOpen(group);
       const toggle = (_e, cx) => {
         this.cards.reset(); // Open, it has no card, and Herdr never says the pointer left the one it had.
         if (only) this.onlyIdleOpen = !open;
@@ -1537,17 +1578,19 @@ export class AgentList {
         .when(!open && !byPriority && top && top !== "idle", (el) => el.child(mark(t, top)))
         .when(!all, (el) => el.child(foldArrow(t, `agent-section-arrow-${id}`, open)));
       return [
-        (everyone.length
-          ? this.cards.card(
-              `agent-section-${id}`,
-              t,
-              header,
-              idle && this.finished.over ? null : () => this.groupCard(t, label, everyone),
-              { beside: true },
-            )
-          : header
-        ).mt(GROUP_TOP),
-        ...t.motion.folded(`rows-${id}`, open, () => members.flatMap(rowsOf)),
+        ...placed(id, [
+          (everyone.length
+            ? this.cards.card(
+                `agent-section-${id}`,
+                t,
+                header,
+                idle && this.finished.over ? null : () => this.groupCard(t, label, everyone),
+                { beside: true },
+              )
+            : header
+          ).mt(GROUP_TOP),
+        ]),
+        ...t.motion.folded(`rows-${id}`, open, () => members.flatMap((item) => rowsOf(item))),
       ];
     });
   }

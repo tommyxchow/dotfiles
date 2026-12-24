@@ -66,8 +66,10 @@ export const HELD = { duration: 1 };
 // What was picked going over to the next pick, like the chip of a switch: a real spring, which keeps its speed when it's turned around
 // on the way. It's there in about 200ms and goes past by a hundredth or two of the way, so a short trip only settles. Motion's own
 // switch has the same one, which it calls 0.2 seconds with a bounce of 0.2.
-const SLIDE = { response: 240, damping: 0.8, epsilon: 0.1 },
-  JUMPS = { response: 1, damping: 1 };
+const SLIDE = { response: 240, damping: 0.8, epsilon: 0.1 };
+// The same for a whole row, which goes much further and would run into what's over it: it comes to rest without going past.
+export const GLIDE = { response: 260, damping: 1, epsilon: 0.1 };
+const JUMPS = { response: 1, damping: 1 };
 // Until it has settled, with room for a draw that comes late.
 const SETTLES_MS = 400;
 // What such a chip comes to lie over goes in the time that takes.
@@ -147,8 +149,9 @@ export const fadedIn = (el, id, here) =>
     .opacity(here ? 1 : 0)
     .transition("opacity", ENTER);
 // What slides to where it's drawn now, on these sides, after a press, and is there at once for anything else.
-export const slid = (el, slides, ...sides) =>
-  sides.reduce((el, side) => el.spring(side, slides && !still ? SLIDE : JUMPS), el);
+export const slid = (el, slides, ...sides) => sprung(el, slides ? SLIDE : null, ...sides);
+export const sprung = (el, spring, ...sides) =>
+  sides.reduce((el, side) => el.spring(side, spring && !still ? spring : JUMPS), el);
 // A picture that has just loaded.
 export const loadedIn = (el, id, here) =>
   el

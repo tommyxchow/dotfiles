@@ -784,6 +784,7 @@ export default class SheetSide extends View {
 
   agentList(t, width, cx) {
     this.agents.width = width;
+    this.agents.scrolled = this.top.turned;
     this.agents.within = this.sections.within = null;
     if (this.rail.cards.on) {
       this.rail.cards.reset();
@@ -871,6 +872,7 @@ export default class SheetSide extends View {
                         .flex_none()
                         .on_mouse_move(() => this.split.still.moves("agents"))
                         .on_hover((over, cx) => {
+                          this.agents.pointed = over;
                           if (over) this.split.still.moves("agents");
                           else this.split.still.leaves("agents", cx);
                         })

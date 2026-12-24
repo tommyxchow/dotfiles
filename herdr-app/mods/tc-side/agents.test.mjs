@@ -662,3 +662,53 @@ test("an agent's row that's kept shows what it would if it were drawn again, wha
     assert.deepEqual(stale(), [], what);
   }
 });
+
+test("an agent slides to its new group, but not under the pointer, in a scroll or once the sidebar opens, and may close on the way", async () => {
+  const one = (address, status) => ({ address, state: "live", program: claude, status, name: address });
+  const start = async () => {
+    reset({
+      agents: [agent("t1", "working"), agent("t2", "working"), agent("t3", "idle")],
+      terminals: [one("t1", "working"), one("t2", "working"), one("t3", "idle")],
+      spaces: space(["tab-t1", "tab-t2", "tab-t3"]),
+      window: { visible: true, active: true },
+      sidebarWidth: 420,
+      shared: { "agents.sort": "priority" },
+    });
+    const { default: SheetSide } = await loadMod("tc-side/main.js"),
+      { cx, over } = context(),
+      side = new SheetSide();
+    side.init({}, cx);
+    const draw = () => {
+      const all = findAll(side.render(cx), (el) => /^(place|goes)-/.test(el.elementId ?? ""));
+      for (const el of all) el.handlers?.on_size_change?.({ height: 40 }, cx);
+      return all.filter((el) => style(el, "top")).map((el) => el.elementId.replace(/-\d+(?=$|-t\d$)/, ""));
+    };
+    const turns = (address, status) => {
+      host.state.agents = host.state.agents.map((a) => (a.address === address ? { ...a, status } : a));
+      host.state.terminals = host.state.terminals.map((k) => (k.address === address ? { ...k, status } : k));
+    };
+    for (let i = 0; i < 3; i++) {
+      draw();
+      over(); // What folds as the list first shows is done.
+    }
+    Object.assign(side.motion, { seenAt: Date.now(), back: 0 }); // It has been on screen for a while.
+    return { side, draw, turns };
+  };
+  const { side, draw, turns } = await start();
+  turns("t1", "idle");
+  assert.deepEqual(draw(), ["goes-t1", "place-t2", "place-status-idle"], "Idle is folded");
+  host.state.agents = host.state.agents.filter((a) => a.address !== "t1");
+  assert.doesNotThrow(() => side.render(context().cx));
+  assert.deepEqual(draw(), ["place-t2", "place-status-idle"]);
+
+  for (const quiet of [
+    (list) => (list.pointed = true),
+    (list, { top }) => (top.turned = Date.now()),
+    (list) => list.folds({ ordered: [] }),
+  ]) {
+    const next = await start();
+    quiet(next.side.agents, next.side);
+    next.turns("t1", "idle");
+    assert.deepEqual(next.draw(), []);
+  }
+});
