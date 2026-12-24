@@ -910,13 +910,13 @@ const TWO = [{ active: true, tabs: [{ id: "tab1" }, { id: "tab2" }] }],
   TERM = { pane: "p1", tab: "tab1", terminal: "t1" };
 
 // The menu at the page's top right.
-const places = ({ docs, row, draw }) => {
-  const menu = docs.doc() ? row.look : row.places;
-  menu.open = true;
-  const tree = draw();
-  menu.open = false;
-  return tree;
-}; // Over a doc it's in Aa.
+const openedIn = (menu, draw) => {
+    menu.open = true;
+    const tree = draw();
+    menu.open = false;
+    return tree;
+  },
+  places = ({ row, draw }) => openedIn(row.places, draw);
 const moveTo = async (page, place) => {
   const row = find(places(page), `place-${place}`);
   click(row, page.cx);
@@ -938,7 +938,7 @@ test("the menu at the page's top right moves it, and where it went is where page
         host.ran.push(["saved"]);
       },
     });
-  for (const at of ["home", "agents", null]) {
+  for (const at of ["home", "agents", null, key("report.md")]) {
     page.docs.show(at, page.cx);
     assert.deepEqual(
       ["tab", "below", "beside"].map((place) => text(find(places(page), `place-${place}`))),
@@ -1165,22 +1165,43 @@ test("the page stays put until a doc whose answers just went is marked done", as
   assert.equal(host.ran.length, 2);
 });
 
-test("Aa on the page sets the font docs are read in, and it's kept with everything else that is", async () => {
+test("the page's name goes to any other page, and over a doc to the list in one press or two", async () => {
+  const page = await open(DOCS, { ...here, shared: { layout: "tc" } }),
+    { docs, row, draw, cx } = page,
+    go = (id) => click(find(openedIn(row.pages, draw), `page-${id}`), cx);
+  for (const id of ["home", "agents", "activity"]) {
+    go(id);
+    assert.equal(docs.pageId(), id);
+  }
+  go("docs");
+  assert.equal(docs.here(), null);
+  docs.show(key("asks.md"), cx);
+  go("docs");
+  assert.equal(docs.here(), null, "from a doc, its own page is the list");
+  docs.show(key("asks.md"), cx);
+  click(find(draw(), "to-docs"), cx);
+  assert.equal(docs.here(), null);
+  docs.show(key("asks.md"), cx);
+  go("home");
+  assert.equal(docs.pageId(), "home");
+});
+
+test("the doc's menu sets the font docs are read in, and it's kept with everything else that is", async () => {
   const { docs, row, draw, cx } = await open(DOCS, { ...here, shared: { layout: "tc" } });
   docs.show(key("asks.md"), cx);
-  const face = () => style(findAll(find(draw(), "aa-button"), (n) => text(n) === "Aa").at(-1), "font_family"),
+  const face = () => {
+      draw();
+      return docs.bar().tools.font;
+    },
     pick = (font) => {
-      row.look.open = true;
-      const tree = draw();
-      row.look.open = false;
-      click(find(tree, `font-${font}`), cx);
+      click(find(openedIn(row.look, draw), `font-${font}`), cx);
       return [host.state.shared[FONT], face()];
     };
-  assert.equal(face(), "Allo TT");
+  const sans = face();
   assert.deepEqual(pick("plex"), [{ font: "libron", serif: "plex" }, "IBM Plex Serif"]);
-  assert.deepEqual(pick("allo"), [{ font: "allo", serif: "plex" }, "Allo TT"], "Sans keeps which serif was picked");
+  assert.deepEqual(pick("allo"), [{ font: "allo", serif: "plex" }, sans], "Sans keeps which serif was picked");
   host.state.shared[FONT] = { font: "figtree" };
-  assert.equal(face(), "Allo TT", "a choice saved before there were two");
+  assert.equal(face(), sans, "a choice saved before there were two");
 });
 
 test("text keeps a readable width unless the doc asks to be wide, and the button's choice wins and is kept", async () => {
@@ -1609,11 +1630,14 @@ test("Back and Forward go through the docs and the list you had open, like a bro
   press("forward");
   press("forward");
   assert.equal(docs.active, report);
-  assert.equal(find(draw(), "forward"), null, "there only with something ahead");
+  const ahead = () => style(find(draw(), "forward"), "cursor_pointer") !== undefined;
+  assert.equal(ahead(), false, "dimmed with nothing ahead");
+  press("forward");
+  assert.equal(docs.active, report);
 
   press("back");
   docs.show(null, cx);
-  assert.equal(find(draw(), "forward"), null, "going somewhere new drops what was ahead");
+  assert.equal(ahead(), false, "going somewhere new drops what was ahead");
   press("back");
   assert.equal(docs.active, asks);
 });

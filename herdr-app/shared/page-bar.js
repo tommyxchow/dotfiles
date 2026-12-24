@@ -15,7 +15,7 @@ import { ICON, ROW, TEXT, UI_FONT, lookOf, nested } from "./look.js";
 import { headEdge, headLamp } from "./lamp.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, lit } from "./motion.js";
-import { BAR, lampIn, pageIn, pageOf, stillOpen } from "./pages.js";
+import { BAR, PAGES, lampIn, pageIn, pageOf, stillOpen } from "./pages.js";
 import { active, isMany, only, showOnly } from "./projects.js";
 import { SERIFS } from "./serifs.js";
 import { findKey } from "./shortcut.js";
@@ -33,11 +33,9 @@ export const barIn = (tab) => shared(BAR)?.[tab] ?? { page: pageIn(tab) ?? "docs
 
 const needing = (many) => count(many, "doc needs you", "docs need you");
 
-// From ROOMY "Docs" has its word over an open doc too, and under SLIM Forward goes. Under BARE the tabs go, since each would show
-// under eight letters of a title.
+// From ROOMY "Docs" has its word over an open doc too. Under BARE the tabs go, since each would show under eight letters of a title.
 const ROOMY = 1000,
-  SLIM = 420,
-  BARE = 360,
+  BARE = 390,
   TIGHT = 560;
 // LEAST is an open doc's tab once there are too many to show in full. Of my 185 titles 134 looked like another's in a tab
 // of 90, half of them for their first word, "Report:". In one of 160 without that word, 2 do.
@@ -68,24 +66,26 @@ export const isZoomed = (tab) =>
       .flatMap((s) => s.tabs)
       .find((one) => one.id === tab)?.zoomed,
   );
-// The fonts a doc can be read in, as Aa lists them.
+// The fonts a doc can be read in, as its menu lists them.
 const FONTS = [{ value: "allo", label: "Sans", family: UI_FONT }, ...SERIFS];
 // How far up each name goes to share its row's line with the check mark, since every font sits at its own height (measured on Windows at 1x).
 const UP = { literata: 2, plex: 1 };
-// Which presses hand the page the keyboard: not Find, whose box takes it, nor what Aa's menu keeps open for the next try.
+// Which presses hand the page the keyboard: not Find, whose box takes it, nor what a doc's menu keeps open for the next try.
 export const keepsKeys = (command) => command !== "find" && command !== "wide" && !command.startsWith("font=");
 // The page called Agents, since the sidebar has an Agents too.
 const PAGE_PARTS = { agents: "agents-page" };
 const ALL = "All projects",
   PROJECT = 160; // The most of a project's name the header has.
-// How far the end of the button for a doc's sections is from the row's, so their list opens under it: Find and Aa are after it.
+// How far the end of the button for a doc's sections is from the row's, so their list opens under it: Find, where the page is and the doc's menu are after it.
 const HALF = TOOL + APART; // The × of a half.
+const PAGES_WIDE = 168,
+  SPLIT = 22; // The menu of pages, and the arrow that opens it beside a name with a job of its own.
 // Whether Next has its place: with other docs open, also over the only one that needs you, so going to another moves nothing.
 const nextStays = ({ pile, docs }) => Boolean(pile?.next) || docs.length > 1;
 export const pastContents = ({ pile, docs }, half, width, zoomed) =>
   END +
   (zoomed ? TOOL : 0) +
-  2 * TOOL +
+  (canOpen("beside") ? 3 : 2) * TOOL +
   (pile ? pilePx(pile.rows.length, nextStays({ pile, docs }), width - (half ? HALF : 0), half) : 0) +
   (half ? HALF : 0);
 
@@ -93,6 +93,7 @@ export class PageBar {
   constructor(cx) {
     this.motion = new Motion();
     this.motion.changed = new ChangeCards();
+    this.pages = new Menu("pages", cx);
     this.places = new Menu("place", cx);
     this.projects = new Menu("projects", cx);
     this.look = new Menu("aa", cx);
@@ -115,7 +116,8 @@ export class PageBar {
   draw(t, { pane, tab, zoomed, focused = true }, bar, cx) {
     this.pane = pane;
     this.watching ??= cx.timer.every(200, (cx) => {
-      for (const one of [this.places, this.projects, this.look, this.list, this.pile, this.asks]) one.closeIfLeft(cx);
+      for (const one of [this.pages, this.places, this.projects, this.look, this.list, this.pile, this.asks])
+        one.closeIfLeft(cx);
     });
     const page = pageOf(bar.page),
       { back, forward, docs = [], tools: doc, pile, split } = bar,
@@ -135,7 +137,9 @@ export class PageBar {
     const least =
       !doc || width < TIGHT || open.length < 2
         ? 0
-        : (bar.marked ? 4 : 3) * TOOL - 2 + (pile ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0);
+        : ((bar.marked ? 4 : 3) + (moves ? 1 : 0)) * TOOL -
+          2 +
+          (pile ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0);
     const row = h_flex()
       .flex_1()
       .min_w(0)
@@ -143,10 +147,8 @@ export class PageBar {
       .gap(2)
       .items_center()
       .child(tool("back", glyph("arrow-left"), "Back", "back", { off: !back }))
-      // Only once you've gone back. A mouse's own button for it works either way.
-      .when(Boolean(forward) && width >= SLIM, (e) =>
-        e.child(tool("forward", glyph("arrow-right"), "Forward", "forward")),
-      )
+      // There with nowhere to go too, dimmed as Back is, so the row never shifts under the pointer.
+      .child(tool("forward", glyph("arrow-right"), "Forward", "forward", { off: !forward }))
       .child(this.name(t, page, Boolean(doc), width < ROOMY))
       .children(
         [changedDot(t, PAGE_PARTS[page.id] ?? page.id)]
@@ -177,11 +179,10 @@ export class PageBar {
             e.child(tool("contents", glyph("list"), "On this page", "contents", { on: doc.contents })),
           )
           .when(Boolean(doc), (e) =>
-            e
-              .child(tool("find-open", glyph("search"), `Find in this doc (${findKey()})`, "find", { on: doc.find }))
-              .child(this.aa(t, doc, moves && (split ?? "beside"))),
+            e.child(tool("find-open", glyph("search"), `Find in this doc (${findKey()})`, "find", { on: doc.find })),
           )
-          .when(moves && !doc, (e) => e.child(this.place(t, split ?? "beside")))
+          .when(moves, (e) => e.child(this.place(t, split ?? "beside")))
+          .when(Boolean(doc), (e) => e.child(this.more(t, doc)))
           // Next is last, so it's under the pointer again on the next doc, whatever tools that one has.
           .when(Boolean(pile && doc), (e) => e.child(this.needing(t, pile, width, half, nextStays(bar)))),
       );
@@ -344,27 +345,47 @@ export class PageBar {
     );
   }
 
-  // Which page it is, and with a doc open the way back to all of them.
+  // Which page it is, and the menu that goes to the others. With a doc open the name is the way back to all of them, in one press as
+  // ever, and only the arrow beside it opens the menu.
   name(t, page, reading, short) {
-    const el = h_flex()
-      .h(ROW)
-      .px(8)
-      .gap(7)
+    const face = (el) =>
+      el
+        .gap(7)
+        .items_center()
+        .child(svg(page.icon).size(ICON).flex_none())
+        .when(!(reading && short), (e) => e.child(page.name));
+    const rows = PAGES.map(({ id, name, icon }) => ({
+      id: `page-${id}`,
+      label: name,
+      lead: svg(icon).size(ICON),
+      checked: id === page.id,
+      action: () => {
+        if (reading || id !== page.id) this.press(`page=${id}`);
+      },
+    }));
+    if (!reading)
+      return this.pages.render(t, face(h_flex()).id("page-name").text_color(t.foreground), rows, {
+        width: PAGES_WIDE,
+        tip: "Go to another page",
+      });
+    const back = lit(t, "to-docs", face(h_flex().h(ROW).pl(8).pr(6).flex_none().text_size(TEXT).font_medium()))
+      .text_color(t.muted)
+      .cursor_pointer()
+      .hover((s) => s.text_color(t.foreground))
+      .on_click(() => this.press("home"))
+      .accessibility_label("All docs")
+      .map(tipOn(t, "to-docs", "All docs"));
+    return h_flex()
       .flex_none()
       .items_center()
-      .text_size(TEXT)
-      .font_medium()
-      .child(svg(page.icon).size(ICON).flex_none())
-      .when(!(reading && short), (e) => e.child(page.name));
-    return !reading
-      ? el.id("page-name").text_color(t.foreground)
-      : lit(t, "to-docs", el)
-          .text_color(t.muted)
-          .cursor_pointer()
-          .hover((s) => s.text_color(t.foreground))
-          .on_click(() => this.press("home"))
-          .accessibility_label("All docs")
-          .map(tipOn(t, "to-docs", short && "All docs"));
+      .child(back)
+      .child(
+        this.pages.render(t, svg(`${OWN}/chevron-down.svg`).size(ICON), rows, {
+          width: PAGES_WIDE,
+          tip: "Go to another page",
+          icon: SPLIT,
+        }),
+      );
   }
 
   // The open docs. They all shrink alike, the one being read too, so going to another changes no width, and then the row goes
@@ -522,7 +543,7 @@ export class PageBar {
             ),
           ),
       )
-      .when(!fits && !solo, (e) => e.child(this.more(t, open)));
+      .when(!fits && !solo, (e) => e.child(this.rest(t, open)));
   }
 
   // What's to answer in an open doc: its questions, or what it asks where that's none of them.
@@ -570,12 +591,12 @@ export class PageBar {
   }
 
   // The open docs that don't fit, those that need you first, with a dot when there's one. They stay as they were while it's open.
-  more(t, open) {
+  rest(t, open) {
     const out = open.filter((_doc, i) => !this.strip.shows(i)),
       asking = out.some((doc) => doc.asks);
     if (!this.list.open)
-      this.rest = [...out.filter((doc) => doc.asks), ...out.filter((doc) => !doc.asks)].map((doc) => doc.key);
-    const rows = this.rest.map((key) => open.find((doc) => doc.key === key)).filter(Boolean);
+      this.unseen = [...out.filter((doc) => doc.asks), ...out.filter((doc) => !doc.asks)].map((doc) => doc.key);
+    const rows = this.unseen.map((key) => open.find((doc) => doc.key === key)).filter(Boolean);
     return this.list.render(
       t,
       h_flex()
@@ -603,9 +624,9 @@ export class PageBar {
     );
   }
 
-  // How the doc looks and where pages open, in one menu. Each font's name is in that font, and picking one or the width leaves it open, so
-  // one press after another compares them on the doc under it. `split` is false where there's only one place.
-  aa(t, { font: family, wide }, split) {
+  // How the doc looks, in one menu. Each font's name is in that font, and picking one or the width leaves it open, so one press after
+  // another compares them on the doc under it. Its button was "Aa", which read as the font alone.
+  more(t, { font: family, wide }) {
     const fonts = FONTS.map((font, i) => ({
       id: `font-${font.value}`,
       stays: true,
@@ -624,36 +645,34 @@ export class PageBar {
     const width = {
       id: "full-width",
       label: "Full width",
-      line: Boolean(split),
       ...(wide == null
         ? { end: div().text_color(lookOf(t).faint).child("Needs a wider pane") }
         : { on: wide, action: () => this.press("wide") }),
     };
-    return this.look.render(
-      t,
-      div().text_size(14).line_height(1).font_family(family).child("Aa"),
-      [...fonts, width, ...(split ? this.spots(split) : [])],
-      { width: 260, tip: "Font, width and place", align: "right", icon: true },
-    );
+    return this.look.render(t, svg(`${OWN}/ellipsis.svg`).size(ICON), [...fonts, width], {
+      width: 260,
+      tip: "Font and width",
+      align: "right",
+      icon: true,
+    });
   }
-  // Where the page is, and the other places it could be, over a page with no doc. In a space with no terminal there's only the one.
-  spots(split, led = false) {
-    const at = shownPlace() ?? split;
-    return Object.entries(PLACES).map(([place, [name, label]], i) => ({
+  // Where the page is, and the other places it could be, over a doc too. In a space with no terminal there's only the one.
+  place(t, split) {
+    const at = shownPlace() ?? split,
+      glyph = (name) => svg(`${OWN}/${name}.svg`).size(ICON);
+    const rows = Object.entries(PLACES).map(([place, [name, label]], i) => ({
       id: `place-${place}`,
       label,
-      ...(led && { lead: svg(`${OWN}/${name}.svg`).size(ICON) }),
+      lead: glyph(name),
       checked: place === at,
       title: i === 0 ? "Where pages open" : null,
       action: () => this.press(`move=${place}`),
     }));
-  }
-  place(t, split) {
-    return this.places.render(
-      t,
-      svg(`${OWN}/${PLACES[shownPlace() ?? split][0]}.svg`).size(ICON),
-      this.spots(split, true),
-      { width: 210, tip: "Where pages open", align: "right", icon: true },
-    );
+    return this.places.render(t, glyph(PLACES[at][0]), rows, {
+      width: 210,
+      tip: "Where pages open",
+      align: "right",
+      icon: true,
+    });
   }
 }

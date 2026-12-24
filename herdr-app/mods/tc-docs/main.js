@@ -1021,7 +1021,12 @@ export default class Docs extends View {
     } else if (command === "home") {
       if (clicked) this.turn(-1, null, cx);
       else this.show(null, cx);
-    } else if (command === "back" || command === "forward") this.go(command, cx, clicked);
+    } else if (PAGES.some(({ id }) => command === `page=${id}`)) {
+      const id = command.slice(5);
+      if (id !== this.pageId()) this.turn(1, id === "docs" ? null : id, cx);
+      else if (id === "docs") this.turn(-1, null, cx);
+    } // From the menu in the row over the page.
+    else if (command === "back" || command === "forward") this.go(command, cx, clicked);
     else if (command === "close" && isPage(this.active)) this.show(null, cx);
     else if (/^agents=(cards|steps)$/.test(command)) this.home.pick(command.slice(7));
     else if (command === "close" && this.active) this.close(this.active, cx);
