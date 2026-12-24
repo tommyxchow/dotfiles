@@ -153,8 +153,38 @@ export function lostSays(ones) {
     : `Couldn't send to ${to}: Docs closed before ${it ? "its" : "their"} turn came. What you sent is still here.`;
 }
 
-// Gives up with an error that says why, in words to put after "Couldn't send to HQ:".
-export async function deliver(address, words, cx) {
+// Whether a message that a reload cut off has arrived all the same. `hc` goes on without the panel that ran it, up to the limit it was
+// given, so only past that does none there mean it never will. `text` is the message, `since` when its Send was pressed, `last` when
+// its panel last said it was sending, and `until` when that limit is over where it's a longer one. Where nothing can tell it fails
+// with `maybe`, and you're asked.
+const SAID_MS = 25_000, // A panel says it's sending at least this often.
+  LOOKS = 3; // One can fail on a busy computer.
+export async function hasArrived(address, { text, since, last, until = 0 }, cx) {
+  const over = Math.max(until, last + SAID_MS + BEHIND_MS);
+  for (let wait = STEP_MS, failed = 0; ;) {
+    const isOver = Date.now() >= over;
+    let got = null;
+    try {
+      const { code, stdout } = await exec(
+        "node",
+        [`${appHome()}/mods/tc-side/finish.mjs`, "arrived", address, String(since), text],
+        { timeout: LOOK_MS },
+      );
+      if (code === 0) got = stdout.trim();
+    } catch {}
+    if (got === "yes") return true;
+    if (got === "no" && isOver) return false;
+    failed = got ? 0 : failed + 1;
+    if (got === "unknown" || failed >= LOOKS)
+      throw Object.assign(new Error("nothing here can tell whether it arrived"), { maybe: true });
+    wait = Math.min(wait * 2, LOOK_MS);
+    await cx.sleep(isOver ? wait : Math.max(0, Math.min(wait, over - Date.now()))); // That can pass during the look, and Herdr takes no wait below 0.
+  }
+}
+
+// Gives up with an error that says why, in words to put after "Couldn't send to HQ:". `holds` hears when a message that can't be
+// stopped sooner is over, for `hasArrived`.
+export async function deliver(address, words, cx, holds = null) {
   const began = Date.now(),
     seen = { draft: false }; // Kept for the whole of it: only a box seen empty, or room made under the draft, says it's no longer in the way.
   try {
@@ -173,6 +203,7 @@ export async function deliver(address, words, cx) {
         await draftEnds(address, began, cx);
         seen.draft = false;
       }
+      if (!isReadable) holds?.(Date.now() + LONGEST_MS);
       if (await send(address, words, isReadable, seen, cx)) return;
       takeRoom(address, began); // Room made for a send that was stopped is no yes to words typed since.
       if (Date.now() - began >= LONGEST_MS) throw new Error(HELD_TOO_LONG);

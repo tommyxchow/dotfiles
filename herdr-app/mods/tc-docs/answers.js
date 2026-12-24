@@ -20,6 +20,7 @@ import {
   BOARD_ANSWERS,
   answersTo,
   isAnothers,
+  lostTo,
   askedAt,
   correctsAt,
   goingSince,
@@ -59,6 +60,7 @@ import {
   bothButton,
   bothFailed,
   deliver,
+  hasArrived,
   heldTip,
   isHeld,
   isLate,
@@ -261,8 +263,17 @@ const whereNow = (doc) => {
   return key === doc.key ? doc : { ...doc, key, path: key.replace(/^~(?=\/)/, slash(home())) };
 };
 
-// What a page was sending, or had waiting its turn, when it closed or reloaded. Nothing can tell whether it arrived, so it comes
-// back with `lost` saying so. Gives those words, or null when nothing of the doc's was cut short.
+// What a page was sending, or had waiting its turn, when it closed or reloaded, and `takeUp` couldn't finish. Nothing can tell
+// whether it arrived, so it comes back with `lost` saying so. Gives those words, or null when nothing of the doc's was cut short.
+const NOT_SENDING = { sending: null, sendId: null, goes: null, goesTo: null, words: null, until: null, went: null };
+// The question of a kept answer: the one it was for, or that one written another way (`follow`).
+const questionNow = (doc, key, { asked }) => {
+  const all = questionsIn(doc);
+  return (
+    all.find((q) => q.key === key) ??
+    all.find((q) => q.id && q.id === asked.id && sameQuestion(asked.title, plain(q.title)))
+  );
+};
 const isOver = (at) => Date.now() - (at ?? 0) >= SEND_LIMIT;
 const cutShort = ({ sending, sendId, goes, goesTo, next }) =>
   isOver(sending)
@@ -286,7 +297,7 @@ function lose(key, doc) {
   keepAnswers(
     { key },
     {
-      ...(left && { sending: null, sendId: null, goes: null, goesTo: null }),
+      ...(left && NOT_SENDING),
       ...(behind && { next: null }),
       lost: { ...back, ...was },
     },
@@ -299,9 +310,12 @@ function saysOfLost(ones) {
     some = maybe.length ? maybe : ones;
   return some.length ? lostSays(some) : null;
 }
-// Finds those, as { doc, says }. A doc has to be quiet twice, since a computer that wakes can run this before the page that's
+// Finds those, as { doc, kept } for one to finish (`takeUp`), or { doc, says }. A doc has to be quiet twice, since a computer that wakes can run this before the page that's
 // still sending says so.
 const quiet = new Set();
+// Whether it says who it was going to, as one of a page does. One that only waited its turn hasn't gone.
+const isKnown = ({ sendId, goes, goesTo, next }) =>
+  goes ? Boolean(goesTo && sendId?.startsWith("page-")) : Boolean(next);
 export function bringBack(docs) {
   const back = [];
   for (const [key, kept] of Object.entries(read(ANSWERS) ?? {})) {
@@ -314,8 +328,12 @@ export function bringBack(docs) {
       quiet.add(key);
       continue;
     }
-    const doc = docs.find((one) => one.key === key),
-      says = lose(key, doc);
+    const doc = docs.find((one) => one.key === key);
+    if (doc && isKnown(kept)) {
+      back.push({ doc, kept });
+      continue;
+    }
+    const says = lose(key, doc);
     if (doc && says) back.push({ doc, says });
   }
   return back;
@@ -744,6 +762,7 @@ export class Answers {
   constructor(latest, comments) {
     this.latest = latest;
     this.comments = comments;
+    this.made = Date.now();
     comments.since = (doc, comment) => this.since(doc, wayOf(comment));
     this.outgoing = new Map();
     this.pressing = new Map();
@@ -912,25 +931,145 @@ export class Answers {
     return this.outgoing.has(doc.key) || sendUnderWay(doc);
   }
 
+  // Finishes what this page was sending as it reloaded. Of a page that's gone the row does it, once it has been quiet (`bringBack`).
+  resume(docs, cx) {
+    const own = this.pane();
+    if (!own) return;
+    for (const [key, kept] of Object.entries(read(ANSWERS) ?? {})) {
+      const [, began, by] = /^page-(\d+)-[^@]*@(.+)$/.exec(kept.sendId ?? "") ?? [];
+      if (!kept.sending || by !== own || began >= this.made || !isKnown(kept)) continue;
+      const doc = docs.find((one) => one.key === key);
+      if (doc && !this.outgoing.has(key)) cx.spawn((cx) => this.takeUp(doc, kept, cx));
+    }
+  }
+  // Goes on with a send that a reload cut off, and with what waited behind it: what has arrived counts as sent, and what hasn't is
+  // sent, as far as it's still what you sent. `words` are the message as it went, which it had only once it was about to go.
+  async takeUp(doc, { sending: last, sendId, goes, goesTo, words, until, went, next }, cx) {
+    if (this.outgoing.has(doc.key)) return;
+    if (goes) {
+      let isHere = false,
+        lost = null;
+      // It's said to be on its way meanwhile, as it was, and so is what waits.
+      this.outgoing.set(doc.key, { doc, id: sendId });
+      if (next) this.queued.set(sendId, { doc, goes: next.goes, went: next.went });
+      keepAnswers(doc, { sending: Date.now(), ...(next && { next: { ...next, at: Date.now() } }) });
+      try {
+        // One a version before this one kept says neither.
+        if (words === undefined || !went) throw new Error("it doesn't say what went");
+        const since = Math.min(...Object.values(goes));
+        isHere = words !== null && (await hasArrived(goesTo.address, { text: words, since, last, until }, cx));
+      } catch (e) {
+        lost = e?.message ?? String(e);
+      }
+      // A press just now has the doc for two frames, and nothing else goes from it in those.
+      while (!lost && !isHere && this.pressing.has(doc.key)) await cx.sleep(NEXT);
+      this.queued.delete(sendId);
+      this.outgoing.delete(doc.key);
+      doc = whereNow(doc);
+      if (lost) {
+        console.log(`tc-docs: couldn't finish what ${doc.key} was sending: ${lost}`);
+        keepAnswers(doc, { sending: 1, ...(next && { next: { ...answersTo(doc).next, at: 1 } }) });
+        const says = lose(doc.key, doc);
+        if (says) this.tellLost?.(doc, says);
+        cx.notify();
+        return;
+      }
+      if (isHere) await this.arrived(doc, { sendId, goes, goesTo, went }, cx);
+      else {
+        keepAnswers(doc, NOT_SENDING);
+        this.goOn(doc, goes, went, goesTo, cx);
+      }
+      if (!next) return;
+      // What waited goes right behind it, as one pressed meanwhile does.
+      while (this.pressing.has(doc.key)) await cx.sleep(NEXT);
+      doc = whereNow(doc);
+    }
+    this.queue(doc, next, false);
+    this.goOn(doc, next.goes, next.went, goesTo, cx);
+  }
+  // Sends what hasn't gone, `went` being the answers as you sent them. One that's another by now, or whose question is, comes back instead,
+  // and so do all of them with nobody there to get them any more.
+  goOn(doc, goes, went, to, cx) {
+    const now = sendsTo(doc),
+      said = this.said(doc),
+      left = {},
+      back = [];
+    for (const [key, at] of Object.entries(goes)) {
+      if (went && !went[key]) {
+        left[key] = at; // A comment: one edited since has another key, so it isn't sent.
+        continue;
+      }
+      const q = went && questionNow(doc, key, went[key]);
+      if (q && said[q.key]?.sent) continue;
+      if (q && now.address && unchanged({ [q.key]: went[key] }, said)(q)) left[q.key] = at;
+      else back.push(q?.key ?? key);
+    }
+    if (!now.address) back.push(...Object.keys(left));
+    if (back.length) {
+      const how = { to: called((to ?? now).name, (to ?? now).address), maybe: false };
+      lostTo(doc, back, how);
+      this.tellLost?.(doc, lostSays(back.map(() => how)));
+      cx.notify();
+    }
+    if (now.address && Object.keys(left).length) this.send(doc, cx, { again: left });
+  }
+  // Marks as sent what a message had that has arrived. Its session can have taken the question out since, as it does with an answered one,
+  // so this goes by what was kept with the send.
+  async arrived(doc, { sendId, goes, goesTo, went }, cx) {
+    const at = Date.now(),
+      since = Math.min(...Object.values(goes)),
+      comments = Object.keys(goes)
+        .filter((key) => !went[key])
+        .map((way) => ({ id: way.slice(0, way.indexOf(" ")), text: way.slice(way.indexOf(" ") + 1) }));
+    for (const place of sentAs(doc, sendId)) {
+      commentsWent(place, comments, { at, to: goesTo.address, copied: false });
+      const { said } = answersTo(place),
+        now = place.key === doc.key ? this.said(doc) : said,
+        sent = {};
+      for (const [key, { ask: _ask, ...one }] of Object.entries(went))
+        for (const there of new Set([key, (place.key === doc.key && questionNow(doc, key, one)?.key) || key])) {
+          const gone = { ...one, sent: at, was: null };
+          if (now[there]?.sent) continue;
+          if (unchanged({ [there]: one }, now)({ key: there })) sent[there] = gone;
+          else sent[there] = landed(now[there], one, gone, since) ?? now[there];
+        }
+      keepAnswers(place, {
+        ...NOT_SENDING,
+        said: { ...said, ...Object.fromEntries(Object.entries(sent).filter(([, answer]) => answer)) },
+      });
+      tellRow(place.key);
+    }
+    const list = Object.entries(went).map(([key, { ask }]) => ({ ...ask, key }));
+    cx.notify();
+    followSends(true);
+    try {
+      settle(await this.latest(doc.key, cx));
+      if (list.length) await logDecision(list, went, { by: goesTo.name ?? "", to: goesTo.address, path: doc.path });
+    } catch (e) {
+      console.log(`tc-docs: what a reload cut off had arrived, but not everything after: ${e?.message ?? e}`);
+    }
+  }
   renew() {
     const isOld = (at) => Date.now() - (at ?? 0) > SEND_LIMIT / 3;
     for (const { doc, id } of this.outgoing.values())
       for (const at of sentAs(doc, id)) {
         if (isOld(answersTo(at).sending)) keepAnswers(at, { sending: Date.now() });
       }
-    for (const { doc, goes } of this.queued.values()) {
+    for (const { doc, ...waits } of this.queued.values()) {
       const at = whereNow(doc);
-      if (isOld(answersTo(at).next?.at)) this.queue(at, goes);
+      if (isOld(answersTo(at).next?.at)) this.queue(at, waits);
     }
   }
   // What waits its turn behind another send of the doc, kept beside that one for the sidebar, or taken out again.
-  queue(doc, goes, waits = true) {
+  queue(doc, { goes, went }, waits = true) {
     const { next } = answersTo(doc);
     if (!waits && !next) return;
-    const left = waits
-      ? { ...next?.goes, ...goes }
-      : Object.fromEntries(Object.entries(next.goes).filter(([key]) => !(key in goes)));
-    keepAnswers(doc, { next: Object.keys(left).length ? { at: Date.now(), goes: left } : null });
+    const now = (had, more) =>
+        waits ? { ...had, ...more } : Object.fromEntries(Object.entries(had ?? {}).filter(([key]) => !(key in goes))),
+      left = now(next?.goes, goes);
+    keepAnswers(doc, {
+      next: Object.keys(left).length ? { at: Date.now(), goes: left, went: now(next?.went, went) } : null,
+    });
   }
 
   noteKey(doc, q) {
@@ -1192,7 +1331,8 @@ export class Answers {
   // The doc stops asking once nothing in it is left to answer. `only` leaves a comment that's still open in its box.
   // Gives { to, said } once it went, `said` being each pick with its words, and null when it didn't.
   // It shows as sent right after the press. More of the doc sent meanwhile goes right behind it, since they're kept in the same place.
-  async send(doc, cx, { only = false } = {}) {
+  // `again` has the keys of what a reload cut off (`takeUp`), which is all that goes.
+  async send(doc, cx, { only = false, again = null } = {}) {
     if (this.blocked(doc) || this.pressing.has(doc.key)) return null;
     const asks = needsYou(doc, state());
     if (asks) {
@@ -1200,8 +1340,12 @@ export class Answers {
       this.catchUp(doc);
       this.keepNotes(doc);
     }
-    let list = asks ? this.waiting(doc) : [],
-      comments = only ? unsentOn(doc) : this.comments.take(doc);
+    let list = asks || again ? this.waiting(doc) : [],
+      comments = only || again ? unsentOn(doc) : this.comments.take(doc);
+    if (again) {
+      list = list.filter(({ key }) => again[key]);
+      comments = comments.filter((c) => again[wayOf(c)]);
+    }
     const to = sendsTo(doc);
     if (!list.length && !comments.length) return null;
     const went = this.said(doc),
@@ -1216,7 +1360,7 @@ export class Answers {
       this.outgoing.delete(doc.key);
       for (const at of sentAs(doc, id))
         keepAnswers(at, {
-          ...(!isAnothers(at, id) && { sending: null, sendId: null, goes: null, goesTo: null }),
+          ...(!isAnothers(at, id) && NOT_SENDING),
           ...change(at),
         });
     };
@@ -1245,7 +1389,23 @@ export class Answers {
       went: list.length > 0,
     };
     const keys = [...list.map((q) => q.key), ...comments.map(wayOf)],
-      goesAs = Object.fromEntries(keys.map((key) => [key, began]));
+      goesAs = Object.fromEntries(keys.map((key) => [key, began])),
+      asSent = (q, at) =>
+        sentNow(asSidebar(q), went[q.key], {
+          at,
+          to: to.address,
+          copied: !to.address,
+          ...(to.instead && { who: asker(doc).name, via: true }),
+        }),
+      // As they'll be kept once they're there, for a reload to say so by.
+      wentAs = () =>
+        Object.fromEntries(
+          list.map((q) => [
+            q.key,
+            { ...asSent(q, null), was: went[q.key].was ? { sent: went[q.key].was.sent } : null, ask: asSidebar(q) },
+          ]),
+        ),
+      waiting = { goes: goesAs, went: wentAs() };
     let back = false;
     const says = () => {
       this.onWay.set(id, { key: doc.key, keys, at: began, answers: list.length > 0 });
@@ -1268,12 +1428,12 @@ export class Answers {
         await cx.sleep(GOES_MS);
         if (goes === ends) goes = 0; // Unless another was sent since.
         followSends(true); // The sidebar's row and the tab's dot go once this has played, since that draws them all.
-        if (!back) this.wentBy?.(doc, list, cx);
+        if (!back && !again) this.wentBy?.(doc, list, cx);
       };
     let shown = to.address ? shows() : null;
     if (waits) {
-      this.queue(doc, goesAs);
-      this.queued.set(id, { doc, goes: goesAs });
+      this.queue(doc, waiting);
+      this.queued.set(id, { doc, ...waiting });
     }
     if (to.address)
       cx.spawn(async (cx) => {
@@ -1285,8 +1445,8 @@ export class Answers {
     // What waited its turn goes only as it was when it was sent, from wherever its doc is by then.
     if (waits) {
       this.queued.delete(id);
-      this.queue(from, goesAs, false);
-      this.queue(doc, goesAs, false);
+      this.queue(from, waiting, false);
+      this.queue(doc, waiting, false);
       if (asks) adopt(doc);
       told.key = doc.key;
       if (this.onWay.has(id)) this.onWay.get(id).key = doc.key;
@@ -1313,25 +1473,33 @@ export class Answers {
     }
     this.outgoing.set(doc.key, { doc, id, copies: !to.address });
     lose(doc.key, doc); // One this waited out says so too.
+    const messageOf = (seen) =>
+      [
+        list.length && answerText(doc.title, list, went),
+        comments.length && commentsText(doc, comments, list.length > 0, seen),
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+    const pinned = comments.some(({ on }) => on.spot);
     keepAnswers(doc, {
       sending: Date.now(),
       sendId: id,
+      words: to.address && !pinned ? messageOf() : null, // For `takeUp`.
       goes: to.address ? goesAs : null,
+      went: to.address ? wentAs() : null,
       goesTo: to.address ? { address: to.address, name: to.name } : null,
     });
     cx.notify();
     const turn = isOnIt({ to: to.address }) ? null : turnOf(to.address);
     try {
       // As it's sent, so the close-ups are of the spots the message names. It takes about a second with a pin, and no time without one.
-      const seen = await lookClose(doc, comments, (file) => this.copyOf(file, doc, cx)),
-        text = [
-          list.length && answerText(doc.title, list, went),
-          comments.length && commentsText(doc, comments, list.length > 0, seen),
-        ]
-          .filter(Boolean)
-          .join("\n\n");
+      const text = messageOf(pinned ? await lookClose(doc, comments, (file) => this.copyOf(file, doc, cx)) : undefined),
+        keep = (change) => {
+          for (const at of sentAs(doc, id)) keepAnswers(at, change);
+        };
       if (!text) throw new Error("what you were sending changed before its turn came");
-      if (to.address) await deliver(to.address, text, cx);
+      if (to.address && pinned) keep({ words: text });
+      if (to.address) await deliver(to.address, text, cx, (until) => keep({ until }));
       else cx.write_to_clipboard(text);
     } catch (e) {
       back = true;
@@ -1346,7 +1514,8 @@ export class Answers {
         why: e?.message ?? String(e),
         text: `Couldn't send to ${called(to.name, to.address)}: ${e?.message ?? e}. Your ${list.length ? `answers${comments.length ? " and comments" : ""}` : "comments"} are still here.`,
       };
-      this.failed = failed;
+      if (again && !this.pane()) lostTo(whereNow(doc), keys, { to: failed.to, maybe: false }); // The row shows none of it itself.
+      else this.failed = failed;
       followSends(true);
       ends();
       this.cameBack?.(doc, failed);
@@ -1370,17 +1539,7 @@ export class Answers {
       for (const key of places) commentsWent({ key }, comments, { at, to: to.address, copied: !to.address });
       over(({ key }) => {
         const now = key === doc.key ? this.said(doc) : answersTo({ key }).said;
-        const sent = Object.fromEntries(
-            list.map((q) => [
-              q.key,
-              sentNow(asSidebar(q), went[q.key], {
-                at,
-                to: to.address,
-                copied: !to.address,
-                ...(to.instead && { who: asker(doc).name, via: true }),
-              }),
-            ]),
-          ),
+        const sent = Object.fromEntries(list.map((q) => [q.key, asSent(q, at)])),
           same = unchanged(went, now);
         return {
           said: {

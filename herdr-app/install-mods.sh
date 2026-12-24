@@ -299,6 +299,10 @@ copy_herdr_app_mods() {
     done
     ready="$ready $name"
   done
+  # An answer on its way from Docs or the Inbox gets there first, since loading their code again would cut it off.
+  if [ -n "$(find "$aside" -mindepth 2 -type f -name '*.js' 2>/dev/null | head -n 1)" ] && command -v node >/dev/null 2>&1; then
+    node "$DOTFILES/herdr-app/fresh-engine.mjs" --sent "$HERDR_APP_DIR" || true
+  fi
   # Only now, and all of them together, or Herdr's window stops once for each panel in turn.
   for name in $ready; do
     to="$HERDR_APP_DIR/mods/$name"

@@ -3,6 +3,8 @@
 // start a fresh one, which mods/tc-side does (shared/fresh-engine.js says why, and what to take out once Herdr fixes it).
 // Panels blink, toasts close and an open search closes. Typed answers and comments stay, and terminals don't notice.
 // It says one line and always ends well, since an install worked with or without it. --now doesn't wait for five.
+// With --sent it only waits until nothing is being sent from Docs or the Inbox, half a minute at most, since loading their code
+// again would cut that off (install-mods.sh).
 // With --untouched it only says how many milliseconds ago someone last was, for the installer's own wait (install-mods.sh).
 
 import { execFile } from "node:child_process";
@@ -34,6 +36,25 @@ export async function untouched() {
   } catch {
     return null;
   }
+}
+
+// Whether Docs or the Inbox has something on its way, by what they keep in the window's shared state. `SEND_LIMIT` in
+// shared/doc-answers.js is how long one that says no more still counts.
+const SEND_LIMIT = 60_000,
+  SENT_MS = 30_000;
+function isSending(app) {
+  try {
+    const all = JSON.parse(readFileSync(`${app}/shared.json`, "utf8"));
+    return [
+      ...Object.values(all["tc.docs.answers"] ?? {}).map(({ sending }) => sending),
+      ...Object.values(all["tc.side.answers"]?.sending ?? {}),
+    ].some((at) => Date.now() - (at ?? 0) < SEND_LIMIT);
+  } catch {
+    return false;
+  }
+}
+export async function sent(app, most = SENT_MS, every = 500) {
+  for (const until = Date.now() + most; isSending(app) && Date.now() < until;) await sleep(every);
 }
 
 // What the window says is open and what failed, or null when it isn't open.
@@ -92,6 +113,7 @@ export async function freshEngine(app, { now = false, platform = process.platfor
       return `${danger}  ${full}, and Herdr was in use, so the panels weren't started afresh; the next install tries again`;
     await rest(wait);
   }
+  await sent(app);
   was = engine();
   if (!due()) return null; // Another install, or opening the window again, got there first.
 
@@ -126,10 +148,14 @@ if (process.argv[1] && basename(process.argv[1]) === "fresh-engine.mjs") {
     console.log((await untouched()) ?? "");
     process.exit(0);
   }
-  const [app] = process.argv.slice(2).filter((arg) => arg !== "--now");
+  const [app] = process.argv.slice(2).filter((arg) => !["--now", "--sent"].includes(arg));
   if (!app) {
     console.error("usage: node herdr-app/fresh-engine.mjs <app folder> [--now]");
     process.exit(2);
+  }
+  if (process.argv.includes("--sent")) {
+    await sent(app);
+    process.exit(0);
   }
   const says = await freshEngine(app, { now: process.argv.includes("--now") });
   if (says) console.log(`  ${says}`);

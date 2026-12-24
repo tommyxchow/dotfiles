@@ -95,7 +95,11 @@ async function open({ files = { [BOARD]: board, [PICKS]: "# Picks" }, ...state }
         if (!row) cx.redraws++;
       },
       stop_propagation() {},
-      sleep: (ms) => (ms > 100 ? new Promise(() => {}) : new Promise((done) => setImmediate(done))),
+      // Herdr throws on one below 0.
+      sleep: async (ms) => {
+        assert.ok(ms >= 0, `a wait of ${ms}`);
+        await new Promise((done) => ms > 100 || setImmediate(done));
+      },
       spawn: (fn) => fn(cx),
     };
   const sections = (latest = await panel(cx, true));
@@ -883,6 +887,7 @@ test("an answer on its way as HQ rewords its question isn't one to send again, n
   const kept = host.state.shared["tc.side.answers"];
   host.state.shared["tc.side.answers"] = { ...kept, sending: { hq: Date.now() - 60_000 } };
   for (let i = 0; i < 2; i++) inbox.answering.resume(cx);
+  await settle();
   files[BOARD] = lines(`10. ${REWORDED}`);
   await inbox.load(cx);
   redraw(inbox, cx);
@@ -985,6 +990,7 @@ test("an answer on its way stays out through two rewordings, and one that may ha
       sending: { hq: Date.now() - 60_000 },
     };
     for (let i = 0; i < 2; i++) inbox.answering.resume(cx);
+    await settle();
     files[BOARD] = lines(`10. ${first}`);
     await inbox.load(cx);
     redraw(inbox, cx);
@@ -1096,6 +1102,7 @@ test("a new answer to a reworded question isn't taken for the one that may have 
       sending: { hq: Date.now() - 60_000 },
     };
     for (let i = 0; i < 2; i++) inbox.answering.resume(cx);
+    await settle();
     const turned = async (line) => {
       files[BOARD] = lines(`10. ${line}`);
       await inbox.load(cx);
@@ -3840,6 +3847,7 @@ async function slowly(words = THREE, questions = null) {
 // The sidebar as it comes back from a reload while 10a was on its way and 9a waited, with `screen` what the session's terminal shows.
 async function reloaded(quiet) {
   const page = await slowly();
+  host.state.boxes = () => "empty";
   page.press("recommend-all", "send-10", "send-9");
   const { BOARD_ANSWERS } = await import("../../shared/doc-answers.js"),
     kept = structuredClone(host.state.shared[BOARD_ANSWERS]),
@@ -3876,7 +3884,7 @@ async function reloaded(quiet) {
     },
   };
 }
-test("an answer on its way when the sidebar reloads says it may have gone, in every window and after another reload, until it's sent again", async () => {
+test("an answer on its way when the sidebar reloads says it may have gone where nothing can tell, in every window and after another reload, until it's sent again", async () => {
   const page = await reloaded(61_000);
   assert.deepEqual(
     [page.row("question-10"), page.failed("10")],
@@ -3886,6 +3894,7 @@ test("an answer on its way when the sidebar reloads says it may have gone, in ev
   page.looks();
   assert.equal(page.failed("10"), null, "a window that just woke gets a moment to say it's still sending");
   page.looks();
+  await settle();
   const says =
     /HQ may have this already: the sidebar reloaded while it was sending\. Look there before you send again\./;
   assert.match(page.failed("10"), says);
@@ -3905,6 +3914,42 @@ test("an answer on its way when the sidebar reloads says it may have gone, in ev
   click(next.row("choice-9-a") ?? next.row("question-row-9"), next.cx);
   click(next.row("choice-9-a"), next.cx);
   assert.deepEqual([next.failed("9"), page.shared().lost], [null, []], "one you change is yours again");
+});
+for (const [has, sent] of [
+  ["yes", []],
+  ["no", ["10a", "9a"]],
+])
+  test(`an answer on its way when the sidebar reloads is finished by itself, where the session says ${has} to having it`, async () => {
+    const page = await reloaded(66_000),
+      asked = [];
+    host.state.arrived = (address, since, words) => {
+      asked.push([address, Number(since) > 0, words.split("\n")[0]]);
+      return has;
+    };
+    page.ran.length = 0;
+    page.looks();
+    page.looks();
+    assert.equal(page.row("question-10"), null, "it still looks sent meanwhile");
+    page.looks();
+    for (let i = 0; i < 8; i++) await settle();
+    assert.deepEqual(asked, [["t1", true, "10a"]], "looked once");
+    assert.deepEqual(
+      page.ran.map((words) => words.split("\n")[0]),
+      [...sent, ...(has === "yes" ? ["9a"] : [])],
+      "what waited goes behind it, and nothing twice",
+    );
+    assert.match(went("10"), /Sent 10A/);
+    assert.match(went("9"), /Sent 9A/);
+    const { out, lost, sending } = page.shared();
+    assert.deepEqual([out, lost, sending], [{}, [], {}]);
+  });
+test("a message that isn't there yet is waited for as long as it can still arrive", async () => {
+  const page = await reloaded(20_000);
+  host.state.arrived = () => "no";
+  page.looks();
+  page.looks();
+  for (let i = 0; i < 8; i++) await settle();
+  assert.deepEqual([page.ran, page.failed("10"), page.row("question-10")], [[], null, null]);
 });
 test("a send another window is still at is left to it", async () => {
   const page = await reloaded(1000);
@@ -7247,7 +7292,7 @@ test("the comments look sent in the draw of the press, with the answers they go 
   assert.equal(row(`send-comments-${PICKS}`), null);
 });
 
-test("a sidebar that reloads while it sends says the comments may have gone, and sends them again only with a press", async (t) => {
+test("a sidebar that reloads while it sends says the comments may have gone where nothing can tell, and sends them again only with a press", async (t) => {
   const { side, cx, row, press, go, later } = await commented(t, {
     report: { list: [commentOn("c2", "Say when.")] },
     hc: () => new Promise(() => {}),
@@ -7258,6 +7303,7 @@ test("a sidebar that reloads while it sends says the comments may have gone, and
   later(20_000);
   answering.resume(cx);
   answering.resume(cx);
+  await settle();
   assert.match(
     text(row(`comments-${REPORT}`)),
     /report may have this already: the sidebar reloaded while it was sending\./,
@@ -7361,4 +7407,147 @@ test("comments that are slow to arrive are said among what you decided, as comme
   await go("send-10");
   later(5000);
   assert.equal(says(), "2 are on their way");
+});
+
+const spin = async () => {
+  for (let i = 0; i < 12; i++) await settle();
+};
+test("an answer that was on its way in the version before, with no words to look for, asks", async () => {
+  const page = await reloaded(66_000),
+    { out } = page.shared();
+  let looks = 0;
+  host.state.arrived = () => (looks++, "yes");
+  page.keep({ out: Object.fromEntries(Object.entries(out).map(([id, { words: _words, ...one }]) => [id, one])) });
+  page.ran.length = 0;
+  page.looks();
+  page.looks();
+  await spin();
+  assert.deepEqual([looks, page.ran], [0, []]);
+  assert.match(page.failed("10"), /may have this already/);
+});
+
+test("a Send pressed while it looks for one that was cut off goes after it, however that ends", async () => {
+  for (const [has, goes] of [
+    ["yes", ["9a", "8a"]],
+    ["no", ["10a", "8a 9a"]],
+    ["unknown", ["8a"]],
+  ]) {
+    const page = await reloaded(66_000);
+    host.state.arrived = () => has;
+    page.ran.length = 0;
+    page.looks();
+    page.looks();
+    click(page.row("send-8"), page.cx);
+    await spin();
+    assert.deepEqual(
+      page.ran.map((words) => words.split("\n")[0]),
+      goes,
+      has,
+    );
+    assert.equal(page.sections.answering.queued.size, 0);
+  }
+});
+
+test("an answer that arrived is over once HQ has taken its question off, note and all, with others left or none", async () => {
+  const NAV = "- 10. nav-menu: menu look (a, pick: three sections / b: one list).\n",
+    LEFT = "- 8. hq: rename it (pick a: yes).\n";
+  for (const others of [LEFT, ""]) {
+    const page = await slowly(`## Needs you\n${others}${NAV}`),
+      { answering } = page.sections;
+    host.state.boxes = () => "empty";
+    page.press("question-row-10", "choice-10-b");
+    const group = answering.now()[0],
+      ask = group.asks.find(({ id }) => String(id) === "10");
+    answering.keep(ask, { ...answering.answer(ask), pick: "b", note: "but smaller" });
+    answering.send(group, page.cx, [`${group.id}|${ask.boardKey}`]);
+    await settle();
+    const kept = structuredClone(host.state.shared["tc.side.answers"]),
+      ran = [];
+    kept.sending = Object.fromEntries(Object.keys(kept.sending).map((id) => [id, Date.now() - 66_000]));
+    const next = await open({
+        files: { [BOARD]: `## Needs you\n${others}`, [PICKS]: "# Picks" },
+        shared: { ...host.state.shared, "tc.side.answers": kept },
+        hc: async (args) => {
+          ran.push(args[2]);
+          return { code: 0, stdout: "", stderr: "" };
+        },
+      }),
+      again = next.sections.answering;
+    host.state.arrived = () => "yes";
+    next.rows();
+    again.resume(next.cx);
+    again.resume(next.cx);
+    await spin();
+    await next.sections.load(next.cx);
+    const { wrote, lost, out } = host.state.shared["tc.side.answers"];
+    assert.deepEqual([ran, wrote, lost, out], [[], [], [], {}], others ? "others left" : "none left");
+    assert.deepEqual(again.left(again.now(), { hq: true, board: true, docs: true }), []);
+  }
+});
+
+test("comments cut off go again as they were sent, without one written since", async (t) => {
+  const sent = [],
+    { side, cx, go, later, kept } = await commented(t, {
+      report: { list: [commentOn("c2", "Say when.")] },
+      hc: (args) => {
+        sent.push(args[2]);
+        return sent.length > 1 ? Promise.resolve({ code: 0, stdout: "", stderr: "" }) : new Promise(() => {});
+      },
+    }),
+    { answering } = side.inbox;
+  await go(`send-comments-${REPORT}`);
+  answering.outgoing.clear();
+  host.state.arrived = () => "no";
+  later(660_000);
+  const [[key, had]] = Object.entries(host.state.shared["tc.docs.comments"]);
+  host.state.shared["tc.docs.comments"] = {
+    [key]: { ...had, list: [...had.list, commentOn("c3", "Not pressed yet.")] },
+  };
+  answering.resume(cx);
+  answering.resume(cx);
+  await spin();
+  await spin();
+  assert.equal(sent.length, 2);
+  assert.doesNotMatch(sent[1], /Not pressed yet/);
+  assert.deepEqual(
+    kept(REPORT).list.map(({ text, sent }) => [text, Boolean(sent)]),
+    [
+      ["Say when.", true],
+      ["Not pressed yet.", false],
+    ],
+  );
+});
+
+test("a note on its own that a reload cut off is over by itself, whether its session has it or not", async () => {
+  for (const has of ["yes", "no"]) {
+    const page = await slowly("## Needs you\n- 10. nav-menu: menu look (a, pick: three sections / b: one list).\n"),
+      { answering } = page.sections;
+    host.state.boxes = () => "empty";
+    const [group] = answering.now(),
+      [ask] = group.asks;
+    answering.keep(ask, { note: "make it blue" });
+    answering.send(group, page.cx, [`${group.id}|${ask.boardKey}`]);
+    await settle();
+    const kept = structuredClone(host.state.shared["tc.side.answers"]),
+      ran = [];
+    assert.equal(Object.keys(kept.out).length, 1);
+    kept.sending = Object.fromEntries(Object.keys(kept.sending).map((id) => [id, Date.now() - 66_000]));
+    const next = await open({
+        files: { [BOARD]: "## Needs you\n- 10. nav-menu: menu look (a, pick: three sections / b: one list).\n" },
+        shared: { ...host.state.shared, "tc.side.answers": kept },
+        hc: async (args) => {
+          ran.push(args[2]);
+          return { code: 0, stdout: "", stderr: "" };
+        },
+      }),
+      again = next.sections.answering;
+    host.state.arrived = () => has;
+    next.rows();
+    again.resume(next.cx);
+    again.resume(next.cx);
+    await spin();
+    const { said, lost } = host.state.shared["tc.side.answers"];
+    assert.equal(ran.length, has === "no" ? 1 : 0, has);
+    assert.deepEqual([lost, Object.values(said).map(({ sent }) => Boolean(sent))], [[], [true]], has);
+  }
 });

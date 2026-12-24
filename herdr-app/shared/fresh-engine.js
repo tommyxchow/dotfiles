@@ -6,6 +6,7 @@
 // them in shared/motion.js, mods/tc-side/main.js and install.sh.
 
 import { appHome, readTextFile, window, writeTextFile } from "herdr";
+import { anySending } from "./doc-answers.js";
 import { isTyping } from "./keep-typing.js";
 
 const MB = 1 << 20,
@@ -15,7 +16,7 @@ const MB = 1 << 20,
 // The engine clears what isn't used once it holds half as much again as was left the last time. With under 40MB free after that, 144MB
 // or more is in use for good, and from 171 on it never clears again and every panel fails within minutes. Counting loads can't
 // tell: with your own docs and log in them they hold twice what a tidy private window does.
-const LOW = 40, // MB. Then it starts afresh once nobody has moved the pointer for a while or has words in a box, since the panels blink,
+const LOW = 40, // MB. Then it starts afresh once nobody has moved the pointer for a while or has words in a box or on their way, since the panels blink,
   LAST = 16, // and with this little left, at once.
   STILL_MS = 60_000,
   AGAIN_MS = 600_000; // Where a new engine didn't come of it, or it was full as soon as it had loaded.
@@ -73,7 +74,7 @@ const isTight = (cx, now) => {
   if (now - (all.ownAt ?? -Infinity) < AGAIN_MS) return false;
   if (!hasRoom(cx, LAST_ROOM)) return true;
   if (!isCrowded(cx, now) && fits(LOW)) return false;
-  return !fits(LAST) || (!isTyping() && (window()?.active === false || now - all.movedAt >= STILL_MS));
+  return !fits(LAST) || (!isTyping() && !anySending() && (window()?.active === false || now - all.movedAt >= STILL_MS));
 };
 
 const save = async (path, what) => writeTextFile(path, `${JSON.stringify(what)}\n`, await readTextFile(path));

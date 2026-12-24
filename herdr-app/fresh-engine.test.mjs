@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DANGER, MANY, freshEngine } from "./fresh-engine.mjs";
+import { DANGER, MANY, freshEngine, sent } from "./fresh-engine.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
 
 // A window whose clock moves only while something waits, and whose panels do what they're asked.
@@ -91,4 +91,27 @@ test("it says what to do when the panels don't start afresh or one doesn't come 
   const mac = herdr(t);
   assert.match(await mac.run({ platform: "darwin" }), /^NOTE .*close Herdr's window/);
   assert.equal(mac.at.asked, 0);
+});
+
+test("an install lets what's being sent from Docs or the Inbox get there first, for a while", async () => {
+  const app = tempFolder("sent-"),
+    keep = (all) => writeFileSync(join(app, "shared.json"), JSON.stringify(all)),
+    took = async (most = 400) => {
+      const began = performance.now();
+      await sent(app, most, 20);
+      return performance.now() - began;
+    };
+  assert.ok((await took()) < 100, "with nothing kept yet");
+  keep({ "tc.docs.answers": { a: { sending: Date.now() - 90_000 }, b: {} }, "tc.side.answers": { sending: {} } });
+  assert.ok((await took()) < 100, "one from long ago is over");
+  for (const all of [
+    { "tc.docs.answers": { a: { sending: Date.now() } } },
+    { "tc.side.answers": { sending: { hq: Date.now() } } },
+  ]) {
+    keep(all);
+    assert.ok((await took()) >= 390, "it doesn't wait for good");
+    setTimeout(() => keep({}), 150);
+    const waited = await took(5000);
+    assert.ok(waited >= 140 && waited < 3000, `it goes on once that has gone (${waited})`);
+  }
 });

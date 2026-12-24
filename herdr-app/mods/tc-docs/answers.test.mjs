@@ -60,7 +60,8 @@ async function open({
     notify() {},
     theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }),
     stop_propagation() {},
-    sleep: () => Promise.resolve(),
+    // Herdr throws on one below 0.
+    sleep: async (ms) => assert.ok(ms >= 0, `a wait of ${ms}`),
     write_to_clipboard: (words) => copied.push(words),
     focus_handle: () => ({ focus() {} }),
     ticks: [],
@@ -2509,8 +2510,8 @@ test("a doc the sidebar sends from by its path alone can't be answered in Docs m
   assert.deepEqual(sent, ["20b"]);
 });
 
-test("what was on its way when Docs closed comes back saying it may have arrived, once it's surely over", async (t) => {
-  const { docs, cx, q, kept, asks } = await together(),
+test("what was on its way when Docs closed comes back saying it may have arrived where nothing can tell, once it's surely over", async (t) => {
+  const { docs, cx, q, kept, asks, sent, lands } = await together(),
     { answers } = docs,
     [key] = Object.keys(kept()),
     at = Date.now(),
@@ -2521,7 +2522,14 @@ test("what was on its way when Docs closed comes back saying it may have arrived
       [key]: { ...kept()[key], said: { [q[0]]: { pick: "b" } }, lost: null, ...change },
     };
   };
-  gone({ sending: at, sendId: "page-old", goes: { [q[0]]: at }, goesTo: { address: "t14", name: "hq" } });
+  gone({
+    sending: at,
+    sendId: "page-old",
+    goes: { [q[0]]: at },
+    goesTo: { address: "t14", name: "hq" },
+    words: "20b",
+    went: { [q[0]]: { pick: "b" } },
+  });
   host.state.props = { part: "row" };
   const { default: Docs } = await loadMod("tc-docs/main.js"),
     row = new Docs(),
@@ -2545,19 +2553,213 @@ test("what was on its way when Docs closed comes back saying it may have arrived
   second();
   assert.equal(answers.failedOn(docs.doc()), null, "it has to be quiet twice");
   second();
+  await settle();
   assert.deepEqual(
     [answers.failedOn(docs.doc()), kept()[key].sending, said],
     [says, null, ["Docs closed while it was sending"]],
   );
   answers.pick(docs.doc(), asks[0], "b");
   assert.equal(answers.failedOn(docs.doc()), null, "nothing is left to send again");
-  gone({ next: { at, goes: { [q[0]]: at } }, sending: null });
+  gone({ next: { at, goes: { [q[0]]: at }, went: { [q[0]]: { pick: "b" } } }, sending: null });
+  const list = sent.length;
   second();
   second();
-  assert.equal(
-    answers.failedOn(docs.doc()),
-    "Couldn't send to HQ: Docs closed before its turn came. What you sent is still here.",
-  );
+  for (let i = 0; i < 6; i++) await settle();
+  assert.deepEqual([answers.failedOn(docs.doc()), sent.length], [null, list + 1], "one that only waited its turn goes");
+  await lands(0);
+  assert.ok(kept()[key].said[q[0]].sent);
+});
+
+// A page that reloads halfway through a send of "20b", `ahead` ms ago. `change` is what became of what's kept, `then` of the doc. `again` is
+// a page that starts after it, and `ends` one that looks until it has finished.
+async function cutOff(t, { ahead = 2000, arrived, change, then = (body) => body, both = false, note = null }) {
+  const send = slow(),
+    page = await open({ hc: send.hc }),
+    went = [],
+    looks = [];
+  page.docs.me = "p9";
+  if (note) (await loadMod("../shared/doc-answers.js")).say(page.docs.doc(), { key: page.q[0] }, { note });
+  else await page.click(page.choice(0, "b"));
+  if (both) await page.click(page.choice(1, "a"));
+  await page.click("answers-send");
+  assert.equal(send.sent.length, 1);
+  const kept = () => host.state.shared["tc.docs.answers"][KEY];
+  await change?.(kept(), page);
+  page.files["picks.md"] = then(PICKS);
+  host.state.arrived = (address, since, words) => {
+    looks.push([address, words, Number(since)]);
+    return typeof arrived === "function" ? arrived(Number(since)) : arrived;
+  };
+  host.state.hc = async (args) => {
+    went.push(args[2].split("\n\n")[0]);
+    return { code: 0, stdout: "", stderr: "" };
+  };
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + ahead });
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    told = [];
+  const again = async () => {
+    const next = new Docs(),
+      cx = { ...page.cx, ticks: [], timer: { every: (_ms, fn) => cx.ticks.push(fn), after() {} } };
+    cx.spawn = (fn) => {
+      fn(cx);
+    };
+    next.init(null, cx);
+    await settle();
+    Object.assign(next, { me: "p9", width: 1400, born: Infinity });
+    next.answers.tellLost = (_doc, says) => told.push(says);
+    next.show(KEY, cx);
+    return { next, cx };
+  };
+  const looksOn = async ({ next, cx }) => {
+    for (let i = 0; i < 3; i++) {
+      next.answers.resume(next.docs, cx);
+      for (let i = 0; i < 8; i++) await settle();
+    }
+    return next;
+  };
+  return { page, kept, went, looks, told, again, looksOn, ends: async () => looksOn(await again()) };
+}
+const PAST = 11 * 60_000; // By then nothing can still arrive.
+
+for (const [has, then] of [
+  ["yes", ["21a"]],
+  ["no", ["20b", "21a"]],
+  ["unknown", []],
+])
+  test(`a page that reloads while it sends finishes that by itself, where the session says ${has} to having it`, async (t) => {
+    const one = await cutOff(t, {
+        arrived: has,
+        ahead: has === "no" ? PAST : 2000,
+        change: async (_kept, page) => {
+          await page.click(page.choice(1, "a"));
+          await page.click("answers-send");
+        },
+      }),
+      again = await one.ends(),
+      { q } = one.page;
+    assert.deepEqual(
+      one.looks.map((look) => look.slice(0, 2)),
+      [["t14", '20b\n\nAnswered in Docs, on "Picks".']],
+      "asked once",
+    );
+    assert.deepEqual(one.went, then);
+    const { sending, next, words, said } = one.kept();
+    assert.deepEqual([sending, next, words], [null, null, null]);
+    if (has === "unknown")
+      assert.match(again.answers.failedOn(again.doc()), /^HQ may have this already: Docs closed while it was sending/);
+    else {
+      assert.ok(said[q[0]].sent && said[q[1]].sent);
+      assert.ok(done());
+      assert.equal(again.answers.failedOn(again.doc()), null);
+    }
+  });
+
+test("a second reload, right as the first one's send turns out to have arrived, doesn't send it again", async (t) => {
+  let began = 0;
+  const one = await cutOff(t, { arrived: (since) => (since <= began ? "yes" : "no") });
+  began = Date.now() - 1000;
+  const page = await one.again();
+  page.cx.sleep = () => new Promise(() => {}); // It's gone before the next frame.
+  await one.looksOn(page);
+  t.mock.timers.tick(PAST);
+  await one.ends();
+  assert.deepEqual([one.went, one.kept().sending], [[], null]);
+  assert.ok(one.kept().said[one.page.q[0]].sent);
+});
+
+test("a send whose time runs out during the look is looked for once more, and then goes again", async (t) => {
+  let looks = 0;
+  const one = await cutOff(t, { arrived: () => (looks++ || t.mock.timers.tick(PAST), "no") });
+  await one.ends();
+  assert.deepEqual([looks, one.went, one.told], [2, ["20b"], []]);
+});
+
+for (const [arrived, went] of [
+  ["yes", []],
+  ["no", ["20: make it blue"]],
+])
+  test(`a note on its own that a reload cut off is over by itself too, where the session says ${arrived}`, async (t) => {
+    const one = await cutOff(t, { arrived, ahead: arrived === "no" ? PAST : 2000, note: "make it blue" });
+    await one.ends();
+    assert.deepEqual([one.went, one.told], [went, []]);
+    assert.ok(one.kept().said[one.page.q[0]].sent);
+  });
+
+test("a send that never arrived waits for a press of just then, and goes", async (t) => {
+  const one = await cutOff(t, { arrived: "no", ahead: PAST }),
+    page = await one.again(),
+    { answers } = page.next;
+  let frames = 0;
+  answers.pressing.set(KEY, []);
+  page.cx.sleep = async () => {
+    if (++frames === 2) answers.pressing.delete(KEY);
+  };
+  await one.looksOn(page);
+  assert.deepEqual([one.went, one.told], [["20b"], []]);
+});
+
+test("a send kept by the version before, with no words to look for, asks", async (t) => {
+  const one = await cutOff(t, {
+      arrived: "yes",
+      ahead: PAST,
+      change: (kept) => {
+        delete kept.words;
+        delete kept.went;
+      },
+    }),
+    again = await one.ends();
+  assert.deepEqual([one.looks, one.went], [[], []]);
+  assert.match(again.answers.failedOn(again.doc()), /^HQ may have this already/);
+});
+
+test("an answer that arrived counts as sent with its question gone, or written another way", async (t) => {
+  const GONE =
+    "# Picks\n\nVerdict: needs you: one question.\n\n## 21. Answer here?\n\n- **a. Yes.** Closer.\n- **b. No.** Not.\n";
+  const one = await cutOff(t, { arrived: "yes", then: () => GONE }),
+    list = host.state.exec,
+    logged = [];
+  host.state.exec = async (command, args, ...more) => {
+    if (args?.[2] === "decided") logged.push(args.at(-1));
+    return list(command, args, ...more);
+  };
+  const again = await one.ends();
+  assert.deepEqual(logged, ["20b: The reader. Which direction?"]);
+  assert.ok(one.kept().said[one.page.q[0]].sent);
+  assert.deepEqual([one.went, one.told, again.answers.failedOn(again.doc())], [[], [], null]);
+});
+
+test("what never arrived and can't go as it was comes back with why, and the rest goes", async (t) => {
+  const other = (body) =>
+    body.replace("Which direction?", "Who should own the release notes?").replace("b. The reader", "b. Someone else");
+  const one = await cutOff(t, { arrived: "no", ahead: PAST, both: true, then: other });
+  await one.ends();
+  assert.deepEqual(one.went, ["21a"]);
+  assert.deepEqual(one.told, ["Couldn't send to HQ: Docs closed before its turn came. What you sent is still here."]);
+  assert.equal(one.kept().said[one.page.q[0]].sent ?? null, null);
+});
+
+test("an answer changed since a send that never arrived waits for its own Send", async (t) => {
+  const one = await cutOff(t, {
+      arrived: "no",
+      ahead: PAST,
+      change: (kept, { q }) => {
+        kept.said[q[0]] = { ...kept.said[q[0]], pick: "a", note: "half a thou" };
+      },
+    }),
+    again = await one.ends();
+  assert.deepEqual([one.went, one.told.length], [[], 1]);
+  assert.match(again.answers.failedOn(again.doc()), /^Couldn't send to HQ/);
+});
+
+test("a doc that asks nothing any more still sends an answer you had sent, with its question there as it was", async (t) => {
+  const one = await cutOff(t, {
+    arrived: "no",
+    ahead: PAST,
+    then: (body) => body.replace("needs you: two questions", "good, nothing for you"),
+  });
+  await one.ends();
+  assert.deepEqual(one.went, ["20b"]);
+  assert.ok(one.kept().said[one.page.q[0]].sent);
 });
 
 test("another Send right after such a reload waits it out, and the one before it still says it may have arrived", async (t) => {
@@ -2696,12 +2898,13 @@ test("a doc's answer that waited behind another when the sidebar reloaded is fre
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 13_000 });
   again.resume(cx);
   again.resume(cx);
+  await settle();
   assert.deepEqual([again.holds(now(), ask("20")), Boolean(again.shown(now(), ask("20")).going)], [false, false]);
   assert.match(again.failure(now(), ask("20")), /before its turn came/);
 });
 
 test("each answer cut short keeps its own reason, whichever comes later, until it has gone from anywhere", async (t) => {
-  const { docs, q, kept, asks } = await together(),
+  const { docs, cx, q, kept, asks } = await together(),
     { answers } = docs,
     [key] = Object.keys(kept()),
     at = Date.now(),
@@ -2715,6 +2918,7 @@ test("each answer cut short keeps its own reason, whichever comes later, until i
       sendId: "page-old",
       goes: { [q[0]]: at },
       goesTo: { address: "t14", name: "hq" },
+      words: "20b",
       next: { at: at + 30_000, goes: { [q[1]]: at } },
     },
   };
@@ -2722,8 +2926,7 @@ test("each answer cut short keeps its own reason, whichever comes later, until i
   t.mock.timers.enable({ apis: ["Date"], now: at + 61_000 });
   for (const wait of [0, 60_000]) {
     t.mock.timers.tick(wait);
-    bringBack(docs.docs);
-    bringBack(docs.docs);
+    for (const { doc, kept } of [...bringBack(docs.docs), ...bringBack(docs.docs)]) await answers.takeUp(doc, kept, cx);
     assert.equal(answers.failedOn(docs.doc()), maybe);
   }
   say(docs.doc(), asks[0], { sent: Date.now() });

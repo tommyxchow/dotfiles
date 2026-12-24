@@ -510,6 +510,51 @@ const transcriptOf = (id) => {
   }
   return null;
 };
+// Whether `words` have reached a session since `since`: "yes", "no", or "unknown" where nothing here can tell. Claude Code writes down
+// each message as it gets it, also one that waits behind the turn it's in. Spaces are left out, since a terminal can change those,
+// and so are pictures, which Claude Code takes out of a message it's pasted in. One that only begins the same can't be told apart.
+// It throws where it couldn't look, which can be a busy computer.
+export async function arrived(address, since, words) {
+  if (address.includes("/")) return "unknown"; // Its files are on another machine.
+  const k = await get(address);
+  if (k.state !== "live" || k.status?.app !== "claude-code") return "unknown";
+  const { sessionId } = JSON.parse(readFileSync(`${home()}/.claude/sessions/${k.foreground?.pid}.json`, "utf8")),
+    file = transcriptOf(sessionId),
+    bare = (text) =>
+      String(text ?? "")
+        .replace(/\[Image[^\]]*\]|(?:[A-Za-z]:|~)?[\\/][^\n]*?\.(?:png|jpe?g|gif|webp)\b/gi, "")
+        .replace(/\s+/g, ""),
+    wanted = bare(words),
+    opens = bare(words.trim().split("\n")[0]);
+  if (!file || !wanted) return "unknown";
+  let whole = false, // Whether it goes back far enough. One begun since, as /clear does, can't say what the one before it got.
+    close = false;
+  for (const line of tailOf(file)) {
+    let one;
+    try {
+      one = JSON.parse(line);
+    } catch {
+      continue; // The first line of a tail is cut.
+    }
+    const at = Date.parse(one.timestamp);
+    if (!at) continue;
+    if (at < since) {
+      whole = true;
+      continue;
+    }
+    const got =
+      one.type === "user"
+        ? parts(one)
+            .filter(({ type }) => type === "text")
+            .map(({ text }) => bare(text))
+        : one.type === "queue-operation" && one.operation === "enqueue"
+          ? [bare(one.content)]
+          : [];
+    if (got.some((text) => text.includes(wanted))) return "yes";
+    if (opens && got.some((text) => text.startsWith(opens))) close = true;
+  }
+  return whole && !close ? "no" : "unknown";
+}
 const get = async (address) => JSON.parse(await io.run("hc", ["get", address, "--json"]));
 const resting = (k, turn) =>
   k.state === "live" &&
@@ -646,5 +691,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     else console.log(typed);
   } else if (process.argv[2] === "box")
     process.stdout.write(boxOf(await paintOf(process.argv[3], (paint) => ["empty", "draft"].includes(boxOf(paint)))));
+  else if (process.argv[2] === "arrived")
+    process.stdout.write(await arrived(process.argv[3], Number(process.argv[4]), process.argv[5]));
   else await main(process.argv[2], JSON.parse(process.argv[3]));
 }

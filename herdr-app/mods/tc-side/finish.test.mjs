@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  arrived,
   asks,
   boxOf,
   goesToo,
@@ -712,4 +713,38 @@ test("a session started from a shell is closed once the shell is back in front",
     at.k.foreground = { pid: 50 };
   };
   assert.deepEqual(await end(), { why: null });
+});
+
+test("whether a message arrived is read from what the session wrote down, and is unknown where that can't say", async (t) => {
+  const at = (minutes) => ({ timestamp: new Date(Date.UTC(2026, 11, 24, 10, minutes)).toISOString() }),
+    since = Date.parse(at(10).timestamp),
+    words = '20b\n21: both, for now\n\nAnswered in Docs, on "Picks".',
+    go = line("user", "go", at(1)),
+    looks = async (transcript, text = words, more = {}) => {
+      desk(t, { transcript, ...more });
+      return arrived("t2", since, text);
+    };
+  assert.equal(await looks([go, line("user", words, at(11))]), "yes");
+  assert.equal(
+    await looks([go, line("user", [{ type: "text", text: words.replace(/\n/g, "\r\n  ") }], at(11))]),
+    "yes",
+  );
+  const waits = JSON.stringify({ type: "queue-operation", operation: "enqueue", content: words, ...at(11) });
+  assert.equal(await looks([go, waits]), "yes", "it waits behind the turn it's in");
+  assert.equal(
+    await looks([line("user", words, at(9)), said("On it.", at(11))]),
+    "no",
+    "the same from before is another",
+  );
+  assert.equal(await looks([go, said(words, at(11))]), "no", "the session saying it isn't getting it");
+  assert.equal(await looks([line("user", "go", at(11))]), "unknown", "begun since, as /clear does");
+  assert.equal(await looks([go, line("user", "20b\nand another note", at(11))]), "unknown", "one that begins the same");
+  const pinned = "On the picture\nClose-up: C:\\shots\\one.png\n\nToo close.";
+  assert.equal(
+    await looks([go, line("user", "On the picture\nClose-up: [Image #1]\n\nToo close.", at(11))], pinned),
+    "yes",
+  );
+  assert.equal(await looks([go], words, { k: { status: { app: "opencode", state: "idle" } } }), "unknown");
+  assert.equal(await arrived("mini/t2", since, words), "unknown");
+  await assert.rejects(arrived("t8", since, words), "a look that failed isn't an answer");
 });

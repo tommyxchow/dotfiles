@@ -7,7 +7,8 @@ import { read, write } from "./one-read.js";
 // { [doc's key]: { from: { address, name }, said: { [question's key]: { pick, note, sent, copied } } } }.
 // `sent` is when it went, `was` is the answer that went before one changed since, `corrects` is { sent, note, copied } of one opened again in Docs, and `sending` beside `from` is when a send still under way began,
 // with `sendId` naming it, "page-..." for one from the Docs page and "side-..." with the doc's key for one from the sidebar, which can be for several docs,
-// `goes` which questions' answers are in it, by when their Send was pressed, and `next`, { at, goes }, the same for those behind it. `goesTo` is who the Docs page is sending to, and `lost`,
+// `goes` which questions' answers are in it, by when their Send was pressed, and `next`, { at, goes, went }, the same for those behind it. `goesTo` is who the Docs page is sending to, `went` those
+// answers as they went, each with its question as `ask`, `words` the message, null until it's about to go, and `until` when one that can't be stopped is over, for a reload to finish it by (`takeUp` in answers.js), and `lost`,
 // { [answer or comment]: { to, maybe, by } }, what it was sending when it closed (`lostSays` in deliver.js).
 // An answer that went also has `back`, for a question sent back, and `asked` (sent-back.js). `returned` marks
 // one whose session has closed since, and `told` is the note its last round was sent back with. `held` is a verdict that waits for the doc's session to
@@ -144,6 +145,12 @@ export const correctsAt = (answer) => (!answer || answer.sent ? 0 : (answer.was?
 // hc holds a message while the session's box has a draft in it, so a send can take minutes. One
 // not renewed for this long belongs to a page that closed during it.
 export const SEND_LIMIT = 60000;
+// Whether anything is being sent anywhere in the window, which a reload would cut off. The installer reads the same (fresh-engine.mjs).
+export const anySending = () =>
+  [
+    ...Object.values(read(ANSWERS) ?? {}).map(({ sending }) => sending),
+    ...Object.values(read(BOARD_ANSWERS)?.sending ?? {}),
+  ].some((at) => Date.now() - (at ?? 0) < SEND_LIMIT);
 export const sendUnderWay = (doc) => Date.now() - (answersTo(doc).sending ?? 0) < SEND_LIMIT;
 // An answer looks sent from the press, while what's kept says so only once it has arrived. So each place that shows one asks
 // `goingSince` too, which is when its Send was pressed, or 0.
@@ -176,4 +183,5 @@ export const sentAs = (doc, id) =>
 
 // The answers in `went` that still say what the message said: a note can be typed during a send.
 export const unchanged = (went, now) => (q) =>
-  now[q.key]?.pick === went[q.key].pick && (now[q.key]?.note ?? "").trim() === (went[q.key].note ?? "").trim();
+  (now[q.key]?.pick ?? null) === (went[q.key].pick ?? null) &&
+  (now[q.key]?.note ?? "").trim() === (went[q.key].note ?? "").trim();

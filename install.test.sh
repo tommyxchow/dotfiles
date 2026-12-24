@@ -210,5 +210,23 @@ next_says 8 && eval "$pull"
 waits "a panel an older Herdr keeps stays as it is" 90000 1 6
 [ "$(cat "$home/herdr-app/panels.commit")" = "$was" ] || fail "and doesn't count as in" "$out"
 
+
+# What's being sent from Docs gets there before their code changes, and an install with nothing new has nothing to wait for.
+cat > "$bin/node" <<STUB
+#!/bin/bash
+case "\$*" in *--sent*) cat "$panel/said.js" > "$tmp/sent"; exit ;; esac
+exec "$(command -v node)" "\$@"
+STUB
+rm -f "$home/herdr-app/panel-engine.json"
+printf '{ "name": "demo", "version": "0.1.21" }\n' > "$tmp/next/herdr-app/mods/demo/mod.json"
+was="$(cat "$panel/said.js")"
+next_says 9 && eval "$pull"
+out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "an install during a send succeeds" "$out"
+[ "$(cat "$tmp/sent" 2>/dev/null)" = "$was" ] && [ "$(cat "$panel/said.js")" = 'export const said = 9;' ] || fail "a send gets there before the panels change" "$(cat "$tmp/sent" "$panel/said.js" 2>&1)
+$out"
+rm -f "$tmp/sent"
+out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "a second install succeeds" "$out"
+[ ! -f "$tmp/sent" ] || fail "with no new panel code it doesn't look" "$out"
+
 [ "$failed" = 0 ] && echo "all install tests passed"
 exit "$failed"

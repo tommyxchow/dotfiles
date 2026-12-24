@@ -671,23 +671,16 @@ export default class Docs extends View {
         if (this.comments.removed.some((r) => r.comment.id === writes)) this.zoomed.undoes = writes;
         this.handle.focus();
       }; // Or Escape and the arrows would reach nothing.
-      this.answers = new Answers(async (key, cx) => {
-        const doc = (await this.load(cx)) && this.docs.find((d) => d.key === key);
-        return doc && !doc.stale ? doc : null;
-      }, this.comments);
+      this.answers = new Answers((key, cx) => this.latest(key, cx), this.comments);
       this.answers.pane = () => this.me;
       this.answers.wentBy = (doc, list, cx) => {
         if (!this.onlyPicture) this.toNext(doc, list.at(-1), cx);
       }; // A picture on its own has no page to move.
       // The bar says why too, once the doc is open.
-      this.answers.cameBack = (doc, { to, why }) => {
-        if (!this.onScreen() || this.active !== doc.key)
-          notify({
-            title: `Couldn't send to ${to}`,
-            body: `${why}. What you sent is back on “${doc.title}”.`,
-            level: "error",
-          });
+      this.answers.cameBack = (doc, failed) => {
+        if (!this.onScreen() || this.active !== doc.key) this.sayBack(doc, failed);
       };
+      this.answers.tellLost = (doc, says) => this.sayLost(doc, says);
       this.answers.grew = (cx) => this.keepClear(cx, (doc) => this.answers.typingAt(doc));
       this.answers.took = (at, cx) => this.keepClear(cx, () => at, true);
       this.answers.stands = this.comments.stands = () => this.stands();
@@ -832,6 +825,7 @@ export default class Docs extends View {
       this.lookOnceDrawn(cx);
       this.sayWhere();
       this.answers.renew();
+      if (this.docs) this.answers.resume(this.docs, cx);
       this.newDay(cx);
       if (this.wasTyping) this.typeOn(cx);
       const doc = this.doc();
@@ -878,16 +872,40 @@ export default class Docs extends View {
     });
   }
 
+  // The row finishes what a page was sending that isn't there anymore, or that's in a tab Herdr loads only once it's shown.
+  bringBack(cx) {
+    for (const { doc, says, kept } of bringBack(this.docs))
+      if (kept) {
+        if (!this.finishes) {
+          this.finishes = new Answers((key, cx) => this.latest(key, cx), new Comments(() => false));
+          this.finishes.tellLost = (doc, says) => this.sayLost(doc, says);
+          this.finishes.cameBack = (doc, failed) => this.sayBack(doc, failed);
+        }
+        cx.spawn((cx) => this.finishes.takeUp(doc, kept, cx));
+      } else this.sayLost(doc, says);
+  }
+  // A doc as it's saved now, for what just went from it.
+  async latest(key, cx) {
+    const doc = (await this.load(cx)) && this.docs.find((d) => d.key === key);
+    return doc && !doc.stale ? doc : null;
+  }
+  sayBack(doc, { to, why }) {
+    notify({
+      title: `Couldn't send to ${to}`,
+      body: `${why}. What you sent is back on “${doc.title}”.`,
+      level: "error",
+    });
+  }
   // A page that has the doc up says it itself.
-  bringBack() {
+  sayLost(doc, says) {
     const up = pagesIn(focused()?.tab).map((pane) => docShown(pane)?.path);
-    for (const { doc, says } of bringBack(this.docs))
-      if (!up.includes(doc.path))
-        notify({ title: "Docs closed while it was sending", body: `${says} It's on “${doc.title}”.`, level: "error" });
+    if (!up.includes(doc.path))
+      notify({ title: "Docs closed while it was sending", body: `${says} It's on “${doc.title}”.`, level: "error" });
   }
   // The row is always on screen, so it does what no page may be there for.
   keepUp(cx) {
-    cx.timer.every(1000, () => {
+    cx.timer.every(1000, (cx) => {
+      this.finishes?.renew();
       if (playing()) return;
       const began = Date.now();
       saveNext();
@@ -905,7 +923,7 @@ export default class Docs extends View {
             publishPlans(this.docs, sessions);
             publishComments(this.docs, sessions);
             followSends();
-            this.bringBack();
+            this.bringBack(cx);
           },
           TIMER - (Date.now() - began),
         );
