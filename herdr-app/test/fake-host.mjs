@@ -39,6 +39,16 @@ register(`data:text/javascript,${encodeURIComponent(resolver)}`);
 const { host } = await import(`${fakes}herdr.mjs`);
 const { RAW } = await import(`${fakes}gpui-kit.mjs`);
 export { host };
+// A slow draw leaves rows and parts for the next one, which a test on a busy computer would miss. So there's always time left, unless
+// the test says how much has gone, with `host.slow` for the clock or a `spent` of its own.
+const { Motion } = await import(`${sharedDir}motion.js`);
+const { get: spent } = Object.getOwnPropertyDescriptor(Motion.prototype, "spent");
+Object.defineProperty(Motion.prototype, "spent", {
+  configurable: true,
+  get() {
+    return host.slow ? spent.call(this) : 0;
+  },
+});
 const raw = (node) => node?.[RAW] ?? node;
 
 const mods = new URL("../mods/", import.meta.url);

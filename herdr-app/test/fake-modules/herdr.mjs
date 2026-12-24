@@ -51,6 +51,7 @@ export const host = {
     this.state = { ...defaults(), ...state };
     this.ran = [];
     this.order = null;
+    this.slow = false;
     heard.length = 0;
     globalThis.tcKept?.facts.clear(); // What tell.js hasn't put in shared state yet.
     globalThis.localStorage = storage(state.localStorage);

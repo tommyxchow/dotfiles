@@ -949,3 +949,79 @@ test("a quiet day has no summary and no places, and search finds what was asked 
   assert.match((await type("never moves")).join(), /^Where does Send go\?/);
   assert.match((await type("31a")).join(), /^Where does Send go\?/);
 });
+
+// Activity on a computer that takes `r` ms for each row, where a draw past 50ms is stopped, as Herdr does it.
+async function slowly(r, use) {
+  const many = Array.from({ length: 150 }, (_, i) => ({ id: `e${i}`, days: 1 + (i % 3), minutes: i % 60, by: "nav" })),
+    { docs, cx } = await open(many, { height: 800 }),
+    { activity } = docs,
+    clock = Date.now,
+    { row } = activity,
+    waits = [];
+  let now = clock(),
+    until = Infinity,
+    asked = true;
+  activity.pieces.ahead = 0.25;
+  docs.showPage("activity", cx);
+  activity.pick("shipped");
+  const scroll = docs.scrolls.get("activity");
+  Object.assign(scroll, { viewport: 900, content: 1e5 });
+  cx.timer.after = (_ms, fn) => waits.push(fn);
+  cx.notify = (one) => void (asked ||= !one);
+  // A draw of the page, or null where it was stopped, then what comes after one.
+  const draw = () => {
+    asked = false;
+    until = now + 50;
+    let list = null;
+    try {
+      list = find(docs.render(cx), "activity-list");
+    } catch (e) {
+      if (e.message !== "stopped") throw e;
+    }
+    until = Infinity;
+    for (const line of findAll(list ?? {}, (n) => /^line-/.test(n.elementId ?? "")))
+      line.handlers.on_size_change?.({ height: 32 }, cx);
+    now += 16;
+    for (const fn of waits.splice(0)) fn(cx);
+    return list;
+  };
+  const speed = (ms) => {
+    activity.row = function (...of) {
+      now += ms;
+      if (now > until) throw new Error("stopped");
+      return row.apply(this, of);
+    };
+  };
+  speed(r);
+  Date.now = () => now;
+  host.slow = true;
+  try {
+    return use({ activity, scroll, draw, speed, asked: () => asked });
+  } finally {
+    Date.now = clock;
+    host.slow = false;
+  }
+}
+
+test("on a slow computer no draw of Activity is stopped, and it comes to rest", async () => {
+  for (const r of [0.8, 1.2, 2.5])
+    await slowly(r, ({ draw, asked }) => {
+      let draws = 0;
+      while (asked() && draws++ < 400) assert.ok(draw(), `draw ${draws} at ${r}ms a row`);
+      assert.ok(!asked(), `at rest at ${r}ms a row`);
+    });
+});
+
+test("rows that wait for their draw keep their room on Activity, so a jump far down it lands where it was sent", async () =>
+  slowly(0, ({ activity, scroll, draw, speed }) => {
+    for (let i = 0; i < 20; i++) draw();
+    speed(1.2);
+    scroll.y = 4050;
+    const tall = (n) => {
+      const id = n.elementId ?? "";
+      if (id.startsWith("line-")) return 32;
+      if (id === "unseen") return 0;
+      return style(n, "h") ?? kids(n).reduce((sum, one) => sum + tall(one), 0);
+    };
+    assert.equal(tall(draw()), activity.stood.tops.at(-1));
+  }));

@@ -7594,3 +7594,54 @@ test("a long dictation into the box under a question ends with its last words in
   assert.ok(paste(ownBox(), "word ".repeat(700), cx) > 0);
   assert.ok(paste(ownBox(), "word ".repeat(700), cx, "focus") > 0);
 });
+
+test("on a slow computer an Inbox row that waits for its draw keeps the room it has, so what's under the Inbox stays put", async () => {
+  const docs = Array.from({ length: 9 }, (_, i) => ({
+      path: `${HOME}/.claude/plans/a${i}.md`,
+      title: `Audit ${i}`,
+      ask: "Choose.",
+      at: Date.now() - i * 1000,
+    })),
+    { side, cx } = await sidebar(268, { shared: { "tc.docs.needs": docs } }, "inbox"),
+    { inbox } = side,
+    { row } = inbox.parts,
+    clock = Date.now;
+  let now = clock();
+  inbox.parts.row = function (t, id, draw, more) {
+    return row.call(
+      this,
+      t,
+      id,
+      (t) => {
+        now += 4;
+        return draw(t);
+      },
+      more,
+    );
+  };
+  const frame = () => {
+    const folds = findAll(side.render(cx), (n) => /-fold$/.test(n.elementId ?? "") && n.handlers?.on_size_change),
+      waits = folds.filter((fold) => !text(fold));
+    for (const fold of folds) {
+      const room = findAll(fold, (n) => style(n, "h") !== undefined && !n.elementId)[0];
+      fold.handlers.on_size_change({ height: text(fold) ? 52 : style(room, "h") }, cx);
+    }
+    for (const fn of cx.after.filter(({ ms }) => ms === 0)) {
+      cx.after.splice(cx.after.indexOf(fn), 1);
+      fn(cx);
+    }
+    return { waits: waits.length, high: side.split.inbox };
+  };
+  Date.now = () => now;
+  host.slow = true;
+  try {
+    const first = frame(),
+      next = frame();
+    assert.ok(first.waits > 0, "some of them wait");
+    assert.equal(next.waits, 0);
+    assert.equal(first.high, next.high);
+  } finally {
+    Date.now = clock;
+    host.slow = false;
+  }
+});

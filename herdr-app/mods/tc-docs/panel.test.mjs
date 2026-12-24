@@ -5534,6 +5534,11 @@ test("the list's first draw stops on a busy computer and the rest comes a moment
   later();
   docs.typedOut = "gate";
   assert.equal(shown(), 7, "once the typing paused, before they have views again");
+  later();
+  docs.query = docs.typedOut = "The gate";
+  docs.rowViews.views.clear();
+  docs.scrolls.get("list").y = 500;
+  assert.equal(shown(), 7, "scrolled, too");
 });
 
 test("a right click on a doc whose card is up takes the card away, though the list never drew it", async () => {

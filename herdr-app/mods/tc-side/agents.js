@@ -280,7 +280,9 @@ const MARK_PX = 14,
   LINE_PX = 20,
   ROW_X = 8,
   ROW_Y = 7,
-  LINES_APART = 1;
+  ROW_UNDER = 8,
+  LINES_APART = 1,
+  TWO_LINES = ROW_Y + LINE_PX + LINES_APART + STATUS_LINE_PX + ROW_UNDER; // One with steps, before Herdr has said how tall it is.
 function mark(t, status, ring = true) {
   return h_flex()
     .w(MARK_PX)
@@ -1065,7 +1067,7 @@ export class AgentList {
       .id(`agent-${a.address}`)
       .px(ROW_X)
       .pt(ROW_Y)
-      .pb(8)
+      .pb(ROW_UNDER)
       .mb(look.apart)
       .gap(LINES_APART)
       .rounded(look.corner)
@@ -1565,6 +1567,7 @@ export class AgentList {
                 // What turns shows through whatever covers it, so it holds still for as long as rows pass each other.
                 over: slides?.moves ? [this.ringOver(t, a, true)] : [this.ringOver(t, a), this.lightOver(t, a)],
                 look: this.lookOfRow(a, titles.get(a.address), byPriority),
+                tall: slides?.tall.get(a.address) ?? TWO_LINES,
               }),
           ...t.motion.folded(`helpers-${a.address}`, !folded, () =>
             kids.map((k) => this.subRow(t, a.address, k, shown, listed)),

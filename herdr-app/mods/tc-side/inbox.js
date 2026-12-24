@@ -183,6 +183,7 @@ const SEND_OUT = SEND_GAP - BOX_X - 1; // From the end of the words out to there
 const UNDER = 4,
   ROW_SEND_PX = 20,
   ROW_SEND_UNDER = SEND_GAP + (ROW_SEND_PX - LINE_PX) / 2;
+const TWO_LINES = 2 * LINE_PX + UNDER + 2 * 6; // How tall most rows are, for the place of one that was never laid out.
 const SEND_ROOM = Math.ceil(textPx(SEND, TEXT)) + 2 * SEND_X + GAP;
 // In the empty box under the choices: with nothing picked, on a pick, and with no choices to read.
 const OWN = "Write your own answer",
@@ -1081,7 +1082,7 @@ export class Inbox {
         this.asOf = null;
       }
     };
-    return this.parts.row(t, id, row, { look });
+    return this.parts.row(t, id, row, { look, tall: this.standing ?? TWO_LINES });
   }
   // What a press in a row does to the list is the list's, since a row's own `cx` draws that row alone.
   pressed(t, cx, press) {
@@ -1554,14 +1555,19 @@ export class Inbox {
         return folds(
           item.key,
           open,
-          () =>
-            agent
+          () => {
+            // What one that waits for its draw keeps free, so what's under it stays put. An open question's height has its choices too.
+            const tall = this.heights.get(item.key);
+            this.standing =
+              tall && !(ask && this.answering.opened === idOf(group, ask)) ? tall - (apart ? APART : 0) : null;
+            return agent
               ? this.stoppedRow(t, agent, done)
               : ask
                 ? this.question(t, group, ask, room, done && item.answer, item.gone)
                 : talk
                   ? this.comments(t, talk, room, done)
-                  : this.doc(t, doc, now, apart, room - this.lead + ICON + 2, done),
+                  : this.doc(t, doc, now, apart, room - this.lead + ICON + 2, done);
+          },
           { margin: apart ? APART : 0 },
         );
       }),

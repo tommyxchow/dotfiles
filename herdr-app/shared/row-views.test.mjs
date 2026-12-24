@@ -266,3 +266,34 @@ test("one put out as its page went is drawn again on the way back, also when the
   draw(whole);
   assert.deepEqual(told, [entity]);
 });
+
+test("a list too long for one draw of a slow computer shows a little at a time, and has it all in the end", () => {
+  host.reset({});
+  const views = new RowViews(),
+    ids = Array.from({ length: 12 }, (_, i) => `r${i}`),
+    waits = [];
+  const cx = {
+    new: (View, props) => nested(View, props, cx),
+    notify() {},
+    spawn() {},
+    timer: { after: (_ms, fn) => waits.push(fn) },
+  };
+  let longest = 0;
+  const draw = () => {
+    const motion = new Motion();
+    let spent = 0;
+    Object.defineProperty(motion, "spent", { get: () => spent });
+    const t = motion.on(theme(), cx),
+      el = views.drawing(cx, () =>
+        div().children(
+          ids.map((id) => views.row(t, id, (its) => ((spent += its === t ? 9 : 0), div().child(`${id} `)))),
+        ),
+      );
+    longest = Math.max(longest, spent);
+    waits.splice(0).forEach((fn) => fn(cx));
+    return text(el);
+  };
+  for (let i = 0; i < 3; i++) draw();
+  assert.equal(draw().trim(), ids.join(" "));
+  assert.ok(longest < 50, `${longest}ms, and Herdr stops a draw at 50`);
+});

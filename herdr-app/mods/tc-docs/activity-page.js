@@ -78,7 +78,8 @@ const BUSY = 10,
   FIRST = 3,
   SUMS_UP = 5;
 const LOADED = Date.now(); // In each row's id, as in a doc's page: Herdr doesn't say the size of one it knew before a reload.
-const MEASURED = 24; // Rows measured out of sight in one draw. They're drawn after they're picked, so the time that takes can't stop it.
+const ENOUGH = 20, // How far into a draw it still measures more, as a row there waits (row-views.js).
+  MEASURED = 24; // Rows measured out of sight in one draw. They're drawn after they're picked, so the time that takes can't stop it.
 const BLOCK = 8,
   AHEAD = 0.25; // Rows to a view (`drawnIn`), and how much of a screen is drawn past each end of what shows.
 const BATCH = 200; // Entries a search goes through at once.
@@ -805,11 +806,17 @@ export class ActivityPage {
           heights.set(parts[i].key, size.height / zoom);
         })
         .child(make(t, parts[i]));
-    const list = this.drawnIn(t, wanted, line, now, size);
-    for (const i of [...wanted, ...unseen]) drawnAs.set(parts[i].key, as(parts[i]));
+    const list = this.drawnIn(t, wanted, line, now, size),
+      measured = [];
+    // One at least, or a computer that's slower still would never have them all.
+    for (const i of unseen) {
+      if (measured.length && t.motion.spent >= ENOUGH) break;
+      measured.push([i, line(t, i)]);
+    }
+    for (const i of [...wanted, ...measured.map(([i]) => i)]) drawnAs.set(parts[i].key, as(parts[i]));
     return [
       ...list,
-      ...(unseen.length
+      ...(measured.length
         ? [
             div()
               .id("unseen")
@@ -825,7 +832,7 @@ export class ActivityPage {
                   .top(0)
                   .left(0)
                   .w_full()
-                  .children(unseen.map((i) => line(t, i))),
+                  .children(measured.map(([, row]) => row)),
               ),
           ]
         : []),
@@ -890,7 +897,10 @@ export class ActivityPage {
                 .w_full()
                 .flex_none()
                 .children(rows.map((j) => line(t, j))),
-            { look: looks.includes(null) ? null : [size, ...looks].join("\n") },
+            {
+              look: looks.includes(null) ? null : [size, ...looks].join("\n"),
+              tall: now()[rows.at(-1) + 1] - now()[rows[0]], // Or a page that got shorter would move what's read.
+            },
           ),
         );
         i = rows.at(-1);

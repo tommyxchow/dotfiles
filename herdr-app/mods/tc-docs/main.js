@@ -4698,7 +4698,7 @@ export default class Docs extends View {
   // views while you type, so none of those goes away for a moment.
   rowsInSight() {
     const at = this.scrolls.get("list")?.offset().y ?? 0;
-    if (at !== 0 || !(this.height > 0)) return {};
+    if (at !== 0 || !(this.height > 0)) return this.query.trim() ? { full: () => false } : {}; // Nothing it found goes away.
     return { most: Math.ceil(this.height / ROW_LOW), full: () => !this.query.trim() && this.motion.spent >= ROWS_MS };
   }
   // A doc's row, in a view of its own, so the pointer over it draws that row and not the list. What a press on it does is the

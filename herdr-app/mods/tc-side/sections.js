@@ -92,6 +92,8 @@ const MOST = { [REVIEWS.id]: 5, activity: 7 };
 const FEW = 3;
 // What `<section>.all` holds while a section shows all of its rows. Activity's is the day, so each one starts short.
 const allOf = (id) => (id === "activity" ? String(dayOf(Date.now())) : "true");
+// A push or run that failed has a second line, and room under it.
+const FAILED_TALL = ROW + 20 + 6;
 // How much of the list its headings take at most, the one over it and the ones under it together, since the rows matter more.
 const KEPT_SHARE = 1 / 3;
 // How much of the list `count` headings at its bottom take, with the same space over the first and under the last as a
@@ -233,7 +235,9 @@ export class Sections {
         const fits = roomFor(rows, width),
           { shown, more } = this.cut(id, rows);
         return [
-          ...shown.map((row) => this.own(t, `work-${row.id}`, (t) => this.loosely(t, row, fits))),
+          ...shown.map((row) =>
+            this.own(t, `work-${row.id}`, (t) => this.loosely(t, row, fits), row.failure ? FAILED_TALL : ROW),
+          ),
           ...(more ? [this.moreRow(t, id, more)] : []),
         ];
       }),
@@ -292,8 +296,8 @@ export class Sections {
   }
 
   // A row as a view of its own, where the view has set that up (shared/row-views.js).
-  own(t, id, draw) {
-    return this.views ? this.views.row(t, id, draw) : draw(t);
+  own(t, id, draw, tall = ROW) {
+    return this.views ? this.views.row(t, id, draw, { tall }) : draw(t);
   }
 
   // One line, as Activity's rows are and an agent's isn't: its mark, what it is, how it stands, and an arrow for where a

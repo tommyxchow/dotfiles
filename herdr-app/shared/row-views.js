@@ -102,8 +102,10 @@ export class RowViews {
 
   // `most` is how many rows with no view yet are drawn here, about as many as are in sight. A row past those that says how `tall` it
   // is leaves only its room until its view is there, a moment later, or a long list would draw each row twice as it first shows.
-  // So does every such row from when `full()` says that this draw has taken long enough.
-  drawing(cx, draw, { most = Infinity, full = () => false } = {}) {
+  // So does every such row from when `full()` says that this draw has taken long enough. In a list with no `full` of its own any row
+  // does from when Herdr would soon cut the draw off, with no room where it says no height: views are made only after a whole draw, so one
+  // that's cut off would never get shorter.
+  drawing(cx, draw, { most = Infinity, full = null } = {}) {
     this.now = new Map();
     this.left = most;
     this.full = full;
@@ -125,8 +127,13 @@ export class RowViews {
     if (this.now.has(id)) return draw(t); // A second one called the same: a view is one row's.
     this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}` });
     const own = this.first(id);
-    if (!own && (--this.left < 0 || this.full()) && tall !== null) return div().h(tall).flex_none();
-    return own ? boxOf(id, own).children([over].flat().filter(Boolean)) : draw(t);
+    if (own) return boxOf(id, own).children([over].flat().filter(Boolean));
+    const late = --this.left < 0 || Boolean(this.full?.()),
+      waits = (late && tall !== null) || (!this.full && t.motion.spent >= ENOUGH);
+    if (!waits) return draw(t);
+    return div()
+      .h(tall ?? 0)
+      .flex_none();
   }
 
   // Any other part of the view as one of its own, in `box`, which says where it is: a scroll bar or a menu's button, beside a
