@@ -232,6 +232,21 @@ export class Comments {
       },
     );
   }
+  // Asked as Space goes down, this gives what takes that one space out again, with the caret and the marker's undo where they were. It counts
+  // as typed: the draft may have been saved with the space by then, and would come back over the words.
+  unspace() {
+    const { input, box, strokes } = this,
+      words = input.value(),
+      caret = input.selected_range();
+    return () => {
+      const spaced = `${words.slice(0, caret.start)} ${words.slice(caret.end)}`;
+      if (this.box?.id !== box.id || input.value() !== spaced) return;
+      Object.assign(this.box, { text: words, typed: Date.now() });
+      input.set_value(words);
+      input.set_selected_range(caret);
+      this.strokes = strokes;
+    };
+  }
   // Gives the box the keyboard, after the last word in it.
   goOn() {
     const end = this.box.text.length;

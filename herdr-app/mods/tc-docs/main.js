@@ -2943,8 +2943,41 @@ export default class Docs extends View {
     if (this.onlyPicture) this.closeImage(cx, shutForPaste);
     return true;
   }
+  // Space held is a hand that moves the enlarged picture. In a comment's box it's a space, as anywhere, until the picture is taken hold of: then
+  // it was for that, so it's taken out again, with the marker's undo as it was. Says whether nothing else is to hear the key.
+  handHeld(e, cx) {
+    const view = this.zoomed,
+      writes = this.writesOn(view) && !this.handle.is_focused();
+    if (e.keystroke !== "space" || !view?.size || (!writes && !this.handle.is_focused())) return false;
+    if (e.is_held && view.hand) {
+      if (!view.hand.seen) {
+        view.hand.seen = true;
+        cx.notify();
+      }
+      return true;
+    }
+    // Herdr tells a box that it has the keyboard only while the window is in front, so one that wasn't told counts as having it still.
+    const untold = writes && !this.comments.focused,
+      here = () => untold || this.handle.is_focused() || this.comments.focused;
+    if (!writes) {
+      view.holds({ here });
+      cx.notify();
+      return true;
+    }
+    // The pointer says so only once it's held, or it would turn into a hand at every space you type.
+    view.holds({ here, seen: false, takes: this.comments.unspace() });
+    return false;
+  }
+  keyUp(e, cx) {
+    const view = this.zoomed;
+    if (e.key !== "space" || !view?.hand) return;
+    const { seen } = view.hand;
+    view.hand = null;
+    if (seen) cx.notify();
+  }
   key(e, cx) {
     if (this.pastes(e, cx)) return;
+    if (this.handHeld(e, cx)) return cx.stop_propagation();
     if (this.glide.goal !== null) {
       this.jumpedTo = null;
       this.held = null;
@@ -7000,6 +7033,7 @@ export default class Docs extends View {
             if (e.key === "escape" || view?.size) this.key(e, cx);
             else this.pastes(e, cx);
           })
+          .on_key_up((e, cx) => this.keyUp(e, cx))
           // A press that got as far as Herdr would drag all of it.
           .on_mouse_down("left", (e, cx) => {
             this.pane = e.bounds ?? null;
@@ -7162,7 +7196,11 @@ export default class Docs extends View {
         on,
         on
           ? { title: "Stop marking", keys: ["Esc"] }
-          : { title: "Mark part of the image", under: "Click a spot, drag over an area, or draw", picture: DRAGGED },
+          : {
+              title: "Mark part of the image",
+              under: "Click a spot, drag over an area, or draw. The middle button moves the image.",
+              picture: DRAGGED,
+            },
         () => {
           if (on) this.stopMarking();
           else this.marking = { on: true, shape: "box" };
@@ -7762,6 +7800,7 @@ export default class Docs extends View {
         .track_focus(this.handle)
         .map(copiesExactly(() => this.copied()))
         .on_key_down((e, cx) => this.key(e, cx))
+        .on_key_up((e, cx) => this.keyUp(e, cx))
         .on_action(UNINK, (_e, cx) => this.unInk(cx))
         .on_mouse_down("left", (e) => {
           // A press that gets here isn't on the button by a selection. Herdr doesn't say so when that scrolled away from under the pointer.

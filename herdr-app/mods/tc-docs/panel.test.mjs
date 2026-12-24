@@ -2062,8 +2062,8 @@ test("a click on a layer over the page goes no further", async () => {
   docs.openImage({ path: "docs-images/a.png", size: { width: 10, height: 10 } });
   docs.height = 500;
   const press = { click_count: 1, local_position: { x: 5, y: 5 } };
-  find(draw(), "zoomed").handlers.on_mouse_down(press, event);
-  find(draw(), "zoomed").handlers.on_mouse_up(press, event);
+  find(draw(), "zoomed").handlers["on_mouse_down left"](press, event);
+  find(draw(), "zoomed").handlers["on_mouse_up left"](press, event);
 
   assert.deepEqual([docs.contents, docs.zoomed, stopped], [false, null, 3]);
 });
@@ -2948,8 +2948,8 @@ async function enlarged(size = { width: 2000, height: 1000 }) {
     send,
     at,
     click: async (x, y, click_count = 1) => {
-      send("on_mouse_down", { click_count, ...at(x, y) });
-      send("on_mouse_up", { click_count, ...at(x, y) });
+      send("on_mouse_down left", { click_count, ...at(x, y) });
+      send("on_mouse_up left", { click_count, ...at(x, y) });
       for (let i = 0; i < 400; i++) await null;
       await settle();
     },
@@ -3083,6 +3083,9 @@ test("a wheel zooms where the pointer is, in lines or in pixels, and a sideways 
   const { x } = docs.zoomed.view;
   wheel({ x: 25, y: 3 });
   assert.deepEqual([docs.zoomed.view.x, percent()], [x + 25, "389%"]);
+  // Shift turns it sideways too, for a mouse whose turn still comes as up and down.
+  wheel({ y: 40 }, { modifiers: { shift: true }, delta_lines: { x: 0, y: 2 } });
+  assert.deepEqual([docs.zoomed.view.x, percent()], [x + 65, "389%"]);
   wheel({ x: 99999, y: -9999 }, { modifiers: { control: true } }); // Fingers drift as they pinch.
   assert.equal(percent(), "48%");
   // A smooth mouse and a trackpad say no lines.

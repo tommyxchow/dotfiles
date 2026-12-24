@@ -1399,6 +1399,161 @@ test("without commenting a drag moves the picture and a click zooms it, and neit
   );
 });
 
+// Takes hold of the picture with `button` and moves it, with what's under the hand as it goes.
+function hauling({ at, cx, docs, draw }) {
+  const heard = (name, e = {}) => (at("zoomed-hand")?.handlers[name] ?? at("zoomed").handlers[name])(e, cx),
+    where = (x, y) => ({ click_count: 1, local_position: { x, y } });
+  const haul = (button, [dx, dy] = [90, 40]) => {
+    const was = docs.zoomed.shown();
+    heard(`on_mouse_down ${button}`, where(500, 400));
+    at("zoomed").handlers.on_window_mouse_move({ ...where(500 + dx, 400 + dy), pressed_button: button }, cx);
+    draw();
+    const holding = style(at("zoomed-hand"), "cursor_grabbing") ?? false;
+    heard(`on_mouse_up ${button}`, where(500 + dx, 400 + dy));
+    const { x, y } = docs.zoomed.shown();
+    return [Math.round(x - was.x), Math.round(y - was.y), holding];
+  };
+  const space = (is_held = false) => docs.key({ key: "space", keystroke: "space", is_held }, cx),
+    up = () => docs.keyUp({ key: "space" }, cx),
+    closer = () => docs.zoomed.jump({ scale: 2, x: -800, y: -500 });
+  return { haul, space, up, closer };
+}
+
+test("the middle button, or Space with the left one, moves the picture while commenting, with the marker too, and puts nothing there", async () => {
+  const page = await marking(),
+    { haul, space, up, closer } = hauling(page);
+  closer();
+  assert.deepEqual(haul("middle"), [90, 40, true]);
+  space();
+  assert.deepEqual(haul("left"), [90, 40, true]);
+  await page.click("zoomed-box");
+  assert.deepEqual(haul("left"), [90, 40, true]);
+  up();
+  assert.deepEqual([page.pins(), page.at("comment-box"), page.docs.zoomed.wet], [[], null, null]);
+  await page.drag([700, 500], [800, 600]);
+  assert.equal(page.pins().length, 1, "and a drag draws again once Space is let go");
+});
+
+test("the picture moves halfway through a comment, whose words stay and keep the keyboard, and Space there types only where nothing was moved", async () => {
+  const page = await pinning(),
+    { input } = page.docs.comments,
+    { haul, space, up, closer } = hauling(page);
+  closer();
+  await page.press(700, 500);
+  page.type("Too close to");
+  const kept = page.onPage();
+  assert.deepEqual(haul("middle").slice(0, 2), [90, 40]);
+  // Herdr types it once the page has heard the key.
+  const types = () => {
+    const end = input.value().length;
+    input.set_selected_range({ start: end, end });
+    space();
+    page.type(`${input.value()} `);
+  };
+  types();
+  assert.equal(page.at("zoomed-hand"), null, "a space as you type isn't a hand");
+  up();
+  assert.equal(input.value(), "Too close to ");
+  types();
+  space(true);
+  page.docs.comments.keep(); // Held for a moment, the draft is saved with the space.
+  assert.ok(page.at("zoomed-hand"));
+  assert.deepEqual(haul("left").slice(0, 2), [90, 40]);
+  up();
+  page.docs.comments.ready(page.docs.doc());
+  assert.deepEqual(
+    [input.value(), page.onPage() - kept, page.pins().length, Boolean(page.at("comment-box"))],
+    ["Too close to ", 0, 1, true],
+  );
+});
+
+test("Space and a quick press on a pin or an area moves the picture, before the key has repeated", async () => {
+  const page = await pinning(),
+    { docs, cx } = page,
+    { input } = docs.comments,
+    { space, up } = hauling(page);
+  docs.zoomed.jump({ scale: 2, x: -800, y: -500 });
+  await page.drag([700, 500], [800, 600]);
+  page.type("Too close");
+  const [open] = page.pins(),
+    spot = () => JSON.stringify(docs.comments.box.on.spot),
+    was = spot();
+  // What a press on `id` does, and the picture under it, which hears whatever that lets through.
+  const presses = (id) => {
+    let let_through = true;
+    input.set_selected_range({ start: 9, end: 9 });
+    space();
+    page.type(`${input.value()} `);
+    page
+      .at(id)
+      .handlers["on_mouse_down left"](
+        { local_position: { x: 5, y: 5 } },
+        { ...cx, stop_propagation: () => (let_through = false) },
+      );
+    assert.ok(let_through, id);
+    const from = docs.zoomed.shown().x;
+    page.at("zoomed").handlers["on_mouse_down left"]({ click_count: 1, local_position: { x: 500, y: 400 } }, cx);
+    page.at("zoomed").handlers.on_window_mouse_move({ local_position: { x: 540, y: 400 }, pressed_button: "left" }, cx);
+    page.at("zoomed").handlers["on_mouse_up left"]({ click_count: 1, local_position: { x: 540, y: 400 } }, cx);
+    page.at(id).handlers.on_click?.({}, cx);
+    up();
+    assert.deepEqual([Math.round(docs.zoomed.shown().x - from), spot(), input.value()], [40, was, "Too close"], id);
+    assert.ok(page.at("comment-box"), id);
+  };
+  const { id } = docs.comments.box;
+  presses(`hold-${id}`);
+  presses(`pin-${id}`);
+  assert.deepEqual(page.pins(), [open]);
+});
+
+test("a selection Space typed over is back once the picture is moved, whatever it starts with", async () => {
+  const page = await pinning(),
+    { input } = page.docs.comments,
+    { haul, space, up, closer } = hauling(page);
+  closer();
+  await page.press(700, 500);
+  for (const [start, end] of [
+    [3, 15],
+    [4, 9],
+    [0, 15],
+    [15, 15],
+  ]) {
+    page.type("Too close to it");
+    input.set_selected_range({ start, end });
+    space();
+    page.type(`${"Too close to it".slice(0, start)} ${"Too close to it".slice(end)}`);
+    space(true);
+    haul("left");
+    up();
+    assert.deepEqual([input.value(), input.selected_range()], ["Too close to it", { start, end }]);
+  }
+});
+
+test("Space let go in another app isn't held any more, and Escape lets go of the picture before anything closes", async () => {
+  const page = await pinning(),
+    { space, closer } = hauling(page),
+    { zoomed } = page.docs;
+  closer();
+  space();
+  assert.ok(page.at("zoomed-hand"));
+  host.state.window.active = false;
+  assert.equal(page.at("zoomed-hand"), null);
+  host.state.window.active = true;
+  assert.equal(page.at("zoomed-hand"), null);
+  space();
+  const at = host.state.focused;
+  host.state.focused = { ...at, pane: "beside" };
+  assert.equal(page.at("zoomed-hand"), null, "nor once you're in the terminal beside it");
+  host.state.focused = at;
+  space();
+  page.docs.handle.is_focused = () => false;
+  assert.equal(page.at("zoomed-hand"), null, "nor in a box that's no pane, like the sidebar's");
+  delete page.docs.handle.is_focused;
+  page.at("zoomed").handlers["on_mouse_down middle"]({ local_position: { x: 500, y: 400 } }, page.cx);
+  page.keys("escape");
+  assert.deepEqual([page.docs.zoomed, zoomed.drag, page.docs.marking.on], [zoomed, null, true]);
+});
+
 test("the wheel zooms halfway through a drag, whose start stays on its pixel", async () => {
   const page = await pinning(),
     { docs } = page,

@@ -7,6 +7,8 @@
 // While you're commenting (`marks`) a click puts a pin there instead and a drag draws an area (pins.js), each with its box beside
 // it. With the marker picked a drag leaves ink (ink.js), which a view of its own draws as the hand moves (pen.js).
 // The wheel still zooms, also halfway through a drag. An area can be moved and resized while its box is open, and ink moved.
+// The middle button held, or Space with the left one, moves the picture whatever else is on, over a pin and with a comment half written too,
+// as in Figma, Excalidraw and tldraw. Nothing else hears that press.
 //
 // Opened with a click, it grows out of its place in the doc and flies back there when it closes, on
 // Herdr's own animation, so a long doc isn't drawn again for every frame. `phase` is where that is:
@@ -15,7 +17,7 @@
 
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { settings } from "herdr";
+import { focused, settings, window } from "herdr";
 import { fitted, placed, scaledTo, panned, closer, over, toward, MOST } from "./zoom.js";
 import { iconButton } from "./shared/buttons.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -98,6 +100,7 @@ export class ImageView {
       view: null,
       goal: null,
       drag: null,
+      hand: null,
       boxTall: 84,
       entered: false,
       moving: false,
@@ -190,8 +193,37 @@ export class ImageView {
     return true;
   }
 
+  // Space goes down: until it's let go, a press takes hold of the picture. `takes` runs once one has, and `seen` is whether the pointer says so,
+  // and `here` whether what heard it still has the keyboard.
+  holds({ takes = null, seen = true, here = () => true } = {}) {
+    this.hand = { takes, seen, here, inFront: window()?.active !== false, pane: focused()?.pane };
+  }
+  // Whether it was still down. Herdr only tells who has the keyboard that it was let go, so it counts as that once this window isn't in front, or
+  // you're in another pane or a box beside the picture.
+  handOn() {
+    const { inFront, pane, here } = this.hand ?? {};
+    if (this.hand && ((inFront && window()?.active === false) || focused()?.pane !== pane || !here())) this.hand = null;
+    return Boolean(this.hand);
+  }
+  // Takes hold of the picture. What's typed in a comment keeps the keyboard, and what's being drawn goes on.
+  grasp(e, button) {
+    const at = this.at(e);
+    if (!at || !this.size || (this.drag && this.drag.by !== button)) return;
+    if (this.handOn()) this.hand.takes?.();
+    this.hauled = true;
+    this.drag = { at, last: at, from: this.aim(), moved: true, by: button, grasped: true };
+  }
+  // Lets it go, and says whether that button had it.
+  ungrasp(button) {
+    if (!this.drag?.grasped || this.drag.by !== button) return false;
+    this.drag = null;
+    return true;
+  }
+
   // `shape` is what a drag draws while you're commenting, or null.
   press(e, shape = null, cx = null) {
+    if (this.drag?.grasped && this.drag.by !== "left") return;
+    if (this.handOn()) return this.grasp(e, "left");
     const at = this.at(e);
     // The second press of a double click while commenting comes after the first put a pin there, whose box keeps the keyboard.
     if (!shape || e.click_count < 2) this.focus();
@@ -202,6 +234,7 @@ export class ImageView {
       last: at,
       from: this.size ? this.aim() : null,
       moved: false,
+      by: "left",
       ...(shape && this.size && { kind: "draw", shape, start: this.pointAt(at) }),
     };
     if (shape !== "ink" || !this.size) return;
@@ -222,6 +255,7 @@ export class ImageView {
         at,
         last: at,
         moved: false,
+        by: "left",
         kind: "grab",
         id,
         shape: spot.shape === "ink" ? "box" : spot.shape,
@@ -255,8 +289,8 @@ export class ImageView {
   }
   // Escape lets go of what's being drawn or moved, and says whether something was. A press that hasn't moved yet puts no pin after it either.
   letGo(cx = null) {
-    const had = Boolean(this.drag?.kind && this.drag.moved);
-    if (this.drag?.kind) this.drag = null;
+    const had = Boolean((this.drag?.kind || this.drag?.grasped) && this.drag.moved);
+    if (this.drag?.kind || this.drag?.grasped) this.drag = null;
     if (this.wet && !this.wet.dries) this.unwet(cx);
     return had;
   }
@@ -268,7 +302,7 @@ export class ImageView {
   move(e, cx, marks = null) {
     if (!this.drag || !this.size) return;
     // It was let go outside the window. What was drawn by then counts.
-    if (e.pressed_button !== "left") {
+    if (e.pressed_button !== this.drag.by) {
       if (this.drag.kind) this.drawn(cx, marks);
       this.drag = null;
       cx.notify();
@@ -294,7 +328,7 @@ export class ImageView {
       return;
     }
     this.jump(panned(this.drag.from, dx, dy, this.size, this.room));
-    cx.notify();
+    this.turned(cx);
   }
 
   // Where on the picture a point in the pane is, in its own pixels, between them and past its edges too.
@@ -368,6 +402,10 @@ export class ImageView {
   // `marks` is what a comment put here does, as for `draw`, or null.
   release(e, cx, close, marks = null) {
     const { drag } = this;
+    if (drag?.grasped) {
+      if (this.ungrasp("left")) cx.notify();
+      return;
+    }
     if (drag?.kind) this.drawn(cx, marks);
     this.drag = null;
     cx.notify();
@@ -388,12 +426,14 @@ export class ImageView {
 
   wheel(e, cx) {
     if (!this.size) return;
-    const { modifiers: m = {}, delta, delta_lines: lines } = e,
+    const { modifiers: m = {}, delta_lines: lines } = e,
       at = this.at(e) ?? this.middle();
     const ui = settings().zoom ?? 1,
       pinching = m.control || m.platform,
+      // Shift turns the wheel sideways, which Windows and macOS have done by now for most mice.
+      delta = m.shift && !pinching && !e.delta.x ? { x: e.delta.y, y: 0 } : e.delta,
       sideways = !pinching && Math.abs(delta.x) > Math.abs(delta.y);
-    // Up and down always zooms, since a fitted picture has nowhere to move to. A drag moves it, and so does a wheel that tilts.
+    // Up and down always zooms, since a fitted picture has nowhere to move to. A drag moves it, and so does a wheel that tilts or one with Shift.
     if (sideways) {
       this.jump(panned(this.aim(), delta.x / ui, delta.y / ui, this.size, this.room));
       this.turned(cx);
@@ -469,7 +509,8 @@ export class ImageView {
     const under = (e) => (short ? e.bottom(EDGE + BAR + GAP) : e.top(this.room.height - GAP));
     const { corner, box, line } = lookOf(t); // The corners and edge every menu has.
     const shape = (phase !== "back" && size && marks?.shape) || null,
-      holds = this.drag?.kind ? this.drag : null;
+      holds = this.drag?.kind ? this.drag : null,
+      hand = phase !== "back" && Boolean(size) && ((this.handOn() && this.hand.seen) || Boolean(this.drag?.grasped));
     // A drag can end over any of them.
     this.pen = marks?.pen ?? null;
     const quiet = (e) =>
@@ -549,6 +590,15 @@ export class ImageView {
                 cx.notify();
               })
               .when(Boolean(ask), (e) => e.on_mouse_down("right", ask))
+              .on_mouse_down("middle", (e, cx) => {
+                cx.stop_propagation();
+                this.grasp(e, "middle");
+                cx.notify();
+              })
+              .on_mouse_up("middle", (_e, cx) => {
+                cx.stop_propagation();
+                if (this.ungrasp("middle")) cx.notify();
+              })
               .on_window_mouse_move((e, cx) => this.move(e, cx, marks))
               .on_mouse_up("left", (e, cx) => {
                 cx.stop_propagation();
@@ -631,6 +681,27 @@ export class ImageView {
           (pins.length || holds || marks?.pen) && phase === "open" && view
             ? [this.pinned(t, view, pins, openPin, shape)]
             : [],
+        )
+        // Over every pin and mark, so a press there takes hold of the picture too, and under the bar and a comment's box.
+        .when(hand, (e) =>
+          e.child(
+            div()
+              .id("zoomed-hand")
+              .absolute()
+              .top(0)
+              .left(0)
+              .size_full()
+              .map((e) => (this.drag?.grasped ? e.cursor_grabbing() : inside ? e.cursor_grab() : e.cursor_default()))
+              .on_mouse_down("left", (e, cx) => {
+                cx.stop_propagation();
+                this.press(e, shape, cx);
+                cx.notify();
+              })
+              .on_mouse_up("left", (e, cx) => {
+                cx.stop_propagation();
+                this.release(e, cx, back, marks);
+              }),
+          ),
         )
         .child(
           quiet(
@@ -843,6 +914,7 @@ export class ImageView {
       if (one.drawing) return outline;
       const grip = (name, handle, left, top) =>
         gripped(div().id(`${name}-${one.id}`).absolute().left(left).top(top), handle).on_mouse_down("left", (e, cx) => {
+          if (this.handOn()) return; // The picture under it hears that one.
           cx.stop_propagation();
           this.grab(e, one, handle, left, top);
           cx.notify();
@@ -884,9 +956,13 @@ export class ImageView {
         .child(
           pinAt(t, id, at)
             .when(!one.open && Boolean(one.words), (e) => e.map(tipOn(t, id, one.words)))
-            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_mouse_down("left", (_e, cx) => {
+              this.hauled = false;
+              if (!this.handOn()) cx.stop_propagation();
+            })
             .on_click((_e, cx) => {
               cx.stop_propagation();
+              if (this.hauled) return; // The picture was moved by it.
               open(one.id, cx);
               cx.notify();
             }),
