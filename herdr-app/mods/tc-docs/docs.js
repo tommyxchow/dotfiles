@@ -586,12 +586,17 @@ export const isGuide = (doc) => doc.key.toLowerCase().startsWith(GUIDES);
 const NOTHING = /^nothing (?:is )?(?:left )?for you\b/i;
 const asksNothing = ({ kind, text }) =>
   kind === "other" && (NOTHING.test(plain(text)) || plain(text).search(ALONE) >= 0);
-export const isFinished = (doc) =>
-  isGuide(doc) ||
-  (Boolean(doc.verdict) &&
-    (doc.verdict.kind === "paused" ||
-      (doc.verdict.kind === "good" && doc.verdict.label !== "Adopt") ||
-      asksNothing(doc.verdict)));
+const finished = new WeakMap(); // Kept for each doc, since every draw of the list asks it of them all.
+export function isFinished(doc) {
+  if (!finished.has(doc)) {
+    const { verdict } = doc;
+    const says =
+      verdict &&
+      (verdict.kind === "paused" || (verdict.kind === "good" && verdict.label !== "Adopt") || asksNothing(verdict));
+    finished.set(doc, isGuide(doc) || Boolean(says));
+  }
+  return finished.get(doc);
+}
 
 // `state` is { since, seen: { key: hash last read, or null once marked unread by hand }, opened: { key: hash last on screen }, done: { key: verdict marked done } }.
 // One marked read from the list and never opened is new again when it's saved, not changed.
@@ -781,53 +786,96 @@ export function dayWords(at, now) {
 
 // The docs that hold every word of `query`, in the title, the file name, its folder, the verdict, the day,
 // the status or the text, best first and then newest. One found by its text brings the line.
-// It runs on every draw, over every doc, and Herdr stops a draw that takes too long, so it reads
-// the source as it is and leaves findIn to the doc that gets opened.
-const lowered = new WeakMap();
+// It runs on every draw, over every doc, and Herdr stops a draw that takes too long. So what a doc says is made ready once,
+// it reads the source as it is, and a row finds its line only when it's drawn.
 export const searchWords = (query) =>
   query
     .toLowerCase()
     .split(/\s+/)
     .map((w) => w.replace(/^[,.;:!?()"']+|[,.;:!?()"']+$/g, ""))
     .filter(Boolean);
+const readied = new WeakMap(); // Kept for each doc, for the day it is.
+export function readyToSearch(doc, now = Date.now(), today = startOf(now, 0)) {
+  const kept = readied.get(doc);
+  if (kept?.today === today) return kept;
+  const { verdict } = doc,
+    about = [
+      aboutOf(doc).kind.one,
+      doc.path.slice(doc.path.lastIndexOf("/") + 1),
+      doc.task,
+      verdict?.text,
+      doc.why,
+      doc.news,
+      verdict && verdict.kind !== "needs" && verdict.label,
+      dayWords(doc.at, now),
+    ];
+  const ready = {
+    today,
+    title: doc.title.toLowerCase(),
+    about: about.filter(Boolean).join(" ").toLowerCase(),
+    body: kept?.body ?? doc.body.toLowerCase(),
+    holds: kept?.holds ?? new Map(),
+  };
+  readied.set(doc, ready);
+  return ready;
+}
+// Whether a doc's text has `words`. The last few answers are kept, since the same search draws again and again, and a
+// draw that's cut off then goes on where it was.
+function holds({ body, holds }, words) {
+  if (!holds.has(words)) {
+    if (holds.size === 20) holds.clear();
+    holds.set(words, body.includes(words));
+  }
+  return holds.get(words);
+}
 export function searchDocs(docs, query, state, now = Date.now()) {
   const words = searchWords(query);
   if (!words.length) return [];
+  const today = startOf(now, 0),
+    asked = words.join(" "),
+    nothing = words.some((w) => w.length > 3 && "nothing".startsWith(w));
+  // What it says that changes without a save. Few words are in any of that, so most searches never ask.
+  const standing = words.filter((w) => "nothing needs you unread new changed".includes(w));
+  const stands = (doc) => {
+    const status = statusOf(doc, state);
+    return [
+      nothing && doc.verdict && doc.verdict.kind !== "needs" && verdictIn(doc.verdict).label.toLowerCase(),
+      needsYou(doc, state) && "needs you",
+      status !== "read" && `unread ${status}`,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  };
   return docs
     .map((doc) => {
-      if (!lowered.has(doc)) lowered.set(doc, doc.body.toLowerCase());
-      const { verdict } = doc,
-        title = doc.title.toLowerCase(),
-        body = lowered.get(doc),
-        status = statusOf(doc, state);
-      const about = [
-        aboutOf(doc).kind.one,
-        doc.path.slice(doc.path.lastIndexOf("/") + 1),
-        doc.task,
-        verdict?.text,
-        doc.why,
-        doc.news,
-        verdict &&
-          verdict.kind !== "needs" &&
-          `${verdict.label} ${words.some((w) => w.length > 3 && "nothing".startsWith(w)) ? verdictIn(verdict).label : ""}`,
-        needsYou(doc, state) && "needs you",
-        status !== "read" && `unread ${status}`,
-        dayWords(doc.at, now),
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      const scores = words.map((w) => (has(title, w) ? 8 : has(about, w) ? 4 : body.includes(w) ? 1 : 0)),
+      const ready = readyToSearch(doc, now, today),
+        { title, about, body } = ready;
+      let said = null;
+      const scores = words.map((w) =>
+          has(title, w)
+            ? 8
+            : has(about, w) || (standing.includes(w) && has((said ??= stands(doc)), w))
+              ? 4
+              : holds(ready, w)
+                ? 1
+                : 0,
+        ),
         weakest = Math.min(...scores);
       if (!weakest) return null;
-      const asked = words.join(" "),
-        inText = weakest === 1;
+      const inText = weakest === 1;
       // The weakest word counts most, so "dec 2" finds December 2 before a title with "December" in it.
       const score =
         weakest * 2 +
         scores.reduce((a, b) => a + b, 0) / words.length +
-        (title.includes(asked) ? 8 : body.includes(asked) ? 1 : 0);
-      return { doc, score, inText, place: inText ? placeOf(doc.body, body, [asked, words[scores.indexOf(1)]]) : null };
+        (title.includes(asked) ? 8 : holds(ready, asked) ? 1 : 0);
+      return {
+        doc,
+        score,
+        inText,
+        get place() {
+          return inText ? placeOf(doc.body, body, [asked, words[scores.indexOf(1)]]) : null;
+        },
+      };
     })
     .filter(Boolean)
     .sort((a, b) => b.score - a.score || b.doc.at - a.doc.at);

@@ -74,6 +74,7 @@ import {
   byTask,
   taskName,
   byDay,
+  readyToSearch,
   searchDocs,
   searchWords,
   spotsOf,
@@ -639,6 +640,7 @@ export default class Docs extends View {
       this.find.on("focus", (_e, cx) => {
         this.finding = true;
         finding();
+        this.readySearch(cx);
         cx.notify();
       });
       this.find.on("blur", (_e, cx) => {
@@ -1203,6 +1205,7 @@ export default class Docs extends View {
       this.show(null, cx);
       this.find.set_value(command.slice(7));
       this.query = command.slice(7);
+      this.readySearch(cx);
     } else if (command === "find" && this.doc()) {
       if (clicked && this.search.open) this.closeFind();
       else this.openFind();
@@ -3262,6 +3265,22 @@ export default class Docs extends View {
   docsHere() {
     return here(this.docs ?? [], (doc) => this.projectOf(doc));
   }
+  // Gets every doc ready to be searched, a little at a time, before the first letter is typed. A thousand are too many for one draw.
+  readySearch(cx) {
+    if (this.readying) return;
+    this.readying = true;
+    cx.spawn(async (cx) => {
+      let began = Date.now();
+      for (const doc of this.docs ?? []) {
+        readyToSearch(doc);
+        if (Date.now() - began < 10) continue;
+        await cx.sleep(1);
+        began = Date.now();
+      }
+      this.readying = false;
+      cx.notify();
+    });
+  }
   // What the search found, how many of each kind, and what's left once only one kind is asked for.
   foundDocs() {
     const all = searchDocs(this.docsHere(), this.query, state()),
@@ -4086,7 +4105,8 @@ export default class Docs extends View {
       { pad, gap, text } = this.rowEdge();
     const carded = !hit && !asks,
       who = inside ? {} : this.whose(doc),
-      says = hit?.place || (asking || asks ? gist(doc) : aboutOf(doc).line),
+      place = hit?.place,
+      says = place || (asking || asks ? gist(doc) : aboutOf(doc).line),
       less = inside ? text - pad : 0,
       sign = says && says === aboutOf(doc).line ? aboutOf(doc).sign : null;
     const facts = this.dated(doc.at, day);
@@ -4137,7 +4157,7 @@ export default class Docs extends View {
           .children(
             this.under(t, id, says, quiet || hit ? t.dim : t.muted, {
               less,
-              hit: Boolean(hit?.place),
+              hit: Boolean(place),
               found: hit,
               ...who,
               carded,

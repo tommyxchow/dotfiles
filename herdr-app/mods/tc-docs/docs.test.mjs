@@ -405,6 +405,11 @@ test("search looks at the title, file, verdict, day, status and text, and ranks 
   assert.deepEqual(keys("unread"), ["fonts"], "every dot is unread, whatever put it there");
   assert.deepEqual([keys(""), keys("  "), keys("sleep zebra")], [[], [], []]);
 
+  // What a doc says is kept from one search to the next, but not past midnight or a press of Mark as read.
+  const later = (query, state) => searchDocs(docs, query, state, now + 86_400_000).map((hit) => hit.doc.key);
+  assert.deepEqual([later("today", state), later("yesterday", state)], [[], ["fonts"]]);
+  assert.deepEqual(later("unread", { ...state, seen: { ...state.seen, fonts: docs.at(-1).hash } }), []);
+
   const [hit] = searchDocs(docs, "long weekend", state, now);
   assert.deepEqual(
     [hit.inText, hit.place],
