@@ -74,6 +74,8 @@ export const PUBLIC_HOSTS = [
   "conventionalcommits.org",
   "cursor.com",
   "openai.com",
+  // Google's own packages of Chrome, for the Linux the tests run in.
+  "dl.google.com",
   // The licence and the citations in the learn skill's copy of PRINCIPLES.md.
   "creativecommons.org",
   "doi.org",

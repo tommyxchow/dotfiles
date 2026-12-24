@@ -31,11 +31,14 @@ a Mac run for it. Add one of Herdr's files to `paths` when it gains a Mac case. 
 has no Mac free, the run calls itself off and counts as nothing: never rerun it
 or wait for it.
 
-Before a push, run `.github/run-tests.sh changed`, which runs the Node tests and
-shell suites that cover the changed files side by side. It also fails when a JS
+Before a push, run `.github/linux-tests.sh changed`, which runs the Node tests
+and shell suites that cover the changed files side by side, in a Linux of their
+own on a PC that has one and right here anywhere else. It also fails when a JS
 file isn't formatted, which `.github/bun.sh fmt` fixes, or when the linter finds
-a bug. A session landing several branches runs every Node test once. Hold the
-push while `main`'s last finished run is red, unless the push fixes it.
+a bug. For a change to what a script does only on Windows, run
+`.github/run-tests.sh changed` instead, which stays on Windows. A session
+landing several branches runs every Node test once. Hold the push while `main`'s
+last finished run is red, unless the push fixes it.
 
 A suite that fails on one runner only is a platform bug, not a flake, so fix
 it. A Node test that can't be fixed yet is marked `todo` with its reason. The

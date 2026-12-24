@@ -20,7 +20,7 @@ esac
 # Suites that take far longer than their length says. A stale name costs only order.
 slow='/(finished-workers|hq-wait|hooks|try|photos|restart)[^/]*$|^bin/push-watch'
 
-at_once=4
+at_once=${AT_ONCE:-4}
 [ -z "$CI" ] || at_once=2
 
 out=$(mktemp -d) || exit 1
