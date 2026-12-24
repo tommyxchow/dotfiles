@@ -28,7 +28,7 @@ test("every part that can be named is drawn somewhere", () => {
   const pages = readFileSync(new URL("./pages.js", import.meta.url), "utf8"), side = readFileSync(new URL("../mods/tc-side/main.js", import.meta.url), "utf8");
   for (const part of Object.keys(PARTS)) {
     const section = /^home-(.+)$/.exec(part)?.[1], page = part === "agents-page" ? "agents" : part;
-    assert.ok(section ? home.includes(`heading(t, "${section}"`) : part === "inbox" || pages.includes(`id: "${page}"`) || side.includes(`this.part === "${part}"`), part);
+    assert.ok(section ? new RegExp(`heading\\(\\s*t,\\s*"${section}"`).test(home) : part === "inbox" || pages.includes(`id: "${page}"`) || side.includes(`this.part === "${part}"`), part);
   }
 });
 

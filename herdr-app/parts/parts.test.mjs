@@ -9,9 +9,9 @@ const at = (path) => new URL(path, import.meta.url);
 
 test("what the page takes from a shared part is still there, since it opens blank without it", () => {
   const page = readFileSync(at("./tc-parts/main.js"), "utf8");
-  const gone = [...page.matchAll(/^import \{ (.+) \} from "\.\/shared\/(.+)";$/gm)].flatMap(([, names, file]) => {
+  const gone = [...page.matchAll(/^import \{([^}]+)\} from "\.\/shared\/(.+)";$/gm)].flatMap(([, names, file]) => {
     const part = readFileSync(at(`../shared/${file}`), "utf8");
-    return names.split(", ").map((name) => name.split(" as ")[0]).filter((name) => !new RegExp(`^export (const|class|(async )?function) (.*[ ,])?${name}\\b|^export \\{[^}]*\\b${name}\\b`, "m").test(part)).map((name) => `${name} in ${file}`);
+    return names.split(",").map((name) => name.trim().split(" as ")[0]).filter(Boolean).filter((name) => !new RegExp(`^export (const ([^;]*[\\s,])?|class |(async )?function )${name}\\b|^export \\{[^}]*\\b${name}\\b`, "m").test(part)).map((name) => `${name} in ${file}`);
   });
   assert.deepEqual(gone, []);
 });
