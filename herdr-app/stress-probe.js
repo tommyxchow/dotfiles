@@ -140,14 +140,17 @@ const DO = {
   forget: () => setShared("tc.docs.open", null),
 };
 
-async function timed({ name, what, args = [], key, wait = 0, mod = "tc-docs", on = mod, whole = false }, cx) {
+async function timed(
+  { name, what, args = [], key, wait = 0, mod = "tc-docs", on = mod, whole = false, atOnce = false },
+  cx,
+) {
   if (what === "memory") return { name, mb: await memory(cx), engine: engine() };
   if (what === "engine") return { name, engine: engine() };
   const counts = (one) => whole || one.mod === mod,
     its = () => all.draws.filter(counts),
     hit = () => its().find((one) => !one.cut && (key === undefined || one.key === key));
   // The step before has to be over, and what it left running with it.
-  if (what !== "start") await quiet(cx, Date.now(), counts);
+  if (what !== "start" && !atOnce) await quiet(cx, Date.now(), counts);
   const from = what === "start" ? all.from : Date.now();
   // What was cut off since the last step told of its own counts too, though this one didn't do it.
   const before = {};

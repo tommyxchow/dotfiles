@@ -601,14 +601,18 @@ async function sweeps({ steps, command, app }) {
       const tries = [];
       for (let i = 0; i < TRIES; i++) {
         await say("active");
-        const until = Date.now() + SWEEP_MS + 300;
+        // It counts at once, since a step waits for the panels to go still first, and they don't while the pointer moves.
+        let over = false;
+        const counting = steps([{ name, what: "rest", wait: SWEEP_MS, whole: true, atOnce: true }]).finally(() => {
+          over = true;
+        });
         const moving = (async () => {
-          for (let n = 0; Date.now() < until; n++) {
+          for (let n = 0; !over; n++) {
             await to(within(x, n / 9), within(y, n / 23));
             await sleep(10);
           }
         })();
-        const [[got]] = await Promise.all([steps([{ name, what: "rest", wait: SWEEP_MS, whole: true }]), moving]);
+        const [[got]] = await Promise.all([counting, moving]);
         tries.push(got);
       }
       out.push(sweepOf({ name, of }, tries));
