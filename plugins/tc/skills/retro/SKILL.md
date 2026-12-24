@@ -37,7 +37,7 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 - A close with no `Checks:` line, or a check skipped with no reason given.
 - A lookup or other gathering job on Fable.
 - A debugging loop past its budget: three attempts on one blocker, or the same command with the same failure.
-- A fourth review round on one task, counted across every session that worked on it.
+- A second review round on one task with no serious finding before it, or a fourth at all, counted across every session that worked on it.
 - A `WARN` line from the dotfiles installer that nobody fixed, since dotfiles counts one as a failing check.
 - A command a safety check denied, and what it cost to get around it.
 - A worker finish HQ noticed late. Before calling it a missed wake-up, read the worker's transcript around that line for a background shell still running; the digest already skips turns that end with a background agent running.
