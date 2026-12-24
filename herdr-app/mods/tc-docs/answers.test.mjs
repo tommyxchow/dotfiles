@@ -475,7 +475,7 @@ test("the wait command remembers the session that asks", async () => {
   host.state.props = { part: "row" };
   const { default: Docs } = await loadMod("tc-docs/main.js"),
     row = new Docs(),
-    cx = { notify() {}, sleep: () => Promise.resolve(), timer: { every() {} } };
+    cx = { notify() {}, sleep: () => Promise.resolve(), timer: { every() {}, after() {} } };
   cx.spawn = (fn) => {
     fn(cx);
   };
@@ -804,7 +804,7 @@ async function rowOf() {
   host.state.props = { part: "row" };
   const { default: Docs } = await loadMod("tc-docs/main.js"),
     row = new Docs(),
-    cx = { notify() {}, sleep: () => Promise.resolve(), timer: { every() {} } };
+    cx = { notify() {}, sleep: () => Promise.resolve(), timer: { every() {}, after() {} } };
   cx.spawn = (fn) => {
     fn(cx);
   };

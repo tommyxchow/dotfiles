@@ -74,3 +74,67 @@ test("with more docs than Herdr lets a panel ask for at once, all are read", asy
   assert.equal(page.docs?.length, 300);
   assert.ok(most > 10 && most <= 101, `${most} at once`);
 });
+
+test("a page on newly saved code lets go of the docs the code before it held, and no other page of its own does", async () => {
+  host.reset({
+    appHome: tempFolder("first-read-"),
+    window: { platform: "macos", visible: true },
+    readTextFile: async (path) => (path.startsWith(PLANS) ? "# One\n" : null),
+    exec: async () => ({ code: 0, stdout: `${Date.now()} 9 ${PLANS}/one.md`, stderr: "" }),
+  });
+  await loadMod("tc-docs/main.js"); // So the loader knows what `herdr` is.
+  const [old, now] = [await import("./store.js?before"), await import("./store.js?after")];
+  old.takeOverDocs();
+  await old.loadDocs(cx);
+  old.takeOverDocs();
+  assert.equal(old.lastDocs().length, 1);
+  now.takeOverDocs();
+  assert.equal(old.lastDocs(), null);
+  await now.loadDocs(cx);
+  assert.equal(now.lastDocs().length, 1);
+});
+
+test("a load of the old code still under way neither fills it again nor tells the others of a shorter list", async () => {
+  const texts = Array.from({ length: 20 }, (_, i) => `# Doc ${i}\n\nVerdict: needs you: pick ${i}\n`),
+    saved = texts.map(() => 1_700_000_000_000);
+  let file = null,
+    list = null;
+  host.reset({
+    appHome: tempFolder("first-read-"),
+    window: { platform: "macos", visible: true },
+    readTextFile: async (path) => {
+      if (!path.startsWith(PLANS)) return null;
+      const i = Number(/d(\d+)\.md/.exec(path)[1]);
+      if (i === 3) await file;
+      return texts[i];
+    },
+    exec: async () => {
+      await list;
+      const stdout = texts.map((text, i) => `${saved[i]} ${text.length} ${PLANS}/d${i}.md`).join("\n");
+      return { code: 0, stdout, stderr: "" };
+    },
+  });
+  await loadMod("tc-docs/main.js");
+  const told = () => ["tc.docs.needs", "tc.docs.list"].map((key) => host.state.shared[key]?.length);
+  for (const waits of ["file", "list"]) {
+    const [old, now] = [await import(`./store.js?old-${waits}`), await import(`./store.js?now-${waits}`)];
+    old.takeOverDocs();
+    await old.loadDocs(settle);
+    texts[3] += "\nMore.\n";
+    saved[3] += 60_000;
+    let go;
+    const held = new Promise((done) => (go = done));
+    if (waits === "file") file = held;
+    else list = held;
+    old.loadDocs(settle);
+    for (let i = 0; i < 5; i++) await settle();
+    now.takeOverDocs();
+    file = list = null;
+    await now.loadDocs(settle);
+    assert.deepEqual(told(), [20, 20]);
+    go();
+    for (let i = 0; i < 60; i++) await settle();
+    assert.deepEqual(told(), [20, 20], `the old one waited for a ${waits}`);
+    assert.equal(old.lastDocs(), null);
+  }
+});

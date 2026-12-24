@@ -75,6 +75,25 @@ let latest = null,
   landed = 0;
 export const lastDocs = () => latest;
 
+// Herdr keeps the code of every load of a panel in memory until the engine all panels share is replaced, along with all that
+// code holds, and never tells it that it's out. Here that's every doc, so the first page on new code empties what the last held.
+const HOLDS = Symbol.for("tc-docs.holds");
+let out = false;
+const letGo = () => {
+  out = true;
+  parsed.clear();
+  reading.clear();
+  latest = null;
+};
+export function takeOverDocs() {
+  const before = globalThis[HOLDS];
+  if (before === letGo) return; // Another page's on the same code.
+  globalThis[HOLDS] = letGo;
+  before?.();
+}
+// Its loads end where they wait, or they'd fill it again, and tell the others of the few docs they still had.
+const orOut = () => (out ? new Promise(() => {}) : null);
+
 // Herdr cuts off a step at about half a second, and then the list never loads. `rest` waits for real, which is what gives
 // the work after it a step of its own.
 async function readInSteps(path, text, rest) {
@@ -117,11 +136,13 @@ let stopped = 0; // When the last of them stopped.
 function paced(wait, busy = BUSY) {
   let since = Date.now();
   return async () => {
+    await orOut();
     if (Date.now() - since < busy) return;
     const mine = (stopped = Date.now());
     do await wait();
     while (stopped !== mine && Date.now() - stopped < GAP);
     since = Date.now();
+    await orOut();
   };
 }
 
@@ -156,6 +177,7 @@ export async function loadDocs(wait = async () => {}, { opens = false, meanwhile
 // One doc before the list says anything of it, from `known`, what the last list said, as Herdr can't say when it was saved.
 async function readKnown({ path, at }, rest) {
   const text = await readTextFile(path);
+  await orOut();
   if (text == null) return null;
   const same = () => (parsed.get(path)?.text === text ? parsed.get(path).doc : null);
   if (same()) return same();
@@ -183,6 +205,7 @@ async function readDocs(wait, busy) {
     first = !latest,
     rest = paced(wait, busy);
   const [files] = await Promise.all([listing(folders()), loadLines(), first && readAhead(rest)]);
+  await orOut();
   // On macOS the times are whole seconds, so a save in the same second as the last, at the same size,
   // looks like no save at all. A file saved this lately is read again.
   const kept = (known, { at, size }) => known?.at === at && known.size === size && Date.now() - at > SAME_SECOND;
@@ -206,6 +229,7 @@ async function readDocs(wait, busy) {
         return await whole(last, rest);
       }
       const text = await coming;
+      await orOut();
       if (text == null) return null; // Deleted since the listing.
       // With the same text it keeps the same blocks, which is how a page knows that nothing changed, so what was read last
       // is asked for only now.

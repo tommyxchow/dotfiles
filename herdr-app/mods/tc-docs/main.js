@@ -103,6 +103,7 @@ import { Harnesses } from "./harness.js";
 import {
   loadDocs,
   lastDocs,
+  takeOverDocs,
   readAlone,
   state,
   firstRun,
@@ -530,6 +531,7 @@ export default class Docs extends View {
     if (!checking()) {
       takeOverFont();
       takeOverPlace();
+      cx.timer.after(0, takeOverDocs); // Once this has started, or a page whose new code fails would lose its docs.
     }
     this.motion = new Motion();
     this.motion.changed = new ChangeCards();
