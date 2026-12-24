@@ -77,6 +77,16 @@ test("everything else is main's own, so saved sizes keep applying, but of its Lo
   assert.deepEqual(tc.cloned_from, { name: "main", version: "0.1.20" });
 });
 
+test("what you pick under Settings > Look shows, since the layout sets none of it but the interface font and the themes", () => {
+  const tc = tcLayout(main(), "0.1.20"),
+    look =
+      "font font_size font_weight font_weight_bold font_ligatures terminal_line_height terminal_cell_width terminal_scroll_speed minimum_contrast appearance colors";
+  assert.deepEqual(
+    look.split(" ").filter((key) => key in tc),
+    [],
+  );
+});
+
 test("a part Herdr renamed stops the build and says which panel lost its place", () => {
   const renamed = (from, to) => JSON.parse(JSON.stringify(main()).replaceAll(`"${from}"`, `"${to}"`));
   for (const [from, to, lost] of [
