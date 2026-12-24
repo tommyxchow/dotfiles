@@ -313,7 +313,11 @@ Skip this when Hex isn't installed: its command is `hex` on a Mac, or
 in `hex/setup.json` are missing from it, this computer's Hex hasn't been set up yet, so run
 `node hex/setup.mjs` with Hex open and put what it prints in the report. When they are
 there, leave Hex alone: a switch Tommy turned off by hand looks the same to the
-script as one never turned on, so a second run would turn it back on.
+script as one never turned on, so a second run would turn it back on. The exception is a computer
+set up before 12/24/2026, which never got "Only on speakers": when `hex settings list` shows
+`labs.speakers_only` as `false` and there is no `~/.local/state/dotfiles/hex-speakers-only`, run
+`hex labs on speakers-only` and say so in the report. Then make that empty file, whatever the setting was,
+so a later resync leaves the switch as Tommy has it.
 
 ## Third-party skills
 
@@ -470,6 +474,19 @@ errors confirms they load in the window. Switching to `main` shows Herdr's own
 lists and panels again.
 
 When Herdr ships a redesign or a design update, check the Herdr-defaults rule in `docs/mods.md` the same day, since it decides whether our icons and look stay as they are or move to the new design. The mods' icons are Lucide's (ISC): all but 8 match the current Lucide files, 7 are slightly different Lucide drawings, and `tc-docs/search.svg` is a thinner redraw whose file names no source, so it is not Lucide's file.
+
+## The stack page
+
+`docs/stack.md` tells Tommy what they use on every computer. Read it against this one:
+
+- **Missing here:** name each tool on the page that this computer doesn't have, with its step from
+  "By hand on a new computer". Leave out what the page says is for one system or only where it's needed.
+- **Missing from the page:** compare `claude mcp list`, the installed apps, and what this resync added or
+  dropped with it. Fix a row that's wrong. A new tool Tommy works with gets a row, and one that's personal to a
+  computer, like a game, doesn't. The repo is public, so no account, work tool, or private repo is named.
+
+`machine-tools.test.sh` already fails when the page's command-line tools, plugins, or outside skills
+differ from what this repo installs, so those three need no look.
 
 ## Skill sources
 

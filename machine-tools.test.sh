@@ -81,5 +81,21 @@ done <<EOF
 $MACHINE_TOOLS
 EOF
 
+# docs/stack.md names every tool, plugin, and outside skill this repo sets up, and none it dropped.
+# same <the row's name on the page> <what the repo sets up, one a line>
+same() {
+  local page repo
+  page=$(grep -F "| **$1** |" "$here/docs/stack.md" | cut -d'|' -f3 | grep -oE '`[^`]+`' | tr -d '`' | sort)
+  repo=$(sort <<<"$2")
+  if [ -z "$repo" ] || [ "$page" != "$repo" ]; then
+    echo "FAIL  the $1 row in docs/stack.md differs from the repo (< only on the page, > only in the repo):"
+    diff <(echo "$page") <(echo "$repo") | grep '^[<>]' | sed 's/^/        /'
+    failed=1
+  fi
+}
+same "Command-line tools" "$(cut -d'|' -f1 <<<"$MACHINE_TOOLS" | grep .)"
+same "Claude Code plugins" "$(jq -r '.enabledPlugins | to_entries[] | select(.value) | .key | sub("@.*"; "")' "$here/.claude/settings.json" | tr -d '\r')"
+same "Other people's skills" "$(sed -n 's/^gh skill install [^ ]* \([^ ]*\) .*/\1/p' "$here/docs/resync.md" | sed 's|.*/||')"
+
 [ "$failed" = 0 ] && echo "machine-tools: all cases pass"
 exit "$failed"

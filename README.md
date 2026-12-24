@@ -5,6 +5,9 @@ Claude Code, and OpenCode 2. The installer symlinks files from this repo into
 their real locations, so edits update the linked files immediately. Active
 sessions may need a reload or restart to use revised instructions.
 
+**[My stack](docs/stack.md)** is the page to open on a new computer: every tool I
+use, what it's for, and what to set up by hand.
+
 ## Install
 
 ```bash

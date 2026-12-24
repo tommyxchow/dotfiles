@@ -1,0 +1,68 @@
+# My stack
+
+What I use on every computer, what each thing is for, and how it gets there.
+
+**To see what's missing on a computer,** open this repo in Claude Code and say **resync**. It installs what it can, then reads this page against that computer. For the command-line tools alone, `./install.sh` names each missing one with the line that installs it.
+
+Under "Set up by", **installer** means `./install.sh` does it, **resync** means a session does it when I say resync, and **me** means it's in [By hand on a new computer](#by-hand-on-a-new-computer). Everything runs on Mac and Windows unless its row says otherwise.
+
+## Talking to agents
+
+| Tool | What it's for | Set up by |
+| --- | --- | --- |
+| **Claude Code** | Where the work happens, on Claude models. Its [settings, rules and hooks](../README.md#claude-code) are in this repo. | me, then installer |
+| **Herdr** | The window that holds every terminal and agent, with [my own panels](mods.md) for the sidebar, docs and changes. | me, then installer |
+| **HQ** | One session that hands tasks to others and reports back. I type `/hq` in Herdr. | installer |
+| **My skills** | `review`, `pass`, `pr` and the rest, [listed in the README](../README.md#skills). | installer |
+| **OpenCode** | The backup, and the way to every model that isn't Claude. It shares the same rules and skills. | resync, then me |
+| **Claude on my phone** | Follows and answers sessions running on the computer. The settings here turn that on. | installer, then me |
+
+## Dictation
+
+| Tool | What it's for | Set up by |
+| --- | --- | --- |
+| **Claude Code's own** | Hold **Space** in its prompt. It has no word list. It needs a claude.ai sign-in, so with an API key or a cloud provider it doesn't work, and Hex does the job there too. | installer |
+| **[Hex](https://github.com/anomalyco/hex)** | Everywhere else: hold **Right Alt**, or **Right Option** on a Mac. It runs on the computer itself and has [my settings and words](../hex/setup.json). On speakers it turns other audio down while I talk. Hex Annotate records the screen while I talk and draw, for an agent to read. | me, then resync |
+
+## Writing code
+
+| Tool | What it's for | Set up by |
+| --- | --- | --- |
+| **VS Code** | Small edits by hand and the Flutter debugger. Its settings, keys and [fonts](../README.md#what-gets-linked) come from here; its extensions don't. | me, then installer |
+| **Command-line tools** | `jq`, `node`, `gh`, `pnpm`, `curl`, `typescript-language-server`, `chrome-devtools`, `bun`, `uv`, `ffmpeg`, and `zsh` on a Mac. [What breaks without each](../machine-tools.sh). | me |
+| **Flutter** | Phone apps, with Android Studio, and Xcode on a Mac. | me |
+| **Ghostty** | A plain terminal, Mac only. | me, then installer |
+
+## Looking at screens and design
+
+| Tool | What it's for | Set up by |
+| --- | --- | --- |
+| **Claude in Chrome** | Everyday browsing on sites I'm signed in to. | me |
+| **`chrome-devtools`** | A page that's slow, broken or being built, in a clean browser or mine. [How sessions use it](../.claude/references/browser.md). | me |
+| **Mobbin** | How real apps solved a screen. It needs an account, so it's only where I set it up. | me |
+| **Claude Code plugins** | `emil` for motion and polish, `interfaces` for layout, color, type and wording, `frontend-design` for a look that isn't a template, and `typescript-lsp` for finding type errors. | resync |
+| **Other people's skills** | `gh` for GitHub, `react-best-practices`, `shadcn`, `chrome-devtools-cli`, `debug-optimize-lcp` for slow pages, and `hex-annotate`. [Where each comes from](resync.md#third-party-skills). | resync |
+
+## Search and making things
+
+| Tool | What it's for | Set up by |
+| --- | --- | --- |
+| **Parallel** | Web search and page reading for sessions. Free, with no sign-in. | me |
+| **Blender** | Pictures, clips and 3D models that a session builds from code. Only set up on Windows so far. | me |
+| **[next-template](https://github.com/tommyxchow/next-template)** | What a new web project starts from: Next.js, React, TypeScript, Tailwind and shadcn/ui, ready for Vercel or Cloudflare. [The full list](https://github.com/tommyxchow/next-template#stack). | nothing to set up |
+
+## By hand on a new computer
+
+In this order. From step 3 on, a session can help with the rest.
+
+1. **The basics.** On a Mac, [Homebrew](https://brew.sh). On Windows, [Git](https://git-scm.com/downloads/win) and Developer Mode (Settings > System > For developers).
+2. **[Claude Code](https://code.claude.com/docs/en/setup)**, signed in with my claude.ai account.
+3. **This repo:** [clone it](../README.md#install), open it in Claude Code and say **resync**. Run the install lines it prints, then `gh auth login`. Once `pnpm` is in, run `pnpm setup` and open a new terminal before the `pnpm add -g` lines.
+4. **[Herdr](https://github.com/herdrdev/herdr-app#install) and [Hex](https://github.com/anomalyco/hex).** On a Mac that's `brew install --cask herdr-app anomalyco/tap/hex`. Open both, then say **resync** again for my panels, settings and words.
+5. **Mac permissions.** Hex asks for Microphone and Accessibility, and for Screen Recording the first time I use Annotate. For Claude Code's dictation, type `/voice hold` once in Herdr and allow the microphone. [If nothing asks](https://code.claude.com/docs/en/voice-dictation#terminal-not-listed-in-macos-microphone-settings), its docs have the fix.
+6. **Chrome:** add the [Claude in Chrome extension](https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn), sign in, and turn it on by default in `/chrome`. For `chrome-devtools`, turn on the switch at `chrome://inspect/#remote-debugging`, and press Allow when Chrome asks.
+7. **Search:** `claude mcp add --transport http --scope user parallel https://mcp.parallel.ai/mcp`
+8. **Sign-ins that are left:** `opencode auth login` for each model provider, and the Claude app on my phone.
+9. **Windows Terminal,** only if I use OpenCode in it: [five shortcuts](../README.md#what-gets-linked) to paste into its settings.
+10. **claude.ai and grok.com:** paste in [the short rules](../.claude/CLAUDE.web.md).
+11. **When I need them:** [VS Code](https://code.visualstudio.com/download), [Flutter](https://docs.flutter.dev/install), [Ghostty](https://ghostty.org/download), [Blender](https://www.blender.org/download/), [Mobbin](https://mobbin.com/mcp), and `docs-backup on <owner/repo>` for a daily copy of my docs.
