@@ -84,6 +84,7 @@ export class Work {
     this.opened = new Map();
     this.due = new Set();
     this.live = new Map();
+    this.running = new Map();
     this.loose = [];
     this.times = new StepTimes(persist);
     try {
@@ -97,11 +98,11 @@ export class Work {
   // task of its own, and a helper in its parent's folder is on its parent's.
   // `drawn` are the addresses with a row: work of one without has a row of its own.
   look(drawn, now = Date.now()) {
-    const running = new Map(
+    const running = (this.running = new Map(
         terminals()
           .filter((k) => k.state === "live")
           .map((k) => [k.address, k]),
-      ),
+      )),
       live = (this.live = new Map([...running].filter(([at]) => drawn.has(at))));
     this.owned = new Map();
     this.loose = [];
@@ -179,7 +180,9 @@ export class Work {
         ?.find(
           (entry) => entry.at >= (k.created_ms ?? 0) && (k.status !== "working" || dayOf(entry.at) === this.today),
         ),
-      label = k.labels?.[STEP_LABEL];
+      label = k.labels?.[STEP_LABEL],
+      { now: at, done = [] } = labelled(label) ?? {},
+      said = [at, ...done];
     // Back at the start since then, it's on the next thing, whether or not it has got further with that. A step marked done
     // later, as HQ does for a review it knows of, isn't that.
     const back = this.labels.get(k.address)?.back,
@@ -202,6 +205,7 @@ export class Work {
         label,
         ready,
         anew,
+        oneOff: !plan && !goalOf(k) && !isHq(this.running.get(k.parent)) && !said.includes("plan"),
         shipped: last?.kind === "shipped" && !anew ? last : null,
       }),
     };

@@ -20,6 +20,31 @@ test("there are always five, and one nothing speaks for is skipped, never done",
   assert.equal(drawn({ now: null }), "––––✓", "all that's known is that it's live");
 });
 
+test("a one-off's small marks leave out what it skipped, with the rest in their places and no count", async () => {
+  const { whereOf } = await loadMod("../shared/steps.js"),
+    marks = async (work, options) => (await drawing(work, "working", 118, options)).marks,
+    build = { now: "build", oneOff: true },
+    own = await marks(build),
+    whole = await marks({ now: "build" });
+  assert.deepEqual(Object.keys(own).sort(), ["build", "shipped"]);
+  for (const step of Object.keys(own)) assert.deepEqual(own[step], whole[step], step);
+  assert.deepEqual(Object.keys(await marks({ now: "review", done: ["build"], oneOff: true })).sort(), [
+    "build",
+    "review",
+    "shipped",
+  ]);
+  assert.equal(
+    Object.keys(await marks(build, { large: true })).length,
+    5,
+    "the hover card and the table have them all",
+  );
+  const { pieces } = await drawing({ now: null, done: ["build"], oneOff: true }, null);
+  assert.equal(pieces.length, 1, "one line, from Build to Shipped");
+  assert.ok(pieces[0][0] > 0, "which starts at Build");
+  assert.deepEqual(whereOf(stepsOf(build)), { name: "Build", count: "" });
+  assert.equal(whereOf(stepsOf({ now: "build" })).count, "2 of 5");
+});
+
 test("a session's label says where it is, with the steps behind it, and ignores what isn't a step", () => {
   assert.deepEqual(labelled("review"), { now: "review", done: [] });
   assert.deepEqual(labelled("Plan, build,review"), { now: "review", done: ["plan", "build"] });

@@ -335,10 +335,11 @@ function ciOf(row, holds = false) {
 // Any row is proof of a change, and one on the main branch has shipped, whatever CI says of it: that goes on the last step. A step
 // its session named is behind it once the work has got past it.
 // `ready` is work at rest that's only left to push, which is at the last step, as an approved pull request is, and not still at Build.
+// `oneOff` is a session with no plan that HQ didn't start, which shows only the steps it does (stepsOf in steps.js).
 // `anew` is a session that went back to the start since it pushed the row, so that's behind it, and only a failure there still counts.
 export function stepsFor(
   given,
-  { plan = false, settled = false, label = null, shipped = null, ready = false, anew = false } = {},
+  { plan = false, settled = false, label = null, shipped = null, ready = false, anew = false, oneOff = false } = {},
 ) {
   const row = anew && given?.main ? (given.also?.find((one) => !one.url) ?? null) : given,
     kept = anew && given?.main && !stateOf(given.state).loud ? null : given;
@@ -350,10 +351,11 @@ export function stepsFor(
       ? stepsOf({
           now: null,
           done: [...done, said?.now, shipped.live && "build"],
+          oneOff,
           ci: shipped.live === "passed" ? { state: "passed", says: stateOf("passed").says } : null,
         })
       : said || (plan && !settled)
-        ? stepsOf({ now: said?.now ?? "plan", done, ci: ciOf(kept) })
+        ? stepsOf({ now: said?.now ?? "plan", done, oneOff, ci: ciOf(kept) })
         : null;
   const { state, number, main } = row,
     its = stateOf(state),
@@ -379,6 +381,7 @@ export function stepsFor(
     now: at,
     done,
     expected: number ? ["review"] : [],
+    oneOff,
     ci: ciOf(kept, Boolean(number) || at === "shipped"),
   });
 }

@@ -1,10 +1,11 @@
 // The five steps (steps.js) as one drawing wherever they show: five marks on a line, which fills in up to the step the work is at
 // and stays faint past it. A step that's done is a filled dot in a quiet green. The
 // one it's at is a ring in the work's color, one that went wrong an ×, and one ahead a faint small dot, planned or not, so "2 of 5"
-// always has five to count. What CI came to is the last one's own mark, once the work is live: a check once it passed, a dashed ring while it
+// has five to count. What CI came to is the last one's own mark, once the work is live: a check once it passed, a dashed ring while it
 // runs and a dash where GitHub had no machine for it. Where it failed that's an ×, whatever step the work is at. A step it went past without doing is a hollow dot, so it's never taken for done. A list has them small.
 // The hover card and the table on Agents have them large, with a check or an × inside, a slash through one it skipped, and each one's name with it. Only the size and
-// the room between them differ, so marks learned in one place read the same in the next. When the work moves on under your eyes, the ring slides to
+// the room between them differ, so marks learned in one place read the same in the next. A one-off's small ones
+// leave out each step it skipped (`omit` in steps.js), and the rest keep their places, so a step is in line down a list and a review that starts moves nothing. When the work moves on under your eyes, the ring slides to
 // its new step and the line fills in behind it. Any other time it's simply there (`walks` in motion.js). The colors are the look's (look.js).
 
 import { div, svg } from "gpui-kit";
@@ -123,6 +124,8 @@ export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, poli
     at = steps.findIndex((step) => step.at === "now"),
     shipped = at < 0,
     on = shipped ? steps.length - 1 : at,
+    omitted = (i) => !large && Boolean(steps[i].omit),
+    first = steps.findIndex((_, i) => !omitted(i)),
     behind = shipped ? t.finished : done,
     ink = large ? t.popover : null;
   // Only one it has passed says why, and until then it's a step ahead like the rest.
@@ -141,7 +144,7 @@ export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, poli
     moves = (el, side) => (still ? el : el.transition(side, pace)),
     icon = (path, color) => svg(path).size(size.icon).flex_none().text_color(color);
   // Green says it's known, so the line out of a hollow one stays gray.
-  const unsure = (i) => kinds[i] === "skipped";
+  const unsure = (i) => kinds[i] === "skipped" && !omitted(i);
   // A filled line and a faint one, under the dots. They stop at the ring and at a hollow one, which show what's behind them, and
   // start and end in the middle of a dot. Few pieces, since a list draws this on every row.
   const mid = (i) => middleOf(i, room, size),
@@ -155,9 +158,9 @@ export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, poli
         .bg(color);
   // The first one is there at Plan too, 0px long, since only a piece that was there before can grow. The one past a step that has just
   // turned hollow is new, so that one is simply there.
-  const stops = steps.map((_, i) => i).filter((i) => i === on || (i > 0 && i < on && (unsure(i) || unsure(i - 1))));
+  const stops = steps.map((_, i) => i).filter((i) => i === on || (i > first && i < on && (unsure(i) || unsure(i - 1))));
   const filled = stops.map((stop, k) => {
-    const start = k ? stops[k - 1] : 0,
+    const start = k ? stops[k - 1] : first,
       from = kinds[start] === "skipped" ? right[start] : mid(start);
     return moves(
       line(`fill-${steps[start].id}`, from, !shipped && unsure(start) ? plain : behind).w(
@@ -172,7 +175,7 @@ export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, poli
   const marks = steps.map(({ id: step }, i) => {
     const kind = kinds[i],
       wide = size[kind];
-    if (kind === "now") return null;
+    if (kind === "now" || omitted(i)) return null;
     const mark = div()
       .id(`step-${id}-${step}`)
       .absolute()

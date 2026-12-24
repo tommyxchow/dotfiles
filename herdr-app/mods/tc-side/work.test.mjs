@@ -685,3 +685,48 @@ test("work with no lines to count, like a renamed file, has no counts on its car
   );
   assert.equal(of({ state: "push", count: 1, lines: [4, 0] }).added, "+4");
 });
+
+test("a session nobody planned shows only the steps it does, and one HQ started or with a plan has all five", async () => {
+  const marks = async (more, state = {}) => {
+    const { row, slots, rest } = await sidebar({
+      workers: [worker("nav", { status: "working", ...more })],
+      folders: { nav: { added: "+3" } },
+      agents: [
+        {
+          address: "nav",
+          status: "working",
+          pane: "p2",
+          tab: "t1",
+          space: "s1",
+          space_name: "app",
+          tab_name: "1",
+          title: "",
+          program: claude,
+          seq: 1,
+          pinned: false,
+          focused: false,
+        },
+      ],
+      ...state,
+    });
+    return [
+      text(row("mark-nav")),
+      slots("nav").map(Boolean),
+      findAll(rest("nav"), (n) => text(n) === "UAT").length > 0,
+    ];
+  };
+  const own = { parent: null },
+    all = [true, true, true, true, true];
+  // The step it's at is a ring of its own, which every one has.
+  assert.deepEqual(await marks(own), ["Build", [false, true, false, false, true], true]);
+  assert.deepEqual(await marks({}), ["Build2 of 5", all, true], "HQ's");
+  assert.deepEqual(await marks({ ...own, labels: { "tc.goal": "Fix the nav" } }), ["Build2 of 5", all, true]);
+  assert.deepEqual(await marks({ ...own, labels: { "tc.step": "plan,build" } }), ["Build2 of 5", all, true]);
+  const plans = { shared: { "tc.docs.plans": [{ address: "nav", title: "Nav" }] } };
+  assert.deepEqual(await marks(own, plans), ["Build2 of 5", all, true]);
+  assert.deepEqual(await marks({ ...own, labels: { "tc.step": "build,review" } }), [
+    "Review",
+    [false, true, true, false, true],
+    true,
+  ]);
+});

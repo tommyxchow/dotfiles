@@ -35,15 +35,16 @@ export const laterOf = (a, b) => (indexOf.get(b) > indexOf.get(a) ? b : a);
 // there for a skipped one it has passed; one still ahead that nothing asks for has none. `now` is
 // the step it's at, or null once it shipped. `done` are the steps something says are behind it, and
 // `expected` those still sure to come. `ci` goes on the last one, where it's known. A step nothing speaks for is skipped, wherever it
-// stands, so it can't be taken for done.
-export function stepsOf({ now, done = [], expected = [], ci = null }) {
+// stands, so it can't be taken for done. A `oneOff` was never going to go through all five, so there a skipped one is marked `omit`, which
+// leaves it out wherever the steps are small. Where they have their names, they're all there, each with why.
+export function stepsOf({ now, done = [], expected = [], ci = null, oneOff = false }) {
   const at = now == null ? STEPS.length : indexOf.get(now);
   const steps = STEPS.map(({ id, name, none }, i) => {
     if (i === at) return { id, name, at: "now" };
     if (done.includes(id) || (now == null && id === "shipped")) return { id, name, at: "done" };
     // Work that isn't there yet still has to be built and shipped. A review or a try by hand may not be coming.
     if (i > at && (expected.includes(id) || ["build", "shipped"].includes(id))) return { id, name, at: "next" };
-    return { id, name, at: "skipped", why: i > at ? "" : none };
+    return { id, name, at: "skipped", why: i > at ? "" : none, ...(oneOff && { omit: true }) };
   });
   if (ci) Object.assign(steps.at(-1), { ci });
   return steps;
@@ -52,7 +53,7 @@ export function stepsOf({ now, done = [], expected = [], ci = null }) {
 // A step's name as the work stands: at the last one it's "To ship", since "Shipped" would say it has.
 export const nameOf = ({ id, name, at }) => (at === "now" && id === "shipped" ? "To ship" : name);
 // Where the work is, in words: { name: "Review", count: "3 of 5" }. "5 of 5" would say it has shipped, so work still to ship
-// has no count, and neither has live work.
+// has no count, and neither has live work, nor a one-off, whose total would grow if a review did start.
 export function whereOf(steps) {
   const at = steps.findIndex((step) => step.at === "now"),
     last = steps.length - 1;
@@ -61,5 +62,5 @@ export function whereOf(steps) {
     ? { name: STEPS[last].name, count: "" }
     : at === last
       ? { name: nameOf(steps[at]), count: "" }
-      : { name: steps[at].name, count: `${at + 1} of ${steps.length}` };
+      : { name: steps[at].name, count: steps.some(({ omit }) => omit) ? "" : `${at + 1} of ${steps.length}` };
 }

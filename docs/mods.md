@@ -143,11 +143,13 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   the last step, with the words for it, and before the work is live only a failure shows there. `stepLine` is the small one for a row and for every card on Home, `stepColumns` and `namedSteps` the large
   one with names, for the table and the card that opens. Its ring slides only when the step changed while it was on screen (`walks` in `shared/motion.js`), so anything
   else that stands on a step moves by that too. Hand them a state from `stepState`, never a color, and never draw steps by hand.
+  A one-off's small marks leave out each step it skipped, on purpose, and the rest keep their places: that's a session with no plan that HQ
+  didn't start, marked `omit` in `steps.js`. The large ones always have all five.
 - **How long an agent has been on its step is worked out in one place**, `tc-side/step-times.js`, and reaches every card as `time`.
   It keeps the last 40 lengths of a step and counts only time at work. It never says when a job will be done: past jobs were
   too uneven for that to hold.
 - **How an agent stands is said one way everywhere**: its state's mark, then the step and its count, like "Review 3 of 5", or the
-  state's name when no step is known. `statusWords` and `statusBlock` in `shared/steps-view.js` draw it, and the names and marks are in
+  state's name when no step is known. A one-off's step has no count. `statusWords` and `statusBlock` in `shared/steps-view.js` draw it, and the names and marks are in
   `shared/work-states.js`. A resting agent has no mark.
 - **What an agent is for comes from its `tc.goal` label**, one plain line HQ sets when it starts a worker, then its plan's title, then
   its pull request's. With none of them a card leads with the session's name, and nothing is guessed.
