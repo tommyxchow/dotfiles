@@ -98,7 +98,7 @@ export function solidButton(id, label, t, onClick, off = false, ends = false, ra
 }
 
 // What the solid one says when it sends: who it goes to is the quieter half, since what a press does is Send.
-// `app` is its harness, where that's known.
+// `app` is its harness, where that's known. That icon goes 1px down, so it stands on the words' own line: centered, it looked too high.
 export function sendWords(t, who, on = true, app = null) {
   const quiet = (words) =>
       div()
@@ -115,6 +115,8 @@ export function sendWords(t, who, on = true, app = null) {
         ? [
             quiet(" to\u00a0"),
             div()
+              .relative()
+              .top(1)
               .mr(NAME_GAP)
               .flex_none()
               .when(!on, (e) => e.opacity(0.65))
