@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { host, loadMod } from "../test/fake-host.mjs";
 import { tempFolder } from "../test/temp-folder.mjs";
 import { ACTIVITY_DIR, dayFile, dayOf } from "./activity.js";
@@ -86,4 +88,20 @@ test("a page that asks for more days has each read once, and one that asks while
   assert.equal(page.more, false);
   const [was, now] = [await page.byDay(), await page.byDay()];
   assert.ok(was.days.every((lines, i) => lines === now.days[i]));
+});
+
+test("the log is read once for all who show it, and leaves memory with the last of them", async () => {
+  setFlagsFromString("--expose-gc");
+  const { LogReader } = await logs(["a"]),
+    collect = runInNewContext("gc"),
+    show = async () => {
+      const readers = [new LogReader(1), new LogReader(1)],
+        [mine, others] = [await readers[0].lines(), await readers[1].lines()];
+      assert.equal(mine[0], others[0], "the very same line");
+      return new WeakRef(mine[0]);
+    };
+  const line = await show();
+  await soon();
+  collect();
+  assert.equal(line.deref(), undefined);
 });

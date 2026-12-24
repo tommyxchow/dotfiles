@@ -9,7 +9,8 @@ test("it says how much has piled up once, and fills the engine and reloads the s
   t.after(() => (globalThis.ArrayBuffer = Buffer));
   let room = 40; // Pieces the engine still holds.
   globalThis.ArrayBuffer = class {
-    constructor() {
+    constructor(size) {
+      if (size > 4 << 20) return; // A look at what's left.
       if (room-- <= 0) throw new Error("out of memory");
     }
   };
@@ -46,4 +47,65 @@ test("it says how much has piled up once, and fills the engine and reloads the s
   delete disk["panel-engine-ask.json"];
   await tendEngine(1_060_000);
   assert.equal(all.held.length, 0, "the installer gave up, so the engine isn't left full");
+});
+
+test("with little room left it starts afresh by itself: once the pointer rests, or at once when it's nearly full", async (t) => {
+  const Buffer = globalThis.ArrayBuffer;
+  t.after(() => (globalThis.ArrayBuffer = Buffer));
+  const all = globalThis.tcEngine,
+    MB = 1 << 20;
+  let began = null,
+    free = 100,
+    saved = 0;
+  // Pieces that are kept take their room, and a look at what fits doesn't.
+  globalThis.ArrayBuffer = class {
+    constructor(size) {
+      if (size / MB > free - all.held.length * 4) throw new Error("out of memory");
+    }
+  };
+  const start = (now) => Object.assign(all, { held: [], busy: 0, ownAt: undefined, pointer: undefined, movedAt: now });
+  let at = { x: 1, y: 1 };
+  globalThis.window = { mouse_position: () => at };
+  t.after(() => delete globalThis.window);
+  host.reset({
+    window: { active: true },
+    readTextFile: async (path) => (path.endsWith("/tc-side/engine.json") ? began : null),
+    writeTextFile: async (path, text) => {
+      if (path.endsWith("/tc-side/engine.json")) began = ((saved += 1), text);
+    },
+  });
+  const look = async (now) => {
+    saved = 0;
+    await tendEngine(now);
+    return saved;
+  };
+  let now = 5_000_000;
+  start(now);
+  assert.equal(await look(now), 0, "room enough");
+  free = 30;
+  at = { x: 2, y: 1 };
+  assert.equal(await look((now += 2000)), 0, "someone is at it, and there's still some room");
+  assert.equal(await look((now += 60_000)), 1, "the pointer has rested for a minute");
+  assert.equal(await look((now += 2000)), 1, "and it's saved again until the new engine is there");
+  assert.equal(await look((now += 60_000)), 0, "it didn't come, so the room is given back");
+  assert.equal(all.held.length, 0);
+  assert.equal(await look((now += 600_000)), 1, "and it's tried again later");
+
+  start((now += 2000));
+  host.state.window = { active: false };
+  assert.equal(await look((now += 2000)), 0, "a new engine that's as full doesn't start the next one right away");
+  const typing = (globalThis[Symbol.for("tc.typing")] ??= {});
+  typing["tc-docs"] = { box: { input: { value: () => "half a comm" } } };
+  assert.equal(await look((now += 600_000)), 0, "words in a box would be lost");
+  typing["tc-docs"].box.input.value = () => {
+    throw new Error("its panel is gone");
+  };
+  assert.equal(await look((now += 2000)), 1);
+
+  start((now += 700_000));
+  host.state.window = { active: true };
+  free = 10;
+  at = { x: 3, y: 1 };
+  typing["tc-docs"].box.input.value = () => "half a comm";
+  assert.equal(await look((now += 2000)), 1, "nearly full, so at once: the box would fail with its panel");
 });

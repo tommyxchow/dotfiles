@@ -22,28 +22,37 @@ export const news = () => all.news;
 // Told to those panels at once (`hear`), and put in shared state, where the next start finds them, only once someone looks at another
 // app, or after a minute: a doc's place is kept each time its page stops moving.
 const LATER = 60_000;
-// `facts` is what shared state doesn't have yet, the first of them since `since`, and `ears` who waits to hear of a key.
-const kept = (globalThis.tcKept ??= { facts: new Map(), since: 0, ears: new Map() });
+// `facts` is what shared state doesn't have yet, the first of them since `since`, and `hears` who listens for a key.
+// Those are held weakly: Herdr never says that a panel is gone, and one held here stayed in memory with every doc it had read.
+const kept = (globalThis.tcKept ??= { facts: new Map(), since: 0 });
+// The version before `hears` held panels in `ears` for good, so those go here. It's there, and empty, for that version if this one is
+// ever undone.
+if (!kept.hears) Object.assign(kept, { hears: new Map(), ears: new Map() });
 
 export const toldKept = (key) => (kept.facts.has(key) ? kept.facts.get(key) : read(key));
 export function tellKept(key, value) {
   if (JSON.stringify(value) === JSON.stringify(toldKept(key))) return;
   if (!kept.facts.size) kept.since = Date.now();
   kept.facts.set(key, value);
-  const ears = kept.ears.get(key) ?? [];
-  kept.ears.set(key, new Set()); // Each waits anew once it has heard, and one from before a reload doesn't.
-  for (const wake of ears) wake();
+  const ears = kept.hears.get(key) ?? new Set();
+  for (const weak of ears) {
+    const ear = weak.deref();
+    if (ear) ear.wake?.();
+    else ears.delete(weak);
+  }
 }
 // Made in a view's `init`: `heard(cx)` runs with the view's own `cx` each time one of the keys was told, by whichever panel.
-export function hear(cx, keys, heard) {
+export function hear(view, cx, keys, heard) {
+  const ear = { wake: null },
+    weak = new WeakRef(ear);
+  (view.ears ??= []).push(ear); // It lives as long as its panel does.
+  for (const key of keys) {
+    if (!kept.hears.has(key)) kept.hears.set(key, new Set());
+    kept.hears.get(key).add(weak);
+  }
   cx.spawn(async (cx) => {
     for (;;) {
-      await new Promise((wake) => {
-        for (const key of keys) {
-          if (!kept.ears.has(key)) kept.ears.set(key, new Set());
-          kept.ears.get(key).add(wake);
-        }
-      });
+      await new Promise((wake) => (ear.wake = wake));
       heard(cx);
     }
   });

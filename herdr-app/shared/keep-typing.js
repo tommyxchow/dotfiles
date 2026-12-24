@@ -42,6 +42,9 @@ const alive = (input) => {
     return false;
   }
 };
+// Whether a box anywhere has words that aren't sent, which a new script engine would lose: nothing here outlives this one.
+export const isTyping = () =>
+  Object.values(kept).some(({ box }) => box && !box.left && alive(box.input) && Boolean(box.input.value().trim()));
 // Another program in front takes the keyboard only until this window is back, so its words then are remembered with the box.
 const awayNow = (words) => (windowIsActive() ? undefined : words);
 // If the window is back and nothing told the box so, it was left, as after a click somewhere else in the window.

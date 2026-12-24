@@ -78,7 +78,7 @@ export default class Pane extends View {
     this.hovered = false;
     this.closer = new CloseTwice();
     this.bar = new PageBar(cx);
-    if (!checking()) hear(cx, [BAR, LAMPS], (cx) => cx.notify());
+    if (!checking()) hear(this, cx, [BAR, LAMPS], (cx) => cx.notify());
   }
 
   button(t, id, icon, says, command, args, act = run, color = t.dim) {

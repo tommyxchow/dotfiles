@@ -3,6 +3,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { host, loadMod } from "../test/fake-host.mjs";
 
 const { hear, saveKept, tellKept, toldKept } = await loadMod("../shared/tell.js");
@@ -14,7 +16,7 @@ test("a kept fact is there at once, reaches the panels that draw it alone, and s
   const heard = [],
     panel = (name, keys) => {
       const cx = { spawn: (task) => void task(cx) };
-      hear(cx, keys, () => heard.push(name));
+      hear({}, cx, keys, () => heard.push(name));
     };
   panel("strip", ["bar", "lamp"]);
   panel("page", ["lamp"]);
@@ -51,4 +53,25 @@ test("a kept fact is saved as someone turns to another app, and as its panel clo
   host.state.window.active = false;
   saveKept();
   assert.equal(host.state.shared.place, 2);
+});
+
+test("a panel that's gone isn't kept in memory by what it listened for", async () => {
+  setFlagsFromString("--expose-gc");
+  const collect = runInNewContext("gc"),
+    cx = { spawn: (task) => void task(cx) },
+    heard = [];
+  const open = (name) => {
+    const view = { docs: new Array(1000).fill(name) };
+    hear(view, cx, ["never told"], () => heard.push(view.docs[0]));
+    return view;
+  };
+  const stays = open("stays"),
+    gone = (() => new WeakRef(open("gone")))();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  collect();
+  assert.equal(gone.deref(), undefined);
+  tellKept("never told", 1);
+  await settle();
+  assert.deepEqual(heard, ["stays"], "one that's still there hears of it");
+  assert.ok(stays);
 });

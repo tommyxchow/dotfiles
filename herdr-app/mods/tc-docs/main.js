@@ -765,8 +765,8 @@ export default class Docs extends View {
       this.tidyOpen(cx);
       this.takeHandoff(cx);
     } // The row's list is here already, so no other doc flashes by.
-    hear(cx, [LAMPS], (cx) => cx.notify());
-    hear(cx, [STOOD], (cx) => !this.doc() && cx.notify()); // A list says how much of each is left.
+    hear(this, cx, [LAMPS], (cx) => cx.notify());
+    hear(this, cx, [STOOD], (cx) => !this.doc() && cx.notify()); // A list says how much of each is left.
     cx.spawn((cx) => this.activity.log.watch(cx));
     cx.spawn((cx) => this.activity.gists.watch(cx));
     cx.timer.every(TICK, (cx) => {

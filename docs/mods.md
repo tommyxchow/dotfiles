@@ -253,11 +253,14 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     cheaper way that needs another session's file is a message to that session, never a reason to ship the slow one.
   - **Every load of a panel's code stays in memory, and all it keeps at the top of a file.** All panels share one script engine of 256 MB.
     Past about 171 in use it stops clearing rubbish, and then every panel fails at once ("could not be re-rendered", as on 12/24). An
-    install of a shared file loads every panel again and leaves about 15 MB, nearly all of it code. So new code empties what the old
-    held, as `holdDocs` in tc-docs does, and `node herdr-app/stress.mjs --installs` fails when an install leaves over 18. Herdr
+    install of a shared file loads every panel again and leaves about 15 MB, nearly all of it code. So a global list holds a panel only
+    through a `WeakRef`, as `hear` in `shared/tell.js` does, and what a file reads lives in the panel, not at the top of the file, as the
+    log does in `shared/activity-view.js`: each kept a whole old Docs page or log, and an install left 45 MB with the real docs in it.
+    `node herdr-app/stress.mjs --installs` fails when an install leaves over 18. Herdr
     starts a new engine once a panel on screen has a changed file, its time alone too, while over 75% is in use or a load runs out.
     The installer gets there on purpose after about five of those, once you've paused for a minute: `herdr-app/fresh-engine.mjs`, whose
-    `--now` does it at once. It says how to take it out when Herdr fixes #1681, #1578 and #1643.
+    `--now` does it at once. With under 40 MB free the sidebar does it by itself, installer or not. That file says how to take it out
+    when Herdr fixes #1681, #1578 and #1643.
   - **An install stops the window for about a second**, since each panel with a changed file loads all its code again. So while someone is
     at the computer `./install.sh` waits for 20 seconds without a key or the pointer, five minutes at most, and puts every panel in at
     once, along with what other sessions pulled meanwhile. `./install.sh --now` doesn't wait, for a fix to something that's broken.

@@ -36,11 +36,19 @@ const RETRY_MS = 5000;
 const SETTLED_MS = 600,
   SETTLED_MOST = 3000;
 
-// The days read so far and what they came to, for every page and list that has this copy of the file.
-const read = new Map(), // By a day file's path: { text, lines }.
-  worked = new Map(), // By how many days: { days, said }, the few asked for last.
-  WORKED_MOST = 3;
-let most = 0; // The most days any of them has read.
+// The days read so far and what they came to, for every page and list that has this copy of the file. Each of those holds it, and
+// the file itself doesn't: Herdr keeps a file's code after a reload, and the whole log stayed in memory with it.
+const WORKED_MOST = 3;
+let weak = null;
+const logHeld = () => {
+  const now = weak?.deref() ?? {
+    read: new Map(), // By a day file's path: { text, lines }.
+    worked: new Map(), // By how many days: { days, said }, the few asked for last.
+    most: 0, // The most days any of them has read.
+  };
+  weak = new WeakRef(now);
+  return now;
+};
 
 // The log's lines, read again as it grows.
 export class LogReader {
@@ -48,6 +56,7 @@ export class LogReader {
   // the night can be about the day before's work.
   constructor(days) {
     this.days = days;
+    this.held = logHeld();
   }
 
   async lines() {
@@ -57,8 +66,9 @@ export class LogReader {
   // The lines of each day, which are the very same list as long as nothing was added to that day, and the oldest day's file, which
   // `days` leaves out, or null. A page can ask for more days while it reads, so how many is settled first.
   async byDay() {
-    const asked = this.days;
-    most = Math.max(most, asked);
+    const asked = this.days,
+      { read } = this.held,
+      most = (this.held.most = Math.max(this.held.most, asked));
     const files = (await fs.readdir(dir()).catch(() => []))
       .map((file) => (typeof file === "string" ? file : file.name))
       .filter((name) => name.endsWith(".jsonl") && dayIn(name))
@@ -81,6 +91,7 @@ export class LogReader {
   // A day's file only ever grows, so each look reads what was added.
   async linesOf(name) {
     const path = `${dir()}/${name}`,
+      { read } = this.held,
       text = await readTextFile(path).catch(() => null),
       was = read.get(path);
     if (text == null) return was?.lines ?? [];
@@ -133,6 +144,7 @@ export class ActivityLog extends LogReader {
   // What the log says, worked out once for all who read as many days of it.
   async said() {
     const { asked, days, before } = await this.byDay(),
+      { worked } = this.held,
       was = worked.get(asked);
     if (was?.days.length === days.length && was.days.every((lines, i) => lines === days[i])) return was.said;
     const lines = days.flat(),
