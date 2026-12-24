@@ -51,12 +51,9 @@ export function shipped(t, view) {
         tipOn(
           t,
           id,
-          [
-            wide(words, TEXT) > left - wide(at, TEXT) - 10 - (told(entry, about) ? 0 : fromPx(entry)) && words,
-            entry.took && tookSays(entry.took),
-          ]
-            .filter(Boolean)
-            .join("\n"),
+          wide(words, TEXT) > left - wide(at, TEXT) - 10 - (told(entry, about) ? 0 : fromPx(entry))
+            ? { title: words, under: entry.took && tookSays(entry.took) }
+            : entry.took && tookSays(entry.took),
         ),
       )
       .child(div().w(area).flex_none().truncate().text_color(t.dim).child(about))
@@ -132,7 +129,7 @@ export function decided(t, view) {
           ),
           cut = lead.cut || under?.cut;
         return pressable(t, id, h_flex().py(6).gap(10).items_start(), () => openActivity(one.entry))
-          .map(tipOn(t, id, cut ? `${one.title} ${says}` : null))
+          .map(tipOn(t, id, cut && { title: says || one.title, under: says && one.title }))
           .child(div().w(wideId).flex_none().whitespace_nowrap().text_color(t.dim).child(tagOf(one)))
           .child(
             v_flex()

@@ -125,12 +125,12 @@ export function tabFace(tab, panes, live) {
             },
           }
         : null,
-    says: [
-      [title || name, ...(given && doc?.asks ? [doc.title] : []), ...others].join(", "),
-      [doing, more > 0 && count(more, `${other}doc needs you`, `${other}docs need you`)].filter(Boolean).join(", and "),
-    ]
-      .filter(Boolean)
-      .join(" · "),
+    says: {
+      title: [title || name, ...(given && doc?.asks ? [doc.title] : []), ...others].join(", "),
+      under: [doing, more > 0 && count(more, `${other}doc needs you`, `${other}docs need you`)]
+        .filter(Boolean)
+        .join(", and "),
+    },
   };
 }
 

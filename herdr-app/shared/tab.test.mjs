@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod } from "../test/fake-host.mjs";
 
+// Its tooltip on one line.
+const heard = ({ says }) => [says.title, says.under].filter(Boolean).join(" · ");
+
 const { MARKS } = await loadMod("../shared/work-states.js"),
   { paneState, tabFace, tabMark, markPx, folderName, liveTerminals } = await loadMod("../shared/tab.js"),
   { ICON } = await loadMod("../shared/look.js");
@@ -72,7 +75,7 @@ test("two agents in one tab: it's named after the first and marked for the one t
   assert.equal(two.name, "hq");
   assert.equal(two.state, "blocked");
   assert.equal(two.icon, "claude.svg");
-  assert.equal(two.says, "hq, shop, invoices · Needs you");
+  assert.equal(heard(two), "hq, shop, invoices · Needs you");
 });
 
 test("a finished turn you've looked at is at rest in its tab, as in the sidebar, and hides no one else's mark", () => {
@@ -124,14 +127,14 @@ test("a doc that begins to ask while the tab is behind another names it and mark
   const font = askDoc("font"),
     away = { ...reading, away: true };
   assert.deepEqual(says(docsTab(away, [font])), ["The font doc", "blocked", 1]);
-  assert.match(docsTab(away, [font]).says, /The font doc · Needs you: Question 41$/);
+  assert.match(heard(docsTab(away, [font])), /The font doc · Needs you: Question 41$/);
   assert.deepEqual(
     says(docsTab(away, [font, askDoc("tax", { at: Date.now() - 9 })])),
     ["The font doc", "blocked", 2],
     "the newest of several, and how many",
   );
   assert.match(
-    docsTab(away, [font, askDoc("tax", { at: Date.now() - 9 })]).says,
+    heard(docsTab(away, [font, askDoc("tax", { at: Date.now() - 9 })])),
     /The font doc · Needs you: Question 41, and 1 more doc needs you$/,
   );
   assert.deepEqual(says(docsTab({ away: true }, [font])), ["The font doc", "blocked", 1], "over the list too");
@@ -169,7 +172,7 @@ test("a name you gave the Docs tab stays, with its mark", () => {
   const font = askDoc("font"),
     mine = docsTab({ ...reading, away: true }, [font], { name: "Reading" });
   assert.deepEqual(says(mine), ["Reading", "blocked", 1]);
-  assert.match(mine.says, /^Reading, The font doc · Needs you/, "its tooltip has which doc");
+  assert.match(heard(mine), /^Reading, The font doc · Needs you/, "its tooltip has which doc");
   assert.equal(
     docsTab(reading, [], { name: "Docs", "tc.docs.named": { t: ["Home"] } }).name,
     "Docs",

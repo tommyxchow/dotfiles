@@ -189,7 +189,7 @@ function asksTable(t, name, item, { list, most }, room, done) {
               id,
               textPx(q.title, TEXT) > (picks ? own : left) ||
                 (picks && textPx(pickOf(q), TEXT) > left - own - ASK_GAP - 14)
-                ? [q.title, q.pick && `${advised(q)}: ${q.pick}`].filter(Boolean).join(" ")
+                ? { title: q.title, under: q.pick && `${advised(q)}: ${q.pick}` }
                 : null,
             ),
           )

@@ -83,7 +83,7 @@ export default class Notice extends View {
         close();
         if (action?.name) run(action.name, action.args ?? {});
       })
-      .map(tipOn(t, "notice", cut ? [title, body].filter(Boolean).join("\n") : null))
+      .map(tipOn(t, "notice", cut && { title: title || body, under: title && body }))
       .child(
         h_flex()
           .gap(10)

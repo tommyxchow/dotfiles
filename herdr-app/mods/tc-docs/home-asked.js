@@ -14,7 +14,6 @@ import { wide } from "./shared/lines.js";
 import { named, namedPx } from "./shared/session-line.js";
 import { TEXT } from "./shared/look.js";
 import { lit } from "./shared/motion.js";
-import { tipFor } from "./shared/red-card.js";
 import { stateMark } from "./shared/work-states.js";
 import { inProject, projectOf } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
@@ -173,7 +172,7 @@ export function asked(t, view) {
     return (
       own
         .relative()
-        .map(tipOn(t, id, cut ? tipFor([ask.title, [stands, ask.more].filter(Boolean).join(". ")].join("\n")) : null))
+        .map(tipOn(t, id, cut && { title: ask.title, under: [stands, ask.more] }))
         // In the margin, as a doc's in Docs is, so every mark starts at the heading's own edge.
         .when(isNew, (e) =>
           e.child(

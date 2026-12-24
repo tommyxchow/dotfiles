@@ -46,10 +46,10 @@ export function docs(t, view) {
       words = room - wide(at, TEXT) - 10 - (place ? textPx(place, TEXT) + 10 : 0) - (aboutOf(doc).sign ? 24 : 0),
       named = spread(view.spare, title, LEAD, own),
       said = spread(view.spare, says, TEXT, words),
-      cut = [named.cut && title, said.cut && says].filter(Boolean);
+      tip = named.cut ? { title, under: said.cut && says } : said.cut && says;
     return (
       pressable(t, id, h_flex().py(6).gap(10).items_start(), (cx) => view.show(doc.key, cx))
-        .map(tipOn(t, id, cut.join(". ") || null))
+        .map(tipOn(t, id, tip))
         // In the margin, so every title starts at the heading's own edge.
         .relative()
         .when(unread, (e) =>
