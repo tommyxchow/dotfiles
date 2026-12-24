@@ -7,8 +7,9 @@
 // are stand-ins.mjs.
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 
 const plan = `# Stop the nav flicker on sign-in
 
@@ -101,7 +102,80 @@ function logged(home, entries) {
       `.local/state/activity/${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}.jsonl`,
     );
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n");
+  appendFileSync(file, entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n");
+}
+// What the person asked for (`activity ask`), some in each place one can stand. Those that finished did at midnight today, so that two sets say the same.
+function requested(home, when) {
+  const today = new Date(when);
+  today.setDate(today.getDate() + 1);
+  today.setHours(0, 0, 0, 0);
+  const docs = `${home.replaceAll("\\", "/")}/docs`,
+    ask = (n, stands, title, more = "", rest = {}) => ({
+      id: `ask-${n}`,
+      at: (stands === "live" ? today : new Date(when.getTime() + n * 60_000)).toISOString(),
+      ask: stands,
+      asked: new Date(when.getTime() - 3 * 3_600_000 + n * 60_000).toISOString(),
+      title,
+      more,
+      ...rest,
+    });
+  writeFileSync(join(home, "docs/nav-flicker/before-after.png"), swatch(1200, 800));
+  logged(home, [
+    ask(1, "needs-you", "Pick the date a resent invoice shows", "Say which date, question 41", {
+      links: [`${docs}/invoice-export/report-failed-invoices.md`],
+    }),
+    ask(
+      2,
+      "working",
+      "Stop the menu from jumping when I sign in",
+      "It waits for the session now; the gray bars are left",
+      {
+        by: "nav-flicker",
+        links: [`${docs}/nav-flicker/plan.md`],
+      },
+    ),
+    ask(3, "working", "Find out why some invoices don't export", "", { by: "invoice-export" }),
+    ask(4, "next", "Let people check out without an account"),
+    ask(5, "next", "Remember the last address someone typed"),
+    ask(6, "next", "Show the delivery date in the cart"),
+  ]);
+  logged(home, [
+    ask(7, "live", "Say when a parcel left on the order page", "The day and the time, under the parcel's number.", {
+      by: "parcel-dates",
+      links: [`${docs}/nav-flicker/before-after.png`],
+    }),
+    ask(8, "live", "Make the help pages open in the shop", "They open beside the cart, which stays as it was."),
+    ask(9, "live", "The footer still says last year", "It takes the year from the clock."),
+  ]);
+}
+// A plain picture of a few blocks, since none is in the repo.
+function swatch(w, h) {
+  const row = (y) =>
+      Buffer.concat([
+        Buffer.from([0]),
+        Buffer.from(
+          Array.from({ length: w }, (_, x) =>
+            y < h / 6 ? 200 : x % (w / 3) > w / 30 && y % (h / 3) > h / 30 ? 90 + Math.floor(x / (w / 3)) * 40 : 30,
+          ),
+        ),
+      ]),
+    part = (name, data) => {
+      const body = Buffer.concat([Buffer.from(name), data]),
+        ends = Buffer.alloc(8);
+      ends.writeUInt32BE(data.length, 0);
+      ends.writeUInt32BE(crc32(body), 4);
+      return Buffer.concat([ends.subarray(0, 4), body, ends.subarray(4)]);
+    },
+    head = Buffer.alloc(13);
+  head.writeUInt32BE(w, 0);
+  head.writeUInt32BE(h, 4);
+  head[8] = 8; // Eight bits a pixel, and all of them gray.
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    part("IHDR", head),
+    part("IDAT", deflateSync(Buffer.concat(Array.from({ length: h }, (_, y) => row(y))))),
+    part("IEND", Buffer.alloc(0)),
+  ]);
 }
 
 function build(home) {
@@ -131,6 +205,7 @@ function build(home) {
       links: ["https://example.com/shop/commit/50ab30c7f417ed"],
     },
   ]);
+  requested(home, when);
   const repo = join(home, "Developer/shop");
   const git = (...args) =>
     execFileSync(
@@ -278,6 +353,23 @@ function addHeavy(home) {
     links: [],
   })).filter((one) => new Date(one.at).getDate() === new Date(now).getDate());
   logged(home, entries);
+  const stands = ["needs-you", "working", "next", "live", "answered", "not-doing"];
+  logged(
+    home,
+    Array.from({ length: 80 }, (_, i) => ({
+      id: `ask-${100 + i}`,
+      at: new Date(now - i * 1000).toISOString(),
+      ask: stands[i % 6],
+      asked: new Date(now - (i + 1) * 3_600_000).toISOString(),
+      title: i % 4 ? words : `Banner ${i}`,
+      more: i % 5 ? `${wordy} ${link} ${wordy} ${wordy}` : "",
+      by: i % 2 ? "move-saved-cards-to-new-checkout" : "nav-flicker",
+      links:
+        i % 3
+          ? Array.from({ length: 5 }, (_, n) => `${home.replaceAll("\\", "/")}/docs/checkout/plan-${n + 1}.md`)
+          : [],
+    })),
+  );
   for (let i = 1; i <= 90; i++)
     put(
       `Developer/shop/src/${i % 3 ? "components/invoices/customer-email-address-verification" : "lib"}/step-${i}.js`,
@@ -292,6 +384,15 @@ function addFew(home) {
   writeFileSync(join(home, "docs/nav-flicker/plan.md"), "# Nav\n\nOk.\n");
   mkdirSync(join(home, ".local/state/hq"), { recursive: true });
   writeFileSync(join(home, ".local/state/hq/board.md"), "# Board\n\n## Needs you\n\nNothing.\n");
+  // One request, and nothing finished today.
+  const log = join(home, ".local/state/activity");
+  for (const name of readdirSync(log)) {
+    const kept = readFileSync(join(log, name), "utf8")
+      .split("\n")
+      .filter((line) => !line.includes('"ask-') || line.includes('"ask-6"'));
+    if (kept.join("")) writeFileSync(join(log, name), kept.join("\n"));
+    else rmSync(join(log, name));
+  }
   execFileSync("git", ["-C", join(home, "Developer/shop"), "checkout", "--", "."], { stdio: "ignore" });
   rmSync(join(home, "Developer/shop/src/skeleton.js"));
 }
