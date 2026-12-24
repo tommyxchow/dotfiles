@@ -1,6 +1,6 @@
 # dotfiles
 
-Personal config for git, VS Code and Cursor, Ghostty, the Herdr desktop app,
+Personal config for git, Bun, VS Code and Cursor, Ghostty, the Herdr desktop app,
 Claude Code, and OpenCode 2. The installer symlinks files from this repo into
 their real locations, so edits update the linked files immediately. Active
 sessions may need a reload or restart to use revised instructions.
@@ -44,6 +44,7 @@ first, then stops without changing anything (`install-turn.pl`; test:
 |-----------|--------|
 | `git/.gitconfig` | `~/.gitconfig` |
 | `git/ignore` | `~/.config/git/ignore` |
+| `bun/.bunfig.toml` | `~/.bunfig.toml` (Bun and `bunx` wait a day before taking a new release) |
 | `vscode/settings.json` | VS Code user settings, and Cursor's where Cursor is set up |
 | `vscode/keybindings.json` | VS Code user keybindings, and Cursor's where Cursor is set up |
 | `ghostty/config` | `~/.config/ghostty/config` |

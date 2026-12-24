@@ -144,6 +144,7 @@ link() {
 
 link "git/.gitconfig"                "$HOME/.gitconfig"
 link "git/ignore"                    "$HOME/.config/git/ignore"
+link "bun/.bunfig.toml"              "$HOME/.bunfig.toml"
 link "vscode/settings.json"          "$VSCODE_USER/settings.json"
 link "vscode/keybindings.json"       "$VSCODE_USER/keybindings.json"
 # Cursor makes its folder on first launch. Linking without it would leave a
