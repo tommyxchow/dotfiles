@@ -236,6 +236,14 @@ link_repo_hooks() {
 }
 link_repo_hooks
 
+# Blame here looks past the commits that only reformat, as GitHub's does. The file is optional, or blame would stop on a
+# branch from before it, and a git too old to know that word (before 2.52) is left alone, since it would stop on it.
+past=':(optional).git-blame-ignore-revs'
+if git -C "$DOTFILES" -c blame.ignoreRevsFile="$past" blame -L1,1 -- install.sh > /dev/null 2>&1; then
+  # Not worth stopping the install for, like when another session holds the lock on the settings.
+  git -C "$DOTFILES" config blame.ignoreRevsFile "$past" 2>/dev/null || true
+fi
+
 # The Herdr desktop app's sidebar mods. Copied, not linked, because the app
 # reloads a mod only when a file in its own folder changes; badge.mjs is
 # linked, since node reads it fresh each run.

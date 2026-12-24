@@ -7,7 +7,7 @@
 # breaks without it. An empty Windows or macOS line means the tool isn't
 # checked on that platform. Elsewhere the line is the shared one when both
 # match, or a plain "install <tool>". Package ids were checked with
-# `winget show --id` and formulae.brew.sh on 2026-12-07.
+# `winget show --id` and formulae.brew.sh on 2026-12-07, and Bun's with bun.com on 2026-12-23.
 MACHINE_TOOLS='
 jq|needed|winget install --id jqlang.jq -e|brew install jq|the guard hooks let commands through, merge-guard asks on every merge, and the statusline and hq scripts break
 node|needed|winget install --id OpenJS.NodeJS.LTS -e|brew install node|pushes to the dotfiles repo stop, and the uat, retro, and hq scripts and the Herdr layout cannot run
@@ -15,6 +15,7 @@ gh|needed|winget install --id GitHub.cli -e|brew install gh|PR and CI steps and 
 pnpm|needed|winget install --id pnpm.pnpm -e|brew install pnpm|JS installs cannot run, including the one for typescript-language-server
 curl|needed|winget install --id cURL.cURL -e|brew install curl|wait-for cannot tell when a server is up
 typescript-language-server|needed|pnpm add -g typescript-language-server typescript|pnpm add -g typescript-language-server typescript|the typescript-lsp plugin fails without a message
+bun|optional|winget install --id Oven-sh.Bun -e|brew install oven-sh/bun/bun|formatting this repo takes a second longer, since pnpm fetches the version in .bun-version
 ffmpeg|optional|winget install --id Gyan.FFmpeg -e|brew install ffmpeg|uat walkthrough videos come out bigger and skip the black and frozen frame checks
 uv|optional|winget install --id astral-sh.uv -e|brew install uv|resync cannot scan updates to outside skills
 zsh|optional||brew install zsh|shell-parse-guard cannot check a command before it runs

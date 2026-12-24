@@ -62,6 +62,13 @@ rm "$tmp/noted"
 out=$(bash "$run" changed) && fail "a red Node test that covers the change fails it"
 [ ! -e "$tmp/noted" ] || fail "how long a failed run took says nothing of the usual"
 git checkout -q a
+printf '#!/bin/bash\n[ "$1" = --version ] && cat "%s" && exit\necho "bun $*"; [ ! -e untidy ]\n' "$(dirname "$run")/../.bun-version" >"$tmp/bin/bun"; chmod +x "$tmp/bin/bun"
+echo '{}' >.oxfmtrc.json
+out=$(bash "$run" changed) || fail "formatted code passes"
+touch untidy
+out=$(bash "$run" changed) && fail "code that isn't formatted fails it"
+grep -qx 'bun fmt --check' <<<"$out" && grep -q '^::error::not formatted: run ' <<<"$out" || fail "and says so, with what puts it right"
+rm untidy .oxfmtrc.json
 out=$(bash "$run" shell 4/3 2>&1); [ $? = 64 ] || fail "a part past the last is refused"
 
 [ "$failed" = 0 ] && echo "run-tests: all cases pass"

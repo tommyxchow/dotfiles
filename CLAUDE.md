@@ -32,7 +32,8 @@ has no Mac free, the run calls itself off and counts as nothing: never rerun it
 or wait for it.
 
 Before a push, run `.github/run-tests.sh changed`, which runs the Node tests and
-shell suites that cover the changed files side by side; a session landing several
+shell suites that cover the changed files side by side, and fails when a JS file
+isn't formatted, which `.github/bun.sh fmt` fixes; a session landing several
 branches runs every Node test once. Hold the push
 while `main`'s last finished run is red, unless the push fixes it.
 
