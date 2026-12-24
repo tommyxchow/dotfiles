@@ -57,6 +57,7 @@ const TAB = 10 + 6 + 20 + 4,
 const ARROWED = 480,
   PILE = 372,
   PAST = 12,
+  DOT_GAP = 4, // Before the blue dot, on top of the row's own: 6px from the page button's fill, as from a heading's words, and twice that after it, so it's that button's.
   DOT = 14;
 const countPx = (many) => 20 + DOT + figuresPx(many, TEXT);
 const nextPx = (width) => (width < ARROWED ? ROW : 20 + 6 + ICON + textPx("Next", TEXT));
@@ -181,10 +182,14 @@ export class PageBar {
       .child(tool("forward", glyph("arrow-right"), "Forward", "forward", { off: !forward }))
       .child(this.name(t, page, Boolean(doc), width < ROOMY))
       .children(
-        [changedDot(t, PAGE_PARTS[page.id] ?? page.id)]
-          .filter(Boolean)
-          .map((dot) => div().flex_none().ml(-3).child(dot)),
-      ) // As near its words as on a heading.
+        [changedDot(t, PAGE_PARTS[page.id] ?? page.id)].filter(Boolean).map((dot) =>
+          div()
+            .flex_none()
+            .ml(DOT_GAP)
+            .mr(DOT_GAP + 6)
+            .child(dot),
+        ),
+      )
       .when(isMany() && !doc, (e) => e.child(this.project(t)))
       .child(tabs ? this.docs(t, open, cx) : div().flex_1())
       .child(
