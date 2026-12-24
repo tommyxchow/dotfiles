@@ -17,7 +17,9 @@ import { tipOn } from "./shared/tip.js";
 import { SMALL } from "./home-style.js";
 
 const DAYS = 7,
-  GAP = 16;
+  GAP = 16,
+  MARK_GAP = 6,
+  PUSH = "Last push";
 // How many commits each repo had in the last week, today with it.
 export function weekIn(days, now) {
   const from = new Date(now),
@@ -54,6 +56,34 @@ export function projectsIn(days, pushes, needs, agents, now) {
     }))
     .sort((a, b) => b.commits - a.commits);
 }
+// How wide the last push is for these, and its name and one of them drawn. Its mark stands first, in one place on every row, so the times start in one
+// line too, whatever they say.
+function pushes(all) {
+  const px =
+      2 +
+      Math.max(
+        textPx(PUSH, SMALL),
+        ...all.map(({ push }) => (push ? ICON + MARK_GAP + textPx(day(push.at), TEXT) : 0)),
+      ),
+    cell = () => h_flex().w(px).flex_none().gap(MARK_GAP).items_center();
+  return {
+    named: () => cell().child(PUSH),
+    cell: (t, { repo, push }) =>
+      cell()
+        .id(`ci-${repo}`)
+        .map(tipOn(t, `ci-${repo}`, ciTip(t, push)))
+        .children(
+          push
+            ? [
+                stateMark(t, push.passed ? "done" : "wrong"),
+                div()
+                  .text_color(push.passed ? t.muted : t.foreground)
+                  .child(day(push.at)),
+              ]
+            : [],
+        ),
+  };
+}
 function projects(view) {
   const all = projectsIn(
     view.commits?.days ?? {},
@@ -66,15 +96,10 @@ function projects(view) {
       ["Needs you", ({ needs }) => needs, "foreground"],
       ["Working", ({ working }) => working, "muted"],
     ].map(([name, of, color]) => ({ name, of, color, px: 2 + textPx(name, SMALL) })),
-    ci =
-      2 +
-      Math.max(
-        textPx("Last push", SMALL),
-        ...all.map(({ push }) => (push ? textPx(day(push.at), TEXT) + ICON + 6 : 0)),
-      );
+    ci = pushes(all);
   const leaves = ({ repo, push }) => !spaceOf(repo) && isOut(push?.link),
     out = all.some(leaves);
-  const cell = (px) => h_flex().w(px).flex_none().gap(6).justify_end().items_center();
+  const cell = (px) => h_flex().w(px).flex_none().justify_end().items_center();
   return (t) => {
     const named = h_flex()
       .h(18)
@@ -84,7 +109,7 @@ function projects(view) {
       .text_color(t.dim)
       .child(div().flex_1())
       .children(columns.map(({ name, px }) => cell(px).child(name)))
-      .child(cell(ci).child("Last push"))
+      .child(ci.named())
       .children(outCell(t, out, false));
     return section(
       "repos",
@@ -116,21 +141,7 @@ function projects(view) {
                   .children(of(one) ? [figures(String(of(one)), TEXT)] : []),
               ),
             )
-            .child(
-              cell(ci)
-                .id(`ci-${repo}`)
-                .map(tipOn(t, `ci-${repo}`, ciTip(t, push)))
-                .children(
-                  push
-                    ? [
-                        stateMark(t, push.passed ? "done" : "wrong"),
-                        div()
-                          .text_color(push.passed ? t.muted : t.foreground)
-                          .child(day(push.at)),
-                      ]
-                    : [],
-                ),
-            )
+            .child(ci.cell(t, one))
             .children(outCell(t, out, leaves(one)));
         }),
       ),
@@ -163,13 +174,13 @@ export function repos(view) {
   if (!all.length) return null;
   const shown = all.slice(0, view.at.rows.repos),
     pushed = shown.some(({ push }) => push),
-    widest = (name, words, more = 0) =>
-      2 + Math.max(textPx(name, SMALL), ...shown.map((one) => (words(one) ? textPx(words(one), TEXT) + more : 0)));
+    widest = (name, words) =>
+      2 + Math.max(textPx(name, SMALL), ...shown.map((one) => (words(one) ? textPx(words(one), TEXT) : 0)));
   const leaves = ({ push }) => isOut(push?.link),
     out = shown.some(leaves);
   // Both columns are only as wide as what's in them, since a narrow page has little left for the names.
   const counts = widest("Commits", ({ commits }) => thousands(commits)),
-    ci = pushed ? widest("Last push", ({ push }) => push && day(push.at), ICON + 6) : 0;
+    ci = pushed && pushes(shown);
   return (t) => {
     const named = h_flex()
       .h(18)
@@ -179,7 +190,7 @@ export function repos(view) {
       .text_color(t.dim)
       .child(div().flex_1())
       .child(h_flex().w(counts).flex_none().justify_end().child("Commits"))
-      .when(pushed, (e) => e.child(h_flex().w(ci).flex_none().justify_end().child("Last push")))
+      .children(ci ? [ci.named()] : [])
       .children(outCell(t, out, false));
     return section(
       "repos",
@@ -187,9 +198,10 @@ export function repos(view) {
       rows(
         LINE_PAD,
         named,
-        ...shown.map(({ repo, commits, push }) => {
-          const id = `repo-${repo}`,
-            open = leaves({ push }),
+        ...shown.map((one) => {
+          const { repo, commits, push } = one,
+            id = `repo-${repo}`,
+            open = leaves(one),
             parts = [
               div()
                 .id(`name-${id}`)
@@ -205,25 +217,7 @@ export function repos(view) {
                 .justify_end()
                 .text_color(t.muted)
                 .child(figures(thousands(commits), TEXT)),
-              pushed &&
-                h_flex()
-                  .id(`ci-${repo}`)
-                  .w(ci)
-                  .flex_none()
-                  .map(tipOn(t, `ci-${repo}`, ciTip(t, push)))
-                  .gap(6)
-                  .justify_end()
-                  .items_center()
-                  .children(
-                    push
-                      ? [
-                          stateMark(t, push.passed ? "done" : "wrong"),
-                          div()
-                            .text_color(push.passed ? t.muted : t.foreground)
-                            .child(day(push.at)),
-                        ]
-                      : [],
-                  ),
+              ci && ci.cell(t, one),
             ].filter(Boolean);
           // Its last run on GitHub is the way on. One with no run known has nothing to open.
           return (
