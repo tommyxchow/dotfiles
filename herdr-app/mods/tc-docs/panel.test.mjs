@@ -115,6 +115,8 @@ async function page(width = 1400) {
   const its = host.state.panes?.find(({ mod }) => mod === "tc-docs");
   if (its) docs.isIn(its.pane); // The one page there is, which it would find out a moment later.
   docs.pieces.ahead = Infinity; // The whole doc, so a test finds any piece of it.
+  // A slow draw leaves rows of the list for the next one, which a test on a busy computer would miss.
+  Object.defineProperty(docs.motion, "spent", { get: () => 0, configurable: true });
   if (docs.activity) docs.activity.onPage = (press) => press(cx); // A press on a row runs at once.
   await settle();
   docs.width = width;
