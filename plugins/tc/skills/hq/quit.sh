@@ -50,7 +50,12 @@
 command -v dirname >/dev/null 2>&1 || PATH="/usr/bin:$PATH"
 here="$(cd "$(dirname "$0")" && pwd -P)"
 turn="" look="" pid="" command=/exit
-pid_now() { hc get "$address" --json 2>/dev/null | jq -r '.foreground.pid // empty' | tr -d '\r'; }
+cr=$'\r'
+pid_now() {
+  local now
+  now=$(hc get "$address" --json 2>/dev/null | jq -r '.foreground.pid // empty')
+  printf '%s\n' "${now%$cr}"
+}
 # The id of the live Claude Code session whose process is $1.
 session_of() { claude agents --json 2>/dev/null </dev/null | jq -r --arg p "$1" '.[] | select((.pid | tostring) == $p) | .sessionId // empty' 2>/dev/null | tr -d '\r'; }
 name_of() { claude agents --json 2>/dev/null </dev/null | jq -r --arg p "$1" '.[] | select((.pid | tostring) == $p) | .name // empty' 2>/dev/null | tr -d '\r'; }
@@ -130,8 +135,8 @@ deadline=${2:-15}
 read_it() {
   local live now
   read -r state live now app <<<"$(hc get "$address" --json 2>/dev/null |
-    jq -r '[.status.state, .state, .turn, .status.app] | map(. // "-") | join(" ")' 2>/dev/null | tr -d '\r')"
-  app=${app#-} state=${state#-}
+    jq -r '[.status.state, .state, .turn, .status.app] | map(. // "-") | join(" ")' 2>/dev/null)"
+  app=${app%$cr} app=${app#-} state=${state#-}
   [ -n "$turn" ] || return 0
   # It may have quit since the last look, and a terminal that has shows no status.
   case "$live" in "" | - | live) ;; *) echo exited; exit 0 ;; esac
@@ -143,7 +148,7 @@ read_it() {
 # Reads the words waiting in a Claude Code session's input into $words, as the
 # sidebar's Close finished does. Fails when no input shows.
 read_words() {
-  local paint watch size last="" status
+  local paint watch size part last="" status LC_ALL=C
   words=""
   paint=$(mktemp) || return 1
   hc attach --observe "$address" >"$paint" 2>/dev/null </dev/null &
@@ -152,7 +157,9 @@ read_words() {
   # comes, or after five seconds. One that ended by itself had nothing to show.
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do
     sleep 0.2
-    size=$(wc -c <"$paint")
+    size=0
+    # A zero byte would end a read early.
+    while IFS= read -r -d '' part || [ -n "$part" ]; do size=$((size + ${#part} + 1)); done <"$paint"
     [ "$size" -gt 0 ] && [ "$size" = "$last" ] && break
     last=$size
     kill -0 "$watch" 2>/dev/null || break
@@ -201,7 +208,12 @@ fi
 read_words || { [ -n "$turn" ] && leave_typed; kill_it; }
 [ -z "$words" ] || leave_typed
 # One key per letter. Git Bash rewrites a lone / into a Windows path without MSYS_NO_PATHCONV.
-keys=$(printf '%s\n' "$command" | fold -w1 | sed 's/^ $/space/')
+keys="" back="" rest=$command
+while [ -n "$rest" ]; do
+  key=${rest%"${rest#?}"} rest=${rest#?}
+  [ "$key" != " " ] || key=space
+  keys="$keys $key" back="$back backspace"
+done
 MSYS_NO_PATHCONV=1 hc keys "$address" $keys >/dev/null 2>&1 || kill_it
 # Enter sends whatever is in the box, so it's read once more, a few times over
 # since the command is drawn a moment after it's typed.
@@ -213,7 +225,7 @@ if [ "$words" != "$command" ]; then
   mine=""
   case "$command" in "$words"*) mine=1 ;; esac
   case "$words" in *"$command") mine=1 ;; esac
-  [ -z "$mine" ] || hc keys "$address" $(printf '%s\n' $keys | sed 's/.*/backspace/') >/dev/null 2>&1
+  [ -z "$mine" ] || hc keys "$address" $back >/dev/null 2>&1
   [ -z "$words" ] && [ -z "$turn" ] && kill_it
   leave_typed
 fi
@@ -235,7 +247,8 @@ while [ "$tries" -gt 0 ]; do
   if [ -n "$pid" ]; then
     [ "$(pid_now)" != "$shell" ] || { echo exited; exit 0; }
   fi
-  live=$(hc get "$address" --json 2>/dev/null | jq -r '.state // empty' | tr -d '\r')
+  live=$(hc get "$address" --json 2>/dev/null | jq -r '.state // empty')
+  live=${live%$cr}
   if [ -n "$live" ] && [ "$live" != live ]; then
     echo exited
     exit 0

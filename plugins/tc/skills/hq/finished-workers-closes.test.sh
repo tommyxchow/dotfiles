@@ -245,8 +245,10 @@ grep -q "^t19${tab}3${tab}1${tab}until${tab}" "$state/kept" || { echo "FAIL  --a
 
 # Whether a close says something still runs, on the function alone, since each would take a worker of its own
 # above. still-running.test.mjs has the many ways to say it.
-eval "$(sed -n '/^close_leaves_running() {/,/^}/p' "$script")"
+eval "$(sed -n -e '/^nl=/p' -e '/^slurp() {/,/^}/p' -e '/^split() {/,/^}/p' -e '/^any_line() {/,/^}/p' \
+  -e '/^an_address=/p' -e '/^close_leaves_running() {/,/^}/p' "$script")"
 here=$(dirname "$script")
+. "$here/board.sh"
 says_running() {
   printf '%s\n' "$1" >"$tmp/said.md"
   (closes="$tmp/none" name=x address=t0 server_list=""; close_leaves_running "$tmp/said.md")

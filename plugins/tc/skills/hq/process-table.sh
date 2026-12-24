@@ -9,10 +9,13 @@
 # instead, with folders in forward slashes and no trailing slash. A parent pid
 # of 0 or 1 means the parent has ended: macOS hands an orphan to launchd (1),
 # and process-table.ps1 prints 0 for a Windows parent that is gone.
-here="$(cd "$(dirname "$0")" && pwd)"
+# $HQ_OS holds what uname says when a script that runs several of these asked already.
+self=${0//\\//}
+case "$self" in */*) here=$(cd "${self%/*}" && pwd) ;; *) here=$PWD ;; esac
+HQ_OS=${HQ_OS:-$(uname -s)}
 
 if [ "$1" != --full ]; then
-  case "$(uname -s)" in
+  case "$HQ_OS" in
     MINGW* | MSYS* | CYGWIN*)
       powershell.exe -NoProfile -NonInteractive -Command \
         'Get-CimInstance Win32_Process | ForEach-Object { "{0} {1} {2}" -f $_.ProcessId, $_.ParentProcessId, $_.CommandLine }' |
@@ -23,11 +26,11 @@ if [ "$1" != --full ]; then
   exit
 fi
 
-case "$(uname -s)" in
+case "$HQ_OS" in
   MINGW* | MSYS* | CYGWIN*)
     powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass \
       -File "$(cygpath -w "$here/process-table.ps1")" |
-      tr -d '\r' | awk 'BEGIN { FS = OFS = "\t" } { gsub(/\\/, "/", $5); sub(/\/$/, "", $5); print }'
+      awk 'BEGIN { FS = OFS = "\t" } { gsub(/\r/, ""); gsub(/\\/, "/", $5); sub(/\/$/, "", $5); print }'
     ;;
   *)
     # comm goes last in its own listing, since a name like "Google Chrome

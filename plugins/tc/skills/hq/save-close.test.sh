@@ -128,7 +128,7 @@ expect "details already in the error text, glob characters and all, aren't repea
   'Turn stopped on server_error, with no close: API Error: 529 [overloaded]* from the API'
 # finished-workers.sh keeps a worker whose close is a notice by matching its
 # first line, so every notice shape must match that script's pattern.
-pattern=$(grep -o "grep -qE '[^']*'" "$here/finished-workers.sh" | grep 'with no close' | sed "s/^grep -qE '//; s/'\$//")
+pattern=$(sed -n "s/^stop_notice='\(.*\)'\$/\1/p" "$here/finished-workers.sh")
 unmatched=""
 for payload in "$rate_limit" "$esc" '{"hook_event_name": "Interrupt", "source": "system", "reason": "other"}' '{"hook_event_name": "StopFailure"}'; do
   reset; started nav-flicker; ended "$payload"

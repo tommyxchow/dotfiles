@@ -41,7 +41,8 @@
 # The chrome-devtools helper connected to Tommy's own Chrome never counts, in
 # any mode: every session shares it, and ending it costs a new Allow.
 # Portable to Git Bash on Windows and bash 3.2 on macOS.
-here="$(cd "$(dirname "$0")" && pwd)"
+self=${0//\\//}
+case "$self" in */*) here=$(cd "${self%/*}" && pwd) ;; *) here=$PWD ;; esac
 set -o pipefail
 
 mode=list area="" agent="" min_age=600 since=0
@@ -60,7 +61,7 @@ case "$1" in
     esac
     # awk would read a backslash in -v as an escape, so hc's C:\ form is
     # turned around here.
-    area=$(printf '%s' "$2" | tr '\\' '/') agent=$3 min_age=0
+    area=${2//\\//} agent=$3 min_age=0
     shift 3
     ;;
   --started)
@@ -68,7 +69,7 @@ case "$1" in
     case "$3" in '' | *[!0-9]* | 0* | 1) echo "orphans: no agent pid to trace from" >&2; exit 2 ;; esac
     case "$4" in '' | *[!0-9]*) echo "usage: orphans.sh --started <worktree> <agent pid> <seconds>" >&2; exit 2 ;; esac
     mode=started min_age=0
-    area=$(printf '%s' "$2" | tr '\\' '/') agent=$3 since=$4
+    area=${2//\\//} agent=$3 since=$4
     shift 4
     ;;
   "") ;;
@@ -80,56 +81,58 @@ esac
 ending=" $* "
 
 fold=""
-case "$(uname -s)" in
+export HQ_OS="${HQ_OS:-$(uname -s)}"
+case "$HQ_OS" in
   MINGW* | MSYS* | CYGWIN*) fold=1 ;;
 esac
 
-# An empty $tmp would put the table in the folder this runs from.
-tmp=$(mktemp) || { echo "orphans: no temp file could be made, so leftover processes weren't checked"; exit 1; }
-trap 'rm -f "$tmp" "$tmp.table"' EXIT
-
-# The process table takes most of the time, so it runs while the rest is read.
-# A caller with several sessions to look at can make it once, in $ORPHANS_TABLE,
-# and with $ORPHANS_ANYWHERE set --started counts what the agent runs outside the folder too.
-if [ -n "$ORPHANS_TABLE" ]; then
-  cp "$ORPHANS_TABLE" "$tmp.table" &
-else
-  bash "$here/process-table.sh" --full >"$tmp.table" 2>/dev/null &
-fi
-reader=$!
-terminals=$(hc ls --json 2>/dev/null) || {
-  echo "orphans: hc ls failed, so leftover processes weren't checked"
-  exit 1
-}
-# Folders a live terminal works in. A terminal hc no longer runs is exited,
-# and the ones being ended with the worker don't count.
-live=$(printf '%s' "$terminals" | jq -r --arg ending "$ending" '.terminals[]
-  | .address as $address
-  | select((.state // "live") == "live" and ($ending | contains(" \($address) ") | not))
-  | "live\t\(.cwd)"' | tr -d '\r') || exit 1
 # The worktrees root, home, and temp folders, in the form the process table
 # and hc print them: C:/Users/... on Windows, all in one cygpath call.
 set -- "$HOME/.herdr/worktrees" "$HOME"
 for dir in "$TMPDIR" "$TEMP" "$TMP"; do [ -n "$dir" ] && set -- "$@" "$dir"; done
 if [ -n "$fold" ]; then
   places=$(cygpath -m "$@")
+  places=${places//$'\r'/}
 else
   # On Windows /tmp is the user's temp folder, which TEMP already names.
   set -- "$@" /tmp /private/tmp
   case "$TMPDIR" in /var/*) set -- "$@" "/private$TMPDIR" ;; esac
-  places=$(printf '%s\n' "$@")
+  places=""
+  for dir in "$@"; do places=$places$dir$'\n'; done
 fi
-places=$(printf '%s\n' "$places" | tr -d '\r' | awk 'NR == 1 { print "root\t" $0; next } NR == 2 { print "home\t" $0; next } { print "temp\t" $0 }')
+# Folders a live terminal works in. A terminal hc no longer runs is exited,
+# and the ones being ended with the worker don't count. --end-shared goes by the
+# agent alone, but still stops nothing while hc doesn't answer.
+live=""
+case "$mode" in
+  list | end | shared)
+    live=$(hc ls --json 2>/dev/null) || {
+      echo "orphans: hc ls failed, so leftover processes weren't checked"
+      exit 1
+    }
+    live=$(jq -r --arg ending "$ending" '.terminals[]
+      | .address as $address
+      | select((.state // "live") == "live" and ($ending | contains(" \($address) ") | not))
+      | "live\t\(.cwd)"' <<<"$live") || exit 1
+    live=${live//$'\r'/}
+    ;;
+esac
 
-wait "$reader"
-if [ ! -s "$tmp.table" ]; then
-  echo "orphans: couldn't read the process table, so leftover processes weren't checked"
-  exit 1
-fi
-
-{
-  printf '%s\n' "$live" "$places"
-  cat "$tmp.table"
+# The folders come before the process table, each under what it is. The table
+# takes most of the time, so a caller with several sessions to look at can make
+# it once, in $ORPHANS_TABLE. With $ORPHANS_ANYWHERE set, --started counts what
+# the agent runs outside the folder too. This gives the listing, or in the other
+# modes a row for each process, the deepest first, so a child is stopped before
+# the parent whose end could take it along and free its pid for another process.
+rows=$({
+  printf '%s\n' "$live"
+  n=0
+  while IFS= read -r dir; do
+    n=$((n + 1))
+    # Bash 3.2 ends $( at a bare pattern's ), so each has both.
+    case "$n" in (1) printf 'root\t%s\n' "$dir" ;; (2) printf 'home\t%s\n' "$dir" ;; (*) printf 'temp\t%s\n' "$dir" ;; esac
+  done <<<"${places%$'\n'}"
+  [ -n "$ORPHANS_TABLE" ] || bash "$here/process-table.sh" --full 2>/dev/null || :
 } | awk -v mode="$mode" -v area="$area" -v agent="$agent" -v min_age="$min_age" -v since="$since" -v anywhere="${ORPHANS_ANYWHERE:-}" -v fold="$fold" '
   BEGIN { FS = OFS = "\t" }
   function norm(path) {
@@ -267,6 +270,7 @@ fi
       return "~" substr(path, n + 1)
     return path
   }
+  $0 == "" { next }
   $1 == "live" { live[++nlive] = norm($2); next }
   $1 == "root" { root = norm($2); next }
   $1 == "home" { home = norm($2); next }
@@ -282,6 +286,7 @@ fi
     order[++n] = p
   }
   END {
+    if (!n) exit 3
     if (mode != "list") area = norm(area)
     for (i = 1; i <= n; i++) {
       p = order[i]
@@ -318,31 +323,45 @@ fi
       head = p
       depth[p] = 0
       for (step = 0; step < 30 && (parent[head] in orphan); step++) { head = parent[head]; depth[p]++ }
-      if (mode != "list") print depth[p], p, kind(p), shown(cwd[p]), substr(args[p], 1, 100)
-      else if (head != p) under[head]++
+      if (depth[p] > deepest) deepest = depth[p]
+      if (head != p) under[head]++
     }
-    if (mode != "list") exit
+    if (mode != "list") {
+      for (step = deepest + 0; step >= 0; step--) for (i = 1; i <= n; i++) {
+        p = order[i]
+        if ((p in orphan) && depth[p] == step) print p, kind(p), shown(cwd[p]), substr(args[p], 1, 100)
+      }
+      exit
+    }
     for (i = 1; i <= n; i++) {
       p = order[i]
       if (!(p in orphan) || (parent[p] in orphan)) continue
       extra = under[p] ? ", and " under[p] " more under it" : ""
       printf "orphan %s %s, up %s, in %s%s: %s\n", kind(p), p, took(age[p]), shown(cwd[p]), extra, substr(args[p], 1, 100)
     }
-  }' >"$tmp" || { echo "orphans: couldn't sort the process table"; exit 1; }
+  }' - ${ORPHANS_TABLE:+"$ORPHANS_TABLE"} 2>/dev/null)
+case "$?" in
+  0) ;;
+  3)
+    echo "orphans: couldn't read the process table, so leftover processes weren't checked"
+    exit 1
+    ;;
+  *)
+    echo "orphans: couldn't sort the process table"
+    exit 1
+    ;;
+esac
+[ -n "$rows" ] || exit 0
 
 if [ "$mode" = list ]; then
-  cat "$tmp"
+  printf '%s\n' "$rows"
   exit 0
 fi
-[ -s "$tmp" ] || exit 0
-# Deepest first, so a child is stopped before the parent whose end could take
-# it along and free its pid for another process.
-sort -t "$(printf '\t')" -k1,1nr -s "$tmp" >"$tmp.sorted" && mv -f "$tmp.sorted" "$tmp"
 
 if [ "$mode" = started ]; then
-  while IFS=$'\t' read -r _ pid what at command; do
+  while IFS=$'\t' read -r pid what at command; do
     echo "would stop $what $pid in $at: $command"
-  done <"$tmp"
+  done <<<"$rows"
   exit 0
 fi
 
@@ -351,7 +370,8 @@ fi
 # doesn't take its children with it, so each pid gets its own taskkill; one
 # that fails counts as stopped once tasklist no longer shows it. Elsewhere
 # TERM goes first, then KILL to whatever is still up after three seconds.
-pids=$(cut -f2 "$tmp")
+pids=""
+while IFS=$'\t' read -r pid _; do pids="$pids $pid"; done <<<"$rows"
 failed=" "
 if [ -n "$fold" ]; then
   for pid in $pids; do
@@ -371,9 +391,9 @@ else
     for pid in $up; do env kill -0 "$pid" 2>/dev/null && failed="$failed$pid "; done
   fi
 fi
-while IFS=$'\t' read -r _ pid what at command; do
+while IFS=$'\t' read -r pid what at command; do
   case "$failed" in
     *" $pid "*) echo "could not stop $what $pid in $at: $command" ;;
     *) echo "stopped $what $pid in $at: $command" ;;
   esac
-done <"$tmp"
+done <<<"$rows"

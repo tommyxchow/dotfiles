@@ -46,27 +46,35 @@ mkdir -p "$stub/bin" "$state/closes"
 # input box with the words in $stub/box-<terminal>, which keys change, and enter
 # moves to sent-<terminal>. $stub/joins-<terminal> holds words someone types
 # just before the next keys, and $stub/menu-<terminal> hides the box.
+# It uses bash alone where it can, since a run asks it many times over.
 cat >"$stub/bin/hc" <<'EOF'
 #!/bin/bash
+nl=$'\n'
+# has <file> <line>: whether the file holds that line. read_all <file>: its text into $REPLY.
+read_all() { REPLY=""; [ ! -f "$1" ] || IFS= read -r -d '' REPLY <"$1"; }
+has() { read_all "$1"; case "$nl$REPLY" in *"$nl$2$nl"*) return 0 ;; esac; return 1; }
 case "$1" in
   ls)
-    calls=$(cat "$STUB/ls-calls" 2>/dev/null || echo 0)
+    read_all "$STUB/ls-calls"
+    calls=${REPLY%"$nl"} calls=${calls:-0}
     echo $((calls + 1)) >"$STUB/ls-calls"
     moved=/dev/null arrived=/dev/null
     [ "$calls" -gt 0 ] && [ -s "$STUB/moved" ] && moved="$STUB/moved"
     [ "$calls" -gt 0 ] && [ -s "$STUB/arrived.json" ] && arrived="$STUB/arrived.json"
-    jq --rawfile moved "$moved" --slurpfile arrived "$arrived" '.terminals |= (map(
+    if [ "$moved$arrived" = /dev/null/dev/null ]; then read_all "$STUB/ls.json"; printf '%s' "$REPLY"; exit; fi
+    exec jq --rawfile moved "$moved" --slurpfile arrived "$arrived" '.terminals |= (map(
       .address as $a | if ($moved | split("\n") | any(. == $a)) then .turn += 1 else . end) + ($arrived[0] // []))' "$STUB/ls.json" ;;
   get)
     echo "$2" >>"$STUB/gets"
-    busy=false
-    grep -qx "$2" "$STUB/busy" 2>/dev/null && busy=true
-    quit=false
-    grep -qx "keys $2 enter" "$STUB/log" 2>/dev/null && ! grep -qx "$2" "$STUB/stuck" 2>/dev/null && quit=true
-    resumed=false
-    child=$(awk -v t="$2" '$1 == t { print $2 }' "$STUB/resumes" 2>/dev/null)
-    [ -n "$child" ] && grep -qx "kill $child" "$STUB/log" 2>/dev/null && resumed=true
-    jq --arg t "$2" --argjson busy "$busy" --argjson quit "$quit" --argjson resumed "$resumed" '.terminals[] | select(.address == $t)
+    busy=false quit=false resumed=false
+    has "$STUB/busy" "$2" && busy=true
+    has "$STUB/log" "keys $2 enter" && ! has "$STUB/stuck" "$2" && quit=true
+    if [ -f "$STUB/resumes" ]; then
+      while read -r worker child; do
+        [ "$worker" = "$2" ] && has "$STUB/log" "kill $child" && resumed=true
+      done <"$STUB/resumes"
+    fi
+    exec jq --arg t "$2" --argjson busy "$busy" --argjson quit "$quit" --argjson resumed "$resumed" '.terminals[] | select(.address == $t)
       | if $resumed then .status = "working" | .turn += 1 else . end
       | {address, status: (if $quit then null else {state: .status, app: .agent} end), turn, status_ms, pid: (1000 + (.address[1:] | tonumber)), foreground: {pid: (1000 + (.address[1:] | tonumber))},
          state: (if $quit then "finished" else "live" end),
@@ -78,8 +86,11 @@ case "$1" in
     echo "keys $*" >>"$STUB/log"
     t=$1
     shift
-    words=$(cat "$STUB/joins-$t" "$STUB/box-$t" 2>/dev/null)
-    rm -f "$STUB/joins-$t"
+    read_all "$STUB/joins-$t"
+    words=$REPLY
+    read_all "$STUB/box-$t"
+    words=$words$REPLY
+    [ ! -f "$STUB/joins-$t" ] || rm -f "$STUB/joins-$t"
     for key in "$@"; do
       case $key in
         enter) echo "$words" >"$STUB/sent-$t"; words="" ;;
@@ -89,8 +100,9 @@ case "$1" in
     done
     printf '%s' "$words" >"$STUB/box-$t" ;;
   attach) # --observe <terminal>
-    rule=$(printf '%030d' 0 | sed 's/0/─/g')
-    if [ -f "$STUB/menu-$3" ]; then echo "Pick a model"; else printf '%s\n❯ %s\n%s\n' "$rule" "$(cat "$STUB/box-$3" 2>/dev/null)" "$rule"; fi
+    rule=──────────────────────────────
+    read_all "$STUB/box-$3"
+    if [ -f "$STUB/menu-$3" ]; then echo "Pick a model"; else printf '%s\n❯ %s\n%s\n' "$rule" "$REPLY" "$rule"; fi
     exec sleep 30 ;;
 esac
 EOF
@@ -225,7 +237,8 @@ apply() {
 
 # expect <hint> <name> <what the case shows>
 expect() {
-  if ! printf '%s\n' "$out" | grep -qE "^$1 +$2 \("; then
+  local row="$nl$1 *$2 \\("
+  if ! [[ $nl$out =~ $row ]]; then
     echo "FAIL  $3: wanted $1 for $2, got: $(printf '%s\n' "$out" | grep -E " $2 \(" || echo nothing)"
     failed=1
   fi
@@ -250,10 +263,10 @@ unasked() {
 finish() {
   local t
   for t in $gone; do
-    printf '%s\n' "$log" | grep -qx "rm $t" || { echo "FAIL  --apply removes $t"; failed=1; }
+    case "$nl$log$nl" in *"${nl}rm $t$nl"*) ;; *) false ;; esac || { echo "FAIL  --apply removes $t"; failed=1; }
   done
   for t in $kept; do
-    printf '%s\n' "$log" | grep -q " $t\$" && { echo "FAIL  --apply leaves $t alone"; failed=1; }
+    case "$log$nl" in *" $t$nl"*) ;; *) false ;; esac && { echo "FAIL  --apply leaves $t alone"; failed=1; }
   done
   if [ "$failed" = 0 ]; then
     echo "All $(basename "$0" .test.sh) tests pass."
@@ -263,3 +276,4 @@ finish() {
   exit "$failed"
 }
 tab=$(printf '\t')
+nl=$'\n'

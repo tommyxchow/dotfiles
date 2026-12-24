@@ -66,13 +66,15 @@ fi
 # Without this, a failed gh lookup would hide behind the jq that reads it.
 set -o pipefail
 
-here="$(cd "$(dirname "$0")" && pwd)"
+self=${0//\\//}
+case "$self" in */*) here=$(cd "${self%/*}" && pwd) ;; *) here=$PWD ;; esac
+# Asked once for every script this one runs, which all need it.
+export HQ_OS="${HQ_OS:-$(uname -s)}"
 state="$HOME/.local/state/hq"
 closes="$state/closes"
 board="$state/board.md"
 kept="$state/kept"
 . "$here/board.sh"
-pr_fields='.[] | "\(.state) \(.number) \(.url)"'
 # Whether a terminal works in the folder $c or below it, in jq. hc gives one
 # terminal's folder as C:\Users\... and another's as C:/Users/... (seen
 # 2026-12-20), so both sides compare with forward slashes, no trailing one, and
@@ -87,17 +89,88 @@ agents='def is_agent: .status != null
     or ((.state // "live") == "live" and (.turn // 0) == 0 and (.agent // "" | test("^(claude|opencode|codex)")));
   def at_work: is_agent and .status != "done" and .status != "idle";'
 
+nl=$'\n' cr=$'\r' tab=$'\t'
+
+# On Windows each $(...), pipe and outside command starts one to three programs, and a run
+# looks at every worker, so the helpers here use bash alone and leave their answer in a
+# variable. Until 2026-12-24 one run started about 900 programs.
+
+# slurp <file>: its text into $text, with no carriage returns.
+slurp() {
+  text=""
+  [ -f "$1" ] || return
+  # Fails at the end of a file with no zero byte, which is every one.
+  IFS= read -r -d '' text <"$1"
+  text=${text//$cr/}
+}
+# split <text>: its lines into $lines, the empty ones left out.
+split() {
+  local IFS=$nl
+  set -f
+  lines=($1)
+  set +f
+}
+# any_line <regex>: whether one of $lines fits it.
+any_line() {
+  local l
+  for l in "${lines[@]}"; do [[ $l =~ $1 ]] && return 0; done
+  return 1
+}
+# found <regex> <group>: what that group matched in $lines into $REPLY, each once, a line each.
+found() {
+  local l whole before past had=""
+  for l in "${lines[@]}"; do
+    while [[ $l =~ $1 ]]; do
+      whole=${BASH_REMATCH[0]} REPLY=${BASH_REMATCH[$2]}
+      case "$nl$had" in *"$nl$REPLY$nl"*) ;; *) had=$had$REPLY$nl ;; esac
+      # On from the end of that group, since what follows it can open the next.
+      before=${l%%"$whole"*} past=${whole##*"$REPLY"}
+      l=${l:$((${#before} + ${#whole} - ${#past}))}
+    done
+  done
+  REPLY=${had%"$nl"}
+}
+# sorted: $REPLY's lines in order.
+sorted() { case "$REPLY" in *"$nl"*) REPLY=$(sort -u <<<"$REPLY") ;; esac; }
+# indented <text>: its lines, each moved under the worker they are about.
+indented() {
+  local l
+  [ -z "$1" ] || while IFS= read -r l; do printf '        %s\n' "$l"; done <<<"$1"
+}
+# saved_at <file>: when it was last written, in seconds, into $REPLY.
+saved_at() { REPLY=$(stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null); }
+time_now() { REPLY=${EPOCHSECONDS:-$(date +%s)}; }
+
 # A worker is a child of this terminal that runs an agent, which leaves out the
 # dev servers a worker or hq started. hc gives a server its program's name as
 # its agent, like pnpm, and no status, so status is what tells them apart.
 terminals=$(hc ls --json) || exit 1
 # The folder turns to forward slashes before @tsv, which would double each
-# backslash.
-workers=$(printf '%s' "$terminals" | jq -r --arg me "$HC_TERMINAL_ID" '
-  .terminals[]
+# backslash. After the worker's own fields, what the rules below need of the
+# other terminals, each a list with "-" for none, since read would join two
+# empty fields:
+#   how many other agents are at work in its folder, like the session it handed off to
+#   its terminals that run no agent
+#   those, and the ones $HC_TERMINAL_ID started in its folder
+#   its live terminals
+#   the agents it started
+#   the names of the other agents in its folder
+workers=$(jq -r --arg me "$HC_TERMINAL_ID" "$inside$agents"'
+  def list($by): map(.address) | join($by) | if . == "" then "-" else . end;
+  .terminals as $all | $all[]
   | select(.parent == $me and .agent != null and (.status == "done" or .status == "idle"))
-  | [.address, (.name // .address), (.cwd | gsub("\\\\"; "/")), .agent, .status, (.turn | tostring)] | @tsv') || exit 1
-workers=$(printf '%s' "$workers" | tr -d '\r')
+  | .address as $w | .cwd as $cwd
+  | [$all[] | select(.parent == $w)] as $own
+  | [$all[] | select(.address != $w and inside($cwd))] as $there
+  | [$w, (.name // $w), ($cwd | gsub("\\\\"; "/")), .agent, .status, (.turn | tostring),
+     ($there | map(select(at_work)) | length | tostring),
+     ($own | map(select(is_agent | not)) | list(" ")),
+     ([$all[] | select((is_agent | not) and (.parent == $w or (.parent == $me and inside($cwd))))] | list(" ")),
+     ($own | map(select((.state // "live") == "live")) | list(", ")),
+     ($own | map(select(is_agent)) | list(" ")),
+     ($there | map(select(.status != null and .name != null) | .name) | join(" ") | if . == "" then "-" else . end)]
+  | @tsv' <<<"$terminals") || exit 1
+workers=${workers//$cr/}
 
 if [ -z "$workers" ]; then
   [ -n "$apply" ] && rm -f "$kept"
@@ -107,17 +180,36 @@ if [ -z "$workers" ]; then
 fi
 
 # The Workers bullet that $1 opens, like "- nav-flicker: ..." or
-# "- nav-flicker (t4): ...", so another worker's line that mentions it
-# doesn't count as its own.
+# "- nav-flicker (t4): ...", into $line, so another worker's line that mentions
+# it doesn't count as its own.
 own_line() {
-  awk -v name="$1" 'index($0, "- " name) == 1 {
-    after = substr($0, length(name) + 3, 1)
-    if (after !~ /[A-Za-z0-9_-]/) { print; exit }
-  }'
+  local l after
+  line=""
+  for l in "${board_lines[@]}"; do
+    case "$l" in "- $1"*) ;; *) continue ;; esac
+    after=${l#"- $1"}
+    case "$after" in [A-Za-z0-9_-]*) continue ;; esac
+    line=$l
+    return
+  done
 }
 
-needs_you=$(section "Needs you")
-worker_lines=$(section "Workers")
+# The board's lines under $1, its header with them, into $under.
+board_part() {
+  local l on=""
+  under=()
+  for l in "${lines[@]}"; do
+    case "$l" in "## $1") on=1 ;; "## "*) on="" ;; esac
+    [ -z "$on" ] || under[${#under[@]}]=$l
+  done
+}
+slurp "$board"
+split "$text"
+board_part "Needs you"
+needs_you=""
+for l in "${under[@]}"; do needs_you=$needs_you$l$nl; done
+board_part Workers
+board_lines=("${under[@]}")
 
 # Whether a close asks me something: a Next block anywhere, an option a marked
 # recommended, which is how a worker gives a choice without a number or a Next
@@ -125,14 +217,34 @@ worker_lines=$(section "Workers")
 # in its last paragraph, or in the one before a note save-close.sh put below it.
 # A lettered list of picks to veto marks none, so it asks nothing, and neither
 # does a status report that only names another worker as blocked.
+next_block='^[*_ ]*Next[*_]*( \(|:|[*_ ]*$)'
+marked_pick='(^|[[:space:]])[*_`]*a[.)][*_`]*[[:space:]].*recommended'
+my_pick="(^|[^[:alnum:]])(my pick|I('|’)d (pick|take|go with))([^[:alnum:]]|\$)"
+an_ask="\\?([[:space:]\"')*_]|\$)|(^|[^[:alnum:]])(tell me|let me know|still open|want me to|should I|do you want|shall I)([^[:alnum:]]|\$)"
+# last_paragraph <text>: adds it to $last.
+last_paragraph() {
+  local all=$1
+  while [ "${all%"$nl"}" != "$all" ]; do all=${all%"$nl"}; done
+  last=$last${all##*"$nl$nl"}$nl
+}
+# close_asks: of the close in $close_text.
 close_asks() {
-  local last
-  grep -qE '^[*_ ]*Next[*_]*( \(|:|[*_ ]*$)' "$1" && return 0
-  grep -qiE '(^|[[:space:]])[*_`]*a[.)][*_`]*[[:space:]].*recommended' "$1" && return 0
-  grep -qiE "(^|[^[:alnum:]])(my pick|I('|’)d (pick|take|go with))([^[:alnum:]]|$)" "$1" && return 0
-  last=$(tr -d '\r' <"$1" | awk 'BEGIN { RS = "" } $0 == "## After that" { print last } { last = $0 } END { print last }')
-  printf '%s\n' "$last" |
-    grep -qiE "\?([[:space:]\"')*_]|$)|(^|[^[:alnum:]])(tell me|let me know|still open|want me to|should I|do you want|shall I)([^[:alnum:]]|$)"
+  local lines last="" rest="$nl$nl$close_text$nl$nl" mark="$nl$nl## After that$nl$nl" before said=0
+  split "$close_text"
+  any_line "$next_block" && return 0
+  shopt -s nocasematch
+  if ! any_line "$marked_pick" && ! any_line "$my_pick"; then
+    while :; do
+      before=${rest%%"$mark"*}
+      last_paragraph "$before"
+      [ "$before" != "$rest" ] || break
+      rest=$nl$nl${rest:$((${#before} + ${#mark}))}
+    done
+    split "$last"
+    any_line "$an_ask" || said=1
+  fi
+  shopt -u nocasematch
+  return "$said"
 }
 
 # Whether what its close asks is settled though the worker got no new turn:
@@ -145,14 +257,12 @@ question_settled() {
   # With no Needs you section, its silence says nothing.
   [ "$was_named" = 1 ] && [ -n "$needs_you" ] && return 0
   [ -n "$own" ] || return 1
-  for other in $(printf '%s' "$terminals" | jq -r --arg w "$address" --arg cwd "$cwd" "$inside"'.terminals[]
-    | select(.status != null and .address != $w and .name != null)
-    | select(inside($cwd)) | .name' | tr -d '\r'); do
+  for other in $neighbors; do
     [ "$closes/seen/$other.md" -nt "$close" ] && ! is_stop_notice "$closes/seen/$other.md" && return 0
   done
   return 1
 }
-close_still_asks() { close_asks "$close" && ! question_settled; }
+close_still_asks() { close_asks && ! question_settled; }
 
 # Whether a close leaves something running for me, like a dev server to try or
 # an upload, which the global rules keep up past the close: it gives an address
@@ -161,81 +271,82 @@ close_still_asks() { close_asks "$close" && ! question_settled; }
 # still-running.mjs reads. Anything but its "nothing" counts as a yes, since a wrong
 # keep only leaves a terminal open. The worker's last full close counts beside a
 # later note, like "CI passed".
+an_address='localhost:[0-9]+|https?://(localhost|[0-9]+(\.[0-9]+){3}|[^/[:space:]]+:[0-9]+)|[0-9]+(\.[0-9]+){3}:[0-9]+|(^|[^[:alpha:]])ports? [0-9]+'
 close_leaves_running() {
-  local file t
+  local file t text lines said
   for file in "$1" "$closes/reports/$name-$address.md"; do
     [ -f "$file" ] || continue
-    grep -qiE "localhost:[0-9]+|https?://(localhost|[0-9]+(\.[0-9]+){3}|[^/[:space:]]+:[0-9]+)|[0-9]+(\.[0-9]+){3}:[0-9]+|(^|[^[:alpha:]])ports? [0-9]+" "$file" && return 0
-    for t in $server_list; do
-      [ -n "$(lines_naming "$t" <"$file")" ] && return 0
-    done
-    [ "$(node "$here/still-running.mjs" <"$file" 2>/dev/null | tr -d '\r')" = nothing ] || return 0
+    slurp "$file"
+    split "$text"
+    shopt -s nocasematch
+    any_line "$an_address"
+    said=$?
+    shopt -u nocasematch
+    [ "$said" != 0 ] || return 0
+    for t in $server_list; do names_it "$text" "$t" && return 0; done
+    said=$(node "$here/still-running.mjs" <"$file" 2>/dev/null)
+    [ "${said%$cr}" = nothing ] || return 0
   done
   return 1
 }
-
-# How many other agents are at work in the worktree $1, in the hc ls answer on
-# stdin, like the session a worker handed off to.
-sharers_in() {
-  jq --arg w "$address" --arg cwd "$1" "$inside$agents"'
-    [.terminals[] | select(at_work and .address != $w)
-      | select(inside($cwd))]
-    | length' | tr -d '\r'
-}
-
-# The agents $address started, itself or through another, that are at work, in
-# the hc ls answer on stdin, since its end would take them along.
-busy_children() {
-  jq -r --arg w "$address" "$agents"'.terminals as $all
-    | def under($p): $all[] | select(.parent == $p) | ., under(.address);
-    [under($w) | select(at_work) | .name // .address]
-    | join(", ")' | tr -d '\r'
+# The same of this worker's close, read once.
+leaves_running() {
+  [ -n "$leaves" ] || { close_leaves_running "$close" && leaves=yes || leaves=no; }
+  [ "$leaves" = yes ]
 }
 
 # The first of $address and the agents it started whose input holds words
 # someone left unsent, or can't be read, which their end would send or lose.
 unsent_words() {
   local t
-  for t in "$address" $(printf '%s' "$terminals" | jq -r --arg w "$address" "$agents"'
-    .terminals[] | select(.parent == $w and is_agent) | .address' | tr -d '\r'); do
+  for t in "$address" $own_agents; do
     bash "$here/quit.sh" --look "$t" >/dev/null || { echo "$t"; return; }
   done
 }
 
-# How many background jobs hc still lists as working in the hc get answer on
-# stdin, like a CI watch a worker left running after its turn ended. Only hc
-# get carries them, and hc get also marks the worker's news seen, which would
-# take a finish hq's wait hasn't reported yet. So it runs only on a worker
-# whose close is already in closes/seen/, whose news has reached hq.
-background_jobs() {
-  jq '[(.records // {})[] | select(.state == "working")] | length' | tr -d '\r'
-}
-
 # Whether the worker's board line, past its name, says a message waits for its
 # next run, as a whole word so a task or worker named queued-jobs doesn't count.
-board_says_waiting() { printf '%s' "${line#*:}" | grep -qiw queued; }
+queued_word='(^|[^[:alnum:]_])queued([^[:alnum:]_]|$)'
+standing_word='(^|[ ,])standing([[:space:].,;]|$)'
+waits_word='^[[:space:]]*(me|tommy)([^[:alnum:]]|$)'
+# fits <text> <regex>: whether it does, in any case.
+fits() {
+  local said
+  shopt -s nocasematch
+  [[ $1 =~ $2 ]]
+  said=$?
+  shopt -u nocasematch
+  return "$said"
+}
+board_says_waiting() { fits "${line#*:}" "$queued_word"; }
 
 # Whether the board line marks the worker as a repo's standing edit worker,
 # which stays up between one-line instruction edits even when finished.
 # The word must start after a space or comma, so a task like "long-standing
 # bug" doesn't count.
-board_says_standing() { printf '%s' "${line#*:}" | grep -qiE '(^|[ ,])standing([[:space:].,;]|$)'; }
+board_says_standing() { fits "${line#*:}" "$standing_word"; }
 
 # Sets $who to whom the worker's board line says it waits on, from its last
 # " · <who>", and succeeds when that is someone other than the worker, nobody,
 # or hq, like me, CI, or a reviewer.
 waits_on_someone_else() {
   case "$line" in *" · "*) ;; *) return 1 ;; esac
-  who=$(printf '%s' "${line##* · }" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:].]*$//')
-  case "$(printf '%s' "$who" | tr 'A-Z' 'a-z')" in
-    "" | nobody | none | worker | "the worker" | hq | "$name") return 1 ;;
-  esac
+  who=${line##* · }
+  while [[ $who == [[:space:]]* ]]; do who=${who#?}; done
+  while [[ $who == *[[:space:].] ]]; do who=${who%?}; done
+  fits "$who" '^(nobody|none|worker|the worker|hq)?$' && return 1
+  local itself
+  shopt -s nocasematch
+  [[ $who == "$name" ]]
+  itself=$?
+  shopt -u nocasematch
+  [ "$itself" != 0 ]
 }
 
 # Whether the board line's last " · <who>" is me.
 waits_on_me() {
   case "$line" in *" · "*) ;; *) return 1 ;; esac
-  printf '%s' "${line##* · }" | grep -qiE '^[[:space:]]*(me|tommy)([^[:alnum:]]|$)'
+  fits "${line##* · }" "$waits_word"
 }
 
 # What the worker started that still runs in the worktree it shares with a
@@ -246,28 +357,36 @@ waits_on_me() {
 # dev tool orphans.sh knows, since that could be anyone's daemon. A lookup
 # that fails counts as something running.
 still_holds() {
-  local child saved out
-  child=$(printf '%s' "$terminals" | jq -r --arg w "$address" \
-    '[.terminals[] | select(.parent == $w and (.state // "live") == "live") | .address] | join(", ")' | tr -d '\r')
-  [ -n "$child" ] && { echo "its terminal $child"; return; }
-  saved=$(stat -c %Y "$close" 2>/dev/null || stat -f %m "$close" 2>/dev/null)
-  out=$(bash "$here/orphans.sh" --started "$cwd" "${pid:-0}" $(($(date +%s) - ${saved:-0})) 2>/dev/null) ||
+  local saved out
+  [ -n "$own_live" ] && { echo "its terminal $own_live"; return; }
+  saved_at "$close" && saved=$REPLY
+  time_now
+  out=$(bash "$here/orphans.sh" --started "$cwd" "${pid:-0}" $((REPLY - ${saved:-0})) 2>/dev/null) ||
     { echo "something this script couldn't look up"; return; }
-  printf '%s\n' "$out" | grep '^would stop ' |
-    sed -e 's/^would stop //' -e 's/ in .*//' | head -n 1
+  split "$out"
+  for out in "${lines[@]}"; do
+    case "$out" in "would stop "*) ;; *) continue ;; esac
+    out=${out#would stop }
+    printf '%s\n' "${out%% in *}"
+    return
+  done
 }
 
 # Whether Needs you names the worker, or a ticket or PR that its board line or
 # its open PRs name, like ABC-123, #41, or a PR link.
+a_reference='[A-Z][A-Z0-9]+-[0-9]+|#[0-9]+|https://[^[:space:])]+/pull/[0-9]+'
 needs_you_names_its_work() {
-  local ref
-  [ -n "$(printf '%s\n' "$needs_you" | lines_naming "$name")" ] && return 0
-  for ref in $({
-    printf '%s\n' "${line#*:}"
-    printf '%s\n' "$prs" | awk '$1 == "OPEN" { print "#" $2; print $3 }'
-  } | grep -oE '[A-Z][A-Z0-9]+-[0-9]+|#[0-9]+|https://[^[:space:])]+/pull/[0-9]+' | sort -u); do
-    [ -n "$(printf '%s\n' "$needs_you" | lines_naming "$ref")" ] && return 0
+  local ref lines l
+  names_it "$needs_you" "$name" && return 0
+  split "$prs"
+  for l in "${lines[@]}"; do
+    case "$l" in "OPEN "*) ;; *) continue ;; esac
+    l=${l#OPEN }
+    names_it "$needs_you" "#${l%% *}" || names_it "$needs_you" "${l#* }" && return 0
   done
+  split "${line#*:}"
+  found "$a_reference" 0
+  for ref in $REPLY; do names_it "$needs_you" "$ref" && return 0; done
   return 1
 }
 
@@ -275,8 +394,12 @@ needs_you_names_its_work() {
 # status from taking the index lock, which could fail a commit another session
 # is making. Finder's .DS_Store isn't work.
 has_uncommitted() {
-  [ -n "$(git --no-optional-locks -C "$1" status --porcelain 2>/dev/null |
-    grep -vE '^\?\? (.*/)?\.DS_Store$' | head -n 1)" ]
+  local lines l
+  split "$(git --no-optional-locks -C "$1" status --porcelain 2>/dev/null)"
+  for l in "${lines[@]}"; do
+    case "$l" in "?? .DS_Store" | "?? "*/.DS_Store) ;; *) return 0 ;; esac
+  done
+  return 1
 }
 
 # Whether a finished worker that only an open PR keeps can end for now, as the
@@ -285,50 +408,117 @@ can_pause() {
   waits_on_someone_else || return 1
   needs_you_names_its_work && return 1
   close_still_asks && return 1
-  [ "${servers:-0}" != 0 ] && close_leaves_running "$close" && return 1
+  [ "${servers:-0}" != 0 ] && leaves_running && return 1
   [ "${sharers:-0}" = 0 ] && [ -z "$lookup_failed" ] && [ -z "$unpushed$joined" ] || return 1
   ! has_uncommitted "$cwd"
 }
 
-# The numbers of this worker's PRs in one state, like "#41, #44".
-numbers() { [ -z "$prs" ] || printf '%s\n' "$prs" | awk -v state="$1" '$1 == state { printf "%s#%s", sep, $2; sep = ", " }'; }
+# The numbers of this worker's PRs in each state, like "#41, #44", into $open,
+# $merged and $unplaced.
+number_prs() {
+  local lines l n
+  open="" merged="" unplaced=""
+  split "$prs"
+  for l in "${lines[@]}"; do
+    n=${l#* } n="#${n%% *}"
+    case "$l" in
+      "OPEN "*) open=$open${open:+, }$n ;;
+      "MERGED "*) merged=$merged${merged:+, }$n ;;
+      "UNPLACED "*) unplaced=$unplaced${unplaced:+, }$n ;;
+    esac
+  done
+}
 
-# A checkout's remote default branch, like origin/main, or nothing when it
-# can't be told.
-default_ref() {
-  local ref
-  ref=$(git -C "$1" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)
-  if [ -n "$ref" ]; then
-    printf '%s' "$ref"
-  elif git -C "$1" rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
-    printf 'origin/main'
-  elif git -C "$1" rev-parse --verify --quiet origin/master >/dev/null 2>&1; then
-    printf 'origin/master'
+# look_at <folder>: what one git call says of its checkout: its $git_dir, the
+# $common_dir its worktrees share, and the $on_branch it has out. Fails when it
+# can't be read as one. A run asks once for each folder.
+looked=() looked_facts=()
+look_at() {
+  local i facts
+  for ((i = 0; i < ${#looked[@]}; i++)); do [ "${looked[i]}" != "$1" ] || break; done
+  if [ "$i" = "${#looked[@]}" ]; then
+    facts=$(git -C "$1" rev-parse --path-format=absolute --git-dir --git-common-dir --symbolic-full-name HEAD 2>/dev/null)
+    facts=${facts//$cr/}
+    case "$facts" in
+      "" | *"$nl"*"$nl"refs/heads/*) ;;
+      # No branch is out, or it has no commit yet.
+      *"$nl"*)
+        [[ $facts != *"$nl"*"$nl"* ]] || facts=${facts%"$nl"*}
+        facts=$facts$nl"refs/heads/$(git -C "$1" branch --show-current 2>/dev/null)" ;;
+      *) facts="" ;;
+    esac
+    looked[i]=$1 looked_facts[i]=${facts//$cr/}
   fi
+  facts=${looked_facts[i]}
+  git_dir=${facts%%"$nl"*} on_branch=${facts##*"$nl"refs/heads/}
+  common_dir=${facts#*"$nl"} common_dir=${common_dir%%"$nl"*}
+  [ -n "$facts" ]
+}
+
+# default_ref <folder>: its checkout's remote default branch, like origin/main,
+# into $into, or nothing when it can't be told. Asked once for each repo.
+defaults=""
+default_ref() {
+  into=""
+  look_at "$1" || return 0
+  case "$defaults" in
+    *"$nl$common_dir$tab"*)
+      into=${defaults#*"$nl$common_dir$tab"} into=${into%%"$nl"*}
+      return ;;
+  esac
+  into=$(git -C "$1" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)
+  into=${into%$cr}
+  if [ -n "$into" ]; then
+    :
+  elif git -C "$1" rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
+    into=origin/main
+  elif git -C "$1" rev-parse --verify --quiet origin/master >/dev/null 2>&1; then
+    into=origin/master
+  fi
+  defaults=$defaults$nl$common_dir$tab$into$nl
 }
 
 # A linked worktree belongs to one worker. A main checkout may be shared with
 # me and other sessions, so its loose changes can't be pinned on this worker.
-is_own_worktree() {
-  local dirs
-  dirs=$(git -C "$1" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null) || return 1
-  dirs=${dirs//$'\r'/}
-  [ "${dirs%%$'\n'*}" != "${dirs#*$'\n'}" ]
+is_own_worktree() { look_at "$1" && [ "$git_dir" != "$common_dir" ]; }
+
+# head_log <folder>: what its HEAD went through, "<commit> <what happened>" a
+# line, into $log. past_branches: the branches it left, into $REPLY.
+logged=""
+head_log() {
+  [ "$1" != "$logged" ] || return 0
+  logged=$1
+  log=$(git -C "$1" reflog show HEAD --format='%H %gs' 2>/dev/null)
+  log=${log//$cr/}
+}
+past_branches() {
+  local lines
+  head_log "$1"
+  split "$log"
+  found '^[^ ]+ checkout: moving from ([^ ]*) to ' 1
 }
 
-# joined_into <checkout>: the branch that took this checkout's last commit, from
+# joined_into <checkout>: sets $joined to the branch that took its last commit, from
 # the "<full sha> <branch>" line the session landing it adds to
 # ~/.local/state/hq/joined. Comparing patches can't tell, since a conflict
 # changes them. A commit made after the one it took, or a branch that is gone,
 # finds nothing, so the worker is left open.
 joined_into() {
-  local head into
-  [ -f "$state/joined" ] || return 0
-  head=$(git -C "$1" rev-parse --verify --quiet HEAD | tr -d '\r')
+  local head into="" sha branch lines l text
+  joined=""
+  slurp "$state/joined"
+  [ -n "$text" ] || return 0
+  head=$(git -C "$1" rev-parse --verify --quiet HEAD)
+  head=${head%$cr}
   [ -n "$head" ] || return 0
-  into=$(tr -d '\r' <"$state/joined" | awk -v h="$head" '$1 == h { b = $2 } END { print b }')
-  [ -n "$into" ] && [ "$into" != "$(git -C "$1" branch --show-current)" ] &&
-    git -C "$1" rev-parse --verify --quiet "refs/heads/$into" >/dev/null && printf '%s\n' "$into"
+  split "$text"
+  for l in "${lines[@]}"; do
+    read -r sha branch _ <<<"$l"
+    [ "$sha" != "$head" ] || into=$branch
+  done
+  look_at "$1"
+  [ -n "$into" ] && [ "$into" != "$on_branch" ] &&
+    git -C "$1" rev-parse --verify --quiet "refs/heads/$into" >/dev/null && joined=$into
   return 0
 }
 
@@ -337,7 +527,7 @@ joined_into() {
 # set for a path only the close names.
 unpushed_in() {
   local path="$1" sha
-  if ! git -C "$path" rev-parse --git-dir >/dev/null 2>&1; then
+  if ! look_at "$path"; then
     # Nothing was inspected, so it can't pass as clean: a path from the close
     # may be a real worktree that was parsed wrong, and a worker whose own
     # folder isn't a checkout did its work somewhere this script can't see.
@@ -352,33 +542,63 @@ unpushed_in() {
     if has_uncommitted "$path"; then
       unpushed="uncommitted changes in $path"
     elif [ "$(git -C "$path" rev-list --count HEAD --not --remotes 2>/dev/null || echo 1)" -gt 0 ]; then
-      joined=$(joined_into "$path")
+      joined_into "$path"
       [ -n "$joined" ] || unpushed="commits in $path that no remote has"
     fi
     return
   fi
   # A shared checkout is judged only by the commits the close names.
   [ -f "$close" ] || return
-  for sha in $(tr -d '\r' <"$close" | grep -owE '[0-9a-f]{7,40}' | sort -u); do
-    git -C "$path" cat-file -e "$sha^{commit}" 2>/dev/null || continue
-    if [ -z "$(git -C "$path" branch -r --contains "$sha" 2>/dev/null | head -n 1)" ]; then
+  named_commits "$path"
+  [ -n "$commits" ] || return
+  # One call for them all, since most closes name only pushed ones.
+  sha=$(git -C "$path" rev-list -n 1 $commits --not --remotes 2>/dev/null) && [ -z "$sha" ] && return
+  REPLY=${commits// /$nl}
+  sorted
+  for sha in $REPLY; do
+    if [ -z "$(git -C "$path" branch -r --contains "$sha" 2>/dev/null)" ]; then
       unpushed="commit $sha in $path, which its close names, is on no remote"
       return
     fi
   done
 }
 
+# named_commits <checkout>: the commits there that the close in $close_text
+# names, as it writes them, into $commits, with a space between.
+named_commits() {
+  local lines had sha i=0
+  commits=""
+  split "$close_text"
+  found '(^|[^[:alnum:]_])([0-9a-f]{7,40})([^[:alnum:]_]|$)' 2
+  [ -n "$REPLY" ] || return 0
+  had=($REPLY)
+  split "$(printf '%s^{commit}\n' "${had[@]}" | git -C "$1" cat-file --batch-check 2>/dev/null)"
+  # One line comes back for each, in order. Otherwise nothing is known of any, so all of them count.
+  [ "${#lines[@]}" = "${#had[@]}" ] || { commits=${had[*]}; return; }
+  for sha in "${had[@]}"; do
+    [[ ${lines[i]} != *" commit "* ]] || commits=$commits${commits:+ }$sha
+    i=$((i + 1))
+  done
+}
+
 # forget <address...>: notes terminals as ended on purpose just before hc kill,
 # so hq-wait.sh doesn't wake HQ for their exit. Entries past the day the wait
 # reads are dropped here, so the file stays short.
+forgot=""
 forget() {
-  local t now
-  now=$(date +%s)
-  if [ -f "$state/ended" ]; then
-    awk -v now="$now" '$2 ~ /^[0-9]+$/ && now - $2 < 86400' "$state/ended" >"$state/ended.$$" &&
-      mv -f "$state/ended.$$" "$state/ended"
+  local t l at text lines keep=""
+  time_now
+  if [ -z "$forgot" ] && [ -f "$state/ended" ]; then
+    slurp "$state/ended"
+    split "$text"
+    for l in "${lines[@]}"; do
+      at=${l##* }
+      case "$at" in "" | *[!0-9]*) ;; *) [ $((REPLY - 10#$at)) -ge 86400 ] || keep=$keep$l$nl ;; esac
+    done
+    [ "$keep" = "$text" ] || { printf '%s' "$keep" >"$state/ended.$$" && mv -f "$state/ended.$$" "$state/ended"; }
   fi
-  for t in "$@"; do printf '%s %s\n' "$t" "$(date +%s)" >>"$state/ended"; done
+  forgot=1
+  for t in "$@"; do printf '%s %s\n' "$t" "$REPLY" >>"$state/ended"; done
 }
 
 # remember <address>: takes that note back for one left running after all, so
@@ -392,27 +612,32 @@ remember() {
 # its background jobs, its agent's pid, and its last status change.
 look_closer() {
   read -r busy pid changed <<<"$(hc get "$address" --json | jq -r '
-    "\([(.records // {})[] | select(.state == "working")] | length) \(.pid // "-") \(.status_ms // "-")"' | tr -d '\r')"
+    "\([(.records // {})[] | select(.state == "working")] | length) \(.pid // "-") \(.status_ms // "-")"')"
+  changed=${changed%$cr}
   pid=${pid#-} changed=${changed#-}
 }
+# just_pid: the pid alone, for a worker the loop had no other reason to ask about.
+just_pid() { [ -n "$pid" ] || pid=$(hc get "$address" --json | jq -r '.pid // empty') pid=${pid%$cr}; }
 
 # close_predates_turn: whether the close is more than a minute older than the
 # worker's last status change, which hc get gives as status_ms. A turn that
 # ends on a usage limit or another API error runs no Stop hook, so the close
 # left in place is from an earlier turn and can't say the work is finished.
 close_predates_turn() {
-  local saved
   [ -n "$changed" ] || return 1
-  saved=$(stat -c %Y "$close" 2>/dev/null || stat -f %m "$close" 2>/dev/null) || return 1
-  [ $((changed / 1000 - saved)) -gt 60 ]
+  saved_at "$close" || return 1
+  [ $((changed / 1000 - REPLY)) -gt 60 ]
 }
 
 # is_stop_notice <file>: whether a close is the one-line notice save-close.sh,
 # or tc-context for OpenCode, writes for such a turn, matching its notice_line,
 # so it says what stopped the worker and never that the work is finished. A note
 # from a worker that waits on its own background work says so the same way.
+stop_notice='^Turn (stopped on [a-z_]+|interrupted \([a-z_]+, [a-z_]+\)|waits on background work), with no close'
 is_stop_notice() {
-  head -n 1 "$1" | grep -qE '^Turn (stopped on [a-z_]+|interrupted \([a-z_]+, [a-z_]+\)|waits on background work), with no close'
+  local text
+  slurp "$1"
+  [[ ${text%%"$nl"*} =~ $stop_notice ]]
 }
 
 # The folder in ~/docs that holds the worker's task, from its tc.plan label
@@ -420,10 +645,10 @@ is_stop_notice() {
 # phrase. Nothing when it has neither, like a worker on the default branch
 # with no plan.
 task_folder() {
-  local docs plan base rest
+  local docs plan base rest into
   docs="$HOME/docs"
   command -v cygpath >/dev/null && docs=$(cygpath -m "$docs")
-  plan=$(printf '%s' "$1" | tr '\\' '/')
+  plan=${1//\\//}
   for base in "$docs" "$HOME/docs" '~/docs'; do
     rest=${plan#"$base"/}
     [ "$rest" != "$plan" ] && [ "$rest" != "${rest#*/}" ] || continue
@@ -433,9 +658,22 @@ task_folder() {
     printf '%s\n' "$docs/${rest%%/*}"
     return
   done
-  if [ -n "$branch" ] && [ "origin/$branch" != "$(default_ref "$cwd")" ]; then
+  default_ref "$cwd"
+  if [ -n "$branch" ] && [ "origin/$branch" != "$into" ]; then
     printf '%s\n' "$docs/${branch##*/}"
   fi
+}
+
+# Whether a close has a Checks: line, as a full one does.
+has_checks() {
+  local text lines said
+  slurp "$1"
+  split "$text"
+  shopt -s nocasematch
+  any_line '^[*_ ]*checks:'
+  said=$?
+  shopt -u nocasematch
+  return "$said"
 }
 
 # Copies the archived close ($2) into a ticket's folder ($1) as a doc with a
@@ -446,11 +684,11 @@ task_folder() {
 # that fails says so, and leaves both the archived close and any report already there.
 file_report() {
   local doc part="$1/.report-$name.$$" full="$closes/reports/$name-$address.md"
-  printf '%s\n' "${1##*/}" | grep -qE '^[A-Z][A-Z0-9]*-[0-9]+$' || return
+  [[ ${1##*/} =~ ^[A-Z][A-Z0-9]*-[0-9]+$ ]] || return
   for doc in "$1"/*.md; do
     case "${doc##*/}" in report-*) ;; *) [ ! -f "$doc" ] || return ;; esac
   done
-  if grep -qiE '^[*_ ]*checks:' "$2" 2>/dev/null || [ ! -s "$full" ]; then full=""; fi
+  if has_checks "$2" || [ ! -s "$full" ]; then full=""; fi
   if mkdir -p "$1" 2>/dev/null &&
     { printf '# Report: %s\n\n' "$name" && { [ -z "$full" ] || { cat "$full" && printf '\n\n## After that\n\n'; }; } && cat "$2"; } 2>/dev/null >"$part" &&
     mv -f "$part" "$1/report-$name.md" 2>/dev/null; then
@@ -468,22 +706,23 @@ file_report() {
 # What can't be read counts as waiting.
 waits_at() {
   local into new
-  into=$(default_ref "$1")
+  default_ref "$1"
   [ -n "$into" ] && new=$(git -C "$1" cherry "$into" "$2" 2>/dev/null) || return 0
-  printf '%s\n' "$new" | grep '^+' >/dev/null
+  [[ $nl$new == *"$nl+"* ]]
 }
 
 # Whether the worktree at $1 has work waiting, on what it has now or on a branch
 # it was on before. $2 is set when a merged PR took what it has now.
 worktree_waits() {
   local on into now
-  into=$(default_ref "$1")
-  now=$(git -C "$1" branch --show-current 2>/dev/null)
+  default_ref "$1"
+  now=$on_branch
   [ -n "$2" ] || ! waits_at "$1" HEAD || return 0
+  past_branches "$1"
   while IFS= read -r on; do
     case "$on" in "" | "$now" | "${into#origin/}") continue ;; esac
     waits_at "$1" "$on" && return 0
-  done <<<"$(git -C "$1" reflog show HEAD --format=%gs 2>/dev/null | sed -n 's/^checkout: moving from \([^ ]*\) to .*/\1/p' | sort -u)"
+  done <<<"$REPLY"
   return 1
 }
 
@@ -493,6 +732,26 @@ took_all() {
   [ -n "$1" ] && is_own_worktree "$cwd" && git -C "$cwd" merge-base --is-ancestor HEAD "$1" 2>/dev/null
 }
 
+# logins_on <host>: every account gh knows there, since work and home can each
+# have one, into $REPLY. Asked once for each host.
+logins=""
+logins_on() {
+  local lines
+  case "$logins" in
+    *"$nl$1$tab"*)
+      REPLY=${logins#*"$nl$1$tab"} REPLY=${REPLY%%"$nl"*}
+      return ;;
+  esac
+  REPLY=$(gh auth status --hostname "$1" 2>&1)
+  split "${REPLY//$cr/}"
+  found '.* account ([^ ]*)' 1
+  REPLY=${REPLY//$nl/ }
+  logins=$logins$nl$1$tab$REPLY$nl
+}
+
+# A worktree's path in a close, in the forward slash style.
+a_worktree="[^[:space:]\`'\"()]*\.herdr/worktrees/[^[:space:]\`'\"()/]+/[^[:space:]\`'\"()/]+"
+
 # Sets $asks_stand to where an ended worker's asks stand now: live once all its
 # work is on the default branch or in its own merged PR, done when its own
 # worktree never got a commit and its result was read. It stays empty while work
@@ -501,7 +760,7 @@ took_all() {
 # the default branch, prove anything, since who did the rest can't be told. Read
 # before the end moves $close.
 judge_asks() {
-  local path sha into landed=""
+  local path sha into lines commits
   asks_stand=""
   [ "$hint" = end ] && [ -z "$joined" ] && [ "${sharers:-0}" = 0 ] || return 0
   while IFS= read -r path; do
@@ -511,17 +770,17 @@ judge_asks() {
   if [ -n "$own" ]; then
     worktree_waits "$cwd" "$own_merged" && return 0
     asks_stand=done
-    git -C "$cwd" reflog show HEAD --format=%gs 2>/dev/null |
-      grep -E '^(commit|cherry-pick|revert)' >/dev/null && asks_stand=live
+    head_log "$cwd"
+    split "$log"
+    any_line '^[^ ]+ (commit|cherry-pick|revert)' && asks_stand=live
     return 0
   fi
-  into=$(default_ref "$cwd")
-  for sha in $(tr -d '\r' <"$close" | grep -owE '[0-9a-f]{7,40}' | sort -u); do
-    git -C "$cwd" cat-file -e "$sha^{commit}" 2>/dev/null || continue
-    [ -n "$into" ] && git -C "$cwd" merge-base --is-ancestor "$sha" "$into" 2>/dev/null || return 0
-    landed=1
-  done
-  [ -z "$landed" ] || asks_stand=live
+  named_commits "$cwd"
+  [ -n "$commits" ] || return 0
+  default_ref "$cwd"
+  # Nothing comes back when all of them are on it.
+  sha=$(git -C "$cwd" rev-list -n 1 $commits --not "$into" 2>/dev/null) && [ -z "$sha" ] && asks_stand=live
+  return 0
 }
 
 # Marks them on Home, by the closing message at $1, and says which. The last
@@ -529,9 +788,9 @@ judge_asks() {
 mark_asks() {
   local from=$1 full="$closes/reports/$name-$address.md" said
   [ -n "$asks_stand" ] && command -v activity >/dev/null || return 0
-  if ! grep -qiE '^[*_ ]*checks:' "$1" 2>/dev/null && [ -s "$full" ]; then from=$full; fi
+  if ! has_checks "$1" && [ -s "$full" ]; then from=$full; fi
   if said=$(activity ended "$name" "$asks_stand" --close "$from" 2>&1); then
-    [ -z "$said" ] || printf '%s\n' "$said" | sed 's/^/        /'
+    indented "$said"
   else
     echo "        its asks on Home couldn't be marked"
   fi
@@ -542,7 +801,7 @@ mark_asks() {
 # stopped by it: orphans.sh --end reads its own. One that couldn't be read is
 # never kept, since it would say no worker has a server up.
 table=""
-trap 'forget_table; rm -f "$kept.$$"' EXIT
+trap 'forget_table; [ ! -e "$kept.$$" ] || rm -f "$kept.$$"' EXIT
 read_table() {
   [ -z "$table" ] || return
   table=$(mktemp) && bash "$here/process-table.sh" --full >"$table" 2>/dev/null
@@ -560,51 +819,58 @@ quit_seconds=5
 
 # --apply: end the worker at $address unless it moved since the listing.
 end_worker() {
-  local fresh now info pid extra t child busy archive how plan asks_stand ended="" swept=""
+  local fresh now others jobs pid extra="" stopping="" t child busy archive how plan asks_stand ended="" swept=""
   # The listing's PR lookups take seconds, so everything the end depends on is
   # read again here, together, before anything stops. hc ls first, so a worker
   # that moved keeps its news for hq's wait.
+  # In one row: its status and turn, how many agents are at work in its folder
+  # now, then two lists with "-" for none: the agents under it, itself or through
+  # another, that are at work, since its end would take them along, and what it
+  # would stop, each as <address>:<turn>, with no turn for a server.
   fresh=$(hc ls --json) || fresh=""
-  now=$(printf '%s' "$fresh" | jq -r --arg t "$address" '.terminals[] | select(.address == $t)
-    | "\(.status // "") \(.turn)"' | tr -d '\r') || now=""
+  IFS=$tab read -r now others busy extra <<<"$(jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" "$inside$agents"'
+    .terminals as $all
+    | def under($p): $all[] | select(.parent == $p) | ., under(.address);
+    [([$all[] | select(.address == $w) | "\(.status // "") \(.turn)"][0] // "-"),
+    ([$all[] | select(at_work and .address != $w and inside($cwd))] | length | tostring),
+    ([under($w) | select(at_work) | .name // .address] | join(", ") | if . == "" then "-" else . end),
+    ([$all[]
+      | select(.parent == $w or ($own == "1" and (is_agent | not) and .parent == $me and inside($cwd)))
+      | "\(.address):\(if is_agent then .turn else "" end)"] | join(" ") | if . == "" then "-" else . end)]
+    | join("\t")' <<<"$fresh" 2>/dev/null)"
+  extra=${extra%$cr} now=${now#-}
   if [ "$now" != "$status $turn" ]; then
     echo "      not ended: $name is ${now%% *} at turn ${now##* } now, not $status at turn $turn"
     return
   fi
-  if [ -n "$own" ] && [ "${sharers:-0}" = 0 ] && [ "$(printf '%s' "$fresh" | sharers_in "$cwd")" != 0 ]; then
+  if [ -n "$own" ] && [ "${sharers:-0}" = 0 ] && [ "$others" != 0 ]; then
     echo "      not ended: another agent started in $name's worktree since the listing"
     return
   fi
-  busy=$(printf '%s' "$fresh" | busy_children)
-  if [ -n "$busy" ]; then
-    echo "      not ended: $busy, which it started, is at work"
+  if [ "$busy" != - ]; then
+    echo "      not ended: ${busy:-something}, which it started, is at work"
     return
   fi
-  info=$(hc get "$address" --json) || info=""
   # Once more from hc get, which can't take news now, since the sweep below
   # adds a second or so before hc kill.
-  now=$(printf '%s' "$info" | jq -r '"\(.status.state // "") \(.turn)"' | tr -d '\r') || now=""
+  IFS=$tab read -r now jobs pid plan <<<"$(hc get "$address" --json | jq -r '
+    ["\(.status.state // "") \(.turn)", ([(.records // {})[] | select(.state == "working")] | length | tostring),
+     (.pid // "-" | tostring), .labels["tc.plan"] // ""] | join("\t")' 2>/dev/null)"
+  plan=${plan%$cr} pid=${pid#-}
   if [ "$now" != "$status $turn" ]; then
     echo "      not ended: $name is ${now%% *} at turn ${now##* } now, not $status at turn $turn"
     return
   fi
-  if [ "$(printf '%s' "$info" | background_jobs)" != 0 ]; then
+  if [ "$jobs" != 0 ]; then
     echo "      not ended: $name started background work since the listing"
     return
   fi
-  pid=$(printf '%s' "$info" | jq -r '.pid // empty' | tr -d '\r')
-  plan=$(printf '%s' "$info" | jq -r '.labels["tc.plan"] // empty' | tr -d '\r')
-  # Its children, like a dev server it started, and any server still running
-  # in its own worktree. A shared checkout's servers may be someone else's.
-  # With another session at work there, all of it stays.
-  # Each comes as <address>:<turn>, with no turn for a server.
-  [ "${sharers:-0}" != 0 ] || extra=$(printf '%s' "$fresh" | jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" "$inside$agents"'
-    .terminals[]
-    | select(.parent == $w
-        or ($own == "1" and (is_agent | not) and (.parent == $me or .parent == $w) and inside($cwd)))
-    | "\(.address):\(if is_agent then .turn else "" end)"' | tr -d '\r')
+  # What it would stop is its children, like a dev server it started, and any
+  # server still running in its own worktree. A shared checkout's servers may be
+  # someone else's. With another session at work there, all of it stays.
+  [ "$extra" != - ] && [ "${sharers:-0}" = 0 ] || extra=""
   for child in $extra; do
-    t=${child%%:*} child=${child#*:}
+    t=${child%%:*} child=${child#*:} stopping="$stopping $t"
     forget "$t"
     if ! bash "$here/quit.sh" ${child:+--unless-moved "$child"} "$t" "$quit_seconds" >/dev/null; then
       remember "$t"
@@ -613,9 +879,11 @@ end_worker() {
     fi
     hc rm "$t" >/dev/null 2>&1 && ended="$ended $t"
   done
-  extra=$(printf '%s\n' "$extra" | cut -d: -f1)
   # Those take seconds, and what a turn begun meanwhile runs isn't left over.
-  now=$(hc get "$address" --json | jq -r '"\(.status.state // "") \(.turn)"' | tr -d '\r') || now=""
+  if [ -n "$extra" ]; then
+    now=$(hc get "$address" --json | jq -r '"\(.status.state // "") \(.turn)"') || now=""
+    now=${now%$cr}
+  fi
   if [ "$now" != "$status $turn" ]; then
     echo "      not ended: $name took a new turn, or couldn't be read, while its terminals were being stopped${ended:+; stopped$ended}"
     return
@@ -628,9 +896,9 @@ end_worker() {
   if [ "${sharers:-0}" != 0 ]; then
     :
   elif [ -n "$own" ]; then
-    swept=$(bash "$here/orphans.sh" --end "$cwd" "${pid:-0}" "$address" $extra)
+    swept=$(bash "$here/orphans.sh" --end "$cwd" "${pid:-0}" "$address" $stopping)
   else
-    swept=$(bash "$here/orphans.sh" --end-shared "$cwd" "${pid:-0}" "$address" $extra)
+    swept=$(bash "$here/orphans.sh" --end-shared "$cwd" "${pid:-0}" "$address" $stopping)
   fi
   forget "$address"
   # /exit first, so a Claude Code worker archives its Remote Control session.
@@ -638,23 +906,23 @@ end_worker() {
     remember "$address"
     [ "$how" = typed ] && how="has words unsent in its input" || how="took a new turn, or couldn't be read,"
     echo "      not ended: $name $how while its leftovers were being stopped${ended:+; stopped its terminals$ended too}"
-    [ -n "$swept" ] && printf '%s\n' "$swept" | sed 's/^/        /'
+    indented "$swept"
     return
   fi
   if ! hc rm "$address" >/dev/null 2>&1; then
     echo "      not ended: hc rm $address failed, so $name may still be running"
-    [ -n "$swept" ] && printf '%s\n' "$swept" | sed 's/^/        /'
+    indented "$swept"
     return
   fi
   judge_asks
   archive="$state/closes-archive/$name-$(date +%Y-%m-%d-%H%M%S).md"
-  mkdir -p "$state/closes-archive" && mv -f "$close" "$archive"
+  { [ -d "$state/closes-archive" ] || mkdir -p "$state/closes-archive"; } && mv -f "$close" "$archive"
   if [ "$hint" = pause ]; then
     echo "      paused $name ($address)${ended:+, and its terminals$ended}; keep its board line, and when the wait on $who ends, start it fresh from its close at $archive"
   else
     echo "      ended $name ($address)${ended:+, and its terminals$ended}; its close is in closes-archive/"
   fi
-  [ -n "$swept" ] && printf '%s\n' "$swept" | sed 's/^/        /'
+  indented "$swept"
   mark_asks "$archive"
   [ "$hint" = pause ] || file_report "$(task_folder "$plan")" "$archive"
   if [ "$agent" = claude-code ] && [ "$how" = killed ]; then
@@ -663,7 +931,9 @@ end_worker() {
 }
 
 # What --apply last wrote on each worker, for question_settled.
-last_kept=$(cat "$kept" 2>/dev/null)
+slurp "$kept"
+split "$text"
+last_kept=("${lines[@]}")
 # The new list takes its place once it's whole, since the sidebar's Close
 # finished reads this one meanwhile, and would close a worker missing from it.
 [ -n "$apply" ] && mkdir -p "$state" && : >"$kept.$$"
@@ -671,19 +941,31 @@ last_kept=$(cat "$kept" 2>/dev/null)
 [ -n "$apply" ] && find "$closes/reports" -name '*.md' -mtime +30 -exec rm -f {} + 2>/dev/null
 
 # The list comes in on its own descriptor so no command in the loop can read it.
-while IFS=$'\t' read -r address name cwd agent status turn <&3; do
+while IFS=$tab read -r address name cwd agent status turn others child_servers own_servers own_live own_agents neighbors <&3; do
+  # The lists the listing gave each worker, "-" for none.
+  [ "$child_servers" != - ] || child_servers=""
+  [ "$own_servers" != - ] || own_servers=""
+  [ "$own_live" != - ] || own_live=""
+  [ "$own_agents" != - ] || own_agents=""
+  [ "$neighbors" != - ] || neighbors=""
   # An unread close wins over a seen one, since it is from a newer turn.
   close="$closes/$name.md"
   unread=""
   if [ -f "$close" ]; then unread=1; else close="$closes/seen/$name.md"; fi
+  slurp "$close"
+  close_text=$text
   prs=""
   named=""
+  leaves=""
   lookup_failed=""
   own_merged=""
-  line=$(printf '%s\n' "$worker_lines" | own_line "$name")
+  own_line "$name"
   named_now=""
-  case "$needs_you" in *"$name"*) named_now=$(printf '%s\n' "$needs_you" | lines_naming "$name") ;; esac
-  was_named=$(printf '%s\n' "$last_kept" | awk -F'\t' -v a="$address" -v t="$turn" '$1 == a && $2 == t { print $3 }')
+  names_it "$needs_you" "$name" && named_now=1
+  was_named=""
+  for l in "${last_kept[@]}"; do
+    case "$l" in "$address$tab$turn$tab"*) l=${l#"$address$tab$turn$tab"} was_named=${l%%"$tab"*} ;; esac
+  done
 
   finished=""
   busy=""
@@ -716,55 +998,88 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
 
   # The default branch is skipped, since a fork's PR can also come from a
   # branch called main and would be counted as this worker's.
-  branch=$(git -C "$cwd" branch --show-current 2>/dev/null)
-  if [ -n "$finished" ] && [ -n "$branch" ] && [ "origin/$branch" != "$(default_ref "$cwd")" ]; then
+  # Asked only of a finished one, since nothing else here needs it.
+  branch="" into=""
+  if [ -n "$finished" ]; then
+    default_ref "$cwd"
+    branch=$on_branch
+  fi
+  if [ -n "$branch" ] && [ "origin/$branch" != "$into" ]; then
     said=$(cd "$cwd" && gh pr list --head "$branch" --state all \
       --json number,state,url,headRefOid) || lookup_failed=1
-    prs=$(printf '%s' "$said" | jq -r "$pr_fields") || lookup_failed=1
-    for oid in $(printf '%s' "$said" | jq -r '.[] | select(.state == "MERGED") | .headRefOid // empty' | tr -d '\r'); do
-      took_all "$oid" && own_merged=1
+    case "$said" in
+      "" | "[]" | "[]$cr") found="" ;;
+      *) found=$(jq -r '.[] | "\(.state) \(.number) \(.url) \(.headRefOid // "")"' <<<"$said") || lookup_failed=1 ;;
+    esac
+    split "${found//$cr/}"
+    for l in "${lines[@]}"; do
+      oid=${l##* }
+      prs=$prs${l% *}$nl
+      case "$l" in "MERGED "*) took_all "$oid" && own_merged=1 ;; esac
     done
   fi
 
   if [ -n "$finished" ] && [ -f "$close" ]; then
     # Worktree paths the close names, in either slash style, with the markup
     # and punctuation around them trimmed off.
-    named=$(tr '\\' '/' <"$close" |
-      grep -oE "[^[:space:]\`'\"()]*\.herdr/worktrees/[^[:space:]\`'\"()/]+/[^[:space:]\`'\"()/]+" |
-      sed -e 's|^[^A-Za-z~/]*||' -e "s|^~|$HOME|" -e 's|[^A-Za-z0-9_-]*$||' | grep . | sort -u)
-    # A branch it was on before the one it has now is its own too, where the checkout is.
+    split "${close_text//\\//}"
+    found "$a_worktree" 0
+    split "$REPLY"
+    for l in "${lines[@]}"; do
+      while [[ $l == [^A-Za-z~/]* ]]; do l=${l#?}; done
+      case "$l" in "~"*) l=$HOME${l#?} ;; esac
+      while [[ $l == *[^A-Za-z0-9_-] ]]; do l=${l%?}; done
+      [ -n "$l" ] || continue
+      case "$nl$named" in *"$nl$l$nl"*) ;; *) named=$named$l$nl ;; esac
+    done
+    REPLY=${named%"$nl"}
+    sorted
+    named=$REPLY
+    split "$close_text"
+    found 'https://[A-Za-z0-9.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+' 0
+    urls=$REPLY
     branches=$branch
-    is_own_worktree "$cwd" && branches="$branches $(git -C "$cwd" reflog show HEAD --format=%gs 2>/dev/null | sed -n 's/^checkout: moving from \([^ ]*\) to .*/\1/p' | sort -u | tr '\n' ' ')"
-    while IFS= read -r path; do
-      [ -z "$path" ] || branches="$branches $(git -C "$path" branch --show-current 2>/dev/null)"
-    done <<<"$named"
-    for url in $(grep -oE 'https://[A-Za-z0-9.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+' "$close" | sort -u); do
+    if [ -n "$urls" ]; then
+      # A branch it was on before the one it has now is its own too, where the checkout is.
+      if is_own_worktree "$cwd"; then
+        past_branches "$cwd"
+        branches="$branches ${REPLY//$nl/ }"
+      fi
+      split "$named"
+      for path in "${lines[@]}"; do look_at "$path" && branches="$branches $on_branch"; done
+    fi
+    for url in $urls; do
       said=$(gh pr view "$url" --json number,state,url,headRefName,headRefOid,author) || lookup_failed=1
-      head=$(printf '%s' "$said" | jq -r '.headRefName // ""' | tr -d '\r')
+      [ -n "$said" ] || continue
+      found=$(jq -r '[.state, (.number | tostring), .url, .headRefName // "", .headRefOid // "", .author.login // ""]
+        | map(if . == "" then "-" else . end) | join(" ")' <<<"$said") || { lookup_failed=1; continue; }
+      read -r now number link head oid author <<<"${found%$cr}"
+      [ "$oid" != - ] || oid=""
       whose=OPEN
-      case " $branches " in *" $head "*) ;; *) [ -z "$head" ] || whose=OTHER ;; esac
+      case " $branches " in *" $head "*) ;; *) [ "$head" = - ] || whose=OTHER ;; esac
       # Pushed under another name, like `git push origin HEAD:ABC-123`, it's still its own when its last
       # commit was made here. A worktree made to review that PR holds the commit too, but only fetched it.
-      oid=$(printf '%s' "$said" | jq -r '.headRefOid // ""' | tr -d '\r')
-      [ $whose = OTHER ] && [ -n "$oid" ] && is_own_worktree "$cwd" &&
-        git -C "$cwd" reflog show HEAD --format='%H %gs' 2>/dev/null |
-        grep -E "^$oid (commit|cherry-pick|revert|am|rebase|merge .*: Merge made|pull .*(pick|finish|Merge made))" >/dev/null && whose=OPEN
-      [ $whose = OPEN ] && [ "$(printf '%s' "$said" | jq -r .state | tr -d '\r')" = MERGED ] && took_all "$oid" && own_merged=1
+      if [ $whose = OTHER ] && [ -n "$oid" ] && is_own_worktree "$cwd"; then
+        head_log "$cwd"
+        split "$log"
+        any_line "^$oid (commit|cherry-pick|revert|am|rebase|merge .*: Merge made|pull .*(pick|finish|Merge made))" && whose=OPEN
+      fi
+      [ $whose = OPEN ] && [ "$now" = MERGED ] && took_all "$oid" && own_merged=1
       # One you opened may still be this worker's, from a worktree since removed or another repo, so only
       # someone else's PR is surely one it reviewed.
       if [ $whose = OTHER ]; then
-        # Every account gh knows on that host, since work and home can each have one.
         host=${url#https://} host=${host%%/*}
-        my_logins=$(gh auth status --hostname "$host" 2>&1 | sed -n 's/.* account \([^ ]*\).*/\1/p' | tr '\r\n' '  ')
-        author=$(printf '%s' "$said" | jq -r '.author.login // ""' | tr -d '\r')
-        [ -n "${my_logins// /}" ] && [ -n "$author" ] || whose=UNPLACED
-        case " $my_logins " in *" $author "*) whose=UNPLACED ;; esac
+        logins_on "$host"
+        [ -n "$REPLY" ] && [ "$author" != - ] || whose=UNPLACED
+        case " $REPLY " in *" $author "*) whose=UNPLACED ;; esac
       fi
-      found=$(printf '%s' "$said" | jq -r --arg whose $whose "if .state == \"OPEN\" then .state = \$whose else . end | [.] | $pr_fields") || lookup_failed=1
-      prs=$(printf '%s\n%s' "$prs" "$found")
+      [ "$now" != OPEN ] || now=$whose
+      prs=$prs"$now $number $link"$nl
     done
   fi
-  [ -z "$prs" ] || prs=$(printf '%s\n' "$prs" | tr -d '\r' | grep . | sort -u)
+  REPLY=${prs%"$nl"}
+  sorted
+  prs=$REPLY
 
   unpushed=""
   joined=""
@@ -775,30 +1090,30 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
     is_own_worktree "$cwd" && own=1
     # Another agent still at work in its worktree, like the session it
     # handed off to, owns the loose work there and may use what runs there.
-    [ -n "$own" ] && sharers=$(printf '%s' "$terminals" | sharers_in "$cwd")
+    [ -n "$own" ] && sharers=$others
     [ "${sharers:-0}" = 0 ] && unpushed_in "$cwd"
     # Servers --apply would stop with it: its children, and in its own
     # worktree any server hq started there.
-    server_list=$(printf '%s' "$terminals" | jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" "$inside$agents"'
-      .terminals[] | select(is_agent | not)
-        | select(.parent == $w or ($own == "1" and .parent == $me and inside($cwd)))
-      | .address' | tr -d '\r')
-    servers=$(printf '%s\n' "$server_list" | grep -c .)
+    server_list=$child_servers
+    [ -z "$own" ] || server_list=$own_servers
+    servers=0
+    for l in $server_list; do servers=$((servers + 1)); done
     # And what it started outside hc, which matters only when its close leaves
     # something running. That is all its agent runs, whatever program and
     # wherever, like an upload, since on Windows the end takes it along, and in
-    # its own worktree a dev tool whose parent has ended. A failed look counts.
-    if [ -z "$unread" ] && close_leaves_running "$close"; then
-      [ -n "$pid" ] || pid=$(hc get "$address" --json | jq -r '.pid // empty' | tr -d '\r')
+    # its own worktree a dev tool whose parent has ended. A failed look counts,
+    # and one server is enough to know of.
+    if [ "$servers" = 0 ] && [ -z "$unread" ] && [ -f "$close" ] && leaves_running; then
+      just_pid
       up_for=0
       [ -n "$own" ] || up_for=9999999999
       read_table
       if outside=$(ORPHANS_TABLE=$table ORPHANS_ANYWHERE=1 bash "$here/orphans.sh" --started "$cwd" "${pid:-0}" "$up_for" 2>/dev/null); then
-        outside=$(printf '%s\n' "$outside" | grep -c '^would stop ')
+        split "$outside"
+        for l in "${lines[@]}"; do case "$l" in "would stop "*) servers=1 ;; esac; done
       else
-        outside=1
+        servers=1
       fi
-      servers=$((servers + outside))
     fi
     while IFS= read -r path; do
       [ -z "$unpushed" ] || break
@@ -808,14 +1123,12 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
 $named
 EOF
     if [ "${sharers:-0}" != 0 ] && [ -z "$unread" ]; then
-      [ -n "$pid" ] || pid=$(hc get "$address" --json | jq -r '.pid // empty' | tr -d '\r')
+      just_pid
       holds=$(still_holds)
     fi
   fi
 
-  open=$(numbers OPEN)
-  merged=$(numbers MERGED)
-  unplaced=$(numbers UNPLACED)
+  number_prs
 
   # $quiet is 1 for a reason that is no cause for wait-guard.sh to speak up,
   # since the worker isn't finished or what it waits on shows elsewhere. It is
@@ -831,7 +1144,7 @@ EOF
   elif [ -n "$unseen" ]; then
     hint=check why="no close file, so its result can't be judged"
   elif [ "$stale" = notice ]; then
-    hint=check why="its last turn left a notice, not a close: $(head -n 1 "$close" | sed 's/, with no close.*//')"
+    hint=check why="its last turn left a notice, not a close: ${close_text%%, with no close*}"
   elif [ -n "$stale" ]; then
     hint=check why="its last turn left no close, like one that failed or a usage limit stopped, so its close is from an earlier turn"
   elif [ -z "$finished" ] && [ "$status" = done ]; then
@@ -852,7 +1165,7 @@ EOF
     quiet=until hint=keep why="Needs you on the board still names it"
   elif close_still_asks; then
     quiet=0 hint=keep why="its close asks you something"
-  elif [ "${servers:-0}" != 0 ] && close_leaves_running "$close"; then
+  elif [ "${servers:-0}" != 0 ] && leaves_running; then
     quiet=0 hint=keep why="its close leaves a server up for you to try"
   elif [ "${sharers:-0}" != 0 ] && waits_on_me; then
     quiet=0 hint=check why="its board line waits on you"

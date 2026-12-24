@@ -17,5 +17,21 @@ lines_naming() {
   }'
 }
 
+# Whether text $1 names $2 the same way, with no program started.
+names_it() {
+  local LC_ALL=C rest=$1 before prev=""
+  while :; do
+    before=${rest%%"$2"*}
+    [ "$before" != "$rest" ] || return 1
+    [ -z "$before" ] || prev=${before#"${before%?}"}
+    rest=${rest:${#before}}
+    case "$prev" in
+      [A-Za-z0-9_-]) ;;
+      *) case "${rest#"$2"}" in [A-Za-z0-9_-]*) ;; *) return 0 ;; esac ;;
+    esac
+    prev=${rest%"${rest#?}"} rest=${rest#?}
+  done
+}
+
 # One section of the board, from its header to the next one.
 section() { [ -f "$board" ] && tr -d '\r' <"$board" | awk -v want="## $1" '/^## / { on = ($0 == want) } on'; }

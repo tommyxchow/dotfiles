@@ -65,6 +65,8 @@ worktree pause-fresh;   worker t42 pause-fresh   "$tmp/wt/pause-fresh"   claude-
 close pause-fresh "$(open_pr pause-fresh 42)"
 worktree pause-worker;  worker t43 pause-worker  "$tmp/wt/pause-worker"  claude-code done
 old_close pause-worker "$(open_pr pause-worker 43)"
+worktree pause-itself;  worker t954 pause-itself "$tmp/wt/pause-itself"  claude-code done
+old_close pause-itself "$(open_pr pause-itself 54)"
 worktree pause-nobody;  worker t44 pause-nobody  "$tmp/wt/pause-nobody"  claude-code done
 old_close pause-nobody "$(open_pr pause-nobody 44)"
 worktree pause-hq;      worker t45 pause-hq      "$tmp/wt/pause-hq"      claude-code done
@@ -88,7 +90,7 @@ old_close pause-local "$(open_pr pause-local 52)"
 git -C "$tmp/wt/pause-local" commit -q --allow-empty -m "never pushed"
 
 gone="$gone t42"
-kept="$kept t11 t43 t44 t45 t46 t47 t48 t49 t50 t51 t52"
+kept="$kept t954 t11 t43 t44 t45 t46 t47 t48 t49 t50 t51 t52"
 
 cat >"$state/board.md" <<'EOF'
 # HQ board
@@ -103,6 +105,7 @@ cat >"$state/board.md" <<'EOF'
 
 - pause-fresh (t42): app, export fix · Alex
 - pause-worker (t43): app, export fix · worker
+- pause-itself (t954): app, export fix · Pause-Itself.
 - pause-nobody (t44): app, export fix · nobody
 - pause-hq (t45): app, export fix · HQ
 - pause-unread (t46): app, export fix · Alex
@@ -130,6 +133,7 @@ expect check unplaced   "one a shared-checkout worker links on a branch of this 
 expect end   only-read  "one there on someone else's branch isn't"
 expect pause pause-fresh  "a close saved a moment ago pauses too, once it is read"
 expect keep  pause-worker "waiting on the worker keeps it"
+expect keep  pause-itself "and so does its own name, in any case"
 expect keep  pause-nobody "waiting on nobody keeps it"
 expect keep  pause-hq     "waiting on HQ keeps it"
 expect keep  pause-unread "an unread close keeps it"
