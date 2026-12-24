@@ -36,7 +36,7 @@ import { deflateSync } from "node:zlib";
 import { ACTIVITY_DIR, dayFile, dayOf } from "./shared/activity.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const REAL = { spaces: 3, agents: 4, docs: 270, asks: 300 }; // `agents` is for each space.
+export const REAL = { spaces: 3, agents: 4, docs: 270, asks: 300, questions: 4 }; // `agents` is for each space, and `questions` are HQ's.
 const filter = (from) => !from.endsWith(".test.mjs");
 const slash = (path) => path.replaceAll("\\", "/");
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -160,6 +160,14 @@ export function build(home, times) {
     );
   // Two projects, since with one on the go the pages never ask which one a doc is from.
   for (const project of PROJECTS) repo(join(home, "Developer", project));
+  // HQ's board, with questions as long as real ones.
+  const hq = join(home, ".local/state/hq"),
+    asks = Array.from({ length: REAL.questions * times }, (_, i) => {
+      const [a, b, c] = [1, 2, 3].map((k) => said(24, i + k));
+      return `- ${i + 1}. agent-${i + 1}: ${said(22, i)}? (a, pick: ${a} / b: ${b} / c: ${c}).`;
+    });
+  mkdirSync(hq, { recursive: true });
+  writeFileSync(join(hq, "board.md"), `## Needs you\n${asks.join("\n")}\n\n## Workers\n`);
   // The activity log: an ask every ten minutes back from now, and a push after every eighth.
   const log = join(home, ACTIVITY_DIR),
     days = new Map();
@@ -286,7 +294,18 @@ const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" 
 // Opens the window on what `build(home, times)` writes and gives what `scenes` measured there. `scenes` is handed the window: its
 // `steps(list)` does some and gives what each took, `command(...)` is a window command, `again()` loads our panels anew,
 // `shot(file)` saves a picture, and `app` is its Herdr folder.
-export async function measure({ times, build, acts = ACTS, scenes, code = here, lampOff = false, keep = false }) {
+// `states` are what the made-up agents are at, one after the other.
+const STATES = ["working", "idle", "blocked", "working", "done", "working"];
+export async function measure({
+  times,
+  build,
+  acts = ACTS,
+  scenes,
+  code = here,
+  lampOff = false,
+  keep = false,
+  states = STATES,
+}) {
   // The real path, since macOS links /tmp to another folder and Herdr checks what a mod reads by the real one.
   const temp = realpathSync(process.platform === "win32" ? tmpdir() : "/tmp"),
     work = slash(join(temp, `herdr-stress-${process.pid}-${times}`)),
@@ -413,8 +432,7 @@ export async function measure({ times, build, acts = ACTS, scenes, code = here, 
     if (!/^try-\d+-\d+$/.test(core.HC_SESSION)) throw new Error("the window has no core of its own");
     const hc = (...args) =>
       new Promise((done, fail) => execFile("hc", args, { env: core }, (error) => (error ? fail(error) : done())));
-    const many = REAL.spaces * times * REAL.agents,
-      states = ["working", "idle", "blocked", "working", "done", "working"];
+    const many = REAL.spaces * times * REAL.agents;
     const agent = (i) => {
       const words = Buffer.from(said(8, i)).toString("base64"),
         at = i % (REAL.spaces * times);
@@ -431,6 +449,7 @@ export async function measure({ times, build, acts = ACTS, scenes, code = here, 
         `herdr.space=stress-${at}`,
         "--label",
         `herdr.tab=stress-${at}-${i}`,
+        ...(i ? [] : ["--label", "tc.agent=hq"]), // Its board's questions are asked only while it runs.
         "--",
         bash,
         "-c",

@@ -31,10 +31,11 @@ export function probe(view, cx, mod) {
   if (checking()) return;
   const { render } = view,
     row = Boolean(view.row),
+    part = view.part ? ` ${view.part}` : "", // The sidebar's lists are a view each.
     page = !row && !view.sender && !view.onlyPicture;
   view.render = (cx) => {
     // Kept before it's done, since nothing of ours runs again in a draw Herdr cuts off.
-    const one = { mod: row ? `${mod} row` : mod, at: Date.now(), ms: 0, cut: true };
+    const one = { mod: row ? `${mod} row` : `${mod}${part}`, at: Date.now(), ms: 0, cut: true };
     all.draws.push(one);
     const el = render.call(view, cx);
     Object.assign(one, { ms: Date.now() - one.at, cut: false, key: page ? KEYS[mod]?.(view) : undefined });
@@ -106,8 +107,15 @@ async function timed({ name, what, args = [], key, wait = 0, mod = "tc-docs", wh
   }
   const last = its().at(-1),
     gaps = all.gaps.filter((gap) => gap.at + gap.ms > from),
-    by = {};
-  for (const one of all.draws) by[one.mod] = (by[one.mod] ?? 0) + one.ms;
+    by = {},
+    panels = {};
+  for (const one of all.draws) {
+    by[one.mod] = (by[one.mod] ?? 0) + one.ms;
+    const its = (panels[one.mod] ??= { draws: 0, longest: 0, cut: 0 });
+    its.draws++;
+    its.longest = Math.max(its.longest, one.ms);
+    if (one.cut) its.cut++;
+  }
   // A draw is on screen once the beat after it comes.
   const after = (one) =>
     one
@@ -127,6 +135,7 @@ async function timed({ name, what, args = [], key, wait = 0, mod = "tc-docs", wh
     longest: Math.max(0, ...its().map((one) => one.ms)),
     cut: its().filter((one) => one.cut).length,
     by,
+    panels,
     execs: all.execs,
     saw: [...new Set(its().map((one) => String(one.key)))],
   };
