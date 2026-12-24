@@ -77,6 +77,8 @@ export const SCENES = {
       ],
     },
   ],
+  // `few` only: its one session has ended, so nothing comes after it.
+  none: ["none"],
 };
 
 // The ones worth seeing with far too much in them, and with next to nothing.
@@ -362,7 +364,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   const [, , mode, ...rest] = process.argv;
   if (mode === "scenes") {
     const [set, ...names] = rest,
-      all = set === "parts" ? Object.keys(SCENES) : CROWDED,
+      all =
+        set === "parts"
+          ? Object.keys(SCENES).filter((name) => name !== "none")
+          : [...CROWDED, ...(set === "few" ? ["none"] : [])],
       unknown = names.filter((name) => !SCENES[name]);
     if (unknown.length) {
       console.error(`no scene called ${unknown.join(", ")} (${Object.keys(SCENES).join(", ")})`);

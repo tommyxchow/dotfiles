@@ -29,11 +29,12 @@ SIZES="1920x1080 1920x2160"
 THEMES="dark light"
 # Each scene with the screens it shows. The setups: rail-home has the sidebar
 # folded, HQ, and Home on a half; the docs, changes and files scenes have the
-# sidebar open and HQ full, with Docs in a tab or a panel at the side;
-# open-home has the sidebar open, HQ, and Home on a half. The search lies over
-# whatever is shown until it's closed, so it's last.
+# sidebar open, with Docs in a tab, or a panel beside a session in a repo;
+# open-home has the sidebar open, HQ, and Home on a half, and split-doc a doc
+# there. The search lies over whatever is shown until it's closed, so it's last.
 SCENES="rail-home:sidebar,home
 open-home:sidebar,home
+split-doc:docs
 docs:docs
 doc:docs
 changes:changes
@@ -90,7 +91,7 @@ work="/tmp/photos-$checkout"
 started=$SECONDS
 # The person's own Herdr settings and state folder, named before HOME changes.
 export TRY_SOURCE_HOME="${TRY_SOURCE_HOME:-$HOME/.config/herdr-app}" XDG_STATE_HOME="$state"
-# The window plays a sound when a session starts waiting, and four start here.
+# The window plays a sound when a session starts waiting, and some do here.
 export HERDR_APP_NO_SOUND=1
 
 try() { "$here/try.sh" "$@"; }
@@ -179,14 +180,6 @@ export HOME="$work/home" USERPROFILE="$work/home"
 export GH_CONFIG_DIR="$work/home/.config/gh"
 unset GH_TOKEN GITHUB_TOKEN GH_HOST
 
-# agent <name> <state> <line> [hc label...]: a stand-in session in a tab.
-agent() {
-  local name="$1" status="$2" line="$3" folder="${agent_in:-$TRY_FOLDER}"
-  shift 3
-  try hc "$work/home/try" run --bg --no-parent --no-notify --name "$name" --cwd "$folder" --label herdr.space=try "$@" -- \
-    node "$here/photos-demo.mjs" agent "$status" "$name" "$line" >/dev/null || die "the stand-in session $name didn't start"
-}
-
 # The layout, themes and fonts of this code, which the installed ones the window copied can
 # differ from, and no toasts: one shows when a session starts waiting, at its own time.
 put_looks() {
@@ -220,7 +213,7 @@ JS
 
 # Opens the window at a size, with HQ in front.
 open_window() {
-  local first hq said tries=0 sessions=4
+  local first hq said sessions builder tries=0
   said="$(close)" || die "the last window didn't close: $said"
   # The mods are only copied for the first size; the second opens on the same copy.
   # Bash 3.2 calls an empty list unset.
@@ -229,41 +222,55 @@ open_window() {
   mods=()
   put_looks
   first="$(listed '.spaces[0].tabs[0].id')"
-  agent hq working "Two sessions building, one waiting on you" --label tc.agent=hq
-  if [ "$set_name" = few ]; then sessions=1; else
-    agent_in="$work/home/Developer/nav-flicker" agent nav-flicker blocked "Push it to main?" --label tc.step=build
-    agent invoice-export working "Running the tests" --label tc.step=build,review
-    agent customer-email-verification-run idle "The banner is live" --label tc.step=shipped
-  fi
+  # It says how many have a tab.
+  sessions="$(node "$here/stand-ins.mjs" start "$work/home/try" "$work/home" "$set_name")" || die "the stand-in sessions didn't start"
+  builder="${sessions#* }" sessions="${sessions%% *}"
   until [ "$(listed '[.spaces[].tabs[].terminals[].status | select(. != null)] | length')" = "$sessions" ]; do
     tries=$((tries + 1))
     [ "$tries" -lt 50 ] || die "the stand-in sessions never showed in the window"
     pause 0.2
   done
-  hq="$(listed '.spaces[].tabs[] | select(any(.terminals[]; .name == "hq")).id')"
+  # The rows say which project each is in once the sidebar has worked that out, which a busy computer takes seconds over.
+  if [ -f "$tree/herdr-app/shared/projects.js" ] && [ -f "$work/home/try/home/shared.json" ]; then
+    tries=0
+    until jq -e --arg at "$builder" '."tc.projects".of[$at]' "$work/home/try/home/shared.json" >/dev/null 2>&1; do
+      tries=$((tries + 1))
+      [ "$tries" -lt 40 ] || die "the sidebar never said which project each session is in"
+      pause 0.5
+    done
+  fi
+  # HQ's tab, or the only session's where there's no HQ.
+  hq="$(listed '[.spaces[].tabs[] | select(any(.terminals[]; .status != null))] | (map(select(any(.terminals[]; .name == "hq"))) + .)[0].id')"
   app tab.select --id "$hq"
   app tab.close --id "$first" --confirmed true
   hq_tab="$hq"
-  hq_pane="$(listed '.spaces[].tabs[].terminals[] | select(.name == "hq").pane')"
-  half="" docs=""
+  hq_pane="$(listed ".spaces[].tabs[] | select(.id == \"$hq\").terminals[0].pane")"
+  # Changes and Files show the folder of the session on screen, and HQ's is no repo.
+  repo_tab="$(listed ".spaces[].tabs[] | select(any(.terminals[]; .terminal == \"$builder\")).id")"
+  [ -n "$repo_tab" ] || die "the session in the shop repo has no tab"
+  half="" half_shows="" docs=""
 }
 
 home_mod() { if [ -d "$tree/herdr-app/mods/tc-home" ]; then echo tc-home; else echo tc-docs; fi; }
 # Puts Home on a half of HQ's tab, the bottom of a tall window and the right of a
-# wide one, or takes it away. HQ keeps the focus, as when Home's row opens it.
+# wide one, or what the command `$3` shows there, or takes it away. HQ keeps the
+# focus, as when Home's row opens it.
 home_half() {
-  local side=right
+  local side=right show="${3:-tc-docs.page=home}"
   app tab.select --id "$hq_tab"
   if [ "$1" = off ]; then
     [ -z "$half" ] || app pane.close --pane "$half"
     half=""
-  elif [ -z "$half" ]; then
+  elif [ "$half_shows" != "$show" ] || [ -z "$half" ]; then
     [ "${2#*x}" -le "${2%x*}" ] || side=down
-    app pane.split --direction "$side" --mod "$(home_mod)" --pane "$hq_pane"
-    half="$(printf '%s' "$said" | jq -r .pane)"
-    app pane.focus --pane "$hq_pane"
+    if [ -z "$half" ]; then
+      app pane.split --direction "$side" --mod "$(home_mod)" --pane "$hq_pane"
+      half="$(printf '%s' "$said" | jq -r .pane)"
+      app pane.focus --pane "$hq_pane"
+    fi
     # A set from before Home was one of the pages in tc-docs has it in a mod of its own.
-    [ "$(home_mod)" = tc-home ] || app tc-docs.page=home
+    [ "$(home_mod)" = tc-home ] || app "$show"
+    half_shows="$show"
     pause 1.2 # Home names its pane and reads the sidebar's lists once a second.
   fi
 }
@@ -303,13 +310,22 @@ arrange() {
   case "$1" in
     rail-home) docs_tab off; side_panel off; sidebar "$rail"; home_half on "$2" ;;
     open-home) docs_tab off; side_panel off; sidebar "$OPEN"; home_half on "$2" ;;
+    split-doc) docs_tab off; side_panel off; sidebar "$OPEN"; home_half on "$2" tc-docs.open=nav-flicker/plan.md ;;
     docs) home_half off; side_panel off; sidebar "$OPEN"; docs_tab on; app tc-docs.home ;;
     doc) home_half off; side_panel off; sidebar "$OPEN"; docs_tab on; app tc-docs.open=nav-flicker/plan.md ;;
-    changes) docs_tab off; home_half off; sidebar "$OPEN"; side_panel changes ;;
-    files) docs_tab off; home_half off; sidebar "$OPEN"; side_panel files; app tc-files.open=src/nav.js; pause 1.2 ;; # The tree opens to it once it has listed src.
+    changes) docs_tab off; home_half off; app tab.select --id "$repo_tab"; sidebar "$OPEN"; side_panel changes ;;
+    files) docs_tab off; home_half off; app tab.select --id "$repo_tab"; sidebar "$OPEN"; side_panel files; app tc-files.open=src/nav.js; pause 1.2 ;; # The tree opens to it once it has listed src.
     search) docs_tab off; home_half off; side_panel off; sidebar "$OPEN"; open_search ;;
     page) home_half off; side_panel off; sidebar "$OPEN"; docs_tab on ;;
     open) docs_tab off; home_half off; side_panel off; sidebar "$OPEN" ;;
+    none)
+      home_half off; side_panel off; sidebar "$OPEN"
+      app tab.new # A shell, since the window closes with its last tab.
+      hq_tab="$(printf '%s' "$said" | jq -r .tab)"
+      hq_pane="$(listed ".spaces[].tabs[] | select(.id == \"$hq_tab\").terminals[0].pane")"
+      node "$here/stand-ins.mjs" end "$work/home/try" || die "couldn't end the stand-in session"
+      home_half on "$2"
+      ;;
   esac
 }
 
@@ -345,30 +361,10 @@ JS
   done
 }
 
-# More sessions, for a list's harder cases: a long line, a bar nearly full, work of its own, and for `heavy` a crowd.
-# Herdr takes a name of 32 letters at most.
-more_agents() {
-  local n
-  [ "$set_name" != few ] || return 0
-  agent_in="$work/home/Developer/billing" agent export-retry working "Trying the export again with a longer limit, and writing down which invoices it skips" \
-    --label tc.step=plan,build,review --label "ctx=62% 124K/200K" --label "model=Opus 5.6" --label effort=high --label "limits=5h:82: 7d:40:"
-  agent checkout-copy idle "Waiting for a word on the button" --label tc.step=plan --label "ctxhigh=91% 182K/200K" --label "model=Sonnet 5.6"
-  [ "$set_name" = heavy ] || return 0
-  agent move-saved-cards-to-new-checkout blocked "Run node scripts/backfill.mjs --from=2024-01-01 --to=2026-12-31 --tables=customers,addresses,cards,invoices --write against the shared database, or stop here so you can look at the 1,204 rows it would change first?" --label tc.step=plan,build
-  agent invoice-links working "請求書の書き出し https://example.com/shop/actions/runs/20418834417/attempts/3/checks?check_suite_focus=true#step:14:1204" --label tc.step=build
-  agent x idle "Ok" --label tc.step=plan
-  for n in 1 2 3; do
-    agent "banner-copy-$n" blocked "Which words go on the banner?" --label tc.step=plan
-    agent "tax-rules-$n" working "Reading how each country rounds a line" --label tc.step=build
-    agent "old-export-$n" idle "Done, and pushed" --label tc.step=shipped
-  done
-}
-
 # Photographs each scene of parts/same.mjs in both themes, and once more with what it names filled in, which says where each is.
 photograph_parts() {
   local home="$work/home/try/home" scene setup command look
   put_probe
-  more_agents
   same() { node "$here/parts/same.mjs" "$@" || die "parts/same.mjs $1 failed"; }
   # Herdr takes a mod's new code within a second, and lists the new sessions.
   pause 2
@@ -380,7 +376,7 @@ photograph_parts() {
     arrange "$setup" "$1"
     for look in $command; do app "$look"; done
     # A pane without the keyboard is drawn a little faded, and Home is in one.
-    case "$setup" in *-home) app pane.focus --pane "$half" ;; esac
+    case "$setup" in *-home | none) app pane.focus --pane "$half" ;; esac
     pause 0.6
     same ask "$scene" act "$work" "$home"
     pause 1.2 # A card waits for the pointer to rest, and then rises.

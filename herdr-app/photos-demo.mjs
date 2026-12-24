@@ -2,10 +2,9 @@
 // and nothing real is ever in one. Run: node photos-demo.mjs <empty folder>
 //
 // It holds docs of each kind, and a repo with a change of each kind in it. With
-// `parts`, `heavy` or `few` and the same folder it adds what those sets of photos.sh need. With
-// `agent <state> <title> <line>` it stands in for a session instead: it reports
-// that state to Herdr, prints the line, and waits. With `reviews <set>` it prints a stand-in for tc-side/reviews.mjs, whose
-// answer is made up, so your own pull requests are never asked for or in a photo.
+// `parts`, `heavy` or `few` and the same folder it adds what those sets of photos.sh need. With `reviews <set>` it prints a stand-in
+// for tc-side/reviews.mjs, whose answer is made up, so your own pull requests are never asked for or in a photo. The sessions in it
+// are stand-ins.mjs.
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -91,6 +90,20 @@ const CHANGED = {
   "src/skeleton.js": lines(5, (i) => `export const bar${i} = "gray";`),
 };
 
+const BOARD =
+  "# Board\n\n## Needs you\n\n- 41. invoice-export: which date goes on a resent invoice? (a, pick: the day it was first sent / b: the day it was sent again). See ~/docs/invoice-export/report-failed-invoices.md.\n";
+// Writes a day of the activity log, the day its last entry is from.
+function logged(home, entries) {
+  const day = new Date(entries.at(-1).at),
+    two = (n) => String(n).padStart(2, "0"),
+    file = join(
+      home,
+      `.local/state/activity/${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}.jsonl`,
+    );
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n");
+}
+
 function build(home) {
   const put = (file, text) => {
     mkdirSync(dirname(file), { recursive: true });
@@ -104,6 +117,20 @@ function build(home) {
     put(join(home, "docs", name), text);
     utimesSync(join(home, "docs", name), when, when);
   }
+  // A question on HQ's board, and a new day: things happened yesterday and nothing has yet today.
+  put(join(home, ".local/state/hq/board.md"), BOARD);
+  logged(home, [
+    {
+      id: "y1",
+      at: when.toISOString(),
+      kind: "shipped",
+      title: "The order page says when a parcel left",
+      more: "It used to say only that it had.",
+      by: "parcel-dates",
+      repo: "shop",
+      links: ["https://example.com/shop/commit/50ab30c7f417ed"],
+    },
+  ]);
   const repo = join(home, "Developer/shop");
   const git = (...args) =>
     execFileSync(
@@ -123,21 +150,31 @@ function build(home) {
   for (const name of ["src/nav.js", "src/skeleton.js"]) put(join(own, name), CHANGED[name]);
   git("-C", own, "add", ".");
   git("-C", own, "commit", "-m", "fix(nav): wait for the session");
+  // Where the other stand-in sessions are at work (stand-ins.mjs): a worker's worktree with changes in it, a small fix that's
+  // committed and not pushed, a second repo, and a folder that is no repo.
+  const exports = join(home, "Developer/invoice-export");
+  git("worktree", "add", "-b", "invoice-export", exports);
+  put(join(exports, "src/invoice.js"), CHANGED["src/invoice.js"]);
+  const footer = join(home, "Developer/footer-year");
+  git("worktree", "add", "-b", "footer-year", footer);
+  put(join(footer, "index.html"), "<main></main>\n<footer>2026</footer>\n");
+  git("-C", footer, "commit", "-am", "fix(footer): show this year");
+  mkdirSync(join(home, "Developer/notes"));
+  const billing = join(home, "Developer/billing");
+  put(join(billing, "export.js"), invoice("rows.length"));
+  git("-C", billing, "init", "-b", "main");
+  git("-C", billing, "add", ".");
+  git("-C", billing, "commit", "-m", "feat(export): write every invoice to one file");
   for (const [name, text] of Object.entries(CHANGED)) put(join(repo, name), text);
   rmSync(join(repo, "src/old-export.js"));
 }
 
-// What `photos.sh parts` adds, so every list has its hard cases: a question on HQ's board, a day of activity with one
-// of each kind, a doc nobody has read, and a second repo whose changes are one session's own.
+// What `photos.sh parts` adds, so every list has its hard cases: a day of activity with one of each kind, a doc nobody has read, and a second repo whose changes are one session's own.
 function addParts(home) {
   const put = (name, text) => {
     mkdirSync(dirname(join(home, name)), { recursive: true });
     writeFileSync(join(home, name), text);
   };
-  put(
-    ".local/state/hq/board.md",
-    "# Board\n\n## Needs you\n\n- 41. invoice-export: which date goes on a resent invoice? (a, pick: the day it was first sent / b: the day it was sent again). See ~/docs/invoice-export/report-failed-invoices.md.\n",
-  );
   put(
     "docs/checkout/plan-one-page-checkout-with-saved-cards-and-a-guest-path.md",
     `# One page checkout, with saved cards and a guest path that remembers the email address\n\nVerdict: good, nothing for you\n\n**TL;DR**\n\n- **Checkout is one page.** It was three.\n\n## What changes\n\nThe card form moves under the address.\n`,
@@ -150,11 +187,11 @@ function addParts(home) {
       id: "p1",
       at: at(9),
       kind: "shipped",
-      title: "The banner asks customers to check their email",
-      more: "It shows until they do. It used to go away after one visit.",
-      by: "customer-email-verification-run",
+      title: "The help pages open in the shop, and not in a new tab",
+      more: "The cart stays as it was. It used to come back empty.",
+      by: "help-pages",
       repo: "shop",
-      links: ["https://example.com/shop/commit/7f417ed50ab30c"],
+      links: ["https://example.com/shop/commit/0ab30c7f417ed5"],
     },
     {
       id: "p2",
@@ -189,36 +226,7 @@ function addParts(home) {
       links: [doc],
     },
   ];
-  const day = new Date(now),
-    two = (n) => String(n).padStart(2, "0");
-  put(
-    `.local/state/activity/${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}.jsonl`,
-    lines
-      .reverse()
-      .map((line) => JSON.stringify(line))
-      .join("\n") + "\n",
-  );
-  const repo = join(home, "Developer/billing"),
-    git = (...args) =>
-      execFileSync(
-        "git",
-        [
-          "-C",
-          repo,
-          "-c",
-          "user.name=Demo",
-          "-c",
-          "user.email=demo@example.com",
-          "-c",
-          "commit.gpgsign=false",
-          ...args,
-        ],
-        { stdio: "ignore" },
-      );
-  put("Developer/billing/export.js", invoice("rows.length"));
-  git("init", "-b", "main");
-  git("add", ".");
-  git("commit", "-m", "feat(export): write every invoice to one file");
+  logged(home, lines.reverse());
   put("Developer/billing/export.js", invoice("rows.filter(ready).length"));
 }
 
@@ -258,8 +266,6 @@ function addHeavy(home) {
     `# ${words}\n\nVerdict: needs you: ${wordy}\n\n**TL;DR**\n\n${Array.from({ length: 12 }, () => `- **${words}.** ${wordy}`).join("\n")}\n\n## 1. ${wordy}\n\n${options}\n\n## The numbers\n\n| ${Array.from({ length: 12 }, (_, i) => `Column ${i + 1}`).join(" | ")} |\n|${"---|".repeat(12)}\n${Array.from({ length: 30 }, (_, row) => `| ${Array.from({ length: 12 }, (_, i) => (i ? 1204 * (row + i) : words)).join(" | ")} |`).join("\n")}\n\n\`\`\`js\nconst to = "${link}${link}";\n\`\`\`\n\n${Array.from({ length: 40 }, (_, i) => `## Part ${i + 1}, ${words}\n\n${wordy}`).join("\n\n")}\n`,
   );
   const now = Date.now(),
-    day = new Date(now),
-    two = (n) => String(n).padStart(2, "0"),
     kinds = ["shipped", "decided", "wrong", "read"];
   const entries = Array.from({ length: 70 }, (_, i) => ({
     id: `h${i}`,
@@ -270,11 +276,8 @@ function addHeavy(home) {
     by: i % 2 ? "move-saved-cards-to-new-checkout" : "nav-flicker",
     repo: "shop",
     links: [],
-  })).filter((one) => new Date(one.at).getDate() === day.getDate());
-  put(
-    `.local/state/activity/${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}.jsonl`,
-    entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n",
-  );
+  })).filter((one) => new Date(one.at).getDate() === new Date(now).getDate());
+  logged(home, entries);
   for (let i = 1; i <= 90; i++)
     put(
       `Developer/shop/src/${i % 3 ? "components/invoices/customer-email-address-verification" : "lib"}/step-${i}.js`,
@@ -282,7 +285,8 @@ function addHeavy(home) {
     );
 }
 
-// What `photos.sh few` has: one session, an empty board, one doc with a line in it, and a repo with nothing changed.
+// What `photos.sh few` has: one session with no HQ and then none, an empty board, one doc with a line in it, and a repo with
+// nothing changed.
 function addFew(home) {
   for (const name of ["docs/invoice-export", "docs/releases"]) rmSync(join(home, name), { recursive: true });
   writeFileSync(join(home, "docs/nav-flicker/plan.md"), "# Nav\n\nOk.\n");
@@ -350,14 +354,8 @@ function reviews(set) {
   );
 }
 
-const [first, state, title, line] = process.argv.slice(2);
-if (first === "agent") {
-  const said = Buffer.from(line).toString("base64");
-  process.stdout.write(
-    `\x1b]7501;state=${state}:app=claude-code:msg=${said}\x1b\\\x1b]0;${title}\x07\x1b[2J\x1b[H\x1b[?25l● ${line}\n`,
-  );
-  setInterval(() => {}, 1e6);
-} else if (first === "reviews") reviews(state);
+const [first, state] = process.argv.slice(2);
+if (first === "reviews") reviews(state);
 else if (first === "parts") addParts(state);
 else if (first === "heavy") addHeavy(state);
 else if (first === "few") addFew(state);

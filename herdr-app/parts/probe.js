@@ -40,7 +40,7 @@ if (!state.on) {
     // The first child, so what's inside it, which can be marked too, shows over it.
     return color ? el.relative().child(div().absolute().inset_0().bg(color)) : el;
   };
-  for (const event of ["on_click", "on_hover", "on_mouse_move", "on_open_change"]) {
+  for (const event of ["on_click", "on_hover", "on_mouse_move", "on_open_change", "on_key_down"]) {
     const on = element[event];
     element[event] = function (handler) {
       const its = state.drawn.get(this.probed);

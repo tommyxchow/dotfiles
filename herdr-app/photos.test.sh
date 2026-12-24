@@ -32,7 +32,7 @@ owner=""; [ ! -f "$dir/owner" ] || read -r owner < "$dir/owner"
 case "$cmd" in
   down) [ ! -f "$LOG.slow-down" ] || [ ! -d "$dir/home" ] || { rm -rf "${dir:?}"/*; echo "still answering after 10s"; exit 1; }
         [ ! -f "$LOG.no-down" ] || [ -z "$owner$(ls "$dir" 2>/dev/null)" ] || { echo "the core is still running"; exit 1; } ;;
-  up) mkdir -p "$dir/home/layouts"; printf '%s\n' "${RUN:-}" > "$dir/owner"; printf '{}\n' > "$dir/home/settings.json"; printf '{}\n' > "$dir/home/layouts/tc.json"
+  up) mkdir -p "$dir/home/layouts"; rm -f "$LOG.sessions"; printf '%s\n' "${RUN:-}" > "$dir/owner"; printf '{}\n' > "$dir/home/settings.json"; printf '{}\n' > "$dir/home/layouts/tc.json"
       printf 'up %s\n' "$TRY_SIZE" >> "$LOG"
       printf '%s\n' "${TRY_SIZE#*x}" > "$dir/tall"
       for mod in "$@"; do cat "$mod/main.js" >> "$LOG"; mkdir -p "$dir/home/mods/$(basename "$mod")/shared"; cp "$mod/main.js" "$dir/home/mods/$(basename "$mod")/"; done ;;
@@ -47,12 +47,22 @@ case "$cmd" in
         jq -r .appearance "$dir/home/settings.json" >> "$1" ;;
 esac
 S
+cat > "$repo/herdr-app/stand-ins.mjs" <<'S'
+import { appendFileSync, writeFileSync } from "node:fs";
+const [what, , , set] = process.argv.slice(2),
+  names = set === "few" ? ["-"] : ["hq", "a", "b", "c"];
+appendFileSync(process.env.LOG, `sessions ${what} ${set}\n`);
+writeFileSync(`${process.env.LOG}.sessions`, what === "end" ? "" : names.map((name, i) => `${i + 1} ${name}\n`).join(""));
+if (what === "start") console.log(`${names.length} t${names.length > 1 ? 3 : 1}`);
+S
 cat > "$tmp/bin/herdr-app" <<'S'
 #!/bin/bash
 case "$1" in
   --version) echo "herdr-app 0.1.21" ;;
   ls) printf '{"spaces":[{"tabs":['; sep=""
-      for one in 1:hq 2:a 3:b 4:c; do printf '%s{"id":"tb%s","terminals":[{"name":"%s","pane":"p%s","status":"idle"}]}' "$sep" "${one%:*}" "${one#*:}" "${one%:*}"; sep=,; done
+      [ ! -f "$LOG.sessions" ] || while read -r at name; do
+        printf '%s{"id":"tb%s","terminals":[{"name":"%s","terminal":"t%s","pane":"p%s","status":"idle"}]}' "$sep" "$at" "$name" "$at" "$at"; sep=,
+      done < "$LOG.sessions"
       printf ']}]}\r\n' ;;
   do) printf 'do %s\n' "${*:2}" >> "$LOG"; echo '{"ok":true,"pane":"p9","tab":"tb9"}' ;;
 esac
@@ -102,6 +112,13 @@ check "$(ls "$mine/after" | wc -l | tr -d ' ')$(ls "$mine/before" | wc -l | tr -
 photos after changes docs >/dev/null
 check "$(grep -oE 'tab.new|tab.close --id tb9|child [a-z]+' "$LOG" | tr '\n' ' ')" "tab.new tab.close --id tb9 child changes tab.new tab.close --id tb9 child changes " \
   "a scene looks the same alone: Docs' tab is gone before the Changes one, whatever order they were asked in"
+check "$(grep -oE 'tab.select --id tb[0-9]+|child [a-z]+' "$LOG" | grep -B1 child | grep -v '^--' | tr '\n' ' ')" "tab.select --id tb3 child changes tab.select --id tb3 child changes " \
+  "Changes is beside a session in a repo, and not HQ, whose folder has none"
+photos few home none >/dev/null
+check "$(grep -oE '^sessions .*' "$LOG" | tr '\n' ' ')$(ls "$mine/few" | tr '\n' ' ')" \
+  "sessions start few sessions end undefined home-dark.png home-light.png index.html none-dark.png none-light.png " \
+  "the set with next to nothing has a session with no HQ, and then none"
+rm -rf "${mine:?}/few"
 photos after files >/dev/null
 check "$(ls "$mine/after" | sed 's/-.*//' | sort -u)" files "a new run replaces the last set"
 
