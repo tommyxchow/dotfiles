@@ -22,7 +22,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   folder in `~/docs` is one task. `comments.js` draws the comments on a doc's parts, and on all of it at its end, where each is written in place but that last kind, which is written in the floating bar, and `comment-store.js` keeps them
   and finds each one's part again once the doc is saved. The strip one sits in, the box it's written in and how it reads in a
   message are in `shared/comments.js`, since Changes draws its comments the same way.
-  A comment on one spot of a picture is a pin: `pins.js` has how it looks, where its box goes and what's asked of `close-up.mjs`,
+  A comment on one spot of a picture is a pin, and one on a part of it an area, a box or a circle drawn while commenting is on:
+  `pins.js` has how they look, where their box goes and what's asked of `close-up.mjs`,
   which cuts the close-up in headless Chrome as it's sent and reads the panels and marks `picture.mjs` notes in a picture it draws.
 - **A question's picture in the Inbox is the one right above its choices in its doc**, or the first among them. `pictureOf` in `tc-docs/questions.js`
   finds it and `tc-side/ask-picture.js` draws the small one. The big one is `tc-docs` itself with `part: "picture"`, in a window that

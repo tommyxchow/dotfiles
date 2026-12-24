@@ -1778,7 +1778,7 @@ export class Answers {
     return copyImage(src, doc.path, (ms) => cx.sleep(ms));
   }
   // `writes` is while a box over the picture is open, whose own button is the loud one then.
-  sendOver(t, doc, writes = false) {
+  sendOver(t, doc, writes = false, marking = false) {
     const to = sendsTo(doc),
       who = called(to.name, to.address),
       comments = this.comments.waiting(doc).length,
@@ -1810,7 +1810,9 @@ export class Answers {
               ? `${waitsIn(who)}. ${heldTip()}`
               : done || sending
                 ? null
-                : "Click the picture to comment on a spot",
+                : marking
+                  ? "Click a spot or drag over an area to comment"
+                  : "No comments to send yet",
           tipNaming(t, [{ name: who, app: programAt(to.address) }]),
         ),
       );

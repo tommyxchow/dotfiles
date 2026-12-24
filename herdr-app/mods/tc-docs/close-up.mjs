@@ -1,10 +1,14 @@
-// What a pin on a picture says to the session that gets it: a close-up of the spot with a ring around it, and the panel
-// and the mark it's by, when picture.mjs drew the picture. The page runs it as it sends (pins.js), and the picture is only read.
+// What a pin or an area on a picture says to the session that gets it: a close-up of it with an orange line around it, and the
+// panel and the marks there, when picture.mjs drew the picture. The page runs it as it sends (pins.js), and the picture is only read.
 //
 //   node close-up.mjs '{"folder": "<where close-ups go>", "pins": [{ "id", "files": [...], "x", "y", "of": [w, h] }]}'
 //
+// An area has "area", [x1, y1, x2, y2], and "shape", "box" or "circle", in place of x and y.
+//
 // `files` is the picture as it was on screen when the pin was put there, then the picture's own file. The first that's
-// still there is what's cut. It prints { [id]: { closeUp, panel, mark } }. A pin whose files are both gone is
+// still there is what's cut. It prints { [id]: { closeUp, panel, mark } }, and for
+// an area { closeUp, crop, size, panels, marks, mark }: the part of the picture that's in the close-up, how big it came out, and
+// what's marked in the area, or the nearest mark when nothing is. A pin whose files are both gone is
 // left out, and one that couldn't be cut has no `closeUp`.
 
 import { mkdir, readFile, readdir, stat, unlink, writeFile } from "node:fs/promises";
@@ -21,9 +25,33 @@ const PART = 0.35,
   LEAST = 480,
   MOST = 900,
   SHAPE = 2 / 3;
+const aroundOf = (width) => Math.round(Math.max(LEAST, Math.min(MOST, width * PART)));
+
+// An area's shows all of it with a little room around it, and a small one has as much around it as a spot. Past MOST_SEEN a session would get it shrunk, so it's cut that small here.
+const ROOM = 0.1,
+  ROOM_LEAST = 24,
+  MOST_SEEN = 1568;
+// How much smaller, by the two limits comment-store.js goes by: the longer side, and as many tiles of 28 px.
+export function scaleOf(wide, high) {
+  let scale = Math.min(1, MOST_SEEN / Math.max(wide, high));
+  const tiles = (long) => Math.ceil(Math.round(long * scale) / 28);
+  while (tiles(wide) * tiles(high) > MOST_SEEN) scale *= 0.99;
+  return scale;
+}
+export function cropOf([x1, y1, x2, y2], [width, height]) {
+  const room = Math.max(ROOM_LEAST, Math.round(Math.max(x2 - x1, y2 - y1) * ROOM));
+  const side = (from, to, least, all) => {
+    const long = Math.min(all, Math.max(least, to - from + 2 * room));
+    return [Math.round(Math.max(0, Math.min(all - long, (from + to - long) / 2))), long];
+  };
+  const least = aroundOf(width),
+    [left, wide] = side(x1, x2, least, width),
+    [top, high] = side(y1, y2, Math.round(least * SHAPE), height);
+  return [left, top, wide, high];
+}
 
 export function cropAt({ x, y }, [width, height]) {
-  const wide = Math.round(Math.min(width, Math.max(LEAST, Math.min(MOST, width * PART)))),
+  const wide = Math.min(width, aroundOf(width)),
     high = Math.min(height, Math.round(wide * SHAPE));
   const from = (at, room, all) => Math.round(Math.max(0, Math.min(all - room, at - room / 2)));
   return [from(x, wide, width), from(y, high, height), wide, high];
@@ -65,6 +93,19 @@ export function nearest(note, spot) {
   };
 }
 
+// The panels an area is in, and the marks in it: any it takes in half of, or that holds half of it. With none, the nearest to its middle.
+export function inArea(note, [x1, y1, x2, y2]) {
+  if (!note) return {};
+  const shared = ([x, y, w, h]) =>
+      Math.max(0, Math.min(x2, x + w) - Math.max(x1, x)) * Math.max(0, Math.min(y2, y + h) - Math.max(y1, y)),
+    own = (x2 - x1) * (y2 - y1);
+  const half = ({ box }) => shared(box) >= Math.min(own, box[2] * box[3]) / 2;
+  const panels = (note.panels ?? []).filter((one) => one.cap && half(one)).map(({ cap }) => cap),
+    marks = (note.marks ?? []).filter(half).map(({ n, says }) => ({ n, says }));
+  const { mark } = marks.length ? {} : nearest(note, { x: (x1 + x2) / 2, y: (y1 + y2) / 2 });
+  return { panels, marks, ...(mark && { mark: { ...mark, inside: false } }) };
+}
+
 async function clearOld(folder) {
   for (const name of await readdir(folder)) {
     if (!name.endsWith(".png")) continue;
@@ -76,9 +117,19 @@ async function clearOld(folder) {
 
 const RING = "#ff4713"; // An orange no theme here uses, and not the violet of a mark in a mock-up. The white beside it shows on a dark picture and an orange one.
 const kindOf = (file) => file.split(".").at(-1).toLowerCase().replace("jpg", "jpeg");
-function pageOf({ x, y, of: [wide] }, [left, top], bytes, kind) {
+function pageOf({ x, y, area, shape, of: [wide] }, [left, top, across, down], bytes, kind, scale = 1) {
+  const shown = `<body style="margin:0;overflow:hidden"><img src="data:image/${kind};base64,${bytes.toString("base64")}" style="position:absolute;left:${-left * scale}px;top:${-top * scale}px;width:${wide * scale}px;max-width:none;image-orientation:none">`;
+  if (area) {
+    // Around it, so nothing in it is covered, but for a side where the picture ends.
+    const [x1, y1, x2, y2] = area.map((at, i) => {
+      const from = i % 2 ? top : left,
+        out = (at - from) * scale + (i < 2 ? -6 : 6);
+      return Math.max(0, Math.min((i % 2 ? down : across) * scale, out));
+    });
+    return `${shown}<div style="position:absolute;box-sizing:border-box;left:${x1}px;top:${y1}px;width:${x2 - x1}px;height:${y2 - y1}px;border:4px solid ${RING};border-radius:${shape === "circle" ? "50%" : "6px"};box-shadow:0 0 0 2px #fff,inset 0 0 0 2px #fff"></div>`;
+  }
   const at = `position:absolute;left:${x - left}px;top:${y - top}px;transform:translate(-50%,-50%);border-radius:50%;box-sizing:border-box`;
-  return `<body style="margin:0;overflow:hidden"><img src="data:image/${kind};base64,${bytes.toString("base64")}" style="position:absolute;left:${-left}px;top:${-top}px;width:${wide}px;max-width:none;image-orientation:none">
+  return `${shown}
 <div style="${at};width:72px;height:72px;border:4px solid ${RING};box-shadow:0 0 0 2px #fff,inset 0 0 0 2px #fff"></div><div style="${at};width:6px;height:6px;background:${RING};box-shadow:0 0 0 1.5px #fff"></div>`;
 }
 
@@ -95,7 +146,12 @@ export async function closeUps({ folder, pins }, launch, waits = WAITS_MS) {
     // One drawn again at another size since has its boxes in that size. Only a PNG has a note, and its width comes first in it.
     const note = noteIn(bytes),
       scale = note ? bytes.readUInt32BE(16) / pin.of[0] : 1;
-    found[pin.id] = nearest(note, { x: pin.x * scale, y: pin.y * scale });
+    found[pin.id] = pin.area
+      ? inArea(
+          note,
+          pin.area.map((at) => at * scale),
+        )
+      : nearest(note, { x: pin.x * scale, y: pin.y * scale });
     cuts.push({ pin, bytes, kind: kindOf(pin.files[at]) });
   }
   if (!cuts.length) return found;
@@ -107,18 +163,23 @@ export async function closeUps({ folder, pins }, launch, waits = WAITS_MS) {
     browser = await launch({ width: MOST, height: MOST, waits: waits - 2000 });
     const { cdp } = await browser.newPage();
     for (const { pin, bytes, kind } of cuts) {
-      const crop = cropAt(pin, pin.of),
-        [, , width, height] = crop,
+      const crop = pin.area ? cropOf(pin.area, pin.of) : cropAt(pin, pin.of),
+        scale = scaleOf(crop[2], crop[3]),
+        [width, height] = crop.slice(2).map((long) => Math.round(long * scale)),
         file = join(folder, `${pin.id}.png`);
       try {
         await cdp.evaluate(
-          `document.documentElement.innerHTML = ${JSON.stringify(pageOf(pin, crop, bytes, kind))}; document.images[0].decode()`,
+          `document.documentElement.innerHTML = ${JSON.stringify(pageOf(pin, crop, bytes, kind, scale))}; document.images[0].decode()`,
           30000,
         );
         await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
         const { data } = await cdp.send("Page.captureScreenshot", { format: "png" }, 30000);
         await writeFile(file, Buffer.from(data, "base64"));
-        found[pin.id].closeUp = file.replaceAll("\\", "/");
+        Object.assign(
+          found[pin.id],
+          { closeUp: file.replaceAll("\\", "/") },
+          pin.area && { crop: [crop[0], crop[1], crop[0] + crop[2], crop[1] + crop[3]], size: [width, height] },
+        );
       } catch (e) {
         say(pin.files[0], e);
       }

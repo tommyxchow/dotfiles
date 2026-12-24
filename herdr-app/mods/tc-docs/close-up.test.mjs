@@ -6,7 +6,7 @@ import { launchChrome } from "../../../plugins/tc/skills/uat/walk.mjs";
 import { drawPicture } from "../../../plugins/tc/skills/uat/picture.mjs";
 import { decodePng } from "../../settle.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
-import { closeUps, cropAt, nearest, noteIn } from "./close-up.mjs";
+import { closeUps, cropAt, cropOf, inArea, scaleOf, nearest, noteIn } from "./close-up.mjs";
 
 test("a spot is named by the panel it's in, and by that panel's nearest mark", () => {
   const note = {
@@ -88,5 +88,89 @@ test("a picture drawn by picture.mjs says its marks, and its close-up has a ring
     late,
     { s: found.p.closeUp && { panel: "After: It moved", mark: { n: "", says: "Send moved.", inside: true } } },
     "drawn twice as large since, and with a browser that never comes up",
+  );
+});
+
+test("an area's crop has all of it with a little room, and says the marks in it, or the nearest", () => {
+  assert.deepEqual(cropOf([1000, 400, 1700, 700], [2000, 1000]), [930, 317, 840, 467]);
+  assert.deepEqual(cropOf([0, 0, 20, 20], [2000, 1000]), [0, 0, 700, 467]);
+  assert.deepEqual(cropOf([0, 0, 200, 90], [200, 90]), [0, 0, 200, 90]);
+  const note = {
+    panels: [
+      { cap: "Before", box: [0, 0, 100, 100] },
+      { cap: "After", box: [200, 0, 100, 100] },
+    ],
+    marks: [
+      { n: "1", says: "Send", box: [10, 10, 40, 40] },
+      { n: "2", says: "Far", box: [70, 70, 20, 20] },
+    ],
+  };
+  assert.deepEqual(inArea(note, [5, 5, 60, 60]), { panels: ["Before"], marks: [{ n: "1", says: "Send" }] });
+  assert.deepEqual(inArea(note, [0, 0, 300, 100]).marks.length, 2);
+  assert.deepEqual(inArea(note, [0, 0, 300, 100]).panels, ["Before", "After"]);
+  assert.deepEqual(inArea(note, [60, 92, 70, 98]), {
+    panels: ["Before"],
+    marks: [],
+    mark: { n: "2", says: "Far", inside: false },
+  });
+  assert.deepEqual(inArea(null, [0, 0, 1, 1]), {});
+  assert.deepEqual([scaleOf(840, 560), scaleOf(3136, 28)], [1, 0.5]);
+  const [wide, high] = [3536, 2357].map((long) => Math.ceil(Math.round(long * scaleOf(3536, 2357)) / 28));
+  assert.ok(wide * high <= 1568 && wide * high > 1450, "both limits, and no smaller than they ask");
+});
+
+test("an area is cut out with its line around it, and one bigger than a session sees is cut that small", async () => {
+  const dir = tempFolder("close-up-area-"),
+    out = join(dir, "a.png"),
+    browser = await launchChrome({ width: 400, height: 400 }),
+    { cdp } = await browser.newPage();
+  await cdp.evaluate("document.documentElement.innerHTML = '<body style=\"margin:0;background:#00f\">'", 30000);
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 2400,
+    height: 1000,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await writeFile(
+    out,
+    Buffer.from((await cdp.send("Page.captureScreenshot", { format: "png" }, 30000)).data, "base64"),
+  );
+  cdp.close();
+  await browser.close();
+  const pin = (id, area, shape) => ({ id, files: [out], area, shape, of: [2400, 1000] });
+  const found = await closeUps(
+    {
+      folder: join(dir, "cut"),
+      pins: [
+        pin("p", [1000, 400, 1200, 500], "box"),
+        pin("q", [100, 100, 2300, 900], "circle"),
+        pin("r", [0, 0, 2400, 1000], "box"),
+      ],
+    },
+    launchChrome,
+  );
+  const { width, height, data } = decodePng(await readFile(found.p.closeUp)),
+    [left, top] = found.p.crop,
+    at = (x, y) => [...data.subarray(((y - top) * width + x - left) * (data.length / (width * height))).subarray(0, 3)];
+  assert.deepEqual([width, height, found.p.size, found.p.crop], [840, 560, [840, 560], [680, 170, 1520, 730]]);
+  assert.deepEqual(
+    [at(996, 450), at(1000, 450), at(1199, 450), at(1203, 450)],
+    [
+      [0xff, 0x47, 0x13],
+      [0, 0, 255],
+      [0, 0, 255],
+      [0xff, 0x47, 0x13],
+    ],
+    "nothing in it is covered",
+  );
+  const all = decodePng(await readFile(found.r.closeUp)),
+    middle = Math.floor(all.height / 2) * all.width * (all.data.length / (all.width * all.height));
+  assert.deepEqual([...all.data.subarray(middle).subarray(0, 3)], [0xff, 0x47, 0x13], "inside where the picture ends");
+  assert.deepEqual(
+    [found.q.size, found.q.crop],
+    [
+      [1568, 653],
+      [0, 0, 2400, 1000],
+    ],
   );
 });

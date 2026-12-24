@@ -167,9 +167,11 @@ export class Comments {
       { box } = this,
       own = box && drafts.find((d) => d.id === box.id);
     if (box && isUntouched(box) && !own) {
-      // Another page can have saved the comment since it was opened here.
-      const saved = commentsOn(doc).list.find((c) => c.id === box.id);
-      if (!saved || saved.text === box.text) return false;
+      // Another page can have saved the comment since it was opened here, or moved its area.
+      const saved = commentsOn(doc).list.find((c) => c.id === box.id),
+        moved = String(saved?.on.spot?.area) !== String(box.on.spot?.area);
+      if (!saved || (saved.text === box.text && !moved)) return false;
+      if (moved) box.on = saved.on;
       box.text = saved.text;
       this.input.set_value(saved.text);
       return true;
@@ -359,9 +361,18 @@ export class Comments {
       return on.spot && at.index === index && (!at.changed || on.spot.src === src);
     });
   }
-  // A new comment on one spot of the picture at `index`. What's in the open box is kept, and an empty one just goes.
+  // A new comment on one spot or area of the picture at `index`. What's in the open box is kept, and an empty one just goes.
   pin(doc, index, spot) {
     this.start(doc, { id: commentId(), on: { ...anchorOf(doc, index), spot }, text: "" });
+  }
+  // The area a comment is on was moved or resized. It can be in the box, among the comments, or both.
+  reshape(doc, id, spot) {
+    const { list, drafts } = commentsOn(doc),
+      moved = (c) => (c.id === id && c.on.spot?.area ? { ...c, on: { ...c.on, spot: { ...c.on.spot, ...spot } } } : c),
+      went = (c) => c.sent || this.since?.(doc, c); // It stays where the session has it, until its new words are kept.
+    if (this.box?.id === id) this.box = moved(this.box);
+    if ([...list, ...drafts].some((c) => c.id === id))
+      keepComments(doc, { list: list.map((c) => (went(c) ? c : moved(c))), drafts: drafts.map(moved) });
   }
   // The ones that haven't gone. Send takes the one being written too.
   waiting(doc) {
@@ -647,7 +658,8 @@ export class Comments {
         : c.was
           ? "Edited, not sent again"
           : "Not sent yet";
-    const status = c.on.kind === "doc" ? `${how} · whole doc` : c.on.spot ? `${how} · pinned` : how; // Else it could be on the last part, right over it.
+    const status =
+      c.on.kind === "doc" ? `${how} · whole doc` : c.on.spot ? `${how} · ${c.on.spot.area ? "area" : "pinned"}` : how; // Else it could be on the last part, right over it.
     const inside = width - WORDS_AT - SIDE,
       ends = textPx(status, TEXT) + (sent ? ICON + 5 : 0) + 2 * BUTTON + 2;
     // How it stands shares a line with words that fit there. More of them run the full width, with that on a line of its
@@ -922,7 +934,9 @@ function into(list, { id, on, text, quote }) {
     was = list.find((c) => c.id === id);
   if (!said || was?.text === said) return list;
   return was
-    ? list.map((c) => (c === was ? { id, on: c.on, text: said, was: c.sent ?? c.was } : c))
+    ? list.map((c) =>
+        c === was ? { id, on: on.spot ? { ...c.on, spot: on.spot } : c.on, text: said, was: c.sent ?? c.was } : c,
+      )
     : [...list, { id, on, text: said }];
 }
 // `list` with a removed comment back in it, right after the last of those that were ahead of it.

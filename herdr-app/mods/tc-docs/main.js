@@ -183,7 +183,7 @@ import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { VERDICT, WHOLE, anchorOf, commentsOn, placeOf } from "./comment-store.js";
 import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Pictures } from "./pictures.js";
-import { SMALL_PIN, pinAt, spotOn } from "./pins.js";
+import { PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn } from "./pins.js";
 import { RightMenu } from "./right-menu.js";
 import { ChangeCards } from "./shared/changed.js";
 import { isZoomed, keepsKeys, pastContents, sayBar } from "./shared/page-bar.js";
@@ -423,6 +423,8 @@ const APART = 16,
   OWNER = 120,
   NAMED = 60; // Between two facts under a title, what a button there has around its words, and what a session's name with its icon keeps before the length goes, and before the time does.
 const factPx = (words) => textPx(words, 13); // How wide a fact there draws.
+// What commenting has on in the picture's bar is blue, like the area it draws: the fill alone is too faint for what changes a drag.
+const blueIf = (t, on) => (e) => (on ? e.text_color(t.focus) : e);
 const showTip = (shows) => (shows ? "Hide what changed" : "Show what changed");
 const HOLD = 1000; // How long a resize's new heights have to come in.
 // A handoff still waiting after this is from before a restart.
@@ -531,6 +533,7 @@ export default class Docs extends View {
       this.height = 0;
       this.entering = null;
       this.zoomed = null;
+      this.marking = { on: false, shape: "box" };
       this.leaving = null;
       this.pane = null;
       this.pressed = null;
@@ -6432,11 +6435,11 @@ export default class Docs extends View {
   writesOnAll(view) {
     return this.writesOn(view) && !this.comments.box.on.spot;
   }
-  // The one beside a picture in the page, in the bar. It's filled once the picture has a comment, and bright until that was sent.
+  // The one beside a picture in the page, in the bar: it turns commenting on and off. It's filled once the picture has a comment, and bright until that was sent.
   commentButton(t, view) {
     const at = this.commentedAt(view),
       last = at && this.comments.lastOn(at.doc, at.index),
-      open = this.writesOnAll(view);
+      { on } = this.marking;
     if (!at) return null;
     return toggleButton(
       "zoomed-comment",
@@ -6447,27 +6450,73 @@ export default class Docs extends View {
         BUBBLE,
         svg(FILLED)
           .size(ICON_PX)
-          .text_color(last?.sent ? t.muted : t.foreground),
+          .text_color(on ? t.focus : last?.sent ? t.muted : t.foreground),
       ),
-      open,
-      open
-        ? "Close the comment"
-        : last
-          ? last.sent
-            ? "Edit this comment"
-            : "Edit this comment, not sent yet"
-          : "Comment on the whole picture",
+      on,
+      on ? "Stop commenting (Escape)" : "Comment on a spot or an area",
       t,
       (cx) => {
         cx.stop_propagation();
-        this.commentOver();
+        if (on) this.stopMarking();
+        else this.marking.on = true;
         cx.notify();
       },
       false,
       7,
-    );
+    ).map(blueIf(t, on));
   }
-  // The pins on the enlarged picture, what a click on it or on one of them does, and what sends them.
+  // Commenting stays on after a comment and on the next picture, until its button, Escape, or the picture closing ends it. The words in an open box wait as a draft.
+  stopMarking() {
+    this.marking.on = false;
+    if (this.writesOn(this.zoomed)) this.shutBox();
+  }
+  // What the bar has while you're commenting: what a drag draws, and a comment on all of the picture.
+  markTools(t, view, { doc, index }) {
+    const { marking } = this,
+      last = this.comments.lastOn(doc, index),
+      open = this.writesOnAll(view);
+    const shape = (name) =>
+      toggleButton(
+        `zoomed-${name}`,
+        `${ICON}/${name === "box" ? "square" : name}.svg`,
+        marking.shape === name,
+        `Drag to draw a ${name}`,
+        t,
+        (cx) => {
+          cx.stop_propagation();
+          marking.shape = name;
+          cx.notify();
+        },
+        false,
+        7,
+      ).map(blueIf(t, marking.shape === name));
+    return [
+      shape("box"),
+      shape("circle"),
+      floatRule(t),
+      toggleButton(
+        "zoomed-whole",
+        `${ICON}/image.svg`,
+        open,
+        open
+          ? "Close the comment"
+          : last
+            ? last.sent
+              ? "Edit the comment on the whole picture"
+              : "Edit the comment on the whole picture, not sent yet"
+            : "Comment on the whole picture",
+        t,
+        (cx) => {
+          cx.stop_propagation();
+          this.commentOver();
+          cx.notify();
+        },
+        false,
+        7,
+      ).map(blueIf(t, open)),
+    ];
+  }
+  // The pins and areas on the enlarged picture, what puts one there, moves it or opens it, and what sends them.
   pinsOver(t, view, { doc, index }) {
     const { comments } = this,
       open = this.writesOn(view) ? comments.box.id : null,
@@ -6484,17 +6533,18 @@ export default class Docs extends View {
           fresh: id === view.fresh,
         })),
       }),
-      pin: {
-        put: (spot) => this.putPin(spot),
-        lift: () => {
-          if (this.writesOn(view) && comments.box.on.spot && !comments.input.value().trim()) comments.cancel(doc);
-        },
+      marks: {
+        shape: this.marking.on ? this.marking.shape : null,
+        tools: this.marking.on ? this.markTools(t, view, { doc, index }) : [],
+        put: (spot) => this.putSpot(spot),
+        draw: (area, shape) => this.putSpot({ area, shape }),
+        reshape: (id, area) => comments.reshape(doc, id, { area, ...this.seenOn(view, { doc, index }) }),
       },
       openPin: (id) => {
         if (id === open) this.shutBox();
         else this.openPin(id);
       },
-      send: this.answers.sendOver(t, doc, Boolean(open)),
+      send: this.answers.sendOver(t, doc, Boolean(open), this.marking.on),
       sendWide: sendsTo(doc).address ? SEND_OVER : COPY_OVER,
       line: gone
         ? comments.gone(t, doc, gone, true)
@@ -6503,18 +6553,17 @@ export default class Docs extends View {
           : null,
     };
   }
-  putPin({ x, y }) {
+  // The picture a spot is on, as it's on screen.
+  seenOn({ size, path }, { doc, index }) {
+    return { of: [size.width, size.height], src: doc.blocks[index].src, file: path.split("/").at(-1) };
+  }
+  // `spot` is { x, y }, or { area, shape } (pins.js).
+  putSpot(spot) {
     const view = this.zoomed,
       at = view && this.commentedAt(view);
     if (at)
       this.writeOver(view, at, () => {
-        this.comments.pin(at.doc, at.index, {
-          x,
-          y,
-          of: [view.size.width, view.size.height],
-          src: at.doc.blocks[at.index].src,
-          file: view.path.split("/").at(-1),
-        });
+        this.comments.pin(at.doc, at.index, { ...spot, ...this.seenOn(view, at) });
         view.fresh = this.comments.box.id;
       });
   }
@@ -6531,16 +6580,31 @@ export default class Docs extends View {
   pinnedIn(t, el, { id, path, wide, high }, set) {
     const size = this.images.get(`${set.doc.key}|${set.blocks[set.index].src}`)?.size,
       pins = size && high ? this.comments.pinsOn(set.doc, set.index).filter((c) => c.text.trim()) : [];
-    return el.children(
+    const areas = pins
+      .filter((c) => c.on.spot.area)
+      .map((c) => {
+        const at = areaOn(c.on.spot, size),
+          across = wide / size.width,
+          down = high / size.height;
+        return ringOf(
+          t,
+          `small-area-${c.id}`,
+          { x: at.x * across, y: at.y * down, wide: at.wide * across, high: at.high * down },
+          { shape: c.on.spot.shape, sent: Boolean(c.sent), open: this.comments.points === c.id },
+          true,
+        );
+      });
+    return el.children(areas).children(
       pins.map((c) => {
         const at = spotOn(c.on.spot, size),
-          pin = `small-pin-${c.id}`;
+          pin = `small-pin-${c.id}`,
+          off = c.on.spot.area ? PIN_OFF / 2 : 0;
         return pinAt(
           t,
           pin,
           {
-            x: (at.x * wide) / size.width,
-            y: (at.y * high) / size.height,
+            x: (at.x * wide) / size.width + off,
+            y: (at.y * high) / size.height - off,
             sent: Boolean(c.sent),
             open: this.comments.points === c.id,
           },
@@ -6628,9 +6692,11 @@ export default class Docs extends View {
     this.comments.shut();
     this.handle.focus();
   }
-  // Escape, Back and a press beside the picture close what's on top: the box first, whose words wait as a draft, then the picture.
+  // Escape, Back and a press beside the picture end what's on top: an area being drawn, then the box, whose words wait as a draft, then commenting, then the picture.
   backOut(cx) {
+    if (this.zoomed.letGo()) return;
     if (this.writesOn(this.zoomed)) this.shutBox();
+    else if (this.marking.on && this.commentedAt(this.zoomed)) this.marking.on = false;
     else this.closeImage(cx);
   }
   // What a pointer would do to the enlarged picture, or the doc's first.
@@ -6754,6 +6820,7 @@ export default class Docs extends View {
     }
     view.closed = true;
     this.zoomed = null;
+    this.marking.on = false;
     view.writes = null; // On its way back it shows no box, since the page can have it again.
     if (this.held?.until === Infinity) this.held.until = Date.now() + HOLD;
     if (cx && view.set) this.showPicture(view.set);

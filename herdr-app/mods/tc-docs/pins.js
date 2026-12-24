@@ -1,7 +1,9 @@
-// A comment on one spot of a picture. A click on the enlarged picture puts a pin there and opens the comment's box beside
-// it, and what's sent says where the spot is, what's marked near it, and has a close-up of it (close-up.mjs).
+// A comment on one spot or one area of a picture. While you're commenting on the enlarged picture, a click puts a pin there and
+// a drag draws a box or a circle, and the comment's box opens beside it. What's sent says where it is, what's marked there, and
+// has a close-up of it (close-up.mjs).
 // A pin is a comment like any other (comments.js), whose part also has `spot`: { x, y, of, src, file }, in the picture's
-// own pixels, with the size it had, its address in the doc, and Herdr's copy of it that was on screen.
+// own pixels, with the size it had, its address in the doc, and Herdr's copy of it that was on screen. An area has
+// `area`, [x1, y1, x2, y2] from the top left, and `shape`, "box" or "circle", in place of x and y, and its pin stands on its edge.
 
 import { appHome, exec } from "herdr";
 import { div, svg } from "gpui-kit";
@@ -46,15 +48,110 @@ export function pinAt(t, id, { x, y, open = false, sent = false }, size = PIN) {
     );
 }
 
+// How far an area's pin stands off its line, so it's clear of the handle there.
+export const PIN_OFF = 6;
+// The line around an area, just outside it so nothing in it is covered. The box is { x, y, wide, high } on screen. In the colors of its pin,
+// with the other color on its outer side only: on both, one state was a single line on a dark picture and a double one on a light one.
+export function ringOf(t, id, { x, y, wide, high }, { shape, open = false, sent = false }, thin = false) {
+  const [light, dark] = isDark(t) ? [t.foreground, t.background] : [t.background, t.foreground],
+    went = sent && !open,
+    line = thin ? 1 : 2,
+    out = line + 2;
+  const ring = (el, by, width, color) =>
+    el
+      .absolute()
+      .left(by)
+      .top(by)
+      .w(wide + 2 * (out - by))
+      .h(high + 2 * (out - by))
+      .border(width)
+      .border_color(color)
+      .rounded(shape === "circle" ? (wide + 2 * (out - by)) / 2 : Math.max(0, out + 1 - by));
+  return div()
+    .id(id)
+    .absolute()
+    .left(x - out)
+    .top(y - out)
+    .child(ring(div(), 0, 1, open || went ? light : dark))
+    .child(ring(div(), 1, line, open ? t.focus : went ? dark : light));
+}
+
+// The most of a picture a drag from one point to another takes in, in whole pixels. A circle is as wide as the longer way.
+export function areaFrom(from, to, shape, { width, height }) {
+  const within = (at, most) => Math.max(0, Math.min(most, at)),
+    a = { x: within(from.x, width), y: within(from.y, height) },
+    b = { x: within(to.x, width), y: within(to.y, height) };
+  if (shape !== "circle") {
+    const side = (one, two, most) => {
+      const start = Math.min(most - 1, Math.floor(Math.min(one, two)));
+      return [start, Math.max(start + 1, Math.ceil(Math.max(one, two)))];
+    };
+    const [x1, x2] = side(a.x, b.x, width),
+      [y1, y2] = side(a.y, b.y, height);
+    return [x1, y1, x2, y2];
+  }
+  const left = b.x < a.x,
+    up = b.y < a.y,
+    x = Math.round(a.x),
+    y = Math.round(a.y);
+  const wide = Math.max(
+    1,
+    Math.round(Math.min(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)), left ? x : width - x, up ? y : height - y)),
+  );
+  const x1 = within(left ? x - wide : x, width - wide),
+    y1 = within(up ? y - wide : y, height - wide);
+  return [x1, y1, x1 + wide, y1 + wide];
+}
+// An area moved, which stops whole at the picture's edge.
+export function areaMoved([x1, y1, x2, y2], dx, dy, { width, height }) {
+  const x = Math.round(Math.max(-x1, Math.min(width - x2, dx))),
+    y = Math.round(Math.max(-y1, Math.min(height - y2, dy)));
+  return [x1 + x, y1 + y, x2 + x, y2 + y];
+}
+// One dragged by a handle to `to`: a box by its corner, with the far one held, and a circle around its middle.
+export function areaSized([x1, y1, x2, y2], shape, [right, down], to, size) {
+  if (shape !== "circle") return areaFrom({ x: right ? x1 : x2, y: down ? y1 : y2 }, to, shape, size);
+  const x = (x1 + x2) / 2,
+    y = (y1 + y2) / 2,
+    r = Math.max(1, Math.min(Math.hypot(to.x - x, to.y - y), x, y, size.width - x, size.height - y)),
+    wide = Math.max(1, Math.floor(2 * r)),
+    left = Math.round(x - wide / 2),
+    top = Math.round(y - wide / 2);
+  return [left, top, left + wide, top + wide];
+}
+
+// Where its handles are, each with the way it goes: a box's corners, and the same four places on a circle.
+const HALF = Math.SQRT1_2;
+export const HANDLES = [
+  [0, 0],
+  [1, 0],
+  [0, 1],
+  [1, 1],
+];
+export const handleAt = ({ x, y, wide, high }, shape, [right, down]) =>
+  shape === "circle"
+    ? { x: x + (wide / 2) * (1 + (right ? HALF : -HALF)), y: y + (high / 2) * (1 + (down ? HALF : -HALF)) }
+    : { x: x + right * wide, y: y + down * high };
+
 // Where a pin's box goes, `wide` by `tall`, in a pane whose room for it is { left, top, right, bottom }: at the pin's right, and with no
 // room there over it, or else under the spot. What was pinned is around the pin's corner, down and to the left of it, so a box at
-// its left would cover that. It slides along to stay whole.
-export function besidePin({ x, y }, { wide, tall }, { left, top, right, bottom }) {
+// its left would cover that. It slides along to stay whole. One on an area, { x, y, wide, high }, goes on the first side of that with
+// room for it, and only over an area that fills the pane.
+export function besidePin({ x, y }, { wide, tall }, { left, top, right, bottom }, area = null) {
   const GAP = 8,
     CLEAR = 28,
     within = (at, least, most) => Math.max(least, Math.min(most, at)),
-    after = x + 1 + PIN + GAP; // CLEAR is about a button's height.
+    after = Math.max(x + 1 + PIN, area ? area.x + area.wide + 4 : 0) + GAP; // CLEAR is about a button's height.
   if (after + wide <= right) return { x: after, y: within(y - PIN - 1, top, bottom - tall) };
+  if (area) {
+    const before = area.x - 4 - GAP - wide,
+      above = Math.min(area.y - 4, y - PIN - 1) - GAP - tall,
+      below = area.y + area.high + 4 + GAP,
+      along = within(area.x + area.wide - wide, left, right - wide);
+    if (before >= left) return { x: before, y: within(area.y - 4, top, bottom - tall) };
+    if (above >= top) return { x: along, y: above };
+    return below + tall <= bottom ? { x: along, y: below } : { x: right - wide, y: bottom - tall };
+  }
   const over = y - PIN - 1 - GAP - tall;
   return {
     x: within(x + 1 + PIN - wide, left, right - wide),
@@ -62,8 +159,16 @@ export function besidePin({ x, y }, { wide, tall }, { left, top, right, bottom }
   };
 }
 
-// Where a spot is on a picture of `size`, which can have been drawn again at another one.
-export const spotOn = ({ x, y, of }, size) => ({ x: (x / of[0]) * size.width, y: (y / of[1]) * size.height });
+// Where a spot is on a picture of `size`, which can have been drawn again at another one. An area's is where its pin stands.
+export function spotOn(spot, size) {
+  if (spot.area) return handleAt(areaOn(spot, size), spot.shape, [1, 0]);
+  return { x: (spot.x / spot.of[0]) * size.width, y: (spot.y / spot.of[1]) * size.height };
+}
+export function areaOn({ area: [x1, y1, x2, y2], of }, { width, height }) {
+  const across = width / of[0],
+    down = height / of[1];
+  return { x: x1 * across, y: y1 * down, wide: (x2 - x1) * across, high: (y2 - y1) * down };
+}
 
 // What each pin's close-up is, by the comment's id. Nothing here stops a send: a pin with none still says its spot.
 export async function lookClose(doc, comments, copy) {
@@ -79,6 +184,8 @@ export async function lookClose(doc, comments, copy) {
           files: [`${home}/docs-images/${spot.file}`, resolvePath(src, doc.path)],
           x: spot.x,
           y: spot.y,
+          area: spot.area,
+          shape: spot.shape,
           of: spot.of,
         };
       });
