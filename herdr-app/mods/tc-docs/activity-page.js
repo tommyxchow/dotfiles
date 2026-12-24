@@ -1264,7 +1264,7 @@ export class ActivityPage {
         { column: width, left: 0, height },
         {
           onLink: (url, cx) => this.follow(url, docs, cx),
-          linkSays: saysIn(t, doc),
+          linkSays: saysIn(t, { path: null }), // Where a session worked isn't known.
           picture: (b) => docs.picture(b, doc, cx),
           openPicture: (image, cx) => docs.openPicture(image, cx, { doc, blocks, index: i }),
           pressPicture: docs.pressPicture,

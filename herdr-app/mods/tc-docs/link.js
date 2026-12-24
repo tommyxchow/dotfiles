@@ -1,10 +1,12 @@
-// Ctrl-click (Cmd-click on macOS) on one of the Docs page's own docs in a terminal opens it
-// there. Any other Markdown file goes to the usual opener.
+// Ctrl-click (Cmd-click on macOS) on a file in a terminal opens it here to be read (shared/open-file.js). None is left to Herdr's own
+// opener, which hands it to the system: that would run a script, and does nothing at all for a kind no program is set for.
 
-import { slash, inDocs, openDoc } from "./shared/docs-open.js";
+import { notify } from "herdr";
+import { openOrSay, partsOf } from "./shared/open-file.js";
 
-export function handleLink({ link }) {
-  if (!link.path || !inDocs(link.path)) return "pass"; // A link from another machine has no path.
-  openDoc(slash(link.path));
+export async function handleLink({ link, source }) {
+  if (source?.machine) notify({ title: "That file is on another computer", level: "info" });
+  else if (!link.path) notify({ title: `Couldn't find ${link.raw}`, level: "info" });
+  else await openOrSay(link.path, { line: link.line ?? null, section: partsOf(link.raw).section });
   return "handled";
 }

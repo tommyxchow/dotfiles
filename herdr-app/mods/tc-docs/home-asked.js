@@ -202,10 +202,9 @@ export function asked(t, view) {
     sessions = running(),
     groups = askedIn(asks, looked, at.rows.asked, list.more);
   tidy(list, groups);
-  // What a link is called, and whether a press opens it, by the page's own rule for docs. What Herdr can't open has its path copied (main.js,
-  // openFile). Only the docs whose paths are as long are compared, since each unfolded row asks again in every draw.
+  // What a link is called, by the page's own rule for docs. Only the docs whose paths are as long are compared, since each unfolded row asks again in every draw.
   const known = (link) => {
-    if (/^https?:/i.test(link)) return { name: linkName(link), opens: true };
+    if (/^https?:/i.test(link)) return { name: linkName(link) };
     const file = fileOf(link),
       near = view.docs?.filter(({ path }) => path.length === file.length) ?? [],
       path = docLink(
@@ -214,7 +213,7 @@ export function asked(t, view) {
         near.map((doc) => doc.path),
       ),
       doc = path && near.find((one) => one.path === path);
-    return { name: doc?.title ?? linkName(file), opens: Boolean(doc) || PICTURE.test(file) };
+    return { name: doc?.title ?? linkName(file) };
   };
   const sizes = [];
   const row = (ask) => {
@@ -250,7 +249,7 @@ export function asked(t, view) {
         ...links.flatMap((link, i) => {
           if (link === shown) return []; // It's in sight.
           const name = `${id}-link-${i}`,
-            says = found[i].opens ? linkTip(t, link) : `Copy the path of ${found[i].name}`;
+            says = linkTip(t, link);
           return [
             textButton(
               name,

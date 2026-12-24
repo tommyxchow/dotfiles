@@ -8,6 +8,8 @@ import { textPx, wordLines } from "./lines.js";
 import { inTheme } from "./link-spots.js";
 import { LINKS, linkKey } from "./links.js";
 import { ICON, TEXT } from "./look.js";
+import { isWeb } from "./outward.js";
+import { goesTo, isOtherAddress, mayBeFolder, partsOf } from "./open-file.js";
 import { resolvePath } from "./markdown.js";
 import { told } from "./tell.js";
 import { LINE } from "./tip-face.js";
@@ -40,15 +42,30 @@ function docAt(path) {
 
 // An address that fits on one line: whose it is, and as much of its end as there's room for, which is what tells two of them apart.
 export function shortAddress(link, room = LINE) {
-  const [, host, rest] = /^([^/]+)(.*)$/.exec(link.replace(/^https?:\/\/(www\.)?/i, "")) ?? [, link, ""];
+  const [, host, rest] = /^(\/?[^/]+)(.*)$/.exec(link.replace(/^https?:\/\/(www\.)?/i, "")) ?? [, link, ""];
   let end = rest.replace(/\/$/, "");
   if (textPx(host + end, TEXT) <= room) return host + end;
   while (end && textPx(`${host}/…${end}`, TEXT) > room) end = end.slice(1);
   return `${host}/…${end}`;
 }
 
-// `from` is the doc the link is in, for one written from there. Null for a link to a part of the same page.
-export function linkSays(link, from = `${home()}/x`) {
+// Where a press on a file takes you, as open-file.js has it.
+const PLACES = {
+    docs: "Opens in Docs",
+    picture: "Opens the picture",
+    program: "Opens in its usual app",
+    files: "Opens in Files",
+    folder: "Opens the folder",
+  },
+  whereTo = (path, line) =>
+    line && ["docs", "files"].includes(goesTo(path))
+      ? `${PLACES[goesTo(path)]} at line ${line}`
+      : mayBeFolder(path) // Nothing is looked up to tell.
+        ? "Opens the file or folder"
+        : PLACES[goesTo(path)];
+
+// `from` is the doc the link is in, for one written from there, or null when nobody knows. Null for a link to a part of the same page.
+export function linkSays(link, from = null) {
   if (!link || link.startsWith("#")) return null;
   const key = linkKey(link),
     fact = key && told(LINKS)?.get(key);
@@ -61,9 +78,14 @@ export function linkSays(link, from = `${home()}/x`) {
       under: oneLine(`${fact.what}, ${says}${fact.at ? ` ${when(fact.at)}` : ""}`),
     };
   }
-  if (/^[a-z][a-z0-9+.-]+:/i.test(link) && !/^file:|^[a-z]:/i.test(link)) return shortAddress(link);
+  if (isWeb(link)) return shortAddress(link);
+  if (isOtherAddress(link)) return "Copies the address";
+  // As a press has it (tc-docs/main.js, openFile).
+  if (/^(?:file:)?[\\/]{2}(?![\\/]|[a-z]:)/i.test(link) || (!from && !/^(?:[a-z]:|file:|~?[\\/])/i.test(link)))
+    return "Copies the path";
   const root = home().replace(/\\/g, "/"),
-    path = resolvePath(link.replace(/#.*$/, "").replace(/^~(?=[\\/])/, root), from.replace(/\\/g, "/")),
+    at = partsOf(link),
+    path = resolvePath(at.path.replace(/^~(?=[\\/])/, root), (from ?? "").replace(/\\/g, "/")),
     doc = path && docAt(path);
   if (doc)
     return {
@@ -72,7 +94,12 @@ export function linkSays(link, from = `${home()}/x`) {
       hue: doc.needs ? "needs" : "muted",
       under: oneLine(`${doc.needs ? "Needs you" : doc.says || "Doc"}, updated ${when(doc.at)}`),
     };
-  return path ? shortAddress(fold(path).startsWith(`${fold(root)}/`) ? `~${path.slice(root.length)}` : path) : null;
+  return path
+    ? {
+        title: shortAddress(fold(path).startsWith(`${fold(root)}/`) ? `~${path.slice(root.length)}` : path),
+        under: whereTo(path, at.line),
+      }
+    : null;
 }
 // With the theme's own color for its icon.
 export const linkTip = (t, link, from) => inTheme(t, linkSays(link, from));

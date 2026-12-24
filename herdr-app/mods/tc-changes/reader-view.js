@@ -6,7 +6,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { exec, hc, home, readTextFile, settings, terminals } from "herdr";
+import { exec, hc, home, notify, readTextFile, settings, terminals } from "herdr";
 import {
   biggestFirst,
   CAPS,
@@ -50,6 +50,7 @@ import { floatBar, floatCorner, floatSteps } from "./shared/float-bar.js";
 import { TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
 import { foldArrow, gapArrow, lights } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
+import { goesTo, isFolder, isOtherAddress, mayBeFolder, openOrSay, partsOf } from "./shared/open-file.js";
 import { openOut, outArrow } from "./shared/outward.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
@@ -753,7 +754,8 @@ export class Reader {
     return asked;
   }
 
-  // A link to the web opens there, one to a heading goes to it, and one to a file of this checkout opens in Files.
+  // A link to the web opens there, one to a heading goes to it, and one to a file of this checkout opens in Files. Any
+  // other file opens as from a link anywhere else.
   openLink(url, path, cx) {
     if (!url) return;
     if (url.startsWith("#")) {
@@ -773,11 +775,20 @@ export class Reader {
       openOut(url, cx);
       return;
     }
-    if (!path || /^[a-z][a-z0-9+.-]+:/i.test(url)) return;
+    if (!path || isOtherAddress(url)) return;
     const { root } = this.panel,
       top = under(root, ""),
-      abs = resolvePath(url.replace(/#.*$/, ""), under(root, path));
-    if (abs?.toLowerCase().startsWith(top.toLowerCase())) this.panel.showInFiles(root, abs.slice(top.length));
+      { path: file, line, section } = partsOf(this.panel.on ? url : url.replace(/^~(?=[\\/])/, home())),
+      abs = resolvePath(file, under(root, path));
+    if (!abs) return;
+    const isHere = abs.toLowerCase().startsWith(top.toLowerCase()),
+      isShown = ["docs", "files"].includes(goesTo(abs)); // By Files, which on another machine says it isn't.
+    const show = () => this.panel.showInFiles(root, abs.slice(top.length), line);
+    if (isHere && !this.panel.on && mayBeFolder(abs))
+      cx.spawn(async () => ((await isFolder(abs)) ? openOrSay(abs) : show()));
+    else if (isHere && (isShown || this.panel.on)) show();
+    else if (this.panel.on) notify({ title: "That file is on another computer", level: "info" });
+    else cx.spawn(() => openOrSay(abs, { line, section }));
   }
 
   // Opens the fold a line of a file is in, if any.

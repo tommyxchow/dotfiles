@@ -7,5 +7,5 @@
     { "title": "Docs", "command": "tab.new", "args": { "mod": "tc-docs", "name": "Docs" }, "words": "plans reports briefing read" },
     { "title": "Activity", "command": "tab.new", "args": { "mod": "tc-docs", "name": "Activity" }, "words": "log timeline shipped decided went wrong" }
   ],
-  "link_handlers": [{ "kind": "file", "pattern": "(?i)\\.md$" }]
+  "link_handlers": [{ "kind": "file", "pattern": "." }]
 }

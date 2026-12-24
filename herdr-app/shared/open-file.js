@@ -1,0 +1,126 @@
+// Opens a file on this computer from a link, wherever the link was pressed: a terminal, a doc, Activity or Home. It's only ever opened to be
+// read. A Markdown file goes to Docs, a picture opens large, any text goes to Files, and what Herdr can't show goes to its usual program.
+//
+// Only the kinds in FOR_PROGRAMS (outward.js) are handed to the system, which would run a script or an app. Any other file is shown by Files,
+// which says so when it has no words in it.
+
+import { exec, notify, run, setShared, window } from "herdr";
+import * as fs from "fs/promises";
+import { pictureKind } from "./doc-images.js";
+import { openDoc, openPicture, slash } from "./docs-open.js";
+import { usesProgram } from "./outward.js";
+
+const FILES_HANDOFF = "tc-files.open"; // What tc-files opens next (its takeHandoff).
+
+export const goesTo = (path) =>
+  path.endsWith("/")
+    ? "folder"
+    : /\.md$/i.test(path)
+      ? "docs"
+      : pictureKind(path)
+        ? "picture"
+        : usesProgram(path)
+          ? "program"
+          : "files";
+
+// Files shows text, and one with no ending can be a file or a folder, which only a look tells.
+export const mayBeFolder = (path) => goesTo(path) === "files" && !/[^/]\.[^./]+$/.test(path);
+
+// The line a link's path ends in, as `a.js:12`, `a.js:12:3`, `a.js:5-12` or `a.js#L12`, and the path without it.
+export function lineIn(link) {
+  const [, path, hash, colon] =
+    /^(.+?)(?:#L(\d+)(?:C\d+)?(?:-L?\d+(?:C\d+)?)?|(?<=[^:/\\]):(\d+)(?:[:-]\d+)?)$/.exec(link) ?? [];
+  return path ? { path, line: Number(hash ?? colon) } : { path: link, line: null };
+}
+// The same with the heading or the page it goes to, which follows a file's ending, as a folder can have a # in its name.
+export function partsOf(link) {
+  const { path, line } = lineIn(link),
+    [, file = path, section = null] = /^(.*\.[a-z0-9]+)#([^/\\]*)$/i.exec(path) ?? [];
+  return { path: file, line, section: section || null };
+}
+
+// Another kind of address than a file's or a web page's, like `mailto:`. The name of a file beside the page looks like one with a line
+// after it, `a.js:12`, and is known by the ending before that line.
+export const isOtherAddress = (link) =>
+  /^(?!file:)[a-z][a-z0-9+.-]+:/i.test(link) && !/^[^:/\\]+\.[^.:/\\]+:\d+(?:[:-]\d+)?$/.test(link);
+
+const nameOf = (path) => path.replace(/\/+$/, "").split("/").at(-1),
+  // Most docs are called that, so alone it says nothing.
+  toldName = (path) => (nameOf(path) === "plan.md" ? path.split("/").slice(-2).join("/") : nameOf(path));
+
+// Whether a file or a folder is missing, as far as can be told: Herdr lets a mod look only in the home folder, so one
+// anywhere else isn't called missing. The folder it's in says so without reading it, in whatever case the disk has its
+// name, and with its accents written either way, as a Mac takes them.
+const sameName = (name) => name.normalize().toLowerCase(),
+  isOutside = (e) => /granted read root/.test(e?.message ?? e);
+export async function isMissing(path) {
+  const bare = path.replace(/\/+$/, ""),
+    at = bare.lastIndexOf("/") + 1;
+  try {
+    return !(await fs.readdir(bare.slice(0, at))).some((name) => sameName(name) === sameName(bare.slice(at)));
+  } catch (e) {
+    return !isOutside(e);
+  }
+}
+// Where a mod can't look, a program can still be started only in a folder.
+export const isFolder = (path) =>
+  fs.readdir(path).then(
+    () => true,
+    (e) =>
+      isOutside(e) &&
+      exec("git", ["--version"], { cwd: path }).then(
+        ({ code }) => code === 0,
+        () => false,
+      ),
+  );
+
+// PowerShell takes curly single quotes for straight ones, and any of them twice is one that's part of the name.
+const quoted = (path) => `'${path.replaceAll("/", "\\").replace(/['\u2018\u2019\u201a\u201b]/g, "$&$&")}'`;
+// With the system's usual program, or its folder window. Windows takes a folder's name for that of a script beside it, `setup` for
+// `setup.cmd`, unless it ends in a backslash. An app on a Mac is a folder, which `open` would start, so any folder is only pointed out there.
+const GONE = 3;
+export async function openOutside(path, isDir = false, platform = window()?.platform) {
+  const file = quoted(isDir ? `${path.replace(/\/+$/, "")}/` : path);
+  const [cmd, args] =
+    platform === "windows"
+      ? [
+          "powershell",
+          [
+            "-NoProfile",
+            "-Command",
+            `$ErrorActionPreference = 'Stop'; if (!(Test-Path -LiteralPath ${file})) { exit ${GONE} }; Invoke-Item -LiteralPath ${file}`,
+          ],
+        ]
+      : ["open", isDir ? ["-R", path] : [path]];
+  const { code, stderr } = await exec(cmd, args, { timeout: 20000 }).catch(() => ({ code: 1 }));
+  if (code === 0) return null;
+  return code === GONE || /does not exist/.test(stderr)
+    ? `Couldn't find ${nameOf(path)}`
+    : `Nothing on this computer opens ${nameOf(path)}`;
+}
+
+export function openInFiles(path, line = null) {
+  const at = path.lastIndexOf("/");
+  setShared(FILES_HANDOFF, { root: path.slice(0, at), path: path.slice(at + 1), line, from: "link", at: Date.now() });
+  run("layout.select", { stack: "panel-body", child: "files" });
+  run("layout.show", { id: "panel" });
+}
+
+// Opens it, and gives the line to say when it couldn't, or null. `path` is whole, and `section` is a heading's part of a link to a doc.
+export async function openFile(path, { line = null, section = null } = {}) {
+  const file = slash(path);
+  if (file.startsWith("//")) return "Herdr only opens files on this computer"; // Looking for `//host/share` would sign in to that host.
+  if (await isMissing(file)) return `Couldn't find ${toldName(file)}`;
+  if (await isFolder(file)) return openOutside(file, true);
+  const to = goesTo(file);
+  if (to === "program") return openOutside(file);
+  if (to === "docs") openDoc(file, section, line);
+  else if (to === "picture") openPicture(file);
+  else openInFiles(file, line);
+  return null;
+}
+// The same where there's no place of its own for that line.
+export async function openOrSay(path, how) {
+  const says = await openFile(path, how);
+  if (says) notify({ title: says, level: "info" });
+}

@@ -221,6 +221,39 @@ test("a file opened from Changes' file header goes back to Changes, on the same 
   assert.deepEqual(host.ran.at(-1), ["layout.select", { stack: "panel-body", child: "changes" }]);
 });
 
+test("a file from a link is read from this computer, whatever folder is shown, and the pinned session stays", async () => {
+  const reads = [],
+    panel = await panelOnRepo({
+      terminals: [
+        { address: "mini:t1", state: "live", agent: "claude", cwd: "/srv/api", name: "fix-nav", status: "idle" },
+      ],
+      machines: [{ name: "mini" }],
+      readTextFile: async (path, how) => {
+        reads.push([path, how?.on ?? null]);
+        return "one\ntwo\n";
+      },
+    });
+  panel.pinned = "mini:t1";
+  Object.assign(panel, { root: "/srv/api", on: "mini", context: { key: panel.key() } });
+  const link = { root: "C:/repos/api/src", path: "a.js", line: 2, from: "link" };
+  host.state.shared["tc-files.open"] = { ...link, at: Date.now() };
+  panel.takeHandoff({ ...cx, spawn: (run) => void run({ ...cx, sleep: async () => {} }) });
+  await new Promise((done) => setTimeout(done, 5));
+  assert.deepEqual(reads[0], ["C:/repos/api/src/a.js", null]);
+  assert.deepEqual([panel.pinned, panel.file.path, panel.file.line], ["mini:t1", "C:/repos/api/src/a.js", 2]);
+  const { exec } = host.state;
+  let ran = null;
+  host.state.exec = async (_cmd, _args, how) => ((ran = how), { code: 0, stdout: "", stderr: "" });
+  panel.openInEditor({ ...cx, spawn: (run) => void run(cx) });
+  assert.equal(ran.cwd, "C:/repos/api/src", "the other machine's folder isn't here to start it in");
+  host.state.exec = exec;
+
+  Object.assign(panel, { root: "C:\\repos\\api" });
+  host.state.shared["tc-files.open"] = { ...link, at: Date.now() };
+  panel.takeHandoff(cx);
+  assert.equal(panel.file.path, "src/a.js", "in the folder shown it's named from there");
+});
+
 const at = (path, part) => [...part].map((_, i) => path.lastIndexOf(part) + i);
 
 test("a file with more matches than the 20 a search lists reads 20+, and so does the total", async () => {
@@ -761,6 +794,17 @@ test("a page's link to a file opens it here with a way back to the same place, a
   assert.equal(panel.file.scroll.scrolledTo.at(-1), 0);
   await run((cx) => panel.goBack(cx));
   assert.equal(await says("docs/guide.md#gone"), "Couldn't find that section", "in another file as well");
+  for (const link of ["docs/guide.md#L5", "docs/guide.md:5"]) {
+    await run((cx) => panel.goBack(cx));
+    assert.equal(await says(link), null, link);
+    assert.deepEqual([panel.file.path, panel.file.line], ["docs/guide.md", 5], link);
+  }
+  await run((cx) => panel.goBack(cx));
+  assert.equal(await says("docs/"), "Couldn't find docs", "a folder isn't read as a file");
+  assert.equal(await says("//host/share/a.md"), "Herdr only opens files on this computer");
+  assert.equal(panel.file.path, "README.md");
+  await says("~/x.js");
+  assert.doesNotMatch(panel.file.abs, /~|repos/, "in the home folder");
 
   await run((cx) => panel.goBack(cx));
   assert.equal(panel.page.title, "Api");
@@ -779,6 +823,26 @@ test("a page's link to a file opens it here with a way back to the same place, a
   await run((cx) => panel.followLink("mailto:me@example.com", cx));
   assert.equal(panel.launchError, "Herdr only opens web links, not mailto:me@example.com");
   assert.equal(panel.codeText, "echo hi", "a script is shown, never run");
+});
+
+test("what a link's program said late stays off the file you went on to, and a link works with no folder shown", async () => {
+  const { panel, run } = await docPanel({ "C:/repos/api/README.md": README, "C:/repos/api/a.js": "a" });
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+  await run((cx) => {
+    panel.followLink("gone.pdf", cx);
+    panel.show({ path: "a.js" }, cx);
+  });
+  assert.equal(panel.file.path, "a.js");
+  assert.equal(panel.launchError, null);
+
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+  await run((cx) => panel.followLink("a.js:1", cx));
+  assert.deepEqual([panel.file.path, panel.file.line], ["a.js", 1], "its name and a colon are no kind of address");
+
+  await run((cx) => panel.show({ abs: "C:/repos/api/README.md", path: "README.md" }, cx));
+  panel.root = null;
+  await run((cx) => panel.followLink("a.js", cx));
+  assert.equal(panel.file.path, "C:/repos/api/a.js");
 });
 
 test("a page follows its file as it changes, and keeps its place", async () => {

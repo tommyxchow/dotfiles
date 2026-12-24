@@ -31,7 +31,8 @@ import { codeWords } from "./code-font.js";
 import { inDocs } from "./docs-open.js";
 import { appsIn } from "./harness.js";
 import { ICON, TEXT, lookOf } from "./look.js";
-import { OUT_GAP, isOut, openOut, outArrow } from "./outward.js";
+import { openOrSay, partsOf } from "./open-file.js";
+import { OUT_GAP, isOut, isWeb, openOut, outArrow } from "./outward.js";
 import { copyButton, withButton } from "./page.js";
 import { NAME_GAP } from "./session-line.js";
 import { inRepo, projectIn, withProject } from "./projects.js";
@@ -292,20 +293,31 @@ export function linkName(link) {
     name = (file ?? folder).replace(/\.md$/i, "");
   return /\.md$/i.test(link) && folder && file && !/[\s_-]/.test(name) ? `${folder}/${name}` : name;
 }
+const plainly = (link) => {
+  try {
+    return /^file:/i.test(link) ? decodeURIComponent(link) : link;
+  } catch {
+    return link; // A lone % in a name.
+  }
+};
 const pathIn = (link) =>
-  link
+  plainly(link)
     .replace(/^file:\/\/\/?(?=[A-Z]:|\/)/i, "")
     .replace(/^~(?=[\\/])/, home())
     .replaceAll("\\", "/");
 // The file a link is to, without the heading it's to in a doc.
 export const fileOf = (link) => pathIn(link).replace(/(\.md)#.*$/i, "$1");
-// The kit opens web addresses only, so a file that isn't a doc is copied by its path, unless whoever asks has its own way.
-export function follow(link, cx, other = () => cx.write_to_clipboard(link)) {
-  const file = pathIn(link),
-    [, doc = file, section = ""] = /^(.+\.md)(#.*)$/i.exec(file) ?? [];
-  if (isOut(link)) openOut(link, cx);
-  else if (inDocs(doc)) run(`tc-docs.read=${doc}${section.length > 1 ? section : ""}`);
-  else other();
+// Whether a link names a file whole. One that starts from a folder nobody says can only be copied.
+// So can one on another computer, whose host isn't asked.
+const isWhole = (link) => /^(?:[A-Z]:)?\/(?!\/)/i.test(pathIn(link));
+// `other` is for a page that has a way of its own to open a file.
+export function follow(link, cx, other = null) {
+  const { path, line, section } = partsOf(pathIn(link));
+  if (isWeb(link)) openOut(link, cx);
+  else if (inDocs(path) && !line) run(`tc-docs.read=${path}${section ? `#${section}` : ""}`);
+  else if (other) other();
+  else if (isWhole(link)) openOrSay(path, { line, section });
+  else cx.write_to_clipboard(link);
 }
 // `quiet` is for one that's only there for whoever looks for it, beside the one most people want.
 export const LINK_PAD = 4;
@@ -350,7 +362,7 @@ export function linksOf(t, id, entry, address = null, leaving = () => {}) {
         t,
         `${id}-link-${i}`,
         linkName(link),
-        isOut(link) || inDocs(link) ? linkTip(t, link) : `Copy ${link}`,
+        isWeb(link) || isWhole(link) ? linkTip(t, link) : `Copy ${link}`,
         (cx) => follow(link, cx),
         { quiet: entry.kind !== "wrong" && proof.includes(link), out: isOut(link) },
       )

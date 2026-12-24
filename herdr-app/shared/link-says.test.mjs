@@ -68,6 +68,9 @@ test("a link nothing is known of is its address, cut in the middle where it's lo
   assert.equal(linkSays("https://www.example.com/a/"), "example.com/a");
   const long = linkSays(`https://example.com/${"part/".repeat(40)}the-end`);
   assert.match(long, /^example\.com\/….*the-end$/);
+  const deep = linkSays(`/private/tmp/${"part/".repeat(40)}the-end.html`).title;
+  assert.match(deep, /^\/private\/….*the-end\.html$/);
+  assert.ok(deep.length < 80, deep);
   assert.equal(linkSays("#steps"), null);
 });
 
@@ -87,7 +90,31 @@ test("a doc says its title and where it stands, from a link as docs write them",
       ["One", "Nothing needs you, updated at 9:07am"],
     );
   assert.equal(linkSays("C:\\Users\\me\\docs\\one\\plan.md").title, "One");
-  assert.equal(linkSays("../gone/plan.md", from), "~/docs/gone/plan.md");
   linkSays = await says([], { all, needs: [{ path }] });
   assert.equal(linkSays("../one/plan.md", from).under, "Needs you, updated at 9:07am");
+});
+
+test("a link to any other file says where a press takes you, as the press has it", async () => {
+  const linkSays = await says([]),
+    from = "C:/Users/me/docs/two/plan.md";
+  for (const [link, title, under] of [
+    ["../gone/plan.md", "~/docs/gone/plan.md", "Opens in Docs"],
+    ["~/app/CLAUDE.md:12", "~/app/CLAUDE.md", "Opens in Docs at line 12"],
+    ["~/app/main.js#L7", "~/app/main.js", "Opens in Files at line 7"],
+    ["shot.png", "~/docs/two/shot.png", "Opens the picture"],
+    ["D:/a/film.mp4", "D:/a/film.mp4", "Opens in its usual app"],
+    ["~/app/setup.exe", "~/app/setup.exe", "Opens in Files"],
+    ["~/app/", "~/app", "Opens the folder"],
+    ["~/app", "~/app", "Opens the file or folder"],
+    ["../one/plan.md#l2-cache", "~/docs/one/plan.md", "Opens in Docs"],
+  ])
+    assert.deepEqual(linkSays(link, from), { title, under });
+  assert.equal(linkSays("src/nav.js"), "Copies the path", "where that is, nobody says");
+  assert.equal(linkSays("//host/share/x.md", from), "Copies the path", "a share's host isn't asked");
+  assert.equal(linkSays("mailto:someone@example.com", from), "Copies the address");
+});
+
+test("a link to a line of a file beside the doc says where it opens", async () => {
+  const linkSays = await says([]);
+  assert.equal(linkSays("code.js:3", "C:/work/readme.md").under, "Opens in Files at line 3");
 });

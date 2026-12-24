@@ -464,4 +464,5 @@ export function closeHalf(pane) {
 // The page in `pane`, back in front, turns to the doc its tab named meanwhile (doc-tab.js).
 export const turnTo = (pane, path) => ask({ path }, { pane });
 
-export const openDoc = (path, question = null) => show({ path, question });
+// `line` is one of the file's own, for a link that names it.
+export const openDoc = (path, question = null, line = null) => show({ path, question, line });

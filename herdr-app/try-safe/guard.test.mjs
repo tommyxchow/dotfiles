@@ -80,6 +80,16 @@ test("a notification of the system's is written down, and never comes up on the 
   assert.match(files["told.txt"], /ToastNotification[^]*"nav","Push\?"/);
 });
 
+test("a file handed to its usual program is written down, and never opens on the person's screen", async () => {
+  const { world, files, ran, settle } = start();
+  guard(world);
+  await world.__host_async_call("herdr", "exec", "powershell", ["-Command", "Invoke-Item -LiteralPath 'C:\\a.pdf'"]);
+  await world.__host_async_call("herdr", "exec", "open", ["/a.pdf"]);
+  await settle();
+  assert.deepEqual(ran, []);
+  assert.equal(files["opened.log"], "Invoke-Item -LiteralPath 'C:\\a.pdf'\n/a.pdf\n");
+});
+
 test("with a function gone it says so and never says it's ready", async () => {
   const { world, files, settle } = start();
   delete world.__open_url;

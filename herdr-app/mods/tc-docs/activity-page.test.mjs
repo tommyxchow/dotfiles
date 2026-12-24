@@ -297,13 +297,15 @@ test("a link in a report opens only a web address or a doc, and does what a doc'
     ["javascript:alert(1)", "javascript:alert(1)", "Copied the address"],
     ["//host/share/x", "//host/share/x", "Copied the path to x"],
     ["src/nav.js", "src/nav.js", "Copied the path to nav.js"], // Where that is, a report doesn't say.
-    ["~/rows.csv", "~/rows.csv", "Copied the path to rows.csv"],
+    ["~/rows.csv", "", null],
     ["~/gone.csv", "", "Couldn't find gone.csv"],
   ]);
   assert.deepEqual(host.ran, [
     [`tc-docs.read=${doc}`, undefined],
     [`tc-docs.read=${doc}`, undefined],
     [`tc-docs.read=${doc}#two`, undefined],
+    ["layout.select", { stack: "panel-body", child: "files" }],
+    ["layout.show", { id: "panel" }],
   ]);
 });
 

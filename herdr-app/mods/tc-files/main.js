@@ -186,6 +186,7 @@ import { KeepTyping } from "./shared/keep-typing.js";
 import { HeldList } from "./shared/held-list.js";
 import { Motion, NEXT, foldArrow, folderIcon, lights, pop } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
+import { goesTo, isFolder, isOtherAddress, mayBeFolder, openFile, partsOf } from "./shared/open-file.js";
 import { OUT_GAP, OUT_PX, openOut, outArrow } from "./shared/outward.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
@@ -651,6 +652,11 @@ export default class Files extends View {
     return JSON.stringify({ cwd, on });
   }
 
+  // The machine a file is on, null for this one.
+  onOf(file) {
+    return file?.here ? null : this.on;
+  }
+
   // tc-changes' "Open in Files" leaves its session and file; a fresh one is taken once.
   // The file opens now when that folder is already shown, else once refresh visits it.
   takeHandoff(cx) {
@@ -658,7 +664,8 @@ export default class Files extends View {
     if (!handoff) return;
     setShared(HANDOFF, null);
     if (Date.now() - handoff.at > 10000) return;
-    this.pinned = handoff.pinned ?? null;
+    const linked = handoff.from === "link"; // To a file on this computer whatever folder is shown. That stays, and so does a pinned session.
+    if (!linked) this.pinned = handoff.pinned ?? null;
     if (handoff.location) this.lastFocus = handoff.location;
     // A file from tc-changes' file header remembers where it came from, so Back returns there.
     const back =
@@ -673,6 +680,11 @@ export default class Files extends View {
         : null;
     const want = { abs: under(handoff.root, handoff.path), path: handoff.path, line: handoff.line ?? null, back },
       key = this.key();
+    if (linked) {
+      const root = this.context?.key === key && this.root ? under(this.root.replace(/\\/g, "/"), "") : null,
+        inRoot = root && want.abs.toLowerCase().startsWith(root.toLowerCase());
+      Object.assign(want, { here: true, path: inRoot ? want.abs.slice(root.length) : want.abs });
+    }
     // Back from a handed-over file goes to the tree, not to an old search or Go to file matches.
     this.view = "files";
     localStorage.setItem("view", "files");
@@ -1241,12 +1253,13 @@ export default class Files extends View {
           heights: target.heights,
           was: target.was,
           byItself: target.byItself ?? false,
+          here: target.here ?? target.prev?.here ?? false, // On this computer, though the folder shown is another's.
         }
       : null;
     if (!this.file || !cx) return;
     const file = this.file,
       context = this.context,
-      on = this.on;
+      on = this.onOf(file);
     this.reveal(file, cx);
     cx.spawn(async (cx) => {
       try {
@@ -1381,7 +1394,7 @@ export default class Files extends View {
     let text = null,
       error;
     try {
-      text = await readTextFile(file.abs, { on: this.on });
+      text = await readTextFile(file.abs, { on: this.onOf(file) });
       error = whyNot(text);
     } catch {
       if (long) return;
@@ -1419,7 +1432,7 @@ export default class Files extends View {
     if (!code) return;
     let text;
     try {
-      text = await readTextFile(file.abs, { on: this.on });
+      text = await readTextFile(file.abs, { on: this.onOf(file) });
     } catch {
       return;
     } // Couldn't look, so nothing is known to have changed.
@@ -1446,7 +1459,7 @@ export default class Files extends View {
     const { file, code, context, codeText: before } = this;
     let text;
     try {
-      text = await readTextFile(file.abs, { on: this.on });
+      text = await readTextFile(file.abs, { on: this.onOf(file) });
     } catch {
       return;
     } // The words stay, and so does the button, to try again.
@@ -1533,20 +1546,45 @@ export default class Files extends View {
       openOut(url, cx);
       return;
     }
-    if (/^(?!file:)[a-z][a-z0-9+.-]+:/i.test(url)) {
+    if (isOtherAddress(url)) {
       this.launchError = `Herdr only opens web links, not ${url}`;
       cx.notify();
       return;
     }
-    const abs = resolvePath(url.replace(/#.*$/, ""), file.abs.replace(/\\/g, "/"));
-    if (!abs || abs.startsWith("//")) return; // Reading `//host/share` would sign in to that host.
-    const root = under(this.root.replace(/\\/g, "/"), "");
+    const isHere = !this.onOf(file),
+      { path, line, section } = partsOf(isHere ? url.replace(/^~(?=[\\/])/, home()) : url),
+      abs = resolvePath(path, file.abs.replace(/\\/g, "/"));
+    if (!abs) return;
+    const there = { abs, line, section: section && `#${section}` };
+    // What Files can't show opens as from a link anywhere else: a picture large, a folder in its window, a PDF in its program. That also
+    // says no to `//host/share`, since reading it would sign in to that host.
+    if (abs.startsWith("//") || (isHere && goesTo(abs) !== "files" && goesTo(abs) !== "docs"))
+      cx.spawn((cx) => this.openElsewhere(abs, cx));
+    else if (isHere && mayBeFolder(abs))
+      cx.spawn(async (cx) => {
+        const folder = await isFolder(abs);
+        if (this.file !== file) return; // Gone elsewhere since.
+        if (folder) await this.openElsewhere(abs, cx);
+        else this.showFrom(file, there, cx);
+      });
+    else this.showFrom(file, there, cx);
+  }
+  async openElsewhere(abs, cx) {
+    const { file } = this,
+      error = await openFile(abs);
+    if (this.file !== file) return; // Gone elsewhere since, where it would be about the wrong file.
+    this.launchError = error;
+    cx.notify();
+  }
+  showFrom(file, { abs, line, section }, cx) {
+    const root = this.root && under(this.root.replace(/\\/g, "/"), ""); // None with no folder shown.
     this.show(
       {
         abs,
-        path: abs.toLowerCase().startsWith(root.toLowerCase()) ? abs.slice(root.length) : abs,
+        path: root && abs.toLowerCase().startsWith(root.toLowerCase()) ? abs.slice(root.length) : abs,
         prev: file,
-        section: url.match(/#.*$/)?.[0],
+        line,
+        section,
       },
       cx,
     );
@@ -1562,8 +1600,8 @@ export default class Files extends View {
     page.images.set(block.src, asked);
     // Another machine's pictures can't be read from here.
     cx.spawn(async (cx) => {
-      if (this.on) await cx.sleep(0); // With nothing to wait for, this is still the draw that asked, when a redraw can't be.
-      const copy = this.on
+      if (this.onOf(file)) await cx.sleep(0); // With nothing to wait for, this is still the draw that asked, when a redraw can't be.
+      const copy = this.onOf(file)
         ? null
         : await copyImage(block.src, file.abs.replace(/\\/g, "/"), (ms) => cx.sleep(ms)).catch(() => null);
       if (page.images.get(block.src) === asked) page.images.set(block.src, { ...copy, loading: false });
@@ -1763,12 +1801,12 @@ export default class Files extends View {
 
   openInEditor(cx) {
     const file = this.file;
-    if (!file || this.on) return;
+    if (!file || this.onOf(file)) return;
     const { cmd, args } = editorCommand(file.abs, file.line, onWindows());
     this.launchError = null;
     cx.spawn(async (cx) => {
       try {
-        const r = await exec(cmd, args, { cwd: this.root });
+        const r = await exec(cmd, args, { cwd: file.here ? file.abs.replace(/[\\/][^\\/]*$/, "") : this.root });
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `It ended with code ${r.code}.`);
       } catch (e) {
         if (this.file === file)
@@ -2067,7 +2105,7 @@ export default class Files extends View {
     const file = this.file,
       path = folderOf(file.path),
       name = file.path.slice(path.length),
-      remote = Boolean(this.on);
+      remote = Boolean(this.onOf(file));
     // The path's room: the row less its padding, the back button, the VS Code button and the gaps. As in Changes, a folder left under FOLDER_MIN drops rather than showing a stub "d…/".
     // Beside the list, Back only returns to what led here: a page's link or Changes.
     const goesBack = !this.columned() || Boolean(file.prev || file.back),

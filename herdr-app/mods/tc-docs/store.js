@@ -22,6 +22,7 @@ import {
 import { listing, trustNoMore } from "./listing.js";
 import { readForCard } from "./next.js";
 import { askOf, questionsIn } from "./questions.js";
+import { recallQuestions } from "./shared/questions.js";
 import { copyLong, forgetSaved, savedDocs, saveOne, stampOf } from "./saved-docs.js";
 import { isAllOnWay } from "./answers.js";
 import { ANSWERS, answersTo, askedAt, keepAnswers } from "./shared/doc-answers.js";
@@ -229,6 +230,33 @@ export async function readAlone(key, wait) {
   if (!known) return null;
   await loadLines();
   return readKnown(known, paced(wait, FIRST)).catch(() => null); // The list says what's wrong with it.
+}
+// A Markdown file outside the docs folders, read to be shown without joining them. It's here to be read, so it asks nothing.
+// How many lines of its file stand over a doc's body, for a link to one of them.
+export function linesAbove({ path, text = parsed.get(path)?.text, body }) {
+  return text == null ? 0 : Math.max(0, text.split("\n").length - body.split("\n").length);
+}
+// `was` is how it was read last, which it still is with the same words in it.
+export async function readVisitor(path, wait, was = null) {
+  const text = await readTextFile(path);
+  if (text == null) return null;
+  if (was?.text === text) return was;
+  const read = await readInSteps(path, text, paced(wait, FIRST)),
+    { verdict } = read;
+  const doc = {
+    ...read,
+    path,
+    text,
+    key: keyOf(path),
+    task: null,
+    at: null,
+    size: null,
+    visits: true,
+    verdict: verdict?.kind === "needs" ? { ...verdict, kind: "other" } : verdict,
+    step: null,
+  };
+  recallQuestions(doc, { found: [], missed: false });
+  return doc;
 }
 // The first time there's nothing saved, or new code reads docs another way, so the docs of the last list are read while the system
 // still lists them.
@@ -775,19 +803,6 @@ export function lookedAt(key) {
 
 export const copyImage = imageCopier("docs-images");
 
-// Whether a file or a folder is missing, as far as can be told: Herdr lets a mod look only in the home folder, so one
-// anywhere else isn't called missing. The folder it's in says so without reading it, in whatever case the disk has its
-// name, and with its accents written either way, as a Mac takes them.
-const sameName = (name) => name.normalize().toLowerCase();
-export async function isMissing(path) {
-  const bare = path.replace(/\/+$/, ""),
-    at = bare.lastIndexOf("/") + 1;
-  try {
-    return !(await fs.readdir(bare.slice(0, at))).some((name) => sameName(name) === sameName(bare.slice(at)));
-  } catch (e) {
-    return !/granted read root/.test(e?.message ?? e);
-  }
-}
 export const folderThere = (dir) =>
   fs.readdir(dir).then(
     () => true,

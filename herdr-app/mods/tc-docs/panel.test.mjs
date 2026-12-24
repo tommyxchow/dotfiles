@@ -1717,23 +1717,87 @@ test("an old answer that went doesn't hide what a doc asks now", async () => {
   assert.match(ask() ?? "", /sign in on the phone/i);
 });
 
-test("a doc's path clicked in a terminal opens in the page, and any other Markdown file is left alone", async () => {
-  const { docs, cx } = await open(DOCS, here);
-  const { handleLink } = await loadMod("tc-docs/link.js");
-
-  assert.equal(handleLink({ link: { path: "/fake/home/code/README.md" } }), "pass");
-  assert.equal(handleLink({ link: { path: `${PLANS}/notes/shots/deep.md` } }), "pass");
-  assert.equal(handleLink({ link: { path: "/fake/home/docs/nav/shot.png" } }), "pass");
-  assert.equal(handleLink({ link: { path: "/fake/home/docs/nav/plan.md" } }), "handled");
-  assert.equal(handleLink({ link: {} }), "pass");
-  assert.equal(handleLink({ link: { path: `${PLANS}/report.md` } }), "handled");
-
+test("a Markdown file from outside the docs folders opens to be read, and never joins the docs", async () => {
+  const { docs, cx, draw } = await open(DOCS, here),
+    { openDoc } = await loadMod("../shared/docs-open.js"),
+    path = "/fake/home/code/CLAUDE.md",
+    before = docs.docs.length,
+    { readTextFile } = host.state;
+  let words =
+    "# Rules\n\nVerdict: needs you: 1.\n\n**1. Which one?**\n\n- **a. This** (my pick)\n- **b. That**\n\nThe end.\n";
+  host.state.readTextFile = async (asked, ...more) => (asked === path ? words : readTextFile(asked, ...more));
   host.state.panes = [{ pane: "p2", mod: "tc-docs", tab: "tab1" }];
   host.state.focused = { tab: "tab1", pane: "p2" };
   docs.isIn("p2");
-  assert.equal(handleLink({ link: { path: `${PLANS}/report.md` } }), "handled");
-  for (const tick of cx.ticks) tick(cx);
+  docs.show(key("report.md"), cx);
+
+  openDoc(path);
+  for (let i = 0; i < 100 && docs.active !== "~/code/CLAUDE.md"; i++) {
+    for (const tick of cx.ticks) tick(cx);
+    await new Promise((done) => setTimeout(done, 2));
+  }
+  assert.equal(docs.active, "~/code/CLAUDE.md");
+  Object.assign(docs, { width: 1000, height: 800 });
+  const page = draw();
+  assert.match(text(page), /Rules.*~\/code\/CLAUDE\.md.*Which one\?.*The end\./s, "all of its words, and where it is");
+  for (const id of ["read-mark", "comment-whole", "comment-end"]) assert.equal(find(page, id), null, id);
+  docs.comments.open(docs.doc(), 0);
+  assert.equal(docs.comments.box, null, "a comment there would wait where no list says so");
+  assert.equal(docs.docs.length, before);
+  assert.ok(!JSON.stringify(localStorage.getItem("open")).includes("CLAUDE.md"), "a reload doesn't look for it");
+
+  docs.toggleRead(docs.doc());
+  assert.ok(!JSON.stringify(localStorage.getItem("tc.docs") ?? host.state.shared["tc.docs"]).includes("CLAUDE.md"));
+  const same = docs.doc();
+  await docs.visitAgain(cx);
+  assert.equal(docs.doc(), same, "one that hasn't changed isn't read over again");
+  words = "# Rules\n\nNew words.\n";
+  await docs.visitAgain(cx);
+  assert.match(text(draw()), /New words\./, "a save shows");
+  docs.go("back", cx);
   assert.equal(docs.active, key("report.md"));
+});
+
+test("a link to a line of a doc goes to that line, whatever stands over its words", async () => {
+  const body = "# One\n\nFirst.\n\nSecond.\n\nThird.\n";
+  for (const [front, line] of [
+    ["", 5],
+    ["---\nwide: true\ntags: a\n---\n", 9],
+  ]) {
+    const { docs, cx } = await open({ "one.md": front + body }, here),
+      went = [];
+    docs.show(key("one.md"), cx);
+    Object.assign(docs, { measured: () => true, jump: (doc, at) => went.push(doc.blocks[at].text) });
+    docs.scrolls.get(docs.doc().key).viewport_size = () => ({ height: 100 });
+    docs.arriving = { line, until: Date.now() + 1000 };
+    docs.arrive(cx);
+    assert.deepEqual(went, ["Second."], `line ${line}`);
+  }
+});
+
+test("a link to a line that's drawn in the card at the top goes to the top", async () => {
+  const text = "# One\n\nVerdict: good, nothing for you.\n\n## TL;DR\n\n- First.\n- Last.\n\n## More\n\nWords.\n",
+    { docs, cx } = await open({ "one.md": text }, here);
+  docs.show(key("one.md"), cx);
+  let went;
+  Object.assign(docs, {
+    measured: () => true,
+    jump: (doc, at) => (went = doc.blocks[at].text),
+    toTop: () => (went = "top"),
+  });
+  docs.scrolls.get(docs.doc().key).viewport_size = () => ({ height: 100 });
+  for (const [line, where] of [
+    [1, "top"],
+    [3, "top"],
+    [7, "top"],
+    [8, "top"],
+    [12, "Words."],
+  ]) {
+    went = null;
+    docs.arriving = { line, until: Date.now() + 1000 };
+    docs.arrive(cx);
+    assert.equal(went, where, `line ${line}`);
+  }
 });
 
 const NAV = {
@@ -4468,18 +4532,47 @@ test("a link to a picture opens it enlarged, wherever its file is", async () => 
   }
 });
 
-test("a link to any other file copies its path and says so, and one to nothing says that", async () => {
-  const { docs, doc, root, press, copied, said } = await linked();
-  for (const [url, file] of [
-    ["data.csv", "docs/task/data.csv"],
-    ["100%.txt", "docs/task/100%.txt"],
-    ["../../away", "away"],
-    ["../../away/", "away/"],
+test("a picture asked for by its path opens with a # or a % in it, and a link to a line of a doc in the list goes there", async () => {
+  const { docs, doc } = await linked(),
+    asked = [];
+  docs.openFile = (url) => asked.push(partsOf(url).path);
+  const { partsOf } = await loadMod("../shared/open-file.js"),
+    { resolvePath } = await loadMod("../shared/markdown.js");
+  docs.takes({ picture: "C:/C#/100%25.png", stays: true }, { notify() {} });
+  assert.equal(resolvePath(asked[0], ""), "C:/C#/100%25.png");
+
+  for (const [end, line, section] of [
+    ["#L3", 3, null],
+    ["#steps", null, "#steps"],
   ]) {
-    await press(url);
-    assert.deepEqual([copied, docs.zoomed], [[`${root}/${file}`], null], url);
-    assert.equal(said(), `Copied the path to ${file.replace(/\/$/, "").split("/").at(-1)}`);
+    docs.openLink(`${docs.docs[0].path}${end}`, doc)({ notify() {}, spawn() {} });
+    assert.deepEqual([docs.arriving.line, docs.arriving.section], [line, section]);
   }
+});
+
+test("a link to any other file opens it in Files, and one to nothing says that", async () => {
+  const { docs, doc, root, press, copied, said } = await linked(),
+    shown = () => {
+      const { root: folder, path, line } = host.state.shared["tc-files.open"] ?? {};
+      delete host.state.shared["tc-files.open"];
+      return folder ? [`${folder}/${path}`, line] : null;
+    },
+    opens = async (url) => {
+      const pressed = press(url);
+      for (let i = 0; i < 200 && !host.state.shared["tc-files.open"]; i++)
+        await new Promise((done) => setTimeout(done, 5));
+      docs.said.now = { words: null }; // It says nothing, so the press would wait for words.
+      await pressed;
+      docs.said.now = null;
+      return shown();
+    };
+  for (const [url, file, line = null] of [
+    ["data.csv", "docs/task/data.csv"],
+    ["data.csv:3", "docs/task/data.csv", 3],
+    ["100%.txt", "docs/task/100%.txt"],
+    ["caf\u00e9.csv", "docs/task/caf\u00e9.csv"], // An accent the disk writes the other way.
+  ])
+    assert.deepEqual([await opens(url), copied], [[`${root}/${file}`, line], []], url);
   for (const url of ["gone.png", "gone.csv", "nowhere/near.png"]) {
     await press(url);
     assert.deepEqual([copied, docs.zoomed, said()], [[], null, `Couldn't find ${url.split("/").at(-1)}`]);
@@ -4496,8 +4589,6 @@ test("a link to any other file copies its path and says so, and one to nothing s
   assert.equal(docs.said.now?.words, "Couldn't find gone/plan.md", "its own title is the top, so nothing new is said");
   await press("#nowhere");
   assert.deepEqual([copied, said()], [[], "Couldn't find that section"]);
-  await press("caf\u00e9.csv");
-  assert.equal(said(), "Copied the path to caf\u00e9.csv", "an accent the disk writes the other way");
   await press("");
   assert.deepEqual([copied, docs.zoomed, said()], [[], null, null], "a link with no address");
   for (const url of ["//host/share/near.png", "file://host/share/near.png"]) {

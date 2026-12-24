@@ -254,6 +254,7 @@ export class Comments {
     this.input.focus();
   }
   open(doc, index) {
+    if (doc.visits) return; // Only here to be read, and no list would say that words wait on it.
     if (
       this.box &&
       this.box.key === doc.key &&
@@ -273,6 +274,7 @@ export class Comments {
   }
   // A new one that starts with some of its part's words, for a comment on only those. A new one being written there takes them at its end.
   quote(doc, index, words) {
+    if (doc.visits) return;
     const { box } = this,
       quote = `"${words}": `,
       isNew = !commentsOn(doc).list.some((c) => c.id === box?.id);
@@ -489,6 +491,7 @@ export class Comments {
       button = true,
     },
   ) {
+    if (doc.visits) button = false;
     const under = this.now.get(index),
       id = `comment-${index}`,
       writes = under?.some((entry) => entry.box),
@@ -575,7 +578,7 @@ export class Comments {
       .gap(8)
       .when(starts || under.length > 0, (e) => e.pt(28))
       .children(under.map((entry) => (entry.removed ? this.gone(t, doc, entry.c) : this.card(t, doc, entry, room))))
-      .when(starts, (e) =>
+      .when(starts && !doc.visits, (e) =>
         e.child(
           h_flex().child(
             textButton("comment-end", "Comment", t, () => this.open(doc, WHOLE), BUBBLE).map(

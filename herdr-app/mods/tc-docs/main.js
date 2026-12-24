@@ -110,6 +110,8 @@ import {
   HEARD_MS,
   LET_GO,
   readAlone,
+  linesAbove,
+  readVisitor,
   state,
   firstRun,
   setDone,
@@ -126,7 +128,6 @@ import {
   lastRead,
   copyImage,
   folderThere,
-  isMissing,
   openDocs,
   staleDocs,
   lookedAt,
@@ -194,7 +195,8 @@ import { capital, named, shownLetter } from "./shared/decision.js";
 import { answersTo, askedAt, isChanged } from "./shared/doc-answers.js";
 import { Widths } from "./shared/widths.js";
 import { oneRead, TIMER } from "./shared/one-read.js";
-import { openOut } from "./shared/outward.js";
+import { isMissing, partsOf, openFile, openOutside } from "./shared/open-file.js";
+import { isWeb, openOut } from "./shared/outward.js";
 import { saysIn } from "./shared/link-says.js";
 import { linkTips } from "./shared/link-spots.js";
 import { SLIDES, hush, hushed } from "./shared/quiet.js";
@@ -220,6 +222,7 @@ import {
   HERE,
   PLACES,
   folders,
+  inDocs,
   keyOf,
   slash,
   dropHandles,
@@ -270,6 +273,7 @@ import {
   slugsOf,
   inShort,
   pageLink,
+  pieceLines,
   quoteLink,
   sectionLink,
 } from "./shared/markdown.js";
@@ -567,6 +571,7 @@ const markTip = (status) =>
     : { title: TO_READ, under: { new: "It's new", changed: "Changed since you read it" }[status] };
 // What isn't a doc or their list: a page of its own, which `active` names.
 const isPage = (key) => [HOME, AGENTS, ACTIVITY].includes(key);
+const VISIT_MS = 2000; // How often a file from outside the docs folders is looked at for a save while it's up. Nothing watches those.
 const ASK_MOST = 160; // The most letters of a question, or of what's recommended, that the list under its doc's tab has.
 const LAST = "docs.last"; // The doc Docs showed last, for a tab that comes back to Docs after a reload, or "" for its list. Until then each copy knows its own.
 
@@ -608,6 +613,7 @@ export default class Docs extends View {
       return;
     }
     this.docs = lastDocs();
+    this.visitors = new Map(); // Files from outside the docs folders, by their keys, for as long as the page is here.
     this.error = null;
     if (!this.row) {
       // Its doc's, for a question's picture, and an agent's own is in none.
@@ -841,6 +847,9 @@ export default class Docs extends View {
     });
     cx.timer.every(1000, (cx) => {
       if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active, this.looking());
+    });
+    cx.timer.every(VISIT_MS, (cx) => {
+      if (this.doc()?.visits && this.onScreen()) cx.spawn((cx) => this.visitAgain(cx));
     });
     cx.timer.every(1000, (cx) => {
       this.keepPlaces();
@@ -1404,7 +1413,9 @@ export default class Docs extends View {
     }
     // One saved after this list was read, like a doc the sidebar has just heard of, isn't in it yet, so
     // the list is read again before the doc counts as gone.
-    if (
+    if (want.path && !inDocs(want.path)) {
+      if ((fresh || this.visiting?.at === want.at) && !this.visit(want, cx)) return; // A long one can take a while to read.
+    } else if (
       want.path &&
       fresh &&
       !docLink(
@@ -1427,11 +1438,35 @@ export default class Docs extends View {
       this.taking = this.turning = false;
     }
   }
+  // Whether a file outside the docs folders has been read, to be shown here without joining the list. It starts to if it hasn't.
+  visit({ path, at }, cx) {
+    if (this.visiting?.at === at) return this.visiting.over;
+    const visiting = (this.visiting = { at, over: false });
+    cx.spawn(async (cx) => {
+      const doc = await readVisitor(slash(path), () => cx.sleep(1)).catch(() => null);
+      if (doc) this.visitors.set(doc.key, doc);
+      else notify({ title: `Couldn't open ${path.split(/[\\/]/).at(-1)}`, level: "info" });
+      visiting.over = true;
+      this.takeHandoff(cx);
+    });
+    return false;
+  }
+  // The one on screen, read again once its file says something else.
+  async visitAgain(cx) {
+    const was = this.doc();
+    if (!was?.visits || this.lookingAgain) return;
+    this.lookingAgain = true;
+    const now = await readVisitor(was.path, () => cx.sleep(1), was).catch(() => null);
+    this.lookingAgain = false;
+    if (!now || now === was || !this.visitors.has(was.key)) return; // Gone or out of reach, it stays as it was.
+    this.visitors.set(was.key, now);
+    cx.notify();
+  }
   // Shows what was asked for.
   takes(want, cx) {
     if (want.picture) {
       if (!want.stays) this.showPage(want.page, cx);
-      this.openFile(want.picture, null, cx);
+      this.openFile(want.picture.replace(/[%#]/g, encodeURIComponent), null, cx); // It's a path, and that reads a link.
       cx.notify();
       return;
     }
@@ -1446,18 +1481,20 @@ export default class Docs extends View {
       cx.notify();
       return;
     }
-    const key = want.path
-      ? docLink(
-          want.path,
-          want.path,
-          this.docs.map((d) => d.path),
-        )
-      : null;
-    this.show(key && this.docs.find((d) => d.path === key).key, cx);
+    const path = want.path
+        ? docLink(
+            want.path,
+            want.path,
+            this.docs.map((d) => d.path),
+          )
+        : null,
+      doc = path ? this.docs.find((d) => d.path === path) : want.path && this.visitors.get(keyOf(slash(want.path)));
+    this.show(doc ? doc.key : null, cx);
     // A page that moved goes on from the line it was at, once the doc is drawn.
     if (want.place && want.place.hash === this.doc()?.hash)
       this.held = { ...want.place, down: null, moved: false, anchor: null, until: Date.now() + HOLD };
-    if (want.question) this.arriving = { question: want.question, until: Date.now() + HANDOFF_MS };
+    if (want.question || want.line)
+      this.arriving = { question: want.question, line: want.line, until: Date.now() + HANDOFF_MS };
     this.glance = null; // One that couldn't tell its tab took this too, on screen or not.
     cx.notify();
   }
@@ -1525,7 +1562,7 @@ export default class Docs extends View {
   arrive(cx) {
     if (!this.arriving) return;
     const doc = this.doc(),
-      { question, section, own, until } = this.arriving;
+      { question, section, line, own, until } = this.arriving;
     if (!doc || Date.now() > until) {
       this.arriving = null;
       return;
@@ -1534,6 +1571,14 @@ export default class Docs extends View {
     this.arriving = null;
     if (section) {
       this.followSection(doc, section, cx);
+      return;
+    }
+    if (line && !question) {
+      const starts = pieceLines({ blocks: doc.blocks, body: doc.body, above: linesAbove(doc) }),
+        at = starts.findLastIndex((start) => start <= line);
+      // The title, the verdict and the TL;DR are drawn in the card at the top.
+      if (at > 0 && !(at >= doc.tldr?.at && at < doc.tldr.to)) this.jump(doc, at, cx);
+      else this.toTop(doc, cx);
       return;
     }
     const all = questionsIn(doc),
@@ -1576,7 +1621,7 @@ export default class Docs extends View {
   }
 
   doc(key = this.active) {
-    return (key && (this.docs ?? this.early)?.find((d) => d.key === key)) || null;
+    return (key && ((this.docs ?? this.early)?.find((d) => d.key === key) ?? this.visitors.get(key))) || null;
   }
 
   // Pages in two spaces share one set of open docs, so each change starts from the stored one.
@@ -1588,8 +1633,9 @@ export default class Docs extends View {
   }
 
   save() {
-    localStorage.setItem("open", JSON.stringify(this.open));
-    localStorage.setItem("active", this.active ?? "");
+    // One that only visits is gone after a reload, and from the other pages.
+    localStorage.setItem("open", JSON.stringify(this.open.filter((key) => !this.visitors.has(key))));
+    localStorage.setItem("active", this.visitors.has(this.active) ? "" : (this.active ?? ""));
   }
 
   // Whether another page in the tab shows what `key` is on, so it's the one that goes there and this one stays.
@@ -2656,7 +2702,7 @@ export default class Docs extends View {
   reading(cx) {
     const doc = this.doc(),
       seen = doc && state().seen[doc.key];
-    if (!doc) return;
+    if (!doc || doc.visits) return;
     const id = `${doc.key}|${doc.hash}`;
     if (this.glance?.id === id && this.glance.idle < IDLE) markOpened(doc);
     // Marked unread by hand while it's open, here or in another page, it stays so until it's left.
@@ -2681,6 +2727,7 @@ export default class Docs extends View {
   }
 
   toggleRead(doc) {
+    if (doc.visits) return;
     if (statusOf(doc, state()) !== "read") {
       markRead(doc);
       return;
@@ -3067,12 +3114,13 @@ export default class Docs extends View {
         doc.path,
         (this.docs ?? []).map((d) => d.path),
       ),
-      section = /#.+$/.exec(url)?.[0];
+      { line, section } = partsOf(url);
     return (cx) => {
       if (path) {
         this.turn(1, this.docs.find((d) => d.path === path).key, cx);
-        if (section) this.arriving = { section, until: Date.now() + HANDOFF_MS };
-      } else if (/^https?:/i.test(url)) {
+        if (line || section)
+          this.arriving = { line, section: section && `#${section}`, until: Date.now() + HANDOFF_MS };
+      } else if (isWeb(url)) {
         try {
           openOut(url, cx);
         } catch {
@@ -3089,14 +3137,14 @@ export default class Docs extends View {
       ? { x: (this.press.x - this.pane.x) / zoom, y: (this.press.y - this.pane.y) / zoom }
       : null;
   }
-  // What a link that is no doc and no web page does, since Herdr opens only web addresses: a picture shows enlarged,
-  // as one on the page would, and anything else has its path copied. `from` is the file the link is in, or null when
+  // What a link that is no doc of the list and no web page does: a picture shows enlarged, as one on the page would, and any other file
+  // opens where it can be read (shared/open-file.js). `from` is the file the link is in, or null when
   // nobody knows, as for a report: a session's last message, which could name a file by where it worked.
   openFile(url, from, cx) {
-    const file = url.replace(/#.*$/, "").replace(/^file:\/\/(?![/\\]|[a-z]:)/i, "//"),
+    const { path: whole, line, section } = partsOf(url),
+      file = whole.replace(/^file:\/\/(?![/\\]|[a-z]:)/i, "//"),
       path = resolvePath(file, from ?? ""),
-      [name, folder] = path?.replace(/\/+$/, "").split("/").reverse() ?? [],
-      told = folder && name === "plan.md" ? `${folder}/${name}` : name; // Most docs are called that, so alone it says nothing.
+      name = path?.replace(/\/+$/, "").split("/").at(-1);
     const at = this.pointer(),
       turn = (this.opening = {}),
       here = this.here();
@@ -3123,15 +3171,18 @@ export default class Docs extends View {
       } catch {
         /* it's missing, or somewhere Herdr doesn't let a mod read */
       }
-      const gone = !picture && (await isMissing(path));
+      // One Herdr can't draw, or that a mod may not read, goes to the system's own viewer.
+      const viewer = !picture && pictureKind(path) && !(await isMissing(path));
       if (this.opening !== turn || this.here() !== here) return; // Pressed again since, or gone elsewhere.
       if (picture) {
         this.pressed = null;
         this.said.leave();
         this.openImage({ ...picture, alt: name }, cx);
         this.zoomed.file = path;
-      } else if (gone) this.said.say(`Couldn't find ${told}`, at, false, cx);
-      else copied(path, `Copied the path to ${name}`, cx); // The click's own cx is spent by now.
+      } else {
+        const says = await (viewer ? openOutside(path) : openFile(path, { line, section }));
+        if (says && this.opening === turn) this.said.say(says, at, false, cx);
+      }
       cx.notify();
     });
   }
@@ -5655,6 +5706,9 @@ export default class Docs extends View {
   // session's name, and "since you read it", which the card on those words says as well. The time goes last, for a doc saved
   // on another day. Resting on the day says it in full.
   about(t, doc, width, says, stops) {
+    // One from outside the docs folders is nobody's and isn't read or unread, so where it is says the most.
+    if (doc.visits)
+      return div().text_size(13).font_medium().text_color(t.dim).truncate().text_ellipsis_middle().child(doc.key);
     const own = this.sessionOf(doc),
       px = factPx,
       length = `${doc.minutes} min read`,
@@ -6212,7 +6266,7 @@ export default class Docs extends View {
       );
     const done = copy.done && picked.copied; // Not when what was copied is the selection before this one.
     if (picked.gone && !(picked.copied ? done : picked.over)) return null;
-    const on = this.takesComment(doc, parts),
+    const on = doc.visits ? null : this.takesComment(doc, parts),
       wide = COPY_WIDE + (on === null ? 0 : 2 + COMMENT_WIDE) + 2,
       left = (at.x - this.pane.x) / zoom + 6,
       top = (at.y - this.pane.y) / zoom + 14 - (this.scrolls.get(doc.key).offset().y - y);
@@ -6884,6 +6938,7 @@ export default class Docs extends View {
               ),
             ]
           : [];
+    if (doc.visits) return goes ? bar([floatRow().children(top())]) : [];
     const tools = (el) => h_flex().gap(2).flex_none().items_center().child(el).children(top()),
       el = tools(iconButton("comment-whole", BUBBLE, true, t, comment, says, corner));
     // On a row of its own it's as wide as the bar, so no end of that has a gap.

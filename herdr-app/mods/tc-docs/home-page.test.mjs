@@ -1930,7 +1930,7 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
     "Ask 4Asked today at 6:00am, with HQa-film-of-it.mp4",
     "and none to HQ, which has no more to say",
   );
-  assert.equal(page.at("asked-4-link-0").tip, "Copy the path of a-film-of-it.mp4");
+  assert.equal(page.at("asked-4-link-0").tip, "/clips/a-film-of-it.mp4\nOpens in its usual app");
   page.docs.width = 300;
   assert.match(row(1), /Show allAsked/);
   assert.match(

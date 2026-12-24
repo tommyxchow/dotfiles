@@ -13,6 +13,7 @@ const SWAPPED = ["__open_url", "__clipboard_write_text", "__clipboard_read_text"
 // Herdr puts only words on the clipboard, so a mod copies a picture with one of the system's own tools.
 const TOOL = /(?:^|[\\/])(?:powershell|pwsh|osascript|pbcopy|clip)(?:\.exe)?$/i,
   COPIES = /Clipboard\]::Set|Set-Clipboard|NSPasteboard|set the clipboard/i,
+  OPENS = /Invoke-Item/, // A file handed to its usual program (shared/open-file.js), which would come up on the person's screen too.
   TELLS = /ToastNotification|display notification/i; // The system's own notifications, which would come up on the person's screen.
 
 export function guard(world = globalThis) {
@@ -55,6 +56,14 @@ export function guard(world = globalThis) {
       (/(?:pbcopy|clip)(?:\.exe)?$/i.test(args[0]) || (args[1] ?? []).some((arg) => COPIES.test(arg)))
     ) {
       copy(`[a picture, or words, copied by ${args[0]}]`);
+      return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+    }
+    if (
+      from === "herdr" &&
+      name === "exec" &&
+      (args[0] === "open" || (TOOL.test(args[0]) && (args[1] ?? []).some((arg) => OPENS.test(arg))))
+    ) {
+      open(args[1].at(-1));
       return Promise.resolve({ code: 0, stdout: "", stderr: "" });
     }
     if (from === "herdr" && name === "exec" && TOOL.test(args[0]) && (args[1] ?? []).some((arg) => TELLS.test(arg))) {

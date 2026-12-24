@@ -201,6 +201,52 @@ test("a doc's change shows as its page, old words above new, and code under the 
   assert.match(text(draw()), /Line 44save/);
 });
 
+test("a link to a file outside the checkout opens it, and says when it can't", async () => {
+  const said = [],
+    { panel, cx, asked } = await open({ notify: ({ title }) => said.push(title) }),
+    above = root.slice(0, root.lastIndexOf("/"));
+  writeFileSync(`${above}/a note.md`, "# Outside\n");
+  const press = async (url) => {
+    panel.reader.openLink(url, "guide.md", cx);
+    for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  };
+
+  await press("../a%20note.md");
+  assert.equal(host.state.shared["tc.docs.open"]?.path, `${above}/a note.md`);
+  await press(`file:///${above.replace(/^\//, "")}/gone.md`);
+  assert.equal(said.at(-1), "Couldn't find gone.md");
+  await press("//host/share/a.md");
+  assert.equal(said.at(-1), "Herdr only opens files on this computer", "looking for it would sign in to that host");
+  writeFileSync(`${above}/side.js`, "one\ntwo\n");
+  for (const link of ["../side.js#L2", "../side.js:2", "save.js#L2"]) {
+    await press(link);
+    const { path, line } = host.state.shared["tc-files.open"];
+    assert.deepEqual([path, line], [link.replace(/^\.\.\/|[#:].*/g, ""), 2], link);
+  }
+  mkdirSync(`${root}/some-folder`);
+  for (const link of ["some-folder/", "some-folder"]) {
+    const before = asked.length;
+    await press(link);
+    assert.match(asked.slice(before).join(), /Invoke-Item.*some-folder|open -R .*some-folder/, link);
+  }
+  rmSync(`${root}/some-folder`, { recursive: true });
+  const shown = [],
+    inFiles = panel.showInFiles;
+  panel.showInFiles = (_, path, line) => shown.push([path, line]);
+  await press("beside.js:3");
+  panel.showInFiles = inFiles;
+  assert.match(shown.join(), /beside\.js,3$/);
+  await press("~/gone/x.js");
+  assert.equal(said.at(-1), "Couldn't find x.js", "in the home folder, not one called ~ here");
+  writeFileSync(`${root}/shot.png`, "x");
+  await press("shot.png");
+  unlinkSync(`${root}/shot.png`);
+  assert.equal(host.state.shared["tc.docs.open"]?.picture, `${root}/shot.png`, "Files can't show one");
+  panel.on = "mac";
+  await press("../a%20note.md");
+  assert.equal(said.at(-1), "That file is on another computer");
+});
+
 test("a pushed branch's pull request speaks for it, and a branch that was never pushed isn't asked about", async () => {
   const gh = async () => ({
     code: 0,
