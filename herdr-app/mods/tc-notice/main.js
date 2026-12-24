@@ -4,6 +4,7 @@
 // - One about an agent has the mark its row has and says what the agent said. Herdr's says its space and tab, and gives a question
 //   the look of an error, and so one that stopped at its usage limit, which waits.
 // - A command to run is in the terminal's font.
+// - One that needs you goes once its session has moved on, as after you answered it. Herdr's stays its whole time, asking what's answered.
 // - A × puts it away. A press anywhere else runs its action, like going to the agent, and Herdr's has no way to only close one.
 
 import { View, div, image, svg } from "gpui-kit";
@@ -27,6 +28,7 @@ const MARKS = {
 };
 // Herdr sends an agent's question as an error and its finish as info, both with going to it as the action.
 const AGENT = { error: "blocked", info: "done" };
+const NEEDS_YOU = ["blocked", "error"];
 // Herdr words this one for a terminal, so its command gets a button that copies it.
 const LOGIN = /^([a-z0-9][a-z0-9_.-]{0,31}) needs login; run hc machine login \1$/;
 
@@ -48,9 +50,23 @@ export default class Notice extends View {
       const k = terminals().find((one) => one.address === action.args?.terminal),
         limited = isLimited(k),
         says = limited ? waitingOn(k) : (k?.report?.msg ?? k?.report);
-      this.first = { limited, words: typeof says === "string" ? spoken(says) : "" };
+      this.first = {
+        limited,
+        status: NEEDS_YOU.includes(k?.status) ? k.status : null,
+        words: typeof says === "string" ? spoken(says) : "",
+      };
     }
     return this.first;
+  }
+
+  // It asked, and its session has moved on. One you have the pointer on stays, since you're reading it or about to press it.
+  isOver(action) {
+    const { status } = this.said(action);
+    return (
+      status &&
+      terminals().find((one) => one.address === action.args?.terminal)?.status !== status &&
+      !this.motion.has("notice")
+    );
   }
 
   render(cx) {
@@ -68,6 +84,7 @@ export default class Notice extends View {
     const login = LOGIN.exec(body)?.[1],
       command = login && `hc machine login ${login}`,
       close = () => closeOverlay(overlay);
+    if (about === "blocked" && this.isOver(action)) cx.timer.after(0, close);
     const [mark, color] = MARKS[level] ?? [],
       lines = wordLines(body.replace(/\s+/g, " "), TEXT, ROOM, 2),
       cut = !login && (textPx(title, TEXT) > ROOM - (app ? ICON + 6 : 0) || lines.at(-1)?.endsWith("…"));

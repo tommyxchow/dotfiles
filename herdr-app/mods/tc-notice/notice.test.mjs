@@ -6,17 +6,24 @@ async function show(props) {
   host.reset({ props: { overlay: "o1", ...props } });
   const { default: Notice } = await loadMod("tc-notice/main.js"),
     notice = new Notice(),
-    copied = [];
+    copied = [],
+    soon = [];
   notice.init();
   const cx = {
     notify() {},
     stop_propagation() {},
     spawn() {},
     write_to_clipboard: (words) => copied.push(words),
-    timer: { after() {}, every() {} },
+    timer: { after: (_ms, then) => soon.push(then), every() {} },
   };
   const draw = () => notice.render(cx);
-  return { draw, copied, press: (id) => find(draw(), id).handlers.on_click({}, cx) };
+  return {
+    draw,
+    copied,
+    press: (id) => find(draw(), id).handlers.on_click({}, cx),
+    over: (on) => notice.motion.over[on ? "add" : "delete"]("notice"),
+    later: () => soon.splice(0).forEach((then) => then(cx)),
+  };
 }
 const ACTION = { name: "tab.select", args: { id: "t1" } };
 
@@ -48,6 +55,31 @@ test("a permission an agent waits on starts with a capital, as in the sidebar", 
   host.state.terminals = [{ address: "k1", status: "error", report: { state: "error", msg } }];
   host.state.panes = [];
   assert.match(text(limited.draw()), /Resets 7pm/);
+});
+
+test("one that needs you goes once its session has moved on, and stays under the pointer", async () => {
+  const about = (level) => ({ title: "nav", level, action: { name: "agent.focus", args: { terminal: "k1" } } }),
+    is = (status) => {
+      host.state.terminals = status ? [{ address: "k1", status, report: { msg: "Which color?" } }] : [];
+      host.state.panes = [];
+    };
+  const goes = async (level, first, then, hovered) => {
+    const at = await show(about(level));
+    is(first);
+    at.draw();
+    if (hovered) at.over(true);
+    is(then);
+    at.draw();
+    at.later();
+    return host.state.closed ?? null;
+  };
+  assert.equal(await goes("error", "blocked", "blocked"), null);
+  assert.equal(await goes("error", "blocked", "working"), "o1", "you answered");
+  assert.equal(await goes("error", "blocked", null), "o1", "it ended");
+  assert.equal(await goes("error", null, "blocked"), null, "one Herdr hasn't told of yet");
+  assert.equal(await goes("error", "working", "blocked"), null, "nor one it tells of a moment later");
+  assert.equal(await goes("error", "blocked", "working", true), null, "you're reading or about to press it");
+  assert.equal(await goes("info", "done", "working"), null, "that it finished is still so");
 });
 
 test("a computer that needs a login has a button that copies the command", async () => {
