@@ -117,13 +117,15 @@ function weights(root) {
   walk(root, all[0]);
   return all.map(({ pieces }) => pieces);
 }
-const quickest = (work, tries = 25) => {
-  let least = Infinity;
-  for (let i = 0; i < tries; i++) {
-    const from = performance.now();
-    work();
-    least = Math.min(least, performance.now() - from);
-  }
+// The quickest of 25 each. They take turns, so a busy moment on the computer slows them alike.
+const quickest = (...works) => {
+  const least = works.map(() => Infinity);
+  for (let i = 0; i < 25; i++)
+    works.forEach((work, at) => {
+      const from = performance.now();
+      work();
+      least[at] = Math.min(least[at], performance.now() - from);
+    });
   return least;
 };
 
@@ -143,8 +145,8 @@ for (const [name, page, most = MOST] of [
       heaviest <= most,
       `one draw makes ${heaviest} pieces, over ${most}: give a part of it a view of its own (shared/row-views.js)`,
     );
-    const once = quickest(it.draw),
-      more = quickest((await full(page, 4)).draw) / once;
+    const [once, big] = quickest(it.draw, (await full(page, 4)).draw),
+      more = big / once;
     if (process.env.SAY) console.log(name, weights(it.draw()).join(), once.toFixed(2), more.toFixed(2));
     assert.ok(
       more < 3,
