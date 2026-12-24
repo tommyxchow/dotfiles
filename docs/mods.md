@@ -291,6 +291,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     A page whose draw needs the width takes it through `Widths` (`shared/widths.js`), once the edge holds still.
   - **What slides starts after the draw its press brings, and other writes wait for it**: `hush(ms)` as it starts and `hushed()` in
     whatever would write or draw meanwhile (`shared/quiet.js`), or a 200ms slide spends itself in two long frames.
+  - **What a press brings in moves with the draw the press makes.** Herdr moves only what it drew before, so drawing something a step away and
+    then again where it goes costs two whole draws before anything shows: 50 to 110ms on a long doc, which felt like lag. `arriving` in
+    `shared/motion.js` keeps empty boxes standing where a page comes from, and the page goes in one. A shared write, which draws every
+    panel, waits until the page is in (`comingIn` in tc-docs).
   - **A draw that takes over about 50ms is dropped without a word**, and the old picture stays, so a panel can look stuck while nothing
     fails. A virtual list runs its rows again on each frame of any scroll in its view, a list beside it included. Work that grows with
     the repo or the file goes in the load or the press, never in a draw.

@@ -48,11 +48,13 @@ export const SEEN = 1500;
 // The same in the Inbox, where several are answered in a row. It waits for the pointer to be off the list too.
 export const SEEN_IN_A_ROW = 800;
 export const GONE_MS = GONE.duration;
-// A page someone came to by a link, a row or Back, from the side it's on. Drawn once, so what moves is small.
-// It starts part way in: a page that blinks out on every step tires, and one whose next draw is cut off can still be read.
+// A page someone came to by a link, a row or Back, from the side it's on (`arriving`). What moves is small, and it starts
+// part way in, since a page that blinks out on every step tires.
 const ENTER = { duration: 180, easing: "ease-out" },
   PART_IN = 0.4;
-export const STEP_IN = 8;
+const STEP_IN = 8;
+// How long that is with the draw before it, for what can wait until the page holds still.
+export const ARRIVES = 260;
 // A picture once its file is in, a little slower since it's large.
 const SHOWN = { duration: 220, easing: "ease-out" };
 // Something large at the side of a page, which leaves as something else needs its room.
@@ -127,17 +129,12 @@ export function pop(el, shown, from = { top: RISE }) {
   return moved;
 }
 
-// A page as it comes in: `way` is 1 for one further on, which comes from the right, -1 for one gone back to, or 0
-// for one that only fades. Give each page an id of its own, or it would start from where the last one was.
-export const entered = (el, id, here, way = 0) => slid(fadedIn(el, id, here, way), here, way);
-// The two apart, for a page whose words slide over a tint that stays: the page fades, and each piece slides.
-export const fadedIn = (el, id, here, way = 0) =>
+// Something that fades in where it stands, once it's `here`. Give each an id of its own, or it would start from where the last one was.
+export const fadedIn = (el, id, here) =>
   el
     .id(id)
-    .opacity(here ? 1 : way ? PART_IN : 0)
+    .opacity(here ? 1 : 0)
     .transition("opacity", ENTER);
-export const slid = (el, here, way = 0) =>
-  el.relative().when(!still, (e) => e.left(here ? 0 : way * STEP_IN).transition("left", ENTER));
 // A picture that has just loaded.
 export const loadedIn = (el, id, here) =>
   el
@@ -290,6 +287,7 @@ export class Motion {
     this.back = this.seenAt = Date.now();
     this.keys = new Map();
     this.keysDrawn = new Set();
+    this.box = { way: 0, nth: 0 };
   }
 
   // Every view draws inside this. Herdr stops a draw at about 50ms and shows "This view could not be
@@ -560,6 +558,30 @@ export class Motion {
   }
   arrived(id) {
     return !this.coming.has(id);
+  }
+
+  // The next draw's page comes in: from the right with `way` 1, for one further on, from the left with -1, for one gone back to, and
+  // with 0 it only fades.
+  arrives(way) {
+    this.box = { way, nth: this.box.way === way ? 1 - this.box.nth : 0 };
+  }
+  // The boxes a page is drawn in. Herdr moves only what was drawn before, so a page drawn a step away first took two whole draws
+  // before anything moved, and a press felt slow. Here empty boxes stand a step away on each side, and the one that gets the page
+  // brings it in with the draw the press makes. There are two for each way, since the page that leaves was in one of them.
+  arriving(page) {
+    return [-1, 0, 1].flatMap((way) =>
+      [0, 1].map((nth) => {
+        const here = this.box.way === way && this.box.nth === nth,
+          policy = here ? ENTER : HELD;
+        return div()
+          .id(`arrives-${way}-${nth}`)
+          .map((el) => (here ? el.relative().flex().flex_col().flex_1().min_h(0).w_full() : el.absolute().size(0)))
+          .opacity(here ? 1 : way ? PART_IN : 0)
+          .transition("opacity", policy)
+          .when(!still, (el) => el.left(here ? 0 : way * STEP_IN).transition("left", policy))
+          .when(here, (el) => el.child(page));
+      }),
+    );
   }
 
   // Gets what `part` draws ready to go, since Herdr moves only what had its size and its motion a draw before. The next

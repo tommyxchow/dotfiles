@@ -301,13 +301,13 @@ import { tipOn, tipRoom } from "./shared/tip.js";
 import { CardParts, HoverCards, tooLong } from "./shared/hover-card.js";
 import { Resting } from "./shared/held-list.js";
 import {
+  ARRIVES,
   GOES_MS,
   NO_FILL,
   PICK,
   Motion,
   more,
   DRIFT,
-  entered,
   foldArrow,
   isStill,
   lit,
@@ -315,8 +315,6 @@ import {
   pop,
   swap,
   checkOver,
-  fadedIn,
-  slid,
 } from "./shared/motion.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -571,6 +569,8 @@ export default class Docs extends View {
     this.motion = new Motion();
     this.widening = new Widths(); // Its width, while an edge beside it is dragged.
     this.pieces = new Pieces();
+    // Not one that has a place to get to, which it finds only once all of it is measured.
+    this.pieces.waits = () => this.comingIn() && !this.held?.resuming && !this.arriving;
     this.pieces.strayed = () => {
       if (this.glide.goal === null) this.letGo();
     };
@@ -592,6 +592,7 @@ export default class Docs extends View {
       const active = this.onlyPicture ? this.onlyPicture.doc.key : localStorage.getItem("active");
       this.active = isPage(active) || this.open.includes(active) ? active : null;
       this.activity = new ActivityPage(cx);
+      this.activity.pieces.waits = () => this.comingIn() && !this.activity.aim;
       this.activity.handBack = () => this.handle.focus();
       this.home = new HomePage(this.activity.log, this.activity.onPage);
       this.rowViews = new RowViews(); // The list's.
@@ -610,7 +611,7 @@ export default class Docs extends View {
       this.wides = new WeakMap(); // How tall each piece is, the pictures read so far, and what's worked out from them.
       this.width = 0;
       this.height = 0;
-      this.entering = null;
+      this.arrivesUntil = 0; // When the page that's coming in is there.
       this.zoomed = null;
       this.marking = { on: false, shape: "box" };
       this.leaving = null;
@@ -773,6 +774,10 @@ export default class Docs extends View {
     cx.timer.every(TICK, (cx) => {
       if (playing()) {
         if (hushed()) this.takeHandoff(cx);
+        return;
+      }
+      if (this.comingIn()) {
+        this.arrive(cx); // To the part a link asked for.
         return;
       }
       saveNext();
@@ -1539,10 +1544,7 @@ export default class Docs extends View {
       this.past.push(this.here());
       this.future = [];
     }
-    if (this.here() !== to) {
-      this.keptUnread = false;
-      this.entering = null;
-    }
+    if (this.here() !== to) this.keptUnread = false;
     if (this.active && !isPage(this.active)) lookedAt(this.active);
     if (to !== this.active) this.goOn();
     if (!isPage(to) || (!isPage(this.active) && !this.settling)) {
@@ -1582,7 +1584,7 @@ export default class Docs extends View {
       if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
       if (state().seen[key] === doc.hash) forgetMarks(doc);
       localStorage.removeItem(`highlights:${key}`);
-      this.enter(0, cx);
+      if (!this.comingIn()) this.enter(0);
     }
     if (!doc) this.closeFind(); // The list has a filter of its own.
     this.search.arrived = true;
@@ -1603,26 +1605,33 @@ export default class Docs extends View {
       return;
     }
     this.sayBar();
-    this.comeBack(); // With the press, or the page is drawn twice for it: every mod is, each time shared state changes.
+    // Every mod is drawn each time shared state changes, so a page that comes in does it once it's there, or the press would wait for all of them.
+    if (this.comingIn()) this.owes = true;
+    else this.comeBack(); // With the press, or the page is drawn twice for it.
   }
 
   // The same from a link, a row or Back, which comes in from the side it's on: `way` is 1 further on and -1 back.
   turn(way, key, cx, moving = false) {
-    const was = this.here();
+    const was = this.here(),
+      { box } = this.motion;
+    this.enter(way);
     this.show(key, cx, moving);
-    if (this.here() !== was) this.enter(way, cx);
+    if (this.here() !== was) return;
+    this.motion.box = box; // It went nowhere, or to a page beside this one.
+    this.arrivesUntil = 0;
   }
-  enter(way, cx) {
-    this.entering = { way };
-    cx.spawn(async (cx) => {
-      await cx.sleep(20);
-      this.entering = null;
-      cx.notify();
-    });
+  enter(way) {
+    this.motion.arrives(way);
+    this.arrivesUntil = Date.now() + ARRIVES;
   }
-  // The page on screen, which `enter` starts a step away.
-  comes(el, how = entered) {
-    return how(el, `page-${this.here() ?? "list"}`, !this.entering, this.entering?.way);
+  // While a page comes in, whatever would draw it again or write waits, since it's still in under a quarter of a second.
+  comingIn() {
+    const left = this.arrivesUntil - Date.now();
+    return left > 0 && left <= ARRIVES; // A clock set back meanwhile doesn't make it longer.
+  }
+  // The page on screen, by a name of its own.
+  comes(el) {
+    return el.id(`page-${this.here() ?? "list"}`);
   }
 
   // One of the four pages. For Docs that's the doc it was left on, which only a tab that comes back after a reload wants: a
@@ -1707,6 +1716,7 @@ export default class Docs extends View {
     if (at >= 0) this.open.splice(at, 1);
     this.save();
     if (this.active === key) {
+      if (this.owes) this.comeBack(); // What the press before this one left to say is about the page before it.
       this.goOn();
       this.past.push(key);
       this.future = [];
@@ -6498,7 +6508,8 @@ export default class Docs extends View {
     const needs = this.answers.asking(doc),
       hue = !doc.verdict ? null : needs ? "needs" : doc.verdict.kind === "good" ? "clear" : null;
     const child = (i, el) =>
-      slid(div().id(`piece-${doc.key}|${i}`), !this.entering, this.entering?.way)
+      div()
+        .id(`piece-${doc.key}|${i}`)
         .pl(left)
         .w_full()
         .flex_none()
@@ -6549,7 +6560,8 @@ export default class Docs extends View {
           : header(),
       ),
       [anchor] = this.anchors(doc);
-    return this.comes(v_flex(), (el, id, ...how) => fadedIn(el, `${id}|${LOADED}`, ...how))
+    return v_flex()
+      .id(`page-${doc.key}|${LOADED}`)
       .flex_1()
       .min_h(0)
       .w_full()
@@ -7570,7 +7582,7 @@ export default class Docs extends View {
               ]
             : [],
         )
-        .children(shows ? (({ lamp, edge }) => [...lamp, shows, edge])(this.lamp(t, cx)) : [])
+        .children(shows ? (({ lamp, edge }) => [...lamp, ...this.motion.arriving(shows), edge])(this.lamp(t, cx)) : [])
         .child(this.code.ruler(cx))
         // Over the edge, which would fade its top.
         .when(Boolean(doc && !covered && this.search.open), (e) => e.child(this.findBar(t, doc)))

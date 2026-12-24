@@ -1511,6 +1511,7 @@ test("a note being typed as its doc moves is kept where the doc went, in the sam
       answers.notes.forEach((note) => {
         if (note.typed) note.typed = 1;
       });
+      page.docs.arrivesUntil = 0; // The page is in.
       page.cx.ticks[0](page.cx);
       assert.equal(
         host.state.shared["tc.docs.answers"][moved].said[page.q[0]]?.note,

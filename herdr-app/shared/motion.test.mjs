@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod, find, kids, style, text } from "../test/fake-host.mjs";
 import { div } from "../test/fake-modules/gpui-kit.mjs";
 
-const { Motion } = await loadMod("../shared/motion.js");
+const { Motion, setStill } = await loadMod("../shared/motion.js");
 const theme = { hover: "#111", selected: "#222" };
 
 // A view's motion, with a clock that runs what is due when told to.
@@ -36,6 +36,39 @@ test("a section opens to the height its rows measure, and its rows stay until it
   assert.equal(text(draw(false)), "row");
   m.next();
   assert.equal(text(draw(false)), "");
+});
+
+test("a page comes in from its side with the one draw its press makes, in a box that stood there empty", () => {
+  const motion = new Motion(),
+    boxes = () =>
+      motion
+        .arriving(div().child("a page"))
+        .map((el) => [el.elementId, style(el, "left"), style(el, "opacity"), text(el)]),
+    holds = () => boxes().find(([, , , says]) => says);
+  let was = boxes();
+  assert.deepEqual(holds().slice(1, 3), [0, 1], "the first page is just there");
+  for (const [way, left] of [
+    [1, 8],
+    [1, 8],
+    [-1, -8],
+    [0, 0],
+    [1, 8],
+  ]) {
+    motion.arrives(way);
+    const [id, ...now] = holds(),
+      [, from, faint, says] = was.find(([one]) => one === id);
+    assert.deepEqual([from, says], [left, ""], `it waited ${left} to the side`);
+    assert.ok(faint < 1);
+    assert.deepEqual(now.slice(0, 2), [0, 1]);
+    was = boxes();
+    assert.equal(was.filter(([, , , says]) => says).length, 1);
+  }
+  setStill(true);
+  assert.ok(
+    boxes().every(([, left]) => left === undefined),
+    "with less motion it only fades",
+  );
+  setStill(false);
 });
 
 test("one section that opens as another shuts starts from the same draw, at the same pace", () => {

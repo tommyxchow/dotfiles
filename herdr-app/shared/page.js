@@ -1134,7 +1134,7 @@ export class Pieces {
       } else take(--from);
     }
     const unseen = [];
-    if (rest && !this.moving()) {
+    if (rest && this.rests()) {
       let few = FEW;
       const measure = (i) => {
         if (known(i) || made.has(i)) return true;
@@ -1188,6 +1188,10 @@ export class Pieces {
     const since = Date.now() - this.movedAt;
     return (since >= 0 && since < RESTS) || hushed() > 0;
   } // Or while the fill of the page's button slides.
+  // Whether what's out of sight can be measured: not while the page scrolls, nor while it's still coming in (`waits`).
+  rests() {
+    return !this.moving() && !this.waits?.();
+  }
 
   // Another page can come up while it waits, so it asks for the one drawn last.
   look(cx) {
@@ -1221,7 +1225,7 @@ export class Pieces {
       tops = now(),
       shows = (room) => (from > 0 && tops[from] > y - room) || (to < all && tops[to] < y + tall + room);
     return (
-      shows(0) || (Math.abs(y - this.span.y) > tall / 8 && shows((tall * this.ahead) / 2)) || (rest && !this.moving())
+      shows(0) || (Math.abs(y - this.span.y) > tall / 8 && shows((tall * this.ahead) / 2)) || (rest && this.rests())
     );
   }
 }

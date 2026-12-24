@@ -1216,6 +1216,7 @@ test("a long doc opens where it was left, after its tab closed, and its card say
     row = () => text(find(draw(), `doc-${id}`)),
     card = () => text(restOn(docs.cards, `doc-${id}`, draw, cx)),
     rest = (y) => {
+      docs.arrivesUntil = 0; // The page is in.
       docs.scrolls.get(id).y = y;
       tick();
       tick();
@@ -1813,6 +1814,20 @@ test("a link to a section jumps to its heading, and one to nothing goes nowhere"
 
   assert.deepEqual(jumps, ["Two"]);
   assert.deepEqual(host.ran, []);
+});
+
+test("a link to a part of another doc goes there as soon as that doc is measured, while its page still comes in", async () => {
+  const { docs, cx, draw } = await open(DOCS, here);
+  docs.show(key("report.md"), cx);
+  docs.arrivesUntil = 0;
+  const jumps = [];
+  docs.jump = (doc, at) => jumps.push(doc.blocks[at].text);
+  docs.openLink("asks.md#two", docs.doc())(cx);
+  draw();
+  for (let i = 0; i < 12; i++) docs.heights.set(`${key("asks.md")}|${i}`, 100);
+  assert.ok(docs.comingIn());
+  cx.ticks[0](cx);
+  assert.deepEqual(jumps, ["Two"]);
 });
 
 const never = () => new Promise(() => {}); // No copy here is left behind by a page that closed.
@@ -3198,7 +3213,32 @@ test("Next goes through the docs that need you from the oldest ask, in one tab, 
   p.docs.go("back", p.cx);
   assert.equal(p.title(), "Two");
   click(p.next(), { ...p.cx, spawn() {} });
-  assert.equal(p.docs.entering.way, 1, "it comes from the right, as a link's page does");
+  assert.equal(p.docs.motion.box.way, 1, "it comes from the right, as a link's page does");
+});
+
+test("a press that goes nowhere leaves the page as it was", async () => {
+  const { docs, cx } = await stepping();
+  docs.arrivesUntil = 0;
+  const { box } = docs.motion;
+  docs.turn(1, docs.here(), cx);
+  assert.deepEqual([docs.motion.box, docs.comingIn()], [box, false]);
+});
+
+test("a page measures what's out of sight once it's in, but at once where it has a place to get to", async () => {
+  const { docs, cx } = await stepping(),
+    measures = () => docs.pieces.rests();
+  docs.held = null;
+  docs.turn(1, key("two.md"), cx);
+  docs.held = null;
+  assert.equal(measures(), false);
+  docs.held = { resuming: true };
+  assert.equal(measures(), true, "where you left off");
+  docs.held = null;
+  docs.arriving = { section: "#one", until: Infinity };
+  assert.equal(measures(), true, "the part a link asked for");
+  docs.arriving = null;
+  docs.arrivesUntil = 0;
+  assert.equal(measures(), true);
 });
 
 test("a doc left with words in it that haven't gone keeps its tab", async () => {
@@ -4049,6 +4089,7 @@ test("the doc on screen and its section can be looked up, once the scrolling res
       for (let i = 0; i < 6; i++) tick();
     };
   docs.show(key("asks.md"), cx);
+  docs.arrivesUntil = 0; // The page is in.
   draw();
   rest();
   assert.deepEqual(here(), [undefined, undefined], "where its sections are isn't known yet");
@@ -4066,6 +4107,7 @@ test("the doc on screen and its section can be looked up, once the scrolling res
   assert.deepEqual(here(), ["asks.md", "Two"]);
 
   docs.show(key("report.md"), cx);
+  docs.arrivesUntil = 0;
   rest();
   assert.deepEqual(here(), ["asks.md", "Two"], "a page that isn't drawn isn't on screen");
   draw();
@@ -4571,8 +4613,8 @@ test("the box that stands in after a reload goes when what it waits for never co
 });
 
 // The Docs tab beside a terminal's, with the clock and both tabs acting as Herdr's do. `go` brings one to the front.
-async function behind() {
-  const w = await tabbed({ ...DOCS, "notes.md": "# Release notes\n\nText.\n" }, [
+async function behind(more = {}) {
+  const w = await tabbed({ ...DOCS, "notes.md": "# Release notes\n\nText.\n", ...more }, [
       { id: "tab1", name: "Docs", named: true, active: true },
       { id: "tab2", name: "2" },
     ]),
@@ -4608,6 +4650,8 @@ async function behind() {
     };
   needs();
   page.show(key("notes.md"), cx);
+  page.arrivesUntil = 0; // It's in, and says so.
+  page.comeBack();
   page.past = [];
   return { page, cx, turn, face, go, needs, openDoc };
 }
@@ -4912,4 +4956,45 @@ test("a right click on a doc whose card is up takes the card away, though the li
   );
   assert.deepEqual(stale(), []);
   assert.equal(inRow(`${id}-inside`), null);
+});
+
+test("what every panel hears of a press waits until the page is in, or until you go on or close it", async () => {
+  const { page, cx, face, needs } = await behind({ "two.md": "# Pick a day\n\nVerdict: needs you: pick one.\n" }),
+    name = () => face()[0],
+    tick = () => {
+      for (const fn of cx.ticks) fn(cx);
+    },
+    left = () => Object.keys(host.state.shared["tc.docs.shown"][page.me].left);
+  page.show(key("two.md"), cx, true); // So the one to its right, which closing it goes to, isn't the one that asks.
+  page.show(key("notes.md"), cx, true);
+  page.arrivesUntil = 0;
+  tick();
+  assert.equal(name(), "Release notes");
+  page.turn(1, key("report.md"), cx);
+  tick();
+  assert.equal(name(), "Release notes", "the press draws only its own page");
+  page.arrivesUntil = 0;
+  tick();
+  assert.equal(name(), "The report");
+
+  page.turn(1, key("asks.md"), cx);
+  page.turn(-1, key("notes.md"), cx);
+  assert.equal(name(), "Pick a font", "gone on from before it was in, it's still said");
+  page.arrivesUntil = 0;
+  tick();
+  needs("asks.md", "two.md");
+  page.turn(1, key("asks.md"), cx);
+  page.arrivesUntil = 0;
+  tick();
+  page.turn(1, key("two.md"), cx);
+  page.close(key("two.md"), cx);
+  page.arrivesUntil = 0;
+  tick();
+  assert.deepEqual(
+    left()
+      .map((path) => path.split("/").at(-1))
+      .sort(),
+    ["asks.md", "two.md"],
+    "and so is the one before a page you close at once",
+  );
 });
