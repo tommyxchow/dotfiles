@@ -376,7 +376,8 @@ test("a page asked for a doc uses its cx before it takes it, which is where a co
   docs.takeHandoff = () => order.push("takes it");
   openDoc(`${PLANS}/report.md`);
   await settle();
-  assert.deepEqual(order, ["cx", "takes it"]);
+  // Up to there only: the page's own work in the background uses its cx too, before or after.
+  assert.deepEqual(order.slice(0, order.indexOf("takes it") + 1).slice(-2), ["cx", "takes it"]);
 });
 
 test("a doc pressed while the first list loads opens however long that takes, and an old request doesn't", async (t) => {
