@@ -71,6 +71,6 @@ Call a doc by the title the Inbox shows, never its file name, with the numbers o
 
 ## Context
 
-Your terminal's `ctx` label turns into `ctxhigh` when your context runs long (`hc get "$HC_TERMINAL_ID" --json`); when it does and no question is mid-relay, bring the board up to date and tell me in one line that it's a good time to `/compact`, which you can't run yourself in Claude Code. After a compaction or resume, also read the board and `hc ls`, and restart your wait if a child works and none runs.
+Your terminal's `ctx` label turns into `ctxhigh` when your context runs long (`hc get "$HC_TERMINAL_ID" --json`); when it does and no question is mid-relay, bring the board up to date, since compaction runs by itself, and never remind me about it. After a compaction or resume, also read the board and `hc ls`, and restart your wait if a child works and none runs.
 
 If your session began on an earlier day, say in your first answer that a fresh `/hq` is due, and carry on if I keep going.
