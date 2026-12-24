@@ -17,6 +17,8 @@ case "$1" in
   node | shell | changed) ;;
   *) echo "usage: run-tests.sh node [i/n] | shell [i/n] | changed" >&2; exit 64 ;;
 esac
+# Git names files from the folder it's run in, so a run from further down would find that nothing changed.
+here=$(cd "$(dirname "$0")" && pwd) && cd "$(git rev-parse --show-toplevel)" || exit 1
 # Suites that take far longer than their length says. A stale name costs only order.
 slow='/(finished-workers|hq-wait|hooks|try|photos|restart)[^/]*$|^bin/push-watch'
 
@@ -56,7 +58,7 @@ if [ "$1" = changed ]; then
   # Every file, since that takes no longer than a few.
   code=
   if [ -f .oxfmtrc.json ]; then
-    bun=$(dirname "$0")/bun.sh
+    bun=$here/bun.sh
     if bash "$bun" --version >"$out/code.log" 2>&1; then
       bash "$bun" fmt --check >"$out/code.log" 2>&1 || code="not formatted: run .github/bun.sh fmt"
       bash "$bun" lint . >>"$out/code.log" 2>&1 || code="${code:+$code, and }the linter found a bug, see above"
@@ -66,7 +68,7 @@ if [ "$1" = changed ]; then
   fi
   changed=$(git diff --name-only "$base"; git ls-files -o --exclude-standard)
   # Beside the suites, and told after them. Eight at a time leaves the machine room for other sessions.
-  tests=$(node "$(dirname "$0")/covering.mjs" <<<"$changed") || exit 1
+  tests=$(node "$here/covering.mjs" <<<"$changed") || exit 1
   [ -z "$tests" ] || tr '\n' '\0' <<<"$tests" | xargs -0 node --test --test-concurrency=8 --test-reporter=dot >"$out/node.log" 2>&1 &
   node_run=$!
 elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then

@@ -36,6 +36,7 @@ out=$(bash "$run" changed)
   fail "changed runs the suites named for a script, naming it, or new, and no other"
 grep -qx '4 shell suites and 0 Node test files cover what changed, and all passed.' <<<"$out" || fail "and says so"
 grep -qE '^note tests [0-9]+$' "$tmp/noted" || fail "and how long it took is noted"
+out=$(cd a && bash "$run" changed); [ "$(ran | grep -c .)" = 4 ] || fail "and the same from a folder further down"
 rm new.test.sh; git commit -qam change
 BEFORE=$base; export BEFORE
 split "after a push"
