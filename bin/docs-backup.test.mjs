@@ -2,7 +2,7 @@
 // Run: node --test bin/docs-backup.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,7 +20,10 @@ const KEY = ["ghp", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"].join("_");
 
 function computer(t, { on = true, docs = { "nav/plan.md": "one\n" }, notes = { "MEMORY.md": "- a note\n" } } = {}) {
   const dir = tempFolder("docs-backup-");
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  t.after(() => {
+    for (const file of holders.keys()) unreadable(file, false);
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
   const github = path.join(dir, "github"),
     remote = path.join(github, "me", "copy.git"),
     state = path.join(dir, "home", ".local", "state");
@@ -918,10 +921,34 @@ test("what the backup itself says in the log stays here", (t) => {
   assert.ok(c.files("state").includes("activity/reports/own.md"));
 });
 
-// Windows and the others each have their own way to say that nobody may read a file.
+// On Windows another program holds the file for itself, since an administrator, as GitHub's runner is, reads one whose rights
+// say no.
+const holders = new Map();
 function unreadable(file, yes = true) {
-  if (process.platform !== "win32") fs.chmodSync(file, yes ? 0 : 0o644);
-  else execFileSync("icacls", [file, ...(yes ? ["/deny", "*S-1-1-0:(RD)"] : ["/remove:d", "*S-1-1-0"])]);
+  if (process.platform !== "win32") return fs.chmodSync(file, yes ? 0 : 0o644);
+  if (yes)
+    holders.set(
+      file,
+      spawn(
+        "powershell.exe",
+        ["-NoProfile", "-Command", "$held = [IO.File]::Open($env:HELD, 'Open', 'Read', 'None'); Start-Sleep 300"],
+        { env: { ...process.env, HELD: file }, stdio: "ignore", windowsHide: true },
+      ),
+    );
+  else holders.get(file).kill();
+  const reads = () => {
+    try {
+      fs.readFileSync(file);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  for (const end = Date.now() + 60_000; reads() === yes;) {
+    assert.ok(Date.now() < end, `${file} should ${yes ? "not " : ""}be readable by now`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
+  if (!yes) holders.delete(file);
 }
 
 test(
