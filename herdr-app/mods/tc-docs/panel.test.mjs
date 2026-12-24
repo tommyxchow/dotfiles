@@ -658,7 +658,7 @@ test("a link to another doc opens it here, and a website goes to the browser", a
 test("open docs and the one showing come back after a restart", async () => {
   const { draw, cx } = await open();
   click(find(draw(), `doc-${key("asks.md")}`), cx);
-  click(find(draw(), "to-docs"), cx);
+  click(find(draw(), "back"), cx);
   click(find(draw(), `doc-${key("report.md")}`), cx);
 
   const again = await page();
@@ -1201,11 +1201,29 @@ test("the page's name goes to any other page, and over a doc to the list in one 
   go("docs");
   assert.equal(docs.here(), null, "from a doc, its own page is the list");
   docs.show(key("asks.md"), cx);
-  click(find(draw(), "to-docs"), cx);
-  assert.equal(docs.here(), null);
+  docs.past = [];
+  click(find(draw(), "back"), cx);
+  assert.equal(docs.here(), null, "Back does it too, with nowhere to go back to");
   docs.show(key("asks.md"), cx);
   go("home");
   assert.equal(docs.pageId(), "home");
+});
+
+test("the menu of pages is one button, in one place, on every page and in a doc", async () => {
+  const { docs, draw, cx } = await open(DOCS, { ...here, shared: { layout: "tc" } });
+  const before = (at) => {
+    docs.show(at, cx);
+    const ids = findAll(find(draw(), "page-bar"), (el) => Boolean(el.elementId)).map((el) => el.elementId);
+    assert.ok(!ids.includes("to-docs"), "nothing beside it does something else");
+    return ids.slice(ids.indexOf("back"), ids.indexOf("page-name") + 1);
+  };
+  const all = ["home", "agents", null, "activity", key("asks.md")].map(before);
+  assert.ok(all[0].includes("forward") && all[0].at(-1) === "page-name");
+  for (const one of all) assert.deepEqual(one, all[0], "what's before it is all that could move it");
+  docs.past = [];
+  assert.equal(docs.bar().toList, true, "Back says it goes to all docs");
+  docs.zoomed = {};
+  assert.equal(docs.bar().toList, false, "over an enlarged picture it only closes that");
 });
 
 // A page in the lower half of a tab, under a terminal.

@@ -1470,8 +1470,8 @@ export default class Docs extends View {
     }
     const [from, to] = way === "back" ? [this.past, this.future] : [this.future, this.past],
       at = this.ahead(way);
-    if (at < 0) return;
-    const [key] = from.splice(at);
+    if (at < 0 && !(way === "back" && this.doc())) return; // From a doc with nowhere behind it, Back goes to all of them.
+    const [key] = at < 0 ? [null] : from.splice(at);
     to.push(this.here());
     if (clicked) this.turn(way === "back" ? -1 : 1, key, cx, true);
     else this.show(key, cx, true);
@@ -4554,7 +4554,8 @@ export default class Docs extends View {
     return {
       page: this.pageId(),
       split: this.shape(),
-      back: this.ahead("back") >= 0,
+      back: this.ahead("back") >= 0 || Boolean(doc),
+      toList: Boolean(doc) && !this.zoomed && (this.past[this.ahead("back")] ?? null) === null,
       forward: this.ahead("forward") >= 0,
       docs: open.map((one) => ({
         key: one.key,

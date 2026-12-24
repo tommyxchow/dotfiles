@@ -263,7 +263,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** 101e, a mix of a and b. Resting on an open doc's tab lists what's still to answer in it, and a press on a question goes there. Font, width and where pages open are one menu, Aa, and the count and Next are one shape.
 - **Lost:** a alone, with nothing under the tabs. b, where the title was the menu and there were no tabs. c, with everything behind ⋯. d, which named the section you're in.
 - **Why:** "it kind of feels natural that like the decisions outstanding just are grouped under that tab, so I can hover that tab specifically and see what the decisions are and navigate there quickly". What it gives up is a press: sans or serif, and full width, take two where they took one.
-- **Since:** 12/23, "AA is very misleading... should be like a menu button or something". Font and width are behind ⋯, and where pages open has a button of its own again. Back and Forward are both always there, dimmed with nowhere to go, since "the left arrow causes a shift". The arrow beside the page's name goes to Home, Agents, Docs and Activity, and the name itself is still one press back to all docs.
+- **Since:** 12/23, "AA is very misleading... should be like a menu button or something". Font and width are behind ⋯, and where pages open has a button of its own again. Back and Forward are both always there, dimmed with nowhere to go, since "the left arrow causes a shift". The page's name is one menu of Home, Agents, Docs and Activity, the same in the same place on every page and in a doc: "I just want consistency". Back goes to all docs from a doc with nothing behind it.
 - **Source:** 12/22, `doc-top-row`.
 
 ### One bar in a doc, that changes with what you're doing

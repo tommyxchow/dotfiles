@@ -78,8 +78,7 @@ const ALL = "All projects",
   PROJECT = 160; // The most of a project's name the header has.
 // How far the end of the button for a doc's sections is from the row's, so their list opens under it: Find, where the page is and the doc's menu are after it.
 const HALF = TOOL + APART; // The × of a half.
-const PAGES_WIDE = 168,
-  SPLIT = 22; // The menu of pages, and the arrow that opens it beside a name with a job of its own.
+const PAGES_WIDE = 168; // The menu of pages.
 // Whether Next has its place: with other docs open, also over the only one that needs you, so going to another moves nothing.
 const nextStays = ({ pile, docs }) => Boolean(pile?.next) || docs.length > 1;
 export const pastContents = ({ pile, docs }, half, width, zoomed) =>
@@ -120,7 +119,7 @@ export class PageBar {
         one.closeIfLeft(cx);
     });
     const page = pageOf(bar.page),
-      { back, forward, docs = [], tools: doc, pile, split } = bar,
+      { back, toList, forward, docs = [], tools: doc, pile, split } = bar,
       open = page.id === "docs" ? docs : [];
     // The × of a half takes its own room.
     const half = onHalf(tab),
@@ -143,7 +142,7 @@ export class PageBar {
       .overflow_hidden()
       .gap(2)
       .items_center()
-      .child(tool("back", glyph("arrow-left"), "Back", "back", { off: !back }))
+      .child(tool("back", glyph("arrow-left"), toList ? "Back to all docs" : "Back", "back", { off: !back }))
       // There with nowhere to go too, dimmed as Back is, so the row never shifts under the pointer.
       .child(tool("forward", glyph("arrow-right"), "Forward", "forward", { off: !forward }))
       .child(this.name(t, page, Boolean(doc), width < ROOMY))
@@ -341,8 +340,7 @@ export class PageBar {
     );
   }
 
-  // Which page it is, and the menu that goes to the others. With a doc open the name is the way back to all of them, in one press as
-  // ever, and only the arrow beside it opens the menu.
+  // Which page it is, and the menu that goes to the others.
   name(t, page, reading, short) {
     const face = (el) =>
       el
@@ -359,29 +357,11 @@ export class PageBar {
         if (reading || id !== page.id) this.press(`page=${id}`);
       },
     }));
-    if (!reading)
-      return this.pages.render(t, face(h_flex()).id("page-name").text_color(t.foreground), rows, {
-        width: PAGES_WIDE,
-        tip: "Go to another page",
-      });
-    const back = lit(t, "to-docs", face(h_flex().h(ROW).pl(8).pr(6).flex_none().text_size(TEXT).font_medium()))
-      .text_color(t.muted)
-      .cursor_pointer()
-      .hover((s) => s.text_color(t.foreground))
-      .on_click(() => this.press("home"))
-      .accessibility_label("All docs")
-      .map(tipOn(t, "to-docs", "All docs"));
-    return h_flex()
-      .flex_none()
-      .items_center()
-      .child(back)
-      .child(
-        this.pages.render(t, svg(`${OWN}/chevron-down.svg`).size(ICON), rows, {
-          width: PAGES_WIDE,
-          tip: "Go to another page",
-          icon: SPLIT,
-        }),
-      );
+    // The same button on every page, a doc's too, so it never moves or changes what a press does.
+    return this.pages.render(t, face(h_flex()).id("page-name").text_color(t.foreground), rows, {
+      width: PAGES_WIDE,
+      tip: "Go to another page",
+    });
   }
 
   // The open docs. They all shrink alike, the one being read too, so going to another changes no width, and then the row goes

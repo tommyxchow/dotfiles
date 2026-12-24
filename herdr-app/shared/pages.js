@@ -69,6 +69,7 @@ export function turnBar(tab, page) {
       ...now,
       page,
       back: true,
+      toList: false,
       forward: false,
       docs: (now.docs ?? []).map((doc) => ({ ...doc, on: false })),
       tools: null,
