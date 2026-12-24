@@ -1,9 +1,9 @@
 import { layout, setShared, shared } from "herdr";
 import { CUSTOM } from "./shared/custom.js";
-import { BETWEEN, CELL, GROUP, blocksTall, panelId, stacked } from "./shared/folded.js";
+import { BETWEEN, LETTERS_LEAST, blocksTall, panelId, stacked } from "./shared/folded.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { NEXT, windowTall } from "./shared/motion.js";
-import { SIDEBAR, findNode, fitBlocks, railWidth, resizeSidebar } from "./shared/sidebar.js";
+import { SIDEBAR, findNode, fitBlocks, foldedTall, railWidth, resizeSidebar } from "./shared/sidebar.js";
 
 // Its width, and folding it, which the tab bar does too.
 export * from "./shared/sidebar.js";
@@ -105,8 +105,9 @@ export class Split {
   // Folded or open again, the blocks around the column are another height from that very draw on, and it says so only after.
   // The two lists are as tall as they last were that way.
   folds(narrow) {
+    const now = blocksTall(narrow, foldedTall());
     if (this.total)
-      for (const [id, px] of Object.entries(blocksTall(!narrow))) this.total += px - blocksTall(narrow)[id];
+      for (const [id, px] of Object.entries(blocksTall(!narrow, foldedTall()))) this.total += px - now[id];
     const { spaces, inbox } = this,
       then = this.other;
     this.other = { spaces, inbox };
@@ -117,10 +118,16 @@ export class Split {
   // Folded, the letters scroll and what's under them can't, so that has all its room, and they the rest, with one in sight at
   // least. A drag is of the open list, and nothing folded could take it back.
   spacesMost() {
-    if (!this.own && this.narrow) return Math.max(CELL + 2 * GROUP, this.total - this.inbox - this.counts);
+    if (!this.own && this.narrow) return Math.max(LETTERS_LEAST, this.total - this.inbox - this.counts);
     return this.own
       ? windowTall()
       : Math.max(OPEN_LEAST, Math.min(this.cap(), this.total - Math.min(this.inbox, AGENTS_ROOM) - AGENTS_ROOM));
+  }
+  // What's left for the folded counts, given how tall they'd be and what's under them. They stand closer where it's short of
+  // that. Null until it's known.
+  countsRoom(tall, under) {
+    this.counts = tall + under;
+    return this.own || !this.total ? null : this.total - this.inbox - Math.min(this.spaces, this.spacesMost()) - under;
   }
   // What Inbox and Agents have between them. Spaces counts as tall as it is open, folded or not, so folding it gives
   // its room to Agents, and never moves its own heading from under the pointer.

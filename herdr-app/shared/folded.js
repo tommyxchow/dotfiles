@@ -20,8 +20,23 @@ const panels = (tall) => Object.fromEntries(CUSTOM.panels.map((panel) => [panelI
 export const PAGES_TOP = 2,
   PAGES_OPEN = 4;
 // The foot: its row with the line over it and the same space on every side, and folded what a cell has at its sides under the last one.
-const FOOT_OPEN = 1 + 8 + 28 + 8,
-  FOOT_UNDER = 4;
-const FOLDED = { pages: PAGES_TOP + stacked(5) + GROUP, "sidebar-footer": stacked(3) + FOOT_UNDER, ...panels(() => 0) },
+const FOOT_OPEN = 1 + 8 + 28 + 8;
+export const FOOT_UNDER = 4;
+const PAGES = PAGES_TOP + stacked(5) + GROUP,
+  foot = (rings) => rings + BETWEEN + stacked(2) + FOOT_UNDER;
+// A ring with its number under it, which is taller than a cell.
+export const RING_CELL = 46;
+// Folded, the foot has all three of its rings down to a window where what says how things stand, over it, still fits five rows as
+// close as ones in a list, with the Inbox's cell and one space. In a shorter one a single ring stands for all three. It goes by the window
+// and not by how much of that there is, or the rings would come and go.
+const ROW_TOP = 46,
+  CLOSE = 24,
+  RINGS = 3 * RING_CELL + 2 * BETWEEN;
+export const LETTERS_LEAST = CELL + 2 * GROUP;
+export const ringsFit = (window) =>
+  window >= ROW_TOP + PAGES + CELL + BETWEEN + LETTERS_LEAST + 5 * CLOSE + foot(RINGS);
+const FOLDED = { pages: PAGES, "sidebar-footer": foot(RINGS), ...panels(() => 0) },
+  SHORT = { ...FOLDED, "sidebar-footer": foot(CELL) },
   OPEN = { pages: PAGES_OPEN, "sidebar-footer": FOOT_OPEN, ...panels(({ height }) => height) };
-export const blocksTall = (folded) => (folded ? FOLDED : OPEN);
+// `window` is how tall the window is, which only the foot minds.
+export const blocksTall = (folded, window = Infinity) => (!folded ? OPEN : ringsFit(window) ? FOLDED : SHORT);

@@ -157,11 +157,33 @@ test("a meter each for the limit, CPU and RAM, amber from where it runs high, an
   assert.deepEqual(await metersOf({ machine: null }), ["limit", "cpu none", "memory none"]);
 });
 
-test("folded there's one, for what's furthest over where something runs high", async () => {
-  const folded = (machine) => metersOf({ width: 48, machine });
-  assert.deepEqual(await folded({ busy: 23, memory: 71 }), ["limit"]);
-  assert.deepEqual(await folded({ busy: 83, memory: 97 }), ["memory high"]);
+// How tall the window is, for what goes by it.
+const inWindow = async (height, check) => {
+  const was = globalThis.window.viewport_size;
+  globalThis.window.viewport_size = () => ({ width: 1000, height });
+  try {
+    return await check();
+  } finally {
+    globalThis.window.viewport_size = was;
+  }
+};
+
+test("folded they're all there, one under the other with their numbers", async () => {
+  assert.deepEqual(await metersOf({ width: 48, machine: { busy: 83, memory: 71 } }), ["limit", "cpu high", "memory"]);
+  const { at } = await foot({ width: 48 });
+  assert.deepEqual(
+    ["limit", "cpu", "memory"].map((id) => text(at(`ring-${id}`))),
+    ["62%", "23%", "71%"],
+  );
 });
+
+test("folded in a short window there's one, for what's furthest over where something runs high", () =>
+  inWindow(660, async () => {
+    const folded = (machine) => metersOf({ width: 48, machine });
+    assert.deepEqual(await folded({ busy: 23, memory: 71 }), ["limit"]);
+    assert.deepEqual(await folded({ busy: 83, memory: 97 }), ["memory high"]);
+    await inWindow(661, async () => assert.equal((await folded({ busy: 23, memory: 71 })).length, 3));
+  }));
 
 // Another computer beside this one, so its button has a name to tell them apart by.
 const TWO = {
@@ -222,7 +244,7 @@ test("with two the row says as much as it has room for: names and numbers, then 
   // Another computer's long name is cut before the numbers go.
   const spaces = [{ id: "s", name: "app", active: true, tabs: [], machine: "customer-email-staging-build-server" }];
   assert.equal((await says(455, { spaces }))[0], "62%23%71%");
-  assert.equal((await says(48))[0], "");
+  assert.equal((await says(48))[0], "62%23%71%");
   // And never for the meters' names, which show at a width the sidebar has where there are two meters.
   const two = { sessions: [session("t1")] };
   assert.deepEqual(await says(455, two), ["CPU23%RAM71%", computer]);
@@ -266,13 +288,13 @@ test("the row has the same space on every side, folded too", async () => {
   const tall = blocksTall(false)["sidebar-footer"] - line,
     over = (tall - style(at("usage"), "h")) / 2;
   assert.deepEqual([over, style(row, "px"), style(at("sheet-settings"), "size")], [8, 8, 28]);
-  const cells = kids((await foot({ width: 48 })).draw());
-  assert.deepEqual(
-    cells.map((el) => style(el, "h") ?? style(find(el, "usage"), "h")),
-    [32, 32, 32],
-  );
+  const folded = (await foot({ width: 48 })).draw(),
+    cells = findAll(folded, (el) => /^(ring-\w+|sheet-machines|sheet-settings)$/.test(el.elementId ?? "")).map((el) =>
+      style(el, "h"),
+    );
+  assert.deepEqual(cells, [46, 46, 46, 32, 32]);
   assert.equal(
-    blocksTall(true)["sidebar-footer"] - (3 * 32 + 2),
+    blocksTall(true)["sidebar-footer"] - (cells.reduce((sum, h) => sum + h, 0) + 4),
     (48 - 40) / 2,
     "as far from the window's edge as from its sides",
   );

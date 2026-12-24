@@ -78,7 +78,7 @@ import {
   toggleSidebar,
 } from "./sidebar.js";
 import { figures } from "./shared/figures.js";
-import { BETWEEN, CELL, GLYPH, GROUP } from "./shared/folded.js";
+import { BETWEEN, CELL, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
 import { NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, WORK } from "./shared/home-data.js";
 import { LEAVE } from "./shared/leave.js";
@@ -400,6 +400,8 @@ export default class SheetSide extends View {
       return v_flex()
         .size_full()
         .items_center()
+        .justify_end()
+        .pb(FOOT_UNDER)
         .gap(BETWEEN)
         .child(this.usage.draw(t, { narrow }))
         .child(this.cell(t, "sheet-machines", machine ? "server" : "monitor", alone ? opens : label, openMachines))
@@ -465,10 +467,7 @@ export default class SheetSide extends View {
     return e.on_hover(on).on_mouse_move(({ bounds }, cx) => on(true, cx, bounds));
   }
   // The column all three are in. One that grows or shrinks moves the ones under it as it does.
-  // `flips` is for the draw that folds or opens it: Herdr has the old ones of the two views over it at hand, and tells them only
-  // after, so for that one frame they're drawn right here.
-  column(agents, flips, cx) {
-    const [inbox, spaces] = flips ? this.flipped(cx) : this.over;
+  column(agents, [inbox, spaces], cx) {
     return v_flex()
       .id("sheet-lists")
       .size_full()
@@ -767,6 +766,10 @@ export default class SheetSide extends View {
     for (const state of Object.keys(more)) counts[state] = (counts[state] ?? 0) + more[state];
     if (agents.cards.on) agents.cards.reset(); // Folded with a card open.
     agents.within = sections.within = this.rail.cards;
+    // macOS keeps the window's own buttons where the fold button is, so there's one down here.
+    const ends = lightsRoom() > 0,
+      { split } = this,
+      most = split.spacesMost();
     const cell = this.rail.render(
       t,
       counts,
@@ -778,28 +781,23 @@ export default class SheetSide extends View {
         return [...list, ...sections.loose(t, CARD_AS, !list.length)];
       },
       () => toggleSidebar(),
+      (tall) => split.countsRoom(tall, BETWEEN + (ends ? CELL : 0)),
     );
-    const { split } = this,
-      most = split.spacesMost();
-    split.counts = this.rail.tall + BETWEEN;
     if (this.persist && split.spacesMost() !== most) cx.timer.after(0, (cx) => this.told(cx));
-    return (
-      v_flex()
-        .id("sheet-agents-part")
-        .size_full()
-        .min_h(0)
-        .items_center()
-        .pb(BETWEEN)
-        .text_size(TEXT)
-        // macOS keeps the window's own buttons where the fold button is, so there's one down here.
-        .children(
-          [
-            cell,
-            div().flex_1(),
-            lightsRoom() > 0 && this.cell(t, "sheet-agents-expand", "sidebar", "Expand sidebar", () => toggleSidebar()),
-          ].filter(Boolean),
-        )
-    );
+    return v_flex()
+      .id("sheet-agents-part")
+      .size_full()
+      .min_h(0)
+      .items_center()
+      .pb(BETWEEN)
+      .text_size(TEXT)
+      .children(
+        [
+          cell,
+          div().flex_1(),
+          ends && this.cell(t, "sheet-agents-expand", "sidebar", "Expand sidebar", () => toggleSidebar()),
+        ].filter(Boolean),
+      );
   }
 
   agentList(t, width, cx) {
@@ -990,8 +988,14 @@ export default class SheetSide extends View {
         const flips = this.over && this.wasNarrow !== undefined && this.wasNarrow !== narrow && !checking();
         if (flips) this.split.folds(narrow);
         this.wasNarrow = narrow;
-        const list = this.views.drawing(cx, () => (narrow ? this.agentRail(t, cx) : this.agentList(t, width, cx)));
+        const draw = () =>
+          this.views.drawing(cx, () => (narrow ? this.agentRail(t, cx) : this.agentList(t, width, cx)));
+        let list = draw();
         if (!this.over) return list;
+        // In the draw that folds or opens it Herdr has the old ones of the two views over it at hand, and tells them only after, so
+        // for that one frame they're drawn right here. How close the folded counts stand goes by their heights.
+        const over = flips ? this.flipped(cx) : this.over;
+        if (flips && narrow) list = draw();
         // Herdr draws only the views it placed when a doc, a session or anything shared changes, so the ones in here are told.
         // Not in the middle of a slide, which another draw of the window would take a frame from. A fold can't wait for that: the
         // next draw would show the lists as they were.
@@ -1003,7 +1007,7 @@ export default class SheetSide extends View {
           if (flips) cx.timer.after(0, tells);
           else this.telling ??= cx.timer.after(hushed(), tells);
         }
-        return this.column(list, flips, cx);
+        return this.column(list, over, cx);
       }
       default:
         return this.spaces ? this.spaceList(t, narrow, width, cx) : div().size_full();

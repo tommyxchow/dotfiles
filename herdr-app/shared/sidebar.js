@@ -3,7 +3,8 @@
 // each have their own copy (Apache License 2.0, herdr-app/LICENSE in the dotfiles repo).
 
 import { layout, run, setShared, settings, shared, window } from "herdr";
-import { blocksTall } from "./folded.js";
+import { CELL, blocksTall } from "./folded.js";
+import { windowTall } from "./motion.js";
 
 export const SIDEBAR = { id: "sidebar" };
 export const DEFAULT_SIDEBAR_WIDTH = 268;
@@ -23,6 +24,8 @@ export function lightsRoom(root = layout()) {
     : 0;
 }
 export const sidebarWidthKey = (name = shared("layout")) => JSON.stringify(["sidebar.width", name]);
+// How tall the window is for what stands in the folded sidebar, which on macOS has a button more, under the counts.
+export const foldedTall = () => windowTall() - (lightsRoom() > 0 ? CELL : 0);
 // The blocks in it that are another height with it folded go in the same go, or for a frame each would be drawn in the other's room.
 export function resizeSidebar(px) {
   run("layout.resize", { ...SIDEBAR, px });
@@ -31,7 +34,7 @@ export function resizeSidebar(px) {
 // It asks only for those that are off, since Herdr keeps their heights.
 export function fitBlocks(width, only = null) {
   const root = layout();
-  for (const [id, px] of Object.entries(blocksTall(!expanded(width)))) {
+  for (const [id, px] of Object.entries(blocksTall(!expanded(width), foldedTall()))) {
     const now = !only || only.includes(id) ? findNode(root, id)?.size?.px : undefined;
     if (now !== undefined && now !== px) run("layout.resize", { id, px });
   }

@@ -18,6 +18,8 @@ import { stateColor, stateMark } from "./shared/work-states.js";
 const COUNTED = ["wrong", "working", "waiting", "done", "shipped"];
 // Sooner than a row's card: that one says more about what you can read already, and this is the only way to who's there.
 const OPEN = 200;
+// The least a row can be, its mark with a hair around it.
+const LINE = ICON + 1;
 
 export class Rail {
   constructor(split) {
@@ -28,12 +30,16 @@ export class Rail {
 
   // `counts` are the agents by state, `face` is the first one's picture, `holding` whether HQ starts nothing new, and
   // `list` draws the card's rows, and `reviews` is how many wait. Null with nothing at all.
-  render(t, counts, face, holding, reviews, list, unfold) {
+  // `roomFor` takes how tall they'd be together and says how tall they may be, or null where that isn't known.
+  render(t, counts, face, holding, reviews, list, unfold, roomFor = () => null) {
     const idle = counts.idle ?? 0,
       rows = COUNTED.map((state) => [state, counts[state]]).filter(([, count]) => count);
     const agents = Boolean(rows.length || idle || face);
-    this.tall = 0;
-    if (!agents && !reviews) return null;
+    const many = Math.max(rows.length, agents ? 1 : 0) + (holding ? 1 : 0) + (reviews ? 1 : 0);
+    this.tall = many && stacked(many);
+    const room = roomFor(this.tall);
+    if (!many) return null;
+    const cell = room === null ? CELL : Math.max(LINE, Math.min(CELL, Math.floor((room + BETWEEN) / many) - BETWEEN));
     // Every mark in one column and every number in the next, as wide as the widest.
     const wide = Math.ceil(
       Math.max(
@@ -44,7 +50,7 @@ export class Rail {
     const row = (id, mark, count) =>
       h_flex()
         .id(`count-${id}`)
-        .h(CELL)
+        .h(cell)
         .w_full()
         .gap(5)
         .items_center()
@@ -92,7 +98,7 @@ export class Rail {
         el.child(
           h_flex()
             .id(idle ? "count-idle" : "agents-face")
-            .h(CELL)
+            .h(cell)
             .items_center()
             .justify_center()
             .text_color(t.dim)
@@ -111,7 +117,7 @@ export class Rail {
           ),
         ),
       );
-    const high = (this.tall = stacked(Math.max(rows.length, agents ? 1 : 0) + (holding ? 1 : 0) + (reviews ? 1 : 0)));
+    const high = many * cell + (many - 1) * BETWEEN;
     return this.cards.float(
       "agents-counts",
       group,

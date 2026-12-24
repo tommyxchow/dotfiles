@@ -16,12 +16,13 @@ import { LeftoverRows } from "./leftover-rows.js";
 import { Easing, RING, meter } from "./meters.js";
 import { warn } from "./tc.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { CELL } from "./shared/folded.js";
+import { BETWEEN, CELL, RING_CELL, ringsFit } from "./shared/folded.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
 import { RAIL_W, ROW, TEXT, lookOf } from "./shared/look.js";
 import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { DRIFT, isStill, lights } from "./shared/motion.js";
+import { foldedTall } from "./shared/sidebar.js";
 import { BUDGET, NEARLY, SPENT, budgetLimit, limitsIn, paceOf, timeOf, until, whenSoon } from "./shared/usage.js";
 
 // How often this computer is read, and how often it's checked whether that's due, so a window that comes back asks soon.
@@ -64,6 +65,9 @@ const BESIDE = 5,
 const RINGS = 0,
   NUMBERS = 1,
   NAMES = 2;
+// Folded, a number is under its ring, smaller than a row's words, or 100% would fill the strip from edge to edge.
+const UNDER = 11,
+  UNDER_LINE = 13;
 // From the row's line to the meters, so their card stands clear of the line.
 const ABOVE = 8;
 
@@ -209,7 +213,8 @@ export class Usage {
     return wide(all, this.shows);
   }
 
-  // `narrow` is the folded sidebar, where there's a cell for one: the one furthest over where it runs high, else the first.
+  // `narrow` is the folded sidebar, where they're one under the other, each with its number. In a
+  // short window there's a cell for one: the one furthest over where it runs high, else the first.
   draw(t, { narrow }) {
     const now = Date.now(),
       limits = this.limits(now),
@@ -239,14 +244,28 @@ export class Usage {
     const ring = (one) =>
       // With the card up a ring is simply at its reading, as the bars are: each frame of a glide would draw the whole card anew.
       meter(t, one, one.used, this.cards.live(ID) ? one.used : this.easing.at(one.id, one.used, t.motion?.cx));
+    const fits = ringsFit(foldedTall());
+    // No tooltip: the card is there first, and it names each.
+    const cell = (one) =>
+      v_flex()
+        .id(`ring-${one.id}`)
+        .w(RAIL_W)
+        .h(fits ? RING_CELL : CELL)
+        .items_center()
+        .justify_center()
+        .gap(1)
+        .child(ring(one))
+        .children(fits ? [this.number(t, one, UNDER).h(UNDER_LINE).line_height(`${UNDER_LINE}px`)] : []);
     const drawn = (
       narrow
-        ? el.relative().w(RAIL_W).h(CELL).justify_center()
+        ? el.relative().w(RAIL_W).flex_col().gap(BETWEEN)
         : shows
           ? el.h(ROW).pl(PAD).pr(END).gap(APART_BY)
           : el.h(ROW).px(PAD).gap(GAP)
     ).children(
-      (narrow ? [most ?? all[0]] : all).map((one) => (shows ? this.beside(t, one, ring(one), shows) : ring(one))),
+      (narrow && !fits ? [most ?? all[0]] : all).map((one) =>
+        narrow ? cell(one) : shows ? this.beside(t, one, ring(one), shows) : ring(one),
+      ),
     );
     return this.cards.card(ID, t, drawn, () => this.card(t, limits, now), {
       tall: TALL,
@@ -255,7 +274,8 @@ export class Usage {
   }
 
   // A ring with its number, and its name where that shows. The number is there at once: only the ring glides to it.
-  beside(t, { id, name, used, high }, ring, shows) {
+  beside(t, one, ring, shows) {
+    const { id, name } = one;
     return h_flex()
       .id(`says-${id}`)
       .flex_none()
@@ -268,17 +288,20 @@ export class Usage {
           .flex_none()
           .gap(SPACE)
           .children(shows === NAMES ? [div().flex_none().text_color(t.dim).child(name)] : [])
-          .child(
-            div()
-              .flex_none()
-              .w(NUMBER)
-              .whitespace_nowrap()
-              .when(used >= high, (el) => el.font_medium())
-              .text_color(used === null ? t.dim : used >= high ? t.nearly_full_words : t.muted)
-              // Until the first try is back there's nothing to say yet.
-              .child(figures(used !== null ? `${used}%` : this.tried ? "–" : "", TEXT)),
-          ),
+          .child(this.number(t, one, TEXT).w(NUMBER)),
       );
+  }
+  number(t, { used, high }, px) {
+    return (
+      div()
+        .flex_none()
+        .text_size(px)
+        .whitespace_nowrap()
+        .when(used >= high, (el) => el.font_medium())
+        .text_color(used === null ? t.dim : used >= high ? t.nearly_full_words : t.muted)
+        // Until the first try is back there's nothing to say yet.
+        .child(figures(used !== null ? `${used}%` : this.tried ? "–" : "", px))
+    );
   }
 
   card(t, limits, now) {

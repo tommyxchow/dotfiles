@@ -217,7 +217,7 @@ async function agentsPart(list, more = {}) {
       notify() {},
       stop_propagation() {},
     };
-  side.init({ part: "agents" }, cx);
+  side.init(host.state.props, cx);
   return { cx, side, draw: () => side.render(cx) };
 }
 
@@ -314,6 +314,85 @@ test("folded, the counts are as far apart as the page icons over them, and the c
   assert.equal(style(at("agents-counts"), "gap"), BETWEEN);
   over(true);
   assert.equal(style(list(), "mt"), -stacked(counts.length));
+});
+
+test("folded, the counts stand closer where the window is short, and the card still starts where they do", async () => {
+  const { BETWEEN, CELL, LETTERS_LEAST } = await import("../../shared/folded.js"),
+    { side, at, over, list } = await folded([agent("t1", "working"), agent("t2", "wrong"), agent("t3", "done")]),
+    tall = () => {
+      const all = findAll(at("agents-counts"), (n) => /^count-/.test(n.elementId ?? ""));
+      return [all.length, ...new Set(all.map((n) => style(n, "h")))];
+    },
+    room = (px) =>
+      Object.assign(side.split, {
+        alone: false,
+        inbox: 33,
+        spaces: 200,
+        total: 33 + LETTERS_LEAST + px + BETWEEN,
+      });
+  const [many] = tall();
+  room(many * (CELL + BETWEEN) - BETWEEN);
+  assert.deepEqual(tall(), [many, CELL], "all they want");
+  room(many * (24 + BETWEEN) - BETWEEN);
+  assert.deepEqual(tall(), [many, 24]);
+  over(true);
+  assert.equal(style(list(), "mt"), -(many * (24 + BETWEEN) - BETWEEN));
+});
+
+test("the draw that folds has the counts as far apart as they stay, however long the Inbox was open", async () => {
+  const { CELL } = await import("../../shared/folded.js"),
+    { side, draw } = await agentsPart([agent("t1", "working"), agent("t2", "wrong")], {
+      props: { part: "lists" },
+      sidebarWidth: 300,
+    });
+  draw();
+  Object.assign(side.split, { total: 640, inbox: 440, spaces: 120 });
+  host.state.sidebarWidth = 48;
+  const counts = findAll(draw(), (n) => /^count-/.test(n.elementId ?? ""));
+  assert.deepEqual([counts.length > 1, ...new Set(counts.map((n) => style(n, "h")))], [true, CELL]);
+});
+
+test("on a Mac every count and the button under them fit in the shortest window with all three rings", async () => {
+  const { BETWEEN, CELL, LETTERS_LEAST, blocksTall } = await import("../../shared/folded.js"),
+    was = globalThis.window.viewport_size,
+    all = ["working", "wrong", "waiting", "done", "shipped"].map((status, i) => agent(`t${i}`, status)),
+    { side, at } = await folded(all, {
+      window: { platform: "macos", titlebar: "none", fullscreen: false, visible: true },
+    });
+  host.state.layout = { id: "root", traffic_lights: [15, 20.5], children: [{ id: "sidebar", size: { px: 48 } }] };
+  const { foldedTall } = await loadMod("../shared/sidebar.js"),
+    three = blocksTall(true)["sidebar-footer"];
+  let window = 500;
+  globalThis.window.viewport_size = () => ({ width: 1000, height: window });
+  try {
+    while (blocksTall(true, foldedTall())["sidebar-footer"] < three) window++;
+    const total = window - 46 - blocksTall(true).pages - three;
+    Object.assign(side.split, { alone: false, total, inbox: CELL + BETWEEN, spaces: 200 });
+    const cells = findAll(at("agents-counts"), (n) => /^count-/.test(n.elementId ?? "")),
+      tall = cells.length * (style(cells[0], "h") + BETWEEN) - BETWEEN;
+    assert.ok(at("sheet-agents-expand"));
+    // Reviews and a hold on HQ can each add a row.
+    const most = 7 * (15 + BETWEEN) - BETWEEN;
+    for (const px of [tall, most])
+      assert.ok(CELL + BETWEEN + LETTERS_LEAST + px + CELL + BETWEEN <= total, `${px} in ${total}`);
+  } finally {
+    globalThis.window.viewport_size = was;
+  }
+});
+
+test("folding in a short window takes the column's height from the blocks that window has", async () => {
+  const { blocksTall } = await import("../../shared/folded.js"),
+    { side } = await folded([agent("t1", "working")]),
+    was = globalThis.window.viewport_size,
+    sum = (folded) => Object.values(blocksTall(folded, 600)).reduce((all, px) => all + px, 0);
+  globalThis.window.viewport_size = () => ({ width: 1000, height: 600 });
+  try {
+    side.split.total = 400;
+    side.split.folds(true);
+    assert.equal(side.split.total, 400 + sum(false) - sum(true));
+  } finally {
+    globalThis.window.viewport_size = was;
+  }
 });
 
 // A worker its parent left behind, with no pane of its own.
