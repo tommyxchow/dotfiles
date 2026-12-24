@@ -37,7 +37,7 @@ const from = (t, entry, usual) => {
   };
 
 const AREA_MOST = 92;
-export function shipped(t, view) {
+export function shipped(view) {
   const told = ({ repo }, area) => repo?.toLowerCase() === area.toLowerCase(); // Its first column can be the project already.
   const now = Date.now(),
     days = byDay(view.log.entries, view.at.rows.shipped),
@@ -54,7 +54,7 @@ export function shipped(t, view) {
       Math.max(...days.flatMap(({ rows: some }) => some.map((row) => textPx(row.area, TEXT) + 2))),
     ),
     left = room - area - 10;
-  const row = ({ entry, area: about, words }) => {
+  const row = (t, { entry, area: about, words }) => {
     const id = `shipped-${entry.id}`,
       at = clock(entry.at);
     // With the project where the row leaves it out.
@@ -77,29 +77,30 @@ export function shipped(t, view) {
       .child(div().flex_none().text_color(t.dim).child(at));
   };
   // No count: Today has it, right beside this.
-  return section(
-    "shipped",
-    heading(t, "shipped", today ? "Shipped today" : "Last shipped", today ? null : dayName(days[0].at, now), {
-      says: "See all",
-      go: () => openActivity("shipped"),
-    }),
-    rows(
-      LINE_PAD,
-      ...days.flatMap(({ at, rows: some }, i) => [
-        ...(i
-          ? [
-              div()
-                .id(`shipped-day-${dayOf(at)}`)
-                .pt(10)
-                .pb(4)
-                .text_color(t.dim)
-                .child(dayName(at, now)),
-            ]
-          : []),
-        ...some.map(row),
-      ]),
-    ),
-  );
+  return (t) =>
+    section(
+      "shipped",
+      heading(t, "shipped", today ? "Shipped today" : "Last shipped", today ? null : dayName(days[0].at, now), {
+        says: "See all",
+        go: () => openActivity("shipped"),
+      }),
+      rows(
+        LINE_PAD,
+        ...days.flatMap(({ at, rows: some }, i) => [
+          ...(i
+            ? [
+                div()
+                  .id(`shipped-day-${dayOf(at)}`)
+                  .pt(10)
+                  .pb(4)
+                  .text_color(t.dim)
+                  .child(dayName(at, now)),
+              ]
+            : []),
+          ...some.map((one) => row(t, one)),
+        ]),
+      ),
+    );
 }
 
 // ---- what you decided
@@ -124,7 +125,7 @@ function answersIn(entries) {
   return known.get(entries);
 }
 // What was picked, over what was asked, since the pick is what you come back for.
-export function decided(t, view) {
+export function decided(view) {
   const shown = answersIn(view.log.entries).slice(0, view.at.rows.decided),
     entryOf = (one) => view.log.entries.find(({ id }) => id === one.entry) ?? {};
   if (!shown.length) return null;
@@ -136,47 +137,58 @@ export function decided(t, view) {
   );
   const wideId = Math.max(...shown.map((one) => idPx(tagOf(one)))),
     room = view.at.side - wideId - 10;
-  return section(
-    "decided",
-    heading(t, "decided", "You decided", null, { says: "See all", go: () => openActivity("decided") }),
-    rows(
-      6,
-      ...shown.map((one) => {
-        const id = `decided-${one.row}`,
-          says = capital(flat(one.says || one.note)),
-          [lead, under] = [says || one.title, says && one.title].map(
-            (text, i) => text && spread(view.spare, text, TEXT, room - (i ? fromPx(entryOf(one), usual) : 0)),
-          ),
-          cut = lead.cut || under?.cut,
-          hidden = leftOut(projectIn(entryOf(one)), false, usual);
-        return pressable(t, id, h_flex().py(6).gap(10).items_start(), () => openActivity(`decided/${one.entry}`))
-          .map(
-            tipOn(
-              t,
-              id,
-              (cut || hidden) && { title: says || one.title, under: [says && one.title, hidden].filter(Boolean) },
-            ),
-          )
-          .child(div().w(wideId).flex_none().whitespace_nowrap().text_color(t.dim).child(tagOf(one)))
-          .child(
-            v_flex()
-              .flex_1()
-              .min_w(0)
-              .child(spreadOut(lead.lines).text_color(t.foreground))
-              .when(Boolean(under), (e) =>
-                e.child(
-                  h_flex()
-                    .gap(10)
-                    .items_start()
-                    .text_color(t.dim)
-                    .child(spreadOut(under.lines).flex_1())
-                    .children(from(t, entryOf(one), usual).map((el) => el.h(WORDS).line_height(`${WORDS}px`))),
-                ),
+  const words = shown.map((one) => {
+    const entry = entryOf(one),
+      says = capital(flat(one.says || one.note)),
+      [lead, under] = [says || one.title, says && one.title].map(
+        (text, i) => text && spread(view.spare, text, TEXT, room - (i ? fromPx(entry, usual) : 0)),
+      );
+    return {
+      one,
+      entry,
+      says,
+      lead,
+      under,
+      cut: lead.cut || under?.cut,
+      hidden: leftOut(projectIn(entry), false, usual),
+    };
+  });
+  return (t) =>
+    section(
+      "decided",
+      heading(t, "decided", "You decided", null, { says: "See all", go: () => openActivity("decided") }),
+      rows(
+        6,
+        ...words.map(({ one, entry, says, lead, under, cut, hidden }) => {
+          const id = `decided-${one.row}`;
+          return pressable(t, id, h_flex().py(6).gap(10).items_start(), () => openActivity(`decided/${one.entry}`))
+            .map(
+              tipOn(
+                t,
+                id,
+                (cut || hidden) && { title: says || one.title, under: [says && one.title, hidden].filter(Boolean) },
               ),
-          );
-      }),
-    ),
-  );
+            )
+            .child(div().w(wideId).flex_none().whitespace_nowrap().text_color(t.dim).child(tagOf(one)))
+            .child(
+              v_flex()
+                .flex_1()
+                .min_w(0)
+                .child(spreadOut(lead.lines).text_color(t.foreground))
+                .when(Boolean(under), (e) =>
+                  e.child(
+                    h_flex()
+                      .gap(10)
+                      .items_start()
+                      .text_color(t.dim)
+                      .child(spreadOut(under.lines).flex_1())
+                      .children(from(t, entry, usual).map((el) => el.h(WORDS).line_height(`${WORDS}px`))),
+                  ),
+                ),
+            );
+        }),
+      ),
+    );
 }
 
 // ---- what went wrong and still is
@@ -185,7 +197,7 @@ const isPush = ({ id }) => id.startsWith("failed-");
 
 // One that passed again is over, and Today's count says so, so this is only there when something is left to look at: a push CI
 // failed until one passes, and anything else, which nothing says the end of, for its day.
-export function wrong(t, view) {
+export function wrong(view) {
   const now = Date.now(),
     open = view.rest.keepAll(
       `wrong ${view.scope}`,
@@ -197,22 +209,25 @@ export function wrong(t, view) {
   if (!open.length) return null;
   const shown = open.slice(0, 3),
     room = view.at.side - 14 - 10;
-  return section(
-    "wrong",
-    heading(t, "wrong", "Went wrong", open.length, { says: "See all", go: () => openActivity("wrong") }),
-    rows(
-      LINE_PAD,
-      ...shown.map((entry) => {
-        const id = `wrong-${entry.id}`,
-          at = day(entry.at),
-          { lines, cut } = spread(view.spare, entry.title, TEXT, room - wide(at, TEXT) - 10 - fromPx(entry));
-        return pressable(t, id, h_flex().py(LINE_PAD).gap(10).items_start(), () => openActivity(`wrong/${entry.id}`))
-          .map(tipOn(t, id, cut ? entry.title : null))
-          .child(h_flex().h(WORDS).flex_none().items_center().child(kindIcon(t, "wrong")))
-          .child(spreadOut(lines).flex_1().text_color(t.foreground))
-          .children(from(t, entry).map((el) => el.line_height(`${WORDS}px`)))
-          .child(div().flex_none().line_height(`${WORDS}px`).text_color(t.dim).child(at));
-      }),
-    ),
-  );
+  const words = shown.map((entry) => {
+    const at = day(entry.at);
+    return { entry, at, ...spread(view.spare, entry.title, TEXT, room - wide(at, TEXT) - 10 - fromPx(entry)) };
+  });
+  return (t) =>
+    section(
+      "wrong",
+      heading(t, "wrong", "Went wrong", open.length, { says: "See all", go: () => openActivity("wrong") }),
+      rows(
+        LINE_PAD,
+        ...words.map(({ entry, at, lines, cut }) => {
+          const id = `wrong-${entry.id}`;
+          return pressable(t, id, h_flex().py(LINE_PAD).gap(10).items_start(), () => openActivity(`wrong/${entry.id}`))
+            .map(tipOn(t, id, cut ? entry.title : null))
+            .child(h_flex().h(WORDS).flex_none().items_center().child(kindIcon(t, "wrong")))
+            .child(spreadOut(lines).flex_1().text_color(t.foreground))
+            .children(from(t, entry).map((el) => el.line_height(`${WORDS}px`)))
+            .child(div().flex_none().line_height(`${WORDS}px`).text_color(t.dim).child(at));
+        }),
+      ),
+    );
 }

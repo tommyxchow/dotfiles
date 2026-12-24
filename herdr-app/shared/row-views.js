@@ -126,16 +126,18 @@ export class RowViews {
     cx.timer.after(NEXT, (cx) => this.settle(cx));
   }
 
-  // Puts out what's lit in the kept ones, or in `all`, drawn again as they come back. For when another page shows, which draws none
-  // of these.
+  // Puts out the kept ones, or `all`. For when another page shows, which draws none of these.
   putOut(all = false) {
-    for (const id of all ? this.views.keys() : this.keeps) {
-      const own = this.views.get(id);
-      if (own?.motion?.over.size) {
-        own.motion.away();
-        own.look = null;
-      }
-    }
+    for (const id of all ? this.views.keys() : this.keeps) this.out(this.views.get(id));
+  }
+  // Puts out what's lit in one and takes down its tooltip. It's drawn again as it comes back.
+  out(own) {
+    if (!own?.motion) return;
+    const { over, tips } = own.motion;
+    if (!over.size && !tips?.over.size && !tips?.warm) return;
+    own.motion.away();
+    tips?.away();
+    own.look = null;
   }
 
   settle(cx) {
@@ -154,8 +156,12 @@ export class RowViews {
       made = true;
     }
     for (const [id, own] of this.views) {
-      if (this.draws.has(id) || this.keeps.has(id)) continue;
+      if (this.draws.has(id)) continue;
       // Herdr never says the pointer left a row that went.
+      if (this.keeps.has(id)) {
+        this.out(own);
+        continue;
+      }
       own.gone = true;
       for (const cards of own.list.motion.tips?.cards ?? []) {
         const left = cards.dropped(own);

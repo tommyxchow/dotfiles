@@ -477,7 +477,7 @@ function budgetBar(budget, counted, now) {
   };
 }
 
-export function usage(t, view) {
+export function usage(view) {
   const { windows, budget, spent } = view,
     { side: room } = view.at,
     now = Date.now();
@@ -487,13 +487,14 @@ export function usage(t, view) {
       ? [budgetBar(budget, spent, now)]
       : [];
   return limits.length
-    ? section(
-        "usage",
-        heading(t, "usage", "Usage"),
-        rows(0)
-          .gap(12)
-          .text_size(TEXT)
-          .children(limits.map((row) => limit(t, room, row))),
-      )
+    ? (t) =>
+        section(
+          "usage",
+          heading(t, "usage", "Usage"),
+          rows(0)
+            .gap(12)
+            .text_size(TEXT)
+            .children(limits.map((row) => limit(t, room, row))),
+        )
     : null;
 }

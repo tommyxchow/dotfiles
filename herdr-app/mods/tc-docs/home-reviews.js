@@ -12,8 +12,11 @@ import { LEAD } from "./home-style.js";
 
 // Whether they all show, kept on this computer.
 const ALL = "reviews.all";
-export function reviews(t, { reviews: list, at, cards, clicks }) {
+export function reviews({ reviews: list, at, cards }) {
   if (!list.length) return null;
+  return (t, { clicks }) => drawn(t, { list, at, cards, clicks });
+}
+function drawn(t, { list, at, cards, clicks }) {
   // The button takes a row's room, so it never holds back just one.
   const most = at.rows.reviews,
     over = list.length > most + 1,

@@ -190,9 +190,11 @@ export function steps(t, { crew, at, clicks, usual }) {
 
 // The work no agent here has, as the sidebar has it: "Retry failed uploads  #37 in review", and which sessions it could be
 // from. The only row has its heading beside it on a page with one column, so Home's Today stays in sight under it.
-export function loose(t, { loose: all, at, clicks }) {
+export function loose({ loose: all, at }) {
   const groups = grouped(all);
-  if (!groups.length) return null;
+  return groups.length ? (t, { clicks }) => looseIn(t, { all, groups, at, clicks }) : null;
+}
+function looseIn(t, { all, groups, at, clicks }) {
   const line = (row, room = at.main) => {
     const [who, color] = nowOf(t, row),
       hue = color === t.muted ? t.dim : color,

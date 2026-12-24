@@ -56,7 +56,7 @@ import { scrollBar } from "./shared/scroll-bar.js";
 
 export const HOME = "home",
   AGENTS = "agents";
-// Home's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show. `main` is
+// Home's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show, but for LISTS. `main` is
 // the wide column and `side` the one beside it. On a narrower page that one comes after it, as the two of `halves` while
 // both fit, which are about as tall as each other. One a copy of this repo hides is left out of all of them.
 const kept = (parts) => parts.filter((part) => !CUSTOM.hide.home.includes(part.name));
@@ -84,6 +84,12 @@ const APART = new Map([
   [asked, (view) => (view.held.asks ?? view.log.asks).length > 0],
   [agents, (view) => view.crew.busy.length > 0],
 ]);
+// And the lists. What each says is worked out with the page, by `part(view)`, since those in the side column share how many lines there
+// are to spare. That gives what draws it, with (theme, { show, clicks }), or null with nothing to show.
+const LISTS = new Set([reviews, loose, shipped, wrong, docs, decided, usage, repos]);
+// What a section is called where its usual name is taken: on Agents, and as wide as a page with nothing else for the side.
+const ON_AGENTS = "loose-agents",
+  wideName = (part) => `${part.name}-wide`;
 // The log as the project that's shown has it, the same one until either is another, since what's drawn goes by that. An ask is where
 // the session that has it is.
 let scoped = null;
@@ -170,9 +176,13 @@ export class HomePage {
     this.pictures = new Pictures();
     this.cards = new HoverCards();
     this.views = new RowViews(
-      [...OWN.keys(), ...APART.keys()].map((part) => part.name).concat([HOME, AGENTS].map((id) => `bar-${id}`)),
+      [...OWN.keys(), ...APART.keys(), ...LISTS]
+        .map((part) => part.name)
+        .concat(SECTIONS.halves.flat().map(wideName), ON_AGENTS)
+        .concat([HOME, AGENTS].flatMap((id) => [`bar-${id}`, `unplaced-${id}`])),
     );
     this.parts = new Map();
+    this.lines = new Map(); // How many of the lines to spare each of LISTS has on screen.
     this.clicks = new Clicks();
     this.looked = new LastLook();
     this.held = new HeldList();
@@ -301,12 +311,14 @@ export class HomePage {
     return [NEEDS, WORK].some((key) => this.fresh(key)?.stale);
   }
 
-  part(t, view, part, cx) {
+  // `id` is its view's name.
+  part(t, view, part, cx, id = part.name) {
+    if (LISTS.has(part)) return this.listed(t, view, part, id);
     const own = OWN.get(part);
     if (!own) {
       const any = APART.get(part);
       if (!any) return part(t, view, cx);
-      return any(view) ? this.views.row(t, part.name, (t) => this.apart(t, view, part, cx)) : null;
+      return any(view) ? this.views.row(t, id, (t) => this.apart(t, view, part, cx)) : null;
     }
     const look = [
       view.at.side,
@@ -317,8 +329,25 @@ export class HomePage {
       isMany() && namesKey(),
       only(),
     ].join(" ");
-    if (this.parts.get(part)?.look !== look) this.parts.set(part, { look, any: own.any(view) });
-    return this.parts.get(part).any ? this.views.row(t, part.name, (t) => part(t, view, cx), { look }) : null;
+    if (this.parts.get(id)?.look !== look) this.parts.set(id, { look, any: own.any(view) });
+    return this.parts.get(id).any ? this.views.row(t, id, (t) => part(t, view, cx), { look }) : null;
+  }
+
+  // One of LISTS. Its view draws a moment after the page, so what it has of the lines to spare counts from then.
+  listed(t, view, part, id) {
+    const { used } = view.spare,
+      draw = part(view),
+      lines = view.spare.used - used;
+    return (
+      draw &&
+      this.views.row(t, id, (t) => {
+        this.lines.set(id, lines);
+        return draw(t, this.within(t, view));
+      })
+    );
+  }
+  linesShown() {
+    return [...this.views.draws.keys()].reduce((all, id) => all + (this.lines.get(id) ?? 0), 0);
   }
 
   // One of APART, in the page until its own view is made and in that from then on, with what moves in it kept there.
@@ -330,19 +359,26 @@ export class HomePage {
       view.motion.forget(LEAVING); // From before it had a view.
     }
     this.looks.cx = this.cx;
+    return part(t, this.within(t, view), motion.cx);
+  }
+  // The page's `view` for what `t` draws, whose presses go through `onPage` where that has a view of its own.
+  within({ motion }, view) {
+    if (motion === view.motion) return view;
     const { onPage } = this,
+      { clicks } = view,
       action = (its) => its && { ...its, press: () => onPage((cx) => its.press(cx)) };
-    return part(
-      t,
-      {
-        ...view,
-        motion,
-        show: (id) => onPage((cx) => view.show(id, cx)),
-        follow: (link) => onPage((cx) => view.follow(link, cx)),
-        actionOn: (path) => action(view.actionOn(path)),
+    return {
+      ...view,
+      motion,
+      show: (id) => onPage((cx) => view.show(id, cx)),
+      follow: (link) => onPage((cx) => view.follow(link, cx)),
+      actionOn: (path) => action(view.actionOn(path)),
+      // What a click says goes from the row clicked before, which can be in another section.
+      clicks: {
+        says: (id) => clicks.says(id),
+        press: (row, _cx, goTo) => onPage((cx) => clicks.press(row, cx, goTo)),
       },
-      motion.cx,
-    );
+    };
   }
   forgetLeaving(motion) {
     motion.forget(LEAVING);
@@ -392,7 +428,7 @@ export class HomePage {
             ...main,
             ...SECTIONS.halves
               .flat()
-              .map((part) => part(t, { ...view, at: { ...at, side: at.main } }, cx))
+              .map((part) => this.part(t, { ...view, at: { ...at, side: at.main } }, part, cx, wideName(part)))
               .filter(Boolean),
             ...more,
           ],
@@ -406,7 +442,7 @@ export class HomePage {
         .gap(at.gap)
         .child(column([...main, ...more], at.main))
         .children(
-          side.map((one) => one.pt(4).on_size_change((size, cx) => this.sideIs(size.height, view.spare.used, cx))),
+          side.map((one) => one.pt(4).on_size_change((size, cx) => this.sideIs(size.height, this.linesShown(), cx))),
         );
     return column(
       [...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(side)] : []), ...more],
@@ -472,7 +508,7 @@ export class HomePage {
       .child(
         v_flex()
           .gap(SECTION)
-          .children([any && shown.draw(t, under, cx), loose(t, under)].filter(Boolean)),
+          .children([any && shown.draw(t, under, cx), this.part(t, under, loose, cx, ON_AGENTS)].filter(Boolean)),
       );
   }
 
@@ -637,22 +673,24 @@ export class HomePage {
                   .child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx))
                   .when(anyNone, (e) =>
                     e.child(
-                      h_flex()
-                        .pt(SECTION)
-                        .ml(-10) // So its words start at the column's edge.
-                        .child(
-                          textButton(
-                            "page-unplaced",
-                            loose ? `Hide ${what}` : id === HOME ? `Show ${what}` : what,
-                            t,
-                            (cx) => {
-                              this.looseIn = loose ? null : only();
-                              cx.notify();
-                            },
-                            null,
-                            true,
+                      this.views.row(t, `unplaced-${id}`, (t) =>
+                        h_flex()
+                          .pt(SECTION)
+                          .ml(-10) // So its words start at the column's edge.
+                          .child(
+                            textButton(
+                              "page-unplaced",
+                              loose ? `Hide ${what}` : id === HOME ? `Show ${what}` : what,
+                              t,
+                              () => {
+                                this.looseIn = loose ? null : only();
+                                this.onPage(() => {});
+                              },
+                              null,
+                              true,
+                            ),
                           ),
-                        ),
+                      ),
                     ),
                   ),
               ),

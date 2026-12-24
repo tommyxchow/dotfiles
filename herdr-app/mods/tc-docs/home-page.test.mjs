@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { host, find, findAll, kids, loadMod, style, text, theme, windowOf } from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
+import { keepRows } from "../../test/kept-rows.mjs";
+import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 const { dress } = await loadMod("../shared/look.js"),
   { done, next: ahead, skipped } = dress(theme()).look.steps;
 
@@ -1880,4 +1882,235 @@ test("back on Home, what you dealt with meanwhile shows its check, and what went
   await page.settle();
   assert.equal(cardsOf(page), "23");
   Date.now = now;
+});
+
+// Home with something in every section, whose views keep what they drew as Herdr's do. `pageDraws` counts the draws asked of the page.
+async function everySection(more = {}) {
+  const at = Date.now(),
+    long = "of the many words it takes to fill a line ".repeat(4),
+    answers = [{ key: "k", title: "Which card?", pick: "a", says: "One ring" }],
+    review = {
+      id: "review-1",
+      name: "Tax",
+      number: 8,
+      asked: at,
+      state: "open",
+      url: "https://x/pull/8",
+      repo: "shop",
+    },
+    ours = { ...PR, url: "https://github.com/me/shop/pull/3" },
+    its = shared(asks([askOf("1")]), {
+      ...work([agent("nav", "working"), agent("free", "working")], [ours]),
+      reviews: [review],
+    });
+  const entry = (id, kind, more = {}) => ({
+    id,
+    kind,
+    repo: "shop",
+    at: at - 1000,
+    title: id,
+    by: "nav",
+    links: [],
+    ...more,
+  });
+  const page = await mod({
+    ...more,
+    shared: { ...its.shared, ...projects(["shop", "billing"], "shop", { names: { nav: "shop" } }) },
+    entries: [
+      entry("push", "shipped"),
+      entry("broke", "wrong", { title: `It broke ${long}` }),
+      entry("pick", "decided", { answers }),
+      entry("lost", "shipped", { repo: null, by: null }),
+    ],
+    asked: [want(1, "working", HOUR, { by: "nav" })],
+    execs: { "commits.mjs": { days: { [dayOf(at)]: { shop: 3 } } } },
+    terminals: [
+      { address: "k1", state: "live", cwd: "/code", labels: { limits: `7d:12:${Math.floor(at / 1000) + 9000}` } },
+    ],
+  });
+  const docs = [1, 2, 3].map((n) => written(n, `# Shop ${n}\n\nA line ${long}.\n`, at - n * 1000));
+  page.docs.docs = docs;
+  page.docs.origins = new Map(docs.map(({ path }) => [path.replaceAll("\\", "/").toLowerCase(), "shop"]));
+  page.tick();
+  await page.settle();
+  const due = [];
+  let pageDraws = 0;
+  page.cx.timer.after = (ms, then) => void (ms || due.push(then));
+  page.cx.notify = (one) => void (one || pageDraws++);
+  const moment = () => {
+    for (const then of due.splice(0)) then(page.cx);
+  };
+  const stale = keepRows(page.cx, page.it.views, () => {
+    page.draw();
+    moment();
+  });
+  assert.deepEqual(stale(), []);
+  return { ...page, stale, moment, pageDraws: () => pageDraws, views: page.it.views.views };
+}
+const PARTS = [
+  "needs",
+  "asked",
+  "agents",
+  "reviews",
+  "loose",
+  "shipped",
+  "today",
+  "wrong",
+  "docs",
+  "decided",
+  "usage",
+  "repos",
+  "commits",
+];
+
+// The pointer on everything in a view that hears it, tooltips too, and how many that is.
+const BOX = { x: 0, y: 0, width: 9, height: 9 };
+function pointAt(page, id, off = false) {
+  const cx = page.stale.cxOf(id),
+    all = findAll(page.views.get(id).entity, () => true).flatMap((el) => [el, el.tipLayer]),
+    hear = all.filter((el) => el?.handlers?.on_hover);
+  for (const { handlers } of hear) {
+    handlers.on_hover(true, cx);
+    handlers.on_mouse_move?.({ position: { x: 1, y: 1 }, bounds: BOX }, cx);
+    if (off) handlers.on_hover(false, cx);
+  }
+  return hear.length;
+}
+// What hears the pointer in the page's own drawing, by id: all but what's in a view.
+function ownHovers(page) {
+  const ids = new Set(),
+    walk = (node) => {
+      if (!node || typeof node !== "object" || "released" in node) return;
+      for (const el of [node, node.tipLayer]) if (el?.handlers?.on_hover) ids.add(el.elementId);
+      for (const child of node[RAW]?.children ?? []) walk(child);
+    };
+  walk(page.draw());
+  return [...ids].sort();
+}
+
+test("the pointer over anything on Home draws the section it's in and never the page", async () => {
+  const page = await everySection();
+  assert.deepEqual(
+    PARTS.filter((id) => !page.views.has(id)),
+    [],
+  );
+  // What the page itself draws hears the pointer only to know that it's there.
+  assert.deepEqual(ownHovers(page), ["page-home", "page-rows"]);
+  const from = page.pageDraws();
+  let hovers = 0;
+  for (const id of page.views.keys()) hovers += pointAt(page, id, true);
+  assert.ok(hovers > 40, `${hovers} things light up or say more`);
+  assert.equal(page.pageDraws(), from);
+});
+
+test("a section drawn again on its own says the same, and one whose facts changed is drawn with the page", async () => {
+  const page = await everySection(),
+    says = () => PARTS.map((id) => text(page.views.get(id).entity)),
+    were = says();
+  for (const id of PARTS) page.stale.cxOf(id).notify();
+  assert.deepEqual(says(), were, "the lines there are to spare are shared out once");
+  page.docs.docs = page.docs.docs.slice(1);
+  host.state.shared[WORK] = {
+    ...host.state.shared[WORK],
+    loose: [{ ...host.state.shared[WORK].loose[0], name: "Renamed" }],
+  };
+  assert.deepEqual(page.stale(), []);
+  assert.match(text(page.at("section-loose")), /Renamed/);
+  assert.equal(findAll(page.at("section-docs"), (el) => /^read-[^ ]*\.md$/.test(el.elementId ?? "")).length, 2);
+});
+
+test("what a click on Home says goes from the row clicked before, in another section too", async () => {
+  const page = await everySection(),
+    press = async (id, part) => {
+      find(page.views.get(part).entity, id).handlers.on_click({}, page.stale.cxOf(part));
+      await page.settle();
+      assert.deepEqual(page.stale(), []);
+    };
+  await press("loose-pr", "loose");
+  assert.match(text(page.at("section-loose")), /Opening…/);
+  await press("review-1", "reviews");
+  assert.match(text(page.at("section-reviews")), /Opening…/);
+  assert.doesNotMatch(text(page.at("section-loose")), /Opening…/);
+  assert.deepEqual(page.opened, ["https://github.com/me/shop/pull/3", "https://x/pull/8"]);
+});
+
+test("a narrow page with one section for the side has it in a view too, as wide as the rest", async () => {
+  const page = await apart({ ...shared(CLEAR, work()), width: 760 });
+  page.docs.docs = [1, 2].map((n) => written(n, `# Note ${n}\n\nText.\n`));
+  await page.settle();
+  assert.ok(page.at("read-~/docs/1.md"));
+  assert.ok(page.views.has("docs-wide"));
+  assert.deepEqual(ownHovers(page), ["page-home", "page-rows"]);
+});
+
+test("the lines the side column has to spare settle as a section comes and goes, at any height", async () => {
+  const page = await everySection(),
+    { docs } = page.docs,
+    count = (el, accept) => findAll(el, accept).length;
+  // One frame after another as Herdr has them: the page, with its views as they last were, then what it measures, then the views.
+  let tall = 0;
+  const settles = () => {
+    for (let frames = 1; frames < 40; frames++) {
+      const asked = page.pageDraws(),
+        column = findAll(page.draw(), (el) => el.handlers?.on_size_change && find(el, "section-usage")).at(-1),
+        now =
+          100 * count(column, (el) => /^section-/.test(el.elementId ?? "")) +
+          20 * count(column, (el) => style(el, "line_height") === "20px");
+      if (now !== tall) column.handlers.on_size_change({ height: now }, page.cx);
+      tall = now;
+      page.moment();
+      if (page.pageDraws() === asked) return frames;
+    }
+    return Infinity;
+  };
+  let spread = 0;
+  for (let height = 700; height <= 1700; height += 20) {
+    page.docs.height = height;
+    for (const some of [docs, [], docs]) {
+      page.docs.docs = some;
+      const frames = settles();
+      assert.ok(frames <= 4, `${frames} frames at ${height} with ${some.length} docs`);
+    }
+    spread = Math.max(spread, page.it.linesShown());
+  }
+  assert.ok(spread > 2, "there were lines to share out");
+});
+
+test("nothing is lit or named on a page you come back to by a key", async () => {
+  const page = await everySection();
+  for (const [name, other] of [
+    ["home", "agents"],
+    ["agents", "home"],
+  ])
+    for (const away of [null, other]) {
+      page.show(name);
+      assert.deepEqual(page.stale(), []);
+      const its = [...page.it.views.draws.keys()].map((id) => [id, page.views.get(id).motion]);
+      for (const [id, { tips }] of its) {
+        pointAt(page, id);
+        if (tips?.over.size) tips.now([...tips.over.keys()][0], BOX, page.cx);
+      }
+      assert.ok(its.some(([, { over }]) => over.size) && (name === "agents" || its.some(([, { tips }]) => tips?.on)));
+      page.show(away);
+      page.show(name);
+      assert.deepEqual(page.stale(), []);
+      for (const [id, { over, tips }] of its)
+        assert.deepEqual([over.size, tips?.over.size ?? 0, tips?.on ?? null], [0, 0, null], `${id} by ${away}`);
+    }
+});
+
+test("a section that empties under the pointer comes back unlit, with no tooltip", async () => {
+  const page = await everySection(),
+    { docs } = page.docs,
+    { motion } = page.views.get("docs");
+  pointAt(page, "docs");
+  motion.tips.now([...motion.tips.over.keys()][0], BOX, page.cx);
+  assert.ok(motion.over.size && motion.tips.on);
+  for (const some of [[], docs]) {
+    page.docs.docs = some;
+    assert.deepEqual(page.stale(), []);
+    assert.equal(page.it.views.draws.has("docs"), some.length > 0);
+    assert.deepEqual([motion.over.size, motion.tips.over.size, motion.tips.on ?? null], [0, 0, null]);
+  }
+  assert.equal(page.views.get("docs").motion, motion);
 });

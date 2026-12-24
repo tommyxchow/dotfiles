@@ -40,7 +40,7 @@ export const canList = (docs, one) => {
   return updated.some(one) || rest.some(one);
 };
 
-export function docs(t, view) {
+export function docs(view) {
   if (!view.docs) return null;
   const { updated, rest } = listed(view.docs),
     here = (doc) => view.isShown(view.projectOf(doc)),
@@ -56,12 +56,10 @@ export function docs(t, view) {
     kinds = room >= KIND_AT;
   if (!shown.length) return null;
   const widest = Math.max(0, ...shown.filter((doc) => unread.includes(doc)).map((doc) => wide(day(doc.at), TEXT)));
-  const row = (doc) => {
-    const id = `read-${doc.key}`,
-      isNew = unread.includes(doc),
+  const worded = (doc) => {
+    const isNew = unread.includes(doc),
       says = saysOf(doc),
-      title = isReport(doc) ? doc.title.slice("Report: ".length) : doc.title,
-      chip = kinds && view.chip(t, doc);
+      title = isReport(doc) ? doc.title.slice("Report: ".length) : doc.title;
     const own = room - (kinds ? textPx(aboutOf(doc).kind.one, TEXT) + 34 : 0),
       at = day(doc.at),
       place = inProject(view.projectOf(doc)),
@@ -74,7 +72,12 @@ export function docs(t, view) {
       named = spread(view.spare, title, LEAD, own),
       said = spread(view.spare, says, TEXT, words),
       tip = named.cut ? { title, under: said.cut && says } : said.cut && says;
-    return pressable(t, id, h_flex().py(6).gap(10).items_start(), (cx) => view.show(doc.key, cx))
+    return { doc, isNew, at, place, named, said, tip };
+  };
+  const row = (t, show, { doc, isNew, at, place, named, said, tip }) => {
+    const id = `read-${doc.key}`,
+      chip = kinds && view.chip(t, doc);
+    return pressable(t, id, h_flex().py(6).gap(10).items_start(), (cx) => show(doc.key, cx))
       .map(tipOn(t, id, tip))
       .child(
         v_flex()
@@ -115,12 +118,14 @@ export function docs(t, view) {
           ),
       );
   };
-  return section(
-    "docs",
-    heading(t, "docs", "Docs", unread.length ? count(unread.length, "unread", "unread") : null, {
-      says: "See all",
-      go: (cx) => view.show(null, cx),
-    }),
-    rows(6, ...shown.map(row)),
-  );
+  const words = shown.map(worded);
+  return (t, { show }) =>
+    section(
+      "docs",
+      heading(t, "docs", "Docs", unread.length ? count(unread.length, "unread", "unread") : null, {
+        says: "See all",
+        go: (cx) => show(null, cx),
+      }),
+      rows(6, ...words.map((one) => row(t, show, one))),
+    );
 }

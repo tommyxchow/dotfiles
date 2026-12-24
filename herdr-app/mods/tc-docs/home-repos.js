@@ -53,7 +53,7 @@ export function projectsIn(days, pushes, needs, agents, now) {
     }))
     .sort((a, b) => b.commits - a.commits);
 }
-function projects(t, view) {
+function projects(view) {
   const all = projectsIn(
     view.commits?.days ?? {},
     view.log.pushes,
@@ -62,8 +62,8 @@ function projects(t, view) {
     Date.now(),
   );
   const columns = [
-      ["Needs you", ({ needs }) => needs, t.foreground],
-      ["Working", ({ working }) => working, t.muted],
+      ["Needs you", ({ needs }) => needs, "foreground"],
+      ["Working", ({ working }) => working, "muted"],
     ].map(([name, of, color]) => ({ name, of, color, px: 2 + textPx(name, SMALL) })),
     ci =
       2 +
@@ -72,125 +72,50 @@ function projects(t, view) {
         ...all.map(({ push }) => (push ? textPx(day(push.at), TEXT) + ICON + 6 : 0)),
       );
   const cell = (px) => h_flex().w(px).flex_none().gap(6).justify_end().items_center();
-  const named = h_flex()
-    .h(18)
-    .gap(GAP)
-    .items_center()
-    .text_size(SMALL)
-    .text_color(t.dim)
-    .child(div().flex_1())
-    .children(columns.map(({ name, px }) => cell(px).child(name)))
-    .child(cell(ci).child("Last push"));
-  return section(
-    "repos",
-    heading(t, "repos", "Projects"),
-    rows(
-      LINE_PAD,
-      named,
-      ...all.map((one) => {
-        const { repo, push } = one,
-          id = `project-${repo}`,
-          space = spaceOf(repo),
-          go = space ? () => run("space.select", { id: space }) : push?.link ? (cx) => cx.open_url(push.link) : null;
-        return (go ? line(t, id, go).gap(GAP) : h_flex().id(id).h(LINE).flex_none().gap(GAP).items_center())
-          .child(
-            div()
-              .id(`name-${id}`)
-              .flex_1()
-              .min_w(0)
-              .truncate()
-              .text_ellipsis_middle()
-              .map(tipOn(t, `name-${id}`, repo, { cut: TEXT }))
-              .text_color(t.foreground)
-              .child(repo),
-          )
-          .children(
-            columns.map(({ of, color, px }) =>
-              cell(px)
-                .text_color(color)
-                .children(of(one) ? [figures(String(of(one)), TEXT)] : []),
-            ),
-          )
-          .child(
-            cell(ci)
-              .id(`ci-${repo}`)
-              .map(tipOn(t, `ci-${repo}`, ciTip(t, push)))
-              .children(
-                push
-                  ? [
-                      stateMark(t, push.passed ? "done" : "wrong"),
-                      div()
-                        .text_color(push.passed ? t.muted : t.foreground)
-                        .child(day(push.at)),
-                    ]
-                  : [],
+  return (t) => {
+    const named = h_flex()
+      .h(18)
+      .gap(GAP)
+      .items_center()
+      .text_size(SMALL)
+      .text_color(t.dim)
+      .child(div().flex_1())
+      .children(columns.map(({ name, px }) => cell(px).child(name)))
+      .child(cell(ci).child("Last push"));
+    return section(
+      "repos",
+      heading(t, "repos", "Projects"),
+      rows(
+        LINE_PAD,
+        named,
+        ...all.map((one) => {
+          const { repo, push } = one,
+            id = `project-${repo}`,
+            space = spaceOf(repo),
+            go = space ? () => run("space.select", { id: space }) : push?.link ? (cx) => cx.open_url(push.link) : null;
+          return (go ? line(t, id, go).gap(GAP) : h_flex().id(id).h(LINE).flex_none().gap(GAP).items_center())
+            .child(
+              div()
+                .id(`name-${id}`)
+                .flex_1()
+                .min_w(0)
+                .truncate()
+                .text_ellipsis_middle()
+                .map(tipOn(t, `name-${id}`, repo, { cut: TEXT }))
+                .text_color(t.foreground)
+                .child(repo),
+            )
+            .children(
+              columns.map(({ of, color, px }) =>
+                cell(px)
+                  .text_color(t[color])
+                  .children(of(one) ? [figures(String(of(one)), TEXT)] : []),
               ),
-          );
-      }),
-    ),
-  );
-}
-
-const ciTip = (t, push) =>
-  push && {
-    title: `CI ${push.passed ? "passed" : "failed"} on the last push`,
-    icon: `mods/tc-side/${push.passed ? "check-bold" : "circle-x"}.svg`,
-    color: push.passed ? t.finished : t.wrong,
-  };
-
-export function repos(t, view) {
-  if (isMany()) return projects(t, view);
-  const all = reposIn(view.commits?.days ?? {}, view.log.pushes, Date.now());
-  if (!all.length) return null;
-  const shown = all.slice(0, view.at.rows.repos),
-    pushed = shown.some(({ push }) => push),
-    widest = (name, words, more = 0) =>
-      2 + Math.max(textPx(name, SMALL), ...shown.map((one) => (words(one) ? textPx(words(one), TEXT) + more : 0)));
-  // Both columns are only as wide as what's in them, since a narrow page has little left for the names.
-  const counts = widest("Commits", ({ commits }) => thousands(commits)),
-    ci = pushed ? widest("Last push", ({ push }) => push && day(push.at), ICON + 6) : 0;
-  const named = h_flex()
-    .h(18)
-    .gap(GAP)
-    .items_center()
-    .text_size(SMALL)
-    .text_color(t.dim)
-    .child(div().flex_1())
-    .child(h_flex().w(counts).flex_none().justify_end().child("Commits"))
-    .when(pushed, (e) => e.child(h_flex().w(ci).flex_none().justify_end().child("Last push")));
-  return section(
-    "repos",
-    heading(t, "repos", "Repos", "last 7 days"),
-    rows(
-      LINE_PAD,
-      named,
-      ...shown.map(({ repo, commits, push }) => {
-        const id = `repo-${repo}`,
-          open = push?.link,
-          parts = [
-            div()
-              .id(`name-${id}`)
-              .flex_1()
-              .min_w(0)
-              .truncate()
-              .map(tipOn(t, `name-${id}`, repo, { cut: TEXT }))
-              .text_color(t.foreground)
-              .child(repo),
-            h_flex()
-              .w(counts)
-              .flex_none()
-              .justify_end()
-              .text_color(t.muted)
-              .child(figures(thousands(commits), TEXT)),
-            pushed &&
-              h_flex()
+            )
+            .child(
+              cell(ci)
                 .id(`ci-${repo}`)
-                .w(ci)
-                .flex_none()
                 .map(tipOn(t, `ci-${repo}`, ciTip(t, push)))
-                .gap(6)
-                .justify_end()
-                .items_center()
                 .children(
                   push
                     ? [
@@ -201,14 +126,93 @@ export function repos(t, view) {
                       ]
                     : [],
                 ),
-          ].filter(Boolean);
-        // Its last run on GitHub is the way on. One with no run known has nothing to open.
-        return (
-          open
-            ? line(t, id, (cx) => cx.open_url(push.link)).gap(GAP)
-            : h_flex().id(id).h(LINE).flex_none().gap(GAP).items_center()
-        ).children(parts);
-      }),
-    ),
-  );
+            );
+        }),
+      ),
+    );
+  };
+}
+
+const ciTip = (t, push) =>
+  push && {
+    title: `CI ${push.passed ? "passed" : "failed"} on the last push`,
+    icon: `mods/tc-side/${push.passed ? "check-bold" : "circle-x"}.svg`,
+    color: push.passed ? t.finished : t.wrong,
+  };
+
+export function repos(view) {
+  if (isMany()) return projects(view);
+  const all = reposIn(view.commits?.days ?? {}, view.log.pushes, Date.now());
+  if (!all.length) return null;
+  const shown = all.slice(0, view.at.rows.repos),
+    pushed = shown.some(({ push }) => push),
+    widest = (name, words, more = 0) =>
+      2 + Math.max(textPx(name, SMALL), ...shown.map((one) => (words(one) ? textPx(words(one), TEXT) + more : 0)));
+  // Both columns are only as wide as what's in them, since a narrow page has little left for the names.
+  const counts = widest("Commits", ({ commits }) => thousands(commits)),
+    ci = pushed ? widest("Last push", ({ push }) => push && day(push.at), ICON + 6) : 0;
+  return (t) => {
+    const named = h_flex()
+      .h(18)
+      .gap(GAP)
+      .items_center()
+      .text_size(SMALL)
+      .text_color(t.dim)
+      .child(div().flex_1())
+      .child(h_flex().w(counts).flex_none().justify_end().child("Commits"))
+      .when(pushed, (e) => e.child(h_flex().w(ci).flex_none().justify_end().child("Last push")));
+    return section(
+      "repos",
+      heading(t, "repos", "Repos", "last 7 days"),
+      rows(
+        LINE_PAD,
+        named,
+        ...shown.map(({ repo, commits, push }) => {
+          const id = `repo-${repo}`,
+            open = push?.link,
+            parts = [
+              div()
+                .id(`name-${id}`)
+                .flex_1()
+                .min_w(0)
+                .truncate()
+                .map(tipOn(t, `name-${id}`, repo, { cut: TEXT }))
+                .text_color(t.foreground)
+                .child(repo),
+              h_flex()
+                .w(counts)
+                .flex_none()
+                .justify_end()
+                .text_color(t.muted)
+                .child(figures(thousands(commits), TEXT)),
+              pushed &&
+                h_flex()
+                  .id(`ci-${repo}`)
+                  .w(ci)
+                  .flex_none()
+                  .map(tipOn(t, `ci-${repo}`, ciTip(t, push)))
+                  .gap(6)
+                  .justify_end()
+                  .items_center()
+                  .children(
+                    push
+                      ? [
+                          stateMark(t, push.passed ? "done" : "wrong"),
+                          div()
+                            .text_color(push.passed ? t.muted : t.foreground)
+                            .child(day(push.at)),
+                        ]
+                      : [],
+                  ),
+            ].filter(Boolean);
+          // Its last run on GitHub is the way on. One with no run known has nothing to open.
+          return (
+            open
+              ? line(t, id, (cx) => cx.open_url(push.link)).gap(GAP)
+              : h_flex().id(id).h(LINE).flex_none().gap(GAP).items_center()
+          ).children(parts);
+        }),
+      ),
+    );
+  };
 }

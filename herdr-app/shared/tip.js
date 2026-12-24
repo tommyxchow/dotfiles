@@ -86,6 +86,13 @@ export class Tips {
     this.turn++;
   }
 
+  // For when another page shows, and Herdr never says that the pointer left.
+  away() {
+    this.over.clear();
+    this.quiet.clear();
+    this.reset();
+  }
+
   // For controls that moved under the pointer and are still drawn, named by how their ids start.
   forget(start) {
     for (const id of [...this.over.keys()]) if (id.startsWith(start)) this.gone(id);
