@@ -46,7 +46,7 @@ import { topRow } from "./top.js";
 import { hushed } from "./shared/quiet.js";
 import { AgentList, agentCount, canGroup, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
 import { FinishedCard } from "./finished.js";
-import { HomeShare, MarkShare } from "./home.js";
+import { HomeShare, MarkShare, docsShown } from "./home.js";
 import { CHANGED, changedDot, changesNow } from "./shared/changed.js";
 import { projectsIn } from "./projects.js";
 import { PROJECTS } from "./shared/projects.js";
@@ -80,7 +80,7 @@ import {
 import { figures } from "./shared/figures.js";
 import { BETWEEN, CELL, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
-import { NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, WORK } from "./shared/home-data.js";
+import { NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK } from "./shared/home-data.js";
 import { LEAVE } from "./shared/leave.js";
 import { TEXT, ROW, ICON, RAIL_W, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
@@ -153,8 +153,13 @@ export default class SheetSide extends View {
       this.inbox = new Inbox(cx, persist, this.split, this.told);
       const home = new HomeShare(NEEDS, () => this.inbox.forHome()),
         leave = new MarkShare(() => this.inbox.forLeave(), LEAVE),
-        yours = new MarkShare(() => this.inbox.forYou(), YOURS);
-      if (persist) this.inbox.turned = () => home.tick(Date.now(), true);
+        yours = new MarkShare(() => this.inbox.forYou(), YOURS),
+        docs = new HomeShare(TO_SEND, () => this.inbox.forDocs(), { shown: docsShown, keeps: false });
+      if (persist)
+        this.inbox.turned = () => {
+          home.tick(Date.now(), true);
+          docs.tick(Date.now(), true);
+        };
       if (persist)
         cx.timer.every(250, (cx) => {
           if (hushed()) return;
@@ -164,6 +169,7 @@ export default class SheetSide extends View {
             this.inbox.closeIfLeft(cx);
             this.inbox.fromHome(cx);
             home.tick();
+            docs.tick();
             leave.tick();
             yours.tick();
           } else this.inbox.card.without = 0;

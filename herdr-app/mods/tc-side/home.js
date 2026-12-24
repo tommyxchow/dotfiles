@@ -5,38 +5,45 @@
 // with Herdr, before the sidebar has said anything.
 
 import { setShared, shared } from "herdr";
+import { STALE_MS } from "./shared/home-data.js";
 import { inDraw } from "./shared/one-read.js";
 import { shownPages } from "./shared/pages.js";
-import { tell } from "./shared/tell.js";
+import { tell, wake } from "./shared/tell.js";
 import { MARKS } from "./shared/work-states.js";
 
 // What's read is held for that one look (one-read.js), as in a draw: the Inbox asks for every saved answer again for each question.
 const EVERY_MS = 1000;
 // Often enough that Home never takes a running sidebar for one that stopped (STALE_MS there).
 const AGAIN_MS = 60_000;
+export const docsShown = () => shownPages().includes("docs");
 const homeShown = () => shownPages().some((page) => ["home", "agents"].includes(page));
 
 export class HomeShare {
-  // `read` gives what `key` holds, or null while that can't be told, which leaves the last of it there.
-  constructor(key, read) {
+  // `read` gives what `key` holds, or null while that can't be told, which leaves the last of it there. `shown` says whether a page that
+  // wants it is up. Without `keeps` it's never in Herdr's shared state, for what no page needs before the sidebar has said it.
+  constructor(key, read, { shown = homeShown, keeps = true } = {}) {
     this.key = key;
     this.read = read;
+    this.shown = shown;
+    this.keeps = keeps;
     this.looked = 0;
     this.told = 0;
     this.kept = 0; // When it last went in Herdr's shared state.
   }
   // `soon` for what can't wait for its second.
   tick(now = Date.now(), soon = false) {
-    if ((!soon && now - this.looked < EVERY_MS) || !homeShown()) return;
+    if ((!soon && now - this.looked < EVERY_MS) || !this.shown()) return;
     this.looked = now;
     const value = inDraw(this.read),
       said = JSON.stringify(value);
     if (value === null || (said === this.said && now - this.told < AGAIN_MS)) return;
     const all = { at: now, ...JSON.parse(said) };
     tell(this.key, all);
+    // Also for one that comes back to a page that took the last for too old to go by.
+    if (said !== this.said || now - this.told >= STALE_MS) wake(this.key);
     this.said = said;
     this.told = now;
-    if (now - this.kept < AGAIN_MS) return;
+    if (!this.keeps || now - this.kept < AGAIN_MS) return;
     setShared(this.key, all);
     this.kept = now;
   }

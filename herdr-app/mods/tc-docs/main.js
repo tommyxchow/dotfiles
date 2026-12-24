@@ -31,7 +31,7 @@
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
 //   open=<file name or path>, folder=<name> to open or close one in the list, project=<name, or all> for the one the pages and the Inbox show, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, jump=<n>, top, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
-//   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
+//   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask-keep for the same with this one's tab left open, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; comment=<over, open, add, edit, remove, undo, cancel or whole> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo, literata, plex, source or roboto> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
 //   agents=<cards or steps>; move=<below, beside, left, above or tab> for where the page goes, this time only.
@@ -137,10 +137,12 @@ import {
 import { nextOf } from "./next.js";
 import { named as naming, programAt } from "./shared/session-line.js";
 import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
+import { allSays, byWho, inboxAsks, openInInbox, outsideDocs, talksWith, toSend } from "./onward.js";
 import { SendBar, typeInto } from "./typing.js";
 import { asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
-import { hear, news, saveKept } from "./shared/tell.js";
+import { TO_SEND } from "./shared/home-data.js";
+import { hear, news, saveKept, told } from "./shared/tell.js";
 import {
   elsewhere as saysElsewhere,
   here,
@@ -207,7 +209,7 @@ import { isUp, pictureGone, sayUnsent, shutForPaste, shutPicture, strayed, takes
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, startsIn, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { VERDICT, WHOLE, anchorOf, placeOf } from "./comment-store.js";
-import { commentsOn, unsentOn } from "./shared/doc-comments.js";
+import { commentsOn, countOf, unsentOn } from "./shared/doc-comments.js";
 import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Pictures } from "./pictures.js";
 import { DRAGGED, PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
@@ -215,7 +217,7 @@ import { inkArea, isBeside } from "./ink.js";
 import { Pen, RED, marksOf } from "./pen.js";
 import { RightMenu } from "./right-menu.js";
 import { switchMark, switchTip } from "./shared/changed.js";
-import { PageRow, barIn, isZoomed, keepsKeys, pastContents, rowKey, sayBar } from "./shared/page-bar.js";
+import { PRESSED, PageRow, barIn, isZoomed, keepsKeys, pastContents, rowKey, sayBar } from "./shared/page-bar.js";
 import { sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
 import {
@@ -311,7 +313,7 @@ import { codeFont } from "./shared/code-font.js";
 import { TESTING, WHY } from "./shared/failures.js";
 import { field } from "./shared/field.js";
 import { FoldField } from "./shared/fold-field.js";
-import { findKeys } from "./shared/shortcut.js";
+import { findKeys, isKept, keepKey } from "./shared/shortcut.js";
 import { BLANK, cheer, seeing } from "./shared/cheer.js";
 import { bindCopy, copiesExactly, curly, curlyHeading, exactly } from "./shared/quotes.js";
 import { selectable } from "./shared/select.js";
@@ -569,6 +571,7 @@ const markTip = (status) =>
   status === "read"
     ? TO_UNREAD
     : { title: TO_READ, under: { new: "It's new", changed: "Changed since you read it" }[status] };
+const saysOn = (on) => on && JSON.stringify([on.sends, on.wide, on.tip]);
 // What isn't a doc or their list: a page of its own, which `active` names.
 const isPage = (key) => [HOME, AGENTS, ACTIVITY].includes(key);
 const VISIT_MS = 2000; // How often a file from outside the docs folders is looked at for a save while it's up. Nothing watches those.
@@ -801,6 +804,18 @@ export default class Docs extends View {
     hear(this, cx, [HANDOFF], (cx) => {
       cx.notify(); // First, since it ends a copy that was replaced, which would open what it had open again.
       this.takeHandoff(cx);
+    });
+    hear(this, cx, [PRESSED], (cx) => {
+      const press = told(PRESSED);
+      if (press.taken || !this.docs || !this.heard(press.command)) return; // With no list yet it goes by Herdr's command, which waits for that.
+      cx.notify(); // First, as above.
+      press.taken = true;
+      this.obey(press.command, cx);
+    });
+    // Your answer in the Inbox can change where the bar goes on to, or how many it sends.
+    hear(this, cx, [TO_SEND], (cx) => {
+      const { doc, how, says } = this.on ?? {};
+      if (doc && doc === this.doc() && saysOn(oneRead(() => this.onward(doc, how))) !== says) cx.notify();
     });
     hear(this, cx, [STOOD], (cx) => !this.doc() && cx.notify()); // A list says how much of each is left.
     cx.spawn((cx) => this.activity.log.watch(cx));
@@ -1307,9 +1322,9 @@ export default class Docs extends View {
       this.stepAsk(this.doc(), command === "next-question", cx);
     else if ((command === "next-change" || command === "prev-change") && this.doc())
       this.stepChange(this.doc(), command === "next-change", cx);
-    else if (command === "next-ask" && this.doc()) {
+    else if ((command === "next-ask" || command === "next-ask-keep") && this.doc()) {
       const next = this.nextUp(this.doc());
-      if (next) this.goNext(this.doc(), next.doc, cx, clicked);
+      if (next) this.answers.turns((cx) => this.goUp(this.doc(), next, cx, clicked, command === "next-ask-keep"))(cx);
     } else if (command.startsWith("ask=") && command.includes("#")) {
       const at = command.lastIndexOf("#"),
         doc = this.named(command.slice(4, at));
@@ -1862,19 +1877,53 @@ export default class Docs extends View {
   pile() {
     return this.docs ? oneRead(() => pileOf(this.docs, this.sessions, this.kept())) : [];
   }
+  // `ask` is a question that no doc has, which opens in the Inbox, after the docs you haven't been to and before one you skipped.
   nextUp(doc, pile = this.pile()) {
-    return nextIn(pile, doc.key, this.passed, this.open);
+    const asks = inboxAsks(),
+      // One whose answers are all on their way needs nothing more, though it's kept as sent only once they're there.
+      left = pile.filter((one) => one.doc === doc || !this.answers.allGone(one.doc)),
+      next = nextIn(left, doc.key, this.passed, this.open, (one) => this.answers.carried(one, asks));
+    if (next?.fresh) return next;
+    const ask = outsideDocs(asks, pile).find(({ id, title }) => this.passed.get(id) !== title);
+    return ask ? { ask, fresh: true } : next;
   }
-  // The doc's tab goes on to the next one, so going through ten of them leaves one tab. Back returns to it. One with
-  // words in it that haven't gone keeps its tab, and so does one that wasn't in the pile when you opened it.
-  goNext(doc, to, cx, clicked = false) {
+  // `keep` leaves this doc's tab open, whatever became of it.
+  goUp(doc, next, cx, clicked = false, keep = false) {
+    if (next.doc) this.goNext(doc, next.doc, cx, clicked, keep);
+    else {
+      this.passed.set(next.ask.id, next.ask.title);
+      openInInbox(next.ask);
+      cx.notify();
+    }
+  }
+  // The tab of a doc you're through with goes on to the next one, so answering ten of them leaves one tab. That's one with nothing left to
+  // answer, though its picks are still to send, since the Inbox has those too. Back returns to it. One that still asks keeps its tab, and so
+  // does one with words in it that haven't gone, and one that wasn't in the pile when you opened it.
+  isThrough(doc) {
+    return (
+      (this.cameIn || inPile(doc)) &&
+      (!this.answers.asking(doc) || this.answers.carried(doc)) &&
+      !this.answers.failedOn(doc)
+    );
+  }
+  holdsMore(doc) {
+    const { said } = answersTo(doc),
+      picked = this.answers.asking(doc) && this.answers.carried(doc);
+    return holdsWords(
+      doc,
+      (key) => this.answers.since(doc, key) || (picked && said[key]?.pick && !said[key].note?.trim()),
+    );
+  }
+  goNext(doc, to, cx, clicked = false, keep = false) {
     const at = this.open.indexOf(doc.key),
       known = this.open.includes(to.key),
-      going = this.cameIn || inPile(doc);
+      through = this.isThrough(doc);
     if (needsYou(doc, state())) this.passed.set(doc.key, askedAt(doc));
     if (clicked) this.turn(1, to.key, cx);
     else this.show(to.key, cx);
-    if (!going || holdsWords(doc, (key) => this.answers.since(doc, key))) return;
+    const first = questionsIn(to).find(({ key }) => !isAnswered(answersTo(to).said[key]));
+    if (first) this.arriving = { question: first.key, until: Date.now() + HANDOFF_MS };
+    if (keep || !through || this.holdsMore(doc)) return; // Looked at now, since what was in an open box is kept as you leave.
     this.close(doc.key, cx);
     if (!known && at >= 0) {
       this.open.splice(this.open.indexOf(to.key), 1);
@@ -1885,11 +1934,18 @@ export default class Docs extends View {
   // Beside what was just sent, where your hand is by then: the way on, saying where it goes in the room there is. Null with
   // nowhere to go, and `last` once no doc at all is left that needs you.
   wayOn(t, doc, room) {
-    const to = this.nextUp(doc)?.doc,
+    const on = this.onward(doc);
+    if (on?.sends)
+      return {
+        wide: on.wide,
+        el: solidButton("answers-all", on.label, t, on.press).map(tipOn(t, "answers-all", on.tip)),
+      };
+    const next = this.nextUp(doc),
+      to = next?.doc ?? next?.ask,
       kept = this.kept();
     if (!to) return { last: Boolean(this.docs) && !this.docs.some((d) => d.key !== doc.key && needsYou(d, kept)) };
     const px = (words) => Math.ceil(textPx(words, TEXT_PX) * 1.04) + 26 + 6 + ICON_PX,
-      whole = `Next: ${to.title}`,
+      whole = `Next: ${next.ask?.number ? `${to.number}. ` : ""}${to.title}`,
       most = Math.min(room, NEXT_MOST),
       label = most < 140 ? "Next" : whole,
       wide = Math.min(px(label), Math.max(most, px("Next")));
@@ -1902,11 +1958,94 @@ export default class Docs extends View {
         .child(div().min_w(0).truncate().child(label))
         .child(svg("mods/tc-docs/arrow-right.svg").size(ICON_PX).flex_none()),
       t,
-      (cx) => this.goNext(doc, to, cx, true),
+      this.answers.turns((cx, e) => this.goUp(doc, next, cx, true, isKept(e))),
     )
       .max_w(wide)
       .when(wide < px(whole), (e) => e.map(tipOn(t, "next-after", whole)));
     return { el, wide };
+  }
+
+  // As the bar draws it, kept to see when it would say something else.
+  drawsOn(doc, how) {
+    const on = this.onward(doc, how);
+    this.on = { doc, how, says: saysOn(on) };
+    return on;
+  }
+  // The way on from a doc whose questions all have an answer, for its bar: to the next one that asks, or, past the last, to send all
+  // the answers there are. Null when only this doc's own are left to send. One whose answers the Inbox can't send, or that `failed`,
+  // has to send them from here, so its way on is the quieter button (`aside`) and it keeps its tab. So has one whose bar has nothing
+  // to take, like something to try (`open`).
+  onward(doc, { failed = false, open = false } = {}) {
+    const asks = inboxAsks(),
+      its = needsYou(doc, state()) && this.answers.asking(doc),
+      aside = failed || open || (its && !this.answers.carried(doc, asks));
+    const next = this.nextUp(doc);
+    if (next?.fresh) {
+      const { ask } = next,
+        label = ask ? `Next: ${ask.number ?? "in the Inbox"}` : "Next";
+      return {
+        label: h_flex()
+          .gap(6)
+          .items_center()
+          .child(label)
+          .child(svg("mods/tc-docs/arrow-right.svg").size(ICON_PX).flex_none()),
+        wide: Math.ceil(textPx(label, TEXT_PX) * 1.04) + 26 + 6 + ICON_PX,
+        tip: ask
+          ? {
+              title: `${ask.number ? `${ask.number}. ` : ""}${ask.title}`,
+              under: ask.path ? "It opens in the Inbox" : "It's in no doc, so it opens in the Inbox",
+            }
+          : {
+              title: next.doc.title,
+              under: aside
+                ? its && !failed && !open
+                  ? "Send this one from here: it can't go with the others"
+                  : null
+                : this.isThrough(doc) && !this.holdsMore(doc)
+                  ? `Closes this one. ${keepKey()} keeps it open.`
+                  : null,
+            },
+        aside,
+        press: this.answers.turns((cx, e) => this.goUp(doc, next, cx, true, aside || isKept(e))),
+      };
+    }
+    if ((aside && !open) || this.answers.sendsAll) return null;
+    const all = toSend(asks),
+      own = its ? this.answers.waiting(doc).length : 0,
+      talks = talksWith(all, this.docs ?? [], sendsTo),
+      others = all.length - own + talks.filter(({ key }) => key !== doc.key).length;
+    if (!all.length || others < 1 || (!its && all.length < 2)) return null;
+    const who = byWho(all, talks),
+      skipped = this.pile().filter((one) => one.doc !== doc && !this.answers.carried(one.doc, asks)).length,
+      left = skipped ? count(skipped, "doc still asks", "docs still ask") : null,
+      name = ({ name, address }) => called(name, address);
+    return {
+      sends: true,
+      label: allSays(all, talks),
+      wide: Math.ceil(textPx(allSays(all, talks), TEXT_PX) * 1.04) + 26,
+      tip:
+        who.length > 1
+          ? {
+              title: `Sends ${count(all.length, "answer")}${talks.length ? ` and ${count(countOf(talks), "comment")}` : ""}`,
+              rows: who.map(({ to, tags }) => ({ label: name(to), value: tags.join(", ") })),
+              under: left,
+            }
+          : { title: `Sends ${who[0].tags.join(", ")} to ${name(who[0].to)}`, under: left },
+      // Worked out again at the press, since words can have been typed since this was drawn.
+      press: (cx) =>
+        cx.spawn((cx) =>
+          this.answers.sendEvery(
+            doc,
+            () =>
+              oneRead(() => {
+                publishComments(this.docs ?? []); // The Inbox sends those it knows of, and it hears of new ones once a second.
+                const asks = toSend(inboxAsks());
+                return { asks, talks: talksWith(asks, this.docs ?? [], sendsTo) };
+              }),
+            cx,
+          ),
+        ),
+    };
   }
 
   // Text keeps a readable line length unless the doc asks to be wide or the button says so. One that's mostly pictures and
@@ -5274,7 +5413,12 @@ export default class Docs extends View {
               on: one.doc === doc,
             })),
             unread: (this.docs ?? []).filter((one) => !needsYou(one, s) && statusOf(one, s) !== "read").length,
-            next: next && { title: next.doc.title, back: next.back },
+            next: next && {
+              title: (next.doc ?? next.ask).title,
+              back: next.back,
+              answered: next.answered,
+              inbox: Boolean(next.ask),
+            },
           },
     };
   }
@@ -6976,13 +7120,28 @@ export default class Docs extends View {
         tools: now ? null : both,
         arrows,
         next: (room) => this.wayOn(t, doc, room),
+        onward: (failed) => this.drawsOn(doc, { failed }),
         closed: this.whose(doc).app,
       },
       (id, label, onClick) => this.button(t, id, label, onClick),
     );
+    const on = answers || !inPile(doc) ? null : this.drawsOn(doc, { open: true }),
+      goesOn = (el) =>
+        !on
+          ? el
+          : el.child(
+              (on.sends
+                ? solidButton("answers-all", on.label, t, on.press)
+                : textButton("answers-on", on.label, t, on.press).justify_center()
+              )
+                .min_w(on.wide)
+                .map(tipOn(t, "answers-on", on.tip)),
+            );
     if (!now)
       return bar(
-        answers ? [...answers.rows, ...(answers.led || short ? [] : [floatRule(t, true), alone()])] : [alone()],
+        answers
+          ? [...answers.rows, ...(answers.led || short ? [] : [floatRule(t, true), alone()])]
+          : [goesOn(floatRow().w_full().child(alone().flex_1()))],
       );
     const beside = steps(room - both.wide, Boolean(asks)),
       led = beside.wide + both.wide <= room,
@@ -7003,7 +7162,11 @@ export default class Docs extends View {
     return bar([
       first(),
       ...(answers ? [floatRule(t, true), ...answers.rows] : []),
-      ...(led || short ? [] : [floatRule(t, true), alone()]),
+      ...(led || short
+        ? on
+          ? [floatRule(t, true), goesOn(floatRow().w_full().justify_end())]
+          : []
+        : [floatRule(t, true), goesOn(floatRow().w_full().child(alone().flex_1()))]),
     ]);
   }
 

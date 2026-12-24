@@ -20,11 +20,11 @@ import { Motion, NO_FILL, lit } from "./motion.js";
 import { BAR, LAMPS, PAGES, aloneShown, lampIn, pageIn, pageOf, stillThere } from "./pages.js";
 import { active, isMany, only, showOnly } from "./projects.js";
 import { SERIFS, facesOf } from "./serifs.js";
-import { findKeys } from "./shortcut.js";
+import { findKeys, isKept } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
 import { TabStrip, evenly, widest } from "./tab-strip.js";
 import { tipOn, tipRoom } from "./tip.js";
-import { hear, tellKept, toldKept } from "./tell.js";
+import { hear, tell, tellKept, toldKept, wake } from "./tell.js";
 import { rowMark } from "./work-states.js";
 
 const OWN = "mods/tc-docs";
@@ -124,6 +124,17 @@ export const rowKey = (pane) =>
     PAGES.map(({ id }) => changeKey(PAGE_PARTS[id] ?? id)),
   ]);
 
+// Told to the page right away, since a command of Herdr's draws the page you leave once more before it gets there. It's still the
+// way to a page that hears nothing, like one that's just being loaded again.
+export const PRESSED = "tc.docs.pressed";
+async function pressPage(command) {
+  const press = { command, taken: false };
+  tell(PRESSED, press);
+  wake(PRESSED);
+  for (let i = 0; i < 5; i++) await null; // A page that hears it has it by then.
+  if (!press.taken) run(`tc-docs.${command}`);
+}
+
 export class PageBar {
   constructor(cx) {
     this.motion = new Motion();
@@ -143,7 +154,7 @@ export class PageBar {
   // As a click in the page does, it gives the page the keyboard. It names its page, since every one on screen hears it.
   press(command) {
     if (keepsKeys(command)) run("pane.focus", { pane: this.pane });
-    run(`tc-docs.to=${this.pane} press=${command}`);
+    pressPage(`to=${this.pane} press=${command}`);
   }
 
   // `pane` is Herdr's, with the page in it, `bar` what the page says, and `light` its lamp.
@@ -337,13 +348,20 @@ export class PageBar {
   // `to` is where it goes, or null, and then it's dim.
   next(t, to, width) {
     const arrow = svg(`${OWN}/arrow-right.svg`).size(ICON).flex_none(),
-      says = to ? `${to.back ? "Back to one you skipped" : "Next"}: ${to.title}` : "No other doc needs you",
+      where = to?.answered
+        ? "Back to one you've answered"
+        : to?.inbox
+          ? "Next, in the Inbox"
+          : to?.back
+            ? "Back to one you skipped"
+            : null,
+      says = to ? `${where ?? "Next"}: ${to.title}` : "No other doc needs you",
       short = width < ARROWED;
     return (
       to
         ? lit(t, "next-ask", h_flex())
             .cursor_pointer()
-            .on_click(() => this.press("next-ask"))
+            .on_click((e) => this.press(isKept(e) ? "next-ask-keep" : "next-ask"))
         : h_flex().id("next-ask")
     )
       .h(ROW)
@@ -358,13 +376,7 @@ export class PageBar {
       .accessibility_label(says)
       .when(!short, (e) => e.child("Next"))
       .child(arrow)
-      .map(
-        tipOn(
-          t,
-          "next-ask",
-          to ? { title: to.back ? "Back to one you skipped" : "Next doc that needs you", under: to.title } : says,
-        ),
-      );
+      .map(tipOn(t, "next-ask", to ? { title: where ?? "Next doc that needs you", under: to.title } : says));
   }
 
   // Which project the pages and the Inbox show, over a page with no doc, once there's more than one (projects.js).

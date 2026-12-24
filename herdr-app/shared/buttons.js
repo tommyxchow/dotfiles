@@ -73,8 +73,18 @@ export const isTwice = (e) => e?.click_count > 1;
 // The filled button, for the one thing a group is there to do. Off, it's dim, in a fill laid over what it's on,
 // so it's still a button inside a text box, which is a card's color in light. `ends` is for one that ends work for good, and is red.
 // `radius` is as for iconButton.
-// It does what can't be taken back, like sending, so only a press meant for it counts.
-export function solidButton(id, label, t, onClick, off = false, ends = false, radius = lookOf(t).corner) {
+// It does what can't be taken back, like sending, so only a press meant for it counts. `again` is for one that can be, and that comes
+// where another was pressed: a quick second press there is meant.
+export function solidButton(
+  id,
+  label,
+  t,
+  onClick,
+  off = false,
+  ends = false,
+  radius = lookOf(t).corner,
+  again = false,
+) {
   const el = h_flex()
     .id(id)
     .h(ROW)
@@ -99,20 +109,21 @@ export function solidButton(id, label, t, onClick, off = false, ends = false, ra
         })
   ).on_click((e, cx) => {
     cx.stop_propagation();
-    if (!off && !isTwice(e)) onClick(cx);
+    if (!off && (again || !isTwice(e))) onClick(cx, e);
   });
 }
 
 // What the solid one says when it sends: who it goes to is the quieter half, since what a press does is Send.
+// `on` is false where it's dim, and null in a button that isn't the solid one, whose words are its own color.
 // `app` is its harness, where that's known. That icon goes 1px down, so it stands on the words' own line: centered, it looked too high.
 export function sendWords(t, who, on = true, app = null) {
   const quiet = (words) =>
       div()
         .font_medium()
         .whitespace_nowrap()
-        .when(on, (e) => e.text_color(`${t.solid_foreground}a6`))
+        .when(on !== false, (e) => e.text_color(on ? `${t.solid_foreground}a6` : t.muted))
         .child(words),
-    icon = appIcon(app, ICON, on ? { ...t, foreground: t.solid_foreground } : { ...t, foreground: t.dim });
+    icon = appIcon(app, ICON, { ...t, foreground: on ? t.solid_foreground : on === null ? t.foreground : t.dim });
   return h_flex()
     .items_center()
     .child("Send")
@@ -125,7 +136,7 @@ export function sendWords(t, who, on = true, app = null) {
               .top(1)
               .mr(NAME_GAP)
               .flex_none()
-              .when(!on, (e) => e.opacity(0.65))
+              .when(on === false, (e) => e.opacity(0.65))
               .child(icon),
             quiet(who),
           ]

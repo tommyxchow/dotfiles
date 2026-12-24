@@ -53,8 +53,9 @@ export function whyOf({ name, is, asked }) {
 // The one to go to from the doc with this key: first through the open docs that are in the pile, `tabs`, left to right and
 // round, since you see where that lands, and then the rest, from this doc on in the pile. The first you haven't passed, and once
 // you've passed them all, simply the first. `passed` has when each one you passed had asked, so one that asks something new since
-// counts again. `back` is a skipped one from before this doc in the row it's in. Null with nowhere to go.
-export function nextIn(pile, key, passed, tabs = []) {
+// counts again. `back` is a skipped one from before this doc in the row it's in. One that's `answered`, and only has to be sent, comes after
+// all the others. `fresh` says whether it's neither. Null with nowhere to go.
+export function nextIn(pile, key, passed, tabs = [], answered = () => false) {
   const from = (list, here) => {
     const at = list.indexOf(here);
     return [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))];
@@ -63,8 +64,15 @@ export function nextIn(pile, key, passed, tabs = []) {
     row = from(tabs, key).filter((one) => keys.includes(one)),
     order = [...row, ...from(keys, key).filter((one) => !tabs.includes(one))].map((one) => pile[keys.indexOf(one)]);
   const skipped = (one) => passed.get(one.doc.key) === one.asked,
-    next = order.find((one) => !skipped(one)) ?? order[0];
+    open = order.filter((one) => !answered(one.doc)),
+    fresh = open.find((one) => !skipped(one)),
+    next = fresh ?? open[0] ?? order[0];
   if (!next) return null;
   const within = row.includes(next.doc.key) ? tabs : keys;
-  return { doc: next.doc, back: skipped(next) && within.indexOf(next.doc.key) < within.indexOf(key) };
+  return {
+    doc: next.doc,
+    fresh: Boolean(fresh),
+    answered: !open.length,
+    back: skipped(next) && within.indexOf(next.doc.key) < within.indexOf(key),
+  };
 }

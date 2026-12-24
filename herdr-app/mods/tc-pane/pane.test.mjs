@@ -14,6 +14,7 @@ const cx = () => ({
   spawn() {},
 });
 
+const settle = () => new Promise((resolve) => setImmediate(resolve)); // A press goes as a command only once no page has heard it.
 test("the × over a terminal asks first while its session works, and closes it on a second press when it's at rest", async (t) => {
   let now = Date.now();
   t.mock.method(Date, "now", () => now);
@@ -74,19 +75,20 @@ test("over a page it's the page's own row, and a press gives the page the keyboa
   pane.init(null, at);
   pane.bar.width = 1200;
   const row = pane.render(at),
-    press = (id) => {
+    press = async (id) => {
       host.ran = [];
       find(row, id).handlers.on_click({}, { ...at, stop_propagation() {} });
+      await settle();
       return host.ran;
     };
   assert.match(text(row), /Docs.*The plan/);
   assert.equal(find(row, "ph-x-p"), null, "none of the buttons over a terminal");
-  assert.deepEqual(press("back"), [
+  assert.deepEqual(await press("back"), [
     ["pane.focus", { pane: "p" }],
     ["tc-docs.to=p press=back", undefined],
   ]);
-  assert.deepEqual(press("find-open"), [["tc-docs.to=p press=find", undefined]]);
-  assert.deepEqual(press(`close-${doc.key}`).at(-1), [`tc-docs.to=p press=close=${doc.key}`, undefined]);
+  assert.deepEqual(await press("find-open"), [["tc-docs.to=p press=find", undefined]]);
+  assert.deepEqual((await press(`close-${doc.key}`)).at(-1), [`tc-docs.to=p press=close=${doc.key}`, undefined]);
   host.state.shared = {};
   assert.match(text(pane.render(at)), /^Docs$/, "until the page says more, its name");
 });
@@ -137,6 +139,7 @@ test("one press opens a doc's tab while the pointer has been on a tab with quest
       find(drawn(), `row-tab-${asking.key}`).handlers.on_hover(true, cx());
       host.ran = [];
       find(drawn(), `tab-${key}`).handlers[button]({}, { ...cx(), stop_propagation() {} });
+      await settle();
       assert.deepEqual(host.ran.at(-1), [`tc-docs.to=p press=${says}=${key}`, undefined]);
     }
 });

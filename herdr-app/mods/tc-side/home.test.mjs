@@ -696,6 +696,27 @@ test("what the Inbox shares each second doesn't copy a shared list again for eac
     [],
   );
 });
+test("a page that comes back after a while hears what's shared again, though nothing in it changed", async () => {
+  const { HomeShare } = await loadMod("tc-side/home.js"),
+    { hear } = await loadMod("../shared/tell.js"),
+    settle = () => new Promise((resolve) => setImmediate(resolve));
+  let shown = true,
+    heard = 0;
+  const share = new HomeShare("test.back", () => ({ asks: [] }), { shown: () => shown, keeps: false }),
+    ticks = async (at) => {
+      share.tick(at);
+      await settle();
+    };
+  hear({}, { spawn: (run) => run({}) }, ["test.back"], () => heard++);
+  await ticks(10_000);
+  await ticks(12_000);
+  assert.equal(heard, 1);
+  shown = false;
+  await ticks(100_000);
+  shown = true;
+  await ticks(300_000);
+  assert.equal(heard, 2);
+});
 test("a long list of agents doesn't copy a shared list again for each session", async (t) => {
   const workers = Array.from({ length: 24 }, (_, i) =>
     worker(`docs-${i}`, { status: ["blocked", "working", "done", "idle"][i % 4] }),

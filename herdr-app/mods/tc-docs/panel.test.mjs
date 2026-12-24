@@ -3413,7 +3413,11 @@ async function stepping(files = TRIO, more = {}) {
   };
   return {
     ...p,
-    next: () => find(p.draw(), "next-ask"),
+    // As far from the last press as one that's meant.
+    next: () => {
+      p.docs.answers.turnedAt = 0;
+      return find(p.draw(), "next-ask");
+    },
     count: () => {
       const el = find(p.draw(), "pile-button");
       return el && text(el);
@@ -3443,7 +3447,7 @@ async function asked(askers) {
   return p;
 }
 
-test("Next goes through the docs that need you from the oldest ask, in one tab, and Back returns", async () => {
+test("Next goes through the docs that need you from the oldest ask, each unanswered one in a tab of its own, and Back returns", async () => {
   const p = await stepping();
   assert.equal(p.count(), "3");
   assert.deepEqual(
@@ -3457,9 +3461,9 @@ test("Next goes through the docs that need you from the oldest ask, in one tab, 
     seen.push([p.title(), ...p.names()]);
   }
   assert.deepEqual(seen, [
-    ["Three", "three.md"],
-    ["Two", "two.md"],
-    ["One", "one.md"],
+    ["Three", "one.md", "three.md"],
+    ["Two", "one.md", "three.md", "two.md"],
+    ["One", "one.md", "three.md", "two.md"],
   ]);
   p.docs.go("back", p.cx);
   assert.equal(p.title(), "Two");
@@ -3502,6 +3506,22 @@ test("a doc left with words in it that haven't gone keeps its tab", async () => 
   p.docs.comments.input.listeners.change?.({}, p.cx);
   click(p.next(), p.cx);
   assert.deepEqual(p.names(), ["one.md", "three.md", "two.md"]);
+});
+
+test("a press in the row over the page turns it before Herdr runs anything, and is Herdr's to pass on where no page hears it", async () => {
+  const p = await stepping(),
+    { PageBar } = await loadMod("../shared/page-bar.js"),
+    row = new PageBar(p.cx),
+    pressIn = async (pane) => {
+      host.ran = [];
+      row.pane = pane;
+      row.press("next-ask");
+      await settle();
+      return host.ran.filter(([command]) => command.startsWith("tc-docs."));
+    };
+  p.docs.me = "pressed"; // No other test's page has this name: one that's still in memory would take the press.
+  assert.deepEqual([await pressIn("pressed"), p.title()], [[], "Three"]);
+  assert.deepEqual([await pressIn("p9"), p.title()], [[["tc-docs.to=p9 press=next-ask", undefined]], "Three"]);
 });
 
 // Two tabs of the page, both open at once in a window whose tabs act as Herdr's do: only the shown one draws.

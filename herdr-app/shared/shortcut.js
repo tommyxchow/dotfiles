@@ -74,6 +74,9 @@ function strokesOf(keys, mac) {
     });
 }
 
+// A press that leaves what you're on open, as one on a link does in a browser. On a Mac, Ctrl and a click is a right click.
+export const isKept = (e) => Boolean(window()?.platform === "macos" ? e?.modifiers?.platform : e?.modifiers?.control);
+export const keepKey = () => (window()?.platform === "macos" ? "⌘-click" : "Ctrl+click");
 // How the find key reads in a tooltip or a menu, for the pages that listen for it themselves.
 export const findKey = () => (window()?.platform === "macos" ? "⌘F" : "Ctrl+F");
 export const findKeys = () => (window()?.platform === "macos" ? ["⌘", "F"] : ["Ctrl", "F"]);
