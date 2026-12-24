@@ -434,6 +434,15 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
 
 ## Herdr, editor, and themes
 
+- **`bun fmt` formats the JS at 120 characters, and `bun lint` looks only for
+  bugs (2026-12-23, after I said "I'm down to use bun").** Bun 1.5.0 and oxfmt 0.84.0 print the same bytes
+  here, so Bun won on speed and on being one tool. Its settings stay in oxfmt's
+  and oxlint's own files, which both sides read, so either can take over.
+  `.bun-version` pins it: raise it in a commit of its own that also formats, and
+  add that commit to `.git-blame-ignore-revs` when it changes many files. No
+  type check: `bun check` gave 722 findings on untyped code, and the ones read
+  that looked most like a bug weren't one. Shell scripts and docs aren't formatted.
+
 - **Herdr's own look is a starting point, not a limit (reworded 2026-12-22).**
   Replace a default when ours would be better, as `docs/mods.md` says. Don't add
   config or a mod for something I can toggle in the UI.

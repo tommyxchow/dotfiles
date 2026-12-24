@@ -203,6 +203,35 @@ ever pushed to this repo.
 2. Read this repo's commit bodies since that sync before copying anything.
    They say what each change is for, and an import's bodies say what happened
    to each item of a note.
+
+   **Once, until the fork has a commit of its own called `style: format every JS
+   file with bun fmt`:** all the JS here was formatted on 12/23/2026 in one commit,
+   so a sync across it clashes wherever the fork has edits of its own. Stop on both
+   sides of it instead, with nothing uncommitted and from the fork's root. First sync
+   up to the commit before the formatting, the way step 3 on says, and commit that.
+   This prints it:
+
+   ```bash
+   git log -1 --format=%p --grep='^style: format every JS file' <remote>/main
+   ```
+
+   Then run this whole, which formats the fork's own side. The formatter runs twice
+   since a few files settle on the second. In a fork that merges this repo, the last
+   line counts the formatting as merged; one that copies files skips it by itself.
+
+   ```bash
+   F=$(git log -1 --format=%h --grep='^style: format every JS file' <remote>/main)
+   [ -n "$F" ] && bash .github/bun.sh fmt && bash .github/bun.sh fmt && git add -u &&
+     git commit -m "style: format every JS file with bun fmt" -m "Synced-from: $F" &&
+     if git merge-base --is-ancestor "$F~1" HEAD; then git merge -s ours --no-edit "$F"; fi
+   ```
+
+   Last, sync the rest up to `<remote>/main`, as any other time.
+
+   Nothing has to be installed: without Bun, `.github/bun.sh` fetches the right
+   version through pnpm. Where that's blocked, `pnpm dlx oxfmt@0.84.0` in place of
+   the whole `bash .github/bun.sh fmt` gives the same result.
+
 3. Take the shared files as they are here, adapted wording included, since
    shared files stay identical. Bring over the rest of what this repo tracks
    the way the fork already does, and leave the fork's work-only files alone.
