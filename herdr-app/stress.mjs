@@ -317,12 +317,17 @@ export async function measure({ times, build, acts = ACTS, scenes, code = here, 
   const command = (...args) =>
     execFileSync("herdr-app", ["do", ...args], { env: { ...env, HERDR_APP_HOME: app }, encoding: "utf8" });
   let n = 0;
+  // Each by itself, so many slow ones aren't taken for a window that's gone.
   const steps = async (list) => {
-    writeFileSync(`${app}/stress.json`, JSON.stringify({ n: ++n, steps: list }));
-    for (const until = Date.now() + 90_000; Date.now() < until; await sleep(50)) {
+    const out = [];
+    for (const one of list) out.push(...(await does(one)));
+    return out;
+  };
+  const does = async (step) => {
+    writeFileSync(`${app}/stress.json`, JSON.stringify({ n: ++n, steps: [step] }));
+    for (const until = Date.now() + 120_000; Date.now() < until; await sleep(50)) {
       try {
-        const got = JSON.parse(readFileSync(`${app}/stress-out-${n}.json`, "utf8"));
-        return got;
+        return JSON.parse(readFileSync(`${app}/stress-out-${n}.json`, "utf8"));
       } catch {
         /* None yet, or half written. */
       }

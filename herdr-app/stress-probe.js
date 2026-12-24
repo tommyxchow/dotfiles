@@ -25,7 +25,7 @@ all.loadedAt = Date.now();
 const BEAT = 8,
   STOOD = 34,
   QUIET = 220,
-  MOST = 12_000;
+  MOST = 30_000; // Then the step counts as never done, and the table has a dash for it.
 
 export function probe(view, cx, mod) {
   if (checking()) return;
