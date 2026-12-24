@@ -1251,7 +1251,7 @@ test("a new doc after one whose work shipped is there to read, beside what shipp
 
 test("a merged pull request ships the last message of its branch, once, at the time it merged", () => {
   const { home, folder, env, git, close, commit, list, said } = project(),
-    now = Date.now(),
+    now = Date.now(), // The times are only seconds ahead, since just before midnight a later one is tomorrow's and not in the list.
     url = "https://github.com/me/app/pull/12";
   const merged = (more = [], number = 12) =>
     cli(
@@ -1265,7 +1265,7 @@ test("a merged pull request ships the last message of its branch, once, at the t
         "--more",
         "It waits for it.",
         "--at",
-        String(now + 60_000),
+        String(now + 5000),
         ...more,
       ],
       { home, env, cwd: folder },
@@ -1312,12 +1312,12 @@ test("a merged pull request ships the last message of its branch, once, at the t
       "nav-flicker",
       "2026-12-19-final.md",
       [url, "https://a.test"],
-      now + 60_000,
+      now + 5000,
     ],
   );
   assert.equal(said().filter((one) => one.merged).length, 1);
   // The next one from a branch of the same name is other work, and has no message of its own.
-  merged(["--by", "menu", "--at", String(now + 120_000)], 13);
+  merged(["--by", "menu", "--at", String(now + 6000)], 13);
   assert.deepEqual(list(), ["shipped: Wait for the session", "shipped: The nav no longer flickers"]);
 });
 
