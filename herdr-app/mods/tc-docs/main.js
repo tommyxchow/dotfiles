@@ -405,7 +405,6 @@ const isClose = (doc, i) =>
   questionsIn(doc).some((q) => q.at === i);
 const TITLE = 0.4; // The most of its line a card's title takes beside what the button does.
 const ASK = 260; // The least a card's words need beside its buttons.
-const BUTTONS = textPx("Mark as done", TEXT_PX) + 20 + 6 + ACTION_WIDTH;
 // The list takes the whole column. A doc's text, verdict, tables and images share one narrower
 // edge, where a full line holds about 80 characters, the most that reads comfortably.
 const COLUMN = 720,
@@ -726,7 +725,6 @@ export default class Docs extends View {
       this.marked = new Set();
       this.resting = new Resting();
       this.resting.cards.add(this.cards);
-      this.lastMark = {};
       this.allNeeds = false;
       this.back = 0;
       this.cleared = null;
@@ -984,16 +982,6 @@ export default class Docs extends View {
         setDone(doc, true);
         cx.notify();
       } else console.log(`tc-docs: ${path} has changed since it was typed, so it still asks`);
-      return;
-    }
-    // Mark done on a card on Home, whose doc can have been saved with another ask since the sidebar listed it.
-    if (command.startsWith("asked-done=")) {
-      const { path, ask } = JSON.parse(command.slice(11));
-      await this.load(cx);
-      const doc = this.named(path);
-      if (doc && needsYou(doc, state()) && askOf(doc).replaceAll("`", "") === ask) setDone(doc, true);
-      else console.log(`tc-docs: ${path} asks something else now, so it still asks`);
-      cx.notify();
       return;
     }
     const mark = /^mark-(read|done)=(.+)$/.exec(command);
@@ -3227,12 +3215,6 @@ export default class Docs extends View {
       },
       red = (part) => mix(t.background, t.needs, part),
       { box } = lookOf(t);
-    // In words, since a check beside "Push it to main?" reads as a yes, and only under the pointer, since the solid button is what the card is for.
-    // Until it shows, a tap there is one on the card.
-    const over = this.motion.has(`card-${doc.key}-lift`),
-      mark = this.button(t, `done-${doc.key}`, "Mark as done", over ? () => setDone(doc, true) : open, null, true)
-        .opacity(over ? 1 : 0)
-        .transition("opacity", PICK);
     const action = this.actionOf(doc),
       go = this.mainButton(t, doc, action, done);
     // Marked done, it has nothing left to press while it folds away.
@@ -3241,11 +3223,9 @@ export default class Docs extends View {
         .id(`acts-${doc.key}`)
         .opacity(done ? 0 : 1)
         .transition("opacity", PICK);
-    // Under the words in a narrow pane, where beside them they'd wrap every word or two. One too narrow for both has the
-    // main one, and Mark as done in its menu and its doc.
-    const buttons = BUTTONS,
-      under = tight || column - buttons - gap < ASK;
-    const room = column - gap - (under ? 2 : buttons),
+    // Under the words in a narrow pane, where beside them they'd wrap every word or two.
+    const under = tight || column - ACTION_WIDTH - gap < ASK;
+    const room = column - gap - (under ? 2 : ACTION_WIDTH),
       { lines, tip } = askIn(t, plain(askOf(doc)) || "Open it to see what it asks.", room);
     return lifted(
       t,
@@ -3324,17 +3304,9 @@ export default class Docs extends View {
                   ),
                 ),
             )
-            .when(under, (e) =>
-              e.child(
-                acts(h_flex())
-                  .pt(8)
-                  .gap(6)
-                  .child(go)
-                  .when(room >= buttons, (e) => e.child(mark)),
-              ),
-            ),
+            .when(under, (e) => e.child(acts(h_flex()).pt(8).child(go))),
         )
-        .when(!under, (e) => e.child(besideAsk(acts(h_flex()).flex_none().gap(6)).child(mark).child(go))),
+        .when(!under, (e) => e.child(besideAsk(acts(h_flex()).flex_none()).child(go))),
       open,
     );
   }
@@ -3855,7 +3827,7 @@ export default class Docs extends View {
     return {
       ask: drawnPx(plain(askOf(doc)) || "Open it to see what it asks.", 16),
       line: line.reduce((sum, px) => sum + px + 10, does ? drawnPx(does, 13) + (who?.length ? ICON_PX + 6 : 0) : -10),
-      button: { wide: ACTION_WIDTH, room: BUTTONS, least: ASK },
+      button: { wide: ACTION_WIDTH, least: ASK },
     };
   }
   rowShape({ docs, folder = null, at = docs[0].at, asks, day, chip }) {
@@ -4047,10 +4019,9 @@ export default class Docs extends View {
         });
   }
 
-  // The end of a row: when it changed, and in its place under the pointer a button that copies the doc's link, after
-  // `tool` when the row has one more.
-  // Their tooltips open under them, over the row's own second line and not what's above it.
-  dateOrCopy(t, doc, row, date, tip, tool = null) {
+  // The end of a row: when it changed, and in its place under the pointer a button that copies the doc's link. Its tooltip opens
+  // under it, over the row's own second line and not what's above it.
+  dateOrCopy(t, doc, row, date, tip) {
     const over = this.over === row || this.copies.copied === `row-${row}`;
     return div()
       .flex_none()
@@ -4062,35 +4033,12 @@ export default class Docs extends View {
             .absolute()
             .top(1)
             .right(-4)
-            .children(tool ? [tool] : [])
             .child(this.copyDoc(t, doc, "row", { tip, id: row, below: true })),
         ),
       );
   }
 
-  // The way out for a doc settled somewhere else, like in chat, since one answered or saved again leaves by itself. The row
-  // stays until the pointer is off it, so the next one doesn't slide under it and Undo is where the check was.
-  doneButton(t, doc, done) {
-    const words = done ? "Undo" : "Mark as done";
-    return iconButton(
-      `done-${doc.key}`,
-      swap(t, `done-icon-${doc.key}`, done, `${ICON}/check.svg`, `${ICON}/undo.svg`),
-      true,
-      t,
-      (cx) => {
-        cx.stop_propagation();
-        this.activity.onPage(() => {
-          if (this.lastMark.key === doc.key && Date.now() - this.lastMark.at <= TWICE) return;
-          this.markHere(doc, !done);
-          this.lastMark = { key: doc.key, at: Date.now() };
-        });
-      },
-    )
-      .size(24)
-      .text_color(t.dim)
-      .accessibility_label(words)
-      .map(tipOn(t, `done-${doc.key}`, words, { below: true }));
-  }
+  // From a doc's menu in the list. The row stays until the pointer is off it, so the next one doesn't slide under it.
   markHere(doc, done) {
     if (done) this.marked.add(doc.key);
     else this.marked.delete(doc.key);
@@ -4520,8 +4468,6 @@ export default class Docs extends View {
                   doc,
                   `doc-${id}`,
                   (carded ? this.facts(t) : this.timed(t, this.facts(t), `when-${id}`, doc.at)).child(facts),
-                  undefined,
-                  asks && this.doneButton(t, doc, done),
                 ),
               ],
             }),
@@ -5205,6 +5151,7 @@ export default class Docs extends View {
             beside: sections && this.outlineShows(doc),
             wide: widens ? this.isWide(doc) : null,
             font: pageFont(),
+            done: doc.verdict?.kind === "needs" ? !needsYou(doc, s) : null, // Null for one that asked nothing.
           },
       pile: !pile.length
         ? null
@@ -5285,6 +5232,9 @@ export default class Docs extends View {
     const read = v && verdictIn(v);
     // The theme's stronger green, since the plain one is hard to read on its own tint.
     const ink = asks ? t.foreground : v?.kind === "good" ? t.verdict_words : color;
+    const picked = done ? this.answers.pickedIn(doc) : null,
+      hits = done ? this.found(t, doc, 0, "verdict") : [],
+      called = picked?.label ?? (done ? "Done" : read?.label);
     // One size for the label and its sentence, so they read as one line. Color and weight tell them apart.
     const label = () =>
       h_flex()
@@ -5295,7 +5245,7 @@ export default class Docs extends View {
         .line_height(1.5)
         .font_semibold()
         .when(asks, (e) => e.child(div().size(8).flex_none().rounded_full().bg(t.needs)))
-        .child(copyable(`label-${doc.key}`, done ? "Done" : read.label, ink, this.selects(doc, HEAD.label)));
+        .child(copyable(`label-${doc.key}`, called, ink, this.selects(doc, HEAD.label)));
     const says = () =>
       this.found(t, doc, 0, "verdict").reduce(
         (el, hit) => el.highlight_range(...hit),
@@ -5310,19 +5260,26 @@ export default class Docs extends View {
         .text_size(16)
         .line_height(1.5)
         .font_medium()
-        .text_color(t.foreground)
-        .when(Boolean(read.text), (e) => e.child(says()));
-    // A doc clears itself, by its answers, its step or its agent. Only one with no session left to do that has a button for it, in
-    // words until it's pointed at, since answering is what the card is for, and pulled out by its padding so they end where the card's words do.
+        .text_color(done ? t.muted : t.foreground)
+        // What was asked is back where a search found something in it.
+        .when(Boolean(picked?.text) && !hits.length, (e) =>
+          e.child(copyable(`picked-${doc.key}`, picked.text, t.muted, this.selects(doc, HEAD.verdict))),
+        )
+        .when(Boolean(read.text) && (!picked || hits.length > 0), (e) => e.child(says()));
+    // A doc clears itself, by its answers, its step or its agent. One with no session left to do that is marked done from its menu,
+    // in the row over the page or in the list, since a button for it here was more to read than what the card asks.
     const agent = asks ? agentOf(doc, this.sessions) : {},
       next = asks ? this.nextOf(doc) : null,
-      none = agent.is === "closed" ? `${agent.name} has closed.` : null; // With no session to name, the button is enough.
-    const does = done ? "Undo" : (none || agent.is === null) && next?.kind !== "type" ? "Mark as done" : null;
+      does = done ? "Undo" : null;
     const act = () =>
-      this.button(t, done ? "undo-done" : "clear-it", does, () => setDone(doc, !done), null, true)
+      this.button(t, "undo-done", does, () => setDone(doc, false), null, true)
         .mr(-10)
         .my(-2); // No taller than the words, so nothing under them moves as it comes.
-    const gone = agent.is === undefined ? null : next?.closed ? `${next.closed} has closed.` : does && none; // Why there's a button to clear it, or to copy a step.
+    const gone = next?.closed // Why there's a step to copy, or nobody to clear it.
+      ? `${next.closed} has closed.`
+      : agent.is === "closed" && next?.kind !== "type"
+        ? `${agent.name} has closed.`
+        : null;
     const { box, card } = lookOf(t),
       room = (doc.tldr || line) && v && v.kind !== "needs" ? QUIET : ASKS;
     // Only the verdict has its color, so a long TL;DR under it stays as easy to read as the page.
@@ -5362,7 +5319,7 @@ export default class Docs extends View {
             ),
         );
       // Words that don't fit on the button's line have the whole width under it, or it would hold a column beside them all.
-      const beside = width - 2 * CARD_SIDE - textPx(done ? "Done" : read.label, 16) - textPx(does ?? "", TEXT_PX) - 60;
+      const beside = width - 2 * CARD_SIDE - textPx(called, 16) - textPx(does ?? "", TEXT_PX) - 60;
       const whole = (el, inset = 0) =>
         own.child(
           v_flex()
@@ -5372,7 +5329,7 @@ export default class Docs extends View {
               e.child(div().pl(inset).text_size(13).line_height(1.5).text_color(t.muted).child(gone)),
             ),
         );
-      if (does && (narrow || textPx(plain(read.text), 16) > beside))
+      if (does && (narrow || textPx(picked && !hits.length ? picked.text : plain(read.text), 16) > beside))
         return whole(
           v_flex()
             .gap(8)

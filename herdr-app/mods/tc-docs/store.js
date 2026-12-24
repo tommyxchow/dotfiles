@@ -445,8 +445,11 @@ export function setAllDone(docs, done) {
   const s = state(),
     marks = { ...s.done };
   for (const doc of docs) {
-    if (done) marks[doc.key] = doc.verdict.text;
-    else {
+    if (done) {
+      marks[doc.key] = doc.verdict.text;
+      // Its answers didn't settle it, so nothing they do later brings it back. answers.js says so after this where they did.
+      if (answersTo(doc).settled) keepAnswers(doc, { settled: null });
+    } else {
       delete marks[doc.key];
       reopen(doc);
     }
@@ -456,13 +459,13 @@ export function setAllDone(docs, done) {
 }
 
 // One marked done while an answer to it was still being typed.
-export function askAgain(doc) {
+export function askAgain(doc, afresh = true) {
   const s = state(),
     { [doc.key]: marked, ...done } = s.done;
   if (marked == null) return;
   write(STATE, { ...s, done });
   const { asks } = answersTo(doc);
-  if (asks) keepAnswers(doc, { asks: { ...asks, at: Date.now() } });
+  if (asks && afresh) keepAnswers(doc, { asks: { ...asks, at: Date.now() } });
   publishNeeds();
 }
 

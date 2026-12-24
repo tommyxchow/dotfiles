@@ -6200,7 +6200,7 @@ test("answers sent from Docs or here aren't taken a second time from the log", a
   assert.equal(host.state.shared["tc.docs.answers"], undefined);
 });
 
-test("a question sent back to HQ is off the count, on its worker's row, and back once that worker stops with the same choices", async () => {
+test("a question sent back to HQ is off the count, on its worker's row, where it stays once that worker rests, and back once both have closed", async () => {
   const at = Date.now(),
     real = Date.now,
     menu = {
@@ -6237,14 +6237,30 @@ test("a question sent back to HQ is off the count, on its worker's row, and back
       { ...menu, status: "idle" },
     ];
     look(2);
-    assert.equal(sections.inbox.answers().open, open - 1);
     look(3);
+    assert.equal(sections.inbox.answers().open, open - 1);
+    assert.equal(status(), "Drawing three more", "it rests, so it isn't on it now");
+    const [ask] = groups()
+        .flatMap(({ asks }) => asks)
+        .filter(({ id }) => id === "10"),
+      back = () => Boolean(sections.answering.answer(ask).returned),
+      there = host.state.terminals;
+    assert.equal(back(), false);
+    // The groups as they were, since the ones to ask go with HQ.
+    const asked = [{ asks: [ask] }];
+    host.state.terminals = [{ ...menu, address: "t9", name: "other" }];
+    for (const minutes of [20, 21]) {
+      Date.now = () => at + minutes * 60_000;
+      sections.answering.follow(asked);
+    }
+    assert.equal(back(), true);
+    host.state.terminals = there;
+    sections.answering.follow(asked);
+    assert.equal(back(), false, "and with it again once HQ is back");
   } finally {
     Date.now = real;
   }
-  assert.equal(sections.inbox.answers().open, open);
-  assert.match(text(row("question-row-10")), /nav-menu · Still asked after your answer/);
-  assert.equal(status(), "Drawing three more");
+  assert.equal(sections.inbox.answers().open, open - 1);
 });
 
 test("a question HQ words another way keeps what was sent, and one with other choices is asked again", async () => {
@@ -6480,7 +6496,7 @@ test("a doc whose questions are all answered but asks for something else has its
   assert.match(text(rest(`needs-${PICKS}`)), /In shortSix failed\.$/, "the answered question isn't asked again");
 });
 
-test("a note HQ hasn't passed on yet isn't taken for a worker that stopped", async () => {
+test("a note HQ hasn't passed on yet is with HQ, however long the one it's for rests", async () => {
   const at = Date.now(),
     real = Date.now,
     menu = { address: "t2", state: "live", name: "nav-menu", parent: "t1", program: claude, status: "idle" };
@@ -6496,7 +6512,7 @@ test("a note HQ hasn't passed on yet isn't taken for a worker that stopped", asy
     };
     assert.deepEqual([look(1), look(5)], [open - 1, open - 1]);
     look(11);
-    assert.equal(look(12), open, "nobody took it up, so it's yours again");
+    assert.equal(look(12), open - 1);
   } finally {
     Date.now = real;
   }

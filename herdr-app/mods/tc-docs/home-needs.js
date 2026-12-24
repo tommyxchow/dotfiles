@@ -231,9 +231,7 @@ function asksTable(t, name, item, { list, most }, room, counts) {
     );
 }
 
-// How wide "Mark as done" is, and the gap before it.
-const MARK = textPx("Mark as done", TEXT) + 26,
-  ACTS_GAP = 12;
+const ACTS_GAP = 12;
 // The gap between the headline and what stands beside it.
 const HEAD_GAP = 18;
 // A question that goes on after its mark, "Delete it? It holds seven settings", asks in its first part, and the rest goes with what it's from.
@@ -413,10 +411,9 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
       );
   const wide = actionWidth(action.to, words);
   const buttons = () =>
-    (item.kind === "doc" && words < wide + ACTS_GAP + MARK
-      ? v_flex().gap(4).items_start()
-      : h_flex().gap(ACTS_GAP).items_center()
-    )
+    h_flex()
+      .gap(ACTS_GAP)
+      .items_center()
       .id(`${name}-acts`)
       .pt(10)
       .pb(3)
@@ -433,22 +430,6 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
             cx.notify();
           },
           { ...action, room: words },
-        ),
-      )
-      .when(item.kind === "doc", (row) =>
-        row.child(
-          textButton(
-            `${name}-done`,
-            "Mark as done",
-            t,
-            () => {
-              if (!counts()) return;
-              answers.did(item.id);
-              run(`tc-docs.asked-done=${JSON.stringify({ path: item.path, ask: item.title })}`);
-            },
-            null,
-            true,
-          ).ml(-4),
         ),
       )
       .when(Boolean(action.does) && words >= wide + 120 + LEAST, (row) =>

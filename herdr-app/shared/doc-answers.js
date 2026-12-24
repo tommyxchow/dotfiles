@@ -10,7 +10,7 @@ import { read, write } from "./one-read.js";
 // `goes` which questions' answers are in it, by when their Send was pressed, and `next`, { at, goes }, the same for those behind it. `goesTo` is who the Docs page is sending to, and `lost`,
 // { [answer or comment]: { to, maybe, by } }, what it was sending when it closed (`lostSays` in deliver.js).
 // An answer that went also has `back`, for a question sent back, and `asked` (sent-back.js). `returned` marks
-// one whose session stopped with the same choices, and `told` is the note its last round was sent back with. `held` is a verdict that waits for the doc's session to
+// one whose session has closed since, and `told` is the note its last round was sent back with. `held` is a verdict that waits for the doc's session to
 // stop before it asks, `ready` one that session said is ready now, and `settled` what the doc asked when its
 // answers made it stop asking: { text, keys }, the verdict and the keys of its questions. `named` is the same for a
 // doc that asks for questions on HQ's board (settleNamed in tc-docs/answers.js). `asks` is what the doc asks now and since

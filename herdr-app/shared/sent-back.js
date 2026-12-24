@@ -1,6 +1,6 @@
 // A question sent back: answered with a note and no pick, so its session is on another round of it. It
 // is off your list from then on. It comes back when what it asks changes, when its session says it's
-// ready, or when that session stops with the same choices, since then nobody is on it.
+// ready, or once that session has closed, since then nobody has it. One that only rests still does.
 
 import { shared } from "herdr";
 import { terminals } from "./one-read.js";
@@ -53,6 +53,9 @@ export function hasStopped({ asked = {}, sent }, now = Date.now()) {
   );
 }
 
+// Whether nobody has a question sent back any more: its session has closed, and so has HQ where that passed it on.
+export const hasLeft = (answer, now = Date.now()) => hasStopped(answer, now) && !workerOf(answer.asked);
+
 // A question's number and its choices, as the sidebar has them. Null for one with no number, since two of
 // those can share a yes and a no.
 export const sameAs = ({ id, options }) =>
@@ -103,8 +106,21 @@ export const askedAgain = ({ note, sent, asked }) => ({
   told: { text: note.trim(), at: sent },
   asked,
 });
-// And the same once its session stopped with the same choices.
+// And the same once its session has closed.
 export const cameBack = (answer) => ({ ...askedAgain(answer), returned: true });
+// That one as it went, once its session is here again and you've said nothing more, or null.
+export const goneBack = (answer) =>
+  answer?.returned && answer.told && !answer.sent && !isUnsent(answer) && workerOf(answer.asked)
+    ? { ...answer, note: answer.told.text, sent: answer.told.at, back: true, told: null, returned: false }
+    : null;
+// Something more said to a question that's with its session, as { pick } or { note }, which still has to go. With all of it
+// taken back, the question is as it was. Null for any other answer.
+export function addTo(answer, change) {
+  const was = isOut(answer) ? answer : !answer?.sent && isOut(answer?.was) ? answer.was : null;
+  if (!was) return null;
+  const next = { ...(was === answer ? { ...askedAgain(answer), copied: null, was } : answer), ...change };
+  return isUnsent(next) ? next : was;
+}
 // The note a question's last round was sent back with, also where its choices changed since, which makes
 // it another question with that number. Null once a later round was answered.
 export function lastSaidOf(said, key, id) {
@@ -125,7 +141,7 @@ export function reworking(own = {}, now = Date.now()) {
       ...Object.values(shared(ANSWERS) ?? {}).flatMap((kept) => Object.values(kept.said ?? {})),
       ...Object.values(own),
     ];
-  for (const { sent, asked } of all.filter((answer) => isOut(answer) && !answer.off)) {
+  for (const { sent, asked } of all.filter((answer) => isOut(answer) && !answer.off && !hasStopped(answer, now))) {
     // HQ's own while the one it's for isn't here, so its row says what it's on.
     const at = workerOf(asked)?.address ?? (asked?.who || asked?.to);
     if (at && now - sent < OLD_MS) found.set(at, [...new Set([...(found.get(at) ?? []), asked.id].filter(Boolean))]);

@@ -84,8 +84,8 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
       .flex_none()
       .child(block(t, 8, 8, 4));
   const card = ({ ask, line, button }) => {
-    const under = tight || column - button.room - gap < button.least,
-      two = ask > column - gap - (under ? 2 : button.room);
+    const under = tight || column - button.wide - gap < button.least,
+      two = ask > column - gap - (under ? 2 : button.wide);
     return next(
       h_flex()
         .mt(8)

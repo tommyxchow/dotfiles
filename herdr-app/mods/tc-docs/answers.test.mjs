@@ -192,7 +192,7 @@ test("nothing is sent before Send, and then every answer goes as one message and
   assert.deepEqual(page.sent, []);
   await page.click("answers-send");
   assert.deepEqual(page.sent, [["send", "t14", '20b\n21: both, for now\n\nAnswered in Docs, on "Picks".']]);
-  assert.match(text(page.draw()), /Done.*BThe readerSent \S+.*both, for nowSent \S+/s);
+  assert.match(text(page.draw()), /You picked 20B21 is with HQ.*BThe readerSent \S+.*With HQsince \S+both, for now/s);
   assert.match(bar(page), /^All sent to HQ at \d+:\d\d[ap]m\. No other doc needs you\.$/);
   const hq = host.state.terminals.find((k) => k.address === "t14");
   hq.turn = 1;
@@ -1095,7 +1095,8 @@ test("a step for the session that asked, which has closed, is copied and never t
 const { follow, askNow } = await loadMod("tc-docs/answers.js");
 const MIN = 60_000,
   working = { ...HQ, status: "working" },
-  resting = { ...HQ, status: "idle" };
+  resting = { ...HQ, status: "idle" },
+  other = { ...resting, address: "t99", name: "someone-else" };
 const kept = () => host.state.shared["tc.docs.answers"][KEY].said;
 // Answers both questions, the first with what `first` gives, and has the doc settle.
 async function answered(first) {
@@ -1612,22 +1613,32 @@ test("a note HQ passes on isn't asked again while a new session of that name wor
   ];
   at(4);
   at(5);
+  assert.equal(returned(), false, "it rests with the note in it");
+  reworking({}, Date.now() + 4 * 60_000);
+  assert.deepEqual([...reworking({}, Date.now() + 5 * 60_000)], [], "and its row doesn't say it's on it");
+  host.state.terminals = [];
+  at(6);
+  assert.equal(returned(), false, "Herdr is only starting");
+  host.state.terminals = [{ ...nav, address: "t40", name: "other" }];
+  at(20);
+  at(21);
   assert.equal(returned(), true);
 });
 
-test("a question sent back stays quiet while its session works, and asks again when it stops with the same choices", async () => {
+test("a question sent back stays with its session once that rests, and asks again when that closes with the same choices", async () => {
   const page = await answered(back);
   assert.equal(kept()[page.q[0]].back, true);
   assert.ok(!kept()[page.q[1]].back, "one with a pick is answered");
   page.look(5);
-  assert.ok(!page.asks());
   host.state.terminals = [resting];
-  page.look(5);
-  page.look(6);
+  for (const minutes of [5, 6, 90]) page.look(minutes);
+  assert.ok(!page.asks(), "it has the note, so it's with it");
+  host.state.terminals = [other];
+  page.look(95);
+  page.look(96);
   assert.ok(page.asks());
   assert.equal(kept()[page.q[0]].returned, true);
   assert.ok(kept()[page.q[1]].sent, "the other stays answered");
-  assert.match(bar(page), /HQ still asks 20 after your answer\./);
   // What was said went, so the box is empty and nothing would send it again.
   page.docs.answers.ready(page.docs.doc());
   assert.equal(
@@ -1637,8 +1648,181 @@ test("a question sent back stays quiet while its session works, and asks again w
   assert.deepEqual(page.docs.answers.waiting(page.docs.doc()), []);
   assert.match(text(page.at("answer-bar")), /1 of 2 sent/);
   assert.match(text(page.at(`told-${page.q[0]}`)), /^Your last note.*Sent.*Show me two more\.$/);
+  host.state.terminals = [resting, other];
+  page.look(97);
+  page.look(97);
+  assert.ok(!page.asks(), "its session was only away");
+});
+
+test("a note with no pick shows as with its session, over choices that can still be pressed", async () => {
+  const page = await answered(back),
+    [q] = page.q,
+    told = () => text(page.at(`told-${q}`)),
+    top = () => text(page.draw());
+  assert.match(told(), /^With HQsince \S+.*Show me two more\.$/);
+  assert.match(top(), /You picked 21A20 is with HQUndo/);
+  assert.doesNotMatch(top(), /Your last note/);
+  await page.click(page.choice(0, "b"));
+  assert.ok(page.asks(), "a pick still has to go");
+  assert.equal(kept()[q].pick, "b");
+  page.look();
+  await page.click(page.choice(0, "b"));
+  page.look();
+  assert.ok(!page.asks(), "taken back, it's with its session as before");
+  assert.deepEqual([kept()[q].note, kept()[q].back], ["Show me two more.", true]);
+  assert.match(told(), /^With HQ/);
+  page.type(0, "And one in red.");
+  assert.match(told(), /^With HQsince \S+.*Show me two more\.$/, "what's typed under it isn't what went");
+  page.docs.answers.keepNotes(page.docs.doc());
+  assert.ok(page.asks(), "so does another note");
+  assert.match(told(), /Your last note.*Show me two more/);
+  page.type(0, "");
+  page.docs.answers.keepNotes(page.docs.doc());
+  page.look();
+  assert.ok(!page.asks());
   await page.click(page.choice(0, "a"));
-  assert.doesNotMatch(bar(page), /still asks/);
+  await page.click("answers-send");
+  assert.ok(!page.asks());
+  assert.equal(kept()[q].pick, "a");
+  assert.match(top(), /You picked 20A and 21A/);
+});
+
+test("a note that's with its session takes nothing more while its doc asks for nothing, and words typed as it stopped stay in view", async () => {
+  const page = await answered(back),
+    [q] = page.q;
+  page.docs.answers.ready(page.docs.doc());
+  page.type(0, "And one in red.");
+  await page.edit("needs you: two questions", "paused: reworking 20");
+  page.look();
+  page.docs.answers.keepNotes(page.docs.doc());
+  assert.equal(kept()[q].note, "And one in red.");
+  assert.ok(page.at(`told-${q}`), "it's still drawn as a question");
+  page.docs.answers.notes.clear();
+  page.docs.answers.ready(page.docs.doc());
+  assert.equal(
+    page.docs.answers.notes.get(page.docs.answers.noteKey(page.docs.doc(), { key: q }))?.input.value(),
+    "And one in red.",
+    "on a page made since too",
+  );
+  const other = await answered(back);
+  await other.edit("needs you: two questions", "good, nothing for you");
+  other.look();
+  assert.match(text(other.draw()), /Show me two more\./);
+  other.docs.answers.pick(other.docs.doc(), { key: other.q[0], options: [] }, "b");
+  assert.ok(kept()[other.q[0]].sent, "a pick has nowhere to go from there");
+  assert.equal(other.at(`note-${other.q[0]}`), null);
+});
+
+test("a doc paused meanwhile goes quiet again once a pick is taken back, or a closed session is here again", async () => {
+  for (const leaves of [false, true]) {
+    const page = await answered(back);
+    await page.edit("needs you: two questions", "paused: reworking 20");
+    page.look();
+    await page.edit("paused: reworking 20", "needs you: two questions");
+    page.look();
+    assert.ok(!page.asks(), "the same request again asks nothing new");
+    if (leaves) {
+      host.state.terminals = [other];
+      page.look(2);
+      page.look(97);
+      assert.ok(page.asks());
+      page.look(98);
+      host.state.terminals = [resting, other];
+    } else {
+      await page.click(page.choice(0, "b"));
+      page.look();
+      assert.ok(page.asks());
+      await page.click(page.choice(0, "b"));
+    }
+    page.look(99);
+    page.look(99);
+    assert.ok(!page.asks(), leaves ? "its session is back" : "the pick was taken back");
+  }
+});
+
+test("a doc you mark done with a question still with its session stays done, whatever that session does", async () => {
+  const { setDone } = await loadMod("tc-docs/store.js"),
+    closed = await answered(back),
+    leaves = (minutes) => {
+      host.state.terminals = [other];
+      closed.look(minutes);
+      closed.look(minutes + 95);
+    };
+  leaves(2);
+  assert.ok(closed.asks());
+  setDone(closed.docs.doc(), true);
+  host.state.terminals = [resting, other];
+  closed.look(98);
+  leaves(99);
+  assert.ok(!closed.asks(), "it closed again");
+  const picks = await answered(back);
+  await picks.click(picks.choice(0, "b"));
+  setDone(picks.docs.doc(), true);
+  await picks.edit("- **b. The reader.** Nicest.", "- **b. The page.** Nicest.");
+  picks.look();
+  assert.ok(!picks.asks(), "it changed a choice");
+});
+
+test("a question its session hands back stays yours, with a pick taken back or its session gone and here again", async () => {
+  const { askNow } = await loadMod("tc-docs/answers.js"),
+    picks = await answered(back);
+  await picks.click(picks.choice(0, "b"));
+  askNow(picks.docs.doc());
+  await picks.click(picks.choice(0, "b"));
+  picks.look();
+  assert.ok(picks.asks());
+  const closed = await answered(back);
+  host.state.terminals = [other];
+  closed.look(2);
+  closed.look(97);
+  askNow(closed.docs.doc());
+  host.state.terminals = [resting, other];
+  closed.look(98);
+  assert.ok(closed.asks());
+});
+
+test("a note on its way is over an empty box that takes nothing until it has gone", async () => {
+  const send = slow(),
+    page = await open({ hc: send.hc, body: PICKS.replace(/\n## 21[\s\S]*$/, "\n") }),
+    [q] = page.q;
+  page.type(0, "Show me two more.");
+  await page.click("answers-send");
+  assert.match(text(page.at(`told-${q}`)), /^With HQsince \S+.*Show me two more\.$/);
+  assert.match(text(page.at(`note-${q}`)), /Add a note, or answer/);
+  assert.equal(page.at(page.choice(0, "a")).calls?.on_click, undefined);
+  await send.arrive();
+  assert.ok(done());
+  assert.equal(kept()[q].note, "Show me two more.");
+});
+
+test("the top says nothing's picked until each of two questions with no number has its answer", async () => {
+  const send = slow(),
+    page = await open({ hc: send.hc, body: PICKS.replace("## 20. ", "## ").replace("## 21. ", "## ") });
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
+  await send.arrive();
+  await page.click(page.choice(1, "a"));
+  await page.click("answers-send");
+  assert.match(text(page.draw()), /You picked B and A/);
+});
+
+test("a doc whose one question has only your note says at the top who has it, and one beside it that's untouched still asks", async () => {
+  const page = await open({ body: PICKS.replace(/\n## 21[\s\S]*$/, "\n"), terminals: [working] });
+  page.type(0, "Show me two more.");
+  await page.click("answers-send");
+  assert.ok(done());
+  assert.match(text(page.draw()), /With HQ since \S+Show me two more\.Undo/);
+  const other = await open({ terminals: [working] });
+  const { stillAsked } = await loadMod("../shared/doc-answers.js"),
+    { questionsIn } = await loadMod("tc-docs/questions.js"),
+    doc = other.docs.doc();
+  other.type(0, "Show me two more.");
+  await other.click("answers-send");
+  assert.ok(!done(), "the untouched one still asks");
+  assert.deepEqual(
+    stillAsked({ key: doc.key, questions: questionsIn(doc) }).map(({ id }) => id),
+    ["21"],
+  );
 });
 
 test("the note being typed in stays on the page when it's scrolled away with no time to draw it", async () => {
@@ -1721,7 +1905,7 @@ test("a doc with a new verdict and new choices that you mark done by hand stays 
   assert.ok(!page.asks());
 });
 
-test("a question sent back survives a pause: it asks again with the same choices once its session stops", async () => {
+test("a question sent back survives a pause: it asks again with the same choices once its session has closed", async () => {
   for (const pause of ["paused: reworking 20", "good, one moment"]) {
     const page = await answered(back);
     await page.edit("needs you: two questions", pause);
@@ -1730,6 +1914,9 @@ test("a question sent back survives a pause: it asks again with the same choices
     page.look();
     assert.ok(!page.asks(), pause);
     host.state.terminals = [resting];
+    page.look(3);
+    assert.ok(!page.asks(), pause);
+    host.state.terminals = [{ ...resting, address: "t99", name: "someone-else" }];
     page.look(5);
     page.look(6);
     assert.ok(page.asks(), pause);
@@ -1737,7 +1924,9 @@ test("a question sent back survives a pause: it asks again with the same choices
 });
 
 test("a session with only its own background command left has stopped, after a few minutes", async () => {
-  const page = await answered(back);
+  const page = await answered(picked);
+  await page.edit("needs you: two questions", "needs you: try it on your Mac");
+  page.look();
   host.state.terminals = [
     {
       ...HQ,
@@ -2116,6 +2305,9 @@ test("a verdict names its questions only when they're clearly all it asks", asyn
     ["Answer question 164 in the HQ chat, whether this goes live without a fourth review", "164"],
     ["Three picks left, questions 172, 174 and 177", "172,174,177"],
     ["Pick which of the six merged lines go in (91), and how long a spinner waits (92)", "91,92"],
+    ["242, whether the skeletons go live", "242"],
+    ["239, whether this goes live, and 240, where you act on a failed push", "239,240"],
+    ["239, 240 and 241", "239,240,241"],
   ])
     assert.equal(numbersIn(verdict)?.join(), numbers, verdict);
   for (const verdict of [
@@ -2145,6 +2337,11 @@ test("a verdict names its questions only when they're clearly all it asks", asyn
     "Answer question 164 as well as the push",
     "Answer question 164 after you sign in to GitHub",
     "Answer questions 118-20",
+    "242, whether the skeletons go live, then sign in to GitHub",
+    "242, whether the skeletons go live, and sign in to GitHub",
+    "242 files to look over",
+    "Approve the push, and 240, where it shows",
+    "Pick a layout, and 240, where it shows",
   ])
     assert.equal(numbersIn(verdict), null, verdict);
 });
@@ -2562,4 +2759,68 @@ test("a session's plan stands as finished only once none of its plans needs you,
   assert.deepEqual(settled(done), [["done", true]]);
   assert.deepEqual(settled(open), [["open", false]]);
   assert.deepEqual(settled(open, done), [["done", false]], "a write-up finished since doesn't end the plan it's on");
+});
+
+test("a doc whose answers all went stops asking by itself, also when Docs never heard that they did", async () => {
+  const { needsYou } = await loadMod("tc-docs/docs.js"),
+    { state } = await loadMod("tc-docs/store.js"),
+    { keepAnswers } = await loadMod("../shared/doc-answers.js"),
+    page = await open(),
+    asks = () => needsYou(page.docs.doc(), state()),
+    went = (letter) => ({ pick: letter, sent: Date.now(), asked: { to: "t9" } });
+  keepAnswers(page.docs.doc(), { said: { [page.q[0]]: went("b") } });
+  follow([page.docs.doc()]);
+  assert.ok(asks(), "one of two");
+  keepAnswers(page.docs.doc(), { said: { [page.q[0]]: went("b"), [page.q[1]]: went("a") } });
+  follow([page.docs.doc()]); // No session is on it.
+  assert.ok(!asks());
+});
+
+test("a doc that heard late that its answers went, or was saved again since, doesn't ask again once HQ rests", async () => {
+  const { needsYou } = await loadMod("tc-docs/docs.js"),
+    { state } = await loadMod("tc-docs/store.js"),
+    { keepAnswers } = await loadMod("../shared/doc-answers.js"),
+    page = await open({
+      body: PICKS.replace("needs you: two questions", "needs you: 20, which way it goes, and 21, whether it is here"),
+      terminals: [working],
+    }),
+    doc = page.docs.doc(),
+    went = (letter) => ({ pick: letter, sent: doc.at - 60_000, asked: { to: working.address, begun: true } });
+  keepAnswers(doc, { said: { [page.q[0]]: went("b"), [page.q[1]]: went("a") }, ready: doc.verdict.text });
+  for (const terminal of [working, resting, resting]) {
+    host.state.terminals = [terminal];
+    for (const minutes of [0, 3, 6]) follow([doc], Date.now() + minutes * MIN);
+    assert.ok(!needsYou(doc, state()));
+  }
+});
+
+test("its session wording the ask another way doesn't make an answered doc ask again, and a new number does", async () => {
+  const page = await answered(picked);
+  host.state.terminals = [resting];
+  await page.edit("needs you: two questions", "needs you: questions 20 and 21");
+  for (const minutes of [0, 2, 3, 5]) page.look(minutes);
+  assert.ok(!page.asks());
+  await page.edit("needs you: questions 20 and 21", "needs you: question 30");
+  for (const minutes of [6, 8, 9, 11]) page.look(minutes);
+  assert.ok(page.asks());
+});
+
+test("the top of an answered doc says what you picked, in those words for one and by number for more", async () => {
+  const one = PICKS.replace(/\n## 21[\s\S]*$/, "\n"),
+    top = (page) => text(page.draw());
+  const page = await open({ body: one });
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
+  assert.match(top(page), /You picked 20BThe readerUndo/);
+  assert.equal(page.at("clear-it"), null);
+  await page.click("undo-done");
+  assert.match(top(page), /Needs you/);
+  const both = await open();
+  await both.click(both.choice(0, "a"));
+  await both.click(both.choice(1, "a"));
+  await both.click("answers-send");
+  assert.match(top(both), /You picked 20A and 21AUndo/);
+  const by = await open();
+  (await loadMod("tc-docs/store.js")).setDone(by.docs.doc(), true);
+  assert.match(top(by), /Done.*Undo/s, "one you cleared yourself");
 });

@@ -201,7 +201,6 @@ test("a card goes where its answer is given: the doc at its question, the sessio
   assert.equal(at("needs-q-go"), null, "only the first is open");
   click("needs-doc 1-go");
   click("needs-doc 1-card");
-  click("needs-doc 1-done");
   ["q", "a", "h", "t"].forEach((id, i) =>
     later((i + 1) * 1000, () => {
       click(`needs-${id}-card`);
@@ -216,7 +215,6 @@ test("a card goes where its answer is given: the doc at its question, the sessio
   assert.deepEqual(said(), [
     ["tc-docs.read=/docs/1.md"],
     ["tc-docs.read=/docs/1.md"],
-    [`tc-docs.asked-done=${JSON.stringify({ path: "/docs/1.md", ask: "Pick 1" })}`],
     ["tc-docs.read=/docs/r.md#165"],
     ["pane.focus", { pane: "p9" }],
     ["pane.focus", { pane: "p10" }],
@@ -448,7 +446,7 @@ test("the session a failed send names is a link to it on the open card, while it
   assert.deepEqual(said().at(-1), ["pane.focus", { pane: "p9" }]);
 });
 
-test("in a narrow pane the answers keep room for their words, and a doc's two buttons stand under each other", async () => {
+test("in a narrow pane the answers keep room for their words", async () => {
   const wideName = answered("7", { to: "invoice-export", picked: "a" }),
     page = await mod({ ...shared(asks([wideName, { ...doc(1) }]), work()), width: 340 }),
     row = () => page.at("needs-question 7-answer-a");
@@ -457,8 +455,6 @@ test("in a narrow pane the answers keep room for their words, and a doc's two bu
   const tall = style(row(), "h");
   need([answered("7", { to: "invoice-export" }), doc(1)]);
   assert.equal(style(row(), "h"), tall, "a pick moves nothing");
-  page.click("needs-doc 1-card");
-  assert.notEqual(style(page.at("needs-doc 1-acts"), "items_start"), undefined);
 });
 
 test("a button that names a session is as wide as the name takes, and no wider than its card", async () => {
@@ -474,14 +470,6 @@ test("a button that names a session is as wide as the name takes, and no wider t
   page.docs.width = 1200;
   assert.ok(style(go(), "w") > narrow);
   assert.equal(go().tip, undefined, "whole, so there's nothing to add");
-});
-
-test("a doc marked as done on its card makes room for the next one at once", async () => {
-  const page = await mod(shared(asks([doc(1), answered("8")]), work()));
-  page.click("needs-doc 1-done");
-  pointer(page)(true);
-  need([answered("8")]);
-  assert.ok(page.at("needs-question 8-answers"));
 });
 
 test("a stopped agent's card says what it has in hand, and nothing where that isn't known", async () => {

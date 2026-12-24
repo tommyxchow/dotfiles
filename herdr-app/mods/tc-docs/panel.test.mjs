@@ -102,6 +102,7 @@ async function open(files = DOCS, { width = 1400, ...state } = {}) {
   hush(0); // The last test's page can still be sliding.
   return page(width);
 }
+let opened = null; // The last page made.
 let docsMod = null; // The module the last page came from, for a second page that shares it.
 async function page(width = 1400) {
   const loaded = await loadMod("tc-docs/main.js"),
@@ -118,6 +119,7 @@ async function page(width = 1400) {
   docs.width = width;
   const { PageBar } = await loadMod("../shared/page-bar.js"),
     row = new PageBar(cx);
+  opened = docs;
   return { docs, cx, row, files: host.state, draw: () => withRow(docs, row, cx) };
 }
 // The page under the row that tc-pane draws in its header, whose presses the page hears at once.
@@ -138,10 +140,14 @@ function askedThen({ docs }) {
   const all = host.state.shared["tc.docs.answers"];
   for (const { key, at } of docs) if (all?.[key]?.asks) all[key] = { ...all[key], asks: { ...all[key].asks, at } };
 }
-// Presses Mark as done on a red card, which is there for a press only once the pointer is on the card.
+// Marks a doc done from its menu in the list, by a right click on it.
 function markDone(draw, id, cx) {
-  find(draw(), `card-${id}-lift`).handlers.on_hover(true, cx);
-  click(find(draw(), `done-${id}`), cx);
+  const { pane, height } = opened;
+  find(draw(), `doc-${id}`).handlers["on_mouse_down right"]({ position: { x: 500, y: 300 } }, cx);
+  draw();
+  Object.assign(opened, { pane: { x: 0, y: 0, width: 1400, height: 900 }, height: 900 });
+  click(find(draw(), "row-done"), cx);
+  Object.assign(opened, { pane, height });
 }
 
 // Loads of the docs whose waits a test ends itself: `load()` starts one, with its own waits in `load.waits`. Each look at
@@ -2580,7 +2586,6 @@ async function waiting(
     row,
     point,
     leave,
-    button: (name) => find(draw(), `done-${key(name)}`),
     list: () => text(find(draw(), "docs-list")),
   };
 }
@@ -2750,12 +2755,12 @@ test("Mark all as done clears what still waits into one line, whose Undo brings 
     "oldest.md": "# Oldest\n\nVerdict: needs you: pick three.\n",
     "new.md": "# New\n\nVerdict: needs you: pick now.\n",
   };
-  const { docs, draw, cx, point, button, list } = await waiting(files),
+  const { docs, draw, cx, point, list } = await waiting(files),
     needs = () => host.state.shared["tc.docs.needs"].map((d) => d.title).sort();
   docs.doc(key("new.md")).at = Date.now();
   askedThen(docs);
   point("old.md");
-  click(button("old.md"), cx);
+  markDone(draw, key("old.md"), cx);
   assert.equal(text(find(draw(), "waiting-all")).trim(), "Mark all as done");
 
   click(find(draw(), "waiting-all"), cx);
@@ -2830,13 +2835,13 @@ test("a doc keeps the time it asked through edits, until it asks something else"
 });
 
 test("the last one marked done takes Still waiting with it, once the pointer has left the list", async () => {
-  const { draw, cx, point, leave, button, list } = await waiting(),
+  const { draw, cx, point, leave, list } = await waiting(),
     waits = keeps(cx),
     folding = () => style(find(draw(), "section-waiting-fold"), "h") !== undefined;
   comes(draw, cx);
   for (const name of ["old.md", "older.md"]) {
     point(name);
-    click(button(name), cx);
+    markDone(draw, key(name), cx);
   }
   assert.match(list(), /Still waiting(?!\d).*Old.*Older/s, "both there, and neither counted");
   skipped += 2000;
@@ -4182,35 +4187,6 @@ test("a card on Home that recommends one answer never sends another its doc reco
   assert.equal(label(), "Answer");
 });
 
-test("Mark done on a card on Home leaves a doc that asks something else by then", async () => {
-  const body = (ask) => `# Menu\n\nVerdict: needs you: ${ask}\n`,
-    files = { "a.md": body("pick a `color`.") },
-    { docs, draw, cx } = await open(files, here);
-  const { askOf } = await loadMod("tc-docs/questions.js"),
-    [doc] = docs.docs,
-    done = () => Boolean(host.state.shared["tc.docs"].done?.[doc.key]);
-  host.state.shared["tc.home.needs"] = {
-    at: Date.now(),
-    open: 1,
-    older: 0,
-    quiet: null,
-    items: [{ id: "d", kind: "doc", title: askOf(doc).replaceAll("`", ""), at: Date.now(), path: doc.path }],
-  };
-  docs.show("home", cx);
-  find(draw(), "needs-d-lift").handlers.on_hover(true, cx);
-  const press = async () => {
-    host.ran.length = 0;
-    click(find(draw(), "needs-d-done"), cx);
-    await docs.hear(host.ran.at(-1)[0].replace("tc-docs.", ""), cx);
-  };
-  files["a.md"] = body("approve deleting the backups.");
-  await press();
-  assert.equal(done(), false);
-  files["a.md"] = body("pick a `color`.");
-  await press();
-  assert.equal(done(), true);
-});
-
 test("one question's recommended answer goes out from its card, and a note says where", async () => {
   const sent = [],
     notes = [];
@@ -5302,4 +5278,28 @@ test("what every panel hears of a press waits until the page is in, or until you
     ["asks.md", "two.md"],
     "and so is the one before a page you close at once",
   );
+});
+
+test("the menu at the end of a doc's row marks it done and not done, and a doc that asks for nothing has no such line", async () => {
+  const asks = "# Phone\n\nVerdict: needs you: try it on your phone\n",
+    { docs, draw, cx, row } = await open(
+      { "ask.md": asks, "good.md": "# Good\n\nVerdict: good, nothing for you\n" },
+      here,
+    ),
+    line = () => {
+      row.look.setOpen(true, cx);
+      return find(draw(), "mark-done");
+    },
+    needs = () => host.state.shared["tc.docs.needs"].map(({ title }) => title);
+  docs.show(key("ask.md"), cx);
+  for (const [says, left] of [
+    ["Mark as done", []],
+    ["Mark as not done", ["Phone"]],
+  ]) {
+    assert.equal(text(line()).trim(), says);
+    click(line(), cx);
+    assert.deepEqual(needs(), left);
+  }
+  docs.show(key("good.md"), cx);
+  assert.equal(line(), null);
 });

@@ -41,7 +41,8 @@ import {
   askedAgain,
   cameBack,
   hasBegun,
-  hasStopped,
+  goneBack,
+  hasLeft,
   isOut,
   isReworded,
   isUnsent,
@@ -809,16 +810,18 @@ export class Answering {
     if (Object.keys(answers).length || Object.keys(docs).length)
       keepOwn({ said: { ...said, ...answers }, links: { ...links, ...docs } });
   }
-  // One sent back asks again once its session stops with the same choices. A doc's own is up to Docs.
+  // One sent back asks again once its session has closed. A doc's own is up to Docs.
   follow(groups) {
     this.catchUp();
     for (const group of groups)
       for (const ask of group.asks.filter((one) => !one.doc)) {
-        const answer = this.answer(ask);
+        const answer = this.answer(ask),
+          here = goneBack(answer);
+        if (here) this.keep(ask, here);
         if (!isOut(answer)) continue;
         const begun = hasBegun(answer);
         if (begun !== Boolean(answer.asked?.begun)) this.keep(ask, { ...answer, asked: { ...answer.asked, begun } });
-        if (hasStopped({ ...answer, asked: { ...answer.asked, begun } })) this.keep(ask, cameBack(answer));
+        if (hasLeft({ ...answer, asked: { ...answer.asked, begun } })) this.keep(ask, cameBack(answer));
       }
   }
 

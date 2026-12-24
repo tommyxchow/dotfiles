@@ -659,9 +659,9 @@ export class PageBar {
     );
   }
 
-  // How the doc looks, in one menu. Each font's name is in that font, and picking one or the width leaves it open, so one press after
-  // another compares them on the doc under it. Its button was "Aa", which read as the font alone.
-  more(t, { font: family, wide }) {
+  // How the doc looks, in one menu, and the way out for one that still asks for what you did elsewhere. Each font's name is in that
+  // font, and picking one or the width leaves it open, so one press after another compares them on the doc under it. Its button was "Aa", which read as the font alone.
+  more(t, { font: family, wide, done }) {
     const windows = app()?.platform === "windows",
       faces = FONTS.map((font) => facesOf(font, windows).text);
     const fonts = FONTS.map((font, i) => ({
@@ -686,12 +686,21 @@ export class PageBar {
         ? { end: div().text_color(lookOf(t).faint).child("Needs a wider pane") }
         : { on: wide, action: () => this.press("wide") }),
     };
-    return this.look.render(t, svg(`${OWN}/ellipsis.svg`).size(ICON), [...fonts, width], {
-      width: 260,
-      tip: "Font and width",
-      align: "right",
-      icon: true,
-    });
+    const mark =
+      done == null
+        ? []
+        : [{ id: "mark-done", label: done ? "Mark as not done" : "Mark as done", action: () => this.press("done") }];
+    return this.look.render(
+      t,
+      svg(`${OWN}/ellipsis.svg`).size(ICON),
+      [...fonts, { ...width, line: mark.length > 0 }, ...mark],
+      {
+        width: 260,
+        tip: mark.length ? "Font, width and more" : "Font and width",
+        align: "right",
+        icon: true,
+      },
+    );
   }
   // Where the page is, and the other places it could be, over a doc too. One that can't work is off, and says why. The tick is on where pages open
   // from now on, as its heading says: where this one is now can only be guessed once a pane has been dragged.
