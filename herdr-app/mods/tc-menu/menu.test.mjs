@@ -118,24 +118,31 @@ test("a space's color is picked by hand or by the arrow keys, and Escape folds t
 });
 
 const PAGES = ["Home", "Agents", "Docs", "Activity", "Files", "Changes"];
-test("the + menu starts an agent by click or by its number, and one that isn't installed can't be picked", async () => {
-  const known = [agent("claude"), agent("opencode"), agent("codex", false), agent("pi", false), agent("amp", false)];
+test("the + menu offers only Claude Code and OpenCode, by click or by number, whatever else is installed", async () => {
+  const known = [agent("claude"), agent("gemini"), agent("codex", false), agent("opencode"), agent("pi", false)];
   const menu = await open({ tab: "new" }, { shared: { "new-menu.agents": { "": known } }, knownAgents: known });
   assert.deepEqual(menu.names(), [
     "Terminal",
     "claude1",
     "opencode2",
-    "codexnot installed",
-    "pinot installed",
     ...PAGES,
     "New space",
     "New worktree",
     "Open worktree",
   ]);
-  menu.keys("2");
-  menu.click("menu-agent-codex");
-  menu.keys("3");
+  menu.keys("2", "3");
   assert.deepEqual(menu.ran(), [["tab.new", { space: "s1", argv: ["opencode"] }]]);
+});
+
+test("the + menu leaves out the one that isn't installed, and names both when neither is", async () => {
+  const agentsOf = async (...known) =>
+    (await open({ tab: "new" }, { knownAgents: known })).names().slice(1, -PAGES.length - 3);
+  assert.deepEqual(await agentsOf(agent("claude"), agent("opencode", false), agent("gemini")), ["claude1"]);
+  const menu = await open({ tab: "new" }, { knownAgents: [agent("claude", false), agent("opencode", false)] });
+  assert.deepEqual(menu.names().slice(1, 3), ["claudenot installed", "opencodenot installed"]);
+  menu.click("menu-agent-claude");
+  menu.keys("1");
+  assert.deepEqual(menu.ran(), []);
 });
 
 test("Rename asks in our own box, for a pane, a tab and a space", async () => {

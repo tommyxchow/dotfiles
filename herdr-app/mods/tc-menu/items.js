@@ -103,13 +103,18 @@ const pages = [
   ...PANELS.map((panel) => ({ ...panel, go: openPanelTab })),
 ];
 
-// The + button's. `agents` is what the computer has, most picked first.
-const NOT_THERE = 2; // How many it names that aren't installed, so it's plain that more can be.
-export function newRows(t, agents, failed) {
+// The agents the + menu can start, by Herdr's own name for each (`key` in what knownAgents gives). Herdr knows about
+// twenty and has no setting to leave one out, so this is that list: to have one back, add its name.
+const STARTS = ["claude", "opencode"];
+
+// The + button's. `known` is every agent Herdr knows, most picked first. One that isn't installed shows only when none is,
+// so it's plain what's missing.
+export function newRows(t, known, failed) {
   const space = spaces().find((one) => one.active)?.id,
     off = !space;
-  const installed = agents.filter((agent) => agent.installed),
-    others = failed ? [] : agents.filter((agent) => !agent.installed).slice(0, NOT_THERE);
+  const agents = known.filter((agent) => STARTS.includes(agent.key)),
+    installed = agents.filter((agent) => agent.installed),
+    offered = installed.length || failed ? installed : agents;
   const agent = (one, i) => ({
     id: `agent-${one.key}`,
     label: one.name,
@@ -122,7 +127,7 @@ export function newRows(t, agents, failed) {
         }
       : { hint: "not installed", off: true }),
   });
-  const list = [...installed, ...others].map(agent);
+  const list = offered.map(agent);
   if (failed) list.push({ id: "agents-failed", label: "Couldn't check which agents are installed", off: true });
   else if (!agents.length)
     list.push({ id: "agents-checking", label: "Checking which agents are installed…", off: true });
