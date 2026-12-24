@@ -1,6 +1,6 @@
 // Where the docs come from, and what this machine remembers about reading them.
 
-import { home, readTextFile, shared, setShared, appHome } from "herdr";
+import { home, readTextFile, run, shared, setShared, appHome } from "herdr";
 import * as fs from "fs/promises";
 import { aboutOf } from "./about.js";
 import { capital } from "./shared/decision.js";
@@ -183,25 +183,20 @@ const STUCK = 5000,
   TOGETHER = 500;
 let firstAt = null, // When the first read last got on, while there's one.
   firstFrom = 0,
-  firstIn = null, // Until its list is in.
   overtaken = 0; // How many stopped getting on before it.
 export async function loadDocs(wait = async () => {}, { opens = false, meanwhile = () => {} } = {}) {
   const had = latest,
     together = opens && firstAt !== null && Date.now() - firstFrom < TOGETHER;
-  // Woken by the list itself too: as Herdr starts, no timer runs for most of a second after it's in.
-  while (!latest && firstAt !== null && Date.now() - firstAt < STUCK * 2 ** overtaken)
-    await (firstIn ? Promise.race([wait(), firstIn]) : wait());
+  // Never on a promise the panel that reads keeps: what comes after one goes on with that panel's storage (`hear` in tell.js).
+  while (!latest && firstAt !== null && Date.now() - firstAt < STUCK * 2 ** overtaken) await wait();
   if (latest && together) return latest;
   if (latest) {
     if (!had) meanwhile(latest);
     return readDocs(wait);
   }
   if (firstAt !== null) overtaken++;
-  let done;
-  const came = new Promise((is) => (done = is));
   try {
     firstAt = firstFrom = Date.now();
-    firstIn = came;
     return await readDocs(async () => {
       await wait();
       firstAt = Date.now();
@@ -209,8 +204,7 @@ export async function loadDocs(wait = async () => {}, { opens = false, meanwhile
   } finally {
     firstAt = null;
     overtaken = 0;
-    if (firstIn === came) firstIn = null; // One that's over would wake them without end.
-    done();
+    if (latest) run("tc-docs.listed"); // As Herdr starts, no timer runs for most of a second after it's in, and a command does.
   }
 }
 

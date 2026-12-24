@@ -131,7 +131,7 @@ test("one press opens a doc's tab while the pointer has been on a tab with quest
     over = true;
     return row;
   };
-  for (const { key } of [asking, other])
+  for (const { key } of [other, asking])
     for (const [button, says] of [
       ["on_click", "open"],
       ["on_mouse_down middle", "close"],
@@ -141,5 +141,6 @@ test("one press opens a doc's tab while the pointer has been on a tab with quest
       find(drawn(), `tab-${key}`).handlers[button]({}, { ...cx(), stop_propagation() {} });
       await settle();
       assert.deepEqual(host.ran.at(-1), [`tc-docs.to=p press=${says}=${key}`, undefined]);
+      if (says === "close") assert.equal(find(drawn(), `tab-${key}`), null, "gone with the press");
     }
 });

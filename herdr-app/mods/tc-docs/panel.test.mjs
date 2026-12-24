@@ -103,6 +103,8 @@ async function open(files = DOCS, { width = 1400, ...state } = {}) {
   hush(0); // The last test's page can still be sliding.
   return page(width);
 }
+// What Herdr was asked to do with its panes and tabs, without the word to the page that it's asked for something.
+const moves = () => host.ran.filter(([command]) => !command.endsWith(" asked"));
 let opened = null; // The last page made.
 let docsMod = null; // The module the last page came from, for a second page that shares it.
 async function page(width = 1400) {
@@ -367,11 +369,11 @@ test("a page on screen turns to a doc asked for elsewhere before it's drawn agai
     });
   openDoc(`${PLANS}/report.md`);
   assert.equal(host.state.shared["tc.docs.open"].pane, "p2");
-  await settle();
+  await passOn();
   assert.equal(docs.doc()?.title, "The report", "with no draw and no tick");
   docs.me = "p3";
   openDoc(`${PLANS}/asks.md`);
-  await settle();
+  await passOn();
   assert.equal(docs.doc()?.title, "The report");
 });
 
@@ -386,7 +388,7 @@ test("a page asked for a doc uses its cx before it takes it, which is where a co
   cx.notify = () => order.push("cx");
   docs.takeHandoff = () => order.push("takes it");
   openDoc(`${PLANS}/report.md`);
-  await settle();
+  await passOn();
   // Up to there only: the page's own work in the background uses its cx too, before or after.
   assert.deepEqual(order.slice(0, order.indexOf("takes it") + 1).slice(-2), ["cx", "takes it"]);
 });
@@ -988,12 +990,12 @@ test("a page's button opens it in its own tab, or under the session, which keeps
   host.ran.length = 0;
   click(button(draw(), "home"), cx);
   assert.deepEqual(
-    [host.ran, host.state.shared["tc.docs.open"].page, host.state.shared["tc.docs.shows"].p2],
+    [moves(), host.state.shared["tc.docs.open"].page, host.state.shared["tc.docs.shows"].p2],
     [[], "home", "home"],
     "another page's takes its place where it is",
   );
   for (const page of ["home", "docs", "docs"]) click(button(draw(), page), cx);
-  assert.deepEqual(host.ran, [], "and pressed again it closes nothing");
+  assert.deepEqual(moves(), [], "and pressed again it closes nothing");
 });
 
 test("a page on half the window has a × of its own that closes only that half, and one in its own tab has none", async () => {
@@ -1106,7 +1108,8 @@ test("a tab the command palette made shows the page it names, or gives way to th
   for (let i = 0; i < 4; i++) {
     late.page.render(late.cx);
     late.page.findOwnPane(late.cx);
-    ran.push(...host.ran.splice(0));
+    ran.push(...moves());
+    host.ran.length = 0;
   }
   assert.deepEqual(ran, [
     ["tab.select", { id: "tab1" }],
@@ -1373,7 +1376,7 @@ test("a page opened in its own tab moves back to the terminal it was opened from
   host.ran.length = 0;
   docs.taken = 0;
   openDoc(`${PLANS}/asks.md`);
-  assert.deepEqual(host.ran, [["tab.select", { id: "tab2" }]]);
+  assert.deepEqual(moves(), [["tab.select", { id: "tab2" }]]);
   host.state.focused = { tab: "tab2", pane: "p3" };
   for (const tick of [...cx.ticks, ...cx.ticks]) tick(cx);
   host.ran.length = 0;
@@ -1735,6 +1738,7 @@ test("a Markdown file from outside the docs folders opens to be read, and never 
   docs.show(key("report.md"), cx);
 
   openDoc(path);
+  await passOn();
   for (let i = 0; i < 100 && docs.active !== "~/code/CLAUDE.md"; i++) {
     for (const tick of cx.ticks) tick(cx);
     await new Promise((done) => setTimeout(done, 2));
@@ -2983,7 +2987,7 @@ test("a change's picture opens over the page that's on screen, or over Home with
   click(button(row.draw(), "home"), row.cx);
   openPicture("/d/two.png");
   const want = host.state.shared["tc.docs.open"];
-  assert.deepEqual([host.ran, want.page, want.stays], [[], "home", true]);
+  assert.deepEqual([moves(), want.page, want.stays], [[], "home", true]);
   const { docs, draw, cx } = await open(DOCS, { ...here, panes: host.state.panes });
   assert.equal(docs.turnsNow({ ...want, picture: undefined }), true);
   assert.equal(docs.turnsNow(want), false, "a file never opens in the middle of a draw");
@@ -3544,20 +3548,136 @@ test("the open docs' tabs are one width whatever they say, and closing one chang
   assert.notDeepEqual(widths(1, 1000), [DOC_MOST]);
 });
 
-test("a press in the row over the page turns it before Herdr runs anything, and is Herdr's to pass on where no page hears it", async () => {
-  const p = await stepping(),
+// Herdr gives each panel a storage of its own, and code that another panel sets off runs with that one's, here `theirs`. What it asks
+// of Herdr gets to the page with the page's.
+async function fromElsewhere(act, theirs) {
+  const mine = globalThis.localStorage;
+  host.ran = [];
+  globalThis.localStorage = theirs;
+  try {
+    act();
+    await settle();
+  } finally {
+    globalThis.localStorage = mine;
+  }
+  await passOn();
+}
+// Gives the page the commands asked of Herdr for it, as Herdr does.
+async function passOn() {
+  for (const [command] of host.ran.splice(0))
+    if (command.startsWith("tc-docs.")) {
+      host.command(command);
+      await settle();
+    }
+}
+
+test("a middle click on a doc's tab closes that doc and no other, once or four times fast, whichever panel the row is drawn by", async () => {
+  const files = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`d${n}.md`, `# Doc ${n}\n\nWords.\n`])),
+    p = await stepping(files),
     { PageBar } = await loadMod("../shared/page-bar.js"),
     row = new PageBar(p.cx),
-    pressIn = async (pane) => {
-      host.ran = [];
-      row.pane = pane;
-      row.press("next-ask");
-      await settle();
-      return host.ran.filter(([command]) => command.startsWith("tc-docs."));
-    };
-  p.docs.me = "pressed"; // No other test's page has this name: one that's still in memory would take the press.
-  assert.deepEqual([await pressIn("pressed"), p.title()], [[], "Three"]);
-  assert.deepEqual([await pressIn("p9"), p.title()], [[["tc-docs.to=p9 press=next-ask", undefined]], "Three"]);
+    theirs = storage({ open: JSON.stringify([key("d1.md")]) }), // What an older press left in the storage of the row's panel.
+    click = (name) => row.press(`close=${key(name)}`);
+  p.docs.me = row.pane = "clicked"; // No other test's page has this name: one that's still in memory would take the press.
+  for (const name of Object.keys(files)) p.docs.show(key(name), p.cx);
+  const all = p.names();
+  await fromElsewhere(() => click("d3.md"), theirs);
+  assert.deepEqual(
+    p.names(),
+    all.filter((name) => name !== "d3.md"),
+  );
+  await fromElsewhere(() => ["d4.md", "d5.md", "d6.md", "d7.md"].forEach(click), theirs);
+  assert.deepEqual([p.names().sort(), p.title()], [["d1.md", "d2.md", "d8.md", "d9.md"], "Doc 9"]);
+  assert.deepEqual(
+    JSON.parse(theirs.getItem("open")),
+    [key("d1.md")],
+    "nothing of the page's is put in another panel's storage",
+  );
+});
+
+test("a tab goes with the click that closes it, so the next click is on another, and is back when its doc never closed", async (t) => {
+  const { PageBar } = await loadMod("../shared/page-bar.js"),
+    keys = ["one", "two", "three", "four"];
+  host.reset({});
+  const cx = context(),
+    row = new PageBar(cx),
+    start = Date.now();
+  let gone = 0;
+  t.mock.method(Date, "now", () => start + gone);
+  const late = [];
+  cx.timer.after = (ms, fn) => ms === 3000 && late.push(fn);
+  row.width = 1200;
+  row.room = 1000;
+  // The page hasn't answered yet, so it goes on saying all four.
+  const says = {
+      page: "docs",
+      docs: keys.map((key) => ({ key, name: key, title: key, on: key === "three" })),
+      tools: null,
+    },
+    tabs = () => {
+      const el = row.draw(row.motion.on(theme(), cx), { pane: "p1", tab: "t1" }, says, cx);
+      return keys.map((key) => find(el, `tab-${key}`)).filter(Boolean);
+    },
+    names = () => tabs().map((node) => node.elementId.slice(4)),
+    lit = () => row.left(says.docs, false, cx).filter((doc) => doc.on),
+    third = () => tabs()[2].handlers["on_mouse_down middle"]({}, cx);
+  assert.deepEqual(names(), keys);
+  third();
+  assert.deepEqual([names(), lit().map((doc) => doc.key)], [["one", "two", "four"], ["four"]]);
+  third();
+  assert.deepEqual([names(), lit().map((doc) => doc.key)], [["one", "two"], ["two"]]);
+  assert.deepEqual(
+    host.ran.map(([command]) => command).filter((command) => command.startsWith("tc-docs.")),
+    ["tc-docs.to=p1 press=close=three", "tc-docs.to=p1 press=close=four"],
+  );
+  assert.equal(late.length, 1, "it draws itself again once that's over");
+  gone = 3000;
+  assert.deepEqual(names(), keys);
+  third();
+  says.docs.push({ key: "five", name: "five", title: "five", on: false });
+  says.reading = true;
+  gone = 9000;
+  assert.deepEqual(names(), ["one", "two", "four"], "the page is still reading its docs, and closes it after");
+  says.reading = false;
+  for (const doc of says.docs) doc.on = doc.key === "one";
+  names();
+  third();
+  for (const doc of says.docs) doc.on = doc.key === "four";
+  assert.ok(names().includes("four"), "opened again meanwhile, it's up");
+});
+
+test("a file from outside the docs keeps its tab as others open and close, and its tab closes and opens it", async () => {
+  const p = await stepping(),
+    out = "~/code/README.md";
+  p.docs.visitors.set(out, {
+    ...p.docs.doc(),
+    key: out,
+    path: "/fake/home/code/README.md",
+    title: "Read me",
+    visits: true,
+  });
+  p.docs.show(out, p.cx);
+  p.docs.show(key("two.md"), p.cx);
+  p.docs.show(key("three.md"), p.cx);
+  assert.deepEqual(p.names(), ["one.md", "README.md", "two.md", "three.md"]);
+  p.docs.runCommand(`open=${out}`, p.cx);
+  assert.equal(p.title(), "Read me");
+  p.docs.runCommand(`close=${out}`, p.cx);
+  assert.deepEqual([p.names(), p.title()], [["one.md", "two.md", "three.md"], "Two"]);
+  assert.ok(!localStorage.getItem("open").includes("README"));
+});
+
+test("a doc opened from the sidebar joins the ones that are open, and brings and drops none", async () => {
+  const p = await stepping(TRIO, {
+      focused: { tab: "tab1", pane: "p1" },
+      panes: [{ pane: "p1", mod: "tc-docs", tab: "tab1" }],
+    }),
+    { openDoc } = await loadMod("../shared/docs-open.js"),
+    theirs = storage({ open: JSON.stringify([key("two.md")]) });
+  p.docs.me = "p1";
+  await fromElsewhere(() => openDoc(`${PLANS}/three.md`), theirs);
+  assert.deepEqual([p.names(), p.title()], [["one.md", "three.md"], "Three"]);
+  assert.deepEqual(JSON.parse(theirs.getItem("open")), [key("two.md")]);
 });
 
 // Two tabs of the page, both open at once in a window whose tabs act as Herdr's do: only the shown one draws.
@@ -4854,34 +4974,40 @@ test("a doc isn't shown early in a tab that was left on another page", async () 
   assert.equal(docs.docs.length, 2);
 });
 
-test("a page's row keeps its tabs until the docs are read, and still says where you went meanwhile", async () => {
+test("a page's row keeps its tabs until the docs are read, with what it knew of each, and still says where you went meanwhile", async () => {
   const { docs, cx, draw, list } = await starting(),
     row = () => saidOf("tc.docs.bar").p1,
-    tabs = [{ key: "one", on: true }, { key: "two" }],
-    left = { p1: { page: "docs", docs: tabs } },
+    on = () => row().docs.map((tab) => [tab.key, tab.on, tab.asks]),
+    [first, second] = docs.open,
+    asks = { key: first, name: "First", title: "First", on: docs.active === first, unsent: 2, asks: true },
     [early] = docs.early;
   draw();
   globalThis.tcKept.facts.clear();
-  host.state.shared["tc.docs.bar"] = left;
+  host.state.shared["tc.docs.bar"] = { p1: { page: "docs", docs: [asks], tools: { find: true } } };
   docs.early = null; // The page learns its tab, and its row is due, before that doc is read.
+  for (const read of [null, [early]]) {
+    docs.early = read;
+    docs.sayBar();
+    assert.deepEqual(on(), [
+      [first, docs.active === first, true],
+      [second, docs.active === second, false],
+    ]);
+    assert.deepEqual([row().tools, row().docs[0].unsent], [{ find: true }, 2]);
+  }
+  docs.error = "busy";
   docs.sayBar();
-  assert.equal(saidOf("tc.docs.bar"), left);
-  docs.early = [early];
-  docs.sayBar();
-  assert.equal(saidOf("tc.docs.bar"), left);
+  assert.equal(row().reading, false, "a read that failed holds back no tab that was closed meanwhile");
+  docs.error = null;
   docs.show("home", cx);
   docs.sayBar();
-  assert.equal(row().page, "home");
-  assert.deepEqual(
-    row().docs.map(({ key, on }) => [key, on]),
-    [
-      ["one", false],
-      ["two", false],
-    ],
-  );
+  assert.deepEqual([row().page, row().reading], ["home", true]);
+  assert.deepEqual(on(), [
+    [first, false, true],
+    [second, false, false],
+  ]);
   await list();
   docs.sayBar();
-  assert.notEqual(row().docs[0].key, "one");
+  assert.equal(row().docs[0].unsent, 0, "and then what they are now");
 });
 
 test("a page opened for another doc waits for it, and doesn't show the one it was left on", async () => {

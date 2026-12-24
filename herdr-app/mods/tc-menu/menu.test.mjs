@@ -253,7 +253,7 @@ test("the + menu opens a page in a tab, and goes to the tab this space has for i
   const pick = async (row, state = {}) => {
     const menu = await open({ tab: "new" }, { ...space, panes: [term], ...state });
     menu.click(`menu-page-${row}`);
-    return menu.ran();
+    return menu.ran().filter(([command]) => !command.endsWith(" asked")); // The page hears it's asked for something besides.
   };
   assert.deepEqual(await pick("docs"), [["tab.new", { mod: "tc-docs", name: "Docs" }]]);
   // Another page keeps its tab, one beside a terminal isn't a tab of its own, and the one on screen already is where you are.

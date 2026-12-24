@@ -144,10 +144,10 @@ import { named as naming, programAt } from "./shared/session-line.js";
 import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { allSays, byWho, inboxAsks, openInInbox, outsideDocs, talksWith, toSend } from "./onward.js";
 import { SendBar, typeInto } from "./typing.js";
-import { PLANS, asksNow } from "./shared/docs-page.js";
+import { DOC_LIST, PLANS, asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { TO_SEND } from "./shared/home-data.js";
-import { hear, news, saveKept, told } from "./shared/tell.js";
+import { hear, news, saveKept } from "./shared/tell.js";
 import {
   elsewhere as saysElsewhere,
   here,
@@ -222,7 +222,7 @@ import { inkArea, isBeside } from "./ink.js";
 import { Pen, RED, marksOf } from "./pen.js";
 import { RightMenu } from "./right-menu.js";
 import { switchMark, switchTip } from "./shared/changed.js";
-import { PRESSED, PageRow, barIn, isZoomed, keepsKeys, pastContents, rowKey, sayBar } from "./shared/page-bar.js";
+import { PageRow, barIn, isZoomed, keepsKeys, pastContents, rowKey, sayBar } from "./shared/page-bar.js";
 import { sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
 import {
@@ -828,17 +828,6 @@ export default class Docs extends View {
       this.takeHandoff(cx);
     } // The row's list is here already, so no other doc flashes by.
     hear(this, cx, [LAMPS, WHY, TESTING], (cx) => cx.notify());
-    hear(this, cx, [HANDOFF], (cx) => {
-      cx.notify(); // First, since it ends a copy that was replaced, which would open what it had open again.
-      this.takeHandoff(cx);
-    });
-    hear(this, cx, [PRESSED], (cx) => {
-      const press = told(PRESSED);
-      if (press.taken || !this.docs || !this.heard(press.command)) return; // With no list yet it goes by Herdr's command, which waits for that.
-      cx.notify(); // First, as above.
-      press.taken = true;
-      this.obey(press.command, cx);
-    });
     // Your answer in the Inbox can change where the bar goes on to, or how many it sends.
     hear(this, cx, [TO_SEND], (cx) => {
       const { doc, how, says } = this.on ?? {};
@@ -916,6 +905,10 @@ export default class Docs extends View {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
         try {
+          if (command === "listed") {
+            this.firstList(lastDocs(), cx);
+            continue;
+          }
           const waits = !this.docs;
           if (waits) this.unheard = command; // One sent as the page opens waits for its docs, and `listIn` does it.
           while (!this.docs && !this.error) await cx.sleep(20);
@@ -1012,6 +1005,10 @@ export default class Docs extends View {
     }));
   }
   async hear(command, cx) {
+    if (command === "listed") {
+      this.firstList(lastDocs(), cx);
+      return;
+    }
     if (command.startsWith("read=")) {
       const [, path, question] = /^(.+\.md)#(.+)$/i.exec(command.slice(5)) ?? [null, command.slice(5)];
       openDoc(path, question);
@@ -1163,6 +1160,20 @@ export default class Docs extends View {
     }
   }
 
+  // The first list, when another panel read it.
+  firstList(docs, cx) {
+    if (this.docs || !docs) return;
+    this.docs = docs;
+    this.error = null;
+    grouped(docs); // Both go through every doc, the first time by its words, which is too long for a draw.
+    reads(docs);
+    if (!this.row && !this.onlyPicture) {
+      this.tidyOpen(cx);
+      this.listIn(cx);
+    }
+    cx.notify();
+  }
+
   // Whether the list was read, and not only the one from before.
   async load(cx, opens = false) {
     let read = false;
@@ -1176,17 +1187,7 @@ export default class Docs extends View {
       };
       const docs = await loadDocs(wait, {
         opens,
-        meanwhile: (docs) => {
-          if (this.docs) return;
-          this.docs = docs;
-          grouped(docs); // Both go through every doc, the first time by its words, which is too long for a draw.
-          reads(docs);
-          if (!this.row && !this.onlyPicture) {
-            this.tidyOpen(cx);
-            this.listIn(cx);
-          }
-          cx.notify();
-        },
+        meanwhile: (docs) => this.firstList(docs, cx),
       });
       if (playing()) await cx.sleep(playing());
       if (!this.row) this.holdOver(docs);
@@ -1302,6 +1303,7 @@ export default class Docs extends View {
   obey(command, cx) {
     const mine = this.heard(command);
     if (!mine) return;
+    cx.notify(); // First, since it ends a copy that was replaced, which would do it too.
     if (mine !== command) sayUsed(this.me); // Pressed on its own row. Others can be from no press at all.
     this.runCommand(mine, cx);
   }
@@ -1320,7 +1322,8 @@ export default class Docs extends View {
 
   // `press=<command>` is the row over the page, whose clicks slide the page as any other's do.
   runCommand(command, cx, clicked = false) {
-    if (command === "press=keys") this.handle.focus(); // From a list in the row that closed with nothing picked.
+    if (command === "asked") this.takeHandoff(cx); // What `ask` in docs-open.js just put in shared state.
+    else if (command === "press=keys") this.handle.focus(); // From a list in the row that closed with nothing picked.
     else if (command.startsWith("press=")) {
       // The header the press was on has the keyboard. Find's box takes it by itself, and the list of fonts keeps it.
       if (keepsKeys(command.slice(6))) this.handle.focus();
@@ -1398,7 +1401,7 @@ export default class Docs extends View {
       if (clicked && this.search.open) this.closeFind();
       else this.openFind();
     } else if (command.startsWith("close=")) {
-      const doc = this.named(command.slice(6));
+      const doc = this.doc(command.slice(6)) ?? this.named(command.slice(6));
       if (doc) this.close(doc.key, cx);
     } else if (command.startsWith("find=") && this.doc()) {
       this.openFind();
@@ -1429,7 +1432,7 @@ export default class Docs extends View {
       this.onComment(this.doc(), act, Number(part) - 1, words, cx);
     } else if (command.startsWith("jump=")) this.jump(this.doc(), Number(command.slice(5)), cx);
     else if (command.startsWith("open=")) {
-      const doc = this.named(command.slice(5));
+      const doc = this.doc(command.slice(5)) ?? this.named(command.slice(5));
       if (doc) this.show(doc.key, cx);
     }
   }
@@ -1674,7 +1677,13 @@ export default class Docs extends View {
 
   // Pages in two spaces share one set of open docs, so each change starts from the stored one.
   sync() {
+    const was = this.open ?? [];
     this.open = openDocs();
+    // A file from outside the docs is only this page's, so it isn't in what's stored. It stays after the tab it was after.
+    was.forEach((key, i) => {
+      if (this.visitors.has(key) && !this.open.includes(key))
+        this.open.splice(this.open.indexOf(was.slice(0, i).findLast((one) => this.open.includes(one))) + 1, 0, key);
+    });
     // Another page may have closed the doc this one shows; here it stays until it's closed too.
     if (this.active && !isPage(this.active) && !this.open.includes(this.active)) this.open.push(this.active);
     for (const key of this.open) if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
@@ -1835,8 +1844,14 @@ export default class Docs extends View {
   dated(at, under = null) {
     return under === "Yesterday" && daysAgo(at, Date.now()) === 1 ? clock(at) : this.tight() ? day(at) : when(at);
   }
+  // The docs with a tab. After a reload the first draw comes before any other doc is read, which takes seconds on a busy PC, so one
+  // that isn't yet goes by the title Herdr kept of it, as { key, title }. Once they're read, one that isn't there is gone.
   tabbed() {
-    return this.open.map((key) => this.doc(key)).filter(Boolean);
+    const kept = this.docs ? [] : (shared(DOC_LIST) ?? []);
+    return this.open
+      .map((key) => this.doc(key) ?? kept.find((one) => keyOf(one.path) === key))
+      .filter(Boolean)
+      .map((doc) => (doc.key ? doc : { key: keyOf(doc.path), title: doc.title }));
   }
 
   // What is on screen: the list too when the open doc was deleted.
@@ -5450,6 +5465,7 @@ export default class Docs extends View {
     return {
       page: this.pageId(),
       split: this.shape(),
+      reading: !this.docs && !this.error, // What's pressed meanwhile waits for them.
       back: this.ahead("back") >= 0 || Boolean(doc),
       toList: Boolean(doc) && !this.zoomed && (this.past[this.ahead("back")] ?? null) === null,
       forward: this.ahead("forward") >= 0,
@@ -5458,10 +5474,10 @@ export default class Docs extends View {
         title: one.title,
         name: nameOf(one),
         on: one === doc,
-        unsent: unsentOn(one).length + commentsOn(one).drafts.length,
-        ...(needsYou(one, s) ? { asks: true, ...this.toAnswer(one) } : { asks: false }),
+        unsent: one.hash ? unsentOn(one).length + commentsOn(one).drafts.length : 0,
+        ...(one.hash && needsYou(one, s) ? { asks: true, ...this.toAnswer(one) } : { asks: false }),
       })),
-      marked: open.some((one) => marks(one).parts > 0), // Whether some open doc has the button for what changed.
+      marked: open.some((one) => one.hash && marks(one).parts > 0), // Whether some open doc has the button for what changed.
       // Each tool is there or not, on or not. The list of sections is off while it's beside the text.
       tools: !doc
         ? null
@@ -5536,12 +5552,22 @@ export default class Docs extends View {
       });
   }
   sayBar() {
-    // Until the docs are read their tabs have no names, so the row keeps the ones it had.
     if (!this.me || !this.width) return;
-    const tabs = !this.docs && this.open.length > 0 && barIn(this.me).docs;
-    if (tabs && !isPage(this.active)) return;
     const bar = oneRead(() => this.bar());
-    sayBar(this.me, tabs ? { ...bar, docs: tabs.map((tab) => ({ ...tab, on: false })) } : bar);
+    if (this.docs) {
+      sayBar(this.me, bar);
+      return;
+    }
+    // Until the docs are read the row keeps what it had of each tab, like its dot, and of the one that's up, like its tools, or they'd
+    // go and come back. A doc opened since, from another page, has its tab too.
+    const had = barIn(this.me),
+      docs = bar.docs.map((one) => ({
+        ...one,
+        ...had.docs?.find((was) => was.key === one.key),
+        on: one.key === this.active,
+      })),
+      up = this.active && !isPage(this.active) && had.tools;
+    sayBar(this.me, { ...bar, ...(up && had), page: bar.page, reading: bar.reading, docs });
   }
 
   header(t, doc, width) {

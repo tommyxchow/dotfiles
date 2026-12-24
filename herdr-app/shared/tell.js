@@ -45,7 +45,10 @@ export function wake(key) {
     else ears.delete(weak);
   }
 }
-// Made in a view's `init`: `heard(cx)` runs with the view's own `cx` each time one of the keys was told, by whichever panel.
+// Made in a view's `init`: `heard(cx)` runs with the view's own `cx` each time one of the keys was told, by whichever panel. All it may
+// do is ask for a draw. It still runs in the turn of the panel that told, and so do a sleep and a timer it starts: `localStorage` and
+// `props()` there are that panel's. A press on a doc's tab once took the open docs from the storage of the row it was on, and closed
+// all the others. What the panel has to do itself goes by a command of Herdr's.
 export function hear(view, cx, keys, heard) {
   const ear = { wake: null },
     weak = new WeakRef(ear);

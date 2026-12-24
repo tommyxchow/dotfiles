@@ -24,7 +24,7 @@ import { findKeys, isKept } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
 import { DOC_MOST, TabStrip } from "./tab-strip.js";
 import { tipOn, tipRoom } from "./tip.js";
-import { hear, tell, tellKept, toldKept, wake } from "./tell.js";
+import { hear, tellKept, toldKept } from "./tell.js";
 import { rowMark } from "./work-states.js";
 
 const OWN = "mods/tc-docs";
@@ -124,19 +124,12 @@ export const rowKey = (pane) =>
     PAGES.map(({ id }) => changeKey(PAGE_PARTS[id] ?? id)),
   ]);
 
-// Told to the page right away, since a command of Herdr's draws the page you leave once more before it gets there. It's still the
-// way to a page that hears nothing, like one that's just being loaded again.
-export const PRESSED = "tc.docs.pressed";
-async function pressPage(command) {
-  const press = { command, taken: false };
-  tell(PRESSED, press);
-  wake(PRESSED);
-  for (let i = 0; i < 5; i++) await null; // A page that hears it has it by then.
-  if (!press.taken) run(`tc-docs.${command}`);
-}
+// How long a tab stays gone with no word from the page that its doc closed.
+const CLOSES_MS = 3000;
 
 export class PageBar {
   constructor(cx) {
+    this.closing = new Map(); // The docs whose tab was just closed here, by key, as { at, on }: when, and whether it was the one up.
     this.motion = new Motion();
     this.pages = new Menu("pages", cx);
     this.places = new Menu("place", cx);
@@ -154,7 +147,8 @@ export class PageBar {
   // As a click in the page does, it gives the page the keyboard. It names its page, since every one on screen hears it.
   press(command) {
     if (keepsKeys(command)) run("pane.focus", { pane: this.pane });
-    pressPage(`to=${this.pane} press=${command}`);
+    // By Herdr's command and never by a `wake`, which would have the page do it with this panel's storage (`hear` in tell.js).
+    run(`tc-docs.to=${this.pane} press=${command}`);
   }
 
   // `pane` is Herdr's, with the page in it, `bar` what the page says, and `light` its lamp.
@@ -166,7 +160,7 @@ export class PageBar {
     });
     const page = pageOf(bar.page),
       { back, toList, forward, docs = [], tools: doc, pile, split } = bar,
-      open = page.id === "docs" ? docs : [];
+      open = page.id === "docs" ? this.left(docs, bar.reading, cx) : [];
     // The × of a half takes its own room.
     const half = onHalf(tab),
       width = this.width - (half ? HALF : 0);
@@ -402,6 +396,25 @@ export class PageBar {
     );
   }
 
+  // The docs whose tab wasn't just closed. It's gone from the row with the press, before the page has answered, or the second of two
+  // quick clicks lands on the same tab again. The one the page goes on to is lit meanwhile.
+  left(docs, reading, cx) {
+    for (const [key, one] of this.closing) {
+      const doc = docs.find((doc) => doc.key === key);
+      if (reading) one.at = Date.now(); // The page closes it once it has its docs.
+      if (!doc || (doc.on && !one.on) || Date.now() - one.at >= CLOSES_MS) this.closing.delete(key); // Or it's up again.
+    }
+    if (!this.closing.size) return docs;
+    this.returns ??= cx.timer.after(CLOSES_MS, (cx) => {
+      this.returns = null;
+      cx.notify();
+    });
+    const stays = (doc) => doc && !this.closing.has(doc.key),
+      at = docs.findIndex((doc) => doc.on),
+      next = at < 0 || stays(docs[at]) ? docs[at] : (docs.slice(at).find(stays) ?? docs.slice(0, at).findLast(stays));
+    return docs.filter(stays).map((doc) => (doc.on === (doc === next) ? doc : { ...doc, on: doc === next }));
+  }
+
   // Which page it is, and the menu that goes to the others.
   name(t, page, reading, short) {
     const face = (el) =>
@@ -452,6 +465,10 @@ export class PageBar {
     const go = (command, doc, cx) => {
       asks.close(cx);
       this.press(`${command}=${doc.key}`);
+      if (command === "close") {
+        this.closing.set(doc.key, { at: Date.now(), on: doc.on });
+        cx.notify();
+      }
       strip.pressed();
     };
     const tabOf = (doc, i) => {

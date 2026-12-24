@@ -391,26 +391,6 @@ test("a double click on Next in the row goes on by one doc", async () => {
   assert.equal(p.title(), "Two");
 });
 
-test("a press in the row while the list is still being read is left for the command, which waits for it", async () => {
-  const p = await open(),
-    { PRESSED } = await loadMod("../shared/page-bar.js"),
-    { tell, wake } = await loadMod("../shared/tell.js"),
-    presses = async () => {
-      const press = { command: "to=early next-ask", taken: false };
-      tell(PRESSED, press);
-      wake(PRESSED);
-      await settle();
-      return press.taken;
-    },
-    { docs } = p.docs;
-  p.docs.me = "early"; // Pages of other tests hear it too.
-  p.docs.docs = null;
-  assert.equal(await presses(), false);
-  p.docs.docs = docs;
-  assert.equal(await presses(), true);
-  assert.equal(p.title(), "Three");
-});
-
 test("one that comes back says so while another is still held, and can be sent again from there", async () => {
   const how = new Map(),
     p = await open({

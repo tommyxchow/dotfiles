@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, nested } from "../../test/fake-host.mjs";
+import { host, loadMod, nested, storage } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const PLANS = "/fake/home/.claude/plans";
@@ -47,6 +47,132 @@ test("a page that opens while the docs are first read goes to your place as they
   come[0]();
   for (const until = performance.now() + 4000; !went.length && performance.now() < until;) await settle();
   assert.deepEqual(went[0], ["The report", 1]); // Before its own read of them starts.
+});
+
+test("after a reload every tab that was open is there from the first draw, in its place and by its name, before any other doc is read", async () => {
+  const names = { "one.md": "Report: The first one", "two.md": "The second", "three.md": "The third" },
+    path = (name) => `${PLANS}/${name}`,
+    key = (name) => `~/.claude/plans/${name}`;
+  let list;
+  host.reset({
+    appHome: tempFolder("first-read-"),
+    window: { platform: "macos", visible: true },
+    focused: { pane: "p1", tab: "tab1" },
+    panes: [{ pane: "p1", mod: "tc-docs", tab: "tab1" }],
+    shared: { "tc.docs.list": Object.entries(names).map(([name, title]) => ({ path: path(name), title, at: 1 })) },
+    localStorage: { open: JSON.stringify(Object.keys(names).map(key)), active: key("two.md") },
+    readTextFile: async (of) => (of === path("two.md") ? "# The second\n\nWords.\n" : null),
+    exec: async () => {
+      await new Promise((done) => (list = done));
+      return {
+        code: 0,
+        stdout: Object.keys(names)
+          .map((name) => `${Date.now()} 9 ${path(name)}`)
+          .join("\n"),
+        stderr: "",
+      };
+    },
+  });
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    page = new Docs(),
+    tabs = () => page.bar().docs.map(({ name, title, on }) => [name, title, on]);
+  page.init(null, cx);
+  Object.assign(page, { at: "tab1", me: "p1", docs: null, early: null }); // The other tests here have read some.
+  const all = (on) => [
+    ["The first one", "Report: The first one", false],
+    ["The second", "The second", on],
+    ["The third", "The third", false],
+  ];
+  assert.deepEqual(tabs(), all(false), "at the first draw");
+  page.early = [{ key: key("two.md"), path: path("two.md"), title: "The second", hash: "a", blocks: [] }];
+  assert.deepEqual(
+    page.tabbed().map((doc) => doc.title),
+    Object.values(names),
+    "and once the one that's up is read",
+  );
+  while (!list) await settle();
+  list();
+  page.docs = [];
+  assert.deepEqual(tabs(), [], "a doc that's gone since loses its tab once the list says so");
+});
+
+test("the row over a page has every open tab while nothing is read, whatever it had before", async () => {
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    { barIn } = await loadMod("../shared/page-bar.js"),
+    key = (name) => `~/.claude/plans/${name}`,
+    names = ["one.md", "two.md"];
+  for (const had of [null, [], [{ key: key("one.md"), name: "one.md", title: "one.md", on: true }]]) {
+    host.reset({
+      appHome: tempFolder("first-read-"),
+      window: { platform: "macos", visible: true },
+      focused: { pane: "p1", tab: "tab1" },
+      panes: [{ pane: "p1", mod: "tc-docs", tab: "tab1" }],
+      shared: {
+        "tc.docs.list": names.map((name) => ({ path: `${PLANS}/${name}`, title: name, at: 1 })),
+        ...(had && { "tc.docs.bar": { p1: { page: "docs", docs: had, tools: { find: false } } } }),
+      },
+      localStorage: { open: JSON.stringify(names.map(key)), active: key("two.md") },
+      readTextFile: async () => null,
+      exec: () => new Promise(() => {}),
+    });
+    const page = new Docs();
+    page.init(null, cx);
+    Object.assign(page, { me: "p1", at: "tab1", width: 1000, docs: null, early: null, active: key("two.md") });
+    page.sayBar();
+    const bar = barIn("p1");
+    assert.deepEqual(
+      [bar.docs.map((doc) => [doc.name, doc.on]), bar.reading],
+      [
+        [
+          ["one.md", false],
+          ["two.md", true],
+        ],
+        true,
+      ],
+    );
+    if (had) assert.deepEqual(bar.tools, { find: false }, "with the tools it had");
+  }
+});
+
+test("a page that waits for another panel to read the docs does what was pressed meanwhile with its own list of open docs", async () => {
+  const names = ["one.md", "two.md", "three.md"],
+    key = (name) => `~/.claude/plans/${name}`,
+    mine = storage({ open: JSON.stringify(names.map(key)), active: key("two.md") }),
+    theirs = storage({});
+  let list;
+  const state = {
+    appHome: tempFolder("first-read-"),
+    window: { platform: "macos", visible: true },
+    readTextFile: async (path) => (path.startsWith(PLANS) ? `# ${path.slice(PLANS.length + 1)}\n\nWords.\n` : null),
+    exec: async () => {
+      await new Promise((done) => (list = done));
+      return { code: 0, stdout: names.map((name) => `${Date.now()} 9 ${PLANS}/${name}`).join("\n"), stderr: "" };
+    },
+  };
+  host.reset(state);
+  const { loadDocs } = await loadMod("tc-docs/store.js");
+  globalThis.localStorage = theirs;
+  let there = false;
+  const waits = loadDocs(settle, { opens: true }).then(() => (there = true));
+  while (!list) await settle();
+  // A page that asks a while later waits with its own pauses alone, so what it does next is in its own turn.
+  const pauses = [],
+    said = [],
+    asked = loadDocs(() => new Promise((done) => pauses.push(done)), { meanwhile: (docs) => said.push(docs.length) });
+  await settle();
+  list();
+  await waits;
+  for (let i = 0; i < 5; i++) await settle();
+  assert.deepEqual([there, said, pauses.length], [true, [], 1], "it isn't woken in the turn of the one that read");
+  assert.ok(
+    host.ran.some(([command]) => command === "tc-docs.listed"),
+    "but by a command of Herdr's",
+  );
+  globalThis.localStorage = mine;
+  pauses.shift()();
+  await settle();
+  assert.deepEqual(said, [3]);
+  void asked;
 });
 
 test("a doc asked for while the docs are first read is up at the first draw they bring, not the list under it", async () => {
@@ -274,18 +400,20 @@ test("each page on a copy that let go by mistake reads its docs again", async ()
 });
 
 test("a page that waits for the row's list has it as soon as it's in, with no timer in between", async () => {
-  const store = await import("./store.js?wakes");
   host.reset({
+    appHome: tempFolder("first-read-"),
     window: { platform: "macos", visible: true },
-    readTextFile: async (path) => (path.endsWith("/a.md") ? "# A\n" : null),
-    exec: async () => ({ code: 0, stdout: `1700000000000 4 ${host.state.home}/.claude/plans/a.md`, stderr: "" }),
+    exec: () => new Promise(() => {}),
   });
-  store.holdDocs();
-  const row = store.loadDocs(async () => {}, { opens: true });
-  let got = null;
-  store.loadDocs(() => new Promise(() => {}), { opens: true }).then((docs) => (got = docs));
-  const docs = await row;
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(docs.length, 1);
-  assert.equal(got, docs);
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    { lastDocs } = await import("./store.js"),
+    page = new Docs(),
+    its = { ...cx, spawn: (fn) => void fn(its), sleep: () => new Promise(() => {}) }; // As Herdr starts no timer runs.
+  page.init(null, its);
+  page.docs = null;
+  page.error = "busy"; // Its own read failed before.
+  assert.ok(lastDocs(), "the tests before this one read some");
+  host.command("tc-docs.listed"); // What the panel that read them runs.
+  await settle();
+  assert.deepEqual([page.docs === lastDocs(), page.error], [true, null]);
 });
