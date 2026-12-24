@@ -95,6 +95,82 @@ export function wordLines(text, size, room, most) {
   return out;
 }
 
+// The same text over as few lines as it takes, all of them about as long, for a box that's as wide as its longest line: broken as they fill up,
+// the last one often has a word or two and the box a hole beside them. `px` says how wide a piece draws, where that isn't in the UI font.
+const evens = new Map();
+export function evenLines(text, size, room, px = (words) => wide(words, size)) {
+  const all = text.replace(/\s+/g, " ").trim();
+  if (!all || px(all) <= room) return all ? [all] : [];
+  const key = `${px.name}|${size}|${room}|${all}`;
+  let lines = evens.get(key);
+  if (!lines) {
+    if (evens.size >= KEPT) evens.clear();
+    evens.set(key, (lines = level(all, room, px)));
+  }
+  return lines;
+}
+// What a word too long for any line is broken into: at a path's or a name's own marks, and only then between letters.
+function pieces(word, room, px) {
+  const out = [];
+  for (const part of word.split(/(?<=[/\\._-])/)) {
+    if (px(part) <= room) {
+      out.push(part);
+      continue;
+    }
+    let one = "";
+    for (const letter of part) {
+      if (one && px(one + letter) > room) {
+        out.push(one);
+        one = "";
+      }
+      one += letter;
+    }
+    out.push(one);
+  }
+  return out;
+}
+// The breaks that leave the least room unused, counted so that one short line costs more than two a little short.
+function level(all, room, px) {
+  const space = px(" "),
+    words = all.split(" ").flatMap((word, i) =>
+      (px(word) > room ? pieces(word, room, px) : [word]).map((text, j) => ({
+        text,
+        wide: px(text),
+        before: i && !j ? " " : "", // What stands between it and the one before, on the same line.
+      })),
+    ),
+    gap = (i) => (words[i].before ? space : 0),
+    n = words.length;
+  // How few lines it takes, and then, for each count of lines, the best way to end one at each word.
+  let few = 1;
+  for (let i = 0, used = 0; i < n; i++) {
+    const both = used && used + gap(i) + words[i].wide;
+    if (both > room) few += 1;
+    used = !both || both > room ? words[i].wide : both;
+  }
+  let last = Array.from({ length: n + 1 }, (_, i) => ({ cost: i ? Infinity : 0, from: null, at: 0 }));
+  for (let line = 1; line <= few; line++) {
+    const next = Array.from({ length: n + 1 }, () => ({ cost: Infinity, from: null, at: 0 }));
+    for (let end = line; end <= n; end++)
+      for (let at = end - 1, used = 0; at >= line - 1; at--) {
+        used += words[at].wide + (at < end - 1 ? gap(at + 1) : 0);
+        if (used > room && at < end - 1) break; // One letter wider than the room still gets a line.
+        const cost = last[at].cost + (room - used) ** 2;
+        if (cost < next[end].cost) next[end] = { cost, from: last[at], at };
+      }
+    last = next;
+  }
+  const out = [];
+  for (let one = last[n], end = n; one?.from; end = one.at, one = one.from)
+    out.unshift(
+      words
+        .slice(one.at, end)
+        .map(({ text, before }, i) => (i ? before : "") + text)
+        .join(""),
+    );
+  return out;
+}
+
 // The same lines, with the word before it taken along where a word would end up alone on the last of two.
 export function noLoneWord(lines, size, room) {
   const [first, last, more] = lines,

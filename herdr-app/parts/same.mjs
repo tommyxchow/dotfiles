@@ -39,6 +39,7 @@ export const SCENES = {
   controls: ["parts", "tc-parts.page=controls"],
   rows: ["parts", "tc-parts.page=rows"],
   boxes: ["parts", "tc-parts.page=boxes", { ...over("hovered") }],
+  tips: ["parts", "tc-parts.page=tips"],
   reading: ["parts", "tc-parts.page=reading"],
   home: ["open-home", "", headings("section-activity-lit", "agents-heading", "today-heading")],
   rail: ["rail-home"],
@@ -291,7 +292,7 @@ export const SAME = [
   ],
 ];
 
-const PAGES = ["controls", "rows", "boxes", "reading"],
+const PAGES = ["controls", "rows", "boxes", "tips", "reading"],
   LOOKS = ["dark", "light"],
   PAD = 6;
 // Magentas, which nothing here is drawn in.

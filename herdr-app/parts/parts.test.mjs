@@ -37,6 +37,7 @@ test("the pages of parts draw", async () => {
     ["controls", /Icon button/],
     ["rows", /Check, and arrows/],
     ["boxes", /Its story/],
+    ["tips", /A line and why/],
   ]) {
     page.page = name;
     assert.match(text(page.render(cx)), says);

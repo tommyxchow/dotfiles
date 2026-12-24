@@ -96,6 +96,7 @@ function view({ boxes = BOX, ...more } = {}) {
     assert.ok(up.length < 2, "one at a time");
     return up.length ? text(up[0]) : "";
   };
+  r.heard = (id) => find(draw(), id).tip;
   r.anchor = () => r.popup().calls.find(([call]) => call === "anchor")[1][0];
   return r;
 }
@@ -131,4 +132,22 @@ test("a press that changes its control's words shows them at once, and they go a
   assert.equal(r.says(), "");
   now();
   assert.equal(r.says(), "Press again", "also for a press nothing came before");
+});
+
+test("one with a reason, keys and facts shows all of them, and a screen reader hears the same", () => {
+  const r = view();
+  r.words.pin = {
+    title: "Mark as read",
+    keys: ["Ctrl", "K"],
+    under: ["Changed since you read it", null],
+    rows: [{ label: "CI", value: "failed" }],
+  };
+  r.at(210, 410);
+  r.pass(600);
+  const shown = text(r.popup()),
+    heard = r.heard("pin");
+  for (const words of ["Mark as read", "Ctrl", "K", "Changed since you read it", "CI", "failed"]) {
+    assert.ok(shown.includes(words), `${words} shows`);
+    assert.ok(heard.includes(words), `${words} is heard`);
+  }
 });

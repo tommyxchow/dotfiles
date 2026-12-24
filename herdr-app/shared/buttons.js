@@ -10,6 +10,7 @@ import { NAME_GAP } from "./session-line.js";
 import { appIcon } from "./app-icon.js";
 import { metal } from "./metal.js";
 import { tipOn } from "./tip.js";
+import { saysOf } from "./tip-face.js";
 
 // Every button is flat but one: a fill at rest, a step more under the pointer and another while it's pressed, and its words stay
 // where they are. The solid one is a key in a steel rim (metal.js), so depth says which one to press.
@@ -24,7 +25,7 @@ const square = (t, id, tip, base) =>
     .justify_center()
     .text_size(TEXT)
     .map(tipOn(t, id, tip))
-    .when(Boolean(tip), (e) => e.accessibility_label(tip));
+    .when(Boolean(tip), (e) => e.accessibility_label(saysOf(tip)));
 const glyph = (icon) => (typeof icon === "string" && icon.endsWith(".svg") ? svg(icon).size(ICON) : icon);
 
 // `icon` is an svg's path, or anything else to draw there. Disabled, it dims and ignores clicks. `radius` is for one inside a rounder or tighter box.

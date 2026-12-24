@@ -33,7 +33,7 @@ import { CodeButtons, SectionLinks, copyButton, drawPiece } from "./shared/page.
 import { PAGES } from "./shared/pages.js";
 import { askIn } from "./shared/red-card.js";
 import { row } from "./shared/row.js";
-import { named, namedLines } from "./shared/session-line.js";
+import { named, namedLines, tipNaming } from "./shared/session-line.js";
 import { formatShortcut } from "./shared/shortcut.js";
 import { PALETTE, markFill } from "./shared/space-colors.js";
 import { statusColor } from "./shared/status.js";
@@ -41,12 +41,16 @@ import { STATUS_PX, namedSteps, stepLine } from "./shared/steps-view.js";
 import { stepsOf } from "./shared/steps.js";
 import { picture } from "./shared/tab.js";
 import { Tips, tipOn } from "./shared/tip.js";
+import { faceOf, pathTip } from "./shared/tip-face.js";
 import { lamp } from "./shared/lamp.js";
 import { widthButton } from "./shared/width-switch.js";
 import { WORK_STATES, stateMark, stepState } from "./shared/work-states.js";
 
 const LONG = "customer-email-address-verification-banner",
   SENTENCE = "Which date goes on an invoice that was sent, came back, and went out again a week later?";
+const HELD = "It goes once you send or clear what you typed there.",
+  STORY =
+    "The PC is ready. You describe a scene, and a session builds it from code and shows it to you, with nothing left to set up.";
 const FILE = "mods/tc-docs/file-text.svg",
   CLAUDE = { name: "Claude Code", icon: "icons/claude.svg", tint: false };
 const GIST = {
@@ -381,6 +385,62 @@ export default class Parts extends View {
             .text_color(t.muted)
             .map(tipOn(t, "tip-short", "Copy a link to this section"))
             .child("Pointed at: a few words"),
+        ],
+      ]),
+    ];
+  }
+  // Every kind of tooltip, drawn as it is over a control and without one, since only one shows at a time.
+  tips(t) {
+    const tip = (words, opts) => div().map(faceOf(t, words, opts).boxed(true)),
+      app = [{ name: "nav-flicker", app: CLAUDE }];
+    return [
+      this.part(t, "A few words", [
+        ["An icon's name", tip("Split right")],
+        ["With its keys", tip({ title: "Search or run", keys: ["Ctrl", "⇧", "P"] })],
+        ["Who gets it", tip("Sends 41a 42b to nav-flicker", tipNaming(t, app))],
+        [
+          "With counts",
+          tip({
+            title: "Not committed yet",
+            ends: [
+              { text: "+1,204", color: t.added_words },
+              { text: "−40", color: t.removed },
+            ],
+          }),
+        ],
+        ["A status", tip({ title: "CI passed on the last push", icon: "mods/tc-docs/check.svg", color: t.finished })],
+      ]),
+      this.part(t, "A line and why", [
+        ["What a press does", tip({ title: "Mark as read", under: "Changed since you read it" })],
+        ["What it waits for", tip({ title: "Waits for nav-flicker to be free", under: HELD })],
+        [
+          "What's in the way",
+          tip({
+            title: "Can't show this plan",
+            icon: "mods/tc-side/triangle-alert.svg",
+            color: t.needs,
+            under: "No such file. This session named it as its plan.",
+          }),
+        ],
+      ]),
+      this.part(t, "In full", [
+        ["A name", tip(SENTENCE)],
+        ["Two sentences", tip(STORY)],
+        ["A file", tip(pathTip("herdr-app/mods/tc-changes/reader-view.test.mjs"))],
+        ["A file that moved", tip(pathTip("shared/tip-face.js", "shared/tip.js"))],
+        ["A command", tip({ code: "git log --oneline --decorate -- herdr-app/shared/tip.js" })],
+      ]),
+      this.part(t, "Facts to look up", [
+        ["A moment", tip({ title: "8 minutes ago", under: "Wednesday, December 23 at 10:39pm" })],
+        [
+          "How it stands",
+          tip({
+            title: "Pull request #12",
+            rows: [
+              { label: "Review", value: "approved", color: t.finished_words, icon: "mods/tc-side/check-bold.svg" },
+              { label: "CI", value: "failed", color: t.error_words, icon: "mods/tc-side/circle-x.svg" },
+            ],
+          }),
         ],
       ]),
     ];

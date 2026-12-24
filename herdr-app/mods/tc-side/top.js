@@ -11,7 +11,7 @@ import { lightsRoom, sidebarMode, toggleSidebar } from "./sidebar.js";
 import { iconButton } from "./shared/buttons.js";
 import { ROW } from "./shared/look.js";
 import { SEARCH } from "./shared/search.js";
-import { searchSays } from "./shared/shortcut.js";
+import { searchTip } from "./shared/shortcut.js";
 
 // A press on a button isn't the start of a drag of the window.
 const pressed = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
@@ -28,7 +28,7 @@ export function topRow(t, { narrow, width }) {
   if (narrow) return h_flex().size_full().justify_center().pt(11).items_center().child(toggle);
   const find = () =>
     pressed(
-      iconButton("sheet-search", "mods/tc-docs/search.svg", true, t, () => run(SEARCH.name, SEARCH.args), searchSays()),
+      iconButton("sheet-search", "mods/tc-docs/search.svg", true, t, () => run(SEARCH.name, SEARCH.args), searchTip()),
     );
   const top = pagesPlace(width) === "top",
     button = top ? buttonPx(width) : ROW;

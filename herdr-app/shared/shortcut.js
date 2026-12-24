@@ -4,7 +4,12 @@
 import { keys, window } from "herdr";
 import { HERDRS, SEARCH } from "./search.js";
 
-export function formatShortcut(keys, mac) {
+export const formatShortcut = (keys, mac) =>
+  strokesOf(keys, mac)
+    .map((stroke) => stroke.join(mac ? "" : " "))
+    .join(", ");
+// The same as a list of strokes, each a list of its keys.
+function strokesOf(keys, mac) {
   const labels = mac
     ? { control: "⌃", alt: "⌥", shift: "⇧", platform: "⌘", function: "Fn" }
     : { control: "Ctrl", alt: "Alt", shift: "⇧", platform: "Super", function: "Fn" };
@@ -49,13 +54,13 @@ export function formatShortcut(keys, mac) {
           key = part;
           i++;
         } else {
-          return stroke;
+          return [stroke];
         }
       }
       // A modifier-only stroke presses the first held key in GPUI's priority order.
       if (key === undefined) {
         key = ["shift", "control", "alt", "platform", "function"].find((mod) => held.has(mod));
-        if (key === undefined) return stroke;
+        if (key === undefined) return [stroke];
         held.delete(key);
       }
       const first = [...key][0] ?? "";
@@ -65,25 +70,40 @@ export function formatShortcut(keys, mac) {
           .filter((mod) => held.has(mod))
           .map((mod) => labels[mod]),
         label,
-      ].join(mac ? "" : " ");
-    })
-    .join(", ");
+      ];
+    });
 }
 
 // How the find key reads in a tooltip or a menu, for the pages that listen for it themselves.
 export const findKey = () => (window()?.platform === "macos" ? "⌘F" : "Ctrl+F");
 
 // The keys for a command, or "" with none. A binding can name its first argument too, as `pane.split:right` does.
-export function shortcutFor(name, value) {
-  const bound = keys().find(
-    (one) => one.section === "global" && (one.action === name || one.action === `${name}:${value}`),
-  );
-  return formatShortcut(bound?.keys, window()?.platform === "macos");
+export const shortcutFor = (name, value) => formatShortcut(boundTo(name, value), window()?.platform === "macos");
+const boundTo = (name, value) =>
+  bindings().find((one) => one.section === "global" && (one.action === name || one.action === `${name}:${value}`))
+    ?.keys;
+// Herdr copies all its bindings each time it's asked, about half a millisecond, and a row of tabs asks on every draw. So they're
+// asked for once in a few seconds, and a key that was just changed shows by then.
+const FRESH = 5000;
+let bound = null,
+  asked = 0;
+function bindings() {
+  if (!bound || Math.abs(Date.now() - asked) > FRESH) {
+    bound = keys();
+    asked = Date.now();
+  }
+  return bound;
+}
+
+// The same as a list of keys, for a tooltip's caps (tip-face.js). A binding of two strokes has none, since its caps would read as one.
+export function keysFor(name, value) {
+  const [stroke, more] = strokesOf(boundTo(name, value), window()?.platform === "macos");
+  return more || !stroke ? [] : stroke;
 }
 
 // What search says it is, with its keys. Until the installer has pointed the shortcut at our search it opens Herdr's list, and
 // is still the one to show.
-export function searchSays() {
-  const keys = shortcutFor(SEARCH.name, SEARCH.args.name) || shortcutFor(HERDRS.name);
-  return keys ? `Search or run (${keys})` : "Search or run";
+export function searchTip() {
+  const ours = boundTo(SEARCH.name, SEARCH.args.name);
+  return { title: "Search or run", keys: ours ? keysFor(SEARCH.name, SEARCH.args.name) : keysFor(HERDRS.name) };
 }

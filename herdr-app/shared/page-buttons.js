@@ -19,10 +19,11 @@ import { LIT, NEXT, NO_FILL, isStill, lit, more } from "./motion.js";
 import { menuTall, openMenu } from "./open-menu.js";
 import { PAGES, shownPage, shownPages } from "./pages.js";
 import { SEARCH } from "./search.js";
-import { searchSays } from "./shortcut.js";
+import { searchTip } from "./shortcut.js";
 import { DEFAULT_SIDEBAR_WIDTH, SIDEBAR, expanded, findNode, lightsRoom } from "./sidebar.js";
 import { SLIDES, hush } from "./quiet.js";
 import { tipOn } from "./tip.js";
+import { saysOf } from "./tip-face.js";
 
 export const EDGE = 8;
 // Search and the fold button, right beside each other after the four, and what's between them and the last page. The four are
@@ -269,8 +270,8 @@ const searchCell = (t) =>
     .cursor_pointer()
     .text_color(t.muted)
     .hover((s) => s.text_color(t.foreground))
-    .map(tipOn(t, "rail-search", searchSays()))
-    .accessibility_label(searchSays())
+    .map(tipOn(t, "rail-search", searchTip()))
+    .accessibility_label(saysOf(searchTip()))
     .on_click(() => run(SEARCH.name, SEARCH.args))
     .child(svg("mods/tc-docs/search.svg").size(GLYPH));
 export const pageColumn = (t) => [

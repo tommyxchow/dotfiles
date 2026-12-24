@@ -1,43 +1,26 @@
-// The tooltip every mod draws: a few words that name an icon, say what a click does, or give a cut name in full, in
-// our look. `.map(tipOn(t, id, words))` puts one on anything drawn with its id, where Herdr's `.tooltip(words)` would
-// go. Herdr's own can't be given our look, so it's left for the rows of a virtual list, which take no handlers.
+// The tooltip every mod draws: when it opens, where, and how one takes another's place. `.map(tipOn(t, id, words))` puts one on
+// anything drawn with its id, where Herdr's `.tooltip(words)` would go. `words` is a short phrase, like an icon's name, or
+// for anything longer an object with the parts tip-face.js lists, like { title: "Search or run", keys: ["Ctrl", "P"] }.
+// Herdr's own can't be given our look, so it's left for the rows of a virtual list, which take no handlers.
 
 import { div } from "gpui-kit";
-import { Popup, h_flex } from "gpui-base";
+import { Popup } from "gpui-base";
 import { HandOver } from "./hand-over.js";
-import { textEm, textPx, wordLines } from "./lines.js";
-import { TEXT, ROW, UI_FONT, lookOf, raised } from "./look.js";
+import { textEm } from "./lines.js";
 import { GONE_MS, Motion, NEXT, pop } from "./motion.js";
 import { OPENS_AT } from "./sidebar.js";
 import { EDGE, along, gapTo, placed, sideOf, slideFrom, unzoomed, windowRoom } from "./place.js";
+import { faceOf, saysOf } from "./tip-face.js";
 
 // How long the pointer rests before the first one, and how long the last one outlasts it: past the time a pointer
 // takes over the gap between two buttons, so a row of them reads as one.
 const OPEN = 600,
   CLOSE = 160;
-// About 55 letters a line, the room each side of the words, and the gap to what they name.
-const WIDTH = 360,
-  PAD = 9,
-  GAP = 6;
-// What a line has of that, less a little for a letter that draws wider than it's counted.
-const LINE = WIDTH - 2 * PAD - 2 - 4;
-// About seven lines, past which it would cover what it's about.
-const MOST = 360;
-const short = (words) => {
-  const letters = typeof words === "string" ? [...words] : [];
-  return letters.length > MOST ? `${letters.slice(0, MOST).join("").trimEnd()}…` : words;
-};
-// It's drawn inside what it names, and Herdr hands that one's text styles down: a name that doesn't wrap, or is cut with
-// "…", would do the same to its tooltip, and nothing takes a "…" off again. So the lines are broken here, each short enough
-// that neither shows.
-const linesOf = (words, adds = 0) =>
-  String(short(words))
-    .split("\n")
-    .flatMap((line) => wordLines(line, TEXT, LINE - adds, Infinity)); // `adds` is what else a line has to fit.
+// The gap to what it names.
+const GAP = 6;
 // It opens above, unless that would cover the tabs or the bar over a panel, which are this far down.
 const HEAD = 66;
-const LINE_TALL = 18,
-  SLIDE = 4;
+const SLIDE = 4;
 // Words measure a few percent over what they draw, so ones that fit exactly look a little too long for their control.
 export const DRAWN = 0.93;
 // Wider than the widest button, so it's a line of words, and its tooltip starts where they do, as one that gives cut words in full does.
@@ -278,7 +261,7 @@ export class Tips {
       .absolute()
       .inset_0()
       .role("tooltip")
-      .when(!side.cut, (el) => el.accessibility_label(words))
+      .when(!side.cut, (el) => el.accessibility_label(saysOf(words)))
       .on_hover((over, cx) => {
         if (!over) this.leave(id, cx);
       })
@@ -287,7 +270,7 @@ export class Tips {
       .on_mouse_down("right", hide)
       .on_scroll_wheel(hide)
       .when(this.over.has(id), (el) => el.on_window_mouse_move(follows))
-      .when(on, (el) => el.child(this.shown(t, id, linesOf(words, side.adds), side)));
+      .when(on, (el) => el.child(this.shown(t, id, words, side)));
   }
 
   // The boxes around a control, smallest first. They're read once for each time it shows, while the pointer is on it: a box
@@ -316,8 +299,9 @@ export class Tips {
   // One the pointer has left fades out where it was, by the box it had. A view says how wide its part of the window is in
   // `motion.tipsWithin`, which keeps its tooltips inside. One narrower than an open sidebar has them beside it, since its buttons
   // stand one under another and one over a button would cover the next. A card it opens over the page isn't in that strip.
-  shown(t, id, lines, { below = false, cut = null, draws = null, adds = 0 }) {
-    const { corner, line } = lookOf(t),
+  shown(t, id, words, { below = false, cut = null, draws = null, adds = 0 }) {
+    const face = faceOf(t, words, { draws, adds }),
+      { wide, tall } = face,
       last = this.on !== id ? this.hand.last : null,
       spot = last?.spot ?? this.spot,
       box = last ? spot.box : (this.over.get(id) ?? (spot?.id === id ? spot.box : undefined)),
@@ -326,8 +310,6 @@ export class Tips {
       its = box && unzoomed(box),
       beside = within < OPENS_AT && !(its && its.x + its.width > within),
       view = windowRoom();
-    const wide = Math.min(WIDTH, Math.max(0, ...lines.map((line) => textPx(line, TEXT))) + adds + 2 * PAD + 2),
-      tall = Math.max(ROW, lines.length * LINE_TALL + 10);
     const want = beside ? "right" : below ? "below" : "above";
     // Beside one it's level with its middle, since both are about a row tall.
     const side = !box
@@ -375,23 +357,7 @@ export class Tips {
             .child(
               pop(div(), last ? last.up : this.up, slideFrom(side, SLIDE))
                 .id(`${id}-tip-words`)
-                .min_h(ROW)
-                .max_w(WIDTH)
-                .px(PAD)
-                .py(4)
-                .rounded(corner)
-                .border_1()
-                .border_color(line)
-                .bg(t.popover)
-                .map(raised.tip)
-                .font_family(UI_FONT)
-                .text_size(TEXT)
-                .line_height(`${LINE_TALL}px`)
-                .text_color(t.foreground)
-                .font_normal()
-                .whitespace_normal()
-                .text_decoration_0()
-                .children(lines.map((line) => (draws ? h_flex().children(draws(line)) : div().child(line)))),
+                .map(face.boxed(last ? last.up : this.up)),
             ),
         )
     );
