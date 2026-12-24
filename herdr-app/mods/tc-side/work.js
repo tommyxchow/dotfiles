@@ -78,6 +78,18 @@ function toDo(row) {
   return first && { ...first, also };
 }
 
+// What the log has of the day `now` is in. Its entries are the same list until it grows, and going through a week of them, each time's
+// day worked out, took a third of a draw.
+const todays = new WeakMap();
+export function ofToday(entries, now = Date.now()) {
+  const day = dayOf(now),
+    was = todays.get(entries);
+  if (was?.day === day) return was.list;
+  const list = entries.filter((entry) => dayOf(entry.at) === day);
+  todays.set(entries, { day, list });
+  return list;
+}
+
 export class Work {
   constructor(pipeline, log, persist) {
     this.pipeline = pipeline;
@@ -145,24 +157,31 @@ export class Work {
     }
     if (changed && this.persist) localStorage.setItem(LABELS, JSON.stringify([...this.labels].slice(-LABELS_MOST)));
     this.plans = new Map((shared(PLANS) ?? []).map((plan) => [plan.address, plan]));
-    const today = dayOf(now);
-    const lately = this.log.entries.filter((entry) => dayOf(entry.at) === today);
+    this.found = new WeakMap(); // What `of` gave since.
+    this.logged(now);
+  }
+  // What the log says of each, worked out again once it has grown or the day has turned.
+  logged(now) {
+    const { entries } = this.log,
+      lately = ofToday(entries, now);
+    if (this.lately === lately) return;
     this.did = Map.groupBy(
       lately.filter((entry) => entry.by),
       (entry) => entry.by,
     );
     // How each one's work last came out, whichever day that was. What else it did since, like leaving a doc, doesn't undo it.
     this.went = Map.groupBy(
-      this.log.entries.filter((entry) => entry.by && ["shipped", "wrong"].includes(entry.kind)),
+      entries.filter((entry) => entry.by && ["shipped", "wrong"].includes(entry.kind)),
       (entry) => entry.by,
     );
     // What each one finished, any day the log has.
     this.ended = Map.groupBy(
-      this.log.entries.filter((entry) => entry.by && FINISHED.has(entry.kind)),
+      entries.filter((entry) => entry.by && FINISHED.has(entry.kind)),
       (entry) => entry.by,
     );
-    this.today = today;
+    this.today = dayOf(now);
     this.shipped = shippedOn(lately, now);
+    this.lately = lately; // Last, since a draw can be cut off on the way.
   }
 
   // { row, by } for each no agent in `shown` has, for a list that leaves some agents out, so none is lost between the two.
@@ -170,9 +189,13 @@ export class Work {
     return (this.all ?? []).filter(({ owner }) => !shown.has(owner));
   }
 
-  // { row, steps, wrong, ready, plan, did } for one agent.
+  // { row, steps, wrong, ready, plan, did } for one agent, which a draw asks for a few times over.
   of(k) {
     if (!k || isHq(k)) return { did: this.did.get(k && nameOf(k)) ?? [] };
+    if (!this.found.has(k)) this.found.set(k, this.find(k));
+    return this.found.get(k);
+  }
+  find(k) {
     const row = this.owned.get(k.address) ?? null,
       plan = this.plans.get(k.address) ?? null,
       did = this.did.get(nameOf(k)) ?? [];

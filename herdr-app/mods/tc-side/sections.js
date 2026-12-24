@@ -22,7 +22,7 @@ import {
 import { COLUMN, answeredCard, cardIcon, cardTop } from "./shared/inbox-cards.js";
 import { Pipeline, countsOf, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
 import { Reviews } from "./reviews.js";
-import { Work, hueName, hueOf, linesOf } from "./work.js";
+import { Work, hueName, hueOf, linesOf, ofToday } from "./work.js";
 import { dayOf } from "./shared/activity.js";
 import { CUSTOM } from "./shared/custom.js";
 import { toldIn } from "./shared/decision.js";
@@ -360,7 +360,7 @@ export class Sections {
     const now = Date.now(),
       { entries } = this.log,
       room = width - SIDES_PX - INDENT_PX,
-      today = entries.filter((entry) => dayOf(entry.at) === dayOf(now));
+      today = ofToday(entries, now);
     const groups = today.length
       ? [...Map.groupBy(today, (entry) => entry.by.toLowerCase() || entry.id).values()]
       : entries.slice(0, BEFORE).map((entry) => [entry]);
@@ -391,8 +391,7 @@ export class Sections {
     ]);
   }
   today() {
-    const day = dayOf(Date.now());
-    return this.log.entries.filter((entry) => dayOf(entry.at) === day).length;
+    return ofToday(this.log.entries).length;
   }
 
   // A heading under a line the sidebar's full width, that folds its rows.

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, style, text, theme, focus_handle, nested } from "../../test/fake-host.mjs";
 
 const { stateColor, workState } = await loadMod("../shared/work-states.js"),
+  { Work } = await loadMod("../mods/tc-side/work.js"),
   { dress } = await loadMod("../shared/look.js");
 // A step still ahead and one that's done, as the sidebar's look has them.
 const { next: ahead, done, skipped } = dress(theme()).look.steps;
@@ -1008,4 +1009,36 @@ test("a status with no count says since when, for live work when it shipped, and
   assert.equal(text(row("mark-nav")), `Shipped${clock(now - 90 * MIN)}`, "neither a later turn nor a doc moves it");
   const unknown = await sidebar({ workers: [worker("nav")], ...live, log: [] });
   assert.equal(text(unknown.row("mark-nav")), "Shipped", "and one that isn't in the log says no time");
+});
+
+test("what the log says is kept until it grows or the day turns, and a draw cut off on the way leaves nothing half done", () => {
+  let cut = false;
+  const entry = (id, kind, at) => ({
+    ...{ id, at, by: "nav", title: id, change: "", repo: "shop" },
+    get kind() {
+      if (cut) throw new Error("cut off at 50ms");
+      return kind;
+    },
+  });
+  const log = { entries: [] },
+    work = new Work({ rows: () => [] }, log, false),
+    noon = new Date(2026, 11, 24, 12).getTime(),
+    k = { name: "nav", address: "t1", created_ms: 1 };
+  const look = (now) => work.look(new Set(["t1"]), now);
+  look(noon);
+  assert.deepEqual([work.shipped.length, work.shippedAt(k)], [0, null]);
+
+  log.entries = [entry("a", "shipped", noon)];
+  cut = true;
+  assert.throws(() => look(noon));
+  cut = false;
+  look(noon);
+  assert.deepEqual([work.shipped.length, work.shippedAt(k)], [1, noon], "the next draw has it all");
+
+  log.entries = [entry("b", "shipped", noon + 1), ...log.entries];
+  look(noon + 2);
+  assert.deepEqual([work.shipped.length, work.shippedAt(k)], [2, noon + 1]);
+
+  look(noon + 24 * 60 * 60_000);
+  assert.deepEqual([work.shipped.length, work.shippedAt(k)], [0, noon + 1], "a new day has none yet");
 });
