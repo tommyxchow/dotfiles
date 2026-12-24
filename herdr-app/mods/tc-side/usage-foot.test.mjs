@@ -181,11 +181,11 @@ test("the card has each limit with its reset, the memory moved to disk, and the 
     /Claude limits.*5 hours41%usedResets in 2h.*7 days62%usedResets in 3d.*This computer.*CPU23%.*RAM71%2\.9 of 22 GB of swap used/,
   );
   assert.deepEqual(rowsOf(it), [
-    "t5Done 3h ago14 GB",
+    "t5Finished 3h ago14 GB",
     "t2Working2.8 GB",
-    "t6Done 3h ago0.6 GB",
-    "t1Done 3h ago0.5 GB",
-    "t4Done 3h ago0.4 GB",
+    "t6Finished 3h ago0.6 GB",
+    "t1Finished 3h ago0.5 GB",
+    "t4Finished 3h ago0.4 GB",
   ]);
   assert.deepEqual(
     ran.find(([what]) => what === "closer"),
@@ -194,14 +194,13 @@ test("the card has each limit with its reset, the memory moved to disk, and the 
   );
 });
 
-test("a limit on its way to run out says when, and one that's used up closes the ring", async () => {
+test("a limit on its way to run out says when, and one that's used up closes the ring", async (test) => {
   const noon = new Date().setHours(12, 0, 0, 0); // Near midnight the line names the day too.
   test.mock.method(Date, "now", () => noon);
   const { card } = await foot({ sessions: [session("t1", { labels: { limits: `5h:70:${hours(3)}` } })] });
   assert.match(text(await card()), /5 hours70%usedResets in 3hOn pace to run out \d+:\d\d[ap]m/);
   const { partOf } = await loadMod("tc-side/meters.js");
   assert.deepEqual([0, 1, 50, 99, 100, 130].map(partOf), [0, 0.04, 0.5, 0.96, 1, 1]);
-  test.mock.restoreAll();
 });
 
 test("with no limits it's a budget's ring, and with neither CPU and RAM alone", async () => {
@@ -316,7 +315,7 @@ test("each session says whether closing it loses anything, and what can't be tol
     "t1Working8.4 GB",
     "t2Needs you7.5 GB",
     "t3Others under it6.5 GB",
-    "t5Done 3h ago5.6 GB",
+    "t5Finished 3h ago5.6 GB",
   ]);
   for (const [says, shown] of [
     [{ why: "unpushed" }, "Not pushed"],
@@ -344,7 +343,7 @@ test("each session says whether closing it loses anything, and what can't be tol
   assert.match(text(at("usage-t1")), /Not checked/, "and nothing is looking at it now");
 });
 
-test("a Done from a while ago isn't trusted, and opening the card during a look has it look again", async (test) => {
+test("a row that says Finished from a while ago isn't trusted, and opening the card during a look has it look again", async (test) => {
   let now = Date.now();
   test.mock.method(Date, "now", () => now);
   const { side, draw, card, at, cx, ran } = await foot({
@@ -357,7 +356,7 @@ test("a Done from a while ago isn't trusted, and opening the card during a look 
       draw();
     };
   await card();
-  assert.match(text(at("usage-t1")), /Done/);
+  assert.match(text(at("usage-t1")), /Finished/);
   hide();
   now += 3 * 3_600_000;
   const { exec } = host.state,
@@ -377,7 +376,7 @@ test("a Done from a while ago isn't trusted, and opening the card during a look 
   assert.match(text(at("usage-t1")), /Checking…/, "the second look has it");
   waits[1]();
   await settle();
-  assert.match(text(at("usage-t1")), /Done/);
+  assert.match(text(at("usage-t1")), /Finished/);
   assert.equal(looks(), 3);
 });
 
@@ -393,7 +392,7 @@ test("a session Herdr never answers for doesn't hold up the rest", async () => {
   assert.match(text(await card()), /Measuring each session/);
   for (const fn of late) fn(cx);
   await settle();
-  assert.deepEqual(rowsOf(at("usage-inside")), ["t2Done 3h ago0.4 GB"]);
+  assert.deepEqual(rowsOf(at("usage-inside")), ["t2Finished 3h ago0.4 GB"]);
 });
 
 test("an idle shell is done with too, and isn't counted among what Close finished would close", async () => {
@@ -417,8 +416,8 @@ test("an idle shell is done with too, and isn't counted among what Close finishe
       shells: "runs 1 1\non 1 1\n1 0 -",
     });
   await card();
-  assert.match(text(at("usage-t1")), /Done/);
-  assert.equal(text(at("heavy-close-all")), "Close 2 done…");
+  assert.match(text(at("usage-t1")), /Idle/);
+  assert.equal(text(at("heavy-close-all")), "Close 2 finished…");
   assert.deepEqual(
     ran.filter(([what]) => what === "look").map(([, asked]) => JSON.parse(asked).map(({ address }) => address)),
     [["t2", "t3"]],
@@ -430,7 +429,7 @@ test("two or more that are done close together, through the sidebar's own Close 
     { card, at, cx } = await foot({ sessions, stands: { t2: { why: "unpushed" } } });
   await card();
   const all = at("heavy-close-all");
-  assert.equal(text(all), "Close 2 done…");
+  assert.equal(text(all), "Close 2 finished…");
   all.handlers.on_click({ position: { x: 9, y: 9 } }, cx);
   const [, { props: given }] = host.ran.at(-1);
   assert.deepEqual(
@@ -481,7 +480,7 @@ test("the × ends a session at rest only on a second press, and asks where that 
   host.state.terminals = host.state.terminals.filter((k) => k.address !== "t2");
   assert.deepEqual(
     rowsOf(at("usage-inside")).map((row) => row.slice(0, 8)),
-    ["t1Workin", "t2Closed", "t3Done 3"],
+    ["t1Workin", "t2Closed", "t3Finish"],
   );
   assert.equal(at("usage-t2-close"), null);
   assert.deepEqual(press("t1"), [{ close: "session", id: "t1" }]);

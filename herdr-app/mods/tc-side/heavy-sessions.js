@@ -1,7 +1,7 @@
 // The sessions that hold the most memory, in the card at the sidebar's foot (usage-foot.js), each with what closing it would
 // lose, and a × that ends it on a second press. Both are found out only as the card opens.
 //
-// A session at rest can still have work nobody has, so "Done" is what finish.mjs says of one, which looks at its report, its
+// A session at rest can still have work nobody has, so "Finished" is what finish.mjs says of one, which looks at its report, its
 // Git and what it left running, and never its status alone. What can't be told says that, and doesn't look safe.
 
 import { div, svg } from "gpui-kit";
@@ -60,7 +60,7 @@ export class HeavySessions {
   }
 
   // As the card opens. It keeps the rows it opened with, so ones from a while ago would stand there as if they were now's, and
-  // an old "Done" would be closed on.
+  // an old "Finished" would be closed on.
   opened(cx, now) {
     this.twice.armed = null;
     if (this.held && now - this.held.at > OLD_MS) this.held = null;
@@ -245,7 +245,7 @@ export class HeavySessions {
             })),
           );
         })
-        .child(`Close ${done.length} done…`),
+        .child(`Close ${done.length} finished…`),
     ];
   }
 
@@ -263,7 +263,9 @@ export class HeavySessions {
           ? againWords({ why, note, program: k.program }, this.finding)
           : why
             ? reason
-            : `Done${k.status_ms ? ` ${duration(now - k.status_ms)} ago` : ""}`;
+            : isShell(k)
+              ? "Idle"
+              : `Finished${k.status_ms ? ` ${duration(now - k.status_ms)} ago` : ""}`;
     const row = h_flex().id(id).h(ROW).pl(8).pr(2).gap(8).items_center().rounded(lookOf(t).corner);
     return (
       (

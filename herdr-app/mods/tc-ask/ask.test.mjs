@@ -64,7 +64,7 @@ const SPACE = { close: "space", id: "s1" },
 
 test("with nobody at work Enter closes it, and Escape and Cancel don't", async () => {
   const at = await open(SPACE);
-  assert.equal(at.says(), "Close shop?This ends 3 terminals.CancelClose space");
+  assert.equal(at.says(), "Close space “shop”?This ends 3 terminals.CancelClose space");
   assert.equal(at.red(), false);
   at.keys("enter");
   assert.deepEqual([at.ran(), at.closed()], [[CLOSE], "o1"]);

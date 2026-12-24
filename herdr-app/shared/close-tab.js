@@ -87,11 +87,11 @@ export function closing(what, id) {
       ? n || waits
         ? `Its agent ${n ? "is still working" : "needs you"}, and this ends it.`
         : ends
-          ? "This ends its one terminal."
+          ? "This ends its terminal."
           : "Nothing is running in it."
       : `This ends ${count(ends, "terminal")}${work && need ? `. ${work[0].toUpperCase()}${work.slice(1)}, and ${need}` : work || need ? `, and ${work || need}` : ""}.`;
   return {
-    title: what === "space" ? `Close ${short(name)}?` : `Close ${what} “${short(name)}”?`,
+    title: `Close ${what} “${short(name)}”?`,
     name,
     says: last ? `${loses} It's the last tab in ${short(space.name)}, so the space closes too.` : loses,
     action: last ? `Close ${what} and space` : `Close ${what}`,
@@ -120,9 +120,9 @@ function closingSession(address) {
     others = terminals().some((one) => one.parent === address && isLive(one)),
     name = paneName(bare, k);
   return {
-    title: `Close “${short(name)}”?`,
+    title: `Close session “${short(name)}”?`,
     name,
-    says: `${state ? `It ${state === "working" ? "is still working" : "needs you"}, and this ends it.` : "This ends it."}${others ? " Sessions it started end too, unless they were started to outlast it." : ""}`,
+    says: `${state ? `It ${state === "working" ? "is still working" : "needs you"}, and this ends it.` : "This ends it."}${others ? " Anything it started may end too." : ""}`,
     action: "Close session",
     asks: Boolean(state) || others,
     panes: [address],

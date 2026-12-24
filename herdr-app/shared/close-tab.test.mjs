@@ -472,10 +472,7 @@ test("a session with a pane closes as its pane does, and one without says what e
     did(() => closeSession("k5")),
     [{ close: "session", id: "k5" }],
   );
-  assert.equal(
-    closing("session", "k5").says,
-    "This ends it. Sessions it started end too, unless they were started to outlast it.",
-  );
+  assert.equal(closing("session", "k5").says, "This ends it. Anything it started may end too.");
   assert.deepEqual(
     did(() => closeSession("k7")),
     [],

@@ -73,7 +73,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   time the cores weren't idle, never Windows' "Processor Utility", which reads near 100% on a PC that only runs fast. Every window shares one reading in
   `~/.local/state/herdr-machine.json`, taken every 10 seconds and by none that can't be seen. `HIGH` says from where each turns amber.
   The numbers are in the card. The list of machines and Settings beside them are Herdr's, copied in `footer` (`main.js`), so take its changes there.
-- **The sessions in that card are `heavy-sessions.js`**, read only as it opens. "Done" there is `finish.mjs`'s word, as on "Close finished", and its short reasons are beside the long ones in
+- **The sessions in that card are `heavy-sessions.js`**, read only as it opens. "Finished" there is `finish.mjs`'s word, as on "Close finished", and its short reasons are beside the long ones in
   `WHY` (`shared/session-stands.js`). Its × is the one on a tab, below. A closed one keeps its row
   while the card is up, so the next press can't hit another.
 - **"Close finished" on the sidebar's Idle heading is `finished.js` and `finish.mjs` in `tc-side`.** The script judges and closes, and
