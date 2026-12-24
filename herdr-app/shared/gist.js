@@ -40,7 +40,7 @@ const said = (text) =>
     .trim();
 // A sentence ends at a mark before a capital or a digit, so "e.g. this" and "v2.1" don't end one.
 // Nor does the one after a question's number, as in "41. Where does it go?"
-const sentences = (words) =>
+export const sentences = (words) =>
   words.split(/(?<=[.!?]["'”’)\]]?)(?<!(?:^|[\s"“(])\d+\.)\s+(?=["'“‘(]?[\p{Lu}\p{N}])/u).filter(Boolean);
 const bare = (words) => words.replace(/(?<![.:;,])[.:;,]+$/, "");
 

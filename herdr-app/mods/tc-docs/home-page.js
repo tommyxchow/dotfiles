@@ -195,14 +195,18 @@ export class HomePage {
     this.rest.cards.add(this.cards);
     this.asks = { were: new Map(), open: null, openedAt: 0, pressed: new Pressed() };
     this.allNeeds = false;
-    // Your requests: how many show past the first few, and the numbers of those unfolded.
+    // Your requests: how many each group shows past its first few, by its id, the groups folding those away again, which are drawn till
+    // they're gone, the numbers of the requests unfolded, and of those whose long answer shows whole.
     this.list = {
-      more: 0,
+      more: new Map(),
+      shuts: new Set(),
       open: new Set(),
+      whole: new Set(),
       turn: (number, on) => this.list.open[on ? "add" : "delete"](number),
-      show: (more) => {
-        this.list.more = more;
-        this.onPage(() => {});
+      all: (number) => this.list.whole.add(number),
+      show: (id, more) => {
+        if (more) this.list.more.set(id, more);
+        else this.list.more.delete(id);
       },
     };
     this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
@@ -323,7 +327,9 @@ export class HomePage {
     if (!isLate(part.name)) return el;
     return this.skeleton.part(t, part.name, el, {
       ready: view.log.ready,
-      whole: part !== asked || !(view.list.more || view.list.open.size),
+      // A group folding away counts as shut, since its last size comes before it's let go of.
+      whole: () =>
+        part !== asked || !(view.list.open.size || [...view.list.more.keys()].some((id) => !view.list.shuts.has(id))),
     });
   }
   drawn(t, view, part, cx, id) {
@@ -610,6 +616,7 @@ export class HomePage {
       docs,
       chip,
       commits: data.commits,
+      cx: this.cx,
       cards: this.cards,
       clicks: this.clicks,
       day: () => this.day,

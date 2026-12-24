@@ -56,7 +56,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **Its Home and Agents parts**: `home-page.js` lists what Home shows and the two ways Agents has, cards or steps,
   `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
   charts' colors, and `home-needs.js`, `home-cards.js`, `home-hq.js`, `home-steps.js`, `home-day.js` (what shipped, was decided and
-  went wrong), `home-asked.js` (Your requests, which HQ or a session keeps with `activity ask`), `home-docs.js`,
+  went wrong), `home-asked.js` (Your requests, which HQ or a session keeps with `activity ask`, in a group for each place one can stand: `GROUPS`, and how many each shows is `ROWS.asked` in `home-style.js`), `asked-pictures.js` (the picture an open one shows), `home-docs.js`,
   `home-repos.js`, and `home-side.js` draw them. `SECTIONS` says
   where each section goes, so that's where one is moved or taken out: the narrow column's are in it twice, in `side`
   and in `halves` for where they sit two abreast. `commits.mjs` reads

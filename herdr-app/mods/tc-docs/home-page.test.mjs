@@ -1,10 +1,11 @@
 // Home and Agents, drawn whole through Docs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { host, find, findAll, kids, loadMod, style, text, theme, windowOf } from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 const { dress } = await loadMod("../shared/look.js"),
   { done, next: ahead, skipped } = dress(theme()).look.steps;
@@ -861,11 +862,11 @@ test("a part that comes late keeps its room and heading from the first draw, wit
       links: [],
       ...more,
     }),
-    ask = { number: 1, at, title: "Move the invoices", more: "Tomorrow", stands: "next", by: "", links: [] },
+    ask = { number: 1, at, title: "Move the invoices", more: "Tomorrow", stands: "working", by: "", links: [] },
     its = {
       ...shared(CLEAR, work()),
       entries: [entry("a"), entry("b", { kind: "wrong", title: "Invoice check failed" })],
-      asked: [ask],
+      asked: [1, 2, 3, 4, 5].map((number) => ({ ...ask, number })),
     };
   const page = await mod(its),
     late = (name) => page.at(`late-${name}`),
@@ -877,9 +878,29 @@ test("a part that comes late keeps its room and heading from the first draw, wit
   const kept = localStorage.getItem("home.shapes");
   assert.deepEqual(
     names.map((name) => JSON.parse(kept)[0][1][name].rows.length),
-    [1, 1, 1],
+    [3, 1, 1],
+    "a group's heading is a row too, and what it holds back isn't",
   );
   assert.doesNotMatch(kept, /invoice|tomorrow|site/i);
+  const opened = [
+    () => page.click("asked-1"),
+    () => {
+      page.click("asked-1");
+      page.it.list.show("working", 20);
+    },
+  ];
+  for (const open of opened) {
+    const { on_size_change: sized } = late("asked").handlers;
+    open();
+    sized({ height: 900 }); // From the draw before the press, since that one draws only the part itself.
+    page.docs.home.skeleton.tick();
+    assert.equal(localStorage.getItem("home.shapes"), kept);
+  }
+  page.click("asked-group-working");
+  late("asked").handlers.on_size_change({ height: 130 });
+  page.docs.home.skeleton.tick();
+  const { px } = JSON.parse(localStorage.getItem("home.shapes"))[0][1].asked;
+  assert.equal(px, 130, "folding away, it's on its way to how it starts");
 
   const start = async (shape, more = {}) => {
     const next = await mod({ ...shared(CLEAR, work()), ...more });
@@ -1639,9 +1660,19 @@ const LOOKED = { "home.looked": JSON.stringify({ since: Date.now() - HOUR, at: D
   titles = (page) =>
     findAll(page.at("section-asked"), (n) => /^asked-\d+$/.test(n.elementId ?? "")).map((n) =>
       Number(n.elementId.slice(6)),
-    );
+    ),
+  unread = { isNews: () => false, isNew: () => false };
+// What a page put off, run at once, like the end of a fold.
+const waited = (page) => {
+  const due = [];
+  page.cx.timer.after = (_ms, then) => due.push(then);
+  return () => {
+    for (let i = 0; i < 4; i++) for (const then of due.splice(0)) then(page.cx);
+    page.draw();
+  };
+};
 
-test("your requests lead with what needs you, then what's new, what's open and what finished today, and aren't there with none kept", async () => {
+test("your requests stand under where they stand, what's new first in each, and aren't there with none kept", async () => {
   assert.equal((await mod(shared(CLEAR, work()))).at("section-asked"), null);
   const list = [
     want(1, "live"),
@@ -1651,65 +1682,209 @@ test("your requests lead with what needs you, then what's new, what's open and w
     want(5, "live", 60_000, { more: "It folds when it's empty" }),
     want(6, "done", 9 * 24 * HOUR),
     want(7, "working", 1000, { asked: Date.now() - 1000 }),
+    want(8, "working", 60_000, { by: "nav" }),
   ];
-  const page = await mod({ ...shared(CLEAR, work()), asked: list, localStorage: LOOKED, height: 2100 }),
-    says = () => text(page.at("section-asked"));
+  const page = await mod({ ...shared(CLEAR, work()), asked: list, localStorage: LOOKED, height: 2100 });
+  assert.deepEqual(titles(page), [4, 8, 3, 7, 2, 5, 1, 6], "one you only just asked isn't news");
+  const { askedIn } = await loadMod("tc-docs/home-asked.js"),
+    groups = (asks, firsts = {}) =>
+      askedIn(asks, unread, firsts).map(({ name, many, shown }) => [name, many, shown.length]);
+  assert.deepEqual(groups(list, { working: 1, today: 2 }), [
+    ["Needs you", 1, 1],
+    ["Being worked on", 3, 1],
+    ["Up next", 1, 1],
+    ["Finished today", 2, 2],
+    ["Finished earlier", 1, 1],
+  ]);
   assert.deepEqual(
-    titles(page),
-    [4, 5, 3, 7, 2, 1],
-    "one you only just asked isn't news, and one from long ago waits under the button",
+    groups([want(1, "live"), want(2, "live"), want(3, "live"), want(4, "live", 72 * HOUR)], { today: 1 }),
+    [["Finished today", 3, 1]],
+    "what's from before today waits till all of today's is in sight",
   );
-  assert.match(
-    says(),
-    /^Your requests1 needs you, 2 being worked on, 1 up next, 2 finished todayAsk 4Needs you: Pick a or bAsk 5Live: It folds when it's emptyAsk 3Being worked on by nav.*Show older ones$/,
-  );
-  page.click("asked-more");
-  assert.deepEqual(titles(page), [4, 5, 3, 7, 2, 1, 6]);
-  assert.match(says(), /Show fewer$/);
-  page.click("asked-fewer");
-  assert.deepEqual(titles(page), [4, 5, 3, 7, 2, 1]);
-  const over = await mod({
-    ...shared(CLEAR, work()),
-    asked: [want(3, "not-doing", 2 * HOUR, { more: "Slower" }), want(1, "live", 72 * HOUR)],
-  });
-  assert.match(text(over.at("section-asked")), /^Your requests1 finished todayAsk 3Not doing: SlowerShow older ones$/);
+  const late = { ...want(8, "live", HOUR), went: Date.now() - 72 * HOUR };
+  assert.deepEqual(groups([late, want(9, "live", 80 * HOUR)]), [["Finished earlier", 2, 0]], "noted again today");
+  assert.deepEqual(groups([want(1, "next"), want(2, "next")]), [["Up next", 2, 0]]);
+  assert.deepEqual(groups([want(1, "next")]), [["Up next", 1, 1]], "a heading never holds back just one");
 });
 
-test("your requests show a few more with each press, today's first and then the older ones", async () => {
-  const { askedIn, standing } = await loadMod("tc-docs/home-asked.js"),
-    today = Array.from({ length: 9 }, (_, i) => want(i + 1, "next")),
-    old = Array.from({ length: 50 }, (_, i) => want(i + 100, "live", (3 + i) * 24 * HOUR)),
-    page = await mod({ ...shared(CLEAR, work()), asked: [...today, ...old], height: 900 }),
-    many = () => titles(page).length;
-  const first = many();
-  assert.ok(first < 8);
-  assert.equal(text(page.at("asked-more")), `Show ${9 - first} more`);
-  page.click("asked-more");
-  assert.equal(many(), 9);
-  assert.equal(text(page.at("asked-more")), "Show older ones", "after the ones from today");
-  page.click("asked-more");
-  page.click("asked-more");
-  assert.equal(many(), 49);
-  page.click("asked-more");
-  assert.deepEqual([many(), page.at("asked-more")], [59, null]);
-  page.click("asked-fewer");
-  assert.equal(many(), first);
-  const none = () => false;
-  const lots = Array.from({ length: 48 }, (_, i) => want(i + 1, "next")),
-    at = (more) => askedIn(lots, none, 5, more);
-  assert.deepEqual([at(0).next, at(20).next, at(40).next, at(43).next], [20, 20, 3, 0], "a few at a time");
-  assert.equal(askedIn(lots.slice(0, 26), none, 5).next, 21, "and never one left over");
-  assert.equal(askedIn(today, none, 8).shown.length, 9, "a button never holds back just one");
-  assert.equal(askedIn(today, none, 5, 4).folds, true);
-  assert.equal(askedIn(today.slice(0, 3), none, 5, 20).folds, false, "nor is there one that would hide nothing");
-  assert.equal(askedIn([...today.slice(0, 3), old[0]], none, 5, 20).folds, true);
-  const late = { ...want(8, "live", HOUR), went: Date.now() - 72 * HOUR };
-  assert.equal(askedIn([late], none, 5).shown.length, 0, "one noted again today is still as old as when it went live");
-  const mixed = [want(1, "needs-you"), want(2, "needs-you"), want(3, "working"), want(4, "next")];
-  assert.equal(standing(mixed), "2 need you, 1 being worked on, 1 up next");
-  assert.equal(standing([want(1, "live", 72 * HOUR)]), "all done");
-  page.docs.width = 320;
-  assert.equal(text(page.at("asked-heading")), "Your requests9 up next", "all of it in a narrow pane too");
+test("a closed request is one line, and one that needs you says what to do without a press", async () => {
+  const page = await mod({
+      ...shared(CLEAR, work()),
+      asked: [
+        want(1, "needs-you", 2 * HOUR, { more: "Pick a or b. Then it goes live" }),
+        want(2, "working", 2 * HOUR, { by: "nav", more: "Half of it is in" }),
+        want(3, "not-doing", 72 * HOUR, { more: "Slower" }),
+        want(4, "answered", 72 * HOUR, { more: "Yes" }),
+      ],
+      height: 2100,
+    }),
+    row = (n) => text(page.at(`asked-${n}`));
+  assert.equal(row(1), "Ask 1Pick a or b.Then it goes live");
+  assert.equal(row(2), "Ask 2", "its heading says the rest");
+  page.click("asked-group-earlier");
+  assert.match(row(3), /^Ask 3Not doing/);
+  assert.match(row(4), /^Ask 4Answered/);
+});
+
+test("a group's heading opens the rest of it, a few more with each press, and folds it again", async () => {
+  const { askedIn } = await loadMod("tc-docs/home-asked.js"),
+    page = await mod({
+      ...shared(CLEAR, work()),
+      asked: Array.from({ length: 48 }, (_, i) => want(i + 1, "next", i ? 2 * HOUR : 60_000)),
+      localStorage: LOOKED,
+      height: 900,
+    }),
+    many = () => titles(page).length,
+    finish = waited(page);
+  assert.equal(many(), 0);
+  assert.equal(text(page.at("asked-group-next")), "Up next48");
+  assert.ok(page.at("new-asked-group-next"), "one of those is new");
+  page.click("asked-group-next");
+  assert.equal(many(), 20);
+  assert.equal(page.at("new-asked-group-next"), null);
+  assert.equal(text(page.at("asked-group-next-more")), "Show 20 more");
+  page.click("asked-group-next-more");
+  assert.equal(text(page.at("asked-group-next-more")), "Show 8 more");
+  page.click("asked-group-next-more");
+  assert.deepEqual([many(), page.at("asked-group-next-more")], [48, null]);
+  finish();
+  page.click("asked-2");
+  page.click("asked-group-next");
+  assert.deepEqual([many(), page.at("asked-group-next-more")], [48, null], "they fade as they were");
+  finish();
+  assert.equal(many(), 0);
+  assert.equal(page.it.list.open.size, 0, "and what was open in it is closed");
+  page.click("asked-group-next");
+  page.click("asked-group-next");
+  page.click("asked-group-next");
+  finish();
+  assert.equal(many(), 20, "turned around on its way shut, it stays open");
+  const [all] = askedIn(
+    Array.from({ length: 21 }, (_, i) => want(i + 1, "next")),
+    unread,
+    {},
+  );
+  assert.equal(all.next, 21, "and never one left over");
+});
+
+test("a group's heading says there's something new in it only while you haven't read it, from before today too", async () => {
+  const its = () => [1, 2, 3, 4, 5].map((n) => want(n, "live", 60_000)),
+    page = await mod({ ...shared(CLEAR, work()), localStorage: LOOKED, asked: its(), height: 900 }),
+    finish = waited(page),
+    dot = () => Boolean(page.at("new-asked-group-today"));
+  assert.ok(dot());
+  page.click("asked-group-today");
+  for (const n of [1, 2, 3, 4, 5]) for (let i = 0; i < 2; i++) page.click(`asked-${n}`);
+  page.click("asked-group-today");
+  finish();
+  assert.ok(titles(page).length < 5 && !dot(), "all of them were read");
+
+  const { askedIn } = await loadMod("tc-docs/home-asked.js"),
+    old = want(9, "live", 72 * HOUR),
+    news = { isNews: (ask) => ask === old, isNew: (ask) => ask === old };
+  for (const earlier of [0, 2])
+    assert.deepEqual(
+      askedIn([...its(), old, want(8, "live", 80 * HOUR)], news, { today: 1, earlier }).map(({ id, news }) => [
+        id,
+        news,
+      ]),
+      [["today", true]],
+    );
+});
+
+test("a group that got short closes, and a request that left the list isn't open any more", async () => {
+  const list = [1, 2, 3, 4, 5, 6].map((n) => want(n, "next")),
+    page = await mod({ ...shared(CLEAR, work()), asked: list, height: 900 });
+  page.click("asked-group-next");
+  list.push(want(11, "next"), want(12, "next"));
+  page.draw();
+  assert.equal(titles(page).length, 8, "opened to its end, it stays so as it grows");
+  list.splice(6);
+  page.draw();
+  page.click("asked-3");
+  assert.deepEqual([titles(page).length, page.it.list.open.size], [6, 1]);
+  list.splice(1);
+  page.it.held.drop();
+  page.draw();
+  assert.deepEqual([page.it.list.more.size, page.it.list.open.size], [0, 0]);
+  list.push(...[7, 8, 9, 10].map((n) => want(n, "next")));
+  page.draw();
+  assert.deepEqual(titles(page), []);
+});
+
+test("what's from before today opens and folds with the rest of today's", async () => {
+  const asks = [...[1, 2, 3, 4, 5].map((n) => want(n, "live", 0)), want(9, "live", 72 * HOUR)],
+    page = await mod({ ...shared(CLEAR, work()), asked: asks, height: 900 }),
+    finish = waited(page),
+    inFold = () => Boolean(find(page.at("asked-group-today-fold"), "asked-9"));
+  assert.equal(page.at("asked-9"), null);
+  page.click("asked-group-today");
+  finish();
+  assert.ok(inFold());
+  page.click("asked-group-today");
+  assert.ok(inFold(), "still there as it fades");
+  finish();
+  assert.equal(page.at("asked-9"), null);
+});
+
+test("an unfolded request says a day again only when it's another one", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 24, 15, 0) });
+  const yesterday = Date.now() - 24 * HOUR,
+    page = await mod({
+      ...shared(CLEAR, work()),
+      asked: [
+        want(1, "live", HOUR, { asked: yesterday, went: yesterday + HOUR }),
+        want(2, "live", HOUR, { asked: yesterday, went: Date.now() - HOUR }),
+        want(3, "done", HOUR, { asked: yesterday, went: Date.now() - HOUR }),
+      ],
+      height: 2100,
+    });
+  for (const n of [1, 2, 3]) page.click(`asked-${n}`);
+  assert.match(text(page.at("asked-1")), /Asked yesterday at 3:00pm, live since 4:00pm$/);
+  assert.match(text(page.at("asked-2")), /Asked yesterday at 3:00pm, live since today at 2:00pm$/);
+  assert.match(text(page.at("asked-3")), /Asked yesterday at 3:00pm, done today at 2:00pm$/);
+});
+
+test("a long answer shows its first sentences and the rest on a press", async () => {
+  const long = Array.from({ length: 12 }, (_, i) => `Sentence ${i + 1} says what changed on the page and why.`).join(
+      " ",
+    ),
+    page = await mod({
+      ...shared(CLEAR, work()),
+      asked: [
+        want(1, "live", HOUR, { more: long }),
+        want(2, "live", HOUR, { more: "word ".repeat(400).trim() }),
+        want(3, "needs-you", HOUR, { more: long }),
+      ],
+      height: 2100,
+    }),
+    finish = waited(page),
+    closed = () =>
+      assert.match(
+        text(page.at("asked-3")),
+        /Sentence 2 says what changed on the page and why\.$/,
+        "two lines while it's closed",
+      );
+  closed();
+  page.click("asked-3");
+  assert.equal(text(page.at("asked-3")).match(/Sentence 3 /g).length, 1, "open, each line is there once");
+  page.click("asked-3-all");
+  finish();
+  page.click("asked-3");
+  assert.match(text(page.at("asked-3-fold")), /^Sentence 3 .*Sentence 12 /, "the rest of it fades with the row");
+  finish();
+  closed();
+  page.click("asked-1");
+  assert.match(text(page.at("asked-1")), /Sentence 4 says what changed on the page and why\.Show all/);
+  page.click("asked-1-all");
+  assert.match(text(page.at("asked-1")), /Sentence 12 says what changed on the page and why\.Asked/);
+  page.click("asked-1");
+  assert.match(text(page.at("asked-1")), /Sentence 12 /, "it fades as it was");
+  finish();
+  page.click("asked-1");
+  assert.match(text(page.at("asked-1")), /Show all/, "folded, it starts over");
+  page.click("asked-2");
+  assert.match(text(page.at("asked-2")), /word…Show all/, "one sentence with no end is cut too");
 });
 
 test("a request unfolds where it is, with all that came of it, when, and a button for each place it can take you", async (t) => {
@@ -1722,7 +1897,7 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
       program: { agent: true },
       status: { app: "claude-code" },
     },
-    long = `${"It opens when it's pressed and folds when it's empty. ".repeat(6)}The end.`,
+    long = `${"It opens when it's pressed and folds when it's empty. ".repeat(3)}The end.`,
     asked = Date.now() - 9 * HOUR,
     page = await mod({
       ...shared(CLEAR, work()),
@@ -1754,28 +1929,25 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
   for (const n of [1, 2, 3, 4, 5]) page.click(`asked-${n}`);
   assert.equal(host.ran.length, before, "a press takes you nowhere");
   assert.equal(page.at("new-asked-3"), null, "it's been read");
-  assert.match(
-    row(1),
-    /^Ask 1Being worked on by nav: It opens.*The end\.Asked today at 6:00am, being worked on since 1:00pmSession$/,
-  );
-  assert.equal(row(2), "Ask 2Up nextAsked today at 6:00am");
+  assert.match(row(1), /^Ask 1It opens.*The end\.Asked today at 6:00am, with nav since 1:00pmSession$/);
+  assert.equal(row(2), "Ask 2Asked today at 6:00am");
   assert.equal(
     row(3),
-    "Ask 3LiveAsked today at 6:00am, live since 2:00pmMenu coloursPicturedocs/bWhat changed",
-    "each doc by its title",
+    "Ask 3Asked today at 6:00am, live since 2:00pmMenu coloursdocs/bWhat changed",
+    "each doc by its title, and the picture in sight",
   );
   assert.equal(
     row(4),
-    "Ask 4Being worked on by HQAsked today at 6:00ama-film-of-it.mp4",
+    "Ask 4Asked today at 6:00am, with HQa-film-of-it.mp4",
     "and none to HQ, which has no more to say",
   );
   assert.equal(page.at("asked-4-link-0").tip, "Copy the path of a-film-of-it.mp4");
   page.docs.width = 300;
-  assert.match(row(1), /The end\./);
+  assert.match(row(1), /Show allAsked/);
   assert.match(
     row(5),
-    /being worked on since 2:00pm, by a-session-whose-name-is-longHow the sidebar keeps its folded sections 1How the sidebar keeps its folded sections 2$/,
-    "what the line above cuts off",
+    /^Ask 5Asked today at 6:00amWith a-session-whose-name-is-long since 2:00pmHow the sidebar keeps its folded sections 1How the sidebar keeps its folded sections 2$/,
+    "two lines where one has no room",
   );
   page.docs.width = 1490;
   page.click("asked-1-session");
@@ -1783,6 +1955,67 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
   assert.match(row(1), /Session$/, "and its button leaves it open");
   page.click("asked-1");
   assert.ok(!page.it.list.open.has(1), "a second press folds it");
+});
+
+test("an unfolded request shows its picture as it is by then, which a press opens big, and a button for one it can't draw", async () => {
+  const dir = tempFolder("asked-").replaceAll("\\", "/"),
+    png = Buffer.alloc(33);
+  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  png.writeUInt32BE(2240, 16);
+  png.writeUInt32BE(1120, 20);
+  writeFileSync(`${dir}/there.png`, png);
+  writeFileSync(`${dir}/chart.svg`, '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"></svg>');
+  const page = await mod({
+      ...shared(CLEAR, work()),
+      home: dir,
+      appHome: `${dir}/app`,
+      asked: [
+        want(1, "live", HOUR, { more: "It's in", links: [`${dir}/there.png`] }),
+        want(2, "live", HOUR, { links: [`${dir}/gone.png`] }),
+        want(3, "live", HOUR, { links: [`${dir}/chart.svg`] }),
+      ],
+      height: 2100,
+    }),
+    finish = waited(page),
+    // Which of the three show a picture, once each shows that or its button.
+    pictures = async () => {
+      const shows = (part) => [1, 2, 3].filter((n) => page.at(`asked-${n}-${part}`));
+      for (const until = performance.now() + 9000; performance.now() < until; await page.settle()) {
+        page.draw();
+        if (shows("picture").length + shows("link-0").length === 3) break;
+      }
+      assert.equal(shows("picture").length + shows("link-0").length, 3, "one or the other");
+      return shows("picture");
+    },
+    press = () => [1, 2, 3].forEach((n) => page.click(`asked-${n}`));
+  page.it.onPage = (press) => press(page.cx);
+  press();
+  assert.ok(!page.at("asked-1-link-0") && !page.at("asked-2-link-0"), "while it's read, nothing says it's gone");
+  assert.deepEqual(await pictures(), [1]);
+  page.click("asked-1-picture");
+  assert.ok(JSON.stringify(host.ran.at(-1)).includes(`"file":"${dir}/there.png"`));
+
+  finish();
+  press();
+  assert.ok(page.at("asked-1-picture") && page.at("asked-2-link-0"), "it folds as it was");
+  finish();
+  rmSync(`${dir}/there.png`);
+  writeFileSync(`${dir}/gone.png`, png);
+  press();
+  assert.deepEqual(await pictures(), [2]);
+});
+
+test("each Home that waits for a request's picture hears when it's read", async () => {
+  const { pictureOf } = await loadMod("tc-docs/asked-pictures.js"),
+    told = [],
+    home = (name) => ({
+      notify: () => told.push(name),
+      spawn: (work) => (home.read = work({ sleep: async () => {} })),
+    });
+  host.reset({ appHome: tempFolder("asked-") });
+  for (const name of ["one", "two"]) assert.equal(pictureOf("/nowhere/gone.png", home(name)), undefined);
+  await home.read;
+  assert.deepEqual([told, pictureOf("/nowhere/gone.png", home("three"))], [["one", "two"], null]);
 });
 
 const projects = (active, only = null, more = {}) => ({
@@ -1980,9 +2213,8 @@ test("a request says the project its session is in", async () => {
       ...projects(["shop", "billing"], null, { names: { export: "billing" } }),
     },
     page = await mod({ shared: its, asked: [want(1, "working", 2 * HOUR, { by: "export" })] });
-  assert.equal(text(page.at("asked-1")), "Ask 1Being worked on by export");
   page.click("asked-1");
-  assert.match(text(page.at("asked-1")), /, in billing$/, "once it's unfolded");
+  assert.match(text(page.at("asked-1")), /, with export in billing since/, "once it's unfolded");
 });
 
 test("with a project shown that has no agents, Home says it's only there that none run", async () => {

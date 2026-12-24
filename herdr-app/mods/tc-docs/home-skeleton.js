@@ -15,13 +15,18 @@ const MARK = 14,
   HEAD = ROW + 8, // A heading, and the space under it.
   GIVES_UP = 8000; // Herdr can drop a read that had just begun, and then these parts aren't coming.
 
-// A row as it was: { mark, tag, lines, end, up, low, size, under }, `mark` for an icon before its words or `tag` for how wide what's there
-// instead is, how wide each of its `lines` is, the first `titles` of them `size` large, and `end` what ends the first. `under` is a line
+// A row as it was: { inset, mark, tag, lines, end, up, low, size, under }, `inset` for how far in it starts, `mark` for an icon before its
+// words or `tag` for how wide what's there instead is, how wide each of its `lines` is, the first `titles` of them `size` large, and `end` what ends the first. `under` is a line
 // below the row, { wide, button }, with the size of the button at its end or null.
-const rowOf = (t, { mark, tag = 0, lines, titles = 1, end = 0, up, low = up, size = TEXT, under = null }, i) =>
+const rowOf = (
+  t,
+  { inset = 0, mark, tag = 0, lines, titles = 1, end = 0, up, low = up, size = TEXT, under = null },
+  i,
+) =>
   fainter(h_flex(), i)
     .pt(up)
     .pb(low)
+    .pl(inset)
     .gap(10)
     .items_start()
     .when(Boolean(mark), (e) =>
@@ -87,7 +92,7 @@ const dayOfDots = (t, { px }) =>
 
 // By the name of the part's function: what it's headed, and what stands for its rows.
 const LATE = {
-  asked: ["Your requests", listOf(6)],
+  asked: ["Your requests", listOf(8)],
   today: ["Today", dayOfDots],
   shipped: ["Shipped today", listOf(LINE_PAD)],
   decided: ["You decided", listOf(6)],
@@ -167,8 +172,9 @@ export class HomeSkeleton {
     const { px, day } = this.kept[name] ?? {};
     return !(px > 0) || (["today", "shipped"].includes(name) && day !== dayOf(now)) ? 0 : px;
   }
-  // `el` is the part, or null while there's none, and `whole` is off for one opened to show more than it does at first.
-  part(t, name, el, { ready: read, whole = true }) {
+  // `el` is the part, or null while there's none, and `whole` says no for one opened to show more than it does at first. It's asked as a size
+  // comes, since a press can draw only the part itself.
+  part(t, name, el, { ready: read, whole = () => true }) {
     const ready = read || Boolean(el) || Boolean(this.over),
       px = this.tall(name);
     if (read && !el && px) this.note(name, 0);
@@ -179,7 +185,7 @@ export class HomeSkeleton {
       .w_full()
       .flex_none()
       .when(!ready, (e) => e.h(px))
-      .when(ready && whole, (e) => e.on_size_change((size) => this.note(name, size.height)))
+      .when(ready, (e) => e.on_size_change((size) => whole() && this.note(name, size.height)))
       .children(ready ? [this.wait.real(div().id(`late-${name}-words`)).child(el)] : [])
       .children(px ? this.bars(t, name, ready) : []);
   }
