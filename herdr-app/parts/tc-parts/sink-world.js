@@ -63,7 +63,7 @@ export const worldOf = (given = {}) => ({
   facts: new Map(),
   hears: new Map(),
   notices: { list: [], n: 0, card: null, lit: new Set() },
-  lists: { lender: null, ears: new Set() }, // Nobody keeps the terminals for a page, so it reads its own (shared/lists.js).
+  lists: { lender: null, ears: new Set() }, // Nobody keeps the terminals for a page, so the first of its views to ask does (shared/lists.js).
 });
 // The one of whatever is no page.
 export const base = { ...worldOf(), isPage: false };

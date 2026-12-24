@@ -6,22 +6,29 @@
 // instead (`lend`), which is always there and draws in a millisecond: Herdr draws it at each change, it keeps what it read here, and it
 // wakes the views whose last draw used just what's new. All our panels share one script engine, so what's kept is there for all of them.
 // It's a frame behind Herdr's own list at most, or half a second while the sidebar is folded or the window can't be seen.
-// With no such row, as in a window whose sidebar was never shown, each panel reads for itself and is drawn as Herdr does it.
+// With no such row, as in a window whose sidebar was never shown, or for a moment as panels load again, whoever asks first reads for all of
+// them, so that only that one is drawn each time. When each asked for itself, the first install of this left them all like that until a restart.
 //
 // Only this file takes `terminals` from "herdr" (lists.test.mjs). A view reads it in its draw. What it read in a timer or a press wakes
 // nothing.
 
 import { checking, terminals as own } from "herdr";
 
-// `lender` is { list, at, lost } of the row that keeps it now, and `ears` who to wake, held weakly, since Herdr never says that a panel is
+// `lender` is { list, at, by } of the row that keeps it now, or of whoever does in its place, and `ears` who to wake, held weakly, since Herdr never says that a panel is
 // gone.
 const all = (globalThis.tcLists ??= { lender: null, ears: new Set() });
 const BEAT_MS = 500,
   LOST_MS = 5000; // A row that hasn't been heard of for this long, at two looks in a row, is gone.
 
-const kept = () => (all.lender && !all.lender.lost ? all.lender.list : null);
+const kept = () => all.lender?.list;
 // New objects at each call, as Herdr gives, so nobody changes another's.
-export const terminals = () => kept()?.map((one) => ({ ...one })) ?? own();
+export const terminals = () => listed();
+function listed(used = null) {
+  if (checking()) return own();
+  const { lender } = all,
+    isGood = lender && !isInItsPlace() && Date.now() - lender.at < LOST_MS;
+  return (isGood ? lender.list : look(used)).map((one) => ({ ...one }));
+}
 
 // Herdr's own, for a panel that opens with the news it's about, before the row has looked, and is gone again at once (tc-notice). Any
 // other would be drawn at each change from then on.
@@ -61,7 +68,7 @@ function noting(one, used) {
 }
 // The list for a draw. `used` hears that it was read, and of what changes often once that's looked at.
 export function terminalsFor(used) {
-  const list = terminals();
+  const list = listed(used);
   if (used && !checking()) {
     used.add(LIST);
     for (const one of list) noting(one, used);
@@ -111,28 +118,30 @@ const meets = (used, news) => {
 
 // ---- the row that keeps the list, and the views that are woken
 
-let mine = null; // What this copy of the file keeps, if it's that row's.
+const me = {}; // This copy of the file, by which the list says who keeps it.
+let isRow = false;
+const isInItsPlace = () => all.lender?.by === me && !isRow;
 export function lend(motion, cx) {
   if (checking()) return;
-  motion.lends = true;
-  mine = { list: null, at: 0, lost: false };
+  motion.lends = isRow = true;
   look();
-  cx.timer.every(BEAT_MS, look);
+  cx.timer.every(BEAT_MS, () => look());
 }
 // Herdr refuses a redraw asked for in a draw, and what's woken here asks from a task of its own.
-function look() {
-  const was = kept();
-  mine.list = own();
-  mine.at = Date.now();
-  mine.lost = false;
-  all.lender = mine;
-  const news = was ? changes(was, mine.list) : new Set([LIST]);
-  if (news.size) tellAll(news);
+// What's new is told before it's kept, since Herdr can cut a draw off in here, and the next look then finds it again. `used` is that of the
+// draw this is in, if it is in one.
+function look(used = null) {
+  const was = kept(),
+    list = own(),
+    news = was ? changes(was, list) : new Set([LIST]);
+  if (news.size) tellAll(news, used);
+  all.lender = { list, at: Date.now(), by: me };
+  return list;
 }
-function tellAll(news) {
+function tellAll(news, used) {
   for (const weak of all.ears) {
     const ear = weak.deref();
-    if (ear) ear.hears(news);
+    if (ear) ear.hears(news, used);
     else all.ears.delete(weak);
   }
 }
@@ -142,7 +151,7 @@ function tellAll(news) {
 export function follow(motion, cx) {
   if (checking()) return;
   const { own: row } = motion;
-  if (motion.lends) return void cx.timer?.after(0, look); // Herdr draws this one at each change.
+  if (motion.lends) return void cx.timer?.after(0, () => look()); // Herdr draws this one at each change.
   if (!row) return hearing(motion, cx);
   let top = row.list?.motion;
   while (top?.own) top = top.own.list?.motion;
@@ -155,11 +164,12 @@ function hearing(motion, cx) {
   let wake = null,
     lateAt = null;
   const heard = new Set(),
+    drawing = new Set(), // What's heard in this view's own draw, which has it already. Its rows may not.
     ear = {
-      hears(news) {
+      hears(news, used) {
         if (!meets(motion.used, news) && ![...(motion.within?.values() ?? [])].some((used) => meets(used, news)))
           return;
-        for (const one of news) heard.add(one);
+        for (const one of news) (used && used === motion.used ? drawing : heard).add(one);
         wake?.();
       },
     };
@@ -169,11 +179,13 @@ function hearing(motion, cx) {
   cx.timer.after(0, (cx) => cx.spawn(listens));
   async function listens(cx) {
     for (;;) {
-      if (!heard.size) await new Promise((go) => (wake = go));
-      const news = new Set(heard);
+      if (!heard.size && !drawing.size) await new Promise((go) => (wake = go));
+      const news = new Set([...heard, ...drawing]),
+        asks = meets(motion.used, heard),
+        whole = asks || meets(motion.used, drawing);
       heard.clear();
-      const whole = meets(motion.used, news);
-      if (whole) {
+      drawing.clear();
+      if (asks) {
         motion.byLists = true;
         cx.notify();
       }
@@ -183,16 +195,16 @@ function hearing(motion, cx) {
       }
     }
   }
-  // Without the row this view reads for itself, which has Herdr draw it from then on.
+  // Without the row this one reads for all of them, which has Herdr draw it from then on.
   cx.timer.every(LOST_MS / 2, (cx) => {
     const { lender } = all;
-    if (!lender || lender.lost) return;
+    if (isInItsPlace()) return look();
+    if (!lender) return;
     const late = Date.now() - lender.at >= LOST_MS;
     if (!late || lateAt !== lender.at) {
       lateAt = late ? lender.at : null;
       return;
     }
-    lender.lost = true;
-    tellAll(new Set([LIST]));
+    look();
   });
 }

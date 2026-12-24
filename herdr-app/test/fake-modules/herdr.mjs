@@ -48,7 +48,6 @@ const keeper = {
     return terminals();
   },
   at: Infinity,
-  lost: false,
 };
 export const host = {
   state: defaults(),

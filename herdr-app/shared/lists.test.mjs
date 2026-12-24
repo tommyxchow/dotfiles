@@ -129,30 +129,98 @@ test("a change of the list draws its view, which knows which rows look different
   assert.deepEqual(list.drawn, ["itself"]);
 });
 
-test("with no row there, or once it's gone, a panel reads for itself", async (t) => {
-  reset(one("t1"));
+test("with no row there, or once it's gone, one panel reads for all of them", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  let list = [one("t1")],
+    asked = 0;
+  const now = (next) => ((list = next), (asked = 0));
+  reset();
+  Object.defineProperty(host.state, "terminals", { configurable: true, get: () => (asked++, list) });
   const row = await panel(),
-    other = await panel(),
-    another = await panel();
-  assert.equal(other.terminals()[0].name, "t1");
-  row.lend();
-  other.draw((all) => all.length);
-  another.draw((all) => all.length);
-  host.state.terminals = [one("t2")];
-  assert.equal(other.terminals()[0].name, "t1", "what the row saw last");
-  t.mock.timers.tick(4000);
-  other.beat();
-  t.mock.timers.tick(4000);
-  other.beat();
-  assert.equal(other.drawn.length, 0, "a computer that slept says nothing of the row");
-  other.beat();
+    first = await panel(),
+    second = await panel(),
+    names = (one) => one.terminals().map(({ name }) => name);
+  first.draw((all) => all.length);
+  asked = 0;
+  second.draw((all) => assert.equal(all[0].name, "t1"));
+  assert.equal(asked, 0, "Herdr draws whoever asks it at every change from then on");
+  now([one("t2")]);
+  first.draw((all) => assert.equal(all[0].name, "t2", "Herdr drew this one for it"));
   await tick();
-  assert.deepEqual([other.drawn.length, another.drawn.length], [1, 1], "whoever finds out tells everyone");
-  assert.equal(other.terminals()[0].name, "t2");
+  assert.equal(second.drawn.splice(0).length, 1, "and it told the other");
+  now([one("t3")]);
+  first.beat();
+  await tick();
+  assert.deepEqual(
+    [second.drawn.splice(0).length, names(second)],
+    [1, ["t3"]],
+    "one out of sight isn't drawn, and looks",
+  );
+  first.drawn.length = 0;
+
+  row.lend();
+  now([one("t4")]);
+  first.beat();
+  assert.deepEqual([names(first), asked], [["t3"], 0], "what the row saw last");
+  t.mock.timers.tick(4000);
+  second.beat();
+  t.mock.timers.tick(4000);
+  second.beat();
+  assert.equal(asked, 0, "a computer that slept says nothing of the row");
+  second.beat();
+  await tick();
+  assert.deepEqual([first.drawn.length, second.drawn.length, asked], [1, 1, 1], "whoever finds out reads for everyone");
+  assert.deepEqual([names(first), asked], [["t4"], 1]);
   row.beat();
-  host.state.terminals = [one("t3")];
-  assert.equal(other.terminals()[0].name, "t2", "and it's heard of again");
+  now([one("t5")]);
+  assert.deepEqual([names(second), asked], [["t4"], 0], "and the row is heard of again");
+});
+
+test("one in the row's place tells the others of what's new also when its draw is cut off, and draws itself once", async () => {
+  reset(one("t1", { status: "working" }));
+  const first = await panel(),
+    second = await panel(),
+    row = {};
+  first.draw((all) => all[0].status);
+  first.draw((all) => all[0].report.msg, row);
+  second.draw((all) => all[0].status);
+  await tick();
+  first.drawn.length = 0;
+  const blocked = one("t1", { status: "blocked", msg: "Which one?" });
+  // Herdr cuts it off as it looks at what changed.
+  host.state.terminals = [
+    {
+      ...blocked,
+      get status() {
+        throw new Error("cut off");
+      },
+    },
+  ];
+  assert.throws(() => first.draw(() => {}), /cut off/);
+  host.state.terminals = [blocked];
+  first.draw((all) => all[0].status);
+  await tick();
+  assert.equal(second.drawn.length, 1);
+  assert.deepEqual(first.drawn, [row], "only the row in it that has a draw of its own");
+});
+
+test("what was kept long ago is nobody's news, and two worlds beside each other leave each other alone", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  reset(one("t1"));
+  const gone = await panel(),
+    later = await panel();
+  gone.draw((all) => all.length);
+  host.state.terminals = [one("t2")];
+  t.mock.timers.tick(3_600_000);
+  later.draw((all) => assert.equal(all[0].name, "t2"));
+  const here = globalThis.tcLists.lender;
+  globalThis.tcLists.lender = null; // As the kitchen sink puts in another world (sink-world.js).
+  later.draw((all) => all.length);
+  assert.notEqual(globalThis.tcLists.lender, here);
+  assert.equal(here.list[0].name, "t2");
+  host.state.terminals = [one("t9")];
+  later.draw((all) => all.length);
+  assert.equal(here.list[0].name, "t2", "what's kept for the other stays as it is");
 });
 
 test("nobody can change what another reads", async () => {
