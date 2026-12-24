@@ -53,7 +53,7 @@ refute windows "node is missing" "a present tool prints no WARN on Windows"
 refute macos "node is missing" "a present tool prints no WARN on macOS"
 
 rm "$tmp/bin/typescript-language-server"
-expect other "  WARN  typescript-language-server is missing (needed): the typescript-lsp plugin fails without a message; run pnpm add -g typescript-language-server typescript" \
+expect other "  WARN  typescript-language-server is missing (needed): the typescript-lsp plugin fails without a message; run pnpm add -g typescript-language-server" \
   "another platform gets the shared line when Windows and macOS match"
 printf '#!/bin/sh\n' > "$tmp/bin/typescript-language-server"
 chmod +x "$tmp/bin/typescript-language-server"

@@ -14,7 +14,7 @@ node|needed|winget install --id OpenJS.NodeJS.LTS -e|brew install node|pushes to
 gh|needed|winget install --id GitHub.cli -e|brew install gh|PR and CI steps and merge-guard cannot reach GitHub
 pnpm|needed|winget install --id pnpm.pnpm -e|brew install pnpm|JS installs cannot run, including the one for typescript-language-server
 curl|needed|winget install --id cURL.cURL -e|brew install curl|wait-for cannot tell when a server is up
-typescript-language-server|needed|pnpm add -g typescript-language-server typescript|pnpm add -g typescript-language-server typescript|the typescript-lsp plugin fails without a message
+typescript-language-server|needed|pnpm add -g typescript-language-server|pnpm add -g typescript-language-server|the typescript-lsp plugin fails without a message
 chrome-devtools|optional|pnpm add -g chrome-devtools-mcp|pnpm add -g chrome-devtools-mcp|sessions cannot test a page in a clean browser or debug one in your own Chrome
 bun|optional|winget install --id Oven-sh.Bun -e|brew install oven-sh/bun/bun|formatting this repo takes a second longer, since pnpm fetches the version in .bun-version
 ffmpeg|optional|winget install --id Gyan.FFmpeg -e|brew install ffmpeg|uat walkthrough videos come out bigger and skip the black and frozen frame checks
