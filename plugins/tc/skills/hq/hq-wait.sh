@@ -179,18 +179,7 @@ asking() {
 # have typed nothing to HQ since. HQ writes it when I say I'm leaving, and this
 # script when it finds me gone, so it says so once.
 autopilot="$HOME/.local/state/hq/autopilot"
-# untouched: seconds since the last key or mouse on this computer, and nothing
-# where neither command exists. Neither one asks for a permission.
-untouched() {
-  case "$(uname -s)" in
-    MINGW* | MSYS* | CYGWIN*) powershell.exe -NoProfile -NonInteractive -Command - 2>/dev/null <<'PS' | tr -d '\r' ;;
-$last = Add-Type -PassThru -Namespace HQ -Name Last -MemberDefinition '[DllImport("user32.dll")] public static extern bool GetLastInputInfo(uint[] info);'
-$info = [uint32[]](8, 0)
-if ($last::GetLastInputInfo($info)) { [math]::Floor((([Environment]::TickCount - $info[1]) -band 0xffffffffL) / 1000) }
-PS
-    Darwin) ioreg -c IOHIDSystem 2>/dev/null | awk '/"HIDIdleTime"/ { print int($NF / 1000000000); exit }' ;;
-  esac
-}
+. "$(dirname "$0")/untouched.sh"
 # since_typed: seconds since I last typed to HQ, from its Claude Code
 # transcript, since a message from my phone touches nothing on the computer. The
 # session's own id comes first, since the recorded one names the HQ before this
@@ -276,6 +265,13 @@ say_can_go() {
 # works <list>: whether any child in a children list can still bring news.
 # busy.jq holds the same rule for the hooks.
 works() { awk '$4 == "working" || $4 == "blocked" || $4 == "starting" { found = 1 } END { exit !found }' "$1"; }
+# show_side: a child stopped at what only I can clear, like a permission prompt, opens on my right, and goes once it's
+# answered (side.mjs). It starts Node only while one is blocked or open.
+side="$HOME/.local/state/hq/side"
+show_side() {
+  grep -q '"address"' "$side" 2>/dev/null || awk '$4 == "blocked" { found = 1 } END { exit !found }' "$1" 2>/dev/null || return 0
+  node "$(dirname "$0")/side.mjs" sync ${2:+"$2"}
+}
 # busy also counts one with a question I haven't answered.
 busy() { works "$1" || asking "$1"; }
 # only_asking: whether my answer is all that is left to hear. Waking HQ every
@@ -419,6 +415,7 @@ if [ ! -e "$halt" ] && [ ! -s "$moved" ] && [ -e "$before.ok" ] && ! busy "$move
   quiet_until=$((SECONDS + grace))
   touch "$idle"
   while [ "$SECONDS" -lt "$quiet_until" ]; do
+    show_side /dev/null >/dev/null 2>&1
     sleep 2 >/dev/null 2>&1 &
     wait $!
     if answered; then
@@ -453,6 +450,7 @@ fi
 # It naps five seconds at a time, so once this script is gone it stops the
 # wait within seconds, and hq-waits.sh stops counting it.
 (
+  show_side "$moved.now"
   while :; do
     waited=0
     while [ "$waited" -lt "$every" ]; do
@@ -468,6 +466,7 @@ fi
         end_loop
         exit 0
       fi
+      show_side /dev/null
       waited=$((waited + chunk))
     done
     now=$(foreground)
@@ -593,6 +592,7 @@ wait "$watch_pid"
 : >"$moved.told"
 [ -n "$news" ] && tr -d '\r' <"$out" | jq -r 'select(.reason != "timeout") | .children[]? | select(.ended != false) | "\(.terminal) \(.turn // "-") \(.status // "-")"' 2>/dev/null | tr -d '\r' >"$moved.told"
 hand_off "$moved.told" "$moved"
+shown=$(show_side "$moved.now" last 2>&1)
 say_can_go ended
 # The last look for an answer, after everything slow, since HQ starts no new wait
 # when nothing is left to hear. Docs drops the question a moment before it writes
@@ -617,6 +617,7 @@ if [ -e "$empty" ]; then
   echo "reason: away"
   code=0
 fi
+[ -z "$shown" ] || printf '%s\n' "$shown"
 if [ -s "$slow" ] && mv "$slow" "$slow-told"; then
   echo "reason: slow"
   cat "$slow-told"

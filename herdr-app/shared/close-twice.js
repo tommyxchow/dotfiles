@@ -3,7 +3,7 @@
 // closing it would lose, or only to press again. A slip is then harmless, and nothing has to be undone.
 
 import { panes, terminals } from "./one-read.js";
-import { closePane, closeTab, paneAsks, short, tabAsks } from "./close-tab.js";
+import { closePane, closeTab, goesBack, paneAsks, short, tabAsks } from "./close-tab.js";
 import { keeps, lookAt, shortWhy } from "./session-stands.js";
 import { liveTerminals, paneName } from "./tab.js";
 
@@ -70,7 +70,7 @@ export class CloseTwice extends Twice {
   close(what, id, cx, now) {
     const own = sessionsIn(what, id),
       [asks, go] = what === "tab" ? [tabAsks, closeTab] : [paneAsks, closePane];
-    if (!own.length || asks(id) === "now") {
+    if (!own.length || (what === "pane" && goesBack(id)) || asks(id) === "now") {
       this.armed = null;
       go(id);
       return false;

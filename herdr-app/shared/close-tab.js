@@ -172,7 +172,7 @@ function shellsIn({ space, panes: ids }) {
 // A session by its own address. One in a pane closes as its × there does.
 export function closeSession(address) {
   const pane = panes().find((one) => one.terminal === address);
-  if (pane) closePane(pane.pane);
+  if (pane && !goesBack(pane.pane)) closePane(pane.pane);
   else close("session", address);
 }
 // Whether that puts a question first: "now", "maybe" where a look at its shells decides (see `close`), or null.
@@ -184,7 +184,7 @@ export function paneAsks(id) {
 }
 export function sessionAsks(address) {
   const pane = panes().find((one) => one.terminal === address);
-  return pane ? paneAsks(pane.pane) : asksOf(closingSession(address));
+  return pane && !goesBack(pane.pane) ? paneAsks(pane.pane) : asksOf(closingSession(address));
 }
 
 // The look takes about a second, and a menu or a list that closed has stopped by then, so tc-tabs does it, which stays. Without
@@ -243,12 +243,18 @@ const removal = (id) => ({
   props: { space: id, action: "remove" },
 });
 export const removeWorktree = (id) => close("worktree", id);
+// A worker of HQ's that opened beside it to be answered (side.mjs in the hq skill names such a pane). Closing the pane puts the
+// worker back under HQ, since he never opened it, and what it's doing would end with it.
+const OPENED_ITSELF = "side:";
+export const goesBack = (id) =>
+  `${id}`.startsWith(OPENED_ITSELF) && panes().some((one) => one.pane === id && one.terminal);
 const aloneIn = (pane, all = panes()) => all.filter((one) => one.tab === pane.tab).length < 2;
 // Alone in its tab, a pane takes the tab with it, so that's what is asked about.
 export function closePane(id) {
   const all = panes(),
     pane = all.find((one) => one.pane === id);
-  if (pane && aloneIn(pane, all) && closing("tab", pane.tab)?.asks) closeTab(pane.tab);
+  if (goesBack(id)) run("terminal.park", { terminal: pane.terminal });
+  else if (pane && aloneIn(pane, all) && closing("tab", pane.tab)?.asks) closeTab(pane.tab);
   else close("pane", id);
 }
 

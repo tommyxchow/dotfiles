@@ -17,13 +17,13 @@ hc keys <t> enter
 
 `MSYS_NO_PATHCONV=1` matters only in Git Bash, which otherwise rewrites the lone `/` into a Windows path. `hc keys` types lowercase letters, digits, and unshifted punctuation like `,`, `.`, `-`, and `'`, and refuses the whole line over a character like `:`, `(`, `?`, `"`, or `_`.
 
-Never type `/effort`, `/model`, or `/autocompact`, which Claude Code saves as my default for every later session. Never type an approval either, like `ship it`, or a decision of mine the worker refused from you: keystrokes look like me, and auto mode blocks the attempt as a bypass. Tell me which worker it is and what to type instead, as below.
+Never type `/effort`, `/model`, or `/autocompact`, which Claude Code saves as my default for every later session. Never type an approval either, like `ship it`, or a decision of mine the worker refused from you: keystrokes look like me, and auto mode blocks the attempt as a bypass. Open it for me instead, as below.
 
 ## When only I can clear it
 
-When only I can clear what blocks a worker, like an approval it won't take from you, a sign-in, or a permission prompt, say which worker it is and exactly what to type or pick, and list it under `## Needs you`. I open it from the agents list. Never open it unasked, since that moves my keyboard into it for a moment, and what I'm typing to you could answer its prompt.
+A worker that stops at a permission, trust, or plan prompt opens beside you by itself, one at a time, and goes once I've answered it, or when I close its pane, which puts it back under you: the wait and `start-worker.sh` run `side.mjs`, which never moves my cursor. Their output says `Open at the right of HQ:` or `under HQ:` with its name, and `Next in line:` for the others. So say in one line which worker it is and what to press, and list it under `## Needs you`.
 
-When I ask you to open one, use `herdr-app do terminal.keep --terminal <t> --place right`, one at a time, and put it away once I've dealt with it with `herdr-app do terminal.park --terminal <t>`, which leaves it running under you.
+For anything else only I can clear, like a sign-in or an approval I type, run `node <this skill's folder>/side.mjs open <t>` and say what to type there. When I ask to see a worker, it's `show <t>`, which stays until `side.mjs away`. Never use `terminal.keep`, which moves my cursor into the pane, where what I'm typing to you could answer the prompt. A numbered question goes to my Inbox, not to a pane.
 
 A worker won't take your word for an edit to the global `CLAUDE.md` or settings, so I type the yes in its session, which works from my phone, or a fresh one gets my own words in its brief.
 
@@ -33,4 +33,4 @@ A worker is blocked when it shows a question card, a plan waiting for approval, 
 
 - **A question or plan card.** When the answer is one of its options, read which option is which and pick it with `hc keys`. When it is anything else, like changes to a plan, close the card with `hc keys <t> esc`, let it settle with `hc wait <t> --timeout 30`, then send the words as a message. When auto mode blocks a pick, don't try again, since repeated blocks pause auto mode for your whole session: tell me what to pick. An OpenCode worker's cards are answered on its server.
 - **A plan waiting for approval** comes to me as the approval summary the global rules describe, plus your verdict, routine to approve or worth my reading and why, and the plan file's path.
-- **A permission prompt or an auto-mode block** comes to me right away: only I can approve it, in that worker, so tell me what it asks and what to pick. Don't answer it with `hc keys`, even once I've said yes. A force push a restacking worker had blocked is the exception: it sends you the exact command with its lease sha, and you run it in your own session on my yes. An OpenCode worker's permission request is answered through its server once I decide.
+- **A permission prompt or an auto-mode block** is open beside you already, or next in line: only I can approve it, so tell me what it asks and what to pick. Don't answer it with `hc keys`, even once I've said yes. A force push a restacking worker had blocked is the exception: it sends you the exact command with its lease sha, and you run it in your own session on my yes. An OpenCode worker's permission request is answered through its server once I decide.

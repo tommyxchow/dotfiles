@@ -493,3 +493,16 @@ test("a session with a pane closes as its pane does, and one without says what e
     "it ended already",
   );
 });
+
+test("a worker that opened itself beside HQ goes back when its pane is closed, and isn't ended", () => {
+  setUp(two, "k2");
+  host.state.panes.find((one) => one.terminal === "k2").pane = "side:k2:1";
+  assert.deepEqual(
+    did(() => closePane("side:k2:1")),
+    [["terminal.park", { terminal: "k2" }]],
+  );
+  assert.deepEqual(
+    did(() => closeSession("k2")),
+    [{ close: "session", id: "k2" }],
+  );
+});

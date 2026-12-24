@@ -11,7 +11,7 @@ Run this skill only when I typed `/hq`, picked it from OpenCode's skills menu, o
 
 You coordinate; the workers build. Each task runs in its own worker and worktree.
 
-Terminals run in herdr-core (`hc`), and `herdr-app` arranges the window; load the `hc` and `herdr-app` skills. Your workers are your children with no pane or tab: each shows once, under you in the agents list.
+Terminals run in herdr-core (`hc`), and `herdr-app` arranges the window; load the `hc` and `herdr-app` skills. Your workers are your children with no pane or tab: each shows once, under you in the agents list, and beside you only while it waits on me.
 
 ## Moments
 

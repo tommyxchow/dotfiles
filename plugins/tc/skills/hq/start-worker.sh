@@ -267,5 +267,8 @@ fi
 asks=$(cat "$folder/.claude/settings.json" "$folder/.claude/settings.local.json" "$HOME/.claude/settings.json" "$HOME/.claude/settings.local.json" 2>/dev/null |
   jq -rs --slurpfile servers "$folder/.mcp.json" 'if any(.[]; .enableAllProjectMcpServers == true) then empty
     else [($servers[0].mcpServers // {} | keys[])] - [.[] | (.enabledMcpjsonServers, .disabledMcpjsonServers) // [] | .[]] | select(length > 0) | join(", ") end' 2>/dev/null | tr -d '\r')
-[ -z "$asks" ] || echo "start-worker: $address waits at a prompt about its repo's own servers ($asks), which only Tommy can answer. Tell them to open $name and answer it" >&2
+if [ -n "$asks" ]; then
+  where="$(node "$here/side.mjs" open "$address" 2>&1 </dev/null)" || where="It couldn't be opened on their right ($where), so tell them to open $name from the agents list."
+  echo "start-worker: $address waits at a prompt about its repo's own servers ($asks), which only Tommy can answer. $where" >&2
+fi
 echo "$address"

@@ -28,7 +28,10 @@ case " $parts " in *" $1 "*) ;; *) echo "hq-wait.test.sh: no part named $1, only
 hq="$tmp/hq"
 stub="$tmp/stub"
 mkdir -p "$hq" "$stub/bin"
-cp "$here/hq-wait.sh" "$hq/"
+cp "$here/hq-wait.sh" "$here/untouched.sh" "$hq/"
+# What puts a worker beside HQ only notes it was asked, and says one is open while $STUB/side is there.
+echo 'import fs from "node:fs"; const at = process.env.STUB; fs.appendFileSync(`${at}/side-asked`, `${process.argv[2]}\n`);
+if (fs.existsSync(`${at}/side`)) { console.log("Open at the right of HQ: busy (t7w)"); }' >"$hq/side.mjs"
 real_check() { printf 'exec bash "%s/inbox-check.sh"\n' "$here" >"$hq/inbox-check.sh"; }
 real_check
 # hc get answers with HQ's foreground pid from $STUB/fg, 100 by default, and
@@ -108,7 +111,7 @@ autopilot="$HOME/.local/state/hq/autopilot"
 mkdir -p "${handoff%/*}" "$log" "$HOME/.config/herdr-app"
 
 reset() {
-  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/on-ls "$stub"/next "$stub"/count "$stub"/idle "$stub"/news-once "$stub"/untouched "$stub"/looks "$autopilot" "$HOME/.local/state/hq/session-id" "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"
+  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/on-ls "$stub"/next "$stub"/count "$stub"/idle "$stub"/news-once "$stub"/untouched "$stub"/looks "$stub"/side "$stub"/side-asked "$HOME/.local/state/hq/side" "$autopilot" "$HOME/.local/state/hq/session-id" "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"
   unset HQ_WAIT_INNER HQ_WAIT_TOTAL HQ_AWAY_AFTER CLAUDE_CODE_SESSION_ID
   export HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1
 }
@@ -341,9 +344,7 @@ check "and one that's back another day is told again" 0 "^tc-docs: no title" "$c
 rm -f "$HOME/.local/state/herdr-errors.jsonl"
 
 # The real command, on the machine this runs on.
-sed -n '/^untouched()/,/^}/p' "$here/hq-wait.sh" >"$tmp/untouched.sh"
-echo untouched >>"$tmp/untouched.sh"
-real=$(PATH="$real_path" bash "$tmp/untouched.sh")
+real=$(PATH="$real_path" bash "$here/untouched.sh")
 case "$(PATH="$real_path" uname -s)" in
   MINGW* | MSYS* | CYGWIN* | Darwin)
     case "$real" in "" | *[!0-9]*) echo "FAIL  this computer should say how long it has gone untouched, said: $real"; failed=1 ;; esac ;;
@@ -608,6 +609,24 @@ within 30 started
 sleep 0.5
 kill "$wrapper"
 within 30 gone "$wrapper" || { echo "FAIL  stopping the wrapper in a quiet spell didn't end it"; failed=1; }
+
+
+# A child stopped at a prompt opens beside HQ as the wait ends on it, and with one open the wait looks again every few seconds.
+reset
+children t7w busy 1 blocked >"$stub/ls"
+touch "$stub/side"
+echo '{"children":[{"status":"blocked","terminal":"t7w","turn":1}],"ended":false,"reason":"children"}' >"$stub/news"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a child stopped at a prompt opens, and HQ is told" 0 "^Open at the right of HQ: busy" "$code" "$out"
+reset
+children t7w busy 1 working >"$stub/ls"
+echo '{"open":{"address":"t7w"}}' >"$HOME/.local/state/hq/side"
+bash "$hq/hq-wait.sh" >"$stub/quiet.out" &
+wrapper=$!
+looked_twice() { [ "$(cat "$stub/side-asked" 2>/dev/null | wc -l)" -ge 2 ]; }
+within 30 looked_twice || { echo "FAIL  the wait should look whether the open one is answered"; failed=1; }
+kill "$wrapper"
+wait "$wrapper" 2>/dev/null
 
 fi
 if [ "$1" = between ]; then

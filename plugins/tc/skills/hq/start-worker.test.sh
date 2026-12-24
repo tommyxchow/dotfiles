@@ -172,6 +172,12 @@ echo '{"mcpServers": {"docs": {}, "browser": {}}}' >"$tmp/app/.mcp.json"
 start --in "$tmp/app" servers "$tmp/brief.md" high "g"
 case "$said" in *"(browser, docs)"*) ;; *) fail "it says which servers wait for a yes: $said" ;; esac
 [ "$code" = 0 ] && [ "$(printf '%s\n' "$said" | tail -1)" = t9 ] || fail "it still starts, and prints the address last: $code $said"
+case "$said" in *"It couldn't be opened"*"so tell them to open servers"*) ;; *) fail "with no window to open it in, HQ says where it is: $said" ;; esac
+mkdir "$tmp/hq" && cp "$script" "$tmp/hq/" && echo 'console.log("Open at the right of HQ:", ...process.argv.slice(2))' >"$tmp/hq/side.mjs"
+real_script=$script script="$tmp/hq/start-worker.sh"
+start --in "$tmp/app" servers "$tmp/brief.md" high "g"
+case "$said" in *"only Tommy can answer. Open at the right of HQ: open t9"*) ;; *) fail "it opens beside HQ: $said" ;; esac
+script=$real_script
 mkdir -p "$tmp/app/.claude"
 echo '{"enabledMcpjsonServers": ["docs"], "disabledMcpjsonServers": ["browser"]}' >"$tmp/app/.claude/settings.local.json"
 start --in "$tmp/app" servers "$tmp/brief.md" high "g"
