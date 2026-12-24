@@ -85,6 +85,12 @@ export const PUBLIC_HOSTS = [
   // Python's public package index and its file host, in scan-skill.py.lock.
   "pypi.org",
   "files.pythonhosted.org",
+  // Where docs/stack.md gets Homebrew, Git, the Claude in Chrome extension, Blender, and Mobbin.
+  "brew.sh",
+  "git-scm.com",
+  "chromewebstore.google.com",
+  "blender.org",
+  "mobbin.com",
   // RFC 2606 names reserved for examples.
   "example.com",
   "example.org",
