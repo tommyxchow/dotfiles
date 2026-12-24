@@ -384,7 +384,9 @@ test("one at work long after it shipped stands on no steps until it says what it
   assert.equal(await steps(5), "done", "still finishing up");
   assert.equal(await steps(45), null);
   assert.equal(await steps(45, { pushed: 2 }), "done", "its next job has just gone out");
-  assert.equal(await steps(45, { pushed: 2, state: "running" }), "done", "nor while its CI runs");
+  assert.equal(await steps(45, { pushed: 2, state: "checking" }), "done", "nor while its CI runs");
+  assert.equal(await steps(45, { pushed: 30, state: "checking" }), "done", "however long that takes");
+  assert.equal(await steps(45, { pushed: 30 }), null);
   assert.equal(await steps(45, { status: "idle" }), "done", "at rest, that's what it did");
   assert.equal(await steps(45, { state: "failed" }), "done", "a failed CI is still its own");
   assert.equal(await steps(45, { then: "build" }), "next", "it says what it's on");

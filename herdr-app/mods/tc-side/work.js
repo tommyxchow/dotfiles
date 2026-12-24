@@ -213,8 +213,13 @@ export class Work {
     // At work a good while after it shipped it's on something new, and until it says what, its last job's check isn't where that stands.
     // A push since then is the next job's own, whose line in the log comes only once its CI is done.
     const shipped = this.shippedAt(k),
-      went = Math.max(shipped ?? 0, row?.main ? (row.pushed ?? row.at) : 0),
-      again = k.status === "working" && shipped != null && laterThan({ since: Date.now() }, { at: went });
+      pushed = row?.main ? (row.pushed ?? row.at) : 0,
+      going = pushed > shipped && row.state === "checking",
+      again =
+        k.status === "working" &&
+        shipped != null &&
+        !going &&
+        laterThan({ since: Date.now() }, { at: Math.max(shipped, pushed) });
     // Back at the start since then, it's on the next thing, whether or not it has got further with that. A step marked done
     // later, as HQ does for a review it knows of, isn't that.
     const back = this.labels.get(k.address)?.back,
