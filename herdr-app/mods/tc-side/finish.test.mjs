@@ -1,4 +1,4 @@
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -146,8 +146,8 @@ test("a session that set itself to go on later is told from one that took it bac
   assert.deepEqual([once("0 9 * * *", 24 * 29, true), once("0 9 * * *", 24 * 31, true)], [true, false], "every day");
 });
 
-test("its timers are found anywhere in a long transcript, across the pieces it's read in", (t) => {
-  const { root } = repo(t),
+test("its timers are found anywhere in a long transcript, across the pieces it's read in", () => {
+  const { root } = repo(),
     file = join(root, "long.jsonl"),
     filler = Array.from({ length: 40 }, (_, i) => said(`Step ${i} ünï.`));
   writeFileSync(
@@ -258,7 +258,6 @@ test("the pet beside the box isn't a draft, and words typed next to it are", () 
 
 // A repo with an origin and its first commit on main, made once and copied for each test, since Git takes a second to make one.
 const made = realpathSync.native(tempFolder("finish-made-"));
-after(() => rmSync(made, { recursive: true, force: true, maxRetries: 5 }));
 const gitIn =
   (dir) =>
   (...args) =>
@@ -290,11 +289,10 @@ const gitIn =
   git("push", "-q", "-u", "origin", "main");
   git("remote", "set-head", "origin", "main");
 }
-function repo(t, { remote = true } = {}) {
+function repo({ remote = true } = {}) {
   const root = realpathSync.native(tempFolder("finish-")),
     dir = join(root, "work"),
     git = gitIn(dir);
-  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
   cpSync(made, root, { recursive: true });
   if (!remote) git("remote", "remove", "origin");
   return {
@@ -343,8 +341,8 @@ test("a session's box is empty, has a draft, or can't be read, in Claude Code an
   );
 });
 
-test("work is finished once it's on the default branch, and not with a change or a commit left behind", async (t) => {
-  const { dir, git, commit } = repo(t);
+test("work is finished once it's on the default branch, and not with a change or a commit left behind", async () => {
+  const { dir, git, commit } = repo();
   assert.deepEqual(await workIn(dir, 0, none), { why: null, note: "On main" });
   writeFileSync(join(dir, "loose"), "");
   assert.deepEqual(await workIn(dir, 0, none), { why: "edits" }, "an empty new file is a change too");
@@ -355,8 +353,8 @@ test("work is finished once it's on the default branch, and not with a change or
   assert.deepEqual(await workIn(dir, 0, none), { why: null, note: "On main" });
 });
 
-test("a pull request finishes a branch only when it merged with everything on it", async (t) => {
-  const { dir, git, commit } = repo(t);
+test("a pull request finishes a branch only when it merged with everything on it", async () => {
+  const { dir, git, commit } = repo();
   git("switch", "-qc", "search");
   const merged = commit("search");
   git("push", "-q", "-u", "origin", "search");
@@ -418,8 +416,8 @@ test("commits another session took to land are finished, as long as it's sure th
   assert.deepEqual(await workIn(dir, 0, github()), { why: "unpushed" }, "a commit made since");
 });
 
-test("a branch it committed to and left still counts, and one it only visited doesn't", async (t) => {
-  const { dir, git, commit } = repo(t);
+test("a branch it committed to and left still counts, and one it only visited doesn't", async () => {
+  const { dir, git, commit } = repo();
   git("switch", "-qc", "left");
   commit("left");
   git("switch", "-q", "main");
@@ -431,8 +429,8 @@ test("a branch it committed to and left still counts, and one it only visited do
   );
 });
 
-test("a repo with no remote goes by its own main branch", async (t) => {
-  const { dir, git, commit } = repo(t, { remote: false });
+test("a repo with no remote goes by its own main branch", async () => {
+  const { dir, git, commit } = repo({ remote: false });
   git("switch", "-qc", "idea");
   commit("idea");
   assert.deepEqual(await workIn(dir, 0, none), { why: "unmerged" });
@@ -441,15 +439,15 @@ test("a repo with no remote goes by its own main branch", async (t) => {
   assert.deepEqual(await workIn(dir, 0, none), { why: null, note: "On main" });
 });
 
-test("a folder that's gone or in no repo is never called finished", async (t) => {
-  const { root } = repo(t);
+test("a folder that's gone or in no repo is never called finished", async () => {
+  const { root } = repo();
   mkdirSync(join(root, "plain"));
   assert.deepEqual(await workIn(join(root, "nowhere"), 0, none), { why: "gone" });
   assert.deepEqual(await workIn(join(root, "plain"), 0, none), { why: "nogit" });
 });
 
-test("the checkouts it worked in are found, its own first, and one Claude Code would take along is told apart", async (t) => {
-  const { root, dir, git } = repo(t),
+test("the checkouts it worked in are found, its own first, and one Claude Code would take along is told apart", async () => {
+  const { root, dir, git } = repo(),
     side = join(root, "side"),
     own = join(dir, ".claude", "worktrees", "nav"),
     at = (cwd) => JSON.stringify({ type: "user", cwd });
@@ -472,7 +470,7 @@ test("the checkouts it worked in are found, its own first, and one Claude Code w
 const BOX = (words) => `${"─".repeat(40)}\n❯\xa0${words}\n${"─".repeat(40)}`;
 // One session at rest in a clean checkout, and what a test changes about it. `box` is what's in its input, and `left` what the look for leftovers prints, by folder.
 function desk(t, { k = {}, transcript = [line("user", "go"), said("All pushed.")], session = {}, others = {} } = {}) {
-  const { root, dir, git, commit } = repo(t),
+  const { root, dir, git, commit } = repo(),
     had = { ...io },
     env = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE },
     home = join(root, "home");
