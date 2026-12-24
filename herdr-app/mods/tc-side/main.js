@@ -28,6 +28,7 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import {
   checking,
   layout,
+  machines,
   openOverlay,
   panes,
   props,
@@ -375,6 +376,9 @@ export default class SheetSide extends View {
   footer(t, narrow, width) {
     const machine = spaces().find((s) => s.active)?.machine ?? null;
     const label = machine ?? "This computer";
+    // With one computer its name tells nothing apart, so it's only an icon, and the meters have room for their names.
+    const alone = !machine && !machines().some((m) => m.name !== null);
+    const opens = "Switch or add a computer";
     const openMachines = () =>
       openOverlay({ mod: "sheet-side", kind: "popup", width: 220, height: 320, props: { menu: "machines" } });
     const { app, mode } = updates();
@@ -398,13 +402,13 @@ export default class SheetSide extends View {
         .items_center()
         .gap(BETWEEN)
         .child(this.usage.draw(t, { narrow }))
-        .child(this.cell(t, "sheet-machines", machine ? "server" : "monitor", label, openMachines))
+        .child(this.cell(t, "sheet-machines", machine ? "server" : "monitor", alone ? opens : label, openMachines))
         .child(settings);
 
     // The meters say what fits past the computer's name and its arrow, so narrower their names go, then their numbers, and only
     // then anything of it. One longer than "This computer" is cut before the numbers go, and never for the meters' names.
     const room = width - 2 * 8 - ROW,
-      past = (name) => room - (2 * NAME_PAD + ICON + name + 2 * NAME_GAP + ICON) - METERS_APART,
+      past = (name) => room - (alone ? ROW : 2 * NAME_PAD + ICON + name + 2 * NAME_GAP + ICON) - METERS_APART,
       name = textPx(label, TEXT),
       meters = this.usage.fit({ names: past(name), numbers: past(Math.min(name, textPx("This computer", TEXT))) });
     // A hairline like the one over Agents: a long list ends here instead of running into the footer.
@@ -414,7 +418,11 @@ export default class SheetSide extends View {
       .items_center()
       .border_t(1)
       .border_color(t.border)
-      .child(this.machineButton(t, machine, label, room - meters, openMachines))
+      .child(
+        alone
+          ? this.button(t, "sheet-machines", "monitor", opens, openMachines)
+          : this.machineButton(t, machine, label, room - meters, openMachines),
+      )
       .child(div().flex_1())
       .child(this.usage.draw(t, { narrow }))
       .child(settings);

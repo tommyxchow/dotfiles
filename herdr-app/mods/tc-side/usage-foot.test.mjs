@@ -163,19 +163,47 @@ test("folded there's one, for what's furthest over where something runs high", a
   assert.deepEqual(await folded({ busy: 83, memory: 97 }), ["memory high"]);
 });
 
-test("the computer's name is cut before the meters are, then goes, and its tooltip has it", async () => {
+// Another computer beside this one, so its button has a name to tell them apart by.
+const TWO = {
+  machines: [
+    { name: null, layout: "ready" },
+    { name: "studio", layout: "ready" },
+  ],
+};
+const arrows = (el) => findAll(el, (one) => /chevron-down/.test(one.arg ?? "")).length;
+
+test("with two computers the name is cut before the meters are, then goes, and its tooltip has it", async () => {
   const button = async (width) => {
-    const el = (await foot({ width })).at("sheet-machines");
-    return [text(el), findAll(el, (one) => /chevron-down/.test(one.arg ?? "")).length];
+    const el = (await foot({ width, ...TWO })).at("sheet-machines");
+    return [text(el), arrows(el)];
   };
   assert.deepEqual(await button(430), ["This computer", 1]);
   assert.deepEqual(await button(240), ["This computer", 0]);
   assert.deepEqual(await button(160), ["", 0]);
 });
 
-test("the row says as much as it has room for: names and numbers, then numbers, then the rings alone", async () => {
+test("with one computer its button is only an icon that still opens the list, and the meters have their names", async () => {
   const says = async (width, more) => {
     const { at } = await foot({ width, ...more });
+    return [text(at("usage")), text(at("sheet-machines")), arrows(at("sheet-machines"))];
+  };
+  assert.deepEqual(await says(455), ["Claude62%CPU23%RAM71%", "", 0]);
+  assert.deepEqual(await says(421), ["Claude62%CPU23%RAM71%", "", 0]);
+  assert.deepEqual(await says(340), ["62%23%71%", "", 0]);
+  assert.deepEqual(await says(240), ["", "", 0]);
+  assert.deepEqual(await says(455, { machines: [{ name: null, layout: "ready" }] }), ["Claude62%CPU23%RAM71%", "", 0]);
+  // On another computer its name shows, whatever the list has got to.
+  const spaces = [{ id: "s", name: "app", active: true, tabs: [], machine: "studio" }];
+  assert.deepEqual(await says(455, { spaces }), ["62%23%71%", "studio", 1]);
+
+  const { at, cx } = await foot({ width: 455 });
+  at("sheet-machines").handlers.on_click({}, cx);
+  assert.deepEqual(host.ran.findLast(([name]) => name === "openOverlay")[1].props, { menu: "machines" });
+});
+
+test("with two the row says as much as it has room for: names and numbers, then numbers, then the rings alone", async () => {
+  const says = async (width, more) => {
+    const { at } = await foot({ width, ...TWO, ...more });
     return [text(at("usage")), text(at("sheet-machines"))];
   };
   const computer = "This computer";
@@ -185,7 +213,7 @@ test("the row says as much as it has room for: names and numbers, then numbers, 
   // Wider never says less, and none of it is ever at the cost of the computer's name.
   let last = 0;
   for (let width = 320; width <= 620; width += 4) {
-    const { at } = await foot({ width }),
+    const { at } = await foot({ width, ...TWO }),
       long = text(at("usage")).length;
     assert.ok(long >= last, `at ${width}`);
     if (long) assert.equal(findAll(at("sheet-machines"), (el) => /chevron-down/.test(el.arg ?? "")).length, 1);
