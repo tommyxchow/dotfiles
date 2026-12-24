@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync, mkdirSync, unlinkSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, style, text } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, style, text, theme } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 let root, home;
@@ -201,6 +201,30 @@ test("a doc's change shows as its page, old words above new, and code under the 
   assert.match(text(draw()), /Line 44save/);
 });
 
+test("what a link in a page says is what pressing it does", async () => {
+  const { panel, cx, draw } = await open();
+  draw();
+  const says = (url) => panel.reader.linkSays(theme(), "guide.md")(url),
+    went = (url) => {
+      panel.reader.want = null;
+      panel.reader.openLink(url, "guide.md", cx);
+      return panel.reader.want;
+    };
+  assert.equal(says("#top").under, "On this page");
+  assert.equal(
+    panel.reader.headed("guide.md").blocks,
+    panel.reader.headed("guide.md").blocks,
+    "one list for all its links",
+  );
+  assert.equal(went("#top")?.path, "guide.md");
+  assert.equal(says("#nowhere"), "There's no section by that name");
+  assert.equal(went("#nowhere"), null);
+  assert.equal(says("save.js").under, "Opens in Files");
+  panel.on = "mac";
+  assert.equal(says("../elsewhere.md").under, "On another computer");
+  panel.on = null;
+});
+
 test("a link to a file outside the checkout opens it, and says when it can't", async () => {
   const said = [],
     { panel, cx, asked } = await open({ notify: ({ title }) => said.push(title) }),
@@ -223,6 +247,10 @@ test("a link to a file outside the checkout opens it, and says when it can't", a
     const { path, line } = host.state.shared["tc-files.open"];
     assert.deepEqual([path, line], [link.replace(/^\.\.\/|[#:].*/g, ""), 2], link);
   }
+  writeFileSync(`${root}/next.md`, "# Next\n\n## Steps\n");
+  await press("next.md#steps");
+  assert.equal(host.state.shared["tc-files.open"].section, "#steps", "at the heading its tooltip names");
+  unlinkSync(`${root}/next.md`);
   mkdirSync(`${root}/some-folder`);
   for (const link of ["some-folder/", "some-folder"]) {
     const before = asked.length;

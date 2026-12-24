@@ -2593,7 +2593,7 @@ export default class Changes extends View {
     this.showInFiles(this.root, file.path, line, this.revealed.has(file.path));
   }
 
-  showInFiles(root, path, line = null, revealed = false) {
+  showInFiles(root, path, line = null, revealed = false, section = null) {
     // With its agent, which Files' header names while a Changes tab has the focus.
     const { cwd, on, target } = this.location();
     setShared(FILES_HANDOFF, {
@@ -2602,6 +2602,7 @@ export default class Changes extends View {
       root,
       path,
       line,
+      section,
       from: "changes",
       tab: this.tabReturn(),
       revealed,

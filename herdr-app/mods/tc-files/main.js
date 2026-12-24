@@ -147,6 +147,7 @@ import { iconButton, textButton, switcher, switchPx } from "./shared/buttons.js"
 import { pressed } from "./shared/counted.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
+import { saysIn } from "./shared/link-says.js";
 import { pageOf, pieceLines, resolvePath, sectionIn, sectionLink, withoutAddresses } from "./shared/markdown.js";
 import {
   TEXT_WIDTH,
@@ -678,7 +679,8 @@ export default class Files extends View {
             tab: handoff.tab ?? null,
           }
         : null;
-    const want = { abs: under(handoff.root, handoff.path), path: handoff.path, line: handoff.line ?? null, back },
+    const { path, line = null, section = null } = handoff,
+      want = { abs: under(handoff.root, path), path, line, section, back },
       key = this.key();
     if (linked) {
       const root = this.context?.key === key && this.root ? under(this.root.replace(/\\/g, "/"), "") : null,
@@ -1532,6 +1534,15 @@ export default class Files extends View {
     else if (at !== null) await this.goToPiece(at, cx);
   }
 
+  // What resting on a link says, as `followLink` has it.
+  linkSays(t) {
+    const { file, page } = this;
+    return saysIn(
+      t,
+      { path: file.abs, title: page.title, blocks: page.blocks },
+      { inFiles: true, away: Boolean(this.onOf(file)) },
+    );
+  }
   // A file's link opens here, where a program it points at is only text. Herdr opens nothing else but the web.
   followLink(url, cx) {
     const { file } = this;
@@ -1669,6 +1680,7 @@ export default class Files extends View {
     const piece = (block, i) =>
       drawPiece(t, `${file.abs}|${i}`, page.blocks, i, across, {
         onLink: (url, cx) => this.followLink(url, cx),
+        linkSays: this.linkSays(t),
         picture: (b) => this.picture(b, cx),
         found: marked === i ? this.markIn(block, i, t) : [],
         copy: this.links.at(`${file.abs}|${i}`, block),

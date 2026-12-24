@@ -254,6 +254,23 @@ test("a file from a link is read from this computer, whatever folder is shown, a
   assert.equal(panel.file.path, "src/a.js", "in the folder shown it's named from there");
 });
 
+test("a file from Changes opens at the heading its link names", async () => {
+  const panel = await panelOnRepo({ readTextFile: async () => "# One\n\nWords.\n\n## Steps\n\nMore.\n" }),
+    went = [];
+  Object.assign(panel, { root: "C:/repos/api", context: { key: panel.key() } });
+  panel.goToSection = async (link) => went.push(link);
+  host.state.shared["tc-files.open"] = {
+    root: "C:/repos/api",
+    path: "next.md",
+    section: "#steps",
+    from: "changes",
+    at: Date.now(),
+  };
+  panel.takeHandoff({ ...cx, spawn: (run) => void run({ ...cx, sleep: async () => {} }) });
+  await new Promise((done) => setTimeout(done, 5));
+  assert.deepEqual(went, ["#steps"]);
+});
+
 const at = (path, part) => [...part].map((_, i) => path.lastIndexOf(part) + i);
 
 test("a file with more matches than the 20 a search lists reads 20+, and so does the total", async () => {
@@ -756,6 +773,19 @@ test("a file that isn't Markdown has no Page or Code switch, and one too long fo
   assert.ok(code);
   assert.equal(panel.code, code, "the click doesn't load it again");
   assert.equal(find(draw(), "as-page").tip, "Too long to show as a page");
+});
+
+test("resting on a link in a page says where it goes", async () => {
+  const { panel, run, draw } = await docPanel({
+    "C:/repos/api/README.md": "# API\n\nSee [the guide](docs/guide.md) and [its end](#end).\n\n## End\n\nBye.",
+  });
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+  draw();
+  const says = (link) => panel.linkSays(theme())(link);
+  assert.equal(says("docs/guide.md").under, "Opens in Files");
+  assert.deepEqual([says("#end").title, says("#end").under], ["End", "On this page"]);
+  panel.onOf = () => "mac";
+  assert.equal(says("shot.png").under, "Opens in Files", "one on another computer can't be shown large");
 });
 
 test("a page's link to a file opens it here with a way back to the same place, and only web and mail links leave", async () => {

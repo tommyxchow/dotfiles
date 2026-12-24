@@ -36,7 +36,7 @@ import {
 } from "./diff.js";
 import { rowText, rowTint } from "./row-text.js";
 import { Counted, drawPiece, pageFont, reading, titled, titleSize, topsOf } from "./shared/page.js";
-import { hash, resolvePath, sectionAt } from "./shared/markdown.js";
+import { hash, resolvePath, sectionOf } from "./shared/markdown.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, day, momentTip, thousands } from "./shared/format.js";
@@ -52,6 +52,7 @@ import { foldArrow, gapArrow, lights } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { goesTo, isFolder, isOtherAddress, mayBeFolder, openOrSay, partsOf } from "./shared/open-file.js";
 import { openOut, outArrow } from "./shared/outward.js";
+import { saysIn } from "./shared/link-says.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -103,6 +104,7 @@ export class Reader {
     this.moving = null;
     this.turn = 0;
     this.scrolledAt = 0;
+    this.heads = new WeakMap();
     this.learning = false;
     this.pulls = new Map();
     this.missed = false; // Whether a file couldn't be read, so the next look has to try again.
@@ -754,21 +756,39 @@ export class Reader {
     return asked;
   }
 
+  // A file's pieces that a link can go to, and what's in them. One list for all its links, since its headings are found by it.
+  headed(path) {
+    const all = this.page.sections.get(path)?.page?.pieces;
+    if (!all) return { pieces: [], blocks: null };
+    if (!this.heads.has(all)) {
+      const pieces = all.filter(({ block }) => block);
+      this.heads.set(all, { pieces, blocks: pieces.map(({ block }) => block) });
+    }
+    return this.heads.get(all);
+  }
+  // What resting on a link says, as `openLink` has it.
+  linkSays(t, path) {
+    const { root } = this.panel;
+    return (url) =>
+      saysIn(
+        t,
+        { path: under(root, path), blocks: url.startsWith("#") ? this.headed(path).blocks : null },
+        { inFiles: under(root, ""), away: Boolean(this.panel.on) },
+      )(url);
+  }
   // A link to the web opens there, one to a heading goes to it, and one to a file of this checkout opens in Files. Any
   // other file opens as from a link anywhere else.
   openLink(url, path, cx) {
     if (!url) return;
     if (url.startsWith("#")) {
-      const pieces = this.page.sections.get(path)?.page?.pieces.filter((piece) => piece.block) ?? [],
-        at = sectionAt(
-          pieces.map((piece) => piece.block),
-          url,
-        );
-      if (at >= 0) {
+      const { pieces, blocks } = this.headed(path),
+        at = blocks && sectionOf({ blocks }, url);
+      if (at === -1) this.goTo(path);
+      else if (at !== null) {
         this.unfold(path, pieces[at].line);
         this.goTo(path, pieces[at].line);
-        cx.notify();
       }
+      if (at !== null) cx.notify();
       return;
     }
     if (/^https?:/i.test(url)) {
@@ -783,7 +803,7 @@ export class Reader {
     if (!abs) return;
     const isHere = abs.toLowerCase().startsWith(top.toLowerCase()),
       isShown = ["docs", "files"].includes(goesTo(abs)); // By Files, which on another machine says it isn't.
-    const show = () => this.panel.showInFiles(root, abs.slice(top.length), line);
+    const show = () => this.panel.showInFiles(root, abs.slice(top.length), line, false, section && `#${section}`);
     if (isHere && !this.panel.on && mayBeFolder(abs))
       cx.spawn(async () => ((await isFolder(abs)) ? openOrSay(abs) : show()));
     else if (isHere && (isShown || this.panel.on)) show();
@@ -968,6 +988,7 @@ export class Reader {
         head = block.kind === "h2" || block.kind === "h3";
       return drawPiece(t, `${this.page.id}|${item.key}`, item.blocks, item.index, across, {
         onLink: (url, cx) => this.openLink(url, item.path, cx),
+        linkSays: this.linkSays(t, item.path),
         picture: (b) => this.picture(b, item.path, cx),
         fresh: item.fresh,
         marks: head || block.kind === "front" ? [] : marks,
