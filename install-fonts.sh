@@ -13,27 +13,49 @@ FONT_REG_KEY="${FONT_REG_KEY:-HKCU\\Software\\Microsoft\\Windows NT\\CurrentVers
 # install_fonts <macos|windows|other>: copy each font into the user's font
 # folder when it differs, then do what that platform needs to load it.
 install_fonts() {
-  local platform=$1 dest src name stem ext sum kind target copied=0
+  local platform=$1 dest src name stem ext sum kind target copied=0 file size sums="|" was="|" on_windows known
+  local srcs=() targets=() there=()
   case "$platform" in
     macos) dest="$HOME/Library/Fonts" ;;
     windows) dest="$(cygpath -u "$LOCALAPPDATA")/Microsoft/Windows/Fonts" ;;
     *) dest="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/dotfiles" ;;
   esac
   mkdir -p "$dest"
+  # Every font's checksum from one program, and what Windows has registered from another: starting four for each font
+  # was a quarter of an install on a busy PC.
   for src in "$DOTFILES"/fonts/*/*.otf "$DOTFILES"/fonts/*/*.ttf; do
-    [ -f "$src" ] || continue
+    if [ -f "$src" ]; then srcs+=("$src"); fi
+  done
+  [ "${#srcs[@]}" -gt 0 ] || return 0
+  while read -r sum size file; do sums="$sums$file $sum $size|"; done < <(cksum "${srcs[@]}")
+  for src in "${srcs[@]}"; do
     name="${src##*/}"
-    stem="${name%.*}"
-    ext="${name##*.}"
     target="$dest/$name"
     # Windows keeps every registered font file open for the whole session, so
     # a new version can't overwrite the old file. Each version gets its own
     # name from its checksum instead, and the registry points at the newest.
     if [ "$platform" = windows ]; then
-      sum="$(cksum < "$src")"
-      target="$dest/$stem-${sum%% *}.$ext"
+      sum="${sums#*"|$src "}"
+      target="$dest/${name%.*}-${sum%% *}.${name##*.}"
     fi
-    if cmp -s "$src" "$target"; then
+    targets+=("$target")
+    if [ -f "$target" ]; then there+=("$target"); fi
+  done
+  if [ "${#there[@]}" -gt 0 ]; then
+    while read -r sum size file; do was="$was$file $sum $size|"; done < <(cksum "${there[@]}")
+  fi
+  if [ "$platform" = windows ]; then
+    on_windows="$(cygpath -w "$dest")"
+    known="$(MSYS_NO_PATHCONV=1 reg query "$FONT_REG_KEY" 2>/dev/null | tr -d '\r')"$'\n' || known=""
+  fi
+  for src in "${srcs[@]}"; do
+    target="${targets[0]}"
+    targets=("${targets[@]:1}")
+    name="${src##*/}"
+    stem="${name%.*}"
+    ext="${name##*.}"
+    sum="${sums#*"|$src "}"
+    if case "$was" in *"|$target ${sum%%|*}|"*) ;; *) false ;; esac; then
       printf "  OK    %s\n" "$target"
     elif cp "$src" "$target" 2>/dev/null; then
       printf "  COPY  %s -> %s\n" "$target" "${src#"$DOTFILES"/}"
@@ -44,12 +66,13 @@ install_fonts() {
     fi
     [ "$platform" = windows ] || continue
     # A file in the Windows folder alone isn't loaded; the per-user list is
-    # what Windows reads at sign-in. Registered every run, so a lost entry
+    # what Windows reads at sign-in. Looked at every run, so a lost entry
     # comes back. MSYS_NO_PATHCONV keeps Git Bash from turning /v and the
     # other switches into paths.
     kind=OpenType
     [ "$ext" = ttf ] && kind=TrueType
-    if ! MSYS_NO_PATHCONV=1 reg add "$FONT_REG_KEY" /v "$stem ($kind)" /t REG_SZ /d "$(cygpath -w "$target")" /f >/dev/null 2>&1; then
+    if case "$known" in *"    $stem ($kind)    REG_SZ    $on_windows\\${target##*/}"$'\n'*) false ;; esac &&
+      ! MSYS_NO_PATHCONV=1 reg add "$FONT_REG_KEY" /v "$stem ($kind)" /t REG_SZ /d "$on_windows\\${target##*/}" /f >/dev/null 2>&1; then
       printf "  WARN  %s not registered with Windows: reg add failed\n" "$name"
       continue
     fi

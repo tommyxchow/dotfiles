@@ -136,7 +136,8 @@ link() {
   LINKED="$LINKED$target|"
   [ -d "${target%/*}" ] || mkdir -p "${target%/*}"
 
-  if [ -L "$target" ] && [ "$(readlink "$target")" = "$src" ]; then
+  # The same file through the link, which bash can tell by itself: a readlink for each was a tenth of an install.
+  if [ -L "$target" ] && [ "$target" -ef "$src" ]; then
     printf "  OK    %s\n" "$target"
     clean_bak "$src" "$target"
     return
