@@ -1,7 +1,7 @@
 // What a tab says, in the row of tabs and in the search: its name, its picture and its mark, out of what is open in it. It names an agent and marks how it's
 // doing the way the sidebar's agents list does, so a session is called and drawn the same in both places.
 
-import { div, image, svg } from "gpui-kit";
+import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { home, shared } from "herdr";
 import { terminals } from "./one-read.js";
@@ -11,6 +11,7 @@ import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
 import { MOD, PAGES, gave, pageIn, pageOf } from "./pages.js";
 import { PANELS } from "./panel-tab.js";
+import { programMark } from "./program-mark.js";
 import { projectOf } from "./projects.js";
 import { ownTitle } from "./titles.js";
 import { agentsNow, isLimited, waitingOnly } from "./waiting.js";
@@ -177,8 +178,7 @@ export const tabMark = (t, face, still = false) => {
 export const markPx = (face) => (both(face) ? ICON - 4 + BESIDE + figuresPx(face.asks, COUNT) : ICON);
 
 // Its picture: its program's own icon, or one of ours in the color of the words beside it.
-export const picture = ({ icon, tint }, ink) =>
-  icon ? (tint ? svg(icon).text_color(ink) : image(icon)).size(ICON).flex_none() : null;
+export const picture = (face, ink) => (face.icon ? programMark(face, ICON, ink) : null);
 
 // Where its name is cut when it's too long. A session's is one word with dashes, and those on one task start alike, so it
 // keeps both ends. Any other, like a doc's title, is a phrase, which reads on from its start and loses its end.

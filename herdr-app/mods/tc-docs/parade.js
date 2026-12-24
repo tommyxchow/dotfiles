@@ -5,7 +5,7 @@
 //
 // To change it: LEAST and BEATS say what a big day is, STANDS has them stand there on every computer, and MOST is how many walk.
 
-import { div, image, svg } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { shared } from "herdr";
 import { CHARACTERS, drawing } from "./characters.js";
@@ -15,6 +15,7 @@ import { openActivity } from "./shared/docs-open.js";
 import { textPx } from "./shared/lines.js";
 import { lookOf } from "./shared/look.js";
 import { HELD, isStill } from "./shared/motion.js";
+import { programMark } from "./shared/program-mark.js";
 import { showOnly } from "./shared/projects.js";
 import { shippedIn } from "./shared/shipped.js";
 import { MARKS } from "./shared/work-states.js";
@@ -140,11 +141,7 @@ function walker(t, app, i, walks, holds = false) {
     .relative()
     .size(SIZE)
     .flex_none()
-    .child(
-      box([
-        app.tint ? svg(app.icon).size(22).mt(8).ml(7).text_color(t.foreground) : image(app.icon).size(22).mt(8).ml(7),
-      ]),
-    );
+    .child(box([programMark(app, 22, t.foreground).mt(8).ml(7)]));
 }
 
 const signOf = (says) => Math.ceil(textPx(says, SMALL)) + 2 * SIGN_PAD + 2,

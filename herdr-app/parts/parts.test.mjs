@@ -49,7 +49,7 @@ const NOT_ALONE = {
   "cardHead, cardWords, cardTop, cardIcon, askLine": "in the cards",
   "choiceRows, choiceWords, checkMark, letterAt": "in a question's card",
   "Pieces, withButton, freshFill, Colored, CodeColors, drawColors, linkTips": "in a doc",
-  "appIcon, centered, faced, metal": "in the buttons and the icons",
+  "programMark, centered, faced, metal": "in the buttons and the icons",
   stepLight: "in the steps of one that works",
   // Only how something moves, waits or is put in its place.
   "Glide, Finishes, Shine, HandOver, Placing, RowViews, Slides, KeepTyping, lights, shaded, tipRoom, scrollAnchor, Wait":

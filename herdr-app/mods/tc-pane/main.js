@@ -11,7 +11,7 @@
 // - Its folder and branch are in the terminal's font, like the prompt under them.
 // - Your home folder is ~ on Windows as well, and each button says what it does.
 
-import { View, div, svg, image } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { checking, props, run, theme } from "herdr";
 import { panes } from "./shared/one-read.js";
@@ -20,6 +20,7 @@ import { codeWords } from "./shared/code-font.js";
 import { dress } from "./shared/look.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
 import { BAR, LAMPS, stripDrawn } from "./shared/pages.js";
+import { programMark } from "./shared/program-mark.js";
 import { folderPath, liveTerminals, markOf, stripName } from "./shared/tab.js";
 import { keysFor } from "./shared/shortcut.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
@@ -27,8 +28,7 @@ import { hear } from "./shared/tell.js";
 import { stateMark, stateName } from "./shared/work-states.js";
 
 function icon(p, size, color) {
-  if (!p?.icon) return null;
-  return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
+  return p?.icon ? programMark(p, size, color) : null;
 }
 
 function programInk(theme, background) {

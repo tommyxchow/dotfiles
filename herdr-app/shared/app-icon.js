@@ -2,13 +2,13 @@
 // `program` is what Herdr says of a terminal: a one-color icon takes the text color, and any other
 // keeps its own. Null for one with no icon.
 
-import { div, image, svg } from "gpui-kit";
+import { div } from "gpui-kit";
 import { ICON } from "./look.js";
+import { programMark } from "./program-mark.js";
 import { tipOn } from "./tip.js";
 
 export function appIcon(program, size, t) {
-  if (!program?.icon) return null;
-  return (program.tint ? svg(program.icon).text_color(t.foreground) : image(program.icon)).size(size).flex_none();
+  return program?.icon ? programMark(program, size, t.foreground) : null;
 }
 
 // The same beside a session's name, whose `id` it is named after, with the harness's name on hover. It's faded once the

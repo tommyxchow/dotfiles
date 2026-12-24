@@ -36,7 +36,7 @@ const KEPT = "limits",
   ID = "usage";
 // In the order they stand in. The limit's is there only for a plan that has one.
 const METERS = [
-  { id: "limit", icon: "icons/claude.svg", name: "Claude", high: HIGH.limit },
+  { id: "limit", icon: "mods/tc-docs/claude-12.svg", name: "Claude", high: HIGH.limit },
   { id: "cpu", icon: "mods/tc-side/chip.svg", name: "CPU", high: HIGH.cpu },
   { id: "memory", icon: "mods/tc-side/memory.svg", name: "RAM", high: HIGH.memory },
 ];

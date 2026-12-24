@@ -3,7 +3,7 @@
 // key that picks it). `icon` is a workspace-chrome icon's name, an icon's path or a drawn one. `copies` are words it copies
 // instead of doing anything.
 
-import { image, svg } from "gpui-kit";
+import { svg } from "gpui-kit";
 import { exec, focused, openOverlay, panes, run, spaces, terminals } from "herdr";
 import { closePane, closeSpace, closeTab, removeWorktree } from "./shared/close-tab.js";
 import { PLACES, besideWhat, isThere, openAt, openDoc, openPageTab, whyNot } from "./shared/docs-open.js";
@@ -11,6 +11,7 @@ import { goToSession } from "./shared/doc-session.js";
 import { called } from "./shared/hq.js";
 import { PAGES, pageAt, pageOf } from "./shared/pages.js";
 import { PANELS, openPanelTab } from "./shared/panel-tab.js";
+import { programMark } from "./shared/program-mark.js";
 import { rename } from "./shared/rename.js";
 import { STARTS } from "./shared/start-agent.js";
 import { shortcutFor } from "./shared/shortcut.js";
@@ -166,7 +167,7 @@ export function newRows(t, known, failed) {
   const agent = (one, i) => ({
     id: `agent-${one.key}`,
     label: one.name,
-    icon: one.tint ? svg(one.icon).size(ICON).text_color(t.foreground) : image(one.icon).size(ICON),
+    icon: programMark(one, ICON, t.foreground),
     ...(one.installed
       ? {
           hint: i < 9 ? String(i + 1) : "",

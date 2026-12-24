@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { findAll, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
 const { asleep, character, cheeredAt } = await loadMod("tc-docs/characters.js"),
+  { appIcon } = await import("../../shared/app-icon.js"),
   { Motion } = await import("../../shared/motion.js");
 const NOW = new Date(2026, 11, 22, 12).getTime(),
   MINUTE = 60_000;
@@ -46,8 +47,8 @@ test("on a holiday each harness's character is dressed for it, awake or asleep, 
     const agent = { address: "t1", name: "nav", app: { icon }, state, since: date.getTime() - 60 * MINUTE };
     return {
       children: [
-        character(new Motion().on(theme(), null), agent, () => ({ children: [] }), {
-          size: 24,
+        character(new Motion().on(theme(), null), agent, () => appIcon({ icon }, 30, theme()), {
+          size: 30,
           id: "w",
           card: "c",
           turn: 0,
@@ -93,9 +94,9 @@ test("on a holiday each harness's character is dressed for it, awake or asleep, 
   assert.deepEqual(drawings(claude, "idle", spooky), ["claude-ghost-nap"]);
   assert.deepEqual(
     [drawings(opencode, "working", eve), drawings(opencode, "idle", eve), drawings(opencode, "idle", spooky)],
-    [["opencode", "party-hat", "opencode-cheer"], ["opencode-nap", "party-hat"], ["opencode-ghost-nap"]],
+    [["opencode-30", "party-hat", "opencode-cheer"], ["opencode-nap", "party-hat"], ["opencode-ghost-nap"]],
   );
-  assert.deepEqual(drawings(codex, "working", eve), []);
+  assert.deepEqual(drawings(codex, "working", eve), ["codex"]);
   assert.equal(zs(codex, eve), 2, "its zs keep their places too");
 });
 

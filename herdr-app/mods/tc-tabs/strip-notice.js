@@ -10,7 +10,7 @@
 //   after that. Over the tabs, they'd cover one.
 // - A press runs its action, like opening what it's about, and puts it away.
 
-import { div, image, svg } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { run, window } from "herdr";
 import { iconButton, textButton } from "./shared/buttons.js";
@@ -32,6 +32,7 @@ import {
   shorten,
   stays,
 } from "./shared/notices.js";
+import { programMark } from "./shared/program-mark.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 
 // What fails can say a sentence or two, about 100 letters. News that passes is read in one look, so it's no wider than that takes.
@@ -191,7 +192,7 @@ export class StripNotice {
       stays(one) ? FAILED : undefined,
     )
       .map(tipOn(t, "notice", cut && !shut && !narrowing && { title, under: command || body }))
-      .child(one.icon ? image(one.icon).size(ICON).flex_none() : svg(mark).size(ICON).flex_none().text_color(color(t)))
+      .child(one.icon ? programMark(one, ICON, color(t)) : svg(mark).size(ICON).flex_none().text_color(color(t)))
       .when(!small, (el) =>
         el
           // Its width is an estimate, so without the body the title takes what's left of it, and the × stays at the end.

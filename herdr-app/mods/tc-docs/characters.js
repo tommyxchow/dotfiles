@@ -11,20 +11,21 @@ import { HEAD, holiday } from "./holidays.js";
 import { HELD, isStill } from "./shared/motion.js";
 import { CHECKED_MS } from "./shared/steps-view.js";
 import { lookOf } from "./shared/look.js";
+import { CLAUDE_INK } from "./shared/program-mark.js";
 import { lengthOf } from "./shared/ship-times.js";
 
 const DOZES = 5 * 60_000,
   LONG = 3 * 3_600_000,
   CHEERS = "own";
 // The harnesses with a character, by their icon. Any other's icon has the hop and the zs. `art` starts the name of its drawings here, one
-// for each pose, for the parade and for the Halloween sheet, and it `stands` as its own icon unless it has a drawing for that. `tinted`
+// for each pose, for the parade and for the Halloween sheet, and it stands as its own icon (program-mark.js). A pose is
+// shown at one size, which is also how big its grid is, so its edges are on whole pixels: 30, or 36 for the parade's. `tinted`
 // ones are drawn in the color of the words, as their icon is. `head` is how far down its 24px square its head starts, `low` how much lower
 // it lies asleep, and `fits` moves what it wears, by its drawing, from where it sits on Claude's (holidays.js).
 export const CHARACTERS = {
   "icons/claude.svg": { art: "claude", head: 5, low: 3 },
   "icons/opencode.svg": {
     art: "opencode",
-    stands: true,
     tinted: true,
     slim: 2,
     head: 2,
@@ -37,10 +38,10 @@ export const CHARACTERS = {
     },
   },
 };
-export const drawing = (t, { art, tinted }, name, size) => {
-  const file = `mods/tc-docs/${art}${name === "stands" ? "" : `-${name}`}.svg`;
-  return (tinted ? svg(file).text_color(t.foreground) : image(file)).size(size);
-};
+export const drawing = (t, { art, tinted }, name, size) =>
+  svg(`mods/tc-docs/${art}-${name}.svg`)
+    .text_color(tinted ? t.foreground : CLAUDE_INK)
+    .size(size);
 // What it has in hand at each step (steps.js), and HQ, drawn over it in a square half as wide again and reaching 4 of its 24px above it. It's as
 // close to one as to the other: OpenCode is slimmer by `slim`.
 const TOOL_UP = 4,
@@ -109,7 +110,7 @@ function dressed(t, who, name, body, size, today) {
     px = size / 24; // What it wears is placed on a square of 24.
   const own = is
     ? image(`mods/tc-docs/${who.art}-${is}${pose}.svg`).size(size)
-    : name === "stands" && !who.stands
+    : name === "stands"
       ? body()
       : drawing(t, who, name, size);
   if (!wears.length) return own;
