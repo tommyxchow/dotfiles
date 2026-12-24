@@ -924,18 +924,28 @@ test("what the backup itself says in the log stays here", (t) => {
 // On Windows another program holds the file for itself, since an administrator, as GitHub's runner is, reads one whose rights
 // say no.
 const holders = new Map();
+// GitHub's runner still reads it, and what the holder said there is in the failure. Linux and a PC run these in full.
+const ON_RUNNER =
+  process.platform === "win32" && process.env.CI ? "GitHub's Windows runner reads a file that's held" : false;
 function unreadable(file, yes = true) {
   if (process.platform !== "win32") return fs.chmodSync(file, yes ? 0 : 0o644);
-  if (yes)
-    holders.set(
-      file,
-      spawn(
+  if (yes) {
+    const said = path.join(tempFolder("held-"), "said"),
+      out = fs.openSync(said, "w");
+    holders.set(file, {
+      said,
+      child: spawn(
         "powershell.exe",
-        ["-NoProfile", "-Command", "$held = [IO.File]::Open($env:HELD, 'Open', 'Read', 'None'); Start-Sleep 300"],
-        { env: { ...process.env, HELD: file }, stdio: "ignore", windowsHide: true },
+        [
+          "-NoProfile",
+          "-Command",
+          "for (;;) { try { $held = [IO.File]::Open($env:HELD, 'Open', 'Read', 'None'); break } catch { $_.Exception.Message; [Threading.Thread]::Sleep(200) } }; 'held'; [Threading.Thread]::Sleep(300000)",
+        ],
+        { env: { ...process.env, HELD: file }, stdio: ["ignore", out, out], windowsHide: true },
       ),
-    );
-  else holders.get(file).kill();
+    });
+    fs.closeSync(out);
+  } else holders.get(file).child.kill();
   const reads = () => {
     try {
       fs.readFileSync(file);
@@ -944,8 +954,11 @@ function unreadable(file, yes = true) {
       return false;
     }
   };
-  for (const end = Date.now() + 60_000; reads() === yes;) {
-    assert.ok(Date.now() < end, `${file} should ${yes ? "not " : ""}be readable by now`);
+  for (const end = Date.now() + 30_000; reads() === yes;) {
+    assert.ok(
+      Date.now() < end,
+      `${file} should ${yes ? "not " : ""}be readable by now: ${fs.readFileSync(holders.get(file).said, "utf8").slice(-600)}`,
+    );
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
   }
   if (!yes) holders.delete(file);
@@ -953,7 +966,7 @@ function unreadable(file, yes = true) {
 
 test(
   "what an unreadable day or report would say is waited for, and the days before stay as they were",
-  { skip: process.getuid?.() === 0 && "root reads everything" },
+  { skip: process.getuid?.() === 0 && "root reads everything", todo: ON_RUNNER },
   (t) => {
     const c = computer(t);
     history(c);
@@ -1038,7 +1051,7 @@ test("a send that failed right after its commit is looked through again by the n
   assert.equal(c.git("log", "-p", "state").includes("for quill feather"), false);
 });
 
-test("a day that can't be read when a work word is new doesn't stay on GitHub with it", (t) => {
+test("a day that can't be read when a work word is new doesn't stay on GitHub with it", { todo: ON_RUNNER }, (t) => {
   const c = computer(t);
   history(c);
   c.put(`activity/${DAY}.jsonl`, day({ id: "a", title: "quill feather" }, { id: "z", title: "fine" }));
@@ -1166,27 +1179,31 @@ test("a list written another way still knows what moved and which days are gone"
   assert.deepEqual(c.files("docs"), ["client a/b.md", "nav/plan.md"]);
 });
 
-test("a report on the list since it was rewritten, and a day that grew before it couldn't be read, keep their entries here", (t) => {
-  const c = computer(t);
-  history(c);
-  c.words("quill feather");
-  c.put(`activity/${DAY}.jsonl`, day({ id: "a", title: "a here", report: "a.md" }));
-  c.put("activity/reports/a.md", "as it was\n");
-  sent(c);
-  c.put("activity/reports/a.md", "written over\n");
-  c.put(`activity/${NEXT_DAY}.jsonl`, day({ id: "a", more: "a's later line" }));
-  fs.writeFileSync(c.state("left-out"), "state/activity/reports/a.md\n");
-  sent(c);
-  assert.equal(/a's later line/.test(c.everything()), false);
-  if (process.getuid?.() === 0) return;
-  const grown = c.state(`../activity/${NEXT_DAY}.jsonl`);
-  fs.appendFileSync(grown, day({ id: "g", title: "for quill feather" }));
-  unreadable(grown);
-  c.put(`activity/${LAST_DAY}.jsonl`, day({ id: "g", more: "g's later line" }));
-  sent(c);
-  unreadable(grown, false);
-  assert.equal(/g's later line/.test(c.everything()), false);
-});
+test(
+  "a report on the list since it was rewritten, and a day that grew before it couldn't be read, keep their entries here",
+  { todo: ON_RUNNER },
+  (t) => {
+    const c = computer(t);
+    history(c);
+    c.words("quill feather");
+    c.put(`activity/${DAY}.jsonl`, day({ id: "a", title: "a here", report: "a.md" }));
+    c.put("activity/reports/a.md", "as it was\n");
+    sent(c);
+    c.put("activity/reports/a.md", "written over\n");
+    c.put(`activity/${NEXT_DAY}.jsonl`, day({ id: "a", more: "a's later line" }));
+    fs.writeFileSync(c.state("left-out"), "state/activity/reports/a.md\n");
+    sent(c);
+    assert.equal(/a's later line/.test(c.everything()), false);
+    if (process.getuid?.() === 0) return;
+    const grown = c.state(`../activity/${NEXT_DAY}.jsonl`);
+    fs.appendFileSync(grown, day({ id: "g", title: "for quill feather" }));
+    unreadable(grown);
+    c.put(`activity/${LAST_DAY}.jsonl`, day({ id: "g", more: "g's later line" }));
+    sent(c);
+    unreadable(grown, false);
+    assert.equal(/g's later line/.test(c.everything()), false);
+  },
+);
 
 test("an entry that went while its file was off the list goes from the history, even after a send that failed", (t) => {
   const c = computer(t);
