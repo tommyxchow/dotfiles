@@ -15,7 +15,7 @@ import { liveTerminals, paneName, tabFace } from "./tab.js";
 
 // The most of a name the title takes, about two lines: a session's own title can be a whole sentence.
 const NAME = 60;
-const short = (name) => {
+export const short = (name) => {
   const letters = [...name];
   return letters.length > NAME
     ? `${letters
@@ -166,11 +166,15 @@ export function closeSession(address) {
   else close("session", address);
 }
 // Whether that puts a question first: "now", "maybe" where a look at its shells decides (see `close`), or null.
+const asksOf = (it) => (!it?.asks ? null : it.whole && !it.agents.length && shellsIn(it) ? "maybe" : "now");
+export const tabAsks = (id) => asksOf(closing("tab", id));
+export function paneAsks(id) {
+  const pane = panes().find((one) => one.pane === id);
+  return pane && aloneIn(pane) ? tabAsks(pane.tab) : asksOf(closing("pane", id));
+}
 export function sessionAsks(address) {
-  const pane = panes().find((one) => one.terminal === address),
-    it = pane ? closing(aloneIn(pane) ? "tab" : "pane", aloneIn(pane) ? pane.tab : pane.pane) : closingSession(address);
-  if (!it?.asks) return null;
-  return it.whole && !it.agents.length && shellsIn(it) ? "maybe" : "now";
+  const pane = panes().find((one) => one.terminal === address);
+  return pane ? paneAsks(pane.pane) : asksOf(closingSession(address));
 }
 
 // The look takes about a second, and a menu or a list that closed has stopped by then, so tc-tabs does it, which stays. Without

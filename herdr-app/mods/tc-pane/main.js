@@ -1,7 +1,8 @@
 // Modified by tc from Herdr's sheet-pane (version in mod.json), under the Apache License 2.0 (herdr-app/LICENSE in the
 // dotfiles repo). The strip over each terminal in the `tc` layout. Changes here:
 // - Over Home, Agents, Docs and Activity it's the page's own row (shared/page-bar.js), so a page has one and not two.
-// - Its × asks first when the session in it is still working or waits on you (shared/close-tab.js). Herdr's ends it at once.
+// - Its × asks first when the session in it is still working or waits on you, and else closes on a second press, with what that would
+//   lose in its tooltip (shared/close-twice.js). Herdr's ends it at once.
 // - Its colors are asked for by what they're for (ROLES in shared/look.js), like the rest of our mods.
 // - How its session is doing has the mark it has everywhere else (shared/work-states.js), a check once it finished and a
 //   red dot while it needs you, with the words in the strip's own color and size. Herdr's are a blue dot and a red chip.
@@ -12,7 +13,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home } from "herdr";
-import { closePane } from "./shared/close-tab.js";
+import { CloseTwice } from "./shared/close-twice.js";
 import { codeWords } from "./shared/code-font.js";
 import { dress } from "./shared/look.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
@@ -71,24 +72,48 @@ function programInk(theme, background) {
 export default class Pane extends View {
   init(_e, cx) {
     this.hovered = false;
+    this.closer = new CloseTwice();
     this.bar = new PageBar(cx);
   }
 
-  button(t, id, icon, says, command, args, act = run) {
+  button(t, id, icon, says, command, args, act = run, color = t.dim) {
     return div()
       .id(id)
       .accessibility_label(says)
       .relative()
       .p(3)
       .rounded(4)
-      .text_color(t.dim)
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .text_color(color)
+      .when(color !== t.dim, (el) => el.bg(t.hover))
+      .hover((s) => s.bg(t.hover).text_color(color === t.dim ? t.foreground : color))
       .on_click((_e, cx) => {
         cx.stop_propagation();
-        act(command, args);
+        act(command, args, cx);
       })
       .child(svg(`mods/pane/${icon}.svg`).size(14))
       .map(tipOn(this.dressed, id, says)); // In the theme's colors, whatever a program draws under the strip.
+  }
+
+  // After its first press it says so in red, or as strongly as the colors a program paints under it let it.
+  closing(t, pane, painted) {
+    const id = `ph-x-${pane}`,
+      armed = this.closer.words("pane", pane),
+      press = (_command, _args, cx) => {
+        if (this.closer.close("pane", pane, cx)) this.bar.motion.tips?.now(id, this.under, cx);
+        cx.notify();
+      };
+    return this.button(
+      t,
+      id,
+      "close",
+      armed ?? "Close pane",
+      null,
+      null,
+      press,
+      !armed ? t.dim : painted ? t.foreground : t.error_words,
+    ).on_mouse_down("left", ({ bounds }) => {
+      this.under = bounds;
+    });
   }
 
   render(cx) {
@@ -209,9 +234,7 @@ export default class Pane extends View {
                 { pane },
               ),
             )
-            .child(
-              this.button(t, `ph-x-${pane}`, "close", "Close pane", "pane.close", { pane }, () => closePane(pane)),
-            ),
+            .child(this.closing(t, pane, Boolean(background))),
         )
     );
   }

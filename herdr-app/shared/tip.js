@@ -115,6 +115,19 @@ export class Tips {
     if (shown) cx.notify();
   }
 
+  // For a press that changes the words of its control: they're there at once, where a press hides the others. `box` is the press's
+  // own, since one that comes right as the pointer does is the first that's heard of it.
+  now(id, box, cx) {
+    if (!box) return;
+    if (!this.over.has(id)) this.over.set(id, box);
+    this.reset();
+    this.quiet.delete(id);
+    this.want = this.on = id;
+    this.warm = this.up = true;
+    this.group.shows = this;
+    cx.notify();
+  }
+
   // Every move says where the control is, so one that moved or scrolled away is noticed too.
   move(id, { position, bounds }, cx) {
     this.at = position;

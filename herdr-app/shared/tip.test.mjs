@@ -115,3 +115,20 @@ test("the first one waits for the pointer to rest, and the next along a row is t
   r.at(210, 410);
   assert.equal(r.says(), "", "and the wait is back once it has gone");
 });
+
+test("a press that changes its control's words shows them at once, and they go as the pointer does", () => {
+  const r = view(),
+    now = () => r.motion.tips.now("pin", BOX.pin, { notify() {} });
+  r.at(210, 410);
+  r.press("pin");
+  r.pass(1000);
+  assert.equal(r.says(), "", "any other press hides them");
+  r.words.pin = "Press again";
+  now();
+  assert.equal(r.says(), "Press again");
+  r.at(0, 0);
+  r.pass(1000);
+  assert.equal(r.says(), "");
+  now();
+  assert.equal(r.says(), "Press again", "also for a press nothing came before");
+});

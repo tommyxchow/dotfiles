@@ -4,120 +4,26 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { appHome, closeOverlay, exec, focused, props, settings, shared, spaces, terminals } from "herdr";
-import { isHq } from "./parts.js";
+import { closeOverlay, props, settings, terminals } from "herdr";
 import { appIcon } from "./shared/app-icon.js";
 import { solidButton, textButton } from "./shared/buttons.js";
-import { DOC_QUESTIONS, NEEDS_DOCS, PLANS } from "./shared/docs-page.js";
 import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { openMenu, shaded } from "./shared/open-menu.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { LOOK_MS, ask, plainly, whyWords } from "./shared/session-stands.js";
 import { tipOn } from "./shared/tip.js";
-import { waitingOnly } from "./shared/waiting.js";
 
 const CLOSE = "Close finished",
   SHORT = "Close"; // The short one where the heading has no room for both.
 // How much of the heading its button takes, with the space on both sides.
 export const closePx = (short = false) => textPx(short ? SHORT : CLOSE, TEXT) + (short ? 18 : 24);
 
-// Why one stays open, by what finish.mjs answers and by what's plain from here, with a short one for a narrower row (heavy-sessions.js).
-// `note` in it is the pull request's number, or the program's name.
-const WHY = {
-  asks: ["Asks you something", "Asks you"],
-  typed: ["Words typed, not sent", "Unsent words"],
-  edits: ["Changes not committed", "Not committed"],
-  unpushed: ["Commits not pushed", "Not pushed"],
-  open: ["note in review", "note in review"],
-  unmerged: ["Work not merged", "Not merged"],
-  running: ["Something still running", "Still running"],
-  working: ["Working again", "Working"],
-  front: ["On screen now", "On screen"],
-  pinned: ["Pinned", "Pinned"],
-  hq: ["HQ isn't done with it", "With HQ"],
-  unread: ["Its report isn't read yet", "Report not read"],
-  cut: ["Stopped partway", "Stopped partway"],
-  fresh: ["Not started yet", "Not started"],
-  timer: ["Set to go on later", "Goes on later"],
-  itsown: ["Its worktree goes with it", "Has a worktree"],
-  stuck: ["Didn't quit", "Didn't quit"],
-  gone: ["Its folder is gone", "Folder gone"],
-  nogit: ["Folder not in Git", "Not in Git"],
-  other: ["Can't check note", "Can't tell"],
-  away: ["On another computer", "Elsewhere"],
-  unsure: ["Couldn't tell", "Can't tell"],
-  unseen: ["Not checked yet", "Checking…"],
-  needs: ["Needs you", "Needs you"],
-  others: ["Others run under it", "Others under it"],
-};
-const whyWords = ({ why, note, program }, short = 0) =>
-  (WHY[why === "hq" && note === "unread" ? note : why] ?? WHY.unsure)[short].replace(
-    "note",
-    why === "other" ? (program?.name ?? "it") : (note ?? "Pull request"),
-  );
-export const shortWhy = (one) => whyWords(one, 1);
-
 // How long an answer that keeps one open stands while nothing about it changes: a merge or a commit doesn't show in its terminal.
 const AGAIN_MS = 4 * 60_000;
-// A look at 19 takes about 15 seconds on a busy computer, and closing them up to a minute more.
-export const LOOK_MS = 120_000;
 const CLOSE_MS = 300_000;
-
-let warned = false;
-// What finish.mjs answers for each of `sessions`, or null when it couldn't run.
-export async function ask(what, sessions, timeout) {
-  let why;
-  try {
-    const { code, stdout, stderr } = await exec(
-      "node",
-      [
-        `${appHome()}/mods/tc-side/finish.mjs`,
-        what,
-        JSON.stringify(sessions.map(({ address, turn }) => ({ address, turn }))),
-      ],
-      { timeout },
-    );
-    if (code === 0) return JSON.parse(stdout);
-    why =
-      String(stderr)
-        .trim()
-        .split("\n")
-        .find((line) => /Error/.test(line)) ?? `it ended with ${code}`;
-  } catch (error) {
-    why = String(error?.message ?? error);
-  }
-  if (!warned) console.log(`tc-side: close finished: ${why}`);
-  warned = true;
-  return null;
-}
-
-const onScreen = (address, tab) =>
-  [focused()?.terminal, focused()?.shown].includes(address) ||
-  (Boolean(tab) && spaces().some((space) => space.active && space.tabs.some((one) => one.active && one.id === tab)));
-// What keeps one open that's plain from here, or null: a session is only looked into once none of it holds.
-export function plainly(k, { tab, helpers = 0 }) {
-  if (!k || k.address.includes("/")) return "away";
-  if (isHq(k)) return "hq";
-  if (k.labels?.["herdr.pinned"]) return "pinned";
-  if (onScreen(k.address, tab)) return "front";
-  if (k.program?.key !== "claude") return "other";
-  // A doc of its own with a question still open, or a plan that needs you: what you say to it goes to the session.
-  const plan = shared(PLANS)?.find((one) => one.address === k.address)?.path;
-  if (
-    shared(DOC_QUESTIONS)?.some((doc) => doc.needs && doc.to?.address === k.address) ||
-    (plan && shared(NEEDS_DOCS)?.some(({ path }) => path === plan))
-  )
-    return "asks";
-  return !["idle", "done", undefined, null].includes(k.status)
-    ? waitingOnly(k)
-      ? "running"
-      : "working"
-    : helpers
-      ? "running"
-      : null; // One that watches CI is under Idle too.
-}
 
 // What's known of the sessions under the Idle heading, kept by the sidebar.
 export class Finished {

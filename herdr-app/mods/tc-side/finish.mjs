@@ -1,7 +1,7 @@
 // Tells which resting Claude Code sessions are finished, and closes the ones asked for. The sidebar's "Close finished"
 // (finished.js) runs it as `node finish.mjs look|close <sessions>`, each { address, turn }: the terminal, and the turn the
 // sidebar saw it rest at. It prints { <address>: { why, note } }: `why` is null for a finished one, else the first thing
-// that says it isn't, a key of WHY in finished.js, and `note` is where its work went or what's in the way.
+// that says it isn't, a key of WHY in shared/session-stands.js, and `note` is where its work went or what's in the way.
 //
 // Finished: at rest, its last turn answered and asking nothing, no words waiting in its input, nothing it started still
 // running or due, its checkout clean, and every commit it made on the default branch, in a merged pull request, or taken by

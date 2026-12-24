@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, text } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, style, text } from "../../test/fake-host.mjs";
+
+const tipOf = (el) =>
+  findAll(el.tipLayer, (n) => n.kind === "popup")
+    .map(text)
+    .join();
 
 const cx = () => ({
   focus_handle: () => ({ focus() {}, is_focused: () => false }),
@@ -9,7 +14,9 @@ const cx = () => ({
   spawn() {},
 });
 
-test("the × over a terminal asks first while its session works, and closes it at once when it's at rest", async () => {
+test("the × over a terminal asks first while its session works, and closes it on a second press when it's at rest", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
   for (const [status, want] of [
     ["working", "openOverlay"],
     ["done", "pane.close"],
@@ -26,11 +33,19 @@ test("the × over a terminal asks first while its session works, and closes it a
     pane.init(null, cx());
     pane.hovered = true;
     assert.ok(find(pane.render(), "pane-head-p").tipRoom, "its buttons' tooltips keep to its own pane");
-    find(pane.render(), "ph-x-p").handlers.on_click({}, { stop_propagation() {} });
-    assert.deepEqual(
-      host.ran.map(([what]) => what),
-      [want],
-    );
+    const button = () => find(pane.render(), "ph-x-p"),
+      press = () => {
+        now += 1000;
+        button().handlers["on_mouse_down left"]({ bounds: { x: 300, y: 40, width: 22, height: 22 } }, cx());
+        button().handlers.on_click({}, { ...cx(), stop_propagation() {} });
+        return host.ran.map(([what]) => what);
+      };
+    assert.deepEqual(press(), status === "done" ? [] : [want]);
+    if (status !== "done") continue;
+    assert.match(style(button(), "accessibility_label"), /Close anyway\?$/);
+    assert.equal(style(button(), "text_color"), pane.dressed.error_words);
+    assert.match(tipOf(button()), /Close anyway\?$/, "its tooltip is up at once");
+    assert.deepEqual(press(), [want]);
   }
 });
 

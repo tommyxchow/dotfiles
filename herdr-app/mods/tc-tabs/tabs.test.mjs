@@ -232,16 +232,16 @@ test("two quick presses on a mark open its tab and don't close it, even when the
     assert.deepEqual([r.ran("tab.close"), asked()], [[], []], String(after));
     shut("two", 1);
     assert.deepEqual(
-      [r.ran("tab.close"), asked()],
-      after ? [[], [{ close: "tab", id: "two" }]] : [[{ id: "two" }], []],
-      "and a press of its own does, or asks where an agent waits on you",
+      [r.ran("tab.close"), asked(), r.row.closer.on("two")],
+      after ? [[], [{ close: "tab", id: "two" }], false] : [[], [], true],
+      "and a press of its own is the first of two, or asks where an agent waits on you",
     );
   }
 });
 
-test("quick presses on the × close one tab after another, one with a mark too", async () => {
+test("quick presses on the × close one tab of pages after another", async () => {
   const r = await open();
-  for (const pane of host.state.panes) pane.status = "done";
+  for (const pane of host.state.panes) Object.assign(pane, { terminal: undefined, program: undefined, mod: "tc-docs" });
   NAMES.forEach((id, i) => {
     host.state.spaces = spacesOf(NAMES, id);
     const el = find(r.tab(id), `close-${id}`).handlers;
@@ -252,6 +252,39 @@ test("quick presses on the × close one tab after another, one with a mark too",
     r.ran("tab.close"),
     NAMES.map((id) => ({ id })),
   );
+});
+
+test("the × of a tab with a session closes it on the second press, and nothing in the row moves for the first", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const r = await open(),
+    slots = () => findAll(r.draw(), (n) => /^tab-slot-/.test(n.elementId ?? "")).map((n) => style(n, "left")),
+    names = () => NAMES.map((id) => text(r.tab(id))),
+    label = () => style(find(r.tab("one"), "close-one"), "accessibility_label"),
+    press = () => {
+      const el = find(r.tab("one"), "close-one").handlers;
+      el["on_mouse_down left"]({ ...r.at(150), bounds: { x: 140, y: 17, width: 22, height: 22 } }, r.cx);
+      el.on_click({}, r.cx);
+    },
+    color = () => style(findAll(find(r.tab("one"), "close-one"), (n) => n.kind === "svg")[0], "text_color"),
+    tip = () =>
+      findAll(find(r.tab("one"), "close-one").tipLayer, (n) => n.kind === "popup")
+        .map(text)
+        .join();
+  for (const pane of host.state.panes) pane.status = "done";
+  const plain = color();
+  assert.equal(tip(), "");
+  const [at, said] = [slots(), names()];
+  assert.equal(label(), "Close tab");
+  press();
+  assert.match(label(), /Close anyway\?$/);
+  assert.deepEqual([slots(), names(), r.ran("tab.close")], [at, said, []]);
+  assert.equal(style(find(r.tab("one"), "ending-one"), "opacity"), 1, "it stays in sight");
+  assert.notEqual(color(), plain);
+  assert.match(tip(), /Close anyway\?$/, "and its tooltip is up at once");
+  now += 1000;
+  press();
+  assert.deepEqual(r.ran("tab.close"), [{ id: "one" }]);
 });
 
 test("the count at the end lists every tab under itself, and turns red and says how many need you while one out of view does", async () => {

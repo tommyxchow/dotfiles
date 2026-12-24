@@ -4,6 +4,7 @@
 //   (Herdr shows nothing until the drop, which takes the place of the tab under it). Let go well below the row and
 //   nothing moves. Tabs slide to a new place, after a drop or when one closes (Herdr's jump).
 // - The middle button closes a tab, in the row and in the list of all of them (hidden.js).
+// - The × closes a tab with a session in it on a second press, and says what that would lose (shared/close-twice.js).
 // - Closing a tab asks first while an agent in it is working or waits on you (shared/close-tab.js). The keys that close a tab or a pane
 //   come here too (set-keys.mjs), so they ask as well.
 // - A tab's name, picture and mark come from shared/tab.js: an agent is called and marked as its row in the sidebar is, a shell
@@ -53,6 +54,7 @@ import { STOPPED, TAB_AGENTS, TAB_ASKS } from "./shared/home-data.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { cutName, liveTerminals, markPx, picture, tabFace, tabMark, worst } from "./shared/tab.js";
 import { LOOK, closeHere, closeTab, look } from "./shared/close-tab.js";
+import { CloseTwice } from "./shared/close-twice.js";
 import { PASTE, pasteHere, rememberChat } from "./shared/paste.js";
 import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
@@ -154,6 +156,7 @@ export default class Tabs extends View {
     this.last = null; // The tab the last press was on.
     this.twice = false; // Whether the last press on a × is the second of two on its tab.
     this.middle = null; // The tab the middle button went down on.
+    this.closer = new CloseTwice();
     this.cards = new HoverCards();
     this.strip = new TabStrip();
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
@@ -355,7 +358,7 @@ export default class Tabs extends View {
     // Nor would it say that the pointer left one. It says so again for the one it's on now.
     for (const id of ids) for (const part of ["tab", "close"]) this.motion.over.delete(`${part}-${id}`);
     this.cards.reset();
-    this.motion.tips?.forget("tab-");
+    for (const part of ["tab-", "close-"]) this.motion.tips?.forget(part);
     const at = starts(ids, this.widths),
       by = new Map(
         ids.map((id) => [id, (this.drawnAt.get(id) ?? at.get(id)) - at.get(id)]).filter(([, px]) => Math.abs(px) > 1),
@@ -564,7 +567,8 @@ export default class Tabs extends View {
     const { corner, faint } = lookOf(t),
       mark = tabMark(t, face, !lifted && Boolean(this.dragging() || this.rest)),
       close = !squeeze && (!mark || open),
-      shown = !mark || this.motion.has(`tab-${tab.id}`);
+      armed = this.closer.words("tab", tab.id),
+      shown = !mark || Boolean(armed) || this.motion.has(`tab-${tab.id}`);
     const layer = (id, on, el) =>
       div()
         .id(`${id}-${tab.id}`)
@@ -600,31 +604,39 @@ export default class Tabs extends View {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .accessibility_label("Close tab")
+                .accessibility_label(armed ?? "Close tab")
+                .map(tipOn(t, `close-${tab.id}`, this.dragging() ? null : (armed ?? "Close tab")))
+                .when(Boolean(armed), (el) => el.bg(open && sheet ? mix(sheet.color, sheet.ink, 0.12) : t.selected))
                 // The second press of two on a mark, which opened the tab and brought the × up under the pointer, closes nothing. The
                 // first can have taken the mark away, so it goes by what that one was on.
                 .on_mouse_down("left", (e, cx) => {
                   const twice = (this.twice = e.click_count > 1 && this.last === tab.id);
+                  this.under = e.bounds;
                   this.down(cx);
                   if (twice) this.last = tab.id;
                 })
                 .on_click((_e, cx) => {
                   cx.stop_propagation();
-                  if (!this.twice) closeTab(tab.id);
+                  if (!this.twice && this.closer.close("tab", tab.id, cx))
+                    this.motion.tips?.now(`close-${tab.id}`, this.under, cx);
+                  cx.notify();
                 })
                 .child(
                   svg("mods/pane/close.svg")
                     .size(12)
                     .text_color(
-                      this.motion.has(`close-${tab.id}`)
-                        ? open
-                          ? ink
-                          : t.foreground
-                        : open && sheet
-                          ? mix(sheet.color, sheet.ink, 0.78)
-                          : open
-                            ? faint
-                            : t.dim,
+                      // Red can be lost on a program's own background, so there it's that program's ink.
+                      armed && !(open && sheet)
+                        ? t.error_words
+                        : armed || this.motion.has(`close-${tab.id}`)
+                          ? open
+                            ? ink
+                            : t.foreground
+                          : open && sheet
+                            ? mix(sheet.color, sheet.ink, 0.78)
+                            : open
+                              ? faint
+                              : t.dim,
                     ),
                 ),
             ),
@@ -845,16 +857,13 @@ export default class Tabs extends View {
         id = tab.id,
         coming = this.slides && !this.slides.home;
       // A name that fits and has nothing to add needs no tooltip, and one with a card has that.
-      const onClose = this.motion.has(`close-${id}`),
-        says = drag
-          ? null
-          : onClose
-            ? "Close tab"
-            : face.about
-              ? null
-              : look.squeeze || cut(tab, face, look) || face.state || face.asks || face.others.length
-                ? face.says
-                : null;
+      const onClose = this.closer.on(id) || this.motion.has(`close-${id}`), // Its × says what it does.
+        says =
+          drag || onClose || face.about
+            ? null
+            : look.squeeze || cut(tab, face, look) || face.state || face.asks || face.others.length
+              ? face.says
+              : null;
       const el = this.tab(t, tab, face, look)
         .on_mouse_down("left", (e, cx) => {
           // Both on this one, not the first on the × of one that has closed.

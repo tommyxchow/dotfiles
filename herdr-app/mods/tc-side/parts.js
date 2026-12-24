@@ -36,7 +36,7 @@ export const CHROME = "mods/workspace-chrome";
 export const userHome = () => home().replace(/\\/g, "/");
 export const hqDir = () => `${userHome()}/.local/state/hq`;
 // HQ while an agent runs in it. The label outlives the session, so a shell left behind there doesn't count.
-export const isHq = (k) => k?.state === "live" && k.labels?.["tc.agent"] === "hq" && Boolean(k.program?.agent);
+export { isHq } from "./shared/hq.js";
 export { nameOf } from "./shared/titles.js";
 // Status lines are read one under another, so each starts with a capital. A name like "hc" or "iPhone" is left as it's written.
 export const spoken = (says) =>

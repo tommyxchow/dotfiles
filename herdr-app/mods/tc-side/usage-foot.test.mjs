@@ -30,6 +30,7 @@ async function foot({
   visible = true,
   swap = { used: 2.9 * 2 ** 30, total: 22 * 2 ** 30 },
   stands = {},
+  shells = "",
   sessions = [session("t1", { labels: { limits: `5h:41:${hours(2)} 7d:62:${hours(80)}` } })],
   ...state
 } = {}) {
@@ -45,7 +46,8 @@ async function foot({
     spaces: [{ id: "s", name: "app", active: true, tabs: [] }],
     readTextFile: async (path) => (path.endsWith("herdr-machine.json") ? kept && JSON.stringify(kept) : null),
     hc: async ([, address]) => ({ code: 0, stdout: JSON.stringify({ pid: Number(address.slice(1)) }), stderr: "" }),
-    exec: async (_node, [, what, ...args]) => {
+    exec: async (command, [, what, ...args]) => {
+      if (command === "powershell.exe") return { code: 0, stderr: "", stdout: shells };
       ran.push([what, ...args]);
       // What finish.mjs says of each session it's asked about, null being done.
       if (what === "look")
@@ -392,6 +394,35 @@ test("a session Herdr never answers for doesn't hold up the rest", async () => {
   for (const fn of late) fn(cx);
   await settle();
   assert.deepEqual(rowsOf(at("usage-inside")), ["t2Done 3h ago0.4 GB"]);
+});
+
+test("an idle shell is done with too, and isn't counted among what Close finished would close", async () => {
+  const shell = { ...session("t1"), program: { name: "pwsh", shell: true }, status: undefined },
+    { card, at, ran } = await foot({
+      sessions: [shell, session("t2"), session("t3")],
+      held: { 1: 5e8, 2: 4e8, 3: 3e8 },
+      hc: async ([what, address]) => ({
+        code: 0,
+        stderr: "",
+        stdout: JSON.stringify(
+          what === "read"
+            ? { text: "PS C:\\shop>", complete: true }
+            : {
+                state: "live",
+                pid: Number(address.slice(1)),
+                foreground: { pid: 1, name: "pwsh.exe", argv: ["pwsh.exe"] },
+              },
+        ),
+      }),
+      shells: "runs 1 1\non 1 1\n1 0 -",
+    });
+  await card();
+  assert.match(text(at("usage-t1")), /Done/);
+  assert.equal(text(at("heavy-close-all")), "Close 2 done…");
+  assert.deepEqual(
+    ran.filter(([what]) => what === "look").map(([, asked]) => JSON.parse(asked).map(({ address }) => address)),
+    [["t2", "t3"]],
+  );
 });
 
 test("two or more that are done close together, through the sidebar's own Close finished", async () => {

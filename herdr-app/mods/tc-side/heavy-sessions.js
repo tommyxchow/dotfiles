@@ -7,17 +7,18 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { hc, panes, terminals } from "herdr";
-import { LOOK_MS, ask, openFinished, plainly, shortWhy } from "./finished.js";
+import { openFinished } from "./finished.js";
 import { LINE_PX, goTo, line } from "./parts.js";
 import { appIcon } from "./shared/app-icon.js";
 import { iconButton } from "./shared/buttons.js";
 import { closeSession, sessionAsks } from "./shared/close-tab.js";
+import { Twice, againWords } from "./shared/close-twice.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
+import { LOOK_MS, isShell, keeps, lookAt, shortWhy } from "./shared/session-stands.js";
 import { paneName } from "./shared/tab.js";
-import { waitingOnly } from "./shared/waiting.js";
 
 // The sessions it lists: enough to find an old one, few enough to take in at once.
 const MOST = 5;
@@ -25,9 +26,6 @@ const CLOSER_MS = 20_000,
   LATE_MS = 7000;
 // How long what was found out stands. A merge or a commit doesn't show in a terminal.
 export const OLD_MS = 60_000;
-// How long the × waits for its second press, and how soon that can come: the second half of a double click is one slip, not two.
-const ARMED_MS = 4000,
-  TWICE_MS = 300;
 const CLOSE = "mods/workspace-chrome/x.svg",
   CHECK = "mods/tc-side/check-bold.svg";
 
@@ -51,7 +49,7 @@ export class HeavySessions {
     this.held = null;
     this.pids = new Map();
     this.said = new Map();
-    this.armed = null;
+    this.twice = new Twice();
     this.finding = false; // Whether it's being found out, and whether the card opened again meanwhile.
     this.again = false;
   }
@@ -64,7 +62,7 @@ export class HeavySessions {
   // As the card opens. It keeps the rows it opened with, so ones from a while ago would stand there as if they were now's, and
   // an old "Done" would be closed on.
   opened(cx, now) {
-    this.armed = null;
+    this.twice.armed = null;
     if (this.held && now - this.held.at > OLD_MS) this.held = null;
     for (const [address, { at }] of this.said) if (now - at > OLD_MS) this.said.delete(address);
     this.again = true;
@@ -120,37 +118,34 @@ export class HeavySessions {
 
   // ---- whether one can go
 
-  // What says it can't, as far as that's plain from here.
-  plain(k, all) {
-    const state = k.told ?? k.status;
-    if (state === "blocked" || state === "error") return "needs";
-    if (![undefined, null, "idle", "done"].includes(state)) return waitingOnly(k) ? "running" : "working";
-    if (all.some((one) => one.parent === k.address)) return "others";
-    if (k.program && !k.program.agent && !k.program.shell) return "running";
-    return plainly(k, { tab: paneOf(k.address)?.tab });
+  keeps(k, all) {
+    return keeps(k, all, { tab: paneOf(k.address)?.tab });
   }
-  // How it stands, as { why, note }: `why` is null for one that's done with, else a key of WHY in finished.js.
+  // How it stands, as { why, note }: `why` is null for one that's done with, else a key of WHY in session-stands.js.
   stands(k, all) {
-    const why = this.plain(k, all),
+    const why = this.keeps(k, all),
       known = this.said.get(k.address);
     return why ? { why } : known?.turn === (k.turn ?? 0) ? known : { why: "unseen" };
   }
-  // The ones it lists first, since a look at many takes a while.
+  // The ones it lists first, since a look at many takes a while, and its agents before its shells, which take longest. A shell it
+  // doesn't list is never looked at: "Close finished" is for agents.
   async judge(cx) {
     const top = new Set((this.held?.by ?? []).slice(0, MOST).map(({ address }) => address));
-    for (const first of [true, false]) {
+    for (const [listed, shell] of [
+      [true, false],
+      [true, true],
+      [false, false],
+    ]) {
       const all = this.sessions(),
         due = all
-          .filter((k) => top.has(k.address) === first && !this.plain(k, all))
+          .filter((k) => top.has(k.address) === listed && isShell(k) === shell && !this.keeps(k, all))
           .filter(({ address, turn = 0 }) => {
             const known = this.said.get(address);
             return known?.turn !== turn || Date.now() - known.at > OLD_MS;
-          })
-          .map(({ address, turn = 0 }) => ({ address, turn }));
+          });
       if (!due.length) continue;
-      const said = await ask("look", due, LOOK_MS);
-      for (const { address, turn } of due)
-        this.said.set(address, { ...(said?.[address] ?? { why: "unsure" }), turn, at: Date.now() });
+      for (const [address, stand] of await lookAt(due, cx.timer, LOOK_MS))
+        this.said.set(address, { ...stand, at: Date.now() });
       cx.notify();
     }
     const live = new Set(this.sessions().map(({ address }) => address));
@@ -159,26 +154,13 @@ export class HeavySessions {
 
   // ---- closing one
 
-  // One that asks first, as the × on its tab does, gets that question. Any other ends on a second press in the same spot, which
-  // can still come to a question, and then the card is out of its way.
+  // As every × that ends a session (close-twice.js). Where it comes to a question, the card is out of its way.
   press(address, cx, now = Date.now()) {
-    const { armed } = this,
-      asks = sessionAsks(address);
-    if (armed?.address === address) {
-      if (now - armed.at < TWICE_MS) return;
-      this.armed = null;
+    const asks = sessionAsks(address);
+    if (asks === "now" || this.twice.press(address, cx, now) === "second") {
+      this.twice.armed = null;
       if (asks) this.cards.hide(cx);
       closeSession(address);
-    } else if (asks === "now") {
-      this.cards.hide(cx);
-      closeSession(address);
-    } else {
-      const mine = (this.armed = { address, at: now });
-      cx.timer.after(ARMED_MS, (cx) => {
-        if (this.armed !== mine) return;
-        this.armed = null;
-        cx.notify();
-      });
     }
     cx.notify();
   }
@@ -225,7 +207,10 @@ export class HeavySessions {
 
   // For two or more that are done with, the sidebar's own "Close finished", which lists them and looks at each again first.
   closeAll(t, all) {
-    const done = all.map((k) => ({ k, ...this.stands(k, all) })).filter(({ why }) => !why);
+    const done = all
+      .filter((k) => !isShell(k))
+      .map((k) => ({ k, ...this.stands(k, all) }))
+      .filter(({ why }) => !why);
     if (done.length < 2) return [];
     const id = "heavy-close-all";
     return [
@@ -267,7 +252,7 @@ export class HeavySessions {
   // `k` is the session as it is now, or undefined once it has closed.
   row(t, { address, bytes, name, program }, k, all, now) {
     const id = `usage-${address}`,
-      armed = Boolean(k) && this.armed?.address === address,
+      armed = Boolean(k) && this.twice.on(address),
       { why, note } = k ? this.stands(k, all) : {},
       done = Boolean(k) && !why,
       // Nothing looks at one that took a turn since the card opened.
@@ -275,9 +260,7 @@ export class HeavySessions {
       says = !k
         ? "Closed"
         : armed
-          ? why
-            ? `${why === "unseen" ? "Not checked" : reason}. Close anyway?`
-            : "Press again to close"
+          ? againWords({ why, note, program: k.program }, this.finding)
           : why
             ? reason
             : `Done${k.status_ms ? ` ${duration(now - k.status_ms)} ago` : ""}`;
